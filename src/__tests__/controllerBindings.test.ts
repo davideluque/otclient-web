@@ -15,6 +15,17 @@ it('seeds 24 independent slots from the current touch layout', () => {
   expect(JSON.parse(localStorage.getItem('jamera.spellSlots')!)).toHaveLength(3);
 });
 
+it('leaves spells that need a spoken argument out of controller slots', () => {
+  saveSpellSlots(['exura sio','exura','exiva']);
+  expect(loadBindings().slice(0,3)).toEqual(['','exura','']);
+  const saved = Array<string>(24).fill('');
+  saved[5] = 'exani hur'; saved[6] = 'exura';
+  localStorage.setItem('jamera.controllerSpells', JSON.stringify(saved));
+  const words = loadBindings();
+  expect(words).toHaveLength(24);
+  expect(words.slice(5,7)).toEqual(['','exura']);
+});
+
 it('displays the registry artwork and shared cooldown, then clears an empty layer', () => {
   const hud = createControllerHUD();
   const bindings = loadBindings();

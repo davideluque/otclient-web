@@ -126,7 +126,10 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
     grid.replaceChildren();
     const letters = shifted ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' : 'abcdefghijklmnopqrstuvwxyz';
     for (const char of numeric ? '1234567890' : '1234567890' + letters + ' !"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~') {
-      panel.button(char === ' ' ? 'Space' : char, () => { value += char; show(); }, grid);
+      panel.button(char === ' ' ? 'Space' : char, () => {
+        if (field.maxLength >= 0 && value.length >= field.maxLength) return;
+        value += char; show();
+      }, grid);
     }
   };
   draw();

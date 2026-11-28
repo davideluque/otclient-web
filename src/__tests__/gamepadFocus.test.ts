@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { neighbour } from '../lib/gamepad/focus';
+import { focusAction, neighbour } from '../lib/gamepad/focus';
 import { Direction } from '../lib/player';
 it('moves around a two-dimensional grid and stays on its edge', () => {
   const rects = [[0,0],[100,0],[0,50],[100,50]].map(([left, top]) => ({left, top, width:80, height:40} as DOMRect));
@@ -24,4 +24,21 @@ it('does not search rendered chat history for navigation surfaces', async () => 
     await Promise.resolve();
     expect(search).not.toHaveBeenCalled();
   } finally { observer.disconnect(); history.remove(); }
+});
+
+it('stops the controller text grid at the field maxLength', () => {
+  const scope = document.createElement('div');
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.maxLength = 2;
+  scope.appendChild(field);
+  document.body.appendChild(scope);
+  const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  focusAction(scope, 'activate');
+  rects.mockRestore();
+  const key = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === label)!;
+  for (let i = 0; i < 3; i++) key('a').click();
+  key('Done').click();
+  expect(field.value).toBe('aa');
+  scope.remove();
 });

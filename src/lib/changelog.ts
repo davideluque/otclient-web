@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-28', text: 'Cast your three spells with F1–F3, open chat with Enter, or press F10 to see the keyboard controls.' },
   { date: '2026-11-28', text: 'Open Outfit from the game menu to preview a new look and change your colours.' },
   { date: '2026-11-28', text: 'Hold Ctrl and press an arrow to face that direction without walking.' },
   { date: '2026-07-14', text: 'Your character now starts moving the instant you walk or tap instead of waiting for the server \u2014 the step-pause-step stutter at low levels is gone. Add ?selfmotion=playout to the URL to compare against the old behavior.' },

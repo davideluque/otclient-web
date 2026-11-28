@@ -73,13 +73,20 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     }
 
     const text = 'hello mock world';
-    await page.getByRole('button', { name: 'Open chat' }).click();
+    await page.keyboard.press('F10');
+    await expect(page.getByRole('dialog',{name:'Keyboard controls'})).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Keyboard controls'})).toContainText('Turn in place');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F1');
+    await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(b => b.text === 'exura'));
+    await page.keyboard.press('Enter');
     const chat = page.getByRole('dialog', { name: 'Quick chat' });
-    await chat.getByRole('textbox', { name: 'Chat message' }).fill(text);
+    await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();
+    await page.keyboard.type(text);
     await chat.getByRole('button', { name: 'Send message' }).click();
     await expect(chat.getByText(text, { exact: true })).toBeVisible();
     await page.waitForFunction((expected) =>
-      window.jameraChat.manager.speechBubbles.some((bubble) => bubble.senderName === 'Trinity' && bubble.text === expected), text);
+      window.jameraChat.manager.speechBubbles.some((bubble) => bubble.senderName === 'Trinity' && bubble.text.split('\n').includes(expected)), text);
 
     await page.screenshot({ path: process.env.E2E_SHOT ?? testInfo.outputPath('world.png') });
     expect(errors).toEqual([]);

@@ -40,8 +40,9 @@ export interface KeyboardOptions {
   /** Custom bindings. Merged on top of defaults — pass a partial map to
    *  override specific keys while keeping the rest. */
   bindings?: Record<string, KeyAction>;
-  /** Fires on toggle actions (e.g. night mode). */
+  /** Fires once for a Ctrl-arrow turn. */
   onTurn?: (direction: Direction) => void;
+  /** Fires on toggle actions (e.g. night mode). */
   onToggle?: (id: string) => void;
 }
 

@@ -102,7 +102,7 @@ export async function select(page, selector, label) {
   throw Error('Failed to select ' + label);
 }
 
-export async function controllerFlow(page, url, production = false, interruptedLogin = false) {
+export async function controllerFlow(page, url, production = false, interruptedLogin = false, onWorldReady) {
   await page.goto(url);
   await until(() => page.evaluate(() => window.padPolls > 2), 'controller polling');
   await tap(page,9); // Wake the pad before its first mapped press.
@@ -189,6 +189,7 @@ export async function controllerFlow(page, url, production = false, interruptedL
     assert.equal(await page.evaluate(() => !!document.querySelector('.game-menu-pane.open')),true);
     assert.equal(await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:461,bubbles:true,cancelable:true}))),false);
     await until(() => page.evaluate(() => !document.querySelector('.game-menu-pane.open')), 'remote Back');
+    if (onWorldReady) await onWorldReady();
     await page.evaluate(() => window.dropMockSession());
     await until(() => page.evaluate(() => !!document.querySelector('[aria-label^="Game connection closed"]')), 'connection retry');
     await tap(page,0);

@@ -9,7 +9,7 @@ if (!executablePath || !url || !process.env.PUPPETEER_2_DIR) {
   throw Error('Set PUPPETEER_2_DIR to the directory containing the old Puppeteer installation. Pass Chromium path and the hosted TV URL.');
 }
 const requireOld = createRequire(resolve(process.env.PUPPETEER_2_DIR,'package.json'));
-const browser = await requireOld('puppeteer').launch({executablePath, args:['--use-gl=swiftshader']});
+const browser = await requireOld('puppeteer').launch({executablePath, dumpio:true, args:['--use-gl=swiftshader']});
 try {
   const version = await browser.version();
   console.log('Browser',version);
@@ -30,10 +30,13 @@ try {
       else req.continue();
     });
     try {
-      await controllerFlow(page,url,true);
+      await controllerFlow(page,url,true,false,() => page.screenshot({
+        path:'test-results/chromium79/' + width + 'x' + height + '-world.png',
+      }));
       if (errors.length) throw Error(errors.join('\n'));
-    } finally {
-      await page.screenshot({path:'test-results/chromium79/' + width + 'x' + height + '.png'});
+    } catch (error) {
+      await page.screenshot({path:'test-results/chromium79/' + width + 'x' + height + '-failure.png'}).catch(console.error);
+      throw error;
     }
     await page.close();
   }

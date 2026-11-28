@@ -31,8 +31,11 @@ jobs:
           chrome=$(cd "$PUPPETEER_2_DIR" && node -p 'require("puppeteer").executablePath()')
           npm exec -- tsx proxy/mockOtServer.ts > test-results/chromium79/mock.log 2>&1 &
           npm run proxy > test-results/chromium79/proxy.log 2>&1 &
-          npm exec -- vite preview --config vite.tv.config.ts --port 8180 --strictPort > test-results/chromium79/preview.log 2>&1 &
+          npm exec -- vite preview --config vite.tv.config.ts --host 127.0.0.1 --port 8180 --strictPort > test-results/chromium79/preview.log 2>&1 &
           curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8180/jamera.html -o /dev/null
+          for port in 7171 7172 8090; do
+            timeout 20 bash -c 'until nc -z 127.0.0.1 "$1"; do sleep 1; done' _ "$port"
+          done
           node scripts/chromium79-smoke.mjs "$chrome" 'http://127.0.0.1:8180/jamera.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090' 2>&1 | tee test-results/chromium79/browser.log
         shell: bash
       - uses: actions/upload-artifact@v4

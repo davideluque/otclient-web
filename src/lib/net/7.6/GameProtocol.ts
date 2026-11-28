@@ -1,3 +1,4 @@
+import { buildOutfitRequest, buildSetOutfit, parseOutfitWindow } from './outfitProtocol';
 import type {
   GameProtocol as GameProtocolSpec,
   LoginProtocol,
@@ -21,7 +22,7 @@ import {
   isLoginError,
 } from './loginProtocol';
 import { parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
-import { buildMovePacket, buildAutoWalkPacket } from './movementProtocol';
+import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
 import { parsePlayerStats, parsePlayerSkills } from './playerProtocol';
 import { buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket } from './actionsProtocol';
 import {
@@ -100,6 +101,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly containers: ContainersProtocol;
   readonly shop: ShopProtocol;
   readonly effects: EffectsProtocol;
+  readonly outfits = { request: buildOutfitRequest, set: buildSetOutfit, parseWindow: parseOutfitWindow };
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
 
@@ -149,6 +151,7 @@ export class GameProtocol implements GameProtocolSpec {
 
     this.movement = {
       buildMove: buildMovePacket,
+      buildTurn: buildTurnPacket,
       buildAutoWalk: buildAutoWalkPacket,
     };
 

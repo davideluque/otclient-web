@@ -23,6 +23,7 @@ import { bindContainers, type ContainerBindingHandle } from './containerBinding'
 import { bindShop, type ShopBindingHandle } from './shopBinding';
 import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
+import { bindOutfits } from './outfitBinding';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
 import { loadSpellSlots, saveSpellSlots } from '../spells';
@@ -130,6 +131,7 @@ mountLoginScreen(root, {
     teardownBattle = null;
     teardownVip?.destroy();
     teardownVip = null;
+    outfits?.destroy(); outfits = null;
     spellCustomizer?.destroy();
     spellCustomizer = null;
     teardownCombatModes?.destroy();
@@ -230,6 +232,8 @@ mountLoginScreen(root, {
     teardownBattle.setVisible(false); // opt-in from the menu
     teardownVip?.destroy();
     teardownVip = bindVip(client);
+    outfits?.destroy();
+    outfits = bindOutfits(client, () => assetPipeline.atlas);
     teardownCombatModes?.destroy();
     teardownCombatModes = bindCombatModes(client);
     teardownStatus?.destroy();
@@ -306,6 +310,7 @@ mountLoginScreen(root, {
       { label: 'Inventory', onSelect: () => teardownInventory?.toggle() },
       { label: 'Chat', onSelect: () => teardownChat?.presentation.openFull() },
       { label: 'Battle', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
+      { label: 'Outfit', onSelect: () => outfits?.request() },
       { label: 'VIP', onSelect: () => teardownVip?.list.open() },
       {
         label: 'Hotkeys',
@@ -664,7 +669,9 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   applyJoystickVisibility();
   joystickQuery.addEventListener('change', applyJoystickVisibility);
 
-  const keyboard = createKeyboard();
+  const keyboard = createKeyboard({
+    onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
+  });
   const stopShortcuts = bindDesktopShortcuts(i => teardownCombat?.castSlot(i),
     () => teardownChat?.presentation.openQuick(true));
 
@@ -740,6 +747,7 @@ let teardownMinimap: MinimapBindingHandle | null = null;
 let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;
+let outfits: ReturnType<typeof bindOutfits> | null = null;
 let teardownVip: VipBindingHandle | null = null;
 let spellCustomizer: SpellCustomizerHandle | null = null;
 let teardownCombatModes: CombatModesBindingHandle | null = null;

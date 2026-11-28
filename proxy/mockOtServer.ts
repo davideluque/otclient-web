@@ -155,6 +155,23 @@ const gameServer = net.createServer((socket) => {
       return;
     }
     switch (opcode) {
+      case 0xd2:
+        send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
+        break;
+      case 0xd3:
+        if (payload.length === 6 && payload[1] >= 128 && payload[1] <= 131) {
+          const w = new FrameWriter().u8(0x8e).u32(PLAYER_ID);
+          for (const byte of payload.subarray(1)) w.u8(byte);
+          send(w);
+        }
+        break;
+
+      case 0x6f: case 0x70: case 0x71: case 0x72: {
+        const w = new FrameWriter();
+        w.u8(0x6b).pos(player.x,player.y,player.z).u8(1).u16(0x63).u32(PLAYER_ID).u8(opcode - 0x6f);
+        send(w);
+        break;
+      }
       case 0x65: move(0, -1, 0x65); break;
       case 0x66: move(1, 0, 0x66); break;
       case 0x67: move(0, 1, 0x67); break;

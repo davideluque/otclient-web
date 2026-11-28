@@ -10,4 +10,3 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('F10',false,false,true)).toBeNull();
   });
 });
-

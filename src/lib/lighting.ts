@@ -38,6 +38,12 @@ export interface LightingOptions {
    * (torches in hand, the player's own glow) gathered by the caller.
    */
   extraLights?: LightSource[];
+  /**
+   * A {@link collectTileLights} result for the same region and floors.
+   * Tile lights only change with the tiles, so callers that rebuild the
+   * overlay for creature motion pass a cached list instead of rescanning.
+   */
+  tileLights?: readonly LightSource[];
 }
 
 /** localStorage key + default for the player's brightness preference. */
@@ -182,6 +188,26 @@ export function* gatherLights(
 }
 
 /**
+ * Tile-item light sources whose bubble can reach the x1..y2 region: the
+ * gather rect is expanded by MAX_INTENSITY tiles so a light just outside
+ * still contributes and torches don't pop in at the screen edges.
+ */
+export function collectTileLights(
+  tileMap: TileSource,
+  datIndex: Map<number, ThingType>,
+  x1: number, y1: number, x2: number, y2: number,
+  zs: number | readonly number[],
+  cameraZ?: number,
+): LightSource[] {
+  return [...gatherLights(
+    tileMap, datIndex,
+    x1 - MAX_INTENSITY, y1 - MAX_INTENSITY,
+    x2 + MAX_INTENSITY, y2 + MAX_INTENSITY,
+    zs, cameraZ,
+  )];
+}
+
+/**
  * Recycles light-bubble sprites across overlay rebuilds. Each call to
  * {@link buildIlluminationOverlay} resets the in-use counter, then borrows
  * sprites in order; new ones are minted only when the previous frame's high-
@@ -269,10 +295,7 @@ export function buildIlluminationOverlay(
   ambient.rect(0, 0, w, h).fill({ color: opts.ambientColor });
   scene.addChild(ambient);
 
-  // Each light additively brightens the framebuffer in its area. Expand the
-  // gather rect by MAX_INTENSITY tiles so a light just outside the visible
-  // rectangle still contributes when its bubble reaches in — otherwise the
-  // screen edges go dark and torches pop in as the viewport pans.
+  // Each light additively brightens the framebuffer in its area.
   const addBubble = (light: LightSource): void => {
     const sprite = pool.acquire(mask);
     sprite.x = (light.x - x1) * TILE_SIZE + TILE_SIZE / 2;
@@ -284,14 +307,8 @@ export function buildIlluminationOverlay(
     scene.addChild(sprite);
   };
 
-  for (const light of gatherLights(
-    tileMap, datIndex,
-    x1 - MAX_INTENSITY, y1 - MAX_INTENSITY,
-    x2 + MAX_INTENSITY, y2 + MAX_INTENSITY,
-    zs, cameraZ,
-  )) {
-    addBubble(light);
-  }
+  const tileLights = opts.tileLights ?? collectTileLights(tileMap, datIndex, x1, y1, x2, y2, zs, cameraZ);
+  for (const light of tileLights) addBubble(light);
   // Creature-carried lights (torches in hand, the player's glow) come
   // from the caller — they live on creatures, not tile items.
   for (const light of opts.extraLights ?? []) addBubble(light);

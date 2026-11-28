@@ -1,7 +1,7 @@
 import { Container, Graphics, RenderTexture, Sprite } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
-  buildIlluminationOverlay, computeAmbient, createLightMaskTexture,
+  buildIlluminationOverlay, collectTileLights, computeAmbient, createLightMaskTexture,
   creatureLightSource, loadBrightness, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
 import {
@@ -97,6 +97,11 @@ export function bindRenderer(
   // buildIlluminationOverlay resizes/recycles them.
   let lightLayer: Sprite | null = null;
   let lightKey = '';
+  // Tile lights change only with the painted tiles. Creature poses rebuild
+  // the overlay many times a second; rescanning every drawn floor for those
+  // took 56% of webOS CPU while walking through Rookgaard.
+  let tileLights: LightSource[] = [];
+  let tileLightKey = '';
   const illuminationTexture = RenderTexture.create({ width: 1, height: 1 });
   const lightSpritePool = new LightSpritePool();
   const lightMask = createLightMaskTexture();
@@ -567,14 +572,21 @@ export function bindRenderer(
         // classic behavior, no per-floor light layers) — a torch on the
         // stairs above you lights your view; the sealed cellar's does
         // not, because a culled floor is never in the drawn set.
+        const litFloors = [...drawnBelow, ...drawnAbove];
+        const tk = `${paintedTileRevision}:${x1}:${y1}:${litFloors.join(',')}:${world.playerZ}`;
+        if (tk !== tileLightKey) {
+          tileLights = collectTileLights(world, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
+          tileLightKey = tk;
+        }
         lightLayer = buildIlluminationOverlay(
           app, world, atlas.datIndex, lightMask,
           illuminationTexture, lightSpritePool,
-          x1, y1, x2, y2, [...drawnBelow, ...drawnAbove],
+          x1, y1, x2, y2, litFloors,
           {
             ambientColor,
             enabled: true,
             extraLights,
+            tileLights,
           },
           world.playerZ,
         );

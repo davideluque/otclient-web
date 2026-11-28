@@ -25,7 +25,7 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-layout .settings-row {padding:.55rem .75rem}
 .tv-layout .settings-row .label {font-size:1rem}
 .tv-layout .settings-row .hint {font-size:.8rem}
-.tv-layout .chat-glance-stack {left:calc(var(--game-inset-left) + 210px);max-width:32vw}
+.tv-layout .chat-glance-stack {max-width:32vw}
 .tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:42vw}
 .tv-layout .jamera-login label {font-size:1rem;line-height:1.4}
 .tv-layout .jamera-login input[type="checkbox"] {width:1.15rem;height:1.15rem;vertical-align:middle}
@@ -38,3 +38,16 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-layout .game-menu-btn {z-index:39}
 
 .tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}
+
+.tv-layout .game-menu-pane {transition:none}
+.tv-modal-open .controller-hud {visibility:hidden}
+.tv-layout .full-chat {padding-bottom:13vh}
+.tv-layout .full-chat-card {width:76vw}
+.tv-layout .changelog-card {max-height:73vh}
+.tv-layout .chat-glance-stack {left:calc(var(--game-inset-left) + .5rem);bottom:calc(var(--game-inset-bottom) + .5rem);top:auto}
+
+.tv-layout .quick-chat.landscape {box-sizing:border-box;top:5vh!important;left:5vw!important;bottom:13vh!important;
+  height:auto!important;padding:.5rem;width:48vw;max-width:none}
+
+.tv-layout .action-sheet {box-sizing:border-box;left:25vw;right:25vw;bottom:14vh;max-height:74vh;
+  overflow:auto;padding:.6rem;border-radius:.5rem}

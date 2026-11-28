@@ -19,7 +19,7 @@ export default defineConfig({
     {
       command: 'npm exec -- tsx proxy/mockOtServer.ts',
       cwd: root,
-      env: mockPorts,
+      env: { ...mockPorts, TV_LAYOUT_FIXTURES: process.env.TV_SMOKE === '1' ? '1' : '0' },
       port: 17172,
     },
     {

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { fakeController, tap } from './controller-flow.mjs';
+import { fakeController, press, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 export async function checkLayout(page, info, width, height) {
@@ -17,6 +17,14 @@ export async function checkLayout(page, info, width, height) {
     expect(r.x+r.width).toBeLessThanOrEqual(width * .95 + 1);
     expect(r.y+r.height).toBeLessThanOrEqual(height * .95 + 1);
   };
+  async function clearsGuide(panel) {
+    const guide = page.locator('.tv-button-guide');
+    // The cached surface is updated on the next controller frame.
+    await safe(guide);
+    const card = await panel.boundingBox();
+    const footer = await guide.boundingBox();
+    expect(card.y + card.height).toBeLessThanOrEqual(footer.y);
+  }
   const menu = async name => {
     await page.locator('.game-menu-btn').click();
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
@@ -40,8 +48,21 @@ export async function checkLayout(page, info, width, height) {
   await expect(page.locator('.tv-button-guide')).toBeHidden();
   const map = await page.locator('.minimap').boundingBox();
   const chat = await page.locator('.chat-glance-stack').boundingBox();
-  expect(map.x + map.width).toBeLessThanOrEqual(chat.x);
+  expect(map.y + map.height).toBeLessThanOrEqual(chat.y);
   await shot('world');
+  await tap(page,8);
+  await safe(page.getByRole('dialog',{name:'Controller layout'}));
+  await shot('spell-layout');
+  await page.keyboard.press('Escape');
+  await press(page,4); await tap(page,8); await press(page,4,false);
+  await safe(page.getByRole('dialog',{name:'Quick phrases'}));
+  await shot('quick-phrases');
+  await page.keyboard.press('Escape');
+  await page.locator('.chat-glance-stack').dispatchEvent('click');
+  await safe(page.getByRole('dialog',{name:'Quick chat'}));
+  await shot('quick-chat');
+  await page.getByRole('dialog',{name:'Quick chat'}).getByRole('button',{name:'Close chat'}).press('Enter');
+  await expect(page.locator('.quick-chat')).toBeHidden();
   await page.locator('.game-menu-btn').click();
   await shot('menu');
   await page.locator('.game-menu-pane').getByText('Settings',{exact:true}).click();
@@ -51,6 +72,12 @@ export async function checkLayout(page, info, width, height) {
   const slider = page.getByRole('slider',{name:'TV text size'});
   await slider.focus();
   await safe(slider);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await expect(slider).toHaveValue('3');
+  await safe(page.locator('.settings-card'));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await safe(page.locator(':focus'));
   await shot('settings');
@@ -62,6 +89,11 @@ export async function checkLayout(page, info, width, height) {
   ]) {
     await menu(label);
     await expect(page.locator(selector)).toBeVisible();
+    if (label === 'Chat' || label === 'Changelog') {
+      const card = page.locator(label === 'Chat' ? '.full-chat-card' : '.changelog-card');
+      await safe(card);
+      await clearsGuide(card);
+    }
     await shot(label);
     if (label === 'Controller spells') {
       await page.locator(selector + ' button').first().click();
@@ -71,14 +103,54 @@ export async function checkLayout(page, info, width, height) {
     if (passive) await menu(label);
     else await page.keyboard.press('Escape');
   }
+  async function fixture(name) {
+    await menu('Chat');
+    await page.locator('.full-chat-input-row input').fill('fixture ' + name);
+    // Close chat in the same task, before the server opens the requested surface.
+    await page.evaluate(() => {
+      document.querySelector('.full-chat-input-row button').click();
+      document.querySelector('.full-chat-close').click();
+    });
+  }
+  await fixture('container');
+  const container = page.locator('.container-pane .window');
+  await safe(container);
+  await shot('container');
+  await container.locator('.cell.filled').click();
+  await safe(page.locator('.action-sheet'));
+  await clearsGuide(page.locator('.action-sheet'));
+  await shot('item-actions');
+  await page.locator('.action-sheet .cancel').click();
+  await menu('Close containers');
+  await expect(container).toHaveCount(0);
+  await fixture('shop');
+  await safe(page.locator('.shop-pane'));
+  await shot('shop');
+  await page.getByRole('button',{name:'Close shop'}).click();
+  await expect(page.locator('.shop-pane')).toBeHidden();
+  await fixture('letter');
+  await safe(page.locator('.text-window .card'));
+  await shot('letter');
+  await page.locator('.text-window [aria-label="Close"]').click();
+  await fixture('trade');
+  await safe(page.locator('.trade-pane'));
+  await shot('trade');
+  await page.locator('.trade-pane').getByText('Cancel',{exact:true}).click();
+  await expect(page.locator('.trade-pane')).toHaveCount(0);
   await page.evaluate(() => { window.testPad.connected = false; });
-  await safe(page.getByRole('dialog'));
+  await safe(page.getByRole('dialog',{name:/Controller disconnected/}));
   await shot('disconnect');
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:404,bubbles:true})));
-  await safe(page.getByRole('dialog'));
+  await safe(page.getByRole('dialog',{name:'Controller recovery'}));
   await shot('remote-recovery');
   await page.keyboard.press('Escape');
+  await fixture('death');
+  await safe(page.locator('.death-card'));
+  await shot('death');
+  await page.evaluate(() => window.dropMockSession());
+  await safe(page.getByRole('dialog',{name:/Game connection closed/}));
+  await shot('connection-closed');
   await page.reload();
   await page.waitForSelector('.tv-button-guide');
   await page.evaluate(() => { setTimeout(() => { throw Error('Layout check'); }); });

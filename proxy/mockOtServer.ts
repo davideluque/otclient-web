@@ -186,6 +186,26 @@ const gameServer = net.createServer((socket) => {
     send(w);
   }
 
+  // Screen catalogue fixtures run only in the production-layout smoke harness.
+  // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
+  function layoutFixture(text: string): boolean {
+    if (process.env.TV_LAYOUT_FIXTURES !== '1') return false;
+    const w = new FrameWriter();
+    switch (text) {
+      case 'fixture container': w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
+      // Jamera shop extension, Protocol76::sendShopWindow at 95e873b.
+      case 'fixture shop':
+        w.u8(0x7a).str('Merchant').u16(1).u16(GROUND_ID).u16(GROUND_ID).u8(0).str('Herbs').u32(4).u32(1);
+        break;
+      case 'fixture letter': w.u8(0x96).u32(1).u16(GROUND_ID).u16(4).str('Home').str(''); break;
+      case 'fixture trade': w.u8(0x7e).str('Other player').u8(1).u16(GROUND_ID); break;
+      case 'fixture death': w.u8(0xb4).u8(0x13).str('You are dead.'); break;
+      default: return false;
+    }
+    send(w);
+    return true;
+  }
+
   function handlePacket(payload: Buffer): void {
     const opcode = payload[0];
     if (!entered) {
@@ -201,10 +221,20 @@ const gameServer = net.createServer((socket) => {
         if (payload.length === 5) send(new FrameWriter().u8(0xb4).u8(0x11).str('Target ' + payload.readUInt32LE(1)));
         break;
       }
+      case 0x7c:
+        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7c));
+        break;
+      case 0x80:
+        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7f));
+        break;
+      case 0x87:
+        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
+        break;
       case 0x96: { // say → echo back as creature speech
         // payload: opcode, U8 type, string text
         const len = payload[2] | (payload[3] << 8);
         const text = payload.subarray(4, 4 + len).toString('latin1');
+        if (layoutFixture(text)) break;
         const w = new FrameWriter();
         w.u8(0xaa).str('Trinity').u8(0x01).pos(player.x, player.y, player.z).str(text);
         send(w);

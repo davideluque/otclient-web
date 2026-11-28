@@ -238,10 +238,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // even when every enumerated gamepad is still idle or unconfigured.
       if (e.target instanceof HTMLTextAreaElement || (direction === 1 || direction === 3)
         && e.target instanceof HTMLInputElement && ['text','password','search','number'].includes(e.target.type)) return;
-      const surface = direction >= 0 ? currentScope() : null;
+      const rangeOK = e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'range';
+      const surface = direction >= 0 || rangeOK ? currentScope() : null;
       if (surface) {
         e.preventDefault(); e.stopImmediatePropagation();
-        focusAction(surface, direction as 0|1|2|3, false);
+        if (!rangeOK || !e.repeat) focusAction(surface, rangeOK ? 'activate' : direction as 0|1|2|3, false);
       }
     }
   }

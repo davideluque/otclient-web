@@ -336,7 +336,7 @@ test('holding an opted-in slot recasts through the shared cooldown', async ({pag
 
 if (production) for (const [width,height] of sizes) {
   test('TV layout and focus at ' + width, async ({page}, info) => {
-    test.setTimeout(90000);
+    test.setTimeout(180000);
     await checkLayout(page,info,width,height);
   });
 }

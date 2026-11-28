@@ -128,3 +128,4 @@ T1 adds an independent x64 Chromium 79 production play test and retains screensh
 - T6. Test normalised buttons and stick positions from the menu or after calibration. Stamp both TV pages and log events with the revision and UTC build time.
 - T7. Generate an animated 30-creature mock scene, profile two CPU rates, skip modal discovery in chat output, and reduce repeated raw gamepad reads. See PERF.md for measured results.
 - T8. The shell rechecks its host on resume. An in-game TV session waits for a host response and an inbound frame on its existing connection, returning to login if the check fails.
+- T2 screenshot follow-up. Keep the guide clear of chat input and Changelog, hide the spell HUD under modal surfaces, and capture server-opened containers, item sheets, text, trade and death with test-only fixtures.

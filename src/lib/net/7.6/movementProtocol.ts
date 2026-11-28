@@ -43,3 +43,11 @@ export function buildAutoWalkPacket(route: WalkDirection[]): OutputPacket {
   for (const dir of steps) out.addU8(AUTOWALK_DIR_BYTES[dir]);
   return out;
 }
+
+/** Protocol76::parseTurn selects the direction from the opcode alone. */
+export function buildTurnPacket(direction: 0 | 1 | 2 | 3): OutputPacket {
+  const turns = [ClientOp.TurnNorth, ClientOp.TurnEast, ClientOp.TurnSouth, ClientOp.TurnWest];
+  const out = new OutputPacket();
+  out.addU8(turns[direction]);
+  return out;
+}

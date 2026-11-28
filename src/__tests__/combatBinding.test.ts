@@ -111,7 +111,7 @@ describe('bindCombat', () => {
   });
 });
 
-it('automatically chooses only a monster and stops on server cancellation without retry spam', () => {
+it('skips a refused monster temporarily and never automatically attacks a player or NPC', () => {
   const {client,sent,dispatcher} = makeClient();
   const binding = bindCombat(client,makeWorld([
     {id:0x10000004,x:100,y:100,z:7,health:100},
@@ -121,11 +121,29 @@ it('automatically chooses only a monster and stops on server cancellation withou
   binding.setAttacking(true);
   expect(binding.targetId).toBe(0x40000008);
   dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
-  expect(binding.attacking).toBe(false);
+  expect(binding.attacking).toBe(true);
   expect(binding.targetId).toBe(0);
-  vi.advanceTimersByTime(1500);
+  vi.advanceTimersByTime(3000);
   expect(sent).toHaveLength(1);
+  vi.advanceTimersByTime(3000);
+  expect(binding.targetId).toBe(0x40000008);
+  expect(sent).toHaveLength(2);
   binding.attackTarget(0x10000004);
   expect(binding.targetId).toBe(0x10000004);
+  binding.destroy();
+});
+
+it('continues hunting after a kill and cancellation without echoing a stop packet', () => {
+  const {client,sent,dispatcher} = makeClient();
+  const near = {id:0x40000001, x:100, y:101, z:7, health:100};
+  const next = {...near, id:0x40000002, y:102};
+  const binding = bindCombat(client,makeWorld([near,next]));
+  binding.setAttacking(true);
+  near.health = 0;
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  expect(binding.targetId).toBe(0);
+  vi.advanceTimersByTime(500);
+  expect(binding.targetId).toBe(next.id);
+  expect(sent).toHaveLength(2);
   binding.destroy();
 });

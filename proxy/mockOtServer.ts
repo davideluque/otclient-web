@@ -69,7 +69,7 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
       const playerCell = 8 * height + 6;
       const inhabitants = new Map<number, [number,string]>([
         [playerCell,[PLAYER_ID,'Trinity']], [playerCell-1,[0x10000002,'Other player']],
-        [playerCell+2,[0x40000001,'Rat']],
+        [playerCell+2,[0x40000001,'Rat']], [playerCell+3,[0x40000002,'Bat']],
       ]);
       for (let i = 0; i < width * height; i++) {
         w.u16(GROUND_ID);
@@ -160,13 +160,33 @@ const gameServer = net.createServer((socket) => {
       return;
     }
     switch (opcode) {
+      case 0xd2:
+        send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
+        break;
+      case 0xd3:
+        if (payload.length === 6 && payload[1] >= 128 && payload[1] <= 131) {
+          const w = new FrameWriter().u8(0x8e).u32(PLAYER_ID);
+          for (const byte of payload.subarray(1)) w.u8(byte);
+          send(w);
+        }
+        break;
+
+      case 0x6f: case 0x70: case 0x71: case 0x72: {
+        const w = new FrameWriter();
+        w.u8(0x6b).pos(player.x,player.y,player.z).u8(1).u16(0x63).u32(PLAYER_ID).u8(opcode - 0x6f);
+        send(w);
+        break;
+      }
       case 0x65: move(0, -1, 0x65); break;
       case 0x66: move(1, 0, 0x66); break;
       case 0x67: move(0, 1, 0x67); break;
       case 0x68: move(-1, 0, 0x68); break;
       case 0xa1: {
         const id = payload.readUInt32LE(1);
-        send(new FrameWriter().u8(0xb4).u8(0x11).str('Attack request ' + id).u8(0xa3));
+        const reply = new FrameWriter().u8(0xb4).u8(0x11).str('Attack request ' + id);
+        // First monster dies. The other stays visible but refuses the attack.
+        if (id === 0x40000001) reply.u8(0x8c).u32(id).u8(0);
+        send(reply.u8(0xa3));
         break;
       }
       case 0x96: { // say → echo back as creature speech

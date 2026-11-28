@@ -38,10 +38,40 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(initial.names).toContain('Trinity');
     await expect(page.locator('body > canvas')).toBeVisible();
 
-    const attack = page.locator('.spell-bar button').filter({hasText:'⚔'});
+    const attack = page.locator('.spell-bar button.anchor');
     await attack.click();
     await expect(page.getByText('Attack request 1073741825').first()).toBeVisible();
-    await expect(attack).toBeVisible(); // The server cancelled; the toggle went back to idle.
+    await expect(page.getByText('Attack request 1073741826').first()).toBeVisible();
+    await expect(attack).toHaveText('✋');
+    await attack.click();
+    await expect(attack).toHaveText('⚔');
+
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Outfit',exact:true}).click();
+    const outfit = page.getByRole('dialog',{name:'Change outfit'});
+    const preview = outfit.locator('canvas');
+    await expect(preview).toBeVisible();
+    expect(await preview.evaluate(canvas => Array.from(canvas.getContext('2d').getImageData(0, 0, 1, 1).data)))
+      .toEqual([200, 125, 50, 255]);
+    const styles = outfit.getByRole('combobox', {name:'Outfit',exact:true});
+    await styles.press('ArrowDown');
+    await expect(styles).toHaveValue('129');
+    await expect(preview).toBeHidden();
+    await styles.press('ArrowUp');
+    await expect(preview).toBeVisible();
+    await outfit.getByLabel('Head').fill('41');
+    await outfit.getByRole('button',{name:'Apply'}).click();
+    await page.waitForFunction(() => {
+      const w = window.jameraWorld;
+      return w.getCreature(w.playerCreatureId).outfit.head === 41;
+    });
+
+    await page.keyboard.press('Control+ArrowLeft');
+    await page.waitForFunction(() => {
+      const world = window.jameraWorld;
+      return world.getCreature(world.playerCreatureId).direction === 3;
+    });
+    expect(await page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,100]);
 
     await page.keyboard.down('ArrowRight');
     try {
@@ -51,13 +81,20 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     }
 
     const text = 'hello mock world';
-    await page.getByRole('button', { name: 'Open chat' }).click();
+    await page.keyboard.press('F10');
+    await expect(page.getByRole('dialog',{name:'Keyboard controls'})).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Keyboard controls'})).toContainText('Turn in place');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F1');
+    await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(b => b.text === 'exura'));
+    await page.keyboard.press('Enter');
     const chat = page.getByRole('dialog', { name: 'Quick chat' });
-    await chat.getByRole('textbox', { name: 'Chat message' }).fill(text);
+    await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();
+    await page.keyboard.type(text);
     await chat.getByRole('button', { name: 'Send message' }).click();
     await expect(chat.getByText(text, { exact: true })).toBeVisible();
     await page.waitForFunction((expected) =>
-      window.jameraChat.manager.speechBubbles.some((bubble) => bubble.senderName === 'Trinity' && bubble.text === expected), text);
+      window.jameraChat.manager.speechBubbles.some((bubble) => bubble.senderName === 'Trinity' && bubble.text.split('\n').includes(expected)), text);
 
     await page.screenshot({ path: process.env.E2E_SHOT ?? testInfo.outputPath('world.png') });
     expect(errors).toEqual([]);

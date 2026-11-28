@@ -26,6 +26,7 @@ export interface SpellBarOptions {
 }
 
 export interface SpellBarHandle {
+  castSlot(index: number): void;
   readonly el: HTMLElement;
   /** Start a spell's cooldown sweep (also done automatically on cast). */
   triggerCooldown(id: string): void;
@@ -96,6 +97,13 @@ export function createSpellBar(opts: SpellBarOptions): SpellBarHandle {
   interface Entry { btn: HTMLButtonElement; cd: HTMLElement; def: SpellDef; readyAt: number; timer?: ReturnType<typeof setTimeout> }
   const entries = new Map<string, Entry>();
 
+  function cast(id: string): void {
+    const entry = entries.get(id);
+    if (!entry || entry.btn.disabled || performance.now() < entry.readyAt) return;
+    opts.onCast(id);
+    triggerCooldown(id);
+  }
+
   function triggerCooldown(id: string): void {
     const e = entries.get(id);
     if (!e) return;
@@ -144,12 +152,7 @@ export function createSpellBar(opts: SpellBarOptions): SpellBarHandle {
       btn.textContent = def.label;
     }
     btn.appendChild(cd);
-    btn.addEventListener('pointerdown', () => {
-      const e = entries.get(def.id);
-      if (!e || btn.disabled || performance.now() < e.readyAt) return;
-      opts.onCast(def.id);
-      triggerCooldown(def.id);
-    });
+    btn.addEventListener('pointerdown', () => cast(def.id));
     el.appendChild(btn);
     entries.set(def.id, { btn, cd, def, readyAt: 0 });
   });
@@ -157,6 +160,7 @@ export function createSpellBar(opts: SpellBarOptions): SpellBarHandle {
   return {
     el,
     triggerCooldown,
+    castSlot(index) { const spell = opts.spells[index]; if (spell) cast(spell.id); },
     setEnabled: (id, enabled) => {
       const e = entries.get(id);
       if (e) e.btn.disabled = !enabled;

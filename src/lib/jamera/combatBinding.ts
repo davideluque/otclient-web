@@ -21,6 +21,7 @@ import type { GameWorld } from '../GameWorld';
 export interface CombatBindingHandle {
   /** Re-read the configured spell slots (the customizer's apply hook). */
   reloadSpells(): void;
+  castSlot(index: number): void;
   /** Whether auto-attack is engaged (tests + the Settings toggle read this). */
   readonly attacking: boolean;
   /** The currently attacked creature id (0 = none) — battle list highlight. */
@@ -37,6 +38,7 @@ export interface CombatBindingHandle {
 }
 
 const RETARGET_MS = 500;
+const CANCEL_RETRY_MS = 5000;
 
 /** The configured right-side slots, resolved through the registry. */
 function slotSpells(): Array<{ id: string; label: string; iconUrl: string | null; cooldownMs: number }> {
@@ -55,6 +57,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
+  const retryAfter = new Map<number, number>();
 
   const send = (packet: { toUint8Array(): Uint8Array }): void => {
     try {
@@ -86,10 +89,14 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
       const current = world.getAllCreatures().find((c) => c.id === currentTarget);
       if (current && current.z === world.playerZ && current.health > 0) return currentTarget;
     }
+    const now = performance.now();
+    for (const [id, deadline] of retryAfter) {
+      if (deadline <= now) retryAfter.delete(id);
+    }
     let best = 0;
     let bestDist = Infinity;
     for (const c of world.getAllCreatures()) {
-      if (!protocol.creature.isMonsterId(c.id) || c.id === world.playerCreatureId || c.z !== world.playerZ || c.health <= 0) continue;
+      if (retryAfter.has(c.id) || !protocol.creature.isMonsterId(c.id) || c.id === world.playerCreatureId || c.z !== world.playerZ || c.health <= 0) continue;
       const d = Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY));
       if (d < bestDist) {
         bestDist = d;
@@ -126,9 +133,10 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
 
   const dispatcher = client.getDispatcher();
   dispatcher.on(protocol.serverOpcodes.CancelTarget, () => {
-    // The server already stopped the attack. Do not echo Attack(0) or retry a rejected target.
+    // The same packet reports a refusal, death, or loss of sight and carries no ID.
+    // Keep the player's auto-attack preference and let the next poll reacquire.
+    if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
     currentTarget = 0;
-    setAttacking(false);
   });
 
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
@@ -158,6 +166,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
 
   return {
     reloadSpells,
+    castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return attacking ? currentTarget : 0; },
     setAttacking,

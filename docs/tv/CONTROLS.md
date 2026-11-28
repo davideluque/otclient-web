@@ -9,7 +9,7 @@ Press and release any button on the paired pad. On the login screen, move the fo
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
 | R3 | Target the next living monster on your floor, starting with the nearest. |
 | L3 | Stop attacking. |
-| Options | Open the game menu. |
+| Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
 | Create | Show or close your spell layout. |
 | L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
 

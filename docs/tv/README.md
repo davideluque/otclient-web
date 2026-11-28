@@ -15,13 +15,22 @@ After setup, run `npm run tv:deploy` from the checkout. This builds the client, 
 
 ## Controller
 
-Press and release a button once to make the browser expose the pad. D-pad or left stick moves one cardinal direction. ✕ ○ □ △ R1 R2 cast the six visible incantations. Hold L1, L2 or both for the other three layers. R3 cycles living monsters, nearest first. L3 clears the attack. Options opens the game menu. Create shows or closes the layout.
+Press and release a button once to make the browser expose the pad. D-pad or left stick moves one cardinal direction. ✕ ○ □ △ R1 R2 cast the six visible incantations. Hold L1, L2 or both for the other three layers. R3 cycles living monsters, nearest first. L3 clears the attack. Options opens the game menu and closes it again from any depth. Create shows or closes the layout.
 
 Choose **Controller spells** to assign or clear any slot. Changes take effect immediately. **Calibrate controller** learns the raw inputs one at a time and stores the profile by device ID. Follow the neutral and release prompts. An unknown mapping opens calibration on first connection. Every game session displays the active layer and cooling spells in the controller HUD.
 
 In a menu the D-pad moves focus, ✕ selects, and ○ or remote Back closes the top surface. Activate a login field to use the controller text-entry grid. The password grid includes printable ASCII, Shift, Delete and Done. Choose Done to return to the form. Saving the account is optional. The TV distribution separately offers plain-text password storage. Clear its checkbox to erase the saved value. Pad profiles, spells and credentials belong to the hosted origin, so changing the host address or port changes which settings are visible.
 
 On a fresh Linux test host, install Playwright’s software-browser prerequisites with `npx playwright install --with-deps --only-shell chromium` before running the smoke suite.
+
+## Host notes from the first hardware session
+
+- Any Node manager works. With asdf, run commands with `ASDF_NODEJS_VERSION` set to an installed Node 24.
+- Run `npx playwright install --only-shell chromium` once before `npm run tv:smoke` on a new machine.
+- On macOS with the firewall on, Node must accept incoming connections, or the TV's requests to the HTTP and WS ports are silently dropped in stealth mode. Remove the exception after the session if you do not want it permanent.
+- After `npm run tv:build`, close and relaunch the app with `ares-launch -d "$TV_DEVICE" --close org.otclient.tv` and `npm run tv:launch`. If the app stays in the background, open OTClient from TV Home.
+- `npm run tv:serve` already runs the proxy. Do not start `npm run proxy` or `proxy:jamera` alongside it, since both use the WS port.
+- `npm run tv:inspect` opens LG's inspector. Without `--open`, `ares-inspect` prints a local DevTools endpoint that also accepts CPU profiling over the DevTools protocol.
 
 ## Desktop development
 

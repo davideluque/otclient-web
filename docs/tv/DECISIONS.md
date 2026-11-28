@@ -85,3 +85,4 @@ T1 verifies the reported browser major before running either resolution. The tem
 - G2 deferred. Rejoining requires a change to session credentials (GameClient clears the password after joining) and to connection ownership across old callbacks. The remote system-critical-bugs-06b0 and system-critical-bugs-f4a5 branches change both lifecycles.
 - T3 deferred. The tile action resolver is private to interactions.ts. The force-use-ladder-taps branch changes the same resolver and tests. Revisit after reconciling that branch.
 - T4 deferred. Opening item sheets and resolving their target would change the inventory and interaction adapters under codebase-optimizations-6ca1 and force-use-ladder-taps. Pane contents stay view-only for this hardware session.
+- T5 uses L1 + Create so that Create still shows the spell layout. Saved phrases stay on this origin. Selecting a phrase uses ordinary local speech for NPCs.

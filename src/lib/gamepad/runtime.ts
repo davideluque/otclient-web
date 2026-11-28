@@ -4,11 +4,12 @@ import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus'
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
 import { calibrate } from './calibration';
+import { openPhrases } from './phrases';
 import { openBindings } from './editor';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import './controller.css';
 
-export function mountController(tv: boolean, cancelCharacterSelect: () => void) {
+export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void) {
   function relaunch(event: Event) {
     if (String((event as CustomEvent).detail?.resetPad) !== 'true') return;
     const url = new URL(location.href);
@@ -142,6 +143,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void) 
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
     else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots);
   }
+  let lastSample = 0;
   const device = createDevice((pad, now, switching) => {
     if (document.hidden || suspended) { if (state.connected) reset(); return; }
     if ((pad?.id ?? null) !== id) {
@@ -159,6 +161,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void) 
     if (wizard && pad) { wizard.sample(pad, now); return; }
     const ui = currentScope();
     const snapshot = !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
+    if (snapshot && ui?.matches('.full-chat') && Math.abs(snapshot.right[1]) > .35) {
+      const history = ui.querySelector<HTMLElement>('.full-chat-messages');
+      if (history) history.scrollTop += snapshot.right[1] * Math.min(50, now - lastSample) * .7;
+    }
+    lastSample = now;
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots);
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
       lastCircle = performance.now();
@@ -182,6 +189,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void) 
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.setAttacking(false);
       else if (action === 'sheet') showSheet();
+      else if (action === 'phrases') openPhrases(say,fullChat);
     }
     if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now);
   });

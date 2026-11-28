@@ -65,7 +65,8 @@ if (padMode) {
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => {
       if (login.client.getState() === 'character_list') login.client.disconnect();
-    });
+    }, text => login.client.send(login.client.getProtocol().chat.buildSay(text)),
+    () => teardownChat?.presentation.openFull());
     if (teardownCombat) controller.enter(teardownCombat);
   });
 }

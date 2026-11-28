@@ -63,6 +63,8 @@ The follow-up suite exercises 994 unit cases, 13 development browser cases and 1
 
 In Settings, adjust **TV text size** (1 through 3). Press ✕ on a slider, adjust with left/right, then press ✕ again to resume navigation. Check it at your normal seating distance and after relaunch. Open Settings with metrics enabled, check that its first row is visible, and check that recent speech clears the minimap. The footer identifies navigation, select and Back while a modal is open.
 
+Try **L1 + Create** near an NPC. Select **hi**, compose a phrase in the grid, or select **Full chat** and scroll history with the right stick.
+
 ### Mock memory floor
 
 | Viewport | JS heap bytes | Retained CPU atlas | Sampled FPS / last repaint |

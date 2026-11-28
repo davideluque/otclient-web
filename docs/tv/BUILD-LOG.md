@@ -123,3 +123,4 @@ T1 adds an independent x64 Chromium 79 production play test and retains screensh
 - T1 runner follow-up. Bind preview to the IPv4 origin exercised by the browser and retain world or failure screenshots. The first runner failed its HTTP readiness check.
 - T1 runner follow-up. Chromium 79.0.3945.0 started on x64, then its GPU process repeatedly crashed before a page opened. Run SwiftShader in the browser process on the disposable CI runner.
 - T2. Fit login, Settings and controller dialogs to the TV safe area, expose persistent text size and add a UI control guide. Capture the reachable menu screens at both resolutions and test their geometry.
+- T5. L1 + Create opens NPC phrases, saved phrases and free text. Right stick scrolls full chat.

@@ -10,7 +10,7 @@ export interface Snapshot {
   right: readonly [number, number];
 }
 export type Mode = 'game' | 'ui';
-export type Action = 'activate' | 'back' | 'menu' | 'sheet' | 'next' | 'stop'
+export type Action = 'activate' | 'back' | 'menu' | 'phrases' | 'sheet' | 'next' | 'stop'
   | { cast: string } | { focus: Direction };
 export interface Mapping {
   actions: Action[];
@@ -52,7 +52,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
     }
   } else if (edge('options')) actions.push('menu');
-  else if (edge('create')) actions.push('sheet');
+  else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : 'sheet');
   else {
     if (edge('l3')) actions.push('stop');
     else if (edge('r3')) actions.push('next');
@@ -66,7 +66,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
     });
   }
-  const opensOverlay = actions.includes('menu') || actions.includes('sheet');
+  const opensOverlay = actions.includes('phrases') || actions.includes('menu') || actions.includes('sheet');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
   return { repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };

@@ -340,3 +340,24 @@ if (production) for (const [width,height] of sizes) {
     await checkLayout(page,info,width,height);
   });
 }
+test('controller NPC phrases use server speech and custom phrases survive reopening', async ({page}) => {
+  await fallbackSession(page);
+  async function phrases() {
+    await press(page,4); await tap(page,8); await press(page,4,false);
+    await expect(page.getByRole('dialog',{name:'Quick phrases'})).toBeVisible();
+  }
+  await phrases();
+  await select(page,'[data-pad-dialog]','hi');
+  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('hi')))).toBe(true);
+  await phrases();
+  const root = page.getByRole('dialog',{name:'Quick phrases'});
+  await root.getByRole('textbox').fill('mission');
+  await root.getByRole('button',{name:'Save phrase'}).click();
+  await page.keyboard.press('Escape');
+  await phrases();
+  await expect(root.getByRole('button',{name:'mission',exact:true})).toBeVisible();
+  await root.getByRole('button',{name:'Remove mission'}).click();
+  await expect(root.getByRole('button',{name:'mission',exact:true})).toHaveCount(0);
+  await root.getByRole('button',{name:'Full chat'}).click();
+  await expect(page.locator('.full-chat')).toBeVisible();
+});

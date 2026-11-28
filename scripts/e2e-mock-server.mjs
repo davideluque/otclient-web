@@ -38,6 +38,13 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(initial.names).toContain('Trinity');
     await expect(page.locator('body > canvas')).toBeVisible();
 
+    await page.keyboard.press('Control+ArrowLeft');
+    await page.waitForFunction(() => {
+      const world = window.jameraWorld;
+      return world.getCreature(world.playerCreatureId).direction === 3;
+    });
+    expect(await page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,100]);
+
     await page.keyboard.down('ArrowRight');
     try {
       await page.waitForFunction(() => window.jameraWorld.playerX > 100);

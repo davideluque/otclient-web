@@ -541,6 +541,7 @@ export interface ServerOpcodes {
   readonly CreatureHealth: number;
   readonly CreatureLight: number;
   readonly CreatureOutfit: number;
+  readonly OutfitWindow: number;
   readonly CreatureSpeed: number;
   readonly CreatureSkull: number;
   readonly CreatureShield: number;
@@ -623,7 +624,19 @@ export interface ClientOpcodes {
  * instance via constructor injection rather than importing version-specific
  * parser/builder functions directly.
  */
+export type PlayerOutfit = MapCreature['outfit'];
+export interface OutfitWindow {
+  current: PlayerOutfit;
+  first: number;
+  last: number;
+}
 export interface GameProtocol {
+  readonly outfits: {
+    request(): OutputPacket;
+    set(choice: PlayerOutfit): OutputPacket;
+    parseWindow(p: InputPacket): OutfitWindow;
+  };
+
   readonly config: ProtocolConfig;
   readonly login: LoginProtocol;
   readonly map: MapProtocol;

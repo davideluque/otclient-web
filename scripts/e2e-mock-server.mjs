@@ -38,6 +38,17 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(initial.names).toContain('Trinity');
     await expect(page.locator('body > canvas')).toBeVisible();
 
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Outfit',exact:true}).click();
+    const outfit = page.getByRole('dialog',{name:'Change outfit'});
+    await expect(outfit.locator('canvas')).toBeVisible();
+    await outfit.getByLabel('Head').fill('41');
+    await outfit.getByRole('button',{name:'Apply'}).click();
+    await page.waitForFunction(() => {
+      const w = window.jameraWorld;
+      return w.getCreature(w.playerCreatureId).outfit.head === 41;
+    });
+
     await page.keyboard.down('ArrowRight');
     try {
       await page.waitForFunction(() => window.jameraWorld.playerX > 100);

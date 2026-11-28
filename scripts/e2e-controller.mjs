@@ -2,7 +2,7 @@ import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { controllerFlow, fakeController, press, select, tap } from './controller-flow.mjs';
-import { mockAssets } from './mock-assets.mjs';
+import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
 const sizes = production ? [[1280,720],[1920,1080]] : [[1100,700]];
@@ -95,9 +95,9 @@ if (production) test('diagnostics save the TV observations on the proxy host', a
   await expect(page.locator('#status')).toHaveText('Report saved on host.');
 });
 
-async function fallbackSession(page) {
+async function fallbackSession(page, assets = mockAssets) {
   await page.addInitScript(fakeController);
-  for (const [name,body] of Object.entries(mockAssets)) {
+  for (const [name,body] of Object.entries(assets)) {
     await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));
   }
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&metrics=1&proxy=ws://127.0.0.1:18090');
@@ -375,3 +375,37 @@ test('tester shows normalised controls and identifies the installed TV build', a
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 });
+
+if (process.env.TV_STRESS === '1') for (const rate of [4,6]) {
+  test('stress scene at CPU rate ' + rate, async ({page},info) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({width:1280,height:720});
+    await fallbackSession(page,stressAssets);
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setCPUThrottlingRate',{rate});
+    await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.includes('Stress tick')))).toBe(true);
+    await page.waitForTimeout(2000);
+    await session.send('Profiler.enable');
+    await session.send('Profiler.start');
+    const sample = await page.evaluate(async () => {
+      const start = performance.now(), scans = window.surfaceScans;
+      let frames = 0;
+      await new Promise(resolve => {
+        function count() {
+          frames++;
+          if (performance.now()-start >= 6000) resolve();
+          else requestAnimationFrame(count);
+        }
+        requestAnimationFrame(count);
+      });
+      return {fps:frames*1000/(performance.now()-start),scans:window.surfaceScans-scans,
+        heap:performance.memory.usedJSHeapSize,metrics:document.querySelector('.game-metrics').textContent};
+    });
+    const {profile} = await session.send('Profiler.stop');
+    const {writeFile} = await import('node:fs/promises');
+    await writeFile(info.outputPath('stress.json'), JSON.stringify({rate,sample,profile}));
+    expect(sample.fps).toBeGreaterThan(0);
+    expect(sample.metrics).toMatch(/repaint [0-9]+ms/);
+    expect(sample.scans).toBeLessThanOrEqual(1);
+  });
+}

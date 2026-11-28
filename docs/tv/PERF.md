@@ -1,0 +1,12 @@
+# TV mock stress scene
+
+Reproduce with `node scripts/tv-perf.mjs` under Node 24 with the Playwright browser installed. The 720p production client renders 30 moving creatures, animated ground, speech and magic effects. Each sample measures six seconds after two seconds of warm-up. Raw CDP profiles are in test-results.
+
+| CPU slowdown | rAF FPS | Latest repaint and average | JS heap MiB | Modal scans in 6 s | Top sampled script | Controller / TV samples |
+|---|---:|---|---:|---:|---|---|
+| 4× | 2.0 | 10ms (avg 10) | 22.0 | 0 | src/lib/GameWorld.ts | device.ts (6), hud.ts (2), mapping.ts (2), focus.ts (2) |
+| 6× | 1.4 | 51ms (avg 51) | 26.3 | 0 | src/lib/GameWorld.ts | device.ts (10), focus.ts (10), runtime.ts (5), hud.ts (5) |
+
+Before tuning, the same fixture measured 2.2 and 0.8 FPS at 4× and 6×. GameWorld.ts dominated both profiles. At 6×, the modal observer accounted for 16 samples and device polling/normalisation for 15. The observer now skips replacement text rows in known presentation containers, and each poll reuses its snapshot’s raw button and axis arrays. The GameWorld traversal overlaps the shared rendering optimisation branches.
+
+CDP throttling approximates slower JavaScript on this host. SwiftShader, a tiny generated atlas and a local mock server differ from the TV GPU, real assets and network. Sample counts depend on the profiler and workload. Repeat on the same host to compare changes.

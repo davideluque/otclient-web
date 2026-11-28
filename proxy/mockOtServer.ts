@@ -54,6 +54,15 @@ class FrameWriter {
  * every other visible floor empty — using the same shared-skip-marker
  * encoding as GetMapDescription (markers cover 1 + count cells).
  */
+const stress = process.env.TV_STRESS === '1';
+// Thirty independent north/south lanes in the initial 18 × 14 view.
+// Keep the centre column clear for the player and the normal targeting fixtures.
+const lanes = Array.from({length:30}, (_,i) => ({
+  col: 2 + (i % 6) * 2 + (i % 6 >= 3 ? 1 : 0),
+  row: 1 + Math.floor(i / 6) * 2,
+  id: 0x40000100 + i,
+}));
+
 function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: number): void {
   const floors = playerZ <= 7 ? [7, 6, 5, 4, 3, 2, 1, 0] : [playerZ - 2, playerZ - 1, playerZ, playerZ + 1, playerZ + 2];
   for (const z of floors) {
@@ -73,6 +82,9 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
         [playerCell + 2, [0x40000001, 'Rat']],
         [playerCell + 4, [0x40000002, 'Wolf']],
       ]);
+      if (stress && isFullMap) for (const lane of lanes) {
+        neighbours.set(lane.col * height + lane.row, [lane.id, 'Training rat']);
+      }
       for (let i = 0; i < width * height; i++) {
         w.u16(GROUND_ID);
         const creature = isFullMap && z === SPAWN.z ? neighbours.get(i) : undefined;
@@ -137,12 +149,31 @@ const gameServer = net.createServer((socket) => {
     w.u8(0x0a).u32(PLAYER_ID).u16(0x0032).u8(0x00); // SelfAppear
     w.u8(0x64).pos(player.x, player.y, player.z);
     writeMapArea(w, 18, 14, player.z);
+    if (stress) animateStressScene();
     // Stats (0xA0): hp, maxhp, cap, exp, level, level%, mana, maxmana,
     // mlevel, mlevel%, soul.
     w.u8(0xa0).u16(150).u16(185).u16(400).u32(4200).u16(8).u8(50)
       .u16(35).u16(90).u8(2).u8(20).u8(100);
     w.u8(0xb4).u8(0x11).str('Welcome to the mock server.');
     send(w);
+  }
+
+  function animateStressScene() {
+    let offset = 0;
+    let tick = 0;
+    const timer = setInterval(() => {
+      const w = new FrameWriter();
+      const next = 1 - offset;
+      w.u8(0xaa).str('Training rat').u8(1).pos(SPAWN.x, SPAWN.y, SPAWN.z).str('Stress tick ' + ++tick);
+      for (const lane of lanes) {
+        const x = SPAWN.x - 8 + lane.col, y = SPAWN.y - 6 + lane.row;
+        w.u8(0x6d).pos(x, y + offset, SPAWN.z).u8(1).pos(x, y + next, SPAWN.z);
+      }
+      w.u8(0x83).pos(SPAWN.x + next, SPAWN.y, SPAWN.z).u8(1);
+      offset = next;
+      send(w);
+    }, 400);
+    socket.once('close', () => clearInterval(timer));
   }
 
   function move(dx: number, dy: number, opcode: number): void {

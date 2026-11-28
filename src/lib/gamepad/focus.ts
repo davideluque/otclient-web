@@ -34,6 +34,11 @@ export function observeSurfaces(changed: () => void) {
         // A wrapper can hide or reveal a mounted dialog.
         if (target.childElementCount && [...roots].some(root => target.contains(root))) changed();
       } else {
+        // These renderers replace output rows as messages, cooldowns and metrics change.
+        // Their interactive parent (such as full chat) is still observed independently.
+        if (record.target instanceof Element && record.target.matches(
+          '.chat-glance-stack,.full-chat-messages,.quick-chat-messages,.game-metrics,.controller-hud li',
+        )) continue;
         for (const node of record.addedNodes) discover(node);
         for (const node of record.removedNodes) {
           if (!(node instanceof Element)) continue;

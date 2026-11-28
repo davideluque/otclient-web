@@ -87,3 +87,4 @@ T1 verifies the reported browser major before running either resolution. The tem
 - T4 deferred. Opening item sheets and resolving their target would change the inventory and interaction adapters under codebase-optimizations-6ca1 and force-use-ladder-taps. Pane contents stay view-only for this hardware session.
 - T5 uses L1 + Create so that Create still shows the spell layout. Saved phrases stay on this origin. Selecting a phrase uses ordinary local speech for NPCs.
 - T6 opens the tester after saving a calibration. Options + circle exits while individual buttons remain available to inspect. G3 is open independently, so there is no TV turning dependency.
+- T7 profiles the production page at 720p on software WebGL. Tile traversal dominated the shared renderer under both CPU limits and overlaps the GameWorld optimisation branches. TV changes target the observed mutation observer and controller sampling costs.

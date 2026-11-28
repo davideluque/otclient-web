@@ -21,17 +21,18 @@ export function standardProfile(): Profile {
 }
 
 export function normalize(pad: RawPad, profile: Profile): Snapshot {
+  const rawButtons = pad.buttons, axes = pad.axes;
   function value(control: Control): number {
     const src = profile[control];
     if (!src) return 0;
     if ('button' in src) {
-      const b = pad.buttons[src.button];
+      const b = rawButtons[src.button];
       return b?.pressed ? 1 : b?.value ?? 0;
     }
-    const raw = pad.axes[src.axis] ?? src.neutral;
+    const raw = axes[src.axis] ?? src.neutral;
     // A hat encodes positions on ONE axis. Two cardinal positions on the
     // same side of neutral cannot be distinguished by signed magnitude.
-    if (['up','down','left','right'].includes(control)) {
+    if (control === 'up' || control === 'down' || control === 'left' || control === 'right') {
       return Math.abs(raw - src.active) < 0.12 ? 1 : 0;
     }
     return Math.max(0, Math.min(1, (raw - src.neutral) / (src.active - src.neutral)));
@@ -90,12 +91,13 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
         activity.set(pad.index,entry);
       }
       entry.frame = frame;
-      for (let i = 0; i < pad.buttons.length; i++) {
-        const down = pad.buttons[i].pressed || pad.buttons[i].value > .6;
+      const rawButtons = pad.buttons;
+      for (let i = 0; i < rawButtons.length; i++) {
+        const down = rawButtons[i].pressed || rawButtons[i].value > .6;
         if (down && !entry.held[i]) entry.lastPress = ++sequence;
         entry.held[i] = down;
       }
-      entry.held.length = pad.buttons.length;
+      entry.held.length = rawButtons.length;
       if (entry.lastPress > latest) { selected = pad; latest = entry.lastPress; }
     }
     for (const [index,entry] of activity) if (entry.frame !== frame) activity.delete(index);

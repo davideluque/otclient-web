@@ -25,3 +25,7 @@ Place code accordingly:
 When touching protocol code, ask "would an 8.x implementation reuse this
 unchanged?" — if not, it belongs under the version folder, reached through
 the `GameProtocol` interface rather than imported directly.
+
+## Player-facing changes
+
+For each change a player can see, include a line in `src/lib/changelog.ts` in the same pull request. Use the merge date, keep newest entries first, and describe what the player can do or see. Internal tooling and test-only changes do not need entries.

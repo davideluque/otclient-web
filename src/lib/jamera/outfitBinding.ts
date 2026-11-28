@@ -7,7 +7,7 @@ import { Direction } from '../player';
 
 function drawPreview(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas | null) {
   const fg = atlas?.creatureIndex.get(outfit.lookType)?.frameGroup;
-  canvas.hidden = !fg;
+  canvas.style.display = fg ? 'block' : 'none';
   if (!fg || !atlas) return;
   canvas.width = 32 * fg.width;
   canvas.height = 32 * fg.height;
@@ -30,7 +30,7 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
   const op = protocol.serverOpcodes.OutfitWindow;
   let panel: HTMLDialogElement | null = null;
   function close() { panel?.remove(); panel = null; }
-  function show({current,first,last}: OutfitWindow) {
+  function show({current,first,last,canApply}: OutfitWindow) {
     close();
     if (last < first) return;
     const outfit = {...current,lookType:Math.max(first,Math.min(last,current.lookType))};
@@ -40,7 +40,7 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
     const title = document.createElement('h2');
     title.textContent = 'Change outfit';
     const preview = document.createElement('canvas');
-    preview.style.cssText = 'display:block;width:6em;image-rendering:pixelated;margin:auto';
+    preview.style.cssText = 'width:6em;image-rendering:pixelated;margin:auto';
     panel.append(title,preview);
     const row = (label: string, input: HTMLElement) => {
       const el = document.createElement('label');
@@ -49,17 +49,26 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
       panel?.appendChild(el);
     };
     const styles = document.createElement('select');
+    styles.setAttribute('aria-label','Outfit');
     for (let id = first; id <= last; id++) styles.add(new Option('Style ' + (id-first+1),String(id)));
+    styles.disabled = !canApply;
     styles.value = String(outfit.lookType);
     styles.onchange = () => { outfit.lookType = Number(styles.value); drawPreview(preview,outfit,atlas()); };
     row('Outfit',styles);
     for (const part of ['head','body','legs','feet'] as const) {
       const input = document.createElement('input');
       input.type = 'range'; input.min = '0'; input.max = '132'; input.value = String(outfit[part]);
+      input.disabled = !canApply;
       input.oninput = () => { outfit[part] = Number(input.value); drawPreview(preview,outfit,atlas()); };
       row(part[0].toUpperCase()+part.slice(1),input);
     }
     const apply = document.createElement('button'), cancel = document.createElement('button');
+    apply.disabled = !canApply;
+    if (!canApply) {
+      const reason = document.createElement('p');
+      reason.textContent = 'This server outfit is read-only.';
+      panel.appendChild(reason);
+    }
     apply.textContent = 'Apply';
     cancel.textContent = 'Cancel';
     apply.onclick = () => { client.send(protocol.outfits.set(outfit)); close(); };
@@ -67,6 +76,8 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
     panel.addEventListener('cancel',close);
     panel.append(apply,cancel);
     document.body.appendChild(panel);
+    // Keep the dialog's native arrows and shortcuts inside the modal.
+    panel.addEventListener('keydown', e => e.stopPropagation());
     panel.showModal();
     drawPreview(preview,outfit,atlas());
   }

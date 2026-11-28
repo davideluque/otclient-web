@@ -493,6 +493,7 @@ export interface EffectsProtocol {
 }
 
 export interface MovementProtocol {
+  buildTurn(direction: 0 | 1 | 2 | 3): OutputPacket;
   /** Build the client→server packet for one step in `direction`. */
   buildMove(direction: WalkDirection): OutputPacket;
   /**
@@ -626,6 +627,7 @@ export interface ClientOpcodes {
  */
 export type PlayerOutfit = MapCreature['outfit'];
 export interface OutfitWindow {
+  canApply: boolean;
   current: PlayerOutfit;
   first: number;
   last: number;

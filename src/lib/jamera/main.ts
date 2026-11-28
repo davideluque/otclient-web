@@ -668,7 +668,9 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   applyJoystickVisibility();
   joystickQuery.addEventListener('change', applyJoystickVisibility);
 
-  const keyboard = createKeyboard();
+  const keyboard = createKeyboard({
+    onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
+  });
 
   const walker = createWalkController({
     client,

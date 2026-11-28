@@ -13,7 +13,12 @@ it.each([
 ] as const)('consumes outfit and offered range, leaving the next opcode', (bytes,lookType,head) => {
   const p = new InputPacket(Uint8Array.from([...bytes,0xaa]).buffer);
   const choice = parseOutfitWindow(p);
-  expect(choice).toMatchObject({current:{lookType,head},first:128,last:134});
+  expect(choice).toMatchObject({current:{lookType,head},first:128,last:134,canApply:true});
   expect(p.getU8()).toBe(0xaa);
 });
 
+
+it('marks the legacy style offered to old male characters as read-only', () => {
+  const bytes = Uint8Array.from([160, 1, 2, 3, 4, 160, 160]);
+  expect(parseOutfitWindow(new InputPacket(bytes.buffer)).canApply).toBe(false);
+});

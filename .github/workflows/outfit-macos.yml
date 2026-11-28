@@ -1,0 +1,22 @@
+name: macOS browser tests
+
+on:
+  push:
+    branches: [test/outfit-select-macos]
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --only-shell chromium
+      - run: npm run test:e2e

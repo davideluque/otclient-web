@@ -115,3 +115,7 @@ Each entry updates [the draft integration PR](https://github.com/davideluque/otc
 - `19c03ec` **C2 · Measurements for the hardware session** — Production smoke injects axis motion and a key, captures a changed resting value, and checks features and a diagnostics exception in the saved host report.
 
 - **C3 · Opt-in repeat casting** — Mapping and editor tests cover disarming and persistence. Browser smoke measures the interval between outgoing casts, receives multiple server echoes and verifies release stops casting.
+
+## Third pass
+
+T1 adds an independent x64 Chromium 79 production play test and retains screenshots and process logs from the runner.

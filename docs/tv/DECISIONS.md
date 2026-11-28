@@ -76,3 +76,7 @@ Pair raw transitions with the nearest keydown within ±100 ms. Save report captu
 ### C3 · Opt-in repeat casting
 
 Store a repeat preference for each of the 24 slots, off by default. Only a new press arms repeat on its current layer. While held, the input core retries locally at most once every 120 ms and the shared combat binding enforces the actual spell cooldown. Turning the option off restores single-press casting.
+
+## Third pass
+
+T1 verifies the reported browser major before running either resolution. The temporary Puppeteer 2 installation is isolated from the client lockfile.

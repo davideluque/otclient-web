@@ -1,0 +1,42 @@
+name: TV Chromium 79
+
+on:
+  push:
+    branches: [feature/tv-gamepad]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run tv:build
+      - name: Install legacy driver outside the checkout
+        run: npm install --prefix "$RUNNER_TEMP/legacy" puppeteer@2.0.0
+      - name: Exercise both TV resolutions
+        env:
+          WS_ALLOWED_ORIGINS: http://127.0.0.1:8180
+        run: |
+          mkdir -p test-results/chromium79
+          export PUPPETEER_2_DIR="$RUNNER_TEMP/legacy"
+          chrome=$(cd "$PUPPETEER_2_DIR" && node -p 'require("puppeteer").executablePath()')
+          npm exec -- tsx proxy/mockOtServer.ts > test-results/chromium79/mock.log 2>&1 &
+          npm run proxy > test-results/chromium79/proxy.log 2>&1 &
+          npm exec -- vite preview --config vite.tv.config.ts --port 8180 --strictPort > test-results/chromium79/preview.log 2>&1 &
+          curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8180/jamera.html -o /dev/null
+          node scripts/chromium79-smoke.mjs "$chrome" 'http://127.0.0.1:8180/jamera.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090' 2>&1 | tee test-results/chromium79/browser.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chromium79-evidence
+          path: test-results/chromium79/

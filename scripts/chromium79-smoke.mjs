@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { controllerFlow, fakeController } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
@@ -10,10 +11,16 @@ if (!executablePath || !url || !process.env.PUPPETEER_2_DIR) {
 const requireOld = createRequire(resolve(process.env.PUPPETEER_2_DIR,'package.json'));
 const browser = await requireOld('puppeteer').launch({executablePath, args:['--use-gl=swiftshader']});
 try {
+  const version = await browser.version();
+  console.log('Browser',version);
+  if (!/Chrome\/79\./.test(version)) throw Error('Expected Chromium 79, got ' + version);
+  await mkdir('test-results/chromium79',{recursive:true});
   for (const [width,height] of [[1280,720],[1920,1080]]) {
     const page = await browser.newPage();
     const errors = [];
-    page.on('pageerror', e => errors.push(e.message));
+    page.on('pageerror', e => { errors.push(e.message); console.error(e.stack || e.message); });
+    page.on('console', msg => console.log('Browser',msg.type(),msg.text()));
+    page.on('requestfailed', req => console.error('Request failed',req.url(),req.failure()));
     await page.setViewport({width,height});
     await page.evaluateOnNewDocument(fakeController);
     await page.setRequestInterception(true);
@@ -22,8 +29,12 @@ try {
       if (Object.hasOwn(mockAssets,name)) req.respond({status:200,contentType:'application/octet-stream',body:mockAssets[name]});
       else req.continue();
     });
-    await controllerFlow(page,url,true);
-    if (errors.length) throw Error(errors.join('\n'));
+    try {
+      await controllerFlow(page,url,true);
+      if (errors.length) throw Error(errors.join('\n'));
+    } finally {
+      await page.screenshot({path:'test-results/chromium79/' + width + 'x' + height + '.png'});
+    }
     await page.close();
   }
 } finally { await browser.close(); }

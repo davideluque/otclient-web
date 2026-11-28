@@ -40,6 +40,8 @@ export interface KeyboardOptions {
   /** Custom bindings. Merged on top of defaults — pass a partial map to
    *  override specific keys while keeping the rest. */
   bindings?: Record<string, KeyAction>;
+  /** Fires once for a Ctrl-arrow turn. */
+  onTurn?: (direction: Direction) => void;
   /** Fires on toggle actions (e.g. night mode). */
   onToggle?: (id: string) => void;
 }
@@ -82,6 +84,12 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     const action = bindings[e.code];
     if (!action) return;
 
+    if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow')) {
+      e.preventDefault();
+      onKeyUp(e);
+      if (!e.repeat) opts.onTurn(action.dir);
+      return;
+    }
     if (action.type === 'move') {
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);

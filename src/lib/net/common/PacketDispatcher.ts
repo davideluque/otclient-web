@@ -1,3 +1,4 @@
+import { recordUnhandledOpcode } from '../../diagnostics';
 import { debugConsole } from '../../debugConsole';
 import type { InputPacket } from './InputPacket';
 
@@ -52,6 +53,7 @@ export class PacketDispatcher {
         this.defaultHandler(packet);
         return; // Can't continue — unknown opcode means unknown data length
       } else {
+        recordUnhandledOpcode(opcode);
         debugConsole?.warn(`Unhandled opcode: 0x${opcode.toString(16).padStart(2, '0')}`);
         return; // Can't determine packet boundary for unknown opcodes
       }

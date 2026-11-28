@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-28', text: 'If the game runs into a problem, choose Save diagnostics to download a short report.' },
   { date: '2026-11-28', text: 'Auto-attack keeps hunting monsters after a kill and gives a refused target a few seconds before trying again.' },
   { date: '2026-11-28', text: 'Cast your three spells with F1–F3, open chat with Enter, or press F10 to see the keyboard controls.' },
   { date: '2026-11-28', text: 'Open Outfit from the game menu to preview a new look and change your colours.' },

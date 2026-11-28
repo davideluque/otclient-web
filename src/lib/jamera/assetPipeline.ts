@@ -1,3 +1,4 @@
+import { recordFailure } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { tryAutoloadFiles } from '../assetAutoload';
 import type { CompleteLoadedFiles } from '../fileLoader';
@@ -145,6 +146,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
           // buffers are useful for diagnosing the failure in DevTools.
           // `instanceof Error` because JS allows throwing anything; the
           // cast-and-`.message` form crashes if a non-Error is thrown.
+          recordFailure('Sprite atlas build failed');
           debugConsole?.warn('[jamera] atlas build failed:', err instanceof Error ? err.message : err);
         }
         if (import.meta.env.DEV && typeof window !== 'undefined') {
@@ -159,6 +161,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
       },
     })
       .catch((err) => {
+        recordFailure('Asset loading failed');
         debugConsole?.warn('[jamera] asset auto-load failed:', err instanceof Error ? err.message : err);
       })
       .finally(() => {

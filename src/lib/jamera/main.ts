@@ -1,4 +1,5 @@
 import type { Controller } from '../gamepad/runtime';
+import { recordFailure, enableDiagnosticsDownload } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { mountLoginScreen } from './loginScreen';
 import type { GameClient } from '../net/common/GameClient';
@@ -51,6 +52,8 @@ import { createAssetPipeline } from './assetPipeline';
 import { Application } from 'pixi.js';
 import { resolveProxyOverride } from './proxyUrl';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
+
+enableDiagnosticsDownload();
 
 const root = document.getElementById('jamera-root');
 if (!root) {
@@ -403,6 +406,7 @@ const login = mountLoginScreen(root, {
       (window as unknown as { jameraChat: typeof teardownChat }).jameraChat = teardownChat;
     }
     ensurePixiApp().catch((err) => {
+      recordFailure('Game renderer failed to start');
       debugConsole?.warn('[jamera] PIXI bootstrap failed:', err);
     });
     void mountRenderer(world, teardownChat.manager, client);

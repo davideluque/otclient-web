@@ -60,10 +60,10 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(await preview.evaluate(canvas => Array.from(canvas.getContext('2d').getImageData(0, 0, 1, 1).data)))
       .toEqual([200, 125, 50, 255]);
     const styles = outfit.getByRole('combobox', {name:'Outfit',exact:true});
-    await styles.press('ArrowDown');
+    await styles.selectOption('129');
     await expect(styles).toHaveValue('129');
     await expect(preview).toBeHidden();
-    await styles.press('ArrowUp');
+    await styles.selectOption('128');
     await expect(preview).toBeVisible();
     await outfit.getByLabel('Head').fill('41');
     await outfit.getByRole('button',{name:'Apply'}).click();

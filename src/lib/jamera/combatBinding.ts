@@ -21,6 +21,7 @@ import type { GameWorld } from '../GameWorld';
 export interface CombatBindingHandle {
   /** Re-read the configured spell slots (the customizer's apply hook). */
   reloadSpells(): void;
+  castSlot(index: number): void;
   /** Whether auto-attack is engaged (tests + the Settings toggle read this). */
   readonly attacking: boolean;
   /** The currently attacked creature id (0 = none) — battle list highlight. */
@@ -151,6 +152,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
 
   return {
     reloadSpells,
+    castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return attacking ? currentTarget : 0; },
     setAttacking,

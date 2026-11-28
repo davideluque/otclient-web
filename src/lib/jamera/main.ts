@@ -41,6 +41,7 @@ import {
 } from '../render/motion/prewalk';
 import { resolveSelfMotionMode } from '../render/motion/selfMotion';
 import { createJoystick } from '../joystick';
+import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createKeyboard } from '../keyboard';
 import type { Direction } from '../player';
 import { DatAttr } from '../dat';
@@ -664,6 +665,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   joystickQuery.addEventListener('change', applyJoystickVisibility);
 
   const keyboard = createKeyboard();
+  const stopShortcuts = bindDesktopShortcuts(i => teardownCombat?.castSlot(i),
+    () => teardownChat?.presentation.openQuick(true));
 
   const walker = createWalkController({
     client,
@@ -705,6 +708,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     joystickQuery.removeEventListener('change', applyJoystickVisibility);
     joystick.destroy();
     keyboard.destroy();
+    stopShortcuts();
     teardownMovement = null;
   };
 }

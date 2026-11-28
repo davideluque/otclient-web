@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   { date: '2026-11-28', text: 'Hold Ctrl and press an arrow to face that direction without walking.' },
   { date: '2026-11-26', text: 'Walking keeps unchanged scenery on screen between steps. Tall objects to the south now cover creatures behind them.' },
   { date: '2026-11-26', text: 'On phones with a notch or home indicator, the camera and controls fit the usable screen. Dragged panels stay within reach after you rotate.' },
+  { date: '2026-11-26', text: 'Loading now stops if a map is cut short or a graphics file declares an empty sprite, before damaged scenery reaches the screen.' },
   { date: '2026-11-26', text: 'Ask a shopkeeper for trade to open the shop, choose an amount, and buy or sell items.' },
   { date: '2026-11-26', text: 'In the offline map, lights now come from the floor you are exploring when you go upstairs or underground.' },
   { date: '2026-07-14', text: 'Your character now starts moving the instant you walk or tap instead of waiting for the server \u2014 the step-pause-step stutter at low levels is gone. Add ?selfmotion=playout to the URL to compare against the old behavior.' },

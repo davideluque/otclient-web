@@ -49,3 +49,17 @@ describe('PacketDispatcher', () => {
     expect(handler).toHaveBeenCalledTimes(3);
   });
 });
+
+it('can await and cancel the next inbound frame without replacing opcode handlers', () => {
+  const d = new PacketDispatcher(), observed = vi.fn(), handled = vi.fn();
+  d.on(1,handled);
+  const cancel = d.nextFrame(observed);
+  cancel();
+  d.dispatch(makePacket(1));
+  expect(observed).not.toHaveBeenCalled();
+  d.nextFrame(observed);
+  d.dispatch(makePacket(1));
+  d.dispatch(makePacket(1));
+  expect(observed).toHaveBeenCalledOnce();
+  expect(handled).toHaveBeenCalledTimes(3);
+});

@@ -1,3 +1,4 @@
+import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
 import { createSpellBar, type SpellBarHandle } from '../spellBar';
 import { loadSpellSlots, spellByWords, spellIconUrl } from '../spells';
@@ -21,6 +22,8 @@ import type { GameWorld } from '../GameWorld';
 export interface CombatBindingHandle {
   /** Re-read the configured spell slots (the customizer's apply hook). */
   reloadSpells(): void;
+  cast(words: string): boolean;
+  cooldownUntil(words: string): number;
   castSlot(index: number): void;
   /** Whether auto-attack is engaged (tests + the Settings toggle read this). */
   readonly attacking: boolean;
@@ -34,6 +37,7 @@ export interface CombatBindingHandle {
    * The same id again disengages (classic battle-list toggle).
    */
   attackTarget(id: number): void;
+  attackNextMonster(): void;
   destroy(): void;
 }
 
@@ -53,24 +57,35 @@ function slotSpells(): Array<{ id: string; label: string; iconUrl: string | null
   });
 }
 
-export function bindCombat(client: GameClient, world: GameWorld): CombatBindingHandle {
+export function bindCombat(client: GameClient, world: GameWorld, restrictTargets = false): CombatBindingHandle {
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
   const retryAfter = new Map<number, number>();
 
-  const send = (packet: { toUint8Array(): Uint8Array }): void => {
+  const send = (packet: { toUint8Array(): Uint8Array }): boolean => {
     try {
       client.send(packet as Parameters<GameClient['send']>[0]);
+      return true;
     } catch (e) {
       debugConsole?.warn('[jamera] combat send failed:', e instanceof Error ? e.message : e);
+      return false;
     }
   };
 
-  let bar: SpellBarHandle = createSpellBar({
-    spells: slotSpells(),
-    onCast: (id) => send(protocol.chat.buildSay(id)),
-  });
+  const deadlines = new Map<string, number>();
+  const cooldownUntil = (words: string): number => deadlines.get(words) ?? 0;
+  function cast(words: string): boolean {
+    const spell = spellByWords(words);
+    const now = performance.now();
+    if (!spell || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
+    if (!send(protocol.chat.buildSay(spell.words))) return false;
+    deadlines.set(words, now + spell.cooldownMs);
+    bar.triggerCooldown(words);
+    return true;
+  }
+  const mountBar = () => createSpellBar({ spells: slotSpells(), onCast: cast, externalCooldown: true });
+  let bar: SpellBarHandle = mountBar();
 
   // The auto-attack toggle is the bar's corner anchor — the big button
   // the spell slots fan around (the MOBA basic-attack position). The
@@ -93,17 +108,8 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
     for (const [id, deadline] of retryAfter) {
       if (deadline <= now) retryAfter.delete(id);
     }
-    let best = 0;
-    let bestDist = Infinity;
-    for (const c of world.getAllCreatures()) {
-      if (retryAfter.has(c.id) || !protocol.creature.isMonsterId(c.id) || c.id === world.playerCreatureId || c.z !== world.playerZ || c.health <= 0) continue;
-      const d = Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY));
-      if (d < bestDist) {
-        bestDist = d;
-        best = c.id;
-      }
-    }
-    return best;
+    return battleCandidates(world, protocol.creature.isMonsterId)
+      .find(candidate => !retryAfter.has(candidate.id))?.id ?? 0;
   }
 
   const retarget = (): void => {
@@ -142,6 +148,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
   const attackTarget = (id: number): void => {
+    if (restrictTargets && !battleCandidates(world, protocol.creature.isMonsterId).some(c => c.id === id)) return;
     if (attacking && currentTarget === id) {
       setAttacking(false); // tap the engaged target again = stop
       return;
@@ -157,20 +164,33 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
     // Rebuild the bar with the new slots; the ⚔ circle rides the bar,
     // so re-prepend it (it keeps its current visual state).
     bar.destroy();
-    bar = createSpellBar({
-      spells: slotSpells(),
-      onCast: (id) => send(protocol.chat.buildSay(id)),
-    });
+    bar = mountBar();
+    for (const [words, end] of deadlines) {
+      const remaining = end - performance.now();
+      if (remaining > 0) bar.triggerCooldown(words, remaining);
+    }
     bar.el.prepend(attackBtn);
   };
 
   return {
     reloadSpells,
+    cast,
+    cooldownUntil,
     castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return attacking ? currentTarget : 0; },
     setAttacking,
     attackTarget,
+    attackNextMonster() {
+      const candidates = battleCandidates(world, protocol.creature.isMonsterId);
+      if (!candidates.length) {
+        setAttacking(false);
+        return;
+      }
+      const index = candidates.findIndex((entry) => entry.id === currentTarget);
+      const next = candidates[(index + 1) % candidates.length].id;
+      if (next !== currentTarget) attackTarget(next);
+    },
     destroy: () => {
       dispatcher.off(protocol.serverOpcodes.CancelTarget);
       clearInterval(timer);

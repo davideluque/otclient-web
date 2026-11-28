@@ -22,6 +22,8 @@ export interface SpellBarOptions {
   spells: SpellDef[];
   /** Fires when a ready (off-cooldown) spell button is pressed. */
   onCast: (id: string) => void;
+  /** A session cast action owns readiness and starts the sweep for all input sources. */
+  externalCooldown?: boolean;
   parent?: HTMLElement;
 }
 
@@ -29,7 +31,7 @@ export interface SpellBarHandle {
   castSlot(index: number): void;
   readonly el: HTMLElement;
   /** Start a spell's cooldown sweep (also done automatically on cast). */
-  triggerCooldown(id: string): void;
+  triggerCooldown(id: string, remainingMs?: number): void;
   setEnabled(id: string, enabled: boolean): void;
   setVisible(visible: boolean): void;
   destroy(): void;
@@ -49,8 +51,8 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .spell-bar {
-      position: fixed; right: calc(10px + env(safe-area-inset-right, 0px));
-      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      position: fixed; right: calc(10px + var(--game-inset-right, env(safe-area-inset-right, 0px)));
+      bottom: calc(16px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       width: ${ANCHOR_SIZE / 2 + ARC_RADIUS + BUTTON_SIZE / 2 + 4}px;
       height: ${ANCHOR_SIZE / 2 + ARC_RADIUS + BUTTON_SIZE / 2 + 4}px;
       z-index: 30; user-select: none; pointer-events: none;
@@ -77,7 +79,7 @@ function ensureStyles(): void {
     }
     .spell-bar button:disabled img { opacity: 0.4; filter: grayscale(1); }
     .spell-bar button .cd {
-      position: absolute; inset: 0; border-radius: 50%;
+      position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%;
       background: rgba(0,0,0,0.65);
       transform-origin: bottom;
       transform: scaleY(0);
@@ -99,24 +101,25 @@ export function createSpellBar(opts: SpellBarOptions): SpellBarHandle {
 
   function cast(id: string): void {
     const entry = entries.get(id);
-    if (!entry || entry.btn.disabled || performance.now() < entry.readyAt) return;
+    if (!entry || entry.btn.disabled || (!opts.externalCooldown && performance.now() < entry.readyAt)) return;
     opts.onCast(id);
-    triggerCooldown(id);
+    if (!opts.externalCooldown) triggerCooldown(id);
   }
 
-  function triggerCooldown(id: string): void {
+  function triggerCooldown(id: string, remainingMs?: number): void {
     const e = entries.get(id);
     if (!e) return;
-    e.readyAt = performance.now() + e.def.cooldownMs;
+    const duration = remainingMs ?? e.def.cooldownMs;
+    e.readyAt = performance.now() + duration;
     // Sweep: fill instantly, then shrink over the cooldown. Forcing a
     // reflow between the two transform writes makes the transition run.
     e.cd.style.transition = 'none';
-    e.cd.style.transform = 'scaleY(1)';
+    e.cd.style.transform = `scaleY(${duration / e.def.cooldownMs})`;
     void e.cd.offsetHeight;
-    e.cd.style.transition = `transform ${e.def.cooldownMs}ms linear`;
+    e.cd.style.transition = `transform ${duration}ms linear`;
     e.cd.style.transform = 'scaleY(0)';
     clearTimeout(e.timer);
-    e.timer = setTimeout(() => { e.readyAt = 0; }, e.def.cooldownMs);
+    e.timer = setTimeout(() => { e.readyAt = 0; }, duration);
   }
 
   // Fan the slots over the quarter circle: slot 1 sits straight left

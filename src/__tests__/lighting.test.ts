@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { computeAmbient, creatureLightSource, gatherLights, tibiaColorToHex } from '../lib/lighting';
+import { RenderTexture, Texture, type Application } from 'pixi.js';
+import { buildIlluminationOverlay, collectTileLights, computeAmbient, creatureLightSource, gatherLights, LightSpritePool, tibiaColorToHex } from '../lib/lighting';
+import type { TileSource } from '../lib/tileRenderer';
 import { DatAttr, ThingCategory } from '../lib/dat';
 import { TileMap } from '../lib/tileMap';
 import type { ThingType, FrameGroup } from '../lib/dat';
@@ -186,6 +188,36 @@ describe('gatherLights', () => {
       { x: 6, y: 5, z: 6, serverIds: [101] },
     ]);
     expect([...gatherLights(tm, datIndex, 0, 0, 10, 10, 7)]).toHaveLength(1);
+  });
+});
+
+describe('tile light caching', () => {
+  const datIndex = new Map<number, ThingType>([
+    [200, thing(200, new Map([[DatAttr.Light, { intensity: 7, color: 206 }]]))],
+  ]);
+  const source = (tiles: { x: number; y: number }[], scans: number[] = []): TileSource => ({
+    *tilesInRegion(x1, y1, x2, y2, z) {
+      scans.push(z);
+      for (const t of tiles) {
+        if (t.x >= x1 && t.x <= x2 && t.y >= y1 && t.y <= y2) yield { x: t.x, y: t.y, z, flags: 0, items: [{ clientId: 200 }] };
+      }
+    },
+  });
+
+  it('collects lights whose bubble reaches the region, not beyond it', () => {
+    const lights = collectTileLights(source([{ x: -7, y: 5 }, { x: -8, y: 5 }, { x: 17, y: 17 }]), datIndex, 0, 0, 10, 10, 7);
+    expect(lights.map(l => [l.x, l.y])).toEqual([[-7, 5], [17, 17]]);
+  });
+
+  it('builds the overlay from a supplied tile light list without scanning tiles', () => {
+    const scans: number[] = [];
+    const rendered: number[] = [];
+    const app = { renderer: { render: ({ container }: { container: { children: unknown[] } }) => rendered.push(container.children.length) } } as unknown as Application;
+    const cached = collectTileLights(source([{ x: 2, y: 2 }, { x: 3, y: 3 }]), datIndex, 0, 0, 10, 10, 7);
+    buildIlluminationOverlay(app, source([], scans), datIndex, Texture.WHITE, RenderTexture.create({ width: 1, height: 1 }),
+      new LightSpritePool(), 0, 0, 10, 10, [7], { ambientColor: 0x404868, enabled: true, tileLights: cached });
+    expect(scans).toEqual([]);
+    expect(rendered).toEqual([3]); // ambient fill + two cached bubbles
   });
 });
 

@@ -54,6 +54,15 @@ class FrameWriter {
  * every other visible floor empty — using the same shared-skip-marker
  * encoding as GetMapDescription (markers cover 1 + count cells).
  */
+const stress = process.env.TV_STRESS === '1';
+// Thirty independent north/south lanes in the initial 18 × 14 view.
+// Keep the centre column clear for the player and the normal targeting fixtures.
+const lanes = Array.from({length:30}, (_,i) => ({
+  col: 2 + (i % 6) * 2 + (i % 6 >= 3 ? 1 : 0),
+  row: 1 + Math.floor(i / 6) * 2,
+  id: 0x40000100 + i,
+}));
+
 function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: number): void {
   const floors = playerZ <= 7 ? [7, 6, 5, 4, 3, 2, 1, 0] : [playerZ - 2, playerZ - 1, playerZ, playerZ + 1, playerZ + 2];
   for (const z of floors) {
@@ -67,13 +76,18 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
       // the creature or every step would duplicate the player.
       const isFullMap = width === 18 && height === 14;
       const playerCell = 8 * height + 6;
-      const inhabitants = new Map<number, [number,string]>([
-        [playerCell,[PLAYER_ID,'Trinity']], [playerCell-1,[0x10000002,'Other player']],
-        [playerCell+2,[0x40000001,'Rat']], [playerCell+3,[0x40000002,'Bat']],
+      const neighbours = new Map<number, [number, string]>([
+        [playerCell, [PLAYER_ID, 'Trinity']],
+        [playerCell - 1, [0x10000002, 'Other player']],
+        [playerCell + 2, [0x40000001, 'Rat']],
+        [playerCell + 4, [0x40000002, 'Wolf']],
       ]);
+      if (stress && isFullMap) for (const lane of lanes) {
+        neighbours.set(lane.col * height + lane.row, [lane.id, 'Training rat']);
+      }
       for (let i = 0; i < width * height; i++) {
         w.u16(GROUND_ID);
-        const creature = isFullMap && z === SPAWN.z ? inhabitants.get(i) : undefined;
+        const creature = isFullMap && z === SPAWN.z ? neighbours.get(i) : undefined;
         if (creature) {
           // The player stands on the first tile (known-creature form not
           // needed — 0x61 introduces it with name + outfit).
@@ -125,6 +139,7 @@ const loginServer = net.createServer((socket) => {
 const gameServer = net.createServer((socket) => {
   const player = { ...SPAWN };
   let entered = false;
+  let simulateTargetLoss = false;
   let buffered = Buffer.alloc(0);
 
   const send = (w: FrameWriter): void => { socket.write(w.frame()); };
@@ -135,12 +150,31 @@ const gameServer = net.createServer((socket) => {
     w.u8(0x0a).u32(PLAYER_ID).u16(0x0032).u8(0x00); // SelfAppear
     w.u8(0x64).pos(player.x, player.y, player.z);
     writeMapArea(w, 18, 14, player.z);
+    if (stress) animateStressScene();
     // Stats (0xA0): hp, maxhp, cap, exp, level, level%, mana, maxmana,
     // mlevel, mlevel%, soul.
     w.u8(0xa0).u16(150).u16(185).u16(400).u32(4200).u16(8).u8(50)
       .u16(35).u16(90).u8(2).u8(20).u8(100);
     w.u8(0xb4).u8(0x11).str('Welcome to the mock server.');
     send(w);
+  }
+
+  function animateStressScene() {
+    let offset = 0;
+    let tick = 0;
+    const timer = setInterval(() => {
+      const w = new FrameWriter();
+      const next = 1 - offset;
+      w.u8(0xaa).str('Training rat').u8(1).pos(SPAWN.x, SPAWN.y, SPAWN.z).str('Stress tick ' + ++tick);
+      for (const lane of lanes) {
+        const x = SPAWN.x - 8 + lane.col, y = SPAWN.y - 6 + lane.row;
+        w.u8(0x6d).pos(x, y + offset, SPAWN.z).u8(1).pos(x, y + next, SPAWN.z);
+      }
+      w.u8(0x83).pos(SPAWN.x + next, SPAWN.y, SPAWN.z).u8(1);
+      offset = next;
+      send(w);
+    }, 400);
+    socket.once('close', () => clearInterval(timer));
   }
 
   function move(dx: number, dy: number, opcode: number): void {
@@ -151,6 +185,26 @@ const gameServer = net.createServer((socket) => {
     // The new edge slice: a column for east/west, a row for north/south.
     writeMapArea(w, dx !== 0 ? 1 : 18, dx !== 0 ? 14 : 1, player.z);
     send(w);
+  }
+
+  // Screen catalogue fixtures run only in the production-layout smoke harness.
+  // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
+  function layoutFixture(text: string): boolean {
+    if (process.env.TV_LAYOUT_FIXTURES !== '1') return false;
+    const w = new FrameWriter();
+    switch (text) {
+      case 'fixture container': w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
+      // Jamera shop extension, Protocol76::sendShopWindow at 95e873b.
+      case 'fixture shop':
+        w.u8(0x7a).str('Merchant').u16(1).u16(GROUND_ID).u16(GROUND_ID).u8(0).str('Herbs').u32(4).u32(1);
+        break;
+      case 'fixture letter': w.u8(0x96).u32(1).u16(GROUND_ID).u16(4).str('Home').str(''); break;
+      case 'fixture trade': w.u8(0x7e).str('Other player').u8(1).u16(GROUND_ID); break;
+      case 'fixture death': w.u8(0xb4).u8(0x13).str('You are dead.'); break;
+      default: return false;
+    }
+    send(w);
+    return true;
   }
 
   function handlePacket(payload: Buffer): void {
@@ -182,17 +236,30 @@ const gameServer = net.createServer((socket) => {
       case 0x67: move(0, 1, 0x67); break;
       case 0x68: move(-1, 0, 0x68); break;
       case 0xa1: {
+        if (payload.length !== 5) break;
         const id = payload.readUInt32LE(1);
-        const reply = new FrameWriter().u8(0xb4).u8(0x11).str('Attack request ' + id);
+        const reply = new FrameWriter().u8(0xb4).u8(0x11).str('Target ' + id);
         // First monster dies. The other stays visible but refuses the attack.
-        if (id === 0x40000001) reply.u8(0x8c).u32(id).u8(0);
-        send(reply.u8(0xa3));
+        if (simulateTargetLoss && id === 0x40000001) reply.u8(0x8c).u32(id).u8(0);
+        if (simulateTargetLoss) reply.u8(0xa3);
+        send(reply);
         break;
       }
+      case 0x7c:
+        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7c));
+        break;
+      case 0x80:
+        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7f));
+        break;
+      case 0x87:
+        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
+        break;
       case 0x96: { // say → echo back as creature speech
         // payload: opcode, U8 type, string text
         const len = payload[2] | (payload[3] << 8);
         const text = payload.subarray(4, 4 + len).toString('latin1');
+        if (text === 'fixture target loss') simulateTargetLoss = true;
+        if (layoutFixture(text)) break;
         const w = new FrameWriter();
         w.u8(0xaa).str('Trinity').u8(0x01).pos(player.x, player.y, player.z).str(text);
         send(w);

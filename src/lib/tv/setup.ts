@@ -1,0 +1,55 @@
+import './tv.css';
+import type { SettingsSlider } from '../settingsPane';
+
+export function configureTV(): SettingsSlider {
+  const root = document.documentElement;
+  const key = 'jamera.tv.textSize';
+  let size = 2;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === '1' || saved === '3') size = Number(saved);
+  } catch { /* Storage is optional. */ }
+  root.dataset.tvTextSize = String(size);
+  document.documentElement.classList.add('tv-layout');
+  const resize = () => {
+    const style = document.documentElement.style;
+    for (const side of ['top','bottom']) style.setProperty('--game-inset-' + side, Math.round(innerHeight * .05) + 'px');
+    for (const side of ['left','right']) style.setProperty('--game-inset-' + side, Math.round(innerWidth * .05) + 'px');
+  };
+  resize();
+  window.addEventListener('resize', resize);
+  return {
+    kind: 'slider', label: 'TV text size', hint: '1 Small · 2 Medium · 3 Large',
+    min: 1, max: 3, step: 1, get: () => size,
+    set(value) {
+      size = value;
+      root.dataset.tvTextSize = String(size);
+      try { localStorage.setItem(key,String(size)); } catch { /* Session only. */ }
+    },
+  };
+}
+
+export function rememberField(name: 'account' | 'password', label: string): void {
+  const form = document.querySelector<HTMLFormElement>('.jamera-login form');
+  if (!form) return;
+  const input = form.querySelector<HTMLInputElement>('input[name="' + name + '"]')!;
+  const key = 'jamera.tv.' + name;
+  const option = document.createElement('label');
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  const showWhileEditing = () => { checkbox.disabled = input.disabled; option.hidden = input.disabled; };
+  showWhileEditing();
+  new MutationObserver(showWhileEditing).observe(input, { attributes:true, attributeFilter:['disabled'] });
+  option.append(checkbox, label);
+  form.insertBefore(option, form.querySelector('button'));
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) { input.value = saved; checkbox.checked = true; }
+  } catch { /* Storage disabled. */ }
+  checkbox.onchange = () => {
+    try { if (!checkbox.checked) localStorage.removeItem(key); } catch { /* Optional. */ }
+  };
+  form.addEventListener('submit', () => {
+    try { if (checkbox.checked) localStorage.setItem(key, input.value); } catch { /* Optional. */ }
+  });
+}

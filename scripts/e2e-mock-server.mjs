@@ -38,10 +38,16 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(initial.names).toContain('Trinity');
     await expect(page.locator('body > canvas')).toBeVisible();
 
+    // Only this connection exercises automatic retargeting after death and refusal.
+    await page.locator('.game-menu-btn').click();
+    await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+    await page.locator('.full-chat-input-row input').fill('fixture target loss');
+    await page.locator('.full-chat-input-row button').click();
+    await page.locator('.full-chat-close').click();
     const attack = page.locator('.spell-bar button.anchor');
     await attack.click();
-    await expect(page.getByText('Attack request 1073741825').first()).toBeVisible();
-    await expect(page.getByText('Attack request 1073741826').first()).toBeVisible();
+    await expect(page.getByText('Target 1073741825').first()).toBeVisible();
+    await expect(page.getByText('Target 1073741826').first()).toBeVisible();
     await expect(attack).toHaveText('✋');
     await attack.click();
     await expect(attack).toHaveText('⚔');
@@ -86,7 +92,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await expect(page.getByRole('dialog',{name:'Keyboard controls'})).toContainText('Turn in place');
     await page.keyboard.press('Escape');
     await page.keyboard.press('F1');
-    await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(b => b.text === 'exura'));
+    await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(b => b.text.split('\n').includes('exura')));
     await page.keyboard.press('Enter');
     const chat = page.getByRole('dialog', { name: 'Quick chat' });
     await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();

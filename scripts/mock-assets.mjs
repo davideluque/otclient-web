@@ -8,15 +8,16 @@ function u32(value) {
   return [...u16(value & 0xffff), ...u16(value >>> 16)];
 }
 
-function thing(sprite, attrs = []) {
+function thing(sprite, attrs = [], animated = false) {
   // Attr terminator, 1x1 tile, one layer, one pattern per axis, one phase.
-  return [...attrs, 0xff, 1, 1, 1, 1, 1, 1, 1, ...u16(sprite)];
+  return [...attrs, 0xff, 1, 1, 1, 1, 1, 1, animated ? 2 : 1, ...u16(sprite), ...(animated ? u16(2) : [])];
 }
 
-function dat() {
-  const bytes = [...u32(0), ...u16(102), ...u16(128), ...u16(0), ...u16(0)];
-  for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(100)]));
+function dat(stress = false) {
+  const bytes = [...u32(0), ...u16(102), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+  for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(100)], stress && item === 102));
   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
+  if (stress) bytes.push(...thing(2, [], true));
   return Buffer.from(bytes);
 }
 
@@ -44,3 +45,5 @@ function otb() {
 }
 
 export const mockAssets = { 'Tibia.dat': dat(), 'Tibia.spr': spr(), 'items.otb': otb() };
+
+export const stressAssets = { ...mockAssets, 'Tibia.dat': dat(true) };

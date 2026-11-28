@@ -1,0 +1,31 @@
+# Playing with a DualSense
+
+Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. Selecting an account or password field opens a character grid. Choose **Done** to return to the form. Select **Log in**, then your character. Saving the account and saving the password are separate choices on this TV.
+
+| During play | What happens |
+|---|---|
+| D-pad or left stick | Walk north, east, south or west. Release to stop issuing steps. |
+| ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
+| Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
+| R3 | Target the next living monster on your floor, starting with the nearest. |
+| L3 | Stop attacking. |
+| Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
+| Create | Show or close your spell layout. |
+| L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
+
+In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust with left/right, and press ✕ again to navigate. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+
+| Game menu | What you can do |
+|---|---|
+| Controller spells | Choose a layer and button, then pick a spell or clear the slot. **Repeat while held** is optional per slot. Spells that require a name or other argument are marked unavailable. |
+| Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Calibration also opens this screen after saving a profile. |
+| Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
+| Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Item actions, map use, and choosing a use-with destination require a pointer. |
+| Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
+| Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
+| Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
+| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and brightness. |
+| Log out | Leave the current game. |
+
+The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).
+

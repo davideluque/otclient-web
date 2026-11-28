@@ -4,6 +4,14 @@ import type { InputPacket } from './InputPacket';
 export type OpcodeHandler = (packet: InputPacket) => void;
 
 export class PacketDispatcher {
+  private frameListener: (() => void) | null = null;
+
+  /** One-shot liveness observation. Leaves opcode handlers and packet offsets intact. */
+  nextFrame(listener: () => void): () => void {
+    this.frameListener = listener;
+    return () => { if (this.frameListener === listener) this.frameListener = null; };
+  }
+
   private handlers = new Map<number, OpcodeHandler>();
   private defaultHandler: OpcodeHandler | null = null;
 
@@ -29,6 +37,11 @@ export class PacketDispatcher {
    * Processes all opcodes in the packet (some server packets contain multiple).
    */
   dispatch(packet: InputPacket): void {
+    if (this.frameListener && packet.bytesLeft > 0) {
+      const listener = this.frameListener;
+      this.frameListener = null;
+      listener();
+    }
     while (packet.bytesLeft > 0) {
       const opcode = packet.getU8();
       const handler = this.handlers.get(opcode);

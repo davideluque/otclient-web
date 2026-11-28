@@ -1,0 +1,7 @@
+# CodeRabbit skips pull requests above its file limit. Leave out files it
+# cannot meaningfully review so larger feature PRs still get a review.
+reviews:
+  path_filters:
+    - "!**/*.png"
+    - "!package-lock.json"
+    - "!docs/tv/**"

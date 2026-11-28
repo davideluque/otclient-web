@@ -28,6 +28,8 @@ npm run dev
 
 Place your own `Tibia.dat`, `Tibia.spr` and `items.otb` in `public/assets/760/`. The Jamera client loads them from the URLs in that directory’s `manifest.json`.
 
+Run `npm run assets:check:760` to parse all four files listed in the local manifest, including the full map. The command reports each file separately and returns a failure status if a file is missing or the parser rejects it. The sprite check reads the header and offsets. Individual sprite payloads are decoded later during rendering.
+
 ## Connecting to an OT server
 
 Browsers can't open raw TCP sockets, so a small WebSocket↔TCP bridge sits

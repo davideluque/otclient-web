@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCached, consumeEvictionNotice, getCached, putCached } from '../lib/assetCache';
+import { assetFilename, identifyAsset } from '../lib/assetParseError';
 import type { CompleteLoadedFiles } from '../lib/fileLoader';
 
 function makeBundle(seed: number): CompleteLoadedFiles {
@@ -34,10 +35,12 @@ describe('assetCache', () => {
 
   it('roundtrips a bundle through put + get', async () => {
     const bundle = makeBundle(7);
+    identifyAsset(bundle.otbm, 'my-map.otbm');
     await putCached('760', bundle);
 
     const got = await getCached('760');
     expect(got).not.toBeNull();
+    expect(assetFilename(got!.otbm, 'world.otbm')).toBe('my-map.otbm');
     expect(new Uint8Array(got!.dat)).toEqual(new Uint8Array(bundle.dat));
     expect(new Uint8Array(got!.spr)).toEqual(new Uint8Array(bundle.spr));
     expect(new Uint8Array(got!.otb)).toEqual(new Uint8Array(bundle.otb));

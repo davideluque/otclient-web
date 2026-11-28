@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
@@ -109,3 +110,43 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     throw error;
   }
 });
+
+for (const [entry, damaged, expectedLabel] of [
+  ['map.html', 'custom.dat', 'Asset loading failed'],
+  ['jamera.html', 'custom.dat', 'Asset loading failed'],
+  ['jamera.html', 'custom.spr', 'Sprite atlas build failed'],
+]) {
+  test(entry + ' identifies a truncated ' + damaged, async ({ page }) => {
+    await page.route('**/assets/760/*', async route => {
+      const name = new URL(route.request().url()).pathname.split('/').pop();
+      if (name === 'manifest.json') return route.fulfill({ json: { files: {
+        dat: damaged.endsWith('.dat') ? damaged : 'Tibia.dat', spr: damaged.endsWith('.spr') ? damaged : 'Tibia.spr', otb: 'items.otb', otbm: 'world.otbm',
+      } } });
+      await route.fulfill({ body: name === damaged ? Buffer.alloc(1) : mockAssets[name] ?? Buffer.alloc(4) });
+    });
+    await page.goto('/' + entry + '?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    if (entry === 'jamera.html') {
+      await page.getByLabel('Account number').fill('1');
+      await page.getByLabel('Password').fill('1');
+      await page.getByRole('button', { name: 'Log in' }).click();
+      await page.getByRole('button', { name: /Trinity/ }).click();
+    }
+    const message = page.getByText(/custom\.(?:dat|spr).*Truncated input/i);
+    await expect(message).toBeVisible();
+    await expect(message).toContainText(damaged);
+    if (expectedLabel) {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('link', { name: 'Save diagnostics' }).click(),
+      ]);
+      const text = await readFile(await download.path(), 'utf8');
+      const entries = JSON.parse(text);
+      expect(entries.length).toBeGreaterThan(0);
+      for (const event of entries) {
+        expect(event).toEqual({ level: 'error', message: expectedLabel, time: expect.any(String) });
+      }
+      expect(text).not.toContain(damaged);
+      expect(text).not.toMatch(/truncated input/i);
+    }
+  });
+}

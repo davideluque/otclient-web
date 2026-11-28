@@ -1,5 +1,5 @@
 // Small, original 7.6 assets for the mock server's grass (102) and outfit (128).
-// Only two single-frame sprites are needed for the entire scene.
+// The occlusion fixture also uses three flat-colour items.
 function u16(value) {
   return [value & 0xff, value >>> 8];
 }
@@ -14,8 +14,11 @@ function thing(sprite, attrs = [], animated = false) {
 }
 
 function dat(stress = false) {
-  const bytes = [...u32(0), ...u16(102), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+  const bytes = [...u32(0), ...u16(105), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(100)], stress && item === 102));
+  // 64×64 item (four sprite pieces), an always-on-top item and a roof.
+  bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
+  bytes.push(...thing(4, [3]), ...thing(5, [0, ...u16(100)]));
   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
   if (stress) bytes.push(...thing(2, [], true));
   return Buffer.from(bytes);
@@ -28,11 +31,15 @@ function sprite(red, green, blue) {
 }
 
 function spr() {
-  const ground = sprite(40, 95, 50);
-  const creature = sprite(200, 125, 50);
-  const headerLength = 4 + 2 + 2 * 4;
-  const header = [...u32(0), ...u16(2), ...u32(headerLength), ...u32(headerLength + ground.length)];
-  return Buffer.concat([Buffer.from(header), ground, creature]);
+  const sprites = [[40, 95, 50], [200, 125, 50], [180, 40, 60], [30, 100, 210], [160, 65, 160]]
+    .map(rgb => sprite(...rgb));
+  let offset = 6 + sprites.length * 4;
+  const offsets = sprites.flatMap(image => {
+    const address = u32(offset);
+    offset += image.length;
+    return address;
+  });
+  return Buffer.concat([Buffer.from([...u32(0), ...u16(sprites.length), ...offsets]), ...sprites]);
 }
 
 function otb() {

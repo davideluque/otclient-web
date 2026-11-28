@@ -23,6 +23,16 @@ function region(left: number): ResolvedTile[] {
 }
 
 describe('TileFloor', () => {
+  it('paints a gliding creature above grass in both occupied columns', () => {
+    const floor = new TileFloor(types, () => Texture.WHITE);
+    floor.update([tile(100, 7), tile(101, 7)]);
+    const eastGrass = floor.container.children[1];
+    for (const x of [100.25, 100.75]) {
+      expect(creatureDrawOrder(7, x)).toBeGreaterThan(eastGrass.zIndex);
+    }
+    floor.destroy();
+  });
+
   it('reuses the overlapping sprites and animation frames when a 600-tile view pans', () => {
     const getTexture = vi.fn(() => Texture.WHITE);
     const animated = new Set<AnimatedSprite>();
@@ -72,7 +82,7 @@ describe('TileFloor', () => {
     floor.destroy();
   });
 
-  it('inserts creatures after their row as the viewport changes and leaves them caller-owned', () => {
+  it('inserts creatures between their own tile and its eastern neighbour as the viewport changes and leaves them caller-owned', () => {
     const floor = new TileFloor(types, () => Texture.WHITE);
     floor.update([tile(2, 1), tile(3, 2)]);
     const [north, south] = floor.container.children;
@@ -81,10 +91,10 @@ describe('TileFloor', () => {
     floor.container.addChild(creature);
     floor.update([tile(1, 1), tile(2, 1), tile(3, 2)]);
     floor.container.sortChildren();
-    expect(floor.container.children.slice(1)).toEqual([north, creature, south]);
+    expect(floor.container.children.slice(1)).toEqual([creature, north, south]);
     creature.zIndex = creatureDrawOrder(2, 1);
     floor.container.sortChildren();
-    expect(floor.container.children.at(-1)).toBe(creature);
+    expect(floor.container.children.at(-2)).toBe(creature);
     floor.destroy();
     expect(creature.destroyed).toBe(false);
     expect(creature.parent).toBeNull();

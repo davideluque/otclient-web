@@ -36,3 +36,5 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-layout .game-menu-pane.open {box-sizing:border-box;right:5vw;top:5vh;bottom:12vh;padding:.35rem}
 .tv-layout .game-menu-pane button {padding:.35rem .75rem}
 .tv-layout .game-menu-btn {z-index:39}
+
+.tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}

@@ -409,3 +409,13 @@ if (process.env.TV_STRESS === '1') for (const rate of [4,6]) {
     expect(sample.scans).toBeLessThanOrEqual(1);
   });
 }
+
+test('TV relaunch probes the host and ends a silent game session', async ({page}) => {
+  await fallbackSession(page);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('webOSRelaunch')));
+  await expect(page.getByText('Checking game connection…')).toBeVisible();
+  // This mock sends no periodic server pings. An idle socket stays silent.
+  await expect(page.getByRole('dialog',{name:/Game connection closed/})).toBeVisible({timeout:18000});
+  await page.getByRole('button',{name:'Retry'}).click();
+  await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
+});

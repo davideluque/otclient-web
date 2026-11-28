@@ -35,6 +35,9 @@
     probe.src = destination.origin + '/icon-180.png?t=' + Date.now();
   }
   function launch(params) { read(params); connect(); }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) sequence++; else connect();
+  });
   document.addEventListener('webOSLaunch', function (e) { launch(e.detail); });
   document.addEventListener('webOSRelaunch', function (e) { launch(e.detail); });
   retry.onclick = connect;

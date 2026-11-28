@@ -73,6 +73,7 @@ if (padMode) {
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
 let tvTextSize: SettingsSlider | undefined;
 if (tvMode) {
+  void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
   void import('../tv/setup').then(({ configureTV, rememberField }) => {
     tvTextSize = configureTV();
     rememberField('account', ' Remember account on this device');

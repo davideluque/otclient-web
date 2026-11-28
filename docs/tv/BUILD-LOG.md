@@ -127,3 +127,4 @@ T1 adds an independent x64 Chromium 79 production play test and retains screensh
 - T1 x64 isolation. The in-process GPU run printed the browser version and timed out before gameplay. Run the downloaded Chromium and legacy driver with an Ubuntu 20.04 userspace and a four-minute deadline. The isolated browser container mounts only the test scripts, runtime and evidence directory.
 - T6. Test normalised buttons and stick positions from the menu or after calibration. Stamp both TV pages and log events with the revision and UTC build time.
 - T7. Generate an animated 30-creature mock scene, profile two CPU rates, skip modal discovery in chat output, and reduce repeated raw gamepad reads. See PERF.md for measured results.
+- T8. The shell rechecks its host on resume. An in-game TV session waits for a host response and an inbound frame on its existing connection, returning to login if the check fails.

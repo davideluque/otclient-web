@@ -97,9 +97,10 @@ export function bindRenderer(
   // buildIlluminationOverlay resizes/recycles them.
   let lightLayer: Sprite | null = null;
   let lightKey = '';
-  // Tile lights change only with the painted tiles. Creature poses rebuild
-  // the overlay many times a second; rescanning every drawn floor for those
-  // took 56% of webOS CPU while walking through Rookgaard.
+  // Tile lights change only with the tiles. Creature poses rebuild the
+  // overlay many times a second; rescanning every drawn floor for those
+  // took 56% of webOS CPU while walking through Rookgaard. The key follows
+  // the live tile revision, so lights never lag a throttled tile repaint.
   let tileLights: LightSource[] = [];
   let tileLightKey = '';
   const illuminationTexture = RenderTexture.create({ width: 1, height: 1 });
@@ -576,7 +577,7 @@ export function bindRenderer(
         // stairs above you lights your view; the sealed cellar's does
         // not, because a culled floor is never in the drawn set.
         const litFloors = [...drawnBelow, ...drawnAbove];
-        const tk = `${paintedTileRevision}:${x1}:${y1}:${litFloors.join(',')}:${world.playerZ}`;
+        const tk = `${world.tileRevision}:${x1}:${y1}:${litFloors.join(',')}:${world.playerZ}`;
         if (tk !== tileLightKey) {
           tileLights = collectTileLights(world, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
           tileLightKey = tk;

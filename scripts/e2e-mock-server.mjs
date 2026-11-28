@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import { spawnMap } from '../src/__tests__/fixtures/spawnMap.ts';
 
 test('login, render the mock world, walk east and exchange chat', async ({ page }, testInfo) => {
   const errors = [];
@@ -225,3 +226,33 @@ async function samplePixels(page, testInfo, name, locations) {
     return locations.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3));
   }, { png: png.toString('base64'), locations });
 }
+
+test('offline night lighting samples the active underground floor', async ({ page }) => {
+  // Hold the map response until the TileSource observer is installed.
+  let release;
+  const observed = new Promise(resolve => { release = resolve; });
+  for (const [name, body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/' + name, route => route.fulfill({ body }));
+  }
+  await page.route('**/assets/760/world.otbm', async route => {
+    await observed;
+    await route.fulfill({ body: Buffer.from(spawnMap(['Rookgaard'], [8], 8)) });
+  });
+  await page.goto('/map.html', { waitUntil: 'domcontentloaded' });
+  try {
+    await page.evaluate(async () => {
+      const { TileMap } = await import('/src/lib/tileMap.ts');
+      const read = TileMap.prototype.tilesInRegion;
+      window.floorReads = [];
+      TileMap.prototype.tilesInRegion = function (x1, y1, x2, y2, z) {
+        window.floorReads.push({ width: x2 - x1 + 1, z });
+        return read.call(this, x1, y1, x2, y2, z);
+      };
+    });
+  } finally {
+    release();
+  }
+  // Lighting gathers a wider rectangle than terrain to include nearby torches.
+  await expect.poll(() => page.evaluate(() => new Set(window.floorReads.map(r => r.width)).size)).toBeGreaterThan(1);
+  expect(await page.evaluate(() => [...new Set(window.floorReads.map(r => r.z))])).toEqual([8]);
+});

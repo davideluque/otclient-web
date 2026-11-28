@@ -95,12 +95,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     else back(surface);
   }
   // Options toggles the game menu: from any depth it closes every open surface.
+  // A surface may step back inside itself (the spell picker returns to its slot
+  // grid), so keep going until nothing is open, within a fixed bound.
   function closeSurfaces() {
     for (let i = 0; i < 8; i++) {
       const top = topSurface();
       if (!top || top.matches('.jamera-login')) break;
       back(top);
-      if (topSurface() === top) break;
     }
     dirty = true;
   }
@@ -127,7 +128,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const calibrateButton = panel.button('Recalibrate', () => { close(); startCalibration(); });
     const standard = panel.button('Use standard mapping', () => {
       if (!id) return;
-      saveProfile(id,'standard'); profile = standardProfile(); controllerPaused = false; close();
+      saveProfile(id,'standard'); profile = standardProfile(); controllerPaused = false; retryOnPress = false; close();
     });
     const forget = panel.button('Forget this controller', () => {
       if (id) forgetProfile(id);
@@ -206,7 +207,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     state = next;
     for (const action of next.actions) {
       if (tester && ui === tester.el) {
-        if (action === 'back' && next.pressed.has('options')) tester.close();
+        // Options + ○ in either order, including the same frame.
+        if (action === 'back' && next.pressed.has('options') || action === 'menu' && next.pressed.has('circle')) tester.close();
         continue;
       }
       if (typeof action === 'object') {

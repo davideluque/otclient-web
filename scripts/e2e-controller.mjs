@@ -29,14 +29,14 @@ for (const [width,height] of sizes) {
         } else socket.connectToServer();
       });
     }
+    // The proxy appends every page's events to one file; only this page's lines count.
+    const file = new URL('../test-results/tv-diagnostics/device-events.jsonl',import.meta.url);
+    const logged = async () => { try { return await readFile(file,'utf8'); } catch { return ''; } };
+    const before = (await logged()).length;
     await controllerFlow(page,'/jamera.html?autologin=0&telemetry=0&metrics=1&' + (production ? 'tv=1&tvlogs=1' : 'gamepad=1') + '&proxy=ws://127.0.0.1:18090',production,!production);
     expect(errors).toEqual([]);
     if (production) {
-      const file = new URL('../test-results/tv-diagnostics/device-events.jsonl',import.meta.url);
-      await expect.poll(async () => {
-        try { return (await readFile(file,'utf8')).includes('"kind":"renderer-ready"'); }
-        catch { return false; }
-      }).toBe(true);
+      await expect.poll(async () => (await logged()).slice(before).includes('"kind":"renderer-ready"')).toBe(true);
     }
   });
 }
@@ -130,6 +130,14 @@ test('Options closes the game menu from a nested surface', async ({page}) => {
   await expect(page.locator('.settings-pane')).toBeVisible();
   await tap(page,9);
   await expect(page.locator('.settings-pane')).toBeHidden();
+  await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
+  // The spell picker steps back to its slot grid first; Options must still close everything.
+  await tap(page,9);
+  await select(page,'.game-menu-pane.open','Controller spells');
+  await select(page,'[data-pad-dialog]','Base ✕: exura');
+  await expect(page.getByRole('button',{name:'Back to slots'})).toBeVisible();
+  await tap(page,9);
+  await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
 });
 
@@ -396,6 +404,18 @@ test('tester shows normalised controls and identifies the installed TV build', a
   await expect(panel.locator('output')).toContainText('r1: down');
   await press(page,5,false);
   await expect(panel.locator('output')).toContainText('r1: up');
+  await tap(page,9);
+  await expect(panel).toBeVisible();
+  // Options and ○ landing in the same frame close the tester.
+  await page.evaluate(() => new Promise(done => {
+    for (const i of [1,9]) { window.testPad.buttons[i].pressed = true; window.testPad.buttons[i].value = 1; }
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+  }));
+  await expect(panel).toHaveCount(0);
+  await press(page,1,false); await press(page,9,false);
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button',{name:'Controller input tester'}).click();
+  await expect(panel).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 });

@@ -416,7 +416,10 @@ export function bindRenderer(
       rafId = requestAnimationFrame(tick);
     }
     if (!root) {
-      root = new Container();
+      // The camera moves root every frame. As its own render group that is
+      // one GPU-side transform instead of re-deriving every tile and creature
+      // sprite's world transform (17% of webOS CPU while walking).
+      root = new Container({ isRenderGroup: true });
       app.stage.addChild(root);
       root.addChild(floorsRoot);
       selfPlateLayer = new Container();

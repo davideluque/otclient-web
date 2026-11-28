@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-28', text: 'Tall scenery now covers creatures standing just west of it, and top decorations on their own square stay in front.' },
   { date: '2026-11-28', text: 'If a game or map file is damaged, the loading screen now names the file and explains what went wrong.' },
   { date: '2026-11-28', text: 'If the game runs into a problem, choose Save diagnostics to download a short report.' },
   { date: '2026-11-28', text: 'Auto-attack keeps hunting monsters after a kill and gives a refused target a few seconds before trying again.' },

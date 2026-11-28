@@ -65,6 +65,7 @@ const lanes = Array.from({length:30}, (_,i) => ({
 
 function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: number): void {
   const floors = playerZ <= 7 ? [7, 6, 5, 4, 3, 2, 1, 0] : [playerZ - 2, playerZ - 1, playerZ, playerZ + 1, playerZ + 2];
+  const occlusionScene = process.env.MOCK_OCCLUSION_FIXTURE === '1' && width === 18 && height === 14;
   for (const z of floors) {
     if (z === playerZ) {
       // Grass tiles: ground item, then a zero-skip slot terminator each.
@@ -87,6 +88,8 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
       }
       for (let i = 0; i < width * height; i++) {
         w.u16(GROUND_ID);
+        if (occlusionScene && i === playerCell + height + 2) w.u16(103); // tall object east of rat
+        if (occlusionScene && i === playerCell + 4) w.u16(104); // always-on-top on wolf
         const creature = isFullMap && z === SPAWN.z ? neighbours.get(i) : undefined;
         if (creature) {
           // The player stands on the first tile (known-creature form not
@@ -108,6 +111,12 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
     } else {
       // Whole floor empty.
       let cells = width * height;
+      if (occlusionScene && z === playerZ - 1) {
+        const roofCell = 11 * height + 4;
+        w.u8(roofCell - 1).u8(0xff);
+        w.u16(105).u8(0).u8(0xff);
+        cells -= roofCell + 1;
+      }
       while (cells > 0) {
         const chunk = Math.min(cells, 256);
         w.u8(chunk - 1).u8(0xff);

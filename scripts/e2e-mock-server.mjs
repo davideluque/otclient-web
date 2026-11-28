@@ -150,3 +150,46 @@ for (const [entry, damaged, expectedLabel] of [
     }
   });
 }
+
+test('tile and creature occlusion in the rendered mock world', async ({ page }) => {
+  for (const [filename, body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/' + filename, route => route.fulfill({ body }));
+  }
+  await page.goto('/jamera.html?autologin=0&metrics=1&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password').fill('1');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: /Trinity/ }).click();
+  await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
+  const metrics = page.getByText(/^fps \d+\nstep/);
+  await expect(metrics).toContainText(/repaint \d+ms/);
+  console.log('Occlusion fixture metrics:', await metrics.textContent());
+  expect(await page.evaluate(() => [0x40000001, 0x40000002].map(id => {
+    const creature = window.jameraWorld.getCreature(id);
+    return [creature.name, creature.x, creature.y];
+  }))).toEqual([['Rat', 100, 102], ['Wolf', 100, 104]]);
+  const locations = await page.evaluate(() => {
+    const root = window.jameraPixi.stage.children[0];
+    return [[100, 102], [100, 104], [103, 98]].map(([x, y]) => {
+      const point = root.toGlobal({ x: x * 32 + 16, y: y * 32 + 22 });
+      return [Math.round(point.x), Math.round(point.y)];
+    });
+  });
+  const png = await page.locator('body > canvas').screenshot();
+  const colours = await page.evaluate(async ({ png, locations }) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + png;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    return locations.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3));
+  }, { png: png.toString('base64'), locations });
+  // World lighting can darken flat colours by a few RGB levels.
+  const expected = [[180, 40, 60], [30, 100, 210], [160, 65, 160]];
+  colours.forEach((rgb, i) => rgb.forEach((channel, j) => {
+    expect(Math.abs(channel - expected[i][j])).toBeLessThanOrEqual(6);
+  }));
+});

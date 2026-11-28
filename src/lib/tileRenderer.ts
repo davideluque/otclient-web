@@ -292,6 +292,7 @@ export function renderTile(
   animated: AnimatedSprite[],
   datIndex: Map<number, ThingType>,
   getTexture: (spriteId: number) => Texture | null,
+  getTopContainer?: () => Container,
 ): void {
   const screenX = tile.x * TILE_SIZE;
   const screenY = tile.y * TILE_SIZE;
@@ -306,6 +307,7 @@ export function renderTile(
     if (!thingType) {
       continue;
     }
+    const layerContainer = thingType.attrs.has(DatAttr.OnTop) ? getTopContainer?.() ?? container : container;
     const displacement = readPixelDisplacement(thingType);
 
     const fg = thingType.frameGroup;
@@ -344,7 +346,7 @@ export function renderTile(
           const sprite = new Sprite(texture);
           sprite.x = screenX - w * TILE_SIZE - displacement.x;
           sprite.y = screenY - h * TILE_SIZE - elevation - displacement.y;
-          container.addChild(sprite);
+          layerContainer.addChild(sprite);
 
           if (isAnimated) {
             // Pre-resolve every animation frame's texture so the ticker

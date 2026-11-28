@@ -4,15 +4,16 @@ import type { ThingType } from '../dat';
 import { renderTile, setItemAnimationFrame, type AnimatedSprite } from '../tileRenderer';
 import type { ResolvedTile } from '../tileMap';
 
-// Map coordinates are unsigned 16-bit. Reserve the second half of each
-// row for its creatures so the next row's tall items can cover them.
+// Each unsigned 16-bit map coordinate has three consecutive painter slots:
+// tile contents, creatures, and always-on-top items.
 const ROW_WIDTH = 0x10000;
 export function creatureDrawOrder(row: number, x: number): number {
-  return (row * 2 + 1) * ROW_WIDTH + x;
+  return (row * ROW_WIDTH + x) * 3 + 1;
 }
 
 interface TileEntry {
   container: Container;
+  top?: Container;
   itemIds: number[];
   animated: AnimatedSprite[];
   seen: number;
@@ -54,9 +55,17 @@ export class TileFloor {
       }
       if (old) this.remove(old);
       const container = new Container();
-      container.zIndex = tile.y * 2 * ROW_WIDTH + tile.x;
+      container.zIndex = creatureDrawOrder(tile.y, tile.x) - 1;
+      let top: Container | undefined;
       const animated: AnimatedSprite[] = [];
-      renderTile(tile, container, animated, this.datIndex, this.getTexture);
+      renderTile(tile, container, animated, this.datIndex, this.getTexture, () => {
+        if (!top) {
+          top = new Container();
+          top.zIndex = container.zIndex + 2;
+          this.container.addChild(top);
+        }
+        return top;
+      });
       this.container.addChild(container);
       if (this.animated) {
         for (const sprite of animated) {
@@ -65,7 +74,7 @@ export class TileFloor {
         }
       }
       this.entries.set(key, {
-        container, animated, seen: this.revision, itemIds: tile.items.map(item => item.clientId),
+        container, top, animated, seen: this.revision, itemIds: tile.items.map(item => item.clientId),
       });
     }
     for (const [key, entry] of this.entries) {
@@ -79,6 +88,7 @@ export class TileFloor {
   private remove(entry: TileEntry): void {
     for (const sprite of entry.animated) this.animated?.delete(sprite);
     entry.container.destroy({ children: true });
+    entry.top?.destroy({ children: true });
   }
 
   destroy(): void {

@@ -436,7 +436,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
         playerSprite.x = lastWalkOffsetX;
         playerSprite.y = lastWalkOffsetY;
       }
-      playerSprite.zIndex = creatureDrawOrder(playerRow, player.x);
+      playerSprite.zIndex = creatureDrawOrder(playerRow, player.x + playerSprite.x / TILE_SIZE);
       floorLayers.get(renderZ)!.container.addChild(playerSprite);
     }
     currentPlayerSprite = playerSprite;
@@ -715,6 +715,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
     if (currentPlayerSprite) {
       currentPlayerSprite.x = offset.offsetX;
       currentPlayerSprite.y = offset.offsetY;
+      currentPlayerSprite.zIndex = creatureDrawOrder(computeRenderRow(), player.x + offset.offsetX / TILE_SIZE);
     }
   });
 

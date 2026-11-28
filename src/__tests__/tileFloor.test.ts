@@ -23,6 +23,16 @@ function region(left: number): ResolvedTile[] {
 }
 
 describe('TileFloor', () => {
+  it('paints a gliding creature above grass in both occupied columns', () => {
+    const floor = new TileFloor(types, () => Texture.WHITE);
+    floor.update([tile(100, 7), tile(101, 7)]);
+    const eastGrass = floor.container.children[1];
+    for (const x of [100.25, 100.75]) {
+      expect(creatureDrawOrder(7, x)).toBeGreaterThan(eastGrass.zIndex);
+    }
+    floor.destroy();
+  });
+
   it('reuses the overlapping sprites and animation frames when a 600-tile view pans', () => {
     const getTexture = vi.fn(() => Texture.WHITE);
     const animated = new Set<AnimatedSprite>();

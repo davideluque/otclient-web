@@ -8,7 +8,8 @@ import type { ResolvedTile } from '../tileMap';
 // tile contents, creatures, and always-on-top items.
 const ROW_WIDTH = 0x10000;
 export function creatureDrawOrder(row: number, x: number): number {
-  return (row * ROW_WIDTH + x) * 3 + 1;
+  // A gliding body overlaps the next row or column until its trailing edge clears it.
+  return (Math.ceil(row) * ROW_WIDTH + Math.ceil(x)) * 3 + 1;
 }
 
 interface TileEntry {

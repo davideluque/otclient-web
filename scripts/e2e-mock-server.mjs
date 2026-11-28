@@ -151,7 +151,7 @@ for (const [entry, damaged, expectedLabel] of [
   });
 }
 
-test('tile and creature occlusion in the rendered mock world', async ({ page }) => {
+test('tile and creature occlusion in the rendered mock world', async ({ page }, testInfo) => {
   for (const [filename, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + filename, route => route.fulfill({ body }));
   }
@@ -175,8 +175,45 @@ test('tile and creature occlusion in the rendered mock world', async ({ page }) 
       return [Math.round(point.x), Math.round(point.y)];
     });
   });
-  const png = await page.locator('body > canvas').screenshot();
-  const colours = await page.evaluate(async ({ png, locations }) => {
+  const colours = await samplePixels(page, testInfo, 'stationary.png', locations);
+  // World lighting can darken flat colours by a few RGB levels.
+  const expected = [[180, 40, 60], [30, 100, 210], [160, 65, 160]];
+  colours.forEach((rgb, i) => rgb.forEach((channel, j) => {
+    expect(Math.abs(channel - expected[i][j])).toBeLessThanOrEqual(6);
+  }));
+
+  // Capture a real walking frame. At this point the outfit overlaps the east
+  // tile, while the center of the character still lies on the west tile.
+  await page.evaluate(() => {
+    const app = window.jameraPixi;
+    const root = app.stage.children[0];
+    const start = root.x;
+    const capture = () => {
+      const east = start - root.x;
+      // Slow CI frames can miss this interval on the first tile.
+      const progress = east % 32;
+      if (progress < 3 || progress >= 16) return;
+      app.ticker.remove(capture);
+      app.ticker.stop();
+      const eastColumn = 101 + Math.floor(east / 32);
+      const point = root.toGlobal({ x: eastColumn * 32 + 1, y: 100 * 32 + 22 });
+      window.walkPixel = [Math.round(point.x), Math.round(point.y)];
+    };
+    app.ticker.add(capture, undefined, -100);
+  });
+  await page.keyboard.down('ArrowRight');
+  try {
+    await page.waitForFunction(() => window.walkPixel);
+  } finally {
+    await page.keyboard.up('ArrowRight');
+  }
+  const [outfit] = await samplePixels(page, testInfo, 'east-step.png', [await page.evaluate(() => window.walkPixel)]);
+  [200, 125, 50].forEach((channel, i) => expect(Math.abs(outfit[i] - channel)).toBeLessThanOrEqual(6));
+});
+
+async function samplePixels(page, testInfo, name, locations) {
+  const png = await page.locator('body > canvas').screenshot({ path: testInfo.outputPath(name) });
+  return page.evaluate(async ({ png, locations }) => {
     const image = new Image();
     image.src = 'data:image/png;base64,' + png;
     await image.decode();
@@ -187,9 +224,4 @@ test('tile and creature occlusion in the rendered mock world', async ({ page }) 
     ctx.drawImage(image, 0, 0);
     return locations.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3));
   }, { png: png.toString('base64'), locations });
-  // World lighting can darken flat colours by a few RGB levels.
-  const expected = [[180, 40, 60], [30, 100, 210], [160, 65, 160]];
-  colours.forEach((rgb, i) => rgb.forEach((channel, j) => {
-    expect(Math.abs(channel - expected[i][j])).toBeLessThanOrEqual(6);
-  }));
-});
+}

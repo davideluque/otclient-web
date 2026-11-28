@@ -234,7 +234,7 @@ export function bindRenderer(
       const p = renderPosFor(m.c, now);
       m.node.x = m.baseX + (p.x - m.c.x) * TILE_SIZE;
       m.node.y = m.baseY + (p.y - m.c.y) * TILE_SIZE;
-      if (m.node.parent !== selfPlateLayer) m.node.zIndex = creatureDrawOrder(Math.ceil(p.y), Math.round(p.x));
+      if (m.node.parent !== selfPlateLayer) m.node.zIndex = creatureDrawOrder(p.y, p.x);
     }
   };
 

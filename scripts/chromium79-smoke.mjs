@@ -9,7 +9,10 @@ if (!executablePath || !url || !process.env.PUPPETEER_2_DIR) {
   throw Error('Set PUPPETEER_2_DIR to the directory containing the old Puppeteer installation. Pass Chromium path and the hosted TV URL.');
 }
 const requireOld = createRequire(resolve(process.env.PUPPETEER_2_DIR,'package.json'));
-const browser = await requireOld('puppeteer').launch({executablePath, dumpio:true, args:['--use-gl=swiftshader']});
+const browser = await requireOld('puppeteer').launch({executablePath, dumpio:true, args:[
+  '--use-gl=swiftshader',
+  ...(process.env.GITHUB_ACTIONS === 'true' ? ['--in-process-gpu'] : []),
+]});
 try {
   const version = await browser.version();
   console.log('Browser',version);

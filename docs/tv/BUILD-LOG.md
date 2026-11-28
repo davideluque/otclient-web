@@ -121,3 +121,4 @@ Each entry updates [the draft integration PR](https://github.com/davideluque/otc
 T1 adds an independent x64 Chromium 79 production play test and retains screenshots and process logs from the runner.
 
 - T1 runner follow-up. Bind preview to the IPv4 origin exercised by the browser and retain world or failure screenshots. The first runner failed its HTTP readiness check.
+- T1 runner follow-up. Chromium 79.0.3945.0 started on x64, then its GPU process repeatedly crashed before a page opened. Run SwiftShader in the browser process on the disposable CI runner.

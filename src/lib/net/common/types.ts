@@ -266,6 +266,7 @@ export interface MapProtocol {
 }
 
 export interface CreatureProtocol {
+  isMonsterId(id: number): boolean;
   parseMove(packet: InputPacket): CreatureMoveEvent;
   parseTurn(packet: InputPacket): CreatureTurnEvent;
   parseHealth(packet: InputPacket): CreatureHealthEvent;

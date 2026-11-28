@@ -38,6 +38,14 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(initial.names).toContain('Trinity');
     await expect(page.locator('body > canvas')).toBeVisible();
 
+    const attack = page.locator('.spell-bar button.anchor');
+    await attack.click();
+    await expect(page.getByText('Attack request 1073741825').first()).toBeVisible();
+    await expect(page.getByText('Attack request 1073741826').first()).toBeVisible();
+    await expect(attack).toHaveText('✋');
+    await attack.click();
+    await expect(attack).toHaveText('⚔');
+
     await page.locator('.game-menu-btn').click();
     await page.getByRole('button',{name:'Outfit',exact:true}).click();
     const outfit = page.getByRole('dialog',{name:'Change outfit'});

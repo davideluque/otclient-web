@@ -11,7 +11,7 @@ import type { GameWorld } from '../GameWorld';
  * - Spells in 7.6 are cast by SAYING the words — onCast routes through
  *   the regular Say packet, so casts also appear in chat/bubbles like
  *   the original client.
- * - Auto-attack (⚔ toggle circle): acquire the nearest other creature
+ * - Auto-attack (⚔ toggle circle): acquire the nearest living monster
  *   on the player's floor and send 0xA1; the server keeps swinging at a
  *   set target on its own. The target is sticky — every 500ms it is
  *   only re-checked for validity (alive, same floor), and a new nearest
@@ -38,6 +38,7 @@ export interface CombatBindingHandle {
 }
 
 const RETARGET_MS = 500;
+const CANCEL_RETRY_MS = 5000;
 
 /** The configured right-side slots, resolved through the registry. */
 function slotSpells(): Array<{ id: string; label: string; iconUrl: string | null; cooldownMs: number }> {
@@ -56,6 +57,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
+  const retryAfter = new Map<number, number>();
 
   const send = (packet: { toUint8Array(): Uint8Array }): void => {
     try {
@@ -87,10 +89,14 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
       const current = world.getAllCreatures().find((c) => c.id === currentTarget);
       if (current && current.z === world.playerZ && current.health > 0) return currentTarget;
     }
+    const now = performance.now();
+    for (const [id, deadline] of retryAfter) {
+      if (deadline <= now) retryAfter.delete(id);
+    }
     let best = 0;
     let bestDist = Infinity;
     for (const c of world.getAllCreatures()) {
-      if (c.id === world.playerCreatureId || c.z !== world.playerZ || c.health <= 0) continue;
+      if (retryAfter.has(c.id) || !protocol.creature.isMonsterId(c.id) || c.id === world.playerCreatureId || c.z !== world.playerZ || c.health <= 0) continue;
       const d = Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY));
       if (d < bestDist) {
         bestDist = d;
@@ -125,6 +131,14 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
     }
   };
 
+  const dispatcher = client.getDispatcher();
+  dispatcher.on(protocol.serverOpcodes.CancelTarget, () => {
+    // The same packet reports a refusal, death, or loss of sight and carries no ID.
+    // Keep the player's auto-attack preference and let the next poll reacquire.
+    if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
+    currentTarget = 0;
+  });
+
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
   const attackTarget = (id: number): void => {
@@ -158,6 +172,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
     setAttacking,
     attackTarget,
     destroy: () => {
+      dispatcher.off(protocol.serverOpcodes.CancelTarget);
       clearInterval(timer);
       if (attacking && currentTarget !== 0) send(protocol.actions.buildAttack(0));
       bar.destroy();

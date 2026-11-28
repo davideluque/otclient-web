@@ -11,7 +11,7 @@ if (!executablePath || !url || !process.env.PUPPETEER_2_DIR) {
 const requireOld = createRequire(resolve(process.env.PUPPETEER_2_DIR,'package.json'));
 const browser = await requireOld('puppeteer').launch({executablePath, dumpio:true, args:[
   '--use-gl=swiftshader',
-  ...(process.env.GITHUB_ACTIONS === 'true' ? ['--in-process-gpu'] : []),
+  ...(process.env.TV_CI_CONTAINER === '1' ? ['--no-sandbox'] : []),
 ]});
 try {
   const version = await browser.version();
@@ -19,7 +19,9 @@ try {
   if (!/Chrome\/79\./.test(version)) throw Error('Expected Chromium 79, got ' + version);
   await mkdir('test-results/chromium79',{recursive:true});
   for (const [width,height] of [[1280,720],[1920,1080]]) {
+    console.log('Opening viewport',width,height);
     const page = await browser.newPage();
+    console.log('Page target ready');
     const errors = [];
     page.on('pageerror', e => { errors.push(e.message); console.error(e.stack || e.message); });
     page.on('console', msg => console.log('Browser',msg.type(),msg.text()));

@@ -36,7 +36,17 @@ jobs:
           for port in 7171 7172 8090; do
             timeout 20 bash -c 'until nc -z 127.0.0.1 "$1"; do sleep 1; done' _ "$port"
           done
-          node scripts/chromium79-smoke.mjs "$chrome" 'http://127.0.0.1:8180/jamera.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090' 2>&1 | tee test-results/chromium79/browser.log
+          # Old Chromium needs a matching userspace. The browser container gets the
+          # test driver and the downloaded browser, with one writable artifacts mount.
+          timeout 240 docker run --rm --init --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec --shm-size=256m --network host \
+            -v "$(command -v node):/usr/local/bin/test-node:ro" \
+            -v "$PUPPETEER_2_DIR:/legacy:ro" -v "$PWD/scripts:/run-test/scripts:ro" \
+            -v "$PWD/test-results/chromium79:/run-test/test-results/chromium79" \
+            -e HOME=/tmp -e TV_CI_CONTAINER=1 -e PUPPETEER_2_DIR=/legacy -w /run-test \
+            mcr.microsoft.com/playwright@sha256:adade3016b008d5a892fd228499eed34919b4d8128b9c04bd447ebdafb7d02d2 \
+            /usr/local/bin/test-node scripts/chromium79-smoke.mjs "/legacy/${chrome#"$PUPPETEER_2_DIR/"}" \
+            'http://127.0.0.1:8180/jamera.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090' 2>&1 | tee test-results/chromium79/browser.log
         shell: bash
       - uses: actions/upload-artifact@v4
         if: always()

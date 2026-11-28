@@ -1,5 +1,6 @@
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { parse } from 'acorn';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { JSDOM } from 'jsdom';
@@ -61,7 +62,10 @@ if (!checkOnly) {
     }
     await write(name, code);
   }
-  await write('jamera.html', (await read('jamera.html')).replace('<head>', '<head><script src="/compat.js"></script>'));
+  const revision = execFileSync('git',['rev-parse','--short=9','HEAD'],{encoding:'utf8'}).trim();
+  const stamp = '<meta name="tv-build" content="' + revision + ' · ' + new Date().toISOString() + '">';
+  await write('diagnostics.html',(await read('diagnostics.html')).replace('<title>',stamp + '<title>'));
+  await write('jamera.html',(await read('jamera.html')).replace('<head>', '<head><script src="/compat.js"></script>' + stamp));
 }
 
 const polyfills = await read('compat.js');

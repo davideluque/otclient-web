@@ -3,6 +3,7 @@ import { idle, mapFrame } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
+import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
 import { openPhrases } from './phrases';
 import { openBindings } from './editor';
@@ -36,6 +37,17 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
   let closedGame: ReturnType<typeof dialog> | null = null;
   let wizard: ReturnType<typeof calibrate> | null = null;
+  let tester: ReturnType<typeof openInputTester> | null = null;
+  function showTester() { tester?.close(); tester = openInputTester(); }
+  function stampMenu() {
+    const stamp = document.querySelector<HTMLMetaElement>('meta[name="tv-build"]')?.content;
+    const menu = document.querySelector('.game-menu-pane');
+    if (!tv || !stamp || !menu || menu.querySelector('.tv-build-stamp')) return;
+    const label = document.createElement('small');
+    label.className = 'tv-build-stamp';
+    label.textContent = 'Build ' + stamp;
+    menu.appendChild(label);
+  }
   let id: string | null = null;
   let profile: Profile | null = null;
   let scope: HTMLElement | null = null;
@@ -92,6 +104,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (id !== null) saveProfile(id, learned);
       profile = learned;
       stopWizard();
+      showTester();
     }, () => { controllerPaused = !profile; retryOnPress = !tv && !profile; stopWizard(); });
   }
   function showRescue() {
@@ -166,6 +179,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (history) history.scrollTop += snapshot.right[1] * Math.min(50, now - lastSample) * .7;
     }
     lastSample = now;
+    if (tester && !tester.el.isConnected) tester = null;
+    if (tester && ui === tester.el) tester.update(snapshot);
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots);
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
       lastCircle = performance.now();
@@ -180,6 +195,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     state = next;
     for (const action of next.actions) {
+      if (tester && ui === tester.el) {
+        if (action === 'back' && next.pressed.has('options')) tester.close();
+        continue;
+      }
       if (typeof action === 'object') {
         if ('cast' in action) combat?.cast(action.cast);
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
@@ -241,7 +260,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
-    leave, showEditor, startCalibration,
+    leave, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();
       if (tv) document.documentElement.classList.remove('tv-modal-open');

@@ -67,7 +67,7 @@ if (padMode) {
       if (login.client.getState() === 'character_list') login.client.disconnect();
     }, text => login.client.send(login.client.getProtocol().chat.buildSay(text)),
     () => teardownChat?.presentation.openFull());
-    if (teardownCombat) controller.enter(teardownCombat);
+    if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
   });
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
@@ -342,6 +342,7 @@ const login = mountLoginScreen(root, {
       ...(padMode ? [
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },
         { label: 'Close containers', onSelect: () => teardownContainers?.closeAll() },
+        { label: 'Controller input tester', onSelect: () => controller?.showTester() },
         { label: 'Calibrate controller', onSelect: () => controller?.startCalibration() },
       ] : []),
       { label: 'Inventory', onSelect: () => teardownInventory?.toggle() },
@@ -385,6 +386,7 @@ const login = mountLoginScreen(root, {
         },
       },
     ]);
+    controller?.stampMenu();
     if (import.meta.env.DEV) {
       // Dev hook for E2E assertions on bubbles/messages.
       (window as unknown as { jameraChat: typeof teardownChat }).jameraChat = teardownChat;

@@ -361,3 +361,17 @@ test('controller NPC phrases use server speech and custom phrases survive reopen
   await root.getByRole('button',{name:'Full chat'}).click();
   await expect(page.locator('.full-chat')).toBeVisible();
 });
+
+test('tester shows normalised controls and identifies the installed TV build', async ({page}) => {
+  await fallbackSession(page);
+  await page.locator('.game-menu-btn').click();
+  if (production) await expect(page.locator('.tv-build-stamp')).toHaveText(/Build [0-9a-f]{7,12} · \d{4}-/);
+  await page.getByRole('button',{name:'Controller input tester'}).click();
+  const panel = page.getByRole('dialog',{name:'Controller input tester'});
+  await press(page,5);
+  await expect(panel.locator('output')).toContainText('r1: down');
+  await press(page,5,false);
+  await expect(panel.locator('output')).toContainText('r1: up');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});

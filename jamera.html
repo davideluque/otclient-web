@@ -25,6 +25,8 @@
           var message = typeof reason === 'string' ? reason : reason && typeof reason.message === 'string' ? reason.message : fallback;
           var entry = Object.assign({kind:kind, message:message.slice(0,1000),
             stack:reason && typeof reason.stack === 'string' ? reason.stack.slice(0,4000) : ''}, locationInfo);
+          var build = document.querySelector('meta[name="tv-build"]');
+          if (build) entry.build = build.content;
           if (endpoint) fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)}).catch(function () {});
           if (ready) return;
           var banner = document.querySelector('.tv-render-error');

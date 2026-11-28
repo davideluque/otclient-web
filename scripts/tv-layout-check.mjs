@@ -58,7 +58,7 @@ export async function checkLayout(page, info, width, height) {
   for (const [label,selector,passive] of [
     ['Skills','.skill-pane',true],['Inventory','.inventory-pane',true],['Battle','.battle-list',true],
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],['Hotkeys','.spell-customizer'],
-    ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],
+    ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Controller input tester','[data-pad-dialog]'],
   ]) {
     await menu(label);
     await expect(page.locator(selector)).toBeVisible();

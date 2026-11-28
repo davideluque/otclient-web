@@ -1,5 +1,10 @@
 (function () {
   var report = { userAgent: navigator.userAgent, pads: [], errors: [] };
+  var build = document.querySelector('meta[name="tv-build"]');
+  if (build) {
+    report.build = build.content;
+    document.querySelector('h1').textContent += ' · ' + build.content;
+  }
   window.onerror = function (message, source, line, column, error) {
     var entry = {message:String(message).slice(0,1000), source:(source || '').split('/').pop().split(/[?#]/)[0],
       line:line, column:column, stack:error && typeof error.stack === 'string' ? error.stack.slice(0,4000) : ''};

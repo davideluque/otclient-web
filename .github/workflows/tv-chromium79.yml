@@ -1,8 +1,10 @@
 name: TV Chromium 79
 
 on:
+  pull_request:
+    branches: [main]
   push:
-    branches: [feature/tv-gamepad]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

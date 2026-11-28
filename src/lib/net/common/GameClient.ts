@@ -1,3 +1,4 @@
+import { recordFailure } from '../../diagnostics';
 import { debugConsole } from '../../debugConsole';
 import { Connection } from './Connection';
 import { PacketDispatcher } from './PacketDispatcher';
@@ -214,12 +215,14 @@ export class GameClient {
    */
   send(packet: OutputPacket): void {
     if (this.state !== 'in_game') {
+      recordFailure('Packet send failed');
       throw new Error(`Cannot send packet: client state is ${this.state}`);
     }
     if (!this.gameConn) {
       // Defense in depth: the state machine guarantees gameConn is set
       // whenever state is in_game, but spelling out a distinct error
       // makes any future state/connection desync easier to spot.
+      recordFailure('Packet send failed');
       throw new Error('Cannot send packet: game connection is not initialized');
     }
     this.gameConn.send(packet, this.protocol.config.useXTEA);

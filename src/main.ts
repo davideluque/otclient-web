@@ -1,3 +1,4 @@
+import { recordFailure, enableDiagnosticsDownload } from './lib/diagnostics';
 import { debugConsole } from './lib/debugConsole';
 import { Application, Container } from 'pixi.js';
 import { parseDat, DatAttr } from './lib/dat';
@@ -45,6 +46,8 @@ import type { OtbmFile, OtbmRegion, Position } from './lib/otbm';
 import type { CompleteLoadedFiles } from './lib/fileLoader';
 import { expansionRegionForDestination, expansionRegionForViewportEdge } from './lib/regionExpansion';
 import { TILE_SIZE, tilePositionKey } from './constants';
+
+enableDiagnosticsDownload();
 
 // --- File loading UI ---
 
@@ -114,6 +117,7 @@ async function startAppOnce(loaded: CompleteLoadedFiles, fromCache = false): Pro
     await boot;
   } catch (e) {
     boot = null;
+    recordFailure('Asset loading failed');
     throw e;
   }
   if (toCache) {
@@ -158,7 +162,7 @@ tryAutoload({
       ? 'Your saved game assets were cleared by the browser to free up space. They will be saved again after this load.'
       : 'This browser can\'t store game assets, so offline play and instant boots are unavailable here.');
   },
-}).catch(err => debugConsole?.error(err));
+}).catch(err => { recordFailure('Asset loading failed'); debugConsole?.error(err); });
 
 // Drag and drop
 dropZone.addEventListener('dragover', (e) => {
@@ -486,6 +490,7 @@ async function startApp(loaded: CompleteLoadedFiles) {
       }
     }).catch(err => {
       pendingExpansion = false;
+      recordFailure('Map expansion failed');
       debugConsole?.error('[map] expansion failed:', err);
     });
     return;
@@ -785,6 +790,7 @@ async function startApp(loaded: CompleteLoadedFiles) {
               exhaustedDirections.add(ek);
             }
           } catch (err) {
+            recordFailure('Map expansion failed');
             debugConsole?.error('[map] walk-expand failed:', err);
           }
         }

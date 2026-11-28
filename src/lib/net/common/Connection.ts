@@ -1,3 +1,4 @@
+import { recordFailure } from '../../diagnostics';
 import { debugConsole } from '../../debugConsole';
 import { InputPacket } from './InputPacket';
 import { OutputPacket } from './OutputPacket';
@@ -95,12 +96,16 @@ export class Connection {
    * Send a packet with 2-byte length prefix. Optionally XTEA-encrypts the payload.
    */
   send(packet: OutputPacket, encrypt = false): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      recordFailure('Packet send failed');
+      return;
+    }
 
     let payload = packet.toUint8Array();
 
     if (encrypt) {
       if (!this.xteaKey) {
+        recordFailure('Missing XTEA key');
         debugConsole?.error('Cannot encrypt: no XTEA key set');
         return;
       }
@@ -113,7 +118,12 @@ export class Connection {
     view.setUint16(0, payload.length, true);
     frame.set(payload, 2);
 
-    this.ws.send(frame.buffer);
+    try {
+      this.ws.send(frame.buffer);
+    } catch (error) {
+      recordFailure('Packet send failed');
+      throw error;
+    }
   }
 
   /**
@@ -155,6 +165,7 @@ export class Connection {
         this.onPacket?.(packet);
       } catch (e) {
         if (!(e instanceof ParseError)) throw e;
+        recordFailure('Malformed packet dropped');
         debugConsole?.warn('[net] dropped malformed packet:', e.message);
       }
     }

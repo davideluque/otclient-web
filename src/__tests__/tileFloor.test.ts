@@ -2,7 +2,7 @@
 import { Container, Texture } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { tilePositionKey } from '../constants';
-import { ThingCategory, type ThingType } from '../lib/dat';
+import { DatAttr, ThingCategory, type ThingType } from '../lib/dat';
 import { creatureDrawOrder, TileFloor } from '../lib/render/tileFloor';
 import type { ResolvedTile } from '../lib/tileMap';
 import type { AnimatedSprite } from '../lib/tileRenderer';
@@ -100,4 +100,44 @@ describe('TileFloor', () => {
     expect(creature.parent).toBeNull();
     creature.destroy();
   });
+});
+
+it.each([
+  [DatAttr.Stackable, 1, 50, 8],
+  [DatAttr.FluidContainer, 0, 13, 6],
+  [DatAttr.Splash, 0, 9, 2],
+])('updates retained sprites when the quantity or fluid changes (%i)', (attr, before, after, sprite) => {
+  const thing: ThingType = { ...torch, attrs: new Map([[attr, true]]),
+    frameGroup: { ...torch.frameGroup, animationPhases: 1, numPatternX: 4, numPatternY: 2,
+      spriteIds: [1, 2, 3, 4, 5, 6, 7, 8] } };
+  const getTexture = vi.fn(() => Texture.WHITE);
+  const floor = new TileFloor(new Map([[100, thing]]), getTexture);
+  const view = tile(0, 0);
+  view.items[0].count = before;
+  floor.update([view]);
+  expect(getTexture).toHaveBeenCalledWith(1);
+  getTexture.mockClear();
+  view.items[0].count = after;
+  floor.update([view]);
+  expect(getTexture).toHaveBeenCalledWith(sprite);
+  getTexture.mockClear();
+  floor.update([view]);
+  expect(getTexture).not.toHaveBeenCalled();
+  floor.destroy();
+});
+
+it('keeps coordinate patterns for a splash with no decoded subtype', () => {
+  const splash = { ...torch, attrs: new Map([[DatAttr.Splash, true]]),
+    frameGroup: { ...torch.frameGroup, numPatternX: 4, numPatternY: 2, animationPhases: 1,
+      spriteIds: [1, 2, 3, 4, 5, 6, 7, 8] } };
+  const getTexture = vi.fn(() => Texture.WHITE);
+  const floor = new TileFloor(new Map([[100, splash]]), getTexture);
+  const view = tile(1, 1);
+  floor.update([view]);
+  expect(getTexture).toHaveBeenCalledWith(6);
+  getTexture.mockClear();
+  view.items[0].count = 0;
+  floor.update([view]);
+  expect(getTexture).toHaveBeenCalledWith(1);
+  floor.destroy();
 });

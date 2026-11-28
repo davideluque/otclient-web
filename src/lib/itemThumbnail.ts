@@ -1,6 +1,7 @@
 import { spriteIndex } from './tileRenderer';
 import { ATLAS_SIZE, type AtlasPages, type SpriteLocation } from './atlas';
-import { DatAttr, type ThingType } from './dat';
+import type { ThingType } from './dat';
+import { itemPattern } from './itemPattern';
 
 /**
  * DOM-side item thumbnails for the inventory pane: compose an item's
@@ -50,10 +51,7 @@ export function renderItemThumbnail(
   const sctx = scratch.getContext('2d');
   if (!sctx) return null;
 
-  // In 7.6, fluid subtypes that share a color also share the low three bits.
-  // Other catalog subtypes (e.g. rune charges) do not select an item sprite.
-  const isFluid = thing.attrs.has(DatAttr.FluidContainer) || thing.attrs.has(DatAttr.Splash);
-  const pattern = isFluid ? subType % 8 : 0;
+  const pattern = itemPattern(thing, subType) ?? 0;
   const patX = pattern % fg.numPatternX;
   const patY = Math.floor(pattern / fg.numPatternX) % fg.numPatternY;
   let drewAnything = false;

@@ -70,11 +70,11 @@ The [controller guide](CONTROLS.md) lists every game binding, menu and recovery 
 | Phrases, input tester and lifecycle | Mock speech echoes, saved phrases, live normalised controls, build stamp, healthy and silent resume checks | Outside the legacy smoke flow | **Verified:** phrases (said hi on the mock) and input tester. Pending: NPC conversation, standby, host restart. |
 | Diagnostics and deployment | Report POST, round trip, timestamped controls, opt-in log, unreachable-host Retry, cold launch in desktop Chromium, both IPK resolutions packaged with CLI 3.2.6 | Outside the legacy smoke flow | **Verified:** key exchange, IPK install and launch, report saving. Pending: remote Back, Developer Mode renewal. |
 
-The local gates passed 999 unit cases, 16 development browser cases and 18 production TV cases. Each TV commit also passed lint, the default build and proxy typecheck.
+The local gates passed 1,009 unit cases, 16 development browser cases and 18 production TV cases. Each TV commit also passed lint, the default build and proxy typecheck.
 
 The first successful x64 run used HeadlessChrome/79.0.3945.0. Both sizes completed the production play loop on SwiftShader. The artifact includes the world screenshots and browser, proxy, mock and preview logs. The ARM64 host runs the current desktop Chromium suite. The first session on the physical TV with real assets is recorded in [HARDWARE-SESSION.md](HARDWARE-SESSION.md). [Chromium 79 evidence](https://github.com/davideluque/otclient-web/actions/runs/46156786424)
 
-The layout workflow saves 30 desktop screenshots at each resolution, including server-opened windows, a sleeping pad, loss of the game connection and a startup exception. Run `gh run list --workflow tv-chromium79.yml --branch feature/tv-gamepad`, then `gh run download <run-id> -n desktop-chromium-tv-layout` for the catalogue or use `-n chromium79-evidence` for the real legacy run. [Screen catalogue runs](https://github.com/davideluque/otclient-web/actions/workflows/tv-chromium79.yml?query=branch%3Afeature%2Ftv-gamepad)
+The layout workflow saves 32 desktop screenshots at each resolution, including server-opened windows, a sleeping pad, loss of the game connection and a startup exception. Run `gh run list --workflow tv-chromium79.yml --branch feature/tv-gamepad`, then `gh run download <run-id> -n desktop-chromium-tv-layout` for the catalogue or use `-n chromium79-evidence` for the real legacy run. [Screen catalogue runs](https://github.com/davideluque/otclient-web/actions/workflows/tv-chromium79.yml?query=branch%3Afeature%2Ftv-gamepad)
 
 ### Mock memory floor in real Chromium 79
 

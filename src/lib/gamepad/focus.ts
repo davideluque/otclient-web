@@ -1,7 +1,7 @@
 import { Direction } from '../player';
 
 const dialogs = [
-  '[data-pad-dialog]', '[role="dialog"]',
+  'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
   '.settings-pane', '.changelog-pane', '.vip-list', '.spell-customizer', '.death-dialog',
   '.action-sheet-backdrop', '.full-chat',
   '.text-window', '.shop-pane', '.trade-pane',
@@ -47,7 +47,7 @@ export function observeSurfaces(changed: () => void) {
       }
     }
   });
-  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden','role','data-pad-dialog']});
+  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden','role','open','data-pad-dialog']});
   return observer;
 }
 
@@ -59,6 +59,7 @@ export function topSurface(): HTMLElement | null {
     let node: HTMLElement | null = el;
     let z = 0;
     while (node && !z) { z = Number.parseInt(getComputedStyle(node).zIndex) || 0; node = node.parentElement; }
+    if (el.matches('dialog[open]')) z = Infinity; // Native modal dialogs occupy the browser's top layer.
     if (z >= height) { height = z; best = el; }
   }
   return best;
@@ -176,6 +177,9 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
       item.focus();
       if (item instanceof HTMLInputElement && item.type === 'range') {
         adjusting = adjusting === item ? null : item;
+      } else if (fromPad && item instanceof HTMLSelectElement && item.options.length) {
+        item.selectedIndex = (item.selectedIndex + 1) % item.options.length;
+        item.dispatchEvent(new Event('change', { bubbles: true }));
       } else item.click();
     }
   } else if (item === adjusting && item instanceof HTMLInputElement && [1,3].includes(action)) {
@@ -191,6 +195,10 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
 
 export function back(scope: HTMLElement | null): void {
   if (!scope) { document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); return; }
+  if (scope instanceof HTMLDialogElement && scope.open) {
+    if (scope.dispatchEvent(new Event('cancel', { cancelable: true })) && scope.open) scope.close();
+    return;
+  }
   const close = scope.querySelector<HTMLButtonElement>('[data-pad-back],button[aria-label^="Close" i],.action-sheet .cancel,.death-dialog .continue,.trade-actions button:not(.accept)');
   if (close) { close.click(); return; }
   if (scope.matches('.game-menu-pane')) { document.querySelector<HTMLElement>('.game-menu-backdrop')?.click(); return; }

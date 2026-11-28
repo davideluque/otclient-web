@@ -12,7 +12,7 @@ import type { GameWorld } from '../GameWorld';
  * - Spells in 7.6 are cast by SAYING the words — onCast routes through
  *   the regular Say packet, so casts also appear in chat/bubbles like
  *   the original client.
- * - Auto-attack (⚔ toggle circle): acquire the nearest other creature
+ * - Auto-attack (⚔ toggle circle): acquire the nearest living monster
  *   on the player's floor and send 0xA1; the server keeps swinging at a
  *   set target on its own. The target is sticky — every 500ms it is
  *   only re-checked for validity (alive, same floor), and a new nearest
@@ -24,6 +24,7 @@ export interface CombatBindingHandle {
   reloadSpells(): void;
   cast(words: string): boolean;
   cooldownUntil(words: string): number;
+  castSlot(index: number): void;
   /** Whether auto-attack is engaged (tests + the Settings toggle read this). */
   readonly attacking: boolean;
   /** The currently attacked creature id (0 = none) — battle list highlight. */
@@ -41,6 +42,7 @@ export interface CombatBindingHandle {
 }
 
 const RETARGET_MS = 500;
+const CANCEL_RETRY_MS = 5000;
 
 /** The configured right-side slots, resolved through the registry. */
 function slotSpells(): Array<{ id: string; label: string; iconUrl: string | null; cooldownMs: number }> {
@@ -59,7 +61,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
-  let monstersOnly = restrictTargets;
+  const retryAfter = new Map<number, number>();
 
   const send = (packet: { toUint8Array(): Uint8Array }): boolean => {
     try {
@@ -102,7 +104,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
       const current = world.getAllCreatures().find((c) => c.id === currentTarget);
       if (current && current.z === world.playerZ && current.health > 0) return currentTarget;
     }
-    return battleCandidates(world, monstersOnly)[0]?.id ?? 0;
+    const now = performance.now();
+    for (const [id, deadline] of retryAfter) {
+      if (deadline <= now) retryAfter.delete(id);
+    }
+    return battleCandidates(world, protocol.creature.isMonsterId)
+      .find(candidate => !retryAfter.has(candidate.id))?.id ?? 0;
   }
 
   const retarget = (): void => {
@@ -119,7 +126,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   // and the menu's Settings toggle) so they can't drift apart.
   const setAttacking = (on: boolean): void => {
     if (on === attacking) return;
-    monstersOnly = restrictTargets;
     attacking = on;
     attackBtn.textContent = attacking ? '✋' : '⚔';
     attackBtn.style.borderColor = attacking ? '#d9534f' : '#555';
@@ -131,11 +137,18 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     }
   };
 
+  const dispatcher = client.getDispatcher();
+  dispatcher.on(protocol.serverOpcodes.CancelTarget, () => {
+    // The same packet reports a refusal, death, or loss of sight and carries no ID.
+    // Keep the player's auto-attack preference and let the next poll reacquire.
+    if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
+    currentTarget = 0;
+  });
+
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
-  const attackTarget = (id: number, restrictToMonsters = restrictTargets): void => {
-    if (restrictToMonsters && !battleCandidates(world, true).some(c => c.id === id)) return;
-    monstersOnly = restrictToMonsters;
+  const attackTarget = (id: number): void => {
+    if (restrictTargets && !battleCandidates(world, protocol.creature.isMonsterId).some(c => c.id === id)) return;
     if (attacking && currentTarget === id) {
       setAttacking(false); // tap the engaged target again = stop
       return;
@@ -163,22 +176,23 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     reloadSpells,
     cast,
     cooldownUntil,
+    castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return attacking ? currentTarget : 0; },
     setAttacking,
     attackTarget,
     attackNextMonster() {
-      const candidates = battleCandidates(world, true);
+      const candidates = battleCandidates(world, protocol.creature.isMonsterId);
       if (!candidates.length) {
         setAttacking(false);
         return;
       }
       const index = candidates.findIndex((entry) => entry.id === currentTarget);
       const next = candidates[(index + 1) % candidates.length].id;
-      monstersOnly = true;
-      if (next !== currentTarget) attackTarget(next, true);
+      if (next !== currentTarget) attackTarget(next);
     },
     destroy: () => {
+      dispatcher.off(protocol.serverOpcodes.CancelTarget);
       clearInterval(timer);
       if (attacking && currentTarget !== 0) send(protocol.actions.buildAttack(0));
       bar.destroy();

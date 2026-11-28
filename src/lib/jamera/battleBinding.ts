@@ -19,10 +19,10 @@ export interface BattleBindingHandle {
 const REFRESH_MS = 500;
 
 /** Living neighbours on this floor, nearest first. Ties keep world order. */
-export function battleCandidates(world: GameWorld, monstersOnly = false) {
+export function battleCandidates(world: GameWorld, include?: (id: number) => boolean) {
   return world.getAllCreatures()
     .filter((c) => c.id !== world.playerCreatureId && c.z === world.playerZ && c.health > 0
-      && (!monstersOnly || (c.id >>> 28) === 4))
+      && (!include || include(c.id)))
     .map((c) => ({
       id: c.id, name: c.name, healthPercent: c.health,
       dist: Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY)),

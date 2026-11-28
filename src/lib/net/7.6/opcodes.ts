@@ -25,6 +25,9 @@ export const ClientOp = {
   MoveSouthWest: 0x6c,
   MoveNorthWest: 0x6d,
 
+  RequestOutfit: 0xd2,
+  SetOutfit: 0xd3,
+
   // Turn
   TurnNorth: 0x6f,
   TurnEast: 0x70,
@@ -94,6 +97,7 @@ export const ServerOp = {
   CreatureHealth: 0x8c,
   CreatureLight: 0x8d,
   CreatureOutfit: 0x8e,
+  OutfitWindow: 0xc8,
   CreatureSpeed: 0x8f,
   CreatureSkull: 0x90,
   CreatureShield: 0x91,

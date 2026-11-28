@@ -19,7 +19,7 @@ export interface ChatPresentationHandle {
   readonly fullView: FullChatViewHandle;
   readonly mode: ChatPresentationMode;
   setMode(mode: ChatPresentationMode): void;
-  openQuick(): void;
+  openQuick(focusInput?: boolean): void;
   openFull(): void;
   setNpcContext(ctx: NpcChatContext | null): void;
   destroy(): void;
@@ -44,9 +44,10 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     applyVisibility();
   };
 
-  const openQuick = (): void => {
+  const openQuick = (focusInput = false): void => {
     setMode('quick');
     quick.render();
+    if (focusInput) quick.focusInput();
   };
 
   const openFull = (): void => {

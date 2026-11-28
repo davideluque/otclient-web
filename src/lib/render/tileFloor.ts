@@ -15,7 +15,7 @@ export function creatureDrawOrder(row: number, x: number): number {
 interface TileEntry {
   container: Container;
   top?: Container;
-  itemIds: number[];
+  items: { clientId: number; count?: number }[];
   animated: AnimatedSprite[];
   seen: number;
 }
@@ -48,9 +48,9 @@ export class TileFloor {
       if (covered?.has(key) || tile.items.length === 0) continue;
       const old = this.entries.get(key);
       // The live world synthesizes ResolvedTiles for each scan. Compare
-      // the ordered DAT ids, which are the inputs renderTile draws here.
-      if (old && old.itemIds.length === tile.items.length &&
-          tile.items.every((item, i) => item.clientId === old.itemIds[i])) {
+      // the ordered ids and count bytes (which also encode fluid subtypes).
+      if (old && old.items.length === tile.items.length &&
+          tile.items.every((item, i) => item.clientId === old.items[i].clientId && item.count === old.items[i].count)) {
         old.seen = this.revision;
         continue;
       }
@@ -75,7 +75,7 @@ export class TileFloor {
         }
       }
       this.entries.set(key, {
-        container, top, animated, seen: this.revision, itemIds: tile.items.map(item => item.clientId),
+        container, top, animated, seen: this.revision, items: tile.items.map(({ clientId, count }) => ({ clientId, count })),
       });
     }
     for (const [key, entry] of this.entries) {

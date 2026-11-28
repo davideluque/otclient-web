@@ -1,3 +1,4 @@
+import { itemPattern } from './itemPattern';
 import { Container, Sprite, Texture, BufferImageSource, Rectangle } from 'pixi.js';
 import type { ResolvedTile } from './tileMap';
 import type { DatFile, ThingType, FrameGroup } from './dat';
@@ -316,8 +317,9 @@ export function renderTile(
     // The (x, y) pattern is picked from the tile's world position so cobble
     // and other ground tiles get their natural-looking variation across a
     // stretch — the cosmetic random Tibia uses to avoid an obvious grid.
-    const patX = ((tile.x % numPatternX) + numPatternX) % numPatternX;
-    const patY = ((tile.y % numPatternY) + numPatternY) % numPatternY;
+    const variant = itemPattern(thingType, item.count);
+    const patX = variant === undefined ? ((tile.x % numPatternX) + numPatternX) % numPatternX : variant % numPatternX;
+    const patY = variant === undefined ? ((tile.y % numPatternY) + numPatternY) % numPatternY : Math.floor(variant / numPatternX) % numPatternY;
     const isAnimated = animationPhases > 1;
     // Distance between adjacent animation phases in spriteIds — constant
     // per item, so we hoist it out of the inner loops and stride from the

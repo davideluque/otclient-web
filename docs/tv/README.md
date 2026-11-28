@@ -43,3 +43,11 @@ Use the [controller guide](CONTROLS.md) for the in-game controls. [TOMORROW.md](
 Use L1 + Create for phrases and free text, and the right stick to scroll full chat. Inventory management, targeted runes and world interactions still require a pointer. Movement on this branch is cardinal. Ctrl + arrow turns in place on a keyboard. The controller has no turn binding yet. The binding editor lists spell incantations, including spells that conjure items. Actual availability depends on character vocation, learned spells, mana and the server. The system owns PS. A missing device report means hardware verification is still pending.
 
 The baseline uses one mock atlas page. The real asset set, CPU/GPU memory, Bluetooth mapping and sustained frame rate require measurement on the TV before changing resolution or atlas allocation. Developer Mode expires on the TV's own countdown. Open Developer Mode and extend the session before it expires. If the app was removed, enable Dev Mode again, verify the CLI key, and run the deployment command again.
+
+## Chromium 79 in CI
+
+**TV Chromium 79** runs on every pull request targeting main, every push to main and manual dispatch. Changes to shared client code or dependencies can affect the TV bundle, so all paths are included.
+
+Open the run in GitHub Actions and download **chromium79-evidence** for the 720p and 1080p screenshots and browser, preview and mock-server logs. **desktop-chromium-tv-layout** contains the layout screenshots from modern Chromium. Both jobs use the mock server. Physical TV and controller checks are tracked in the hardware-session issue.
+
+Branch protection still requires the existing CI **check**. Whether to require the legacy-browser job as well is an open decision for the owner.

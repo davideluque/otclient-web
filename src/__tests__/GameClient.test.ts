@@ -1,3 +1,4 @@
+import { diagnosticsText } from '../lib/diagnostics';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { GameClient } from '../lib/net/common/GameClient';
 import { Connection } from '../lib/net/common/Connection';
@@ -49,7 +50,11 @@ class MockWebSocket {
 describe('GameClient.send', () => {
   it('throws when called before login (state: disconnected)', () => {
     const client = new GameClient('ws://test', {}, new GameProtocol());
-    expect(() => client.send(new OutputPacket())).toThrow(/disconnected/);
+    const packet = new OutputPacket();
+    packet.addString('private message');
+    expect(() => client.send(packet)).toThrow(/disconnected/);
+    expect(JSON.parse(diagnosticsText()).at(-1)).toMatchObject({ level: 'error', message: 'Packet send failed' });
+    expect(diagnosticsText()).not.toContain('private message');
   });
 
   it('throws when called during character_list (no gameConn yet)', () => {

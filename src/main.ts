@@ -117,6 +117,7 @@ async function startAppOnce(loaded: CompleteLoadedFiles, fromCache = false): Pro
     await boot;
   } catch (e) {
     boot = null;
+    recordFailure('Asset loading failed');
     throw e;
   }
   if (toCache) {
@@ -146,7 +147,7 @@ const handleFiles = createFileLoader({
   setStatus,
   addFileToList,
   startApp: startAppOnce,
-  onError: err => { recordFailure('Asset loading failed'); debugConsole?.error(err); },
+  onError: debugConsole?.error,
 });
 
 // Attempt to auto-load assets from a per-version folder under public/.

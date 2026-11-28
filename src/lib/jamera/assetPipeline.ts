@@ -108,6 +108,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
   let gate = armGate();
 
   async function attempt(): Promise<void> {
+    let failure: 'Asset loading failed' | 'Sprite atlas build failed' = 'Asset loading failed';
     const loadStartedAt = performance.now();
     await autoload(JAMERA_FILE_KEYS, {
       onStatus: (msg, isError) => {
@@ -146,7 +147,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
           // buffers are useful for diagnosing the failure in DevTools.
           // `instanceof Error` because JS allows throwing anything; the
           // cast-and-`.message` form crashes if a non-Error is thrown.
-          recordFailure('Sprite atlas build failed');
+          failure = 'Sprite atlas build failed';
           debugConsole?.warn('[jamera] atlas build failed:', err instanceof Error ? err.message : err);
         }
         if (import.meta.env.DEV && typeof window !== 'undefined') {
@@ -161,7 +162,6 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
       },
     })
       .catch((err) => {
-        recordFailure('Asset loading failed');
         debugConsole?.warn('[jamera] asset auto-load failed:', err instanceof Error ? err.message : err);
       })
       .finally(() => {
@@ -169,6 +169,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
       });
 
     if (!loaded) {
+      recordFailure(failure);
       // The attempt failed (missing manifest, fetch error, atlas build
       // failure): reject the gate so character-select surfaces an error,
       // then re-arm a fresh promise for the retry the next gate call kicks.

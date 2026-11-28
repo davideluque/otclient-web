@@ -1,4 +1,5 @@
 import { recordFailure, enableDiagnosticsDownload } from './lib/diagnostics';
+import { AssetParseError, readAsset } from './lib/assetParseError';
 import { debugConsole } from './lib/debugConsole';
 import { Application, Container } from 'pixi.js';
 import { parseDat, DatAttr } from './lib/dat';
@@ -189,16 +190,16 @@ fileInput.addEventListener('change', () => {
 // --- App startup ---
 
 async function startApp(loaded: CompleteLoadedFiles) {
-  const dat: DatFile = parseDat(loaded.dat);
+  const dat: DatFile = readAsset('Tibia.dat', () => parseDat(loaded.dat));
   setStatus('Parsed .dat...');
 
-  const spr: SprFile = parseSpr(loaded.spr);
+  const spr: SprFile = readAsset('Tibia.spr', () => parseSpr(loaded.spr));
   setStatus('Parsed .spr...');
 
-  const otb: OtbFile = parseOtb(loaded.otb);
+  const otb: OtbFile = readAsset('items.otb', () => parseOtb(loaded.otb));
   setStatus('Parsed .otb...');
 
-  const spawn = findMapSpawn(loaded.otbm);
+  const spawn = readAsset('world.otbm', () => findMapSpawn(loaded.otbm));
 
   // Spin up the OTBM worker and transfer ownership of the raw buffer.
   // From here on, the main thread no longer holds the .otbm bytes —
@@ -209,7 +210,9 @@ async function startApp(loaded: CompleteLoadedFiles) {
   otbmParser.setBuffer(loaded.otbm);
 
   const initialRegion: OtbmRegion = regionAround(spawn);
-  const otbm: OtbmFile = await otbmParser.parseRegion(initialRegion);
+  const otbm: OtbmFile = await otbmParser.parseRegion(initialRegion).catch(error => {
+    throw new AssetParseError('world.otbm', error);
+  });
   setStatus(`Loaded ${otbm.tiles.length} tiles around (${spawn.x}, ${spawn.y})`);
 
   setStatus('Building texture atlas...');

@@ -8,6 +8,7 @@
 // network — this is what makes the installed PWA boot instantly and work
 // offline once the assets have been seen at least once.
 
+import { AssetParseError } from './assetParseError';
 import { debugConsole } from './debugConsole';
 import type { CompleteLoadedFiles } from './fileLoader';
 import { resolveVersion } from './clientVersion';
@@ -80,7 +81,7 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
       // offline), "Loading cached assets..." must not linger as a lie.
       debugConsole?.warn('Cached assets failed to boot; clearing cache:', e);
       await clearCached(version);
-      options.onStatus('Could not start from saved assets. Drop files to load manually.', true);
+      options.onStatus(e instanceof AssetParseError ? e.message : 'Could not start from saved assets. Drop files to load manually.', true);
     }
   } else if (!cacheAvailable()) {
     options.onCacheNotice?.('unavailable');
@@ -165,7 +166,7 @@ async function fetchSelectedFiles<K extends FileKey>(
     return true;
   } catch (e) {
     debugConsole?.warn('Asset autoload failed, falling back to manual upload:', e);
-    options.onStatus('Could not load assets. Drop files to load manually.', true);
+    options.onStatus(e instanceof AssetParseError ? e.message : 'Could not load assets. Drop files to load manually.', true);
     return false;
   }
 }

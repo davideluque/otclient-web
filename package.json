@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "assets:check:760": "tsx scripts/check-assets.ts",
     "dev": "vite",
     "dev:lan": "vite --host",
     "build": "tsc && vite build",

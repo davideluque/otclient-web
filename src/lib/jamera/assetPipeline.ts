@@ -1,4 +1,5 @@
 import { recordFailure } from '../diagnostics';
+import { AssetParseError, readAsset } from '../assetParseError';
 import { debugConsole } from '../debugConsole';
 import { tryAutoloadFiles } from '../assetAutoload';
 import type { CompleteLoadedFiles } from '../fileLoader';
@@ -70,8 +71,8 @@ export interface AssetPipeline {
 }
 
 function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
-  setItemWireFlags(parseDat(loaded.dat));
-  const parsedOtb = parseOtb(loaded.otb);
+  setItemWireFlags(readAsset('Tibia.dat', () => parseDat(loaded.dat)));
+  const parsedOtb = readAsset('items.otb', () => parseOtb(loaded.otb));
   return {
     floorChangeIds: floorChangeClientIds(parsedOtb),
     useableIds: useableClientIds(parsedOtb),
@@ -109,10 +110,14 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
 
   async function attempt(): Promise<void> {
     let failure: 'Asset loading failed' | 'Sprite atlas build failed' = 'Asset loading failed';
+    let playerMessage: string | undefined;
     const loadStartedAt = performance.now();
     await autoload(JAMERA_FILE_KEYS, {
       onStatus: (msg, isError) => {
-        if (isError) debugConsole?.warn('[jamera-assets]', msg);
+        if (isError) {
+          playerMessage = msg;
+          debugConsole?.warn('[jamera-assets]', msg);
+        }
         else debugConsole?.info('[jamera-assets]', msg);
       },
       addFileToList: (name) => debugConsole?.info('[jamera-assets] loaded', name),
@@ -125,7 +130,6 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
         });
         debugConsole?.info('[jamera] assets ready (dat/spr/otb)');
         wireData = prepareWireData(files);
-        readyResolve?.();
         try {
           const atlasStartedAt = performance.now();
           atlas = buildAtlas(files.dat, files.spr);
@@ -134,6 +138,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
           // failure here would permanently short-circuit the guard in
           // load(), and a re-login could never retry.
           loaded = true;
+          readyResolve?.();
           debugConsole?.info(
             `[jamera] atlas cache ready (${atlas.atlasTextures.pages.size} page(s), ${atlas.layout.size} sprites)`,
           );
@@ -142,12 +147,14 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
           atlasWaiter = null;
           pending?.(atlas);
         } catch (err) {
+          failure = 'Sprite atlas build failed';
+          if (err instanceof AssetParseError) throw err;
+          readyResolve?.(); // Preserve the wire-only fallback for renderer failures.
           // Leave `loaded` false so the next in_game transition gets
           // another shot. Still expose `jameraAssets` below — the raw
           // buffers are useful for diagnosing the failure in DevTools.
           // `instanceof Error` because JS allows throwing anything; the
           // cast-and-`.message` form crashes if a non-Error is thrown.
-          failure = 'Sprite atlas build failed';
           debugConsole?.warn('[jamera] atlas build failed:', err instanceof Error ? err.message : err);
         }
         if (import.meta.env.DEV && typeof window !== 'undefined') {
@@ -176,7 +183,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
       // When only the atlas build failed the gate already resolved (wire
       // flags exist, the game may proceed) and this reject is a no-op —
       // the re-arm is what matters for the retry.
-      readyReject?.(new Error('Game assets failed to load — check public/assets/<version>/ and retry.'));
+      readyReject?.(new Error(playerMessage ?? 'Game assets failed to load — check public/assets/<version>/ and retry.'));
       gate = armGate();
     }
   }

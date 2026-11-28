@@ -110,6 +110,18 @@ async function fallbackSession(page, assets = mockAssets) {
   await expect(page.locator('.hud')).toBeVisible();
 }
 
+test.describe('on a DPR 3 screen like webOS 6', () => {
+  test.use({ deviceScaleFactor: 3 });
+  test('TV mode renders the world at CSS-pixel resolution', async ({page}) => {
+    await fallbackSession(page);
+    const size = await page.evaluate(() => {
+      const canvas = document.querySelector('body > canvas');
+      return [canvas.width, canvas.height, innerWidth, innerHeight];
+    });
+    expect(size.slice(0,2)).toEqual(size.slice(2));
+  });
+});
+
 test('attached pad leaves keyboard walk and remote activation available', async ({page}) => {
   await fallbackSession(page);
   await page.keyboard.down('ArrowRight');

@@ -431,7 +431,10 @@ function ensurePixiApp(): Promise<Application> {
         width: window.visualViewport?.width ?? window.innerWidth,
         height: window.visualViewport?.height ?? window.innerHeight,
         antialias: false,
-        resolution: window.devicePixelRatio,
+        // webOS 6 reports DPR 3 for its 1280×720 viewport, which made the
+        // Mali-G31 fill a 3840×2160 buffer (22 fps in game vs 55 idle).
+        // The TV compositor upscales a CSS-pixel buffer instead.
+        resolution: tvMode ? 1 : window.devicePixelRatio,
         autoDensity: true,
         // Pixi documents WebGPU as experimental and recommends WebGL for
         // production. The iPhone trace also showed WebGPU render-target and

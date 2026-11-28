@@ -125,3 +125,19 @@ it.each([
   expect(getTexture).not.toHaveBeenCalled();
   floor.destroy();
 });
+
+it('keeps coordinate patterns for a splash with no decoded subtype', () => {
+  const splash = { ...torch, attrs: new Map([[DatAttr.Splash, true]]),
+    frameGroup: { ...torch.frameGroup, numPatternX: 4, numPatternY: 2, animationPhases: 1,
+      spriteIds: [1, 2, 3, 4, 5, 6, 7, 8] } };
+  const getTexture = vi.fn(() => Texture.WHITE);
+  const floor = new TileFloor(new Map([[100, splash]]), getTexture);
+  const view = tile(1, 1);
+  floor.update([view]);
+  expect(getTexture).toHaveBeenCalledWith(6);
+  getTexture.mockClear();
+  view.items[0].count = 0;
+  floor.update([view]);
+  expect(getTexture).toHaveBeenCalledWith(1);
+  floor.destroy();
+});

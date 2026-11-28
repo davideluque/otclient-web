@@ -160,12 +160,24 @@ export async function checkLayout(page, info, width, height) {
   await safe(page.getByRole('dialog',{name:'Controller recovery'}));
   await shot('remote-recovery');
   await page.keyboard.press('Escape');
+  await page.evaluate(() => window.dropMockSession());
+  const closed = page.getByRole('dialog',{name:/Game connection closed/});
+  await safe(closed);
+  await shot('connection-closed');
+  await closed.getByRole('button',{name:'Retry'}).click();
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await safe(page.locator('.controller-hud'));
   await fixture('death');
   await safe(page.locator('.death-card'));
   await shot('death');
+  // Jamera closes the socket after a death. The death card explains it, so no network notice.
   await page.evaluate(() => window.dropMockSession());
-  await safe(page.getByRole('dialog',{name:/Game connection closed/}));
-  await shot('connection-closed');
+  await expect(page.getByLabel('Account number')).toBeVisible();
+  await safe(page.locator('.death-card'));
+  await expect(closed).toHaveCount(0);
   await page.reload();
   await page.waitForSelector('.tv-button-guide');
   await page.evaluate(() => { setTimeout(() => { throw Error('Layout check'); }); });

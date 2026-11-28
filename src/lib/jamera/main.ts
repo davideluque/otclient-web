@@ -63,6 +63,8 @@ const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.user
 const padMode = tvMode || params.get('gamepad') === '1';
 let controller: Controller | null = null;
 let requestedLogout = false;
+// Jamera closes the socket after a death; the death dialog already explains it.
+let diedThisSession = false;
 if (padMode) {
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => {
@@ -129,8 +131,9 @@ const login = mountLoginScreen(root, {
       window.dispatchEvent(new Event('tv-world-left'));
       document.querySelector('.tv-render-error')?.remove();
     }
-    controller?.leave(!requestedLogout);
+    controller?.leave(!requestedLogout && !diedThisSession);
     requestedLogout = false;
+    diedThisSession = false;
     // Disconnect/kick: drop the per-session surfaces instead of leaving
     // a live joystick and chat floating over the re-shown login screen.
     // The atlas waiter goes too — the game can be entered before the
@@ -199,6 +202,7 @@ const login = mountLoginScreen(root, {
     // deliberately NOT in onLeaveGame's teardown: death drops the
     // connection while it's showing and it must outlive the session.
     const onDeath = (): void => {
+      diedThisSession = true;
       showDeathDialog({
         onContinue: () => {
           // Usually the server already closed the connection by now;

@@ -39,6 +39,9 @@ describe('controller mapping', () => {
     expect(frame(['right'], 'ui', 380).actions).toEqual([{focus: Direction.East}]);
     expect(frame(['cross'], 'ui').actions).toEqual(['activate']);
     expect(frame(['circle'], 'ui').actions).toEqual(['back']);
+    frame([], 'ui');
+    expect(frame(['options'], 'ui').actions).toEqual(['menu']);
+    expect(frame(['options','circle'], 'ui').actions).toEqual(['back']);
   });
 });
 

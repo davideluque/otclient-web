@@ -122,6 +122,17 @@ test.describe('on a DPR 3 screen like webOS 6', () => {
   });
 });
 
+test('Options closes the game menu from a nested surface', async ({page}) => {
+  await fallbackSession(page);
+  await tap(page,9);
+  await expect(page.locator('.game-menu-pane.open')).toBeVisible();
+  await select(page,'.game-menu-pane.open','Settings');
+  await expect(page.locator('.settings-pane')).toBeVisible();
+  await tap(page,9);
+  await expect(page.locator('.settings-pane')).toBeHidden();
+  await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
+});
+
 test('attached pad leaves keyboard walk and remote activation available', async ({page}) => {
   await fallbackSession(page);
   await page.keyboard.down('ArrowRight');

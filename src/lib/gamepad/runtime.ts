@@ -94,6 +94,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (surface?.matches('.jamera-login')) cancelCharacterSelect();
     else back(surface);
   }
+  // Options toggles the game menu: from any depth it closes every open surface.
+  function closeSurfaces() {
+    for (let i = 0; i < 8; i++) {
+      const top = topSurface();
+      if (!top || top.matches('.jamera-login')) break;
+      back(top);
+      if (topSurface() === top) break;
+    }
+    dirty = true;
+  }
   function reset() { padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration() {
@@ -204,7 +214,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
       else if (action === 'back') goBack(ui);
-      else if (action === 'menu') document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
+      else if (action === 'menu') {
+        if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
+        else if (combat) closeSurfaces();
+      }
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.setAttacking(false);
       else if (action === 'sheet') showSheet();

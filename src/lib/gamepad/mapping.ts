@@ -44,7 +44,8 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   let repeatAt = prev.repeatAt;
   let repeatingSlots = 0;
   if (mode === 'ui') {
-    if (edge('create')) actions.push('sheet');
+    if (edge('options')) actions.push('menu');
+    else if (edge('create')) actions.push('sheet');
     else if (edge('circle')) actions.push('back');
     else if (edge('cross')) actions.push('activate');
     else if (direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {

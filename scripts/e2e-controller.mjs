@@ -336,7 +336,8 @@ test('holding an opted-in slot recasts through the shared cooldown', async ({pag
 
 if (production) for (const [width,height] of sizes) {
   test('TV layout and focus at ' + width, async ({page}, info) => {
-    test.setTimeout(180000);
+    // CI SwiftShader took three minutes to render thirty full-size 1080p PNGs.
+    test.setTimeout(300_000);
     await checkLayout(page,info,width,height);
   });
 }

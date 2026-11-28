@@ -9,10 +9,13 @@ function node(data: number[], children: number[][] = []): number[] {
 }
 
 export function spawnMap(names: string[], floors: number[] = [], templeZ = 7): ArrayBuffer {
-  const towns = names.map((name, i) => node([
-    OtbmNode.Town, i + 1, 0, 0, 0, ...u16(name.length), ...new TextEncoder().encode(name),
-    ...u16(20 + i), ...u16(30), templeZ,
-  ]));
+  const towns = names.map((name, i) => {
+    const bytes = new TextEncoder().encode(name);
+    return node([
+      OtbmNode.Town, i + 1, 0, 0, 0, ...u16(bytes.length), ...bytes,
+      ...u16(20 + i), ...u16(30), templeZ,
+    ]);
+  });
   const areas = floors.map(z => node([OtbmNode.TileArea, ...u16(0), ...u16(0), z], [
     node([OtbmNode.Tile, 20, 30, OtbmAttr.Item, ...u16(102)]),
   ]));

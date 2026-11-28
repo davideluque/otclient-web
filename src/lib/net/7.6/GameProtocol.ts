@@ -1,3 +1,4 @@
+import { buildOutfitRequest, buildSetOutfit, parseOutfitWindow } from './outfitProtocol';
 import type {
   GameProtocol as GameProtocolSpec,
   LoginProtocol,
@@ -100,6 +101,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly containers: ContainersProtocol;
   readonly shop: ShopProtocol;
   readonly effects: EffectsProtocol;
+  readonly outfits = { request: buildOutfitRequest, set: buildSetOutfit, parseWindow: parseOutfitWindow };
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
 

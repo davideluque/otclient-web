@@ -60,7 +60,7 @@ async function serve(onReady) {
   env.TV_DIAGNOSTICS = '1';
   const { preview } = await import('vite');
   const server = await preview({ configFile: 'vite.tv.config.ts',
-    preview: { host:'0.0.0.0', port:Number(port), strictPort:true } });
+    preview: { host: isIP(env.HOST_IP) === 6 ? '::' : '0.0.0.0', port:Number(port), strictPort:true } });
   const proxy = spawn(process.execPath, ['--import', 'tsx', 'proxy/server.ts'], {
     stdio: ['ignore','inherit','inherit','ipc'], env,
   });

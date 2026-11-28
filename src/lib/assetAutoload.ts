@@ -8,7 +8,7 @@
 // network — this is what makes the installed PWA boot instantly and work
 // offline once the assets have been seen at least once.
 
-import { AssetParseError } from './assetParseError';
+import { AssetParseError, identifyAsset } from './assetParseError';
 import { debugConsole } from './debugConsole';
 import type { CompleteLoadedFiles } from './fileLoader';
 import { resolveVersion } from './clientVersion';
@@ -159,6 +159,7 @@ async function fetchSelectedFiles<K extends FileKey>(
     fileKeys.forEach((key, i) => {
       loaded[key] = buffers[i];
       const name = manifest.files[key];
+      identifyAsset(buffers[i], name);
       options.addFileToList(`${name} (${(buffers[i].byteLength / 1024).toFixed(0)} KB)`);
     });
 

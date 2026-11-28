@@ -71,8 +71,8 @@ export interface AssetPipeline {
 }
 
 function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
-  setItemWireFlags(readAsset('Tibia.dat', () => parseDat(loaded.dat)));
-  const parsedOtb = readAsset('items.otb', () => parseOtb(loaded.otb));
+  setItemWireFlags(readAsset(loaded.dat, 'Tibia.dat', parseDat));
+  const parsedOtb = readAsset(loaded.otb, 'items.otb', parseOtb);
   return {
     floorChangeIds: floorChangeClientIds(parsedOtb),
     useableIds: useableClientIds(parsedOtb),

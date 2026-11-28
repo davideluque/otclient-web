@@ -1,3 +1,4 @@
+import { identifyAsset } from './assetParseError';
 export interface LoadedFiles {
   dat?: ArrayBuffer;
   spr?: ArrayBuffer;
@@ -63,7 +64,9 @@ export function createFileLoader(options: FileLoaderOptions): (files: FileList |
         continue;
       }
 
-      loaded[type] = await file.arrayBuffer();
+      const buffer = await file.arrayBuffer();
+      identifyAsset(buffer, file.name);
+      loaded[type] = buffer;
       options.addFileToList(`${file.name} (${(file.size / 1024).toFixed(0)} KB)`);
     }
 

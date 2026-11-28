@@ -1,5 +1,5 @@
 import { recordFailure, enableDiagnosticsDownload } from './lib/diagnostics';
-import { AssetParseError, readAsset } from './lib/assetParseError';
+import { assetFilename, AssetParseError, readAsset } from './lib/assetParseError';
 import { debugConsole } from './lib/debugConsole';
 import { Application, Container } from 'pixi.js';
 import { parseDat, DatAttr } from './lib/dat';
@@ -190,16 +190,18 @@ fileInput.addEventListener('change', () => {
 // --- App startup ---
 
 async function startApp(loaded: CompleteLoadedFiles) {
-  const dat: DatFile = readAsset('Tibia.dat', () => parseDat(loaded.dat));
+  const dat: DatFile = readAsset(loaded.dat, 'Tibia.dat', parseDat);
   setStatus('Parsed .dat...');
 
-  const spr: SprFile = readAsset('Tibia.spr', () => parseSpr(loaded.spr));
+  const spr: SprFile = readAsset(loaded.spr, 'Tibia.spr', parseSpr);
   setStatus('Parsed .spr...');
 
-  const otb: OtbFile = readAsset('items.otb', () => parseOtb(loaded.otb));
+  const otb: OtbFile = readAsset(loaded.otb, 'items.otb', parseOtb);
   setStatus('Parsed .otb...');
 
-  const spawn = readAsset('world.otbm', () => findMapSpawn(loaded.otbm));
+  const mapName = assetFilename(loaded.otbm, 'world.otbm');
+  const reportMapError = (error: unknown) => showStorageNotice(new AssetParseError(mapName, error).message);
+  const spawn = readAsset(loaded.otbm, 'world.otbm', findMapSpawn);
 
   // Spin up the OTBM worker and transfer ownership of the raw buffer.
   // From here on, the main thread no longer holds the .otbm bytes —
@@ -211,13 +213,13 @@ async function startApp(loaded: CompleteLoadedFiles) {
 
   const initialRegion: OtbmRegion = regionAround(spawn);
   const otbm: OtbmFile = await otbmParser.parseRegion(initialRegion).catch(error => {
-    throw new AssetParseError('world.otbm', error);
+    throw new AssetParseError(mapName, error);
   });
   setStatus(`Loaded ${otbm.tiles.length} tiles around (${spawn.x}, ${spawn.y})`);
 
   setStatus('Building texture atlas...');
   const referencedSpriteIds = collectReferencedSpriteIds(dat);
-  const atlasPages = buildAtlasPages(spr, referencedSpriteIds);
+  const atlasPages = readAsset(loaded.spr, 'Tibia.spr', () => buildAtlasPages(spr, referencedSpriteIds));
   releaseSprBuffer(spr);
   const atlasTextures = createAtlasTextures(atlasPages);
   const layout = computeAtlasLayout(spr.spriteCount, referencedSpriteIds);
@@ -494,6 +496,7 @@ async function startApp(loaded: CompleteLoadedFiles) {
     }).catch(err => {
       pendingExpansion = false;
       recordFailure('Map expansion failed');
+      reportMapError(err);
       debugConsole?.error('[map] expansion failed:', err);
     });
     return;
@@ -595,7 +598,12 @@ async function startApp(loaded: CompleteLoadedFiles) {
         else if (fc === 'up-west') { newX--; newDir = Direction.West; }
       }
 
-      await ensureLoadedAt(newX, newY, newZ);
+      try {
+        await ensureLoadedAt(newX, newY, newZ);
+      } catch (error) {
+        reportMapError(error);
+        return;
+      }
 
       if (fc === 'down') {
         // Bidirectional-stair inverse shift, evaluated against the
@@ -794,6 +802,7 @@ async function startApp(loaded: CompleteLoadedFiles) {
             }
           } catch (err) {
             recordFailure('Map expansion failed');
+            reportMapError(err);
             debugConsole?.error('[map] walk-expand failed:', err);
           }
         }

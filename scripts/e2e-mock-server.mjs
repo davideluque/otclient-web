@@ -114,8 +114,10 @@ for (const entry of ['map.html', 'jamera.html']) {
   test(entry + ' identifies a truncated DAT file', async ({ page }) => {
     await page.route('**/assets/760/*', async route => {
       const name = new URL(route.request().url()).pathname.split('/').pop();
-      if (name === 'manifest.json') return route.continue();
-      await route.fulfill({ body: name === 'Tibia.dat' ? Buffer.alloc(1) : mockAssets[name] ?? Buffer.alloc(4) });
+      if (name === 'manifest.json') return route.fulfill({ json: { files: {
+        dat: 'custom.dat', spr: 'Tibia.spr', otb: 'items.otb', otbm: 'world.otbm',
+      } } });
+      await route.fulfill({ body: name === 'custom.dat' ? Buffer.alloc(1) : mockAssets[name] ?? Buffer.alloc(4) });
     });
     await page.goto('/' + entry + '?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     if (entry === 'jamera.html') {
@@ -124,6 +126,6 @@ for (const entry of ['map.html', 'jamera.html']) {
       await page.getByRole('button', { name: 'Log in' }).click();
       await page.getByRole('button', { name: /Trinity/ }).click();
     }
-    await expect(page.getByText(/Tibia\.dat.*Truncated input/i)).toBeVisible();
+    await expect(page.getByText(/custom\.dat.*Truncated input/i)).toBeVisible();
   });
 }

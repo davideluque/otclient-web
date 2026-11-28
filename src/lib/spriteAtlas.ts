@@ -60,10 +60,10 @@ function buildThingIndex(things: ThingType[]): Map<number, ThingType> {
 }
 
 export function buildSpriteAtlas(datBuffer: ArrayBuffer, sprBuffer: ArrayBuffer): SpriteAtlas {
-  const dat = readAsset('Tibia.dat', () => parseDat(datBuffer));
-  const spr = readAsset('Tibia.spr', () => parseSpr(sprBuffer));
+  const dat = readAsset(datBuffer, 'Tibia.dat', parseDat);
+  const spr = readAsset(sprBuffer, 'Tibia.spr', parseSpr);
   const referencedSpriteIds = collectReferencedSpriteIds(dat);
-  const atlasPages = buildAtlasPages(spr, referencedSpriteIds);
+  const atlasPages = readAsset(sprBuffer, 'Tibia.spr', () => buildAtlasPages(spr, referencedSpriteIds));
   // Release the raw .spr ArrayBuffer once every sprite has been decoded
   // into atlas pages — keeping it around would double memory for no gain.
   releaseSprBuffer(spr);

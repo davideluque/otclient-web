@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindCombat } from '../lib/jamera/combatBinding';
+import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
+import { InputPacket } from '../lib/net/common/InputPacket';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { GameWorld } from '../lib/GameWorld';
@@ -17,12 +19,14 @@ function makeWorld(creatures: Array<{ id: number; x: number; y: number; z: numbe
 function makeClient() {
   const protocol = new GameProtocol();
   const sent: number[][] = [];
+  const dispatcher = new PacketDispatcher();
   const client = {
     getProtocol: () => protocol,
+    getDispatcher: () => dispatcher,
     getState: () => 'in_game',
     send: (p: { toUint8Array(): Uint8Array }) => sent.push([...p.toUint8Array()]),
   } as unknown as GameClient;
-  return { client, sent };
+  return { client, sent, dispatcher };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -46,13 +50,27 @@ describe('bindCombat', () => {
     expect(sent[0][0]).toBe(0x96); // Say
   });
 
+  it('shares a cooldown between a desktop slot and a controller cast across a bar reload', () => {
+    const { client, sent } = makeClient();
+    const binding = bindCombat(client, makeWorld([]));
+    binding.castSlot(0);
+    binding.reloadSpells();
+    expect(binding.cast('exura')).toBe(false);
+    expect(sent).toHaveLength(1);
+    vi.advanceTimersByTime(10000);
+    expect(binding.cast('exura')).toBe(true);
+    binding.castSlot(0);
+    expect(sent).toHaveLength(2);
+    binding.destroy();
+  });
+
   it('attacks the nearest living creature when toggled, stops when toggled off', () => {
     const { client, sent } = makeClient();
     const world = makeWorld([
       { id: 1, x: 100, y: 100, z: 7, health: 100 },  // self — skipped
-      { id: 7, x: 103, y: 100, z: 7, health: 100 },  // 3 tiles away
-      { id: 9, x: 101, y: 101, z: 7, health: 100 },  // nearest (chebyshev 1)
-      { id: 11, x: 100, y: 99, z: 7, health: 0 },    // dead — skipped
+      { id: 0x40000007, x: 103, y: 100, z: 7, health: 100 },  // 3 tiles away
+      { id: 0x40000009, x: 101, y: 101, z: 7, health: 100 },  // nearest (chebyshev 1)
+      { id: 0x4000000b, x: 100, y: 99, z: 7, health: 0 },    // dead — skipped
     ]);
     const binding = bindCombat(client, world);
 
@@ -80,7 +98,7 @@ describe('bindCombat', () => {
     const { client, sent } = makeClient();
     const creatures = [
       { id: 1, x: 100, y: 100, z: 7, health: 100 }, // self
-      { id: 7, x: 102, y: 100, z: 7, health: 100 }, // nearest at engage time
+      { id: 0x40000007, x: 102, y: 100, z: 7, health: 100 }, // nearest at engage time
     ];
     const world = makeWorld(creatures);
     const binding = bindCombat(client, world);
@@ -92,7 +110,7 @@ describe('bindCombat', () => {
     expect(sent[0][1]).toBe(7);
 
     // A closer creature walks by — the engaged target must NOT change.
-    creatures.push({ id: 9, x: 101, y: 100, z: 7, health: 100 });
+    creatures.push({ id: 0x40000009, x: 101, y: 100, z: 7, health: 100 });
     vi.advanceTimersByTime(1600);
     expect(sent).toHaveLength(1);
 
@@ -162,4 +180,41 @@ describe('bindCombat', () => {
     expect(binding.targetId).toBe(0);
     binding.destroy();
   });
+});
+
+it('skips a refused monster temporarily and never automatically attacks a player or NPC', () => {
+  const {client,sent,dispatcher} = makeClient();
+  const binding = bindCombat(client,makeWorld([
+    {id:0x10000004,x:100,y:100,z:7,health:100},
+    {id:0x80000001,x:101,y:100,z:7,health:100},
+    {id:0x40000008,x:102,y:100,z:7,health:100},
+  ]));
+  binding.setAttacking(true);
+  expect(binding.targetId).toBe(0x40000008);
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  expect(binding.attacking).toBe(true);
+  expect(binding.targetId).toBe(0);
+  vi.advanceTimersByTime(3000);
+  expect(sent).toHaveLength(1);
+  vi.advanceTimersByTime(3000);
+  expect(binding.targetId).toBe(0x40000008);
+  expect(sent).toHaveLength(2);
+  binding.attackTarget(0x10000004);
+  expect(binding.targetId).toBe(0x10000004);
+  binding.destroy();
+});
+
+it('continues hunting after a kill and cancellation without echoing a stop packet', () => {
+  const {client,sent,dispatcher} = makeClient();
+  const near = {id:0x40000001, x:100, y:101, z:7, health:100};
+  const next = {...near, id:0x40000002, y:102};
+  const binding = bindCombat(client,makeWorld([near,next]));
+  binding.setAttacking(true);
+  near.health = 0;
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  expect(binding.targetId).toBe(0);
+  vi.advanceTimersByTime(500);
+  expect(binding.targetId).toBe(next.id);
+  expect(sent).toHaveLength(2);
+  binding.destroy();
 });

@@ -51,3 +51,15 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 
 .tv-layout .action-sheet {box-sizing:border-box;left:25vw;right:25vw;bottom:14vh;max-height:74vh;
   overflow:auto;padding:.6rem;border-radius:.5rem}
+
+.tv-layout dialog[aria-label="Change outfit"] {
+  position:fixed;
+  left:50%;
+  top:47%;
+  right:auto;
+  bottom:auto;
+  margin:0;
+  transform:translate(-50%,-50%);
+  max-width:86vw;
+  max-height:74vh;
+}

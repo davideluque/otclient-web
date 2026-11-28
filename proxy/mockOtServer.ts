@@ -139,6 +139,7 @@ const loginServer = net.createServer((socket) => {
 const gameServer = net.createServer((socket) => {
   const player = { ...SPAWN };
   let entered = false;
+  let simulateTargetLoss = false;
   let buffered = Buffer.alloc(0);
 
   const send = (w: FrameWriter): void => { socket.write(w.frame()); };
@@ -213,12 +214,35 @@ const gameServer = net.createServer((socket) => {
       return;
     }
     switch (opcode) {
+      case 0xd2:
+        send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
+        break;
+      case 0xd3:
+        if (payload.length === 6 && payload[1] >= 128 && payload[1] <= 131) {
+          const w = new FrameWriter().u8(0x8e).u32(PLAYER_ID);
+          for (const byte of payload.subarray(1)) w.u8(byte);
+          send(w);
+        }
+        break;
+
+      case 0x6f: case 0x70: case 0x71: case 0x72: {
+        const w = new FrameWriter();
+        w.u8(0x6b).pos(player.x,player.y,player.z).u8(1).u16(0x63).u32(PLAYER_ID).u8(opcode - 0x6f);
+        send(w);
+        break;
+      }
       case 0x65: move(0, -1, 0x65); break;
       case 0x66: move(1, 0, 0x66); break;
       case 0x67: move(0, 1, 0x67); break;
       case 0x68: move(-1, 0, 0x68); break;
-      case 0xa1: { // Test acknowledgement of the existing attack packet.
-        if (payload.length === 5) send(new FrameWriter().u8(0xb4).u8(0x11).str('Target ' + payload.readUInt32LE(1)));
+      case 0xa1: {
+        if (payload.length !== 5) break;
+        const id = payload.readUInt32LE(1);
+        const reply = new FrameWriter().u8(0xb4).u8(0x11).str('Target ' + id);
+        // First monster dies. The other stays visible but refuses the attack.
+        if (simulateTargetLoss && id === 0x40000001) reply.u8(0x8c).u32(id).u8(0);
+        if (simulateTargetLoss) reply.u8(0xa3);
+        send(reply);
         break;
       }
       case 0x7c:
@@ -234,6 +258,7 @@ const gameServer = net.createServer((socket) => {
         // payload: opcode, U8 type, string text
         const len = payload[2] | (payload[3] << 8);
         const text = payload.subarray(4, 4 + len).toString('latin1');
+        if (text === 'fixture target loss') simulateTargetLoss = true;
         if (layoutFixture(text)) break;
         const w = new FrameWriter();
         w.u8(0xaa).str('Trinity').u8(0x01).pos(player.x, player.y, player.z).str(text);

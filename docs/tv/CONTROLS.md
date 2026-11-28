@@ -21,6 +21,7 @@ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust
 | Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Calibration also opens this screen after saving a profile. |
 | Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
 | Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Item actions, map use, and choosing a use-with destination require a pointer. |
+| Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
 | Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and brightness. |

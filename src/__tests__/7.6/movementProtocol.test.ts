@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAutoWalkPacket, buildMovePacket } from '../../lib/net/7.6/movementProtocol';
+import { buildAutoWalkPacket, buildMovePacket, buildTurnPacket } from '../../lib/net/7.6/movementProtocol';
 
 describe('buildAutoWalkPacket', () => {
   it('encodes all eight server autowalk direction bytes', () => {
@@ -18,4 +18,9 @@ describe('buildAutoWalkPacket', () => {
     expect(bytes[1]).toBe(255);
     expect(bytes.length).toBe(2 + 255);
   });
+});
+
+it('sends each cardinal turn as a single opcode', () => {
+  expect(([0,1,2,3] as const).map(d => [...buildTurnPacket(d).toUint8Array()]))
+    .toEqual([[0x6f],[0x70],[0x71],[0x72]]);
 });

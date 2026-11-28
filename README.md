@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-For online play, place your own `Tibia.dat`, `Tibia.spr` and `items.otb` in `public/assets/760/`. The repository includes the manifest for these files.
+Place your own `Tibia.dat`, `Tibia.spr` and `items.otb` in `public/assets/760/`. The Jamera client loads them from the URLs in that directory’s `manifest.json`.
 
 ## Connecting to an OT server
 

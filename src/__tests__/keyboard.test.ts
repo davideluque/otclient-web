@@ -18,6 +18,16 @@ describe('createKeyboard', () => {
 
   afterEach(() => kb?.destroy());
 
+  it('turns once per Ctrl-arrow press without holding a walk', () => {
+    const turns: Direction[] = [];
+    kb = createKeyboard({onTurn: d => turns.push(d)});
+    for (const repeat of [false,true]) {
+      window.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowLeft',ctrlKey:true,repeat}));
+    }
+    expect(turns).toEqual([Direction.West]);
+    expect(kb.heldDirection).toBeNull();
+  });
+
   it('arrow keys set heldDirection', () => {
     kb = createKeyboard();
     press('ArrowUp');

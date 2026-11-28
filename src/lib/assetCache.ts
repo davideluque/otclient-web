@@ -21,6 +21,7 @@
 // - No IndexedDB at all (old WebViews, some private modes): reported as
 //   reason 'unavailable' / notice 'unavailable'.
 
+import { assetFilename, identifyAsset } from './assetParseError';
 import { debugConsole } from './debugConsole';
 import type { CompleteLoadedFiles } from './fileLoader';
 
@@ -84,6 +85,7 @@ export function consumeEvictionNotice(version: string): boolean {
 
 interface CachedRecord {
   files: CompleteLoadedFiles;
+  filenames?: Partial<Record<keyof CompleteLoadedFiles, string>>;
   cachedAt: number;
 }
 
@@ -128,7 +130,12 @@ export async function getCached(version: string): Promise<CompleteLoadedFiles | 
     try {
       const tx = db.transaction(STORE, 'readonly');
       const record = await promisifyRequest(tx.objectStore(STORE).get(version) as IDBRequest<CachedRecord | undefined>);
-      return record ? record.files : null;
+      if (!record) return null;
+      for (const key of ['dat', 'spr', 'otb', 'otbm'] as const) {
+        const name = record.filenames?.[key];
+        if (name) identifyAsset(record.files[key], name);
+      }
+      return record.files;
     } finally {
       db.close();
     }
@@ -149,7 +156,8 @@ export async function putCached(version: string, files: CompleteLoadedFiles): Pr
     const db = await openDb();
     try {
       const tx = db.transaction(STORE, 'readwrite');
-      const record: CachedRecord = { files, cachedAt: Date.now() };
+      const filenames = Object.fromEntries(Object.entries(files).map(([key, buffer]) => [key, assetFilename(buffer, '')]));
+      const record: CachedRecord = { files, filenames, cachedAt: Date.now() };
       await promisifyRequest(tx.objectStore(STORE).put(record, version));
       await waitForTransaction(tx);
     } finally {

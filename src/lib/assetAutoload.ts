@@ -105,13 +105,14 @@ export async function tryAutoloadFiles<K extends FileKey>(
   options: SelectedAutoloadOptions<K>,
 ): Promise<boolean> {
   if (fileKeys.length === 0) return false;
-  return fetchSelectedFiles(fileKeys, options, resolveVersion());
+  return fetchSelectedFiles(fileKeys, options, resolveVersion(), 'Check the files on the host and retry.');
 }
 
 async function fetchSelectedFiles<K extends FileKey>(
   fileKeys: readonly K[],
   options: SelectedAutoloadOptions<K>,
   version: string,
+  recovery = 'Drop files to load manually.',
 ): Promise<boolean> {
   const base = baseFor(version);
 
@@ -147,7 +148,7 @@ async function fetchSelectedFiles<K extends FileKey>(
       if (!responses[i].ok) {
         const missing = manifest.files[fileKeys[i]];
         options.onStatus(
-          `Could not load ${missing}. Drop files to load manually.`,
+          `Could not load ${missing}. ${recovery}`,
           true,
         );
         return false;
@@ -167,7 +168,7 @@ async function fetchSelectedFiles<K extends FileKey>(
     return true;
   } catch (e) {
     debugConsole?.warn('Asset autoload failed, falling back to manual upload:', e);
-    options.onStatus(e instanceof AssetParseError ? e.message : 'Could not load assets. Drop files to load manually.', true);
+    options.onStatus(e instanceof AssetParseError ? e.message : `Could not load assets. ${recovery}`, true);
     return false;
   }
 }

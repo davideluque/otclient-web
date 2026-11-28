@@ -1,3 +1,5 @@
+import { ParseError } from './parseError';
+
 // Associate transient source names with the buffers without retaining the asset
 // data. Older IndexedDB bundles have no filename metadata.
 const filenames = new WeakMap<ArrayBuffer, string>();
@@ -21,6 +23,7 @@ export function readAsset<T>(buffer: ArrayBuffer, fallback: string, parse: (buff
   try {
     return parse(buffer);
   } catch (error) {
+    if (!(error instanceof ParseError)) throw error;
     throw new AssetParseError(assetFilename(buffer, fallback), error);
   }
 }

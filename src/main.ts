@@ -1,5 +1,6 @@
 import { recordFailure, enableDiagnosticsDownload } from './lib/diagnostics';
-import { assetFilename, AssetParseError, readAsset } from './lib/assetParseError';
+import { ParseError } from './lib/parseError';
+import { assetFilename, identifyAsset, AssetParseError, readAsset } from './lib/assetParseError';
 import { debugConsole } from './lib/debugConsole';
 import { Application, Container } from 'pixi.js';
 import { parseDat, DatAttr } from './lib/dat';
@@ -113,12 +114,14 @@ async function startAppOnce(loaded: CompleteLoadedFiles, fromCache = false): Pro
   // cache write would see a zero-byte buffer. Cache-origin boots skip the
   // write entirely; the bundle was read out of the cache a moment ago.
   const toCache = fromCache ? null : { ...loaded, otbm: loaded.otbm.slice(0) };
-  boot = startApp(loaded);
+  if (toCache) identifyAsset(toCache.otbm, assetFilename(loaded.otbm, 'world.otbm'));
+  let failure: 'Sprite atlas build failed' | 'Asset loading failed' = 'Asset loading failed';
+  boot = startApp(loaded, inAtlas => { failure = inAtlas ? 'Sprite atlas build failed' : 'Asset loading failed'; });
   try {
     await boot;
   } catch (e) {
     boot = null;
-    recordFailure('Asset loading failed');
+    recordFailure(failure);
     throw e;
   }
   if (toCache) {
@@ -189,7 +192,7 @@ fileInput.addEventListener('change', () => {
 
 // --- App startup ---
 
-async function startApp(loaded: CompleteLoadedFiles) {
+async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boolean) => void) {
   const dat: DatFile = readAsset(loaded.dat, 'Tibia.dat', parseDat);
   setStatus('Parsed .dat...');
 
@@ -200,7 +203,10 @@ async function startApp(loaded: CompleteLoadedFiles) {
   setStatus('Parsed .otb...');
 
   const mapName = assetFilename(loaded.otbm, 'world.otbm');
-  const reportMapError = (error: unknown) => showStorageNotice(new AssetParseError(mapName, error).message);
+  const reportMapError = (error: unknown) => {
+    recordFailure('Map expansion failed');
+    showStorageNotice(error instanceof ParseError ? new AssetParseError(mapName, error).message : 'Could not load the next map region. Try again.');
+  };
   const spawn = readAsset(loaded.otbm, 'world.otbm', findMapSpawn);
 
   // Spin up the OTBM worker and transfer ownership of the raw buffer.
@@ -213,16 +219,19 @@ async function startApp(loaded: CompleteLoadedFiles) {
 
   const initialRegion: OtbmRegion = regionAround(spawn);
   const otbm: OtbmFile = await otbmParser.parseRegion(initialRegion).catch(error => {
-    throw new AssetParseError(mapName, error);
+    if (error instanceof ParseError) throw new AssetParseError(mapName, error);
+    throw error;
   });
   setStatus(`Loaded ${otbm.tiles.length} tiles around (${spawn.x}, ${spawn.y})`);
 
   setStatus('Building texture atlas...');
+  buildingAtlas(true);
   const referencedSpriteIds = collectReferencedSpriteIds(dat);
   const atlasPages = readAsset(loaded.spr, 'Tibia.spr', () => buildAtlasPages(spr, referencedSpriteIds));
   releaseSprBuffer(spr);
   const atlasTextures = createAtlasTextures(atlasPages);
   const layout = computeAtlasLayout(spr.spriteCount, referencedSpriteIds);
+  buildingAtlas(false);
   const datIndex = buildDatIndex(dat);
   if (debugConsole) {
     const bytes = [...atlasPages.values()].reduce((sum, page) => sum + page.byteLength, 0);
@@ -495,7 +504,6 @@ async function startApp(loaded: CompleteLoadedFiles) {
       }
     }).catch(err => {
       pendingExpansion = false;
-      recordFailure('Map expansion failed');
       reportMapError(err);
       debugConsole?.error('[map] expansion failed:', err);
     });
@@ -801,7 +809,6 @@ async function startApp(loaded: CompleteLoadedFiles) {
               exhaustedDirections.add(ek);
             }
           } catch (err) {
-            recordFailure('Map expansion failed');
             reportMapError(err);
             debugConsole?.error('[map] walk-expand failed:', err);
           }

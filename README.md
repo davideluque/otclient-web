@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-You'll need Tibia 7.6 client files (`.dat`, `.spr`) — these are not included in the repo. Place them in the project root.
+Place your own `Tibia.dat`, `Tibia.spr` and `items.otb` in `public/assets/760/`. The Jamera client loads them from the URLs in that directory’s `manifest.json`.
 
 ## Connecting to an OT server
 

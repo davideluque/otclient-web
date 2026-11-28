@@ -11,7 +11,7 @@ import type { GameWorld } from '../GameWorld';
  * - Spells in 7.6 are cast by SAYING the words — onCast routes through
  *   the regular Say packet, so casts also appear in chat/bubbles like
  *   the original client.
- * - Auto-attack (⚔ toggle circle): acquire the nearest other creature
+ * - Auto-attack (⚔ toggle circle): acquire the nearest living monster
  *   on the player's floor and send 0xA1; the server keeps swinging at a
  *   set target on its own. The target is sticky — every 500ms it is
  *   only re-checked for validity (alive, same floor), and a new nearest
@@ -89,7 +89,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
     let best = 0;
     let bestDist = Infinity;
     for (const c of world.getAllCreatures()) {
-      if (c.id === world.playerCreatureId || c.z !== world.playerZ || c.health <= 0) continue;
+      if (!protocol.creature.isMonsterId(c.id) || c.id === world.playerCreatureId || c.z !== world.playerZ || c.health <= 0) continue;
       const d = Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY));
       if (d < bestDist) {
         bestDist = d;
@@ -124,6 +124,13 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
     }
   };
 
+  const dispatcher = client.getDispatcher();
+  dispatcher.on(protocol.serverOpcodes.CancelTarget, () => {
+    // The server already stopped the attack. Do not echo Attack(0) or retry a rejected target.
+    currentTarget = 0;
+    setAttacking(false);
+  });
+
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
   const attackTarget = (id: number): void => {
@@ -156,6 +163,7 @@ export function bindCombat(client: GameClient, world: GameWorld): CombatBindingH
     setAttacking,
     attackTarget,
     destroy: () => {
+      dispatcher.off(protocol.serverOpcodes.CancelTarget);
       clearInterval(timer);
       if (attacking && currentTarget !== 0) send(protocol.actions.buildAttack(0));
       bar.destroy();

@@ -38,6 +38,11 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     expect(initial.names).toContain('Trinity');
     await expect(page.locator('body > canvas')).toBeVisible();
 
+    const attack = page.locator('.spell-bar button').filter({hasText:'⚔'});
+    await attack.click();
+    await expect(page.getByText('Attack request 1073741825').first()).toBeVisible();
+    await expect(attack).toBeVisible(); // The server cancelled; the toggle went back to idle.
+
     await page.keyboard.down('ArrowRight');
     try {
       await page.waitForFunction(() => window.jameraWorld.playerX > 100);

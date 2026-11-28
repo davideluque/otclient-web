@@ -1,3 +1,4 @@
+import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { controllerFlow, fakeController, press, select, tap } from './controller-flow.mjs';
@@ -286,6 +287,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await press(page,15);
   try { await expect(page.getByRole('slider',{name:'Fight stance'})).toHaveValue('3'); }
   finally { await press(page,15,false); }
+  await tap(page,0); // Leave slider adjustment mode before moving to another column.
   await select(page,'.settings-pane','Chase opponent');
   await select(page,'.settings-pane','Secure mode');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
@@ -331,3 +333,10 @@ test('holding an opted-in slot recasts through the shared cooldown', async ({pag
   await page.waitForTimeout(1200);
   expect(await echoes()).toBe(afterRelease);
 });
+
+if (production) for (const [width,height] of sizes) {
+  test('TV layout and focus at ' + width, async ({page}, info) => {
+    test.setTimeout(90000);
+    await checkLayout(page,info,width,height);
+  });
+}

@@ -59,9 +59,22 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void) 
   let retryOnPress = false;
   let rescue: ReturnType<typeof dialog> | null = null;
 
+  const guide = tv ? document.createElement('aside') : null;
+  if (guide) {
+    guide.className = 'tv-button-guide';
+    guide.textContent = 'D-pad Navigate   ·   ✕ Select   ·   ○ Back';
+    document.body.appendChild(guide);
+  }
   const observer = observeSurfaces(() => { dirty = true; });
   function currentScope() {
-    if (dirty) { scope = topSurface(); dirty = false; }
+    if (dirty) {
+      scope = topSurface();
+      dirty = false;
+      if (guide) {
+        guide.hidden = !scope;
+        document.documentElement.classList.toggle('tv-modal-open', !!scope);
+      }
+    }
     return scope;
   }
   function goBack(surface: HTMLElement | null) {
@@ -222,7 +235,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void) 
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     leave, showEditor, startCalibration,
     destroy() {
-      leave(false); device.destroy(); observer.disconnect(); hint.remove();
+      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();
+      if (tv) document.documentElement.classList.remove('tv-modal-open');
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);

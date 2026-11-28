@@ -61,6 +61,8 @@
 
 The follow-up suite exercises 994 unit cases, 13 development browser cases and 13 production smoke cases. The test host runs Node 24.22.3 and headless desktop Chromium with software WebGL. Each follow-up commit passed lint, the default build, proxy typecheck, unit tests, development e2e and production TV smoke. No physical TV, physical controller or legacy browser was used. The ARM64 host has an x86-64 Chromium 79 executable. The standalone driver below remains unrun.
 
+In Settings, adjust **TV text size** (1 through 3). Press ✕ on a slider, adjust with left/right, then press ✕ again to resume navigation. Check it at your normal seating distance and after relaunch. Open Settings with metrics enabled, check that its first row is visible, and check that recent speech clears the minimap. The footer identifies navigation, select and Back while a modal is open.
+
 ### Mock memory floor
 
 | Viewport | JS heap bytes | Retained CPU atlas | Sampled FPS / last repaint |

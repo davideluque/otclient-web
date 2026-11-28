@@ -8,7 +8,7 @@ import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
-import { createSettingsPane, type SettingsPaneHandle } from '../settingsPane';
+import { createSettingsPane, type SettingsPaneHandle, type SettingsSlider } from '../settingsPane';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
@@ -70,9 +70,10 @@ if (padMode) {
   });
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
+let tvTextSize: SettingsSlider | undefined;
 if (tvMode) {
   void import('../tv/setup').then(({ configureTV, rememberField }) => {
-    configureTV();
+    tvTextSize = configureTV();
     rememberField('account', ' Remember account on this device');
     if (import.meta.env.MODE === 'tv') {
       rememberField('password', ' Save password in plain text on this TV. Anyone using this app can log in.');
@@ -272,6 +273,7 @@ const login = mountLoginScreen(root, {
     // current session even across re-logins.
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
+      ...(tvTextSize ? [tvTextSize] : []),
       ...(tvMode ? [
         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
           hint: '1 Offensive · 2 Balanced · 3 Defensive',
@@ -303,20 +305,20 @@ const login = mountLoginScreen(root, {
         get: () => metricsOverlay !== null,
         set: (on) => setMetricsVisible(on),
       },
-      {
-        kind: 'toggle',
+      ...(tvMode ? [] : [{
+        kind: 'toggle' as const,
         label: 'Tap to walk',
         hint: 'Off: move with the joystick; taps still open and use objects.',
         get: () => loadTapToWalk(),
-        set: (on) => saveTapToWalk(on),
+        set: (on: boolean) => saveTapToWalk(on),
       },
       {
-        kind: 'toggle',
+        kind: 'toggle' as const,
         label: 'Keep screen awake',
         hint: 'Prevents sleep while the game is visible when the browser allows it.',
         get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
-        set: (on) => screenWakeLock?.setEnabled(on),
-      },
+        set: (on: boolean) => screenWakeLock?.setEnabled(on),
+      }]),
       {
         kind: 'slider',
         label: 'Brightness',

@@ -80,3 +80,8 @@ Store a repeat preference for each of the 24 slots, off by default. Only a new p
 ## Third pass
 
 T1 verifies the reported browser major before running either resolution. The temporary Puppeteer 2 installation is isolated from the client lockfile.
+
+- T2 uses three persistent text sizes and a two-column Settings card. The modal footer and metrics share the existing cached surface state. Set text size to 2 for the default. Screenshots and rectangle checks cover both application resolutions on desktop SwiftShader.
+- G2 deferred. Rejoining requires a change to session credentials (GameClient clears the password after joining) and to connection ownership across old callbacks. The remote system-critical-bugs-06b0 and system-critical-bugs-f4a5 branches change both lifecycles.
+- T3 deferred. The tile action resolver is private to interactions.ts. The force-use-ladder-taps branch changes the same resolver and tests. Revisit after reconciling that branch.
+- T4 deferred. Opening item sheets and resolving their target would change the inventory and interaction adapters under codebase-optimizations-6ca1 and force-use-ladder-taps. Pane contents stay view-only for this hardware session.

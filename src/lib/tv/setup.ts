@@ -1,6 +1,15 @@
 import './tv.css';
+import type { SettingsSlider } from '../settingsPane';
 
-export function configureTV(): void {
+export function configureTV(): SettingsSlider {
+  const root = document.documentElement;
+  const key = 'jamera.tv.textSize';
+  let size = 2;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === '1' || saved === '3') size = Number(saved);
+  } catch { /* Storage is optional. */ }
+  root.dataset.tvTextSize = String(size);
   document.documentElement.classList.add('tv-layout');
   const resize = () => {
     const style = document.documentElement.style;
@@ -9,6 +18,15 @@ export function configureTV(): void {
   };
   resize();
   window.addEventListener('resize', resize);
+  return {
+    kind: 'slider', label: 'TV text size', hint: '1 Small · 2 Medium · 3 Large',
+    min: 1, max: 3, step: 1, get: () => size,
+    set(value) {
+      size = value;
+      root.dataset.tvTextSize = String(size);
+      try { localStorage.setItem(key,String(size)); } catch { /* Session only. */ }
+    },
+  };
 }
 
 export function rememberField(name: 'account' | 'password', label: string): void {

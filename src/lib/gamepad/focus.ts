@@ -100,6 +100,7 @@ export function dialog(title: string) {
 
 // A webOS keyboard may require a trusted activation event. Provide text
 // entry from real gamepad edges even on browsers that ignore scripted click.
+let adjusting: HTMLInputElement | null = null;
 const gridOrigin = new WeakMap<HTMLElement, HTMLElement>();
 function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
   gridOrigin.set(scope,field);
@@ -168,12 +169,15 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     if (isTextField(item)) textEntry(scope,item);
     else {
       item.focus();
-      if (!(item instanceof HTMLInputElement && item.type === 'range')) item.click();
+      if (item instanceof HTMLInputElement && item.type === 'range') {
+        adjusting = adjusting === item ? null : item;
+      } else item.click();
     }
-  } else if (item instanceof HTMLInputElement && item.type === 'range' && [1,3].includes(action)) {
+  } else if (item === adjusting && item instanceof HTMLInputElement && [1,3].includes(action)) {
     if (action === Direction.East) item.stepUp(); else item.stepDown();
     item.dispatchEvent(new Event('input', { bubbles: true }));
   } else {
+    adjusting = null;
     const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action);
     if (fromPad) focusFromPad(items[next]); else items[next].focus();
     items[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });

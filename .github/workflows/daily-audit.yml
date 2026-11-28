@@ -1,0 +1,47 @@
+name: Daily dependency audit
+
+on:
+  schedule:
+    - cron: '27 5 * * *'
+  workflow_dispatch:
+
+concurrency: daily-main-dependency-audit
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Audit the committed lockfile
+        id: audit
+        run: npm run audit:ci
+      - name: Track a failing audit
+        if: failure() && steps.audit.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='Daily dependency audit failed on main'
+          issue=$(gh issue list --state open --search "in:title \"$title\"" --json number,title,body \
+            --jq '[.[] | select(.title == "Daily dependency audit failed on main" and (.body | startswith("<!-- scheduled-npm-audit -->"))) | .number][0] // empty')
+          body="$RUNNER_TEMP/audit-issue.md"
+          cat > "$body" <<EOF
+          <!-- scheduled-npm-audit -->
+          The high-severity audit failed for $GITHUB_SHA.
+          [Inspect the audit output]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) for the advisory or registry error.
+          See the dependency audit instructions in the README. Close this issue after verifying a clean audit.
+          EOF
+          if [[ -n "$issue" ]]; then
+            gh issue edit "$issue" --body-file "$body"
+          else
+            gh issue create --title "$title" --body-file "$body"
+          fi

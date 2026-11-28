@@ -138,3 +138,9 @@ Contributions are welcome! This is an open project. If you're interested in Tibi
 ## License
 
 MIT
+
+### Dependency audit
+
+A daily audit of the lockfile on `main` opens or updates a tracking issue when it fails. Check the linked run for the affected package and dependency chain, or a registry error. Reproduce with `npm ci` and `npm run audit:ci`. Use `npm explain <package>` to find the direct dependency, then test the smallest patched upgrade.
+
+If no patched release exists, record the upstream advisory, affected usage and any available mitigation in the issue. Investigate removing or replacing the vulnerable dependency. Keep the issue open until the audit passes. The required pull-request check continues to enforce the same high-severity threshold.

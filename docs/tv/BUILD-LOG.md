@@ -130,3 +130,18 @@ T1 adds an independent x64 Chromium 79 production play test and retains screensh
 - T8. The shell rechecks its host on resume. An in-game TV session waits for a host response and an inbound frame on its existing connection, returning to login if the check fails.
 - T2 screenshot follow-up. Keep the guide clear of chat input and Changelog, hide the spell HUD under modal surfaces, and capture server-opened containers, item sheets, text, trade and death with test-only fixtures.
 - T2 CI follow-up. The first catalogue run reached the thirtieth 1080p screenshot at the three-minute limit on x64 SwiftShader. Allow five minutes per catalogue and retain the individual geometry assertions.
+
+### Third-pass commit index
+
+- `7955395` test(tv): exercise the production client in Chromium 79 on x64
+- `2d3633a` fix(tv): bind the legacy runner preview to its test origin
+- `c3f7ff5` test(tv): run legacy SwiftShader in process on the x64 runner
+- `e2e762b` feat(tv): fit menus and controller dialogs to the viewing area
+- `0088a1a` feat(gamepad): speak to NPCs with saved phrases and the text grid
+- `82637d8` test(tv): isolate the legacy browser in a matching Linux userspace
+- `b4fe98c` feat(tv): identify the installed build and test calibrated input
+- `88fbcff` perf(tv): measure a busy mock world and trim input overhead
+- `095d182` fix(tv): check the host and live game session after resume
+- `70611e5` fix(tv): keep modal controls visible and capture the screen catalogue
+- `bb9df6e` test(tv): allow time for the full 1080p catalogue on CI
+- T9. `docs(tv): publish the sofa controls and hardware checklist` adds CONTROLS.md, the hardware checklist and the real-engine verification table.

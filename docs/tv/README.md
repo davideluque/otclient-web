@@ -27,8 +27,10 @@ On a fresh Linux test host, install Playwright’s software-browser prerequisite
 
 Run `npm run dev` and the proxy, connect the pad to the computer and open `/jamera.html?gamepad=1&autologin=0` on localhost. Use `?tv=1` for TV layout and `?tv=0` to override Web0S user-agent detection. Password storage is offered only in the TV build.
 
+Use the [controller guide](CONTROLS.md) for the in-game controls. [TOMORROW.md](TOMORROW.md) has the hardware checklist, and [PERF.md](PERF.md) records desktop stress measurements.
+
 ## Limits
 
-Inventory management, chat typing during combat, targeted runes, item use-with, diagonals and turn-in-place have no game-mode controller binding. The binding editor lists spell incantations, including spells that conjure items. Actual availability depends on character vocation, learned spells, mana and the server. The system owns PS. A missing device report means hardware verification is still pending.
+Use L1 + Create for phrases and free text, and the right stick to scroll full chat. Inventory management, targeted runes and world interactions still require a pointer. Movement on this branch is cardinal. Right-stick turning awaits the independent keyboard turning change. The binding editor lists spell incantations, including spells that conjure items. Actual availability depends on character vocation, learned spells, mana and the server. The system owns PS. A missing device report means hardware verification is still pending.
 
 The baseline uses one mock atlas page. The real asset set, CPU/GPU memory, Bluetooth mapping and sustained frame rate require measurement on the TV before changing resolution or atlas allocation. Developer Mode expires on the TV's own countdown. Open Developer Mode and extend the session before it expires. If the app was removed, enable Dev Mode again, verify the CLI key, and run the deployment command again.

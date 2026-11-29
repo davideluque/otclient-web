@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FLUSH_INTERVAL_MS, createPlaytestRecorder, playtestEndpoint, sanitizeData } from '../lib/playtest/recorder';
 import {
-  createFastwalkTracker, createTapTracker, percentile, summarizeBattle, summarizeBlack, summarizeFrames,
+  createFastwalkTracker, createFollowTracker, createTapTracker, percentile, summarizeBattle, summarizeBlack, summarizeFrames,
 } from '../lib/playtest/instruments';
 import { PLAYTEST_CHANNEL_ID, startPlaytest } from '../lib/playtest/session';
 import { ChatManager } from '../lib/chat/ChatManager';
@@ -152,6 +152,21 @@ describe('playtest fastwalk and black probes', () => {
     t.step(step(1, 3400)); // cut, gap over
     expect(events).toHaveLength(2);
     expect(events[1]).toMatchObject({ playedMs: 100, streak: 1, suppressed: 1 });
+  });
+
+  it('reports each follow run: steps, glide time and standing time between glides', () => {
+    const events: Array<Record<string, unknown>> = [];
+    const t = createFollowTracker((d) => events.push(d));
+    t.step(0, 400);
+    t.step(400, 400); // seamless
+    t.step(900, 400); // stood 100 ms
+    t.end(1000, false);
+    expect(events).toEqual([]);
+    t.end(3000, false); // idle past the run gap
+    expect(events).toEqual([{ steps: 3, stepMs: 400, gapMaxMs: 100, gapMeanMs: 50 }]);
+    t.step(5000, 400);
+    t.end(5100, true); // a lone step is not a run
+    expect(events).toHaveLength(1);
   });
 
   it('splits black cells into unpainted and missing with offset ranges', () => {

@@ -15,11 +15,11 @@ import { battleCandidates } from '../jamera/battleBinding';
 import { liveAnimationStats, liveViewCells, setForwardStepObserver } from '../jamera/renderer';
 import { computePlayerAmbient, loadBrightness, loadLightMode } from '../lighting';
 import { ChannelId, MessageType } from '../net/common/types';
-import { setConfirmStepObserver, type ConfirmStepResult } from '../render/motion/prewalk';
+import { setConfirmStepObserver, setServerStepObserver, type ConfirmStepResult } from '../render/motion/prewalk';
 import { setFluidPatternObserver } from '../tileRenderer';
 import { checklistLines, checksFor } from './checks';
 import { parsePlaytestCommand } from './command';
-import { createFastwalkTracker, createTapTracker, summarizeBattle, summarizeBlack, summarizeFrames } from './instruments';
+import { createFastwalkTracker, createFollowTracker, createTapTracker, summarizeBattle, summarizeBlack, summarizeFrames } from './instruments';
 import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from './recorder';
 
 export { PLAYTEST_CHANNEL_ID };
@@ -79,7 +79,10 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     dpr: window.devicePixelRatio,
   });
 
-  let game: { ctx: PlaytestGameContext; stop: () => void; tap: ReturnType<typeof createTapTracker> } | null = null;
+  let game: {
+    ctx: PlaytestGameContext; stop: () => void; tap: ReturnType<typeof createTapTracker>;
+    follow: ReturnType<typeof createFollowTracker>;
+  } | null = null;
 
   const post = (manager: ChatManager, text: string): void => {
     manager.handleMessage({
@@ -169,6 +172,11 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     const fastwalk = createFastwalkTracker((data) => recorder.record('fastwalk', 'step', data));
     setForwardStepObserver((step) => fastwalk.step(step));
 
+    // follow: server-driven self steps per follow/chase run; a send ends the run.
+    const follow = createFollowTracker((data) => recorder.record('follow', 'run', data));
+    setServerStepObserver((startAt, stepMs) => follow.step(startAt, stepMs));
+    timers.push(setInterval(() => follow.end(performance.now(), false), POLL_MS));
+
     // idle: frame cadence and animated scenery over 10 s windows standing still.
     let frames: number[] = [];
     let lastFrame = performance.now();
@@ -245,6 +253,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
 
     game = {
       ctx,
+      follow,
       tap: {
         sample: (dir, source, now) => {
           if (dir !== null) lastHeldAt = now;
@@ -259,6 +268,8 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
         setConfirmStepObserver(null);
         setFluidPatternObserver(null);
         setForwardStepObserver(null);
+        setServerStepObserver(null);
+        follow.end(performance.now(), true);
         manager.setLocalCommandHandler(null);
         recorder.flush();
       },
@@ -275,7 +286,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     enterGame,
     leaveGame,
     sampleHeld: (dir, source) => game?.tap.sample(dir, source, performance.now()),
-    stepSent: () => game?.tap.sent(),
+    stepSent: () => { game?.tap.sent(); game?.follow.end(performance.now(), true); },
     walkBlocked: (gate) => game?.tap.blocked(gate),
     handleChat,
   };

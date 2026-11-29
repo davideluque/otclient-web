@@ -238,3 +238,51 @@ export function summarizeBlack(cells: Iterable<ViewCell>): PlaytestData {
   }
   return data;
 }
+
+/** A run of server-driven self steps ends after this long with none (or at a client send). */
+export const FOLLOW_SESSION_GAP_MS = 1500;
+
+export interface FollowTracker {
+  /** A self glide the server started without a client send. */
+  step(startAt: number, stepMs: number): void;
+  /** A walk packet left, or a poll: closes a run that is over. */
+  end(now: number, force: boolean): void;
+}
+
+/**
+ * follow: per run of server-driven self steps (follow, chase), how many
+ * there were and how long the character stood between one glide's end
+ * and the next glide's start (0 = seamless), next to the glide time.
+ */
+export function createFollowTracker(emit: (data: PlaytestData) => void): FollowTracker {
+  let steps = 0;
+  let stepSum = 0;
+  let gaps: number[] = [];
+  let lastEnd = 0;
+  let lastAt = 0;
+  const close = (): void => {
+    if (steps >= 2) {
+      emit({
+        steps,
+        stepMs: Math.round(stepSum / steps),
+        gapMaxMs: Math.round(Math.max(...gaps)),
+        gapMeanMs: Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length),
+      });
+    }
+    steps = stepSum = 0;
+    gaps = [];
+  };
+  return {
+    step(startAt, stepMs) {
+      if (steps > 0 && startAt - lastAt > FOLLOW_SESSION_GAP_MS) close();
+      if (steps > 0) gaps.push(Math.max(0, startAt - lastEnd));
+      steps++;
+      stepSum += stepMs;
+      lastAt = startAt;
+      lastEnd = startAt + stepMs;
+    },
+    end(now, force) {
+      if (steps > 0 && (force || now - lastAt > FOLLOW_SESSION_GAP_MS)) close();
+    },
+  };
+}

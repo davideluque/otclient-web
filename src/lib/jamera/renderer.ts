@@ -189,6 +189,7 @@ export function bindRenderer(
   // Self position changes seen so far, for attributing new ones to the
   // pre-walk prediction chain (same counter the walk controller reads).
   let seenSelfSteps = world.selfSteps;
+  let seenSelfPos = { x: world.playerX, y: world.playerY, z: world.playerZ };
 
   // The server's formula for the step the creature just took: ground
   // speed of the tile it LEFT over its current speed (0x8F updates keep
@@ -401,9 +402,17 @@ export function bindRenderer(
     if (prewalk) {
       const delta = world.selfSteps - seenSelfSteps;
       seenSelfSteps = world.selfSteps;
+      const pos = { x: world.playerX, y: world.playerY, z: world.playerZ };
       if (delta > 0) {
-        confirmSelfMoves(prewalk, delta, { x: world.playerX, y: world.playerY, z: world.playerZ }, now);
+        // A step nothing predicted (follow, chase) glides over the server's
+        // next-step delay: the ground of the tile entered, doubled after a
+        // diagonal (otserv Creature::getSleepTicks/getStepDuration).
+        const diagonal = pos.x !== seenSelfPos.x && pos.y !== seenSelfPos.y;
+        const stepMs = expectedStepMs(world.getCreature(world.playerCreatureId)?.speed ?? 0,
+          groundSpeedAt(pos.x, pos.y, pos.z), diagonal);
+        confirmSelfMoves(prewalk, delta, pos, now, { from: seenSelfPos, stepMs });
       }
+      seenSelfPos = pos;
       settlePrewalk(prewalk, now, RENDER_DELAY_MS);
       // Face the predicted step as it happens. The server only turns
       // the creature at confirmation — a full step after the glide

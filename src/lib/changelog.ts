@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'Following or chasing a monster walks your character smoothly at its normal speed instead of one tile at a time with stops. Playtest mode has a follow check for it.' },
   { date: '2026-11-29', text: 'On the TV and next to a phone notch the map no longer shows a black strip at the left or right edge: the view zooms in slightly so it only shows the area the server has sent.' },
   { date: '2026-11-29', text: 'Names and health bars are shown only for creatures on your own floor, as in Tibia, not for creatures one floor above or below.' },
   { date: '2026-11-29', text: 'Turning while walking no longer snaps the screen when the server walks you one tile differently than expected; the character glides there instead.' },

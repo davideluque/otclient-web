@@ -288,16 +288,62 @@ export function confirmSelfMoves(
   count: number,
   finalPos: { x: number; y: number; z: number },
   now: number,
+  server?: ServerStep,
 ): void {
   for (let k = 0; k < count; k++) {
     const pending = pw.steps.find((s) => !s.confirmed);
     if (!pending) {
-      flushPrewalk(pw);
+      if (!(count === 1 && server && followServerStep(pw, server, finalPos, now))) flushPrewalk(pw);
       return;
     }
     const pos = k === count - 1 ? finalPos : { x: pending.toX, y: pending.toY, z: pending.z };
     if (!confirmStep(pw, pos, now)) return;
   }
+}
+
+/** Where the server walked self from, and the step duration it will take there. */
+export interface ServerStep {
+  from: { x: number; y: number; z: number };
+  stepMs: number;
+}
+
+let serverStepObserver: ((startAt: number, stepMs: number) => void) | null = null;
+
+/** Playtest hook: each server-driven self glide as it starts. Null clears. */
+export function setServerStepObserver(observer: ((startAt: number, stepMs: number) => void) | null): void {
+  serverStepObserver = observer;
+}
+
+/**
+ * A self step nothing predicted: the server walked the player itself
+ * (follow, chase, a pushed route). The playout buffer would glide it in
+ * RENDER_DELAY_MS and then stand until the next step — the one-tile-at-
+ * a-time crawl while following. Glide it forward from the confirmation
+ * over the server's step duration instead, like any other creature: the
+ * next server step lands as this glide ends, so steps chain into one
+ * walk. Starts from the screen position, so an early next step bends
+ * the path instead of jumping. Same-floor single-tile steps only; false
+ * means the caller flushes (teleports, floor changes).
+ */
+function followServerStep(
+  pw: PrewalkState,
+  server: ServerStep,
+  pos: { x: number; y: number; z: number },
+  now: number,
+): boolean {
+  const { from } = server;
+  if (from.z !== pos.z || Math.max(Math.abs(pos.x - from.x), Math.abs(pos.y - from.y)) !== 1) return false;
+  const rendered = prewalkStateAt(pw, now) ?? from;
+  if (Math.max(Math.abs(pos.x - rendered.x), Math.abs(pos.y - rendered.y)) > 1.5) return false;
+  const glideFrom = rendered.x !== from.x || rendered.y !== from.y ? { x: rendered.x, y: rendered.y } : undefined;
+  pw.steps = [{
+    fromX: from.x, fromY: from.y, glideFrom,
+    toX: pos.x, toY: pos.y, z: pos.z, startAt: now, stepMs: server.stepMs, confirmed: true,
+  }];
+  pw.fromRoute = false;
+  pw.lastConfirmedAt = now;
+  serverStepObserver?.(now, server.stepMs);
+  return true;
 }
 
 /**

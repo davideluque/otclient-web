@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- plain ESM helper script without type declarations
-import { hostState, isTVHost, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
+import { firewallWarning, hostState, isTVHost, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
 
 describe('tv:play decisions', () => {
   it('pulls only on a clean main', () => {
@@ -56,5 +56,18 @@ describe('tv:play decisions', () => {
     ], '/home/p/otclient-web');
     expect(result.state).toBe('conflict');
     expect(result.message).toContain(elsewhere);
+  });
+
+  it('warns about the macOS firewall only when it would block the TV', () => {
+    const on = 'Firewall is enabled. (State = 1)';
+    const off = 'Firewall is disabled. (State = 0)';
+    const blockAll = 'Firewall has block all state set to enabled.';
+    const open = 'Firewall has block all state set to disabled.';
+    const permitted = 'Incoming connection to /x/node is permitted.';
+    const blocked = 'Incoming connection to /x/node is blocked.';
+    expect(firewallWarning(off, blockAll, blocked)).toBeNull();
+    expect(firewallWarning(on, open, permitted)).toBeNull();
+    expect(firewallWarning(on, blockAll, permitted)).toContain('Block all incoming connections');
+    expect(firewallWarning(on, open, blocked)).toContain('QUICK_START');
   });
 });

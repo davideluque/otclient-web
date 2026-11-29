@@ -54,6 +54,14 @@ export function hostState(ports, owners, root) {
   return { state: 'conflict', message: `Only part of the TV host is running: ${label(owners[i][0])} holds port ${ports[i]}, but nothing serves port ${ports[held.indexOf(false)]}. Stop it, then run this again.` };
 }
 
+/** macOS firewall outputs (`--getglobalstate`, `--getblockall`, `--getappblocked`) to a warning, or null. */
+export function firewallWarning(globalState, blockAll, app) {
+  if (!globalState.includes('enabled')) return null;
+  if (blockAll.includes('enabled')) return 'The macOS firewall blocks all incoming connections, so the TV cannot connect. Turn off "Block all incoming connections" (System Settings → Network → Firewall → Options) while you play at home.';
+  if (!app.includes('permitted')) return 'The macOS firewall may block the TV. See "macOS firewall" in docs/tv/QUICK_START.md.';
+  return null;
+}
+
 const say = (mark, text) => console.log(`${mark} ${text}`);
 const quiet = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const loud = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
@@ -133,9 +141,8 @@ async function main() {
   if (process.platform === 'darwin') {
     const fw = '/usr/libexec/ApplicationFirewall/socketfilterfw';
     try {
-      if (quiet(fw, ['--getglobalstate']).includes('enabled') && !quiet(fw, ['--getappblocked', process.execPath]).includes('permitted')) {
-        say('!', 'The macOS firewall may block the TV. See "macOS firewall" in docs/tv/QUICK_START.md.');
-      }
+      const warning = firewallWarning(quiet(fw, ['--getglobalstate']), quiet(fw, ['--getblockall']), quiet(fw, ['--getappblocked', process.execPath]));
+      if (warning) say('!', warning);
     } catch { /* firewall tool unavailable */ }
   }
 

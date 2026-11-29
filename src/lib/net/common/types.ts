@@ -25,7 +25,17 @@ export interface MapTileItem {
   count?: number;
 }
 
-export interface MapCreature {
+export interface CreatureMarkers {
+  skull?: 'Yellow' | 'Green' | 'White' | 'Red';
+  shield?: 'Inviting you' | 'Invited' | 'Member' | 'Leader';
+}
+
+export interface CreatureMarkerUpdate {
+  creatureId: number;
+  markers: CreatureMarkers;
+}
+
+export interface MapCreature extends CreatureMarkers {
   forgottenId?: number;
   id: number;
   name: string;
@@ -268,6 +278,8 @@ export interface MapProtocol {
 }
 
 export interface CreatureProtocol {
+  parseSkull(packet: InputPacket): CreatureMarkerUpdate;
+  parseShield(packet: InputPacket): CreatureMarkerUpdate;
   isMonsterId(id: number): boolean;
   parseMove(packet: InputPacket): CreatureMoveEvent;
   parseTurn(packet: InputPacket): CreatureTurnEvent;

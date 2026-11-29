@@ -314,6 +314,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           send(new FrameWriter().u8(0x82).u8(40).u8(215));
           break;
         }
+        if (text === 'fixture markers on' || text === 'fixture markers off') {
+          const marked = text === 'fixture markers on';
+          send(new FrameWriter().u8(0x90).u32(0x10000002).u8(marked ? 4 : 0)
+            .u8(0x91).u32(0x10000002).u8(marked ? 4 : 0));
+          break;
+        }
         if (text === 'fixture target loss') simulateTargetLoss = true;
         if (layoutFixture(text)) break;
         const w = new FrameWriter();

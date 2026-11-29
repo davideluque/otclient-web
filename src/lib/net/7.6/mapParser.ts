@@ -1,3 +1,4 @@
+import { skullAt, shieldAt } from './creatureMarkers';
 import { InputPacket } from '../common/InputPacket';
 import type { MapTile, MapTileItem, MapCreature, WirePosition } from '../common/types';
 import { itemHasCountByte } from '../common/itemFlags';
@@ -210,13 +211,15 @@ export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature 
   const speed = packet.getU16();
 
   // Skull + party shield (7.6+)
-  packet.getU8(); // skull
-  packet.getU8(); // shield
+  const skull = skullAt(packet.getU8());
+  const shield = shieldAt(packet.getU8());
 
   return {
     id,
     name,
     ...(forgottenId && { forgottenId }),
+    skull,
+    shield,
     health,
     direction,
     outfit: { lookType, head, body, legs, feet },

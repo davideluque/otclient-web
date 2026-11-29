@@ -1,3 +1,4 @@
+import { creatureMarkerLabel } from '../creatureLabel';
 import { Container, Graphics } from 'pixi.js';
 import { renderPlayer, type TintedTextureCache } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
@@ -82,12 +83,14 @@ export function drawCreatures(
       // Nameplate (name + six-band health bar) above the creature's tile.
       // Cached across pose updates and reparented when its floor changes.
       seen.add(c.id);
+      const markers = creatureMarkerLabel(c);
+      const label = markers ? c.name + ' ' + markers : c.name;
       let plate = nameplates.get(c.id);
       if (!plate) {
-        plate = createNameplate(c.name, c.health);
+        plate = createNameplate(label, c.health);
         nameplates.set(c.id, plate);
       } else {
-        plate.update(c.name, c.health);
+        plate.update(label, c.health);
       }
       plate.container.x = (c.x + 0.5) * TILE_SIZE;
       plate.container.y = c.y * TILE_SIZE - 14;

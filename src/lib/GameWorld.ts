@@ -1,7 +1,7 @@
 import type { InputPacket } from './net/common/InputPacket';
 import type { PacketDispatcher } from './net/common/PacketDispatcher';
 import type {
-  GameProtocol, MapTile, MapCreature,
+  GameProtocol, MapTile, MapCreature, CreatureMarkers, CreatureMarkerUpdate,
   MagicEffectEvent, AnimatedTextEvent, DistanceShotEvent, CreatureSquareEvent,
 } from './net/common/types';
 import { TileMap, type ResolvedTile } from './tileMap';
@@ -53,7 +53,7 @@ function isAdjacentStep(from: TilePosition, to: TilePosition): boolean {
     && Math.abs(to.y - from.y) <= 1;
 }
 
-export interface WorldCreature {
+export interface WorldCreature extends CreatureMarkers {
   id: number;
   name: string;
   x: number;
@@ -332,6 +332,8 @@ export class GameWorld {
     dispatcher.on(op.TileRemoveThing, (p) => this.handleTileRemoveThing(p));
     dispatcher.on(op.CreatureHealth, (p) => this.handleCreatureHealth(p));
     dispatcher.on(op.CreatureOutfit, (p) => this.handleCreatureOutfit(p));
+    dispatcher.on(op.CreatureSkull, p => this.updateMarkers(this.protocol.creature.parseSkull(p)));
+    dispatcher.on(op.CreatureShield, p => this.updateMarkers(this.protocol.creature.parseShield(p)));
     dispatcher.on(op.CreatureSpeed, (p) => this.handleCreatureSpeed(p));
     dispatcher.on(op.FloorChangeUp, (p) => this.handleFloorChange(p, -1));
     dispatcher.on(op.FloorChangeDown, (p) => this.handleFloorChange(p, +1));
@@ -430,6 +432,16 @@ export class GameWorld {
     this.onChange?.();
   }
 
+  private updateMarkers({creatureId, markers}: CreatureMarkerUpdate): void {
+    const creature = this.creatures.get(creatureId);
+    if (!creature) return;
+    Object.assign(creature, markers);
+    const onTile = this.getTile(creature.x, creature.y, creature.z)?.creatures.find(c => c.id === creatureId);
+    if (onTile) Object.assign(onTile, markers);
+    this.creatureRevision++;
+    this.onChange?.();
+  }
+
   private bumpTileRevision(z: number): void {
     this.tileRevision++;
     this.tileRevisionByZ.set(z, (this.tileRevisionByZ.get(z) ?? 0) + 1);
@@ -509,6 +521,8 @@ export class GameWorld {
       direction: creature.direction,
       health: creature.health,
       speed: creature.speed,
+      skull: creature.skull,
+      shield: creature.shield,
       outfit: creature.outfit,
       lightLevel: creature.lightLevel,
       lightColor: creature.lightColor,

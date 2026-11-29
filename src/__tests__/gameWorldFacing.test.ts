@@ -40,7 +40,7 @@ function makeCreature(id: number, direction: number): MapCreature {
   return {
     id, name: `c${id}`, health: 100, direction,
     outfit: { lookType: 128, head: 78, body: 69, legs: 58, feet: 95 },
-    lightLevel: 0, lightColor: 0, speed: 220, skull: 0, party: 0,
+    lightLevel: 0, lightColor: 0, speed: 220,
   } as MapCreature;
 }
 

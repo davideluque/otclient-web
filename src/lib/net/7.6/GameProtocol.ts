@@ -21,6 +21,7 @@ import {
   parseLoginResponse,
   isLoginError,
 } from './loginProtocol';
+import { parseSkull, parseShield } from './creatureMarkers';
 import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
 import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
 import { parsePlayerStats, parsePlayerSkills } from './playerProtocol';
@@ -142,6 +143,8 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.creature = {
+      parseSkull,
+      parseShield,
       // Jamera monster.h idRange(), distinct from players and NPCs.
       isMonsterId: (id) => (id >>> 28) === 4,
       parseMove: parseCreatureMove,

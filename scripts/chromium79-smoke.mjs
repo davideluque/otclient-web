@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { controllerFlow, fakeController } from './controller-flow.mjs';
+import { controllerFlow, fakeController, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 const [executablePath, url] = process.argv.slice(2);
@@ -35,9 +35,10 @@ try {
       else req.continue();
     });
     try {
-      await controllerFlow(page,url,true,false,() => page.screenshot({
-        path:'test-results/chromium79/' + width + 'x' + height + '-world.png',
-      }));
+      await controllerFlow(page,url,true,false,async () => {
+        await page.screenshot({path:'test-results/chromium79/' + width + 'x' + height + '-world.png'});
+        await verifyHatRoll(page);
+      });
       if (errors.length) throw Error(errors.join('\n'));
     } catch (error) {
       await page.screenshot({path:'test-results/chromium79/' + width + 'x' + height + '-failure.png'}).catch(console.error);

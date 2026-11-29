@@ -20,6 +20,46 @@ export function standardProfile(): Profile {
   return profile;
 }
 
+const cardinals = ['up','right','down','left'] as const;
+type Cardinal = typeof cardinals[number];
+type Hat = { axis: number; rest: number; tolerance: number; sectors: {value: number; directions: Cardinal[]}[] };
+const hats = new WeakMap<Profile, Hat | null>();
+
+function calibratedHat(profile: Profile): Hat | null {
+  const up = profile.up;
+  if (!up || !('axis' in up)) return null;
+  if (hats.has(profile)) return hats.get(profile) ?? null;
+  const points: {value: number; direction: Cardinal}[] = [];
+  for (const direction of cardinals) {
+    const source = profile[direction];
+    if (!source || !('axis' in source) || source.axis !== up.axis) break;
+    points.push({value:source.active, direction});
+  }
+  let hat: Hat | null = null;
+  if (points.length === 4) {
+    points.sort((a,b) => a.value-b.value);
+    const step = (points[3].value-points[0].value)/6;
+    const regular = points.every((point,i) => {
+      const next = points[(i+1)%4];
+      return Math.abs(cardinals.indexOf(point.direction)-cardinals.indexOf(next.direction)) % 2 === 1
+        && Math.abs(point.value-points[0].value-i*2*step) < step/2;
+    });
+    if (step > 0 && regular) {
+      const sectors = points.map(p => ({value:p.value, directions:[p.direction]}));
+      for (let i = 1; i < points.length; i++) {
+        sectors.push({value:(points[i-1].value+points[i].value)/2, directions:[points[i-1].direction,points[i].direction]});
+      }
+      // The remaining diagonal lies outside the sampled cardinals, at
+      // the end of the normalized axis with room for one more sector.
+      const wrap = points[0].value + 1 > 1 - points[3].value ? points[0].value-step : points[3].value+step;
+      sectors.push({value:wrap, directions:[points[3].direction,points[0].direction]});
+      hat = {axis:up.axis,rest:up.neutral,tolerance:step/2,sectors};
+    }
+  }
+  hats.set(profile,hat);
+  return hat;
+}
+
 export function normalize(pad: RawPad, profile: Profile): Snapshot {
   const rawButtons = pad.buttons, axes = pad.axes;
   function value(control: Control): number {
@@ -37,8 +77,17 @@ export function normalize(pad: RawPad, profile: Profile): Snapshot {
     }
     return Math.max(0, Math.min(1, (raw - src.neutral) / (src.active - src.neutral)));
   }
+  const hat = calibratedHat(profile);
+  const raw = hat && axes[hat.axis];
+  const sector = hat && raw != null ? hat.sectors.find(s => {
+    const distance = Math.abs(raw-s.value);
+    return distance <= hat.tolerance && distance < Math.abs(raw-hat.rest);
+  }) : undefined;
+  const pressed = new Set(buttons.filter(name => hat && cardinals.includes(name as Cardinal)
+    ? sector?.directions.includes(name as Cardinal) : value(name) > 0.5));
   return {
-    pressed: new Set(buttons.filter((name) => value(name) > 0.5)),
+    pressed,
+    hatDiagonal: sector?.directions.length === 2,
     left: [value('leftX+') - value('leftX-'), value('leftY+') - value('leftY-')],
     right: [value('rightX+') - value('rightX-'), value('rightY+') - value('rightY-')],
   };

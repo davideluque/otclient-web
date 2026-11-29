@@ -197,3 +197,35 @@ export async function controllerFlow(page, url, production = false, interruptedL
     return baseline;
   }
 }
+
+// Shared with Puppeteer 2 so the calibrated path is also exercised by Chromium 79.
+export async function verifyHatRoll(page) {
+  await page.evaluate(() => {
+    const pad = window.testPad;
+    const profile = {};
+    for (const name of ['cross','circle','square','triangle','r1','r2','l1','l2','options','create','l3','r3','leftX+','leftX-','leftY+','leftY-','rightX+','rightX-','rightY+','rightY-']) {
+      profile[name] = null;
+    }
+    profile.cross = {button:0}; profile.circle = {button:1}; profile.options = {button:9};
+    for (const [name,active] of [['up',-1],['right',-.43],['down',.14],['left',.71]]) {
+      profile[name] = {axis:0,neutral:1.29,active};
+    }
+    pad.id = 'Calibrated hat fixture';
+    localStorage.setItem('jamera.pad.' + pad.id,JSON.stringify(profile));
+    pad.mapping = '';
+    pad.axes[0] = 1.29;
+  });
+  await tap(page,8); // Wake the replacement pad with an unassigned button.
+  async function roll(raw) {
+    await page.evaluate(value => new Promise(done => {
+      window.testPad.axes[0] = value;
+      requestAnimationFrame(() => requestAnimationFrame(done));
+    }), raw);
+  }
+  const before = await page.evaluate(() => window.mockReplies.east);
+  await roll(-1);
+  await roll(-.71);
+  try {
+    await until(() => page.evaluate(n => window.mockReplies.east > n, before), 'east step from calibrated hat');
+  } finally { await roll(1.29); }
+}

@@ -57,3 +57,30 @@ it('ignores silent devices and selects the newest press, including a second pad 
   expect(read()).toBeNull(); expect(read()).toBe(a);
   device.destroy();
 });
+
+it('decodes all eight shared-hat sectors and leaves unsupported or resting values neutral', () => {
+  const profile = standardProfile();
+  const pad = { id: 'hat', mapping: '', buttons: [], axes: [1.29] };
+  for (const [control, active] of [['up',-1],['right',-.43],['down',.14],['left',.71]] as const) {
+    profile[control] = {axis:0,neutral:1.29,active};
+  }
+  for (const [raw, expected] of [
+    [-1,['up']],[-.71,['up','right']],[-.43,['right']],[-.14,['right','down']],
+    [.14,['down']],[.43,['down','left']],[.71,['left']],[1,['up','left']],
+    [1.29,[]],[-1.28,[]],
+  ] as const) {
+    pad.axes[0] = raw;
+    expect([...normalize(pad,profile).pressed], 'raw hat ' + raw).toEqual(expected);
+  }
+});
+
+it('preserves an exact calibrated cardinal close to the neutral position', () => {
+  const profile = standardProfile();
+  const pad = { id: 'close-rest', mapping:'', buttons:[], axes:[-.87] };
+  for (const [direction,active] of [['up',-1],['right',-.43],['down',.14],['left',.71]] as const) {
+    profile[direction] = {axis:0,neutral:-.87,active};
+  }
+  expect([...normalize(pad,profile).pressed]).toEqual([]);
+  pad.axes[0] = -1;
+  expect([...normalize(pad,profile).pressed]).toEqual(['up']);
+});

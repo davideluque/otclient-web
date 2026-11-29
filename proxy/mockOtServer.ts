@@ -16,12 +16,19 @@
  */
 
 import * as net from 'node:net';
+import { createMockWalker, type MockDirection } from './mockWalkPacing';
 
 const LOGIN_PORT = parseInt(process.env['OT_LOGIN_PORT'] ?? '7171', 10);
 const GAME_PORT = parseInt(process.env['OT_GAME_PORT'] ?? '7172', 10);
 
 /** Ground item the map is paved with. 102 = 7.6 grass (plain, non-stackable). */
 const GROUND_ID = parseInt(process.env['MOCK_GROUND_ID'] ?? '102', 10);
+
+const PLAYER_SPEED = 220;
+const groundAt = (x: number, strip: boolean) => strip && x % 2 === 0 ? 101 : GROUND_ID;
+const directions = {
+  north: [0, -1, 0x65], east: [1, 0, 0x66], south: [0, 1, 0x67], west: [-1, 0, 0x68],
+} as const;
 
 const PLAYER_ID = 0x10000001;
 const SPAWN = { x: 100, y: 100, z: 7 };
@@ -63,7 +70,7 @@ const lanes = Array.from({length:30}, (_,i) => ({
   id: 0x40000100 + i,
 }));
 
-function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: number): void {
+function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: number, left: number, strip: boolean): void {
   const floors = playerZ <= 7 ? [7, 6, 5, 4, 3, 2, 1, 0] : [playerZ - 2, playerZ - 1, playerZ, playerZ + 1, playerZ + 2];
   const occlusionScene = process.env.MOCK_OCCLUSION_FIXTURE === '1' && width === 18 && height === 14;
   for (const z of floors) {
@@ -87,7 +94,7 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
         neighbours.set(lane.col * height + lane.row, [lane.id, 'Training rat']);
       }
       for (let i = 0; i < width * height; i++) {
-        w.u16(GROUND_ID);
+        w.u16(groundAt(left + Math.floor(i / height), strip));
         if (occlusionScene && i === playerCell + height + 2) w.u16(103); // tall object east of rat
         if (occlusionScene && i === playerCell + 4) w.u16(104); // always-on-top on wolf
         const creature = isFullMap && z === SPAWN.z ? neighbours.get(i) : undefined;
@@ -103,7 +110,7 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
           w.u8(128); // lookType (citizen)
           w.u8(78).u8(69).u8(58).u8(95); // colors — the server schema's new-character defaults
           w.u8(0).u8(0); // light
-          w.u16(220); // speed
+          w.u16(PLAYER_SPEED); // speed
           w.u8(0).u8(0); // skull, shield
         }
         w.u8(0x00).u8(0xff);
@@ -147,6 +154,7 @@ const loginServer = net.createServer((socket) => {
 
 const gameServer = net.createServer((socket) => {
   const player = { ...SPAWN };
+  let strip = process.env.MOCK_GROUND_STRIP === '1';
   let entered = false;
   let simulateTargetLoss = false;
   let buffered = Buffer.alloc(0);
@@ -158,7 +166,7 @@ const gameServer = net.createServer((socket) => {
     const w = new FrameWriter();
     w.u8(0x0a).u32(PLAYER_ID).u16(0x0032).u8(0x00); // SelfAppear
     w.u8(0x64).pos(player.x, player.y, player.z);
-    writeMapArea(w, 18, 14, player.z);
+    writeMapArea(w, 18, 14, player.z, player.x - 8, strip);
     if (stress) animateStressScene();
     // Stats (0xA0): hp, maxhp, cap, exp, level, level%, mana, maxmana,
     // mlevel, mlevel%, soul.
@@ -186,15 +194,27 @@ const gameServer = net.createServer((socket) => {
     socket.once('close', () => clearInterval(timer));
   }
 
-  function move(dx: number, dy: number, opcode: number): void {
+  let recordedSteps: Array<{ x: number; at: number }> | undefined;
+  function executeMove(direction: MockDirection, at: number): void {
+    const [dx, dy, opcode] = directions[direction];
     player.x += dx;
     player.y += dy;
     const w = new FrameWriter();
     w.u8(opcode);
     // The new edge slice: a column for east/west, a row for north/south.
-    writeMapArea(w, dx !== 0 ? 1 : 18, dx !== 0 ? 14 : 1, player.z);
+    const left = dx === 1 ? player.x + 9 : player.x - 8;
+    writeMapArea(w, dx !== 0 ? 1 : 18, dx !== 0 ? 14 : 1, player.z, left, strip);
+    if (recordedSteps && recordedSteps.length < 16) recordedSteps.push({ x: player.x, at: Math.round(at) });
     send(w);
   }
+
+  const walker = createMockWalker(executeMove, () => {
+    if (process.env.MOCK_INSTANT_STEPS === '1') return 0;
+    const id = groundAt(player.x, strip);
+    const groundSpeed = id === 100 || id === 101 || id === 105 ? 100 : 150;
+    return Math.floor(1000 * groundSpeed / PLAYER_SPEED);
+  });
+  socket.once('close', walker.destroy);
 
   // Screen catalogue fixtures run only in the production-layout smoke harness.
   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
@@ -240,10 +260,10 @@ const gameServer = net.createServer((socket) => {
         send(w);
         break;
       }
-      case 0x65: move(0, -1, 0x65); break;
-      case 0x66: move(1, 0, 0x66); break;
-      case 0x67: move(0, 1, 0x67); break;
-      case 0x68: move(-1, 0, 0x68); break;
+      case 0x65: walker.request('north'); break;
+      case 0x66: walker.request('east'); break;
+      case 0x67: walker.request('south'); break;
+      case 0x68: walker.request('west'); break;
       case 0xa1: {
         if (payload.length !== 5) break;
         const id = payload.readUInt32LE(1);
@@ -266,7 +286,18 @@ const gameServer = net.createServer((socket) => {
       case 0x96: { // say → echo back as creature speech
         // payload: opcode, U8 type, string text
         const len = payload[2] | (payload[3] << 8);
-        const text = payload.subarray(4, 4 + len).toString('latin1');
+        let text = payload.subarray(4, 4 + len).toString('latin1');
+        if (process.env.MOCK_PACING_FIXTURE === '1' && text === 'fixture record steps') {
+          strip = true;
+          recordedSteps = [];
+          const map = new FrameWriter().u8(0x64).pos(player.x, player.y, player.z);
+          writeMapArea(map, 18, 14, player.z, player.x - 8, strip);
+          send(map);
+        }
+        if (text === 'fixture step times' && recordedSteps) {
+          text = 'Executed steps ' + JSON.stringify(recordedSteps);
+          recordedSteps = undefined;
+        }
         if (text === 'fixture target loss') simulateTargetLoss = true;
         if (layoutFixture(text)) break;
         const w = new FrameWriter();

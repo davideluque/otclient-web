@@ -15,7 +15,7 @@ function thing(sprite, attrs = [], animated = false) {
 
 function dat(stress = false) {
   const bytes = [...u32(0), ...u16(105), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
-  for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(100)], stress && item === 102));
+  for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100)], stress && item === 102));
   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
   bytes.push(...thing(4, [3]), ...thing(5, [0, ...u16(100)]));

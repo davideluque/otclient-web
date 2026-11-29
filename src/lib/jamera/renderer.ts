@@ -1,8 +1,8 @@
 import { Container, Graphics, RenderTexture, Sprite } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
-  buildIlluminationOverlay, collectTileLights, computeAmbient, createLightMaskTexture,
-  creatureLightSource, loadBrightness, tibiaColorToHex, LightSpritePool, type LightSource,
+  buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture,
+  creatureLightSource, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
 import {
   spriteIndex, readPixelDisplacement,
@@ -103,9 +103,9 @@ export function bindRenderer(
   // the live tile revision, so lights never lag a throttled tile repaint.
   let tileLights: LightSource[] = [];
   let tileLightKey = '';
-  const illuminationTexture = RenderTexture.create({ width: 1, height: 1 });
+  let illuminationTexture: RenderTexture | undefined;
   const lightSpritePool = new LightSpritePool();
-  const lightMask = createLightMaskTexture();
+  let lightMask: ReturnType<typeof createLightMaskTexture> | undefined;
   let paintedCenterX = NaN;
   let paintedCenterY = NaN;
   let paintedCenterZ = NaN;
@@ -543,12 +543,11 @@ export function bindRenderer(
     }
 
     // ── Light overlay: server world light × brightness preference ──
-    const brightness = loadBrightness();
-    const ambientColor = computeAmbient(world.worldLight.level, world.worldLight.color, brightness);
+    const ambientColor = computePlayerAmbient(world.worldLight.level, world.worldLight.color, loadLightMode(), loadBrightness());
     // Multiplying by pure white is a no-op, and additive light bubbles
     // cannot brighten it further. Skip the render-texture pass in daylight.
     const lk = ambientColor === 0xffffff ? 'off'
-      : `${paintedTileRevision}:${creatureKey}:${world.worldLight.level}:${world.worldLight.color}:${brightness}`;
+      : `${paintedTileRevision}:${creatureKey}:${ambientColor}`;
     if (lk !== lightKey) {
       if (lightLayer) {
         root.removeChild(lightLayer);
@@ -595,6 +594,8 @@ export function bindRenderer(
           tileLights = collectTileLights(world, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
           tileLightKey = tk;
         }
+        lightMask ??= createLightMaskTexture();
+        illuminationTexture ??= RenderTexture.create({ width: 1, height: 1 });
         lightLayer = buildIlluminationOverlay(
           app, world, atlas.datIndex, lightMask,
           illuminationTexture, lightSpritePool,
@@ -646,8 +647,8 @@ export function bindRenderer(
     window.clearTimeout(deferredRepaint);
     window.removeEventListener(LIGHT_PREF_EVENT, onLightPref);
     lightSpritePool.destroy();
-    illuminationTexture.destroy(true);
-    lightMask.destroy(true);
+    illuminationTexture?.destroy(true);
+    lightMask?.destroy(true);
     lightLayer = null; // destroyed with root below
     // Tinted outfit textures are dynamically created GPU resources; the
     // shared atlas textures live for the page, but these are per-binding.

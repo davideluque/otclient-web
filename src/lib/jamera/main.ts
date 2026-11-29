@@ -35,7 +35,7 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import { bindInteractions, type InteractionsHandle } from './interactions';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
-import { loadBrightness, saveBrightness } from '../lighting';
+import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { expectedStepMs } from '../render/motion/forward';
@@ -334,9 +334,19 @@ const login = mountLoginScreen(root, {
         set: (on: boolean) => screenWakeLock?.setEnabled(on),
       }]),
       {
+        kind: 'toggle',
+        label: 'Follow game day and night',
+        hint: 'Turn off for a fixed light level.',
+        get: () => loadLightMode() === 'follow',
+        set: (follow) => {
+          saveLightMode(follow ? 'follow' : 'fixed');
+          window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
+        },
+      },
+      {
         kind: 'slider',
-        label: 'Brightness',
-        hint: '0% is dark; 100% shows the server’s full day/night light.',
+        label: 'Light level',
+        hint: 'With Follow on, higher values give darker nights. With Follow off, higher values brighten the world.',
         min: 0,
         max: 100,
         step: 5,

@@ -1,4 +1,4 @@
-import type { ChatManager } from './ChatManager';
+import { PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import type { GameProtocol } from '../net/common/types';
 import { ChannelId } from '../net/common/types';
 import type { OutputPacket } from '../net/common/OutputPacket';
@@ -230,7 +230,7 @@ export function parseCommand(
     return null;
   }
 
-  if (activeChannelId === ChannelId.Default) {
+  if (activeChannelId === ChannelId.Default || activeChannelId === PLAYTEST_CHANNEL_ID) {
     return protocol.chat.buildSay(text);
   }
   return protocol.chat.buildChannelMessage(activeChannelId, text);

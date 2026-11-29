@@ -9,12 +9,12 @@
  * Off by default. When off, startPlaytest returns null: no timers, no
  * listeners, no observers, and every hook in main.ts is a `?.` no-op.
  */
-import type { ChatManager } from '../chat/ChatManager';
+import { PLAYTEST_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
 import type { GameWorld } from '../GameWorld';
 import { battleCandidates } from '../jamera/battleBinding';
 import { liveAnimationStats } from '../jamera/renderer';
 import { computePlayerAmbient, loadBrightness, loadLightMode } from '../lighting';
-import { MessageType } from '../net/common/types';
+import { ChannelId, MessageType } from '../net/common/types';
 import { setConfirmStepObserver, type ConfirmStepResult } from '../render/motion/prewalk';
 import { setFluidPatternObserver } from '../tileRenderer';
 import { checklistLines, checksFor } from './checks';
@@ -22,8 +22,7 @@ import { parsePlaytestCommand } from './command';
 import { createTapTracker, summarizeBattle, summarizeFrames } from './instruments';
 import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from './recorder';
 
-/** Local-only chat tab id, far from any server channel id. */
-export const PLAYTEST_CHANNEL_ID = 0xfff0;
+export { PLAYTEST_CHANNEL_ID };
 const SENDER = 'Playtest';
 /** Game-message class shown green in the overlay (MSG_INFO_DESCR). */
 const OVERLAY_INFO = 0x16;
@@ -122,14 +121,15 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     const timers: Array<ReturnType<typeof setInterval>> = [];
     let rafId = 0;
 
-    // Checklist in its own tab, opened so it's the first thing on screen.
+    // Checklist in its own tab. Default stays selected so the first thing a
+    // player types still reaches the game; the overlay line points here.
     const { manager } = ctx.chat;
     manager.addChannel(PLAYTEST_CHANNEL_ID, SENDER);
     postChecklist(manager);
-    manager.setActiveChannel(PLAYTEST_CHANNEL_ID);
+    manager.setActiveChannel(ChannelId.Default);
     manager.setLocalCommandHandler(handleChat);
     ctx.chat.showGameMessage(OVERLAY_INFO,
-      'Playtest mode: see the Playtest messages. Results are saved on the host to .local/playtest/results.jsonl');
+      'Playtest mode: open the Playtest tab for the checklist. Results are saved on the host to .local/playtest/results.jsonl');
 
     recorder.record('metrics', 'boot', {
       tv: opts.tv, metricsParam: ctx.metricsParam, overlayVisible: ctx.metricsOverlayVisible,

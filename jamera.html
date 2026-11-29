@@ -21,10 +21,12 @@
           if (banner) banner.remove();
         });
         window.addEventListener('tv-world-left', function () { ready = false; });
+        // Only fixed labels and numbers leave the device; the banner keeps the detailed message locally.
+        var errorNames = ['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'Error'];
         function report(kind, reason, fallback, locationInfo) {
           var message = typeof reason === 'string' ? reason : reason && typeof reason.message === 'string' ? reason.message : fallback;
-          var entry = Object.assign({kind:kind, message:message.slice(0,1000),
-            stack:reason && typeof reason.stack === 'string' ? reason.stack.slice(0,4000) : ''}, locationInfo);
+          var entry = {kind:kind, errorName:reason && errorNames.indexOf(reason.name) >= 0 ? reason.name : 'Other'};
+          if (locationInfo) { entry.line = locationInfo.line; entry.column = locationInfo.column; }
           var build = document.querySelector('meta[name="tv-build"]');
           if (build) entry.build = build.content;
           if (endpoint) fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)}).catch(function () {});
@@ -37,17 +39,16 @@
             banner.style.cssText = 'position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;background:#602d24;color:white';
             (document.body || document.documentElement).appendChild(banner);
           }
-          banner.textContent = 'Game startup failed. ' + entry.message;
+          banner.textContent = 'Game startup failed. ' + message.slice(0,1000);
         }
         window.addEventListener('error', function (e) {
           if (e.target instanceof HTMLScriptElement) {
-            report('error', null, 'Could not load ' + new URL(e.target.src,location.href).pathname);
+            report('script-load-error', null, 'Could not load ' + new URL(e.target.src,location.href).pathname);
           } else if (typeof e.message === 'string') {
-            report('error',e.error,e.message,{source:(e.filename || '').split('/').pop().split(/[?#]/)[0],
-              line:e.lineno,column:e.colno,type:e.error && e.error.name || 'Error'});
+            report('startup-error',e.error,e.message,{line:e.lineno,column:e.colno});
           }
         }, true);
-        window.addEventListener('unhandledrejection', function (e) { report('unhandledrejection',e.reason,'Promise rejected'); });
+        window.addEventListener('unhandledrejection', function (e) { report('unhandled-rejection',e.reason,'Promise rejected'); });
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />

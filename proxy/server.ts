@@ -139,7 +139,7 @@ wss.on('connection', (ws: WebSocket, req) => {
 
   console.log(`New connection → ${OT_HOST}:${targetPort} (${path})`);
 
-  const tcp = net.createConnection({ host: OT_HOST, port: targetPort });
+  const tcp = net.createConnection({ host: OT_HOST, port: targetPort, noDelay: true });
 
   // Drop sockets with no traffic in either direction for IDLE_TIMEOUT_MS.
   let idleTimer: NodeJS.Timeout | undefined;

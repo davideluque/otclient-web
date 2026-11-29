@@ -135,7 +135,7 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
 
 // --- Login server -----------------------------------------------------
 
-const loginServer = net.createServer((socket) => {
+const loginServer = net.createServer({ noDelay: true }, (socket) => {
   socket.once('data', () => {
     const w = new FrameWriter();
     w.u8(0x14).str('1\nWelcome to the mock server.');
@@ -152,7 +152,7 @@ const loginServer = net.createServer((socket) => {
 
 // --- Game server ------------------------------------------------------
 
-const gameServer = net.createServer((socket) => {
+const gameServer = net.createServer({ noDelay: true }, (socket) => {
   const player = { ...SPAWN };
   let strip = process.env.MOCK_GROUND_STRIP === '1';
   let entered = false;

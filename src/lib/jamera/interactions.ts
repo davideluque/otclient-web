@@ -1,3 +1,4 @@
+import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { getPlayArea } from './viewport';
 import { debugConsole } from '../debugConsole';
 import type { Application } from 'pixi.js';
@@ -34,6 +35,14 @@ import { loadTapToWalk } from './interactionPreferences';
  * the hint's ✕, or cancelUseWith disarms without sending.
  */
 export interface InteractionsHandle {
+  describeTile(position: WirePosition): TileActions;
+  /** Use a reachable container or tap-useable item; never start a walk. */
+  useTile(position: WirePosition): boolean;
+  lookAtTile(position: WirePosition): boolean;
+  pickUpTile(position: WirePosition): boolean;
+  /** Consume an armed use-with, even when the target disappeared. */
+  useWithTile(position: WirePosition): boolean;
+  useWithCreature(creatureId: number): boolean;
   /** Arm crosshair mode: the next canvas tap uses `from` on the tapped thing. */
   armUseWith(from: ThingRef): void;
   /** Disarm crosshair mode without sending anything. */
@@ -42,6 +51,14 @@ export interface InteractionsHandle {
   armTrade(from: ThingRef): void;
   cancelTrade(): void;
   destroy(): void;
+}
+
+export interface TileActions {
+  inReach: boolean;
+  use: 'open' | 'use' | null;
+  canPickUp: boolean;
+  canLook: boolean;
+  creatureId: number | null;
 }
 
 /** A thing addressed the way the wire wants: position + sprite id + stackpos. */
@@ -171,31 +188,32 @@ export function bindInteractions(
     return null;
   }
 
-  function isContainerTarget(target: ThingRef): boolean {
-    return datIndex?.get(target.thingId)?.attrs.has(DatAttr.Container) ?? false;
+  function isContainerItem(id: number): boolean {
+    return datIndex?.get(id)?.attrs.has(DatAttr.Container) ?? false;
   }
 
-  function send(packet: { toUint8Array(): Uint8Array }): void {
+  function send(packet: Parameters<GameClient['send']>[0]): boolean {
     try {
-      client.send(packet as Parameters<GameClient['send']>[0]);
+      client.send(packet);
+      return true;
     } catch (e) {
       debugConsole?.warn('[jamera] interaction send failed:', e instanceof Error ? e.message : e);
+      return false;
     }
   }
 
-  function look(clientX: number, clientY: number): void {
-    const target = topStackThingAtTile(worldTileAtPointer(clientX, clientY));
-    if (!target) return;
-    send(protocol.actions.buildLookAt(target.position, target.thingId, target.stackPos));
+  function lookAtTile(position: WirePosition): boolean {
+    const target = topStackThingAtTile(position);
+    return !!target && send(protocol.actions.buildLookAt(target.position, target.thingId, target.stackPos));
   }
 
-  function use(clientX: number, clientY: number, accept?: (itemId: number) => boolean): void {
-    const target = topStackItemAtTile(worldTileAtPointer(clientX, clientY), accept);
-    if (!target) return;
+  function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean): boolean {
+    const target = topStackItemAtTile(position, accept);
+    if (!target) return false;
     // The byte is always sent, but only real containers should reserve an
     // id; doors/ladders/ropes may also use 0x82 and never answer with 0x6E.
-    const containerId = isContainerTarget(target) ? opts.nextContainerId?.(target) ?? 0 : 0;
-    send(protocol.actions.buildUseItem(
+    const containerId = isContainerItem(target.thingId) ? opts.nextContainerId?.(target) ?? 0 : 0;
+    return send(protocol.actions.buildUseItem(
       target.position, target.thingId, target.stackPos,
       containerId,
     ));
@@ -258,6 +276,45 @@ export function bindInteractions(
     return null;
   }
 
+  function isDirectUseItem(id: number): boolean {
+    return isContainerItem(id) || isTapUseable(id);
+  }
+
+  function pickupItem(position: WirePosition): (ThingRef & {count: number}) | null {
+    if (!opts.moveableIds || !isWithinReach(position)) return null;
+    const tile = world.getTile(position.x, position.y, position.z);
+    if (!tile) return null;
+    const stackPos = world.topDownItemStackPos(tile);
+    if (stackPos === null) return null;
+    const thing = tile.things[stackPos];
+    if (thing.kind !== 'item' || !opts.moveableIds.has(thing.item.id)) return null;
+    return {position, thingId: thing.item.id, stackPos, count: thing.item.count ?? 1};
+  }
+
+  function describeTile(position: WirePosition): TileActions {
+    const useable = topStackItemAtTile(position, isDirectUseItem);
+    return {
+      inReach: isWithinReach(position),
+      use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
+      canPickUp: pickupItem(position) !== null,
+      canLook: topStackThingAtTile(position) !== null,
+      creatureId: topCreatureAtTile(position),
+    };
+  }
+
+  function useTile(position: WirePosition): boolean {
+    return isWithinReach(position) && useItemAtTile(position, isDirectUseItem);
+  }
+
+  function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {
+    return send(protocol.actions.buildMoveThing(item.position, item.thingId, item.stackPos, destination, item.count));
+  }
+
+  function pickUpTile(position: WirePosition): boolean {
+    const item = pickupItem(position);
+    return !!item && moveItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT));
+  }
+
   // Tap/click-to-walk: A* over the known window, sent as one 0x64
   // autowalk — the server walks the route and confirms each step like
   // manual moves. A tap that starts a double-tap still walks first
@@ -309,7 +366,7 @@ export function bindInteractions(
       if (tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
         || isWithinReach(pointed)) {
         showTapFeedback(clientX, clientY, 'use');
-        use(clientX, clientY, isTapUseable);
+        useItemAtTile(pointed, isTapUseable);
         return;
       }
       showTapFeedback(clientX, clientY, 'walk');
@@ -395,16 +452,30 @@ export function bindInteractions(
     ));
   }
 
-  function fireUseWith(clientX: number, clientY: number): void {
+  function consumeUseWith(target: ThingRef | null): boolean {
     const from = armedUseWith;
     cancelUseWith();
-    if (!from) return;
-    const target = topStackThingAtTile(worldTileAtPointer(clientX, clientY));
-    if (!target) return;
-    send(protocol.actions.buildUseItemWith(
+    if (!from || !target) return false;
+    return send(protocol.actions.buildUseItemWith(
       from.position, from.thingId, from.stackPos,
       target.position, target.thingId, target.stackPos,
     ));
+  }
+
+  function useWithTile(position: WirePosition): boolean {
+    return consumeUseWith(topStackThingAtTile(position));
+  }
+
+  function useWithCreature(creatureId: number): boolean {
+    const creature = world.getCreature(creatureId);
+    if (!creature) return consumeUseWith(null);
+    const { x, y, z } = creature;
+    const stackPos = world.getTile(x, y, z)?.things.findIndex(
+      thing => thing.kind === 'creature' && thing.creature.id === creatureId,
+    ) ?? -1;
+    return consumeUseWith(stackPos < 0 ? null : {
+      position: { x, y, z }, thingId: creatureId & 0xffff, stackPos,
+    });
   }
 
   // Desktop: left-click walks, right-click looks, double-click uses.
@@ -424,7 +495,7 @@ export function bindInteractions(
     const pointerType = (e as PointerEvent).pointerType;
     if (pointerType && pointerType !== 'mouse') return;
     if (armedUseWith) {
-      fireUseWith(e.clientX, e.clientY);
+      useWithTile(worldTileAtPointer(e.clientX, e.clientY));
       return;
     }
     if (armedTrade) {
@@ -440,17 +511,17 @@ export function bindInteractions(
     const isFixedDirectUse = (id: number): boolean => itemForcesUse(id) || itemLooksDirectUse(id);
     const pointed = worldTileAtPointer(e.clientX, e.clientY);
     if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
-      use(e.clientX, e.clientY, isFixedDirectUse);
+      useItemAtTile(pointed, isFixedDirectUse);
       return;
     }
     walkTo(e.clientX, e.clientY);
   };
   const onContextMenu = (e: MouseEvent): void => {
     e.preventDefault();
-    if (inPlayArea(e)) look(e.clientX, e.clientY);
+    if (inPlayArea(e)) lookAtTile(worldTileAtPointer(e.clientX, e.clientY));
   };
   const onDblClick = (e: MouseEvent): void => {
-    if (inPlayArea(e)) use(e.clientX, e.clientY);
+    if (inPlayArea(e)) useItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
   };
 
   // Touch: a press held LONG_PRESS_MS without wandering looks. The press
@@ -531,7 +602,7 @@ export function bindInteractions(
         cancelTrade();
         return;
       }
-      look(pressX, pressY);
+      lookAtTile(worldTileAtPointer(pressX, pressY));
     }, LONG_PRESS_MS);
   };
   const onPointerMove = (e: PointerEvent): void => {
@@ -577,9 +648,7 @@ export function bindInteractions(
       if (destination.x !== item.position.x
         || destination.y !== item.position.y
         || destination.z !== item.position.z) {
-        send(protocol.actions.buildMoveThing(
-          item.position, item.thingId, item.stackPos, destination, item.count,
-        ));
+        moveItem(item, destination);
       }
       if (e.pointerType === 'touch') lastTouchTapAt = Date.now();
       else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
@@ -596,7 +665,7 @@ export function bindInteractions(
     cancelPress(e);
     if (!wasTap) return;
     lastTouchTapAt = Date.now();
-    if (armedUseWith) fireUseWith(e.clientX, e.clientY);
+    if (armedUseWith) useWithTile(worldTileAtPointer(e.clientX, e.clientY));
     else if (armedTrade) fireTrade(e.clientX, e.clientY);
     else smartTouchTap(e.clientX, e.clientY);
   };
@@ -614,6 +683,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
+    describeTile, useTile, lookAtTile, pickUpTile, useWithTile, useWithCreature,
     armUseWith,
     cancelUseWith,
     armTrade,

@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import type { Application } from 'pixi.js';
+import { bindInteractions } from '../lib/jamera/interactions';
+import { DatAttr, type ThingType } from '../lib/dat';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { GameWorld, type WorldCreature } from '../lib/GameWorld';
+import type { GameClient } from '../lib/net/common/GameClient';
+import type { MapCreature, MapTile } from '../lib/net/common/types';
+import type { OutputPacket } from '../lib/net/common/OutputPacket';
+import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../lib/net/common/virtualPosition';
+
+const pos = {x:51, y:50, z:7};
+const empty = {x:50, y:51, z:7};
+const far = {x:56, y:50, z:7};
+const creature = {id:4001} as MapCreature;
+const from = {position:inventorySlotPosition(5), thingId:2270, stackPos:5};
+function setup(itemId: number, attr: number) {
+  const item = {id:itemId, count:4};
+  const tile: MapTile = {...pos, items:[item], creatures:[creature], things:[
+    {kind:'item', item}, {kind:'creature', creature},
+  ]};
+  const protocol = new GameProtocol();
+  const world = new GameWorld(protocol);
+  world.playerX = 50;
+  world.playerY = 50;
+  world.playerZ = 7;
+  world.playerCreatureId = 1;
+  vi.spyOn(world, 'getTile').mockImplementation((x,y,z) =>
+    y === pos.y && z === pos.z && (x === pos.x || x === far.x) ? tile : undefined);
+  vi.spyOn(world, 'getCreature').mockImplementation(id =>
+    id === creature.id ? {...creature, ...pos} as WorldCreature : undefined);
+  const datIndex = new Map([[itemId,{attrs:new Map([[attr,true]])} as ThingType]]);
+  world.setDatIndex(datIndex);
+  const sent: number[][] = [];
+  const client = {getProtocol:()=>protocol, send:(p:OutputPacket)=>sent.push([...p.toUint8Array()])} as unknown as GameClient;
+  const canvas = document.createElement('canvas');
+  const nextContainerId = vi.fn(()=>3);
+  const api = bindInteractions(client, world, {canvas} as Application,
+    datIndex, {
+      useableIds: new Set(), moveableIds:new Set([itemId]), nextContainerId,
+    });
+  return {api,sent,protocol,nextContainerId,tile};
+}
+describe('tile interaction entry points', () => {
+  it.each([[1948, DatAttr.ForceUse, 'use'], [1987, DatAttr.Container, 'open']] as const)('describes and uses %i without walking', (id,attr,verb) => {
+    const {api,sent,protocol,nextContainerId} = setup(id,attr);
+    expect(api.describeTile(pos)).toMatchObject({use:verb, inReach:true, creatureId:creature.id, canPickUp:true});
+    expect(api.describeTile(far)).toMatchObject({inReach:false, canPickUp:false});
+    expect(api.useTile(far)).toBe(false);
+    expect(api.pickUpTile(far)).toBe(false);
+    expect(api.useTile(pos)).toBe(true);
+    expect(sent).toEqual([[...protocol.actions.buildUseItem(pos,id,0,verb === 'open' ? 3 : 0).toUint8Array()]]);
+    expect(nextContainerId).toHaveBeenCalledTimes(verb === 'open' ? 1 : 0);
+    expect(api.pickUpTile(pos)).toBe(true);
+    expect(sent[1]).toEqual([...protocol.actions.buildMoveThing(pos,id,0,inventorySlotPosition(PLAYER_BACKPACK_SLOT),4).toUint8Array()]);
+    api.destroy();
+  });
+
+  it('looks at the top thing and resolves a specific creature on its current stack', () => {
+    const {api,sent,protocol} = setup(1948,DatAttr.ForceUse);
+    expect(api.lookAtTile(pos)).toBe(true);
+    expect(sent[0]).toEqual([...protocol.actions.buildLookAt(pos,creature.id,1).toUint8Array()]);
+    for (const target of ['tile','creature']) {
+      api.armUseWith(from);
+      const fired = target === 'tile' ? api.useWithTile(pos) : api.useWithCreature(creature.id);
+      expect(fired).toBe(true);
+      expect(sent.at(-1)).toEqual([...protocol.actions.buildUseItemWith(from.position,from.thingId,from.stackPos,pos,creature.id,1).toUint8Array()]);
+      expect(api.useWithTile(pos)).toBe(false);
+    }
+    api.armUseWith(from);
+    expect(api.useWithCreature(999)).toBe(false);
+    expect(api.useWithTile(pos)).toBe(false);
+    api.destroy();
+  });
+
+  it('will not pick up through the top down item or reach past an immovable one', () => {
+    const {api,sent,tile} = setup(2000, DatAttr.Stackable);
+    const block = {id:2001};
+    tile.items.unshift(block);
+    tile.things.unshift({kind:'item',item:block});
+    expect(api.describeTile(pos).canPickUp).toBe(false);
+    expect(api.pickUpTile(pos)).toBe(false);
+    expect(sent).toEqual([]);
+    api.destroy();
+  });
+
+  it('targets the named creature at its actual stack even when a thing covers it', () => {
+    const {api,sent,tile,protocol} = setup(2000, DatAttr.Stackable);
+    tile.things.reverse();
+    api.armUseWith(from);
+    expect(api.useWithCreature(creature.id)).toBe(true);
+    expect(sent[0]).toEqual([...protocol.actions.buildUseItemWith(from.position,from.thingId,from.stackPos,pos,creature.id,0).toUint8Array()]);
+    api.destroy();
+  });
+
+  it('sends nothing for empty tiles and consumes a use-with miss', () => {
+    const {api,sent} = setup(1948,DatAttr.ForceUse);
+    expect(api.describeTile(empty)).toMatchObject({use:null,creatureId:null,canPickUp:false});
+    expect(api.lookAtTile(empty)).toBe(false);
+    expect(api.useTile(empty)).toBe(false);
+    expect(api.pickUpTile(empty)).toBe(false);
+    api.armUseWith(from);
+    expect(api.useWithTile(empty)).toBe(false);
+    expect(api.useWithTile(pos)).toBe(false);
+    expect(sent).toEqual([]);
+    api.destroy();
+  });
+});

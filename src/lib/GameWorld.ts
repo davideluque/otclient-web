@@ -259,6 +259,13 @@ export class GameWorld {
     return i;
   }
 
+  /** Stack position selected by a ground-item move. The first down item
+   * sits after ground, top items, and creatures in server order. */
+  topDownItemStackPos(tile: MapTile): number | null {
+    const index = this.downSectionStart(tile);
+    return index < tile.things.length ? index : null;
+  }
+
   /** Mirror of otserv creatures.insert(begin): newest creature first. */
   private insertCreature(tile: MapTile, creature: MapCreature): void {
     tile.things.splice(this.creatureSectionStart(tile), 0, { kind: 'creature', creature });

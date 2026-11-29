@@ -90,6 +90,22 @@ function sheetButton(label: string): HTMLElement | undefined {
 }
 
 describe('container item tap → action sheet', () => {
+  it('offers Use first for food and Open first for a nested bag in the same window', () => {
+    const { client, dispatcher, sent } = makeClient();
+    bindContainers(client, document.body, { isContainer: id => id === BAG_ID });
+    dispatcher.dispatch(openFrame(3, [{ id: STACKABLE_ID, count: 2 }, { id: BAG_ID }]));
+    containerCells()[0].click();
+    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Use');
+    sheetButton('Use')!.click();
+    containerCells()[1].click();
+    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Open');
+    sheetButton('Open')!.click();
+    expect(sent).toEqual([
+      [0x82,0xff,0xff,0x43,0,0,0xd7,0x0b,0,0],
+      [0x82,0xff,0xff,0x43,0,1,0x25,0x0b,1,3],
+    ]);
+  });
+
   it('Loot sends the exact 0x78 (container slot → backpack equipment slot), count 1 for a plain item', () => {
     const { client, dispatcher, sent } = makeClient();
     bindContainers(client, document.body, { playerPosition: () => ({ x: 100, y: 200, z: 7 }) });
@@ -214,13 +230,40 @@ describe('equipment tap → unequip sheet', () => {
     ]);
   });
 
-  it('tapping the equipped backpack itself opens no sheet (from == to is server-dropped)', () => {
+  it('offers plain Use on equipped items and opens equipped bags under a free window ID', () => {
+    const { client, dispatcher, sent } = makeClient();
+    bindInventory(client, document.body, { isContainer: id => id === BAG_ID, nextContainerId: () => 7 });
+    equip(dispatcher, 5, STACKABLE_ID, 2);
+    slotCell('#3031').click();
+    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Use');
+    sheetButton('Use')!.click();
+    equip(dispatcher, 6, BAG_ID);
+    slotCell('#2853').click();
+    sheetButton('Open')!.click();
+    expect(sent).toEqual([
+      [0x82,0xff,0xff,5,0,0,0xd7,0x0b,5,0],
+      [0x82,0xff,0xff,6,0,0,0x25,0x0b,6,7],
+    ]);
+  });
+
+  it('dismisses Use if the server replaces the item in the selected equipment slot', () => {
     const { client, dispatcher, sent } = makeClient();
     bindInventory(client);
-    equip(dispatcher, 3, BAG_ID);
+    equip(dispatcher, 5, STACKABLE_ID, 2);
+    slotCell('#3031').click();
+    equip(dispatcher, 6, BAG_ID);
+    expect(sheetButton('Use')).toBeDefined();
+    equip(dispatcher, 5, BAG_ID);
+    expect(document.querySelector('.action-sheet')).toBeNull();
+    expect(sent).toEqual([]);
+  });
 
+  it('tapping the equipped backpack opens it directly without an unequip sheet', () => {
+    const { client, dispatcher, sent } = makeClient();
+    bindInventory(client, document.body, {nextContainerId: () => 2});
+    equip(dispatcher, 3, BAG_ID);
     slotCell('#2853').click();
     expect(document.querySelector('.action-sheet-backdrop')).toBeNull();
-    expect(sent).toEqual([]);
+    expect(sent).toEqual([[0x82,0xff,0xff,3,0,0,0x25,0x0b,3,2]]);
   });
 });

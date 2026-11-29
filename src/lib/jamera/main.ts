@@ -246,7 +246,10 @@ const login = mountLoginScreen(root, {
       const atlas = assetPipeline.atlas;
       return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
     };
+    const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true;
     teardownInventory = bindInventory(client, document.body, {
+      isContainer,
+      nextContainerId: () => teardownContainers?.manager.nextFreeId() ?? 0,
       // Lazy atlas read: the bundle may still be loading when the pane
       // binds; slots re-render on every 0x78, so thumbnails appear as
       // soon as the atlas exists.
@@ -259,6 +262,7 @@ const login = mountLoginScreen(root, {
     });
     teardownContainers?.destroy();
     teardownContainers = bindContainers(client, document.body, {
+      isContainer,
       // Same lazy atlas read as the inventory pane above: windows
       // re-render on every container packet, so thumbnails appear as
       // soon as the atlas exists.

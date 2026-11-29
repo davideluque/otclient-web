@@ -113,12 +113,14 @@ async function fallbackSession(page, assets = mockAssets) {
 test.describe('on a DPR 3 screen like webOS 6', () => {
   test.use({ deviceScaleFactor: 3 });
   test('TV mode renders the world at CSS-pixel resolution', async ({page}) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
     await fallbackSession(page);
-    const size = await page.evaluate(() => {
-      const canvas = document.querySelector('body > canvas');
-      return [canvas.width, canvas.height, innerWidth, innerHeight];
-    });
+    const canvas = page.locator('body > canvas');
+    await expect(canvas).toBeVisible();
+    const size = await canvas.evaluate(el => [el.width, el.height, innerWidth, innerHeight]);
     expect(size.slice(0,2)).toEqual(size.slice(2));
+    expect(errors).toEqual([]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { InputPacket } from '../common/InputPacket';
-import type { MapTile, MapTileItem, MapCreature } from '../common/types';
+import type { MapTile, MapTileItem, MapCreature, WirePosition } from '../common/types';
 import { itemHasCountByte } from '../common/itemFlags';
 
 /**
@@ -20,6 +20,15 @@ const SKIP_COUNT_MASK = 0x00ff;
  */
 const CREATURE_KNOWN = 0x0062;
 const CREATURE_UNKNOWN = 0x0061;
+
+/** The projected map window in Jamera Protocol76::canSee(int, int, int). */
+export function isPositionVisible(viewer: WirePosition, position: WirePosition): boolean {
+  const offset = viewer.z - position.z;
+  if (viewer.z <= 7 ? position.z > 7 : Math.abs(offset) > 2) return false;
+  const dx = position.x - viewer.x - offset;
+  const dy = position.y - viewer.y - offset;
+  return dx >= -8 && dx <= 9 && dy >= -6 && dy <= 7;
+}
 
 /** OT 7.6 visible-floor range as a function of the player's z. */
 function getVisibleFloors(playerZ: number): number[] {
@@ -165,9 +174,10 @@ export function parseItem(packet: InputPacket): MapTileItem {
 export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature {
   let id: number;
   let name = '';
+  let forgottenId: number | undefined;
 
   if (isNew) {
-    packet.getU32(); // removeKnown (creature ID to forget)
+    forgottenId = packet.getU32() || undefined;
     id = packet.getU32();
     name = packet.getString();
   } else {
@@ -206,6 +216,7 @@ export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature 
   return {
     id,
     name,
+    ...(forgottenId && { forgottenId }),
     health,
     direction,
     outfit: { lookType, head, body, legs, feet },

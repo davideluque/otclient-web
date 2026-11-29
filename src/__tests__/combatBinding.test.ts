@@ -6,14 +6,14 @@ import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
-import type { GameWorld } from '../lib/GameWorld';
+import { GameWorld } from '../lib/GameWorld';
 
 function makeWorld(creatures: Array<{ id: number; x: number; y: number; z: number; health: number }>): GameWorld {
-  return {
+  return Object.assign(new GameWorld(new GameProtocol()), {
     playerCreatureId: 1,
     playerX: 100, playerY: 100, playerZ: 7,
     getAllCreatures: () => creatures,
-  } as unknown as GameWorld;
+  });
 }
 
 function makeClient() {
@@ -226,4 +226,15 @@ it('continues hunting after a kill and cancellation without echoing a stop packe
   expect(binding.targetId).toBe(next.id);
   expect(sent).toHaveLength(2);
   binding.destroy();
+});
+
+it('ignores an evicted Battle row on desktop while visible players remain selectable', () => {
+  const {client, sent} = makeClient();
+  const player = {id:0x10000002, x:100, y:99, z:7, health:100};
+  const combat = bindCombat(client, makeWorld([player]));
+  combat.attackTarget(0x40000009);
+  expect(sent).toHaveLength(0);
+  combat.attackTarget(player.id);
+  expect(combat.targetId).toBe(player.id);
+  combat.destroy();
 });

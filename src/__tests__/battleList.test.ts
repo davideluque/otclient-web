@@ -3,7 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBattleList, healthColor } from '../lib/battleList';
 import { bindBattleList } from '../lib/jamera/battleBinding';
-import type { GameWorld } from '../lib/GameWorld';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { GameWorld } from '../lib/GameWorld';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 
 afterEach(() => document.body.replaceChildren());
@@ -35,15 +36,16 @@ describe('bindBattleList', () => {
   it('lists same-floor living creatures by distance and routes taps to attackTarget', () => {
     const creatures = [
       { id: 1, name: 'me', x: 100, y: 100, z: 7, health: 100 },   // self
-      { id: 2, name: 'Far Rat', x: 110, y: 100, z: 7, health: 80 },
+      { id: 2, name: 'Far Rat', x: 109, y: 100, z: 7, health: 80 },
+      { id: 6, name: 'Outside', x: 110, y: 100, z: 7, health: 100 },
       { id: 3, name: 'Near Rat', x: 101, y: 100, z: 7, health: 50 },
       { id: 4, name: 'Dead', x: 100, y: 101, z: 7, health: 0 },   // dead
       { id: 5, name: 'Below', x: 100, y: 100, z: 8, health: 90 }, // other floor
     ];
-    const world = {
+    const world = Object.assign(new GameWorld(new GameProtocol()), {
       playerCreatureId: 1, playerX: 100, playerY: 100, playerZ: 7,
       getAllCreatures: () => creatures,
-    } as unknown as GameWorld;
+    });
     const attackTarget = vi.fn();
     const combat = { attackTarget, targetId: 3 } as unknown as CombatBindingHandle;
 

@@ -103,7 +103,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     // (alive, same floor) — only re-acquire when it drops out.
     if (currentTarget !== 0) {
       const current = world.getAllCreatures().find((c) => c.id === currentTarget);
-      if (current && current.z === world.playerZ && current.health > 0) return currentTarget;
+      if (current && current.z === world.playerZ && current.health > 0 && world.canSee(current)) return currentTarget;
     }
     const now = performance.now();
     for (const [id, deadline] of retryAfter) {
@@ -149,7 +149,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
   const attackTarget = (id: number): void => {
-    if (restrictTargets && !battleCandidates(world, protocol.creature.isMonsterId).some(c => c.id === id)) return;
+    const include = restrictTargets ? protocol.creature.isMonsterId : undefined;
+    if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return;
     if (attacking && currentTarget === id) {
       setAttacking(false); // tap the engaged target again = stop
       return;

@@ -277,20 +277,46 @@ test('Battle stays open during controller and keyboard walking', async ({page}) 
   await expect(battle).toBeHidden();
 });
 
-test('pad focus suppresses the native input mode until pointer activation or grid dismissal', async ({page}) => {
+test('pad navigation keeps editable fields unfocused and pointer entry stays native', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);
   await page.goto('/jamera.html?tv=1&autologin=0');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
+  await page.evaluate(() => {
+    window.editableFocusCount = 0;
+    document.addEventListener('focusin', e => {
+      if (e.target.matches('input,textarea,[contenteditable=true]')) window.editableFocusCount++;
+    });
+  });
   await tap(page,9);
   await tap(page,13);
-  const account = page.getByLabel('Account number');
-  await expect(account).toBeFocused();
-  await expect(account).toHaveAttribute('inputmode','none');
-  await account.dispatchEvent('pointerdown');
-  await expect(account).not.toHaveAttribute('inputmode','none');
-  await tap(page,0); await tap(page,1);
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
+  await tap(page,0);
+  await expect(page.getByRole('dialog',{name:'Account number'})).toBeVisible();
+  await tap(page,1);
   await tap(page,13);
-  await expect(page.getByLabel('Password',{exact:true})).toBeFocused();
+  await expect(page.getByRole('button',{name:'Edit Password'})).toBeFocused();
+  await tap(page,0);
+  await expect(page.getByRole('dialog',{name:'Password'})).toBeVisible();
+  await tap(page,1);
+  expect(await page.evaluate(() => window.editableFocusCount)).toBe(0);
+  // On returning from the grid the logical focus is Password.
+  await tap(page,12);
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
+  await page.keyboard.type('4');
+  const account = page.getByLabel('Account number',{exact:true});
+  await expect(account).toHaveValue('4');
+  await tap(page,13);
+  const password = page.getByLabel('Password',{exact:true});
+  await expect(page.getByRole('button',{name:'Edit Password'})).toBeFocused();
+  await password.click();
+  await expect(password).toBeFocused();
+  await expect(page.locator('.pad-field-ring')).toHaveCount(0);
+  await account.fill('');
+  await account.click();
+  await expect(account).toBeFocused();
+  await page.keyboard.type('123');
+  await expect(account).toHaveValue('123');
 });
 
 test('TV battle list clears the minimap and combat modes are available in Settings', async ({page}, info) => {

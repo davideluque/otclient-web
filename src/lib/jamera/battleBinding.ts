@@ -21,7 +21,7 @@ const REFRESH_MS = 500;
 /** Living neighbours on this floor, nearest first. Ties keep world order. */
 export function battleCandidates(world: GameWorld, include?: (id: number) => boolean) {
   return world.getAllCreatures()
-    .filter((c) => c.id !== world.playerCreatureId && c.z === world.playerZ && c.health > 0
+    .filter((c) => c.id !== world.playerCreatureId && c.z === world.playerZ && c.health > 0 && world.canSee(c)
       && (!include || include(c.id)))
     .map((c) => ({
       id: c.id, name: c.name, healthPercent: c.health,

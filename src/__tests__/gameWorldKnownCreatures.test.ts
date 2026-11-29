@@ -34,6 +34,24 @@ function addKnownCreature(out: OutputPacket, id: number): void {
   out.addU8(0); out.addU8(0); // skull + shield
 }
 
+function describeNamedTile(dispatcher: PacketDispatcher, id: number, name: string, removeKnown = 0, x = 50, z = 7, y = 50): void {
+  const seed = new OutputPacket();
+  seed.addU8(0x69);
+  seed.addPosition(x, y, z);
+  seed.addU16(100); // ground item
+  seed.addU16(0x0061); // UNKNOWN long form
+  seed.addU32(removeKnown);
+  seed.addU32(id);
+  seed.addString(name);
+  seed.addU8(100); seed.addU8(2); // health + direction
+  seed.addU8(128); seed.addU8(10); seed.addU8(20); seed.addU8(30); seed.addU8(40); // outfit
+  seed.addU8(0); seed.addU8(0); // light
+  seed.addU16(220); // speed
+  seed.addU8(0); seed.addU8(0); // skull + shield
+  seed.addU8(0); seed.addU8(0xff); // slot terminator
+  dispatcher.dispatch(new InputPacket(seed.toArrayBuffer()));
+}
+
 function seedNamed(world: GameWorld, id: number, name: string): void {
   // @ts-expect-error private registry
   world.creatures.set(id, {
@@ -70,21 +88,7 @@ describe('KNOWN creature re-adds keep the remembered name', () => {
     world.registerHandlers(dispatcher);
 
     // Learn the name via a real UNKNOWN-form add on a described tile.
-    const seed = new OutputPacket();
-    seed.addU8(0x69);
-    seed.addU16(50); seed.addU16(50); seed.addU8(7);
-    seed.addU16(100); // ground item
-    seed.addU16(0x0061); // UNKNOWN long form
-    seed.addU32(0);      // removeKnown
-    seed.addU32(77);     // id
-    seed.addString('Flash Ivan');
-    seed.addU8(100); seed.addU8(2); // health + direction
-    seed.addU8(128); seed.addU8(10); seed.addU8(20); seed.addU8(30); seed.addU8(40); // outfit
-    seed.addU8(0); seed.addU8(0); // light
-    seed.addU16(220); // speed
-    seed.addU8(0); seed.addU8(0); // skull + shield
-    seed.addU8(0); seed.addU8(0xff); // slot terminator
-    dispatcher.dispatch(new InputPacket(seed.toArrayBuffer()));
+    describeNamedTile(dispatcher, 77, 'Flash Ivan');
     expect(world.getCreature(77)?.name).toBe('Flash Ivan');
 
     // The server removes the creature from the old tile (stack pos 1:
@@ -124,4 +128,89 @@ describe('KNOWN creature re-adds keep the remembered name', () => {
     expect(world.getCreature(77)?.name).toBe('Flash Ivan');
     expect(world.getCreature(77)?.z).toBe(8);
   });
+});
+
+it('evicts a creature that scrolls out of view and remembers its name when it returns', () => {
+  const world = new GameWorld(new GameProtocol());
+  const dispatcher = new PacketDispatcher();
+  world.registerHandlers(dispatcher);
+  world.playerX = 58;
+  world.playerY = 50;
+  world.playerZ = 7;
+  describeNamedTile(dispatcher, 77, 'Flash Ivan');
+  expect(world.getCreature(77)?.name).toBe('Flash Ivan');
+
+  const east = new OutputPacket();
+  east.addU8(0x66);
+  east.addU16(0xff6f); // empty entering column (14 rows across eight floors)
+  dispatcher.dispatch(new InputPacket(east.toArrayBuffer()));
+  expect(world.getCreature(77)).toBeUndefined();
+  expect(world.getTile(50, 50, 7)?.creatures).toHaveLength(0);
+  expect(world.getTile(50, 50, 7)?.items[0]?.id).toBe(100);
+
+  const west = new OutputPacket();
+  west.addU8(0x68);
+  west.addU16(0xff05); // same-floor column starts six tiles north
+  west.addU16(100);
+  addKnownCreature(west, 77);
+  west.addU16(0xff69); // remaining 105 cells
+  dispatcher.dispatch(new InputPacket(west.toArrayBuffer()));
+  expect(world.getCreature(77)?.name).toBe('Flash Ivan');
+});
+
+it('forgets the identity nominated by the server while leaving its live tile intact', () => {
+  const world = new GameWorld(new GameProtocol());
+  const dispatcher = new PacketDispatcher();
+  world.registerHandlers(dispatcher);
+  describeNamedTile(dispatcher, 77, 'Flash Ivan');
+  describeNamedTile(dispatcher, 78, 'Rat', 77, 51);
+  expect(world.getTile(50, 50, 7)?.creatures[0]?.id).toBe(77);
+  expect(world.getCreature(77)?.name).toBe('Flash Ivan');
+  const removal = new OutputPacket();
+  removal.addU8(0x6c);
+  removal.addPosition(50, 50, 7);
+  removal.addU8(1);
+  dispatcher.dispatch(new InputPacket(removal.toArrayBuffer()));
+
+  // Probe the dictionary separately from live visibility. The server would
+  // normally supply a fresh long description after evicting this identity.
+  const probe = new OutputPacket();
+  probe.addU8(0x6a);
+  probe.addPosition(50, 50, 7);
+  addKnownCreature(probe, 77);
+  dispatcher.dispatch(new InputPacket(probe.toArrayBuffer()));
+  expect(world.getCreature(77)?.name).toBe('');
+});
+
+it('resolves a known creature on the entering north edge after a stair resync', async () => {
+  const world = new GameWorld(new GameProtocol());
+  const dispatcher = new PacketDispatcher();
+  world.registerHandlers(dispatcher);
+  world.playerX = 58;
+  world.playerY = 56;
+  world.playerZ = 5;
+  describeNamedTile(dispatcher, 77, 'At the edge', 0, 51, 4, 51);
+  const disappeared = new OutputPacket();
+  disappeared.addU8(0x6c);
+  disappeared.addPosition(51, 51, 4);
+  disappeared.addU8(1);
+  dispatcher.dispatch(new InputPacket(disappeared.toArrayBuffer()));
+  describeNamedTile(dispatcher, 78, 'Eastern edge', 0, 68, 4, 56);
+  const upstairs = new OutputPacket();
+  upstairs.addU8(0xbe); // surface stairs keep the same eight floors
+  upstairs.addU8(0x68); upstairs.addU16(0xff6f); // west, then north
+  dispatcher.dispatch(new InputPacket(upstairs.toArrayBuffer()));
+  expect(world.getCreature(78)?.name).toBe('Eastern edge');
+  const north = new OutputPacket();
+  north.addU8(0x65);
+  north.addU16(0xff35); // 18 cells on each of floors 7, 6, 5
+  north.addU16(100);
+  addKnownCreature(north, 77); // first cell on floor 4
+  north.addU16(0xff59);
+  dispatcher.dispatch(new InputPacket(north.toArrayBuffer()));
+  await Promise.resolve();
+  expect([world.playerX, world.playerY, world.playerZ]).toEqual([58, 56, 4]);
+  expect(world.getCreature(78)).toBeUndefined();
+  expect(world.getTile(68, 56, 4)?.items[0]?.id).toBe(100);
+  expect(world.getCreature(77)).toMatchObject({ name: 'At the edge', x: 50, y: 50, z: 4 });
 });

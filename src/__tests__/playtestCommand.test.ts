@@ -38,7 +38,8 @@ describe('/pt parser', () => {
 
   it('accepts commands without the prefix inside the Playtest tab', () => {
     expect(parsePlaytestCommand('tap ok', true)).toEqual({ kind: 'verdict', check: 'tap', ok: true, note: '' });
-    expect(parsePlaytestCommand('hi there', true)).toEqual({ kind: 'unknown-check', id: 'hi' });
+    expect(parsePlaytestCommand('hi there', true)).toBeNull();
+    expect(parsePlaytestCommand('/pt hi there', true)).toEqual({ kind: 'unknown-check', id: 'hi' });
   });
 });
 

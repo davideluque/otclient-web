@@ -40,6 +40,12 @@ const DEFAULT_CHANNELS = [
   { id: ChannelId.Help, name: 'Help' },
 ] as const;
 
+/**
+ * Local-only chat tab id (the playtest checklist), far from any server
+ * channel id. It has no server channel, so speech typed there goes out as Say.
+ */
+export const PLAYTEST_CHANNEL_ID = 0xfff0;
+
 export class ChatManager {
   private channels = new Map<number, Channel>();
   private _activeChannelId: number;

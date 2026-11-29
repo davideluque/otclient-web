@@ -5,6 +5,8 @@ import { FLUSH_INTERVAL_MS, createPlaytestRecorder, playtestEndpoint, sanitizeDa
 import { createTapTracker, percentile, summarizeBattle, summarizeFrames } from '../lib/playtest/instruments';
 import { PLAYTEST_CHANNEL_ID, startPlaytest } from '../lib/playtest/session';
 import { ChatManager } from '../lib/chat/ChatManager';
+import { parseCommand } from '../lib/chat/ChatUI';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { ChannelId } from '../lib/net/common/types';
 import type { GameWorld } from '../lib/GameWorld';
 
@@ -123,15 +125,27 @@ describe('playtest session', () => {
       metricsParam: false,
       metricsOverlayVisible: false,
     });
-    expect(manager.activeChannelId).toBe(PLAYTEST_CHANNEL_ID);
+    expect(manager.activeChannelId).toBe(ChannelId.Default);
     const lines = manager.getChannel(PLAYTEST_CHANNEL_ID)!.messages.map((m) => m.text);
     expect(lines.some((l) => l.startsWith('[tap] '))).toBe(true);
     expect(overlay[0]).toContain('.local/playtest/results.jsonl');
 
+    // /pt stays local even from Default, and is never sent.
+    expect(manager.handleLocalCommand('/pt tap ok')).toBe(true);
+    expect(manager.getChannel(PLAYTEST_CHANNEL_ID)!.messages.at(-1)!.text).toBe('Saved: tap ok');
+
+    // In the Playtest tab a check id works bare; other text is speech.
+    manager.setActiveChannel(PLAYTEST_CHANNEL_ID);
+    expect(manager.handleLocalCommand('hi')).toBe(false);
+    expect(manager.handleLocalCommand('tap ok')).toBe(true);
+    const protocol = new GameProtocol();
+    expect(parseCommand('hi', manager.activeChannelId, protocol)!.toUint8Array())
+      .toEqual(protocol.chat.buildSay('hi').toUint8Array());
+
     // The chat views ask the manager first; a consumed line is never sent.
     expect(manager.handleLocalCommand('/pt tap bad took two steps')).toBe(true);
     expect(manager.getChannel(PLAYTEST_CHANNEL_ID)!.messages.at(-1)!.text).toBe('Saved: tap bad (took two steps)');
-    const verdict = batches(fetchImpl).flat().find((e) => e.kind === 'verdict');
+    const verdict = batches(fetchImpl).flat().filter((e) => e.kind === 'verdict').at(-1);
     expect(verdict).toMatchObject({ check: 'tap', data: { ok: false, note: 'took two steps' } });
 
     // Ordinary chat in Default still goes to the server.

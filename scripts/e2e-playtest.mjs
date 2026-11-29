@@ -35,9 +35,12 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   await page.getByRole('button', { name: /Trinity/ }).click();
   await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
 
-  await expect(page.locator('.game-message-overlay')).toContainText('Playtest mode: see the Playtest messages');
+  await expect(page.locator('.game-message-overlay')).toContainText('Playtest mode: open the Playtest tab');
   await page.locator('.game-menu-btn').click();
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
+  // Default stays selected (#536); the checklist lives in its own tab.
+  await expect(page.locator('.full-chat-tabs button.active')).toHaveText('Default');
+  await page.locator('.full-chat-tabs').getByRole('button', { name: 'Playtest' }).click();
   await expect(page.locator('.full-chat-messages')).toContainText('[tap] Stand still. Tap a direction once');
   await expect(page.locator('.full-chat-messages')).toContainText('When done type: /pt tap ok');
 

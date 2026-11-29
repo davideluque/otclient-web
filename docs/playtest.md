@@ -10,7 +10,7 @@ It is off by default. Without the flag nothing is recorded, and no timers or lis
 2. Open the game with `playtest=1`:
    - Desktop or phone: `http://<host>:5173/jamera.html?proxy=ws://<host>:8090&playtest=1`
    - LG TV: `npm run tv:launch -- --playtest` (works with `--metrics` too). `npm run tv:play` only serves the build, so launch with this command after it is running.
-3. Log in. The Playtest tab opens with one line per check, for example:
+3. Log in. The Default tab stays selected; open the Playtest tab for one line per check, for example:
 
    `[tap] Stand still. Tap a direction once, ten times, standing still between taps. Expect: each tap moves exactly one tile. When done type: /pt tap ok  (or /pt tap bad <what you saw>)`
 
@@ -22,7 +22,7 @@ It is off by default. Without the flag nothing is recorded, and no timers or lis
 | `/pt tap bad took two steps on grass` | The check failed. The note can be up to 200 characters. |
 | `/pt` | Show the checklist again. |
 
-`/pt` lines are handled in the browser and are never sent to the game server. In the Playtest tab you can leave out `/pt` and type `tap ok`. A green line confirms each saved verdict, for example `Saved: tap ok`.
+`/pt` lines are handled in the browser and are never sent to the game server. In the Playtest tab you can leave out `/pt` and type `tap ok` (the first word must be a check id); any other text there is sent to the game as normal speech. A green line confirms each saved verdict, for example `Saved: tap ok`.
 
 ## Where the results go
 

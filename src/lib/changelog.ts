@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'A red square now marks the monster you are attacking until you stop, it dies, or it leaves your view.' },
   { date: '2026-11-29', text: 'Settings lets you follow day and night or play at a fixed brightness, including full daylight.' },
   { date: '2026-11-29', text: 'Nights now fade into blue moonlight so you can see the ground between torches.' },
   { date: '2026-11-29', text: 'Scenery changes now finish drawing when you stand still, without having to walk away and come back.' },

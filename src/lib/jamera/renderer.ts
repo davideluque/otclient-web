@@ -70,6 +70,7 @@ export function bindRenderer(
   app: Application,
   chatManager?: ChatManager,
   prewalk?: PrewalkState,
+  getTargetId?: () => number,
 ): () => void {
   let root: Container | null = null;
   // Deepest first, with both tiles and creatures sharing each floor's
@@ -121,6 +122,7 @@ export function bindRenderer(
   let lastTileRebuildAt = 0;
   let deferredRepaint: number | undefined;
   let creatureKey = '';
+  let paintedTarget = 0;
   // Outfit tint compositions are expensive; cache them for the lifetime
   // of this binding (i.e. per session).
   const tintedCache: TintedTextureCache = new Map();
@@ -529,7 +531,8 @@ export function bindRenderer(
     // ── Creature layers (cheap): poses + creature state ──
     // Refresh creatures on newly visible floors as well as on pose changes.
     const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}`;
-    if (ck !== creatureKey) {
+    const target = getTargetId?.() ?? 0;
+    if (ck !== creatureKey || target !== paintedTarget) {
       for (const m of movables) {
         if (m.isSprite) m.node.destroy({ children: true });
       }
@@ -537,9 +540,10 @@ export function bindRenderer(
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
-        now, selfPlateLayer,
+        now, selfPlateLayer, target,
       );
       creatureKey = ck;
+      paintedTarget = target;
     }
 
     // ── Light overlay: server world light × brightness preference ──

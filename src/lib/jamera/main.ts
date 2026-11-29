@@ -609,6 +609,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     teardownRenderer = bindRenderer(
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
+      () => teardownCombat?.targetId ?? 0,
     );
     if (tvMode) window.dispatchEvent(new Event('tv-world-ready'));
     debugConsole?.info('[jamera] renderer bound to GameWorld');

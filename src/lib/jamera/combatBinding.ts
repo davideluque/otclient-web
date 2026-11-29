@@ -62,6 +62,11 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
+  const setTarget = (id: number): void => {
+    if (id === currentTarget) return;
+    currentTarget = id;
+    world.onChange?.();
+  };
   const retryAfter = new Map<number, number>();
 
   const send = (packet: { toUint8Array(): Uint8Array }): boolean => {
@@ -117,7 +122,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     if (!attacking || client.getState() !== 'in_game') return;
     const target = nearestCreatureId();
     if (target !== currentTarget) {
-      currentTarget = target;
+      setTarget(target);
       send(protocol.actions.buildAttack(target));
     }
   };
@@ -131,7 +136,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     attackBtn.textContent = attacking ? '✋' : '⚔';
     attackBtn.style.borderColor = attacking ? '#d9534f' : '#555';
     if (!attacking && currentTarget !== 0) {
-      currentTarget = 0;
+      setTarget(0);
       send(protocol.actions.buildAttack(0)); // stop
     } else {
       retarget();
@@ -143,7 +148,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     // The same packet reports a refusal, death, or loss of sight and carries no ID.
     // Keep the player's auto-attack preference and let the next poll reacquire.
     if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
-    currentTarget = 0;
+    setTarget(0);
   });
 
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
@@ -158,7 +163,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     attacking = true;
     attackBtn.textContent = '✋';
     attackBtn.style.borderColor = '#d9534f';
-    currentTarget = id;
+    setTarget(id);
     send(protocol.actions.buildAttack(id));
   };
 

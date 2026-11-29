@@ -1,4 +1,4 @@
-import { Container } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { renderPlayer, type TintedTextureCache } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
 import { createNameplate, type NameplateHandle } from './nameplate';
@@ -49,6 +49,7 @@ export function drawCreatures(
   isMoving: (creature: WorldCreature) => boolean,
   now: number,
   selfPlateLayer: Container | null,
+  targetId = 0,
 ): CreatureDisplay[] {
   const movables: CreatureDisplay[] = [];
   const x1 = world.playerX - HALF_W_LEFT - GLIDE_PAD;
@@ -66,7 +67,12 @@ export function drawCreatures(
     visible.sort((a, b) => (a.y - b.y) || (a.x - b.x));
 
     for (const c of visible) {
-      const sprite = renderCreature(c, atlas, tintedCache, walkPhase(isMoving(c), now));
+      let sprite = renderCreature(c, atlas, tintedCache, walkPhase(isMoving(c), now));
+      if (showsAttackMarker(world, c, targetId)) {
+        // Children share the outfit's interpolated position and roof occlusion.
+        sprite ??= new Container();
+        sprite.addChild(attackMarker(c));
+      }
       if (sprite) {
         sprite.zIndex = creatureDrawOrder(c.y, c.x);
         container.addChild(sprite);
@@ -105,6 +111,28 @@ export function drawCreatures(
     }
   }
   return movables;
+}
+
+const ATTACK_MARKER_COLOR = 0xff0000;
+
+/**
+ * The classic client outlines the player's own attack target in red for as
+ * long as it is attacked. Servers only send 0x86 squares briefly, so this
+ * marker comes from client combat state. A dead target or one that left the
+ * player's floor or view loses it before combat polling retargets.
+ */
+export function showsAttackMarker(world: GameWorld, c: WorldCreature, targetId: number): boolean {
+  return targetId !== 0 && c.id === targetId && c.health > 0
+    && c.z === world.playerZ && world.canSee(c);
+}
+
+/** Inset so a server 0x86 square on the same creature stays visible around it. */
+function attackMarker(c: WorldCreature): Graphics {
+  const marker = new Graphics()
+    .rect(c.x * TILE_SIZE + 4, c.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8)
+    .stroke({ color: ATTACK_MARKER_COLOR, width: 2 });
+  marker.label = 'attack-target';
+  return marker;
 }
 
 function renderCreature(

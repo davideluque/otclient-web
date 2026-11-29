@@ -62,8 +62,11 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     id: 'night',
     issue: '#472 #498 #499',
     title: 'Night look',
-    steps: ['Play through dusk or night (Settings: Follow game day and night)'],
-    verdictHint: 'nights look right: dark blue moonlight, torches glow',
+    steps: [
+      'Play through dusk or night (Settings: Follow game day and night)',
+      'At night, set Light to Fixed at about 25-30% and compare: it should look blue moonlight, not grey',
+    ],
+    verdictHint: 'nights look right: dark blue moonlight (also on Fixed 25-30%), torches glow',
   },
   {
     id: 'black',

@@ -139,11 +139,21 @@ export function computeAmbient(level: number, colorIndex: number, brightnessPct:
   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
+/** Fixed strength at which the slider reproduces the viewer's moonlight colour. */
+export const FIXED_MOON_STRENGTH = 0.28;
+
+/** Fixed mode walks the same sky palette as Follow: black to moonlight up to
+ * FIXED_MOON_STRENGTH, then fading to neutral white at 100%. */
+function fixedSkyLevel(strength: number): number {
+  if (strength <= FIXED_MOON_STRENGTH) return NIGHT_LEVEL * strength / FIXED_MOON_STRENGTH;
+  return NIGHT_LEVEL + (strength - FIXED_MOON_STRENGTH) / (1 - FIXED_MOON_STRENGTH) * (255 - NIGHT_LEVEL);
+}
+
 /** In Follow mode the level controls how much of the server's darkness
  * is visible. In Fixed mode it is the ambient brightness itself. */
 export function computePlayerAmbient(level: number, color: number, mode: LightMode, pct: number): number {
   const strength = Math.max(0, Math.min(100, pct)) / 100;
-  if (mode === 'fixed') return 0x010101 * Math.round(255 * strength);
+  if (mode === 'fixed') return computeAmbient(fixedSkyLevel(strength), 215, 100);
   if (strength === 0) return 0xffffff;
   const ambient = computeAmbient(level, color, 100);
   if (strength === 1) return ambient;

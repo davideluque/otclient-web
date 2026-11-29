@@ -102,8 +102,18 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await expect(page.getByRole('dialog',{name:'Keyboard controls'})).toBeVisible();
     await expect(page.getByRole('dialog',{name:'Keyboard controls'})).toContainText('Turn in place');
     await page.keyboard.press('Escape');
+    // Capture the cast echo and its bubble as they arrive: the bubble is short-lived and
+    // can expire before a poll sees it when the host is under load.
+    await page.evaluate(() => {
+      window.__castEcho = { messages: [], bubbles: [] };
+      window.jameraChat.manager.subscribe((msg) => {
+        window.__castEcho.messages.push(msg.text);
+        for (const b of window.jameraChat.manager.speechBubbles) window.__castEcho.bubbles.push(b.text);
+      });
+    });
     await page.keyboard.press('F1');
-    await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(b => b.text.split('\n').includes('exura')));
+    await page.waitForFunction(() => window.__castEcho.messages.includes('exura'));
+    expect(await page.evaluate(() => window.__castEcho.bubbles.some(t => t.split('\n').includes('exura')))).toBe(true);
     await page.keyboard.press('Enter');
     const chat = page.getByRole('dialog', { name: 'Quick chat' });
     await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();

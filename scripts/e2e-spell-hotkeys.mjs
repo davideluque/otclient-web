@@ -22,7 +22,17 @@ test('a saved argument spell is disabled until replaced in Hotkeys', async ({ pa
   await expect(editor.locator('.pick').filter({ hasText: 'Heal Friend' })).toBeDisabled();
   await editor.locator('.pick').filter({ has: page.getByText('exura', { exact: true }) }).click();
   await editor.getByRole('button', { name: 'Close' }).click();
+  // Capture the cast echo and its bubble as they arrive: the bubble is short-lived and
+  // can expire before a poll sees it when the host is under load.
+  await page.evaluate(() => {
+    window.__castEcho = { messages: [], bubbles: [] };
+    window.jameraChat.manager.subscribe((msg) => {
+      window.__castEcho.messages.push(msg.text);
+      for (const b of window.jameraChat.manager.speechBubbles) window.__castEcho.bubbles.push(b.text);
+    });
+  });
   await page.keyboard.press('F1');
-  await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(b => b.text.split('\n').includes('exura')));
+  await page.waitForFunction(() => window.__castEcho.messages.includes('exura'));
+  expect(await page.evaluate(() => window.__castEcho.bubbles.some(t => t.split('\n').includes('exura')))).toBe(true);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.spellSlots'))[0])).toBe('exura');
 });

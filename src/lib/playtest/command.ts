@@ -1,0 +1,36 @@
+import { findCheck } from './checks';
+
+/** Longest verdict note kept; the proxy enforces the same cap. */
+export const NOTE_MAX = 200;
+
+export type PlaytestCommand =
+  | { kind: 'list' }
+  | { kind: 'verdict'; check: string; ok: boolean; note: string }
+  | { kind: 'unknown-check'; id: string }
+  | { kind: 'usage' };
+
+/**
+ * Parse `/pt <check> ok|bad [note]`. Returns null when the text is not a
+ * playtest command, so ordinary chat continues to the server. Inside the
+ * Playtest chat tab the `/pt` prefix is optional (`tap ok` works), since
+ * nothing typed there is meant for the server.
+ */
+export function parsePlaytestCommand(text: string, bare = false): PlaytestCommand | null {
+  let rest = text.trim();
+  if (/^\/pt$/i.test(rest)) return { kind: 'list' };
+  if (/^\/pt\s/i.test(rest)) rest = rest.slice(3).trim();
+  else if (!bare) return null;
+  if (rest === '') return { kind: 'list' };
+
+  const match = rest.match(/^(\S+)(?:\s+(\S+))?(?:\s+([\s\S]*))?$/);
+  if (!match) return { kind: 'usage' };
+  const id = match[1].toLowerCase();
+  if (!findCheck(id)) return { kind: 'unknown-check', id: id.slice(0, 24) };
+  const verdict = match[2]?.toLowerCase();
+  if (verdict !== 'ok' && verdict !== 'bad') return { kind: 'usage' };
+  // Control characters would make the JSONL awkward to read; the note is
+  // the player's own words, so keep everything else.
+  // eslint-disable-next-line no-control-regex
+  const note = (match[3] ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, NOTE_MAX);
+  return { kind: 'verdict', check: id, ok: verdict === 'ok', note };
+}

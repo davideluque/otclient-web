@@ -1,0 +1,142 @@
+/**
+ * The playtest checklist: one entry per merged fix that needs a human
+ * look on real hardware. The in-game list, the /pt command and the
+ * report all read this array, so adding or retiring a check is a single
+ * edit here (plus, for a measured check, its instrument in session.ts
+ * and its summary in scripts/playtest-report.mjs).
+ *
+ * Wording is shown to the player as-is: short, imperative, and neutral
+ * between phone, keyboard and TV controller.
+ */
+export interface PlaytestCheck {
+  /** Short id the player types: `/pt <id> ok`. Lowercase letters only. */
+  id: string;
+  /** GitHub issue(s) the check verifies, e.g. '#449'. */
+  issue: string;
+  title: string;
+  /** What to do, in order. */
+  steps: string[];
+  /** What a pass looks like. */
+  verdictHint: string;
+  /** Listed only on the TV (launched with tv=1). */
+  tvOnly?: boolean;
+}
+
+export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
+  {
+    id: 'tap',
+    issue: '#449',
+    title: 'One tap, one step',
+    steps: ['Stand still', 'Tap a direction once, ten times, standing still between taps'],
+    verdictHint: 'each tap moves exactly one tile',
+  },
+  {
+    id: 'turn',
+    issue: '#450',
+    title: 'Turning while walking',
+    steps: ['Hold one direction', 'Switch to a perpendicular direction mid-walk', 'Repeat a few times'],
+    verdictHint: 'the screen never jumps or snaps back when you turn',
+  },
+  {
+    id: 'idle',
+    issue: '#471',
+    title: 'Animations while standing still',
+    steps: ['Stand still for 30 seconds next to torches or fire'],
+    verdictHint: 'flames keep moving smoothly the whole time',
+  },
+  {
+    id: 'battle',
+    issue: '#452',
+    title: 'Battle list range',
+    steps: ['Open Battle from the menu', 'Walk away from monsters or NPCs', 'Take stairs and come back'],
+    verdictHint: 'Battle only lists creatures you can see on your floor',
+  },
+  {
+    id: 'blood',
+    issue: '#456',
+    title: 'Blood and water colours',
+    steps: ['Hit a creature until blood splashes', 'Find some water'],
+    verdictHint: 'blood is red and water is blue',
+  },
+  {
+    id: 'night',
+    issue: '#472 #498 #499',
+    title: 'Night look',
+    steps: ['Play through dusk or night (Settings: Follow game day and night)'],
+    verdictHint: 'nights look right: dark blue moonlight, torches glow',
+  },
+  {
+    id: 'black',
+    issue: '#454',
+    title: 'No stuck black areas',
+    steps: ['Walk around, change floors, come back'],
+    verdictHint: 'no part of the map stays black',
+  },
+  {
+    id: 'items',
+    issue: '#453',
+    title: 'Using and opening items',
+    steps: [
+      'Open your backpack',
+      'Tap a food item and choose Use: it is eaten',
+      'Tap a bag inside the backpack and choose Open: it opens in the same window',
+      'Tap your equipped backpack slot: it opens, tap again to close',
+    ],
+    verdictHint: 'each action works with one tap or click',
+  },
+  {
+    id: 'hud',
+    issue: '#512',
+    title: 'HUD size',
+    steps: [
+      'Settings → HUD size: try 1, 2 and 3 from where you sit',
+      "Check the bars don't overlap the minimap or Battle list",
+    ],
+    verdictHint: 'bars are readable; add the best size to your reply, e.g. /pt hud ok 2',
+    tvOnly: true,
+  },
+  {
+    id: 'padaction',
+    issue: '#460',
+    title: 'Controller target and stop actions',
+    steps: [
+      "Controller spells: put 'Target next monster' on a slot and 'Stop attacking' on another",
+      'Use them near monsters',
+    ],
+    verdictHint: 'one press targets the next monster or stops attacking; no spell is said in chat',
+    tvOnly: true,
+  },
+  {
+    id: 'metrics',
+    issue: '#507 #521',
+    title: 'FPS readout hidden by default',
+    steps: ['Launch with npm run tv:launch (no --metrics)'],
+    verdictHint: 'no FPS or timing readout at the top of the screen',
+    tvOnly: true,
+  },
+];
+
+export function findCheck(id: string): PlaytestCheck | undefined {
+  return PLAYTEST_CHECKS.find((c) => c.id === id);
+}
+
+export function checksFor(tv: boolean): PlaytestCheck[] {
+  return PLAYTEST_CHECKS.filter((c) => tv || !c.tvOnly);
+}
+
+/** One readable chat line per check, ending with the reply to type. */
+export function checkLine(check: PlaytestCheck): string {
+  return `[${check.id}] ${check.steps.join('. ')}. Expect: ${check.verdictHint}. `
+    + `When done type: /pt ${check.id} ok  (or /pt ${check.id} bad <what you saw>)`;
+}
+
+export const PLAYTEST_RESULTS_PATH = '.local/playtest/results.jsonl';
+
+/** The header and one line per check, as posted to the Playtest tab. */
+export function checklistLines(tv: boolean): string[] {
+  return [
+    'Playtest mode is on. Each [check] below is one test: do it, then report what you saw.',
+    `Results are saved on the host in ${PLAYTEST_RESULTS_PATH}. Type /pt to show this list again.`,
+    ...checksFor(tv).map(checkLine),
+  ];
+}

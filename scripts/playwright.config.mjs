@@ -26,7 +26,8 @@ export default defineConfig({
       command: 'npm run proxy',
       cwd: root,
       env: { ...mockPorts, TV_DIAGNOSTICS: '1', WS_ALLOWED_ORIGINS: 'http://127.0.0.1:15180',
-        TV_REPORT_DIR: resolve(root, 'test-results/tv-diagnostics'), OT_HOST: '127.0.0.1', WS_PORT: '18090' },
+        TV_REPORT_DIR: resolve(root, 'test-results/tv-diagnostics'), OT_HOST: '127.0.0.1', WS_PORT: '18090',
+        PLAYTEST_FILE: resolve(root, 'test-results/playtest/results.jsonl') },
       port: 18090,
     },
     {

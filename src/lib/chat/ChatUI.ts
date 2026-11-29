@@ -149,6 +149,7 @@ export function createChatUI(
     const text = inputEl.value.trim();
     if (!text) return;
     inputEl.value = '';
+    if (chatManager.handleLocalCommand(text)) return;
 
     const packet = parseCommand(text, chatManager.activeChannelId, protocol);
     if (packet) sendPacket(packet);

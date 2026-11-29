@@ -28,6 +28,8 @@ export interface ChatBindingHandle {
   presentation: ChatPresentationHandle;
   /** Activate NPC quick-reply chips in quick-chat mode. */
   setNpcContext(ctx: NpcChatContext | null): void;
+  /** Show a short line in the on-screen game-message overlay. */
+  showGameMessage(messageClass: number, text: string): void;
   destroy(): void;
 }
 
@@ -118,6 +120,7 @@ export function bindChat(
     fullView: presentation.fullView,
     presentation,
     setNpcContext: (ctx) => presentation.setNpcContext(ctx),
+    showGameMessage: (messageClass, text) => gameMessages.show(messageClass, text),
     destroy: () => {
       dispatcher.off(op.CreatureSpeak);
       dispatcher.off(op.ChannelOpen);

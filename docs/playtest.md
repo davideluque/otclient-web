@@ -1,0 +1,56 @@
+# Playtesting merged fixes on real hardware
+
+Playtest mode is an opt-in checklist for checking merged fixes on a phone, desktop or TV against a real server. When you enter the game, it lists what to test in a **Playtest** chat tab. The client records the measurements each check needs, and you report what you saw with a short chat command. The proxy saves everything on the host so an engineer can read the results later.
+
+It is off by default. Without the flag nothing is recorded, and no timers or listeners are added.
+
+## Turn it on
+
+1. Restart the proxy so it has the `/playtest` endpoint. It prints `Playtest sink: POST /playtest → <absolute path>` when it starts.
+2. Open the game with `playtest=1`:
+   - Desktop or phone: `http://<host>:5173/jamera.html?proxy=ws://<host>:8090&playtest=1`
+   - LG TV: `npm run tv:launch -- --playtest` (works with `--metrics` too). `npm run tv:play` only serves the build, so launch with this command after it is running.
+3. Log in. The Playtest tab opens with one line per check, for example:
+
+   `[tap] Stand still. Tap a direction once, ten times, standing still between taps. Expect: each tap moves exactly one tile. When done type: /pt tap ok  (or /pt tap bad <what you saw>)`
+
+## Report what you saw
+
+| Type | Effect |
+| --- | --- |
+| `/pt tap ok` | The check passed. |
+| `/pt tap bad took two steps on grass` | The check failed. The note can be up to 200 characters. |
+| `/pt` | Show the checklist again. |
+
+`/pt` lines are handled in the browser and are never sent to the game server. In the Playtest tab you can leave out `/pt` and type `tap ok`. A green line confirms each saved verdict, for example `Saved: tap ok`.
+
+## Where the results go
+
+The proxy appends one JSON line per event to `.local/playtest/results.jsonl`, relative to the folder the proxy was started from (the repository root for `npm run proxy` and `tv:play`). Set `PLAYTEST_FILE` to use another file. Each line has the shape `{received, session, t, check, kind, data}`. The data contains only fixed labels, numbers, true/false values and your own verdict notes, never account names, passwords, URLs or error text.
+
+Summarize the results:
+
+```sh
+npm run playtest:report                      # every session, newest first
+npm run playtest:report -- --since 30        # the last 30 minutes
+npm run playtest:report -- --since 1a2b3c4d  # this session and later ones
+npm run playtest:report -- path/to/results.jsonl
+```
+
+## What each check measures
+
+| Check | Recorded automatically |
+| --- | --- |
+| `tap` | For each press: input (key, stick or pad), hold time, moves sent and steps confirmed. |
+| `turn` | Every 5 s while walking: confirmations that matched the prediction, replaced a queued step or were reset. |
+| `idle` | Every 10 s while you stand still: frame rate, median and 90th-percentile frame time, animated scenery count. |
+| `battle` | When the Battle candidates change: entry count, largest distance from you, entries on another floor or beyond 9 by 7 tiles. |
+| `blood` | Each splash or fluid drawn: item id, fluid type and the sprite pattern chosen, once per pair. |
+| `night` | Each change of server light level, light setting or brightness, with the resulting ambient colour. |
+| `black` | Your verdict only. |
+| `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
+| `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |
+| `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. |
+
+The checks are listed in `src/lib/playtest/checks.ts`. Edit that file to add or retire one.

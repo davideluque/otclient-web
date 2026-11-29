@@ -1,0 +1,69 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { mockAssets } from './mock-assets.mjs';
+import { parseLines, summarize } from './playtest-report.mjs';
+
+// Matches the proxy webServer's PLAYTEST_FILE in playwright.config.mjs.
+const resultsFile = resolve(import.meta.dirname, '../test-results/playtest/results.jsonl');
+
+async function resultsSince(from) {
+  try {
+    return parseLines(await readFile(resultsFile, 'utf8')).filter((e) => e.received >= from);
+  } catch {
+    return [];
+  }
+}
+
+test('playtest mode lists the checks, keeps /pt local and saves verdicts and taps on the host', async ({ page }) => {
+  const started = Date.now();
+  const sent = [];
+  await page.routeWebSocket('**/game', (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      sent.push(Buffer.isBuffer(message) ? message : Buffer.from(String(message)));
+      server.send(message);
+    });
+  });
+  for (const [name, body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/' + name, (route) => route.fulfill({ body }));
+  }
+  await page.goto('/jamera.html?autologin=0&telemetry=0&playtest=1&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password', { exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: /Trinity/ }).click();
+  await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
+
+  await expect(page.locator('.game-message-overlay')).toContainText('Playtest mode: see the Playtest messages');
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(page.locator('.full-chat-messages')).toContainText('[tap] Stand still. Tap a direction once');
+  await expect(page.locator('.full-chat-messages')).toContainText('When done type: /pt tap ok');
+
+  await page.locator('.full-chat-input-row input').fill('/pt tap ok');
+  await page.locator('.full-chat-input-row button').click();
+  await expect(page.locator('.full-chat-messages')).toContainText('Saved: tap ok');
+  await page.locator('.full-chat-close').click();
+
+  // One short arrow-key tap from rest.
+  const x0 = await page.evaluate(() => window.jameraWorld.playerX);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(100);
+  await page.keyboard.up('ArrowRight');
+  await expect.poll(() => page.evaluate(() => window.jameraWorld.playerX)).toBe(x0 + 1);
+
+  // The verdict flushes immediately; the tap after its settle window and the next batch.
+  await expect.poll(async () => (await resultsSince(started)).filter((e) => e.kind === 'verdict').map((e) => [e.check, e.data.ok]),
+    { timeout: 10_000 }).toEqual([['tap', true]]);
+  await expect.poll(async () => (await resultsSince(started)).filter((e) => e.kind === 'tap').map((e) => e.data),
+    { timeout: 15_000 }).toEqual([expect.objectContaining({ dir: 'e', source: 'key', sends: 1, steps: 1 })]);
+
+  const events = await resultsSince(started);
+  expect(events.some((e) => e.check === 'session' && e.kind === 'start')).toBe(true);
+  for (const e of events) expect(Object.keys(e)).toEqual(['received', 'session', 't', 'check', 'kind', 'data']);
+  // Nothing typed after /pt ever reached the game server.
+  expect(sent.length).toBeGreaterThan(0);
+  expect(sent.some((m) => m.includes('/pt') || m.includes('tap ok'))).toBe(false);
+  console.log(summarize(events));
+});

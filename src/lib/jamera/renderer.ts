@@ -55,6 +55,13 @@ const TILE_REVISION_THROTTLE_MS = 300;
  */
 export const LIGHT_PREF_EVENT = 'jamera:light-pref';
 
+let liveItemAnimation: ReturnType<typeof createLiveTileAnimation> | null = null;
+
+/** Animated scenery currently on screen, for the playtest idle check. */
+export function liveAnimationStats(): { animated: number; animating: boolean } {
+  return { animated: liveItemAnimation?.sprites.size ?? 0, animating: liveItemAnimation?.running ?? false };
+}
+
 /**
  * Bridges `GameWorld` → PIXI: subscribes to `world.onChange` and repaints
  * the visible region around the player using the `SpriteAtlas` the cache
@@ -80,6 +87,7 @@ export function bindRenderer(
   floorsRoot.sortableChildren = true;
   const floors = new Map<number, TileFloor>();
   const itemAnimation = createLiveTileAnimation();
+  liveItemAnimation = itemAnimation;
   // The SELF nameplate rides above the floor stack and
   // the light overlay: it hangs a tile above the player's head, which
   // right under a stairwell opening is exactly where the floor-above
@@ -650,6 +658,7 @@ export function bindRenderer(
   update();
 
   return () => {
+    if (liveItemAnimation === itemAnimation) liveItemAnimation = null;
     itemAnimation.destroy();
     unsubscribeChat?.();
     if (rafId !== 0) cancelAnimationFrame(rafId);

@@ -26,7 +26,8 @@
     "tv:inspect": "node scripts/tv.mjs inspect",
     "tv:serve": "node scripts/tv.mjs serve",
     "tv:play": "node scripts/tv-play.mjs",
-    "tv:deploy": "node scripts/tv.mjs deploy"
+    "tv:deploy": "node scripts/tv.mjs deploy",
+    "playtest:report": "node scripts/playtest-report.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

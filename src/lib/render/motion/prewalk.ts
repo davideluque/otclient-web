@@ -173,6 +173,15 @@ export function beginRoute(
   }
 }
 
+export type ConfirmStepResult = 'match' | 'replaced' | 'flush';
+
+let confirmObserver: ((result: ConfirmStepResult) => void) | null = null;
+
+/** Playtest hook: observe how each confirmation was reconciled. Null clears. */
+export function setConfirmStepObserver(observer: ((result: ConfirmStepResult) => void) | null): void {
+  confirmObserver = observer;
+}
+
 /**
  * Attribute a self position change (world.selfSteps increment) to the
  * oldest pending prediction. A match keeps the animation running
@@ -204,14 +213,17 @@ export function confirmStep(
         toX: pos.x, toY: pos.y, z: pos.z, startAt: now, stepMs: PREWALK_CATCHUP_MS, confirmed: true,
       }];
       pw.lastConfirmedAt = now;
+      confirmObserver?.('replaced');
       return true;
     }
     flushPrewalk(pw);
+    confirmObserver?.('flush');
     return false;
   }
   step.confirmed = true;
   pw.lastConfirmedAt = now;
   compressLaggingGlide(pw, step, now);
+  confirmObserver?.('match');
   return true;
 }
 

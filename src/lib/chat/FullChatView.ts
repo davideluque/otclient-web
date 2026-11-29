@@ -160,6 +160,7 @@ export function createFullChatView(
     if (!text) return;
     inputEl.value = '';
     viewOpts.setDraft?.('');
+    if (chatManager.handleLocalCommand(text)) return;
     const packet = parseCommand(text, chatManager.activeChannelId, protocol);
     if (packet) sendPacket(packet);
   };

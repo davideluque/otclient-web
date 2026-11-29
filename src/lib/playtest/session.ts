@@ -1,0 +1,244 @@
+/**
+ * Playtest mode (?playtest=1): on game entry the client posts a checklist
+ * of merged fixes to a local "Playtest" chat tab, records the
+ * measurements each check needs, and saves the player's `/pt` verdicts —
+ * all streamed to the proxy's /playtest sink, which writes
+ * .local/playtest/results.jsonl on the host for an engineer to read
+ * (npm run playtest:report).
+ *
+ * Off by default. When off, startPlaytest returns null: no timers, no
+ * listeners, no observers, and every hook in main.ts is a `?.` no-op.
+ */
+import type { ChatManager } from '../chat/ChatManager';
+import type { GameWorld } from '../GameWorld';
+import { battleCandidates } from '../jamera/battleBinding';
+import { liveAnimationStats } from '../jamera/renderer';
+import { computePlayerAmbient, loadBrightness, loadLightMode } from '../lighting';
+import { MessageType } from '../net/common/types';
+import { setConfirmStepObserver, type ConfirmStepResult } from '../render/motion/prewalk';
+import { setFluidPatternObserver } from '../tileRenderer';
+import { checklistLines, checksFor } from './checks';
+import { parsePlaytestCommand } from './command';
+import { createTapTracker, summarizeBattle, summarizeFrames } from './instruments';
+import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from './recorder';
+
+/** Local-only chat tab id, far from any server channel id. */
+export const PLAYTEST_CHANNEL_ID = 0xfff0;
+const SENDER = 'Playtest';
+/** Game-message class shown green in the overlay (MSG_INFO_DESCR). */
+const OVERLAY_INFO = 0x16;
+
+const TURN_WINDOW_MS = 5000;
+const IDLE_WINDOW_MS = 10_000;
+const POLL_MS = 1000;
+
+export interface PlaytestStartOptions {
+  proxyUrl: string | null | undefined;
+  tv: boolean;
+  gamepad: boolean;
+  fetchImpl?: typeof fetch;
+}
+
+export interface PlaytestGameContext {
+  world: GameWorld;
+  chat: {
+    manager: ChatManager;
+    showGameMessage(messageClass: number, text: string): void;
+  };
+  battleVisible: () => boolean;
+  metricsParam: boolean;
+  metricsOverlayVisible: boolean;
+}
+
+export interface Playtest {
+  readonly recorder: PlaytestRecorder;
+  enterGame(ctx: PlaytestGameContext): void;
+  leaveGame(): void;
+  /** Every walk-controller tick: the held direction and which input holds it. */
+  sampleHeld(dir: number | null, source: string): void;
+  /** A walk packet left the client. */
+  stepSent(): void;
+  /** Handle chat input; true when consumed (never sent to the server). */
+  handleChat(text: string): boolean;
+}
+
+export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOptions): Playtest | null {
+  if (params.get('playtest') !== '1' || !opts.proxyUrl) return null;
+  const endpoint = playtestEndpoint(opts.proxyUrl);
+  if (!endpoint) return null;
+  const recorder = createPlaytestRecorder(endpoint, { fetchImpl: opts.fetchImpl });
+  recorder.record('session', 'start', {
+    tv: opts.tv,
+    gamepad: opts.gamepad,
+    coarse: typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches,
+    w: window.innerWidth,
+    h: window.innerHeight,
+    dpr: window.devicePixelRatio,
+  });
+
+  let game: { ctx: PlaytestGameContext; stop: () => void; tap: ReturnType<typeof createTapTracker> } | null = null;
+
+  const post = (manager: ChatManager, text: string): void => {
+    manager.handleMessage({
+      senderName: SENDER,
+      messageType: MessageType.Channel,
+      channelId: PLAYTEST_CHANNEL_ID,
+      text,
+      timestamp: Date.now(),
+    });
+  };
+  const postChecklist = (manager: ChatManager): void => {
+    for (const line of checklistLines(opts.tv)) post(manager, line);
+  };
+
+  const handleChat = (text: string): boolean => {
+    if (!game) return false;
+    const { manager } = game.ctx.chat;
+    const cmd = parsePlaytestCommand(text, manager.activeChannelId === PLAYTEST_CHANNEL_ID);
+    if (!cmd) return false;
+    if (cmd.kind === 'list') {
+      postChecklist(manager);
+    } else if (cmd.kind === 'verdict') {
+      recorder.record(cmd.check, 'verdict', cmd.note ? { ok: cmd.ok, note: cmd.note } : { ok: cmd.ok });
+      recorder.flush();
+      const ack = `Saved: ${cmd.check} ${cmd.ok ? 'ok' : 'bad'}${cmd.note ? ` (${cmd.note})` : ''}`;
+      post(manager, ack);
+      game.ctx.chat.showGameMessage(OVERLAY_INFO, ack);
+    } else if (cmd.kind === 'unknown-check') {
+      const hint = `Unknown check "${cmd.id}". Checks: ${checksFor(opts.tv).map((c) => c.id).join(', ')}.`;
+      post(manager, hint);
+      game.ctx.chat.showGameMessage(OVERLAY_INFO, hint);
+    } else {
+      const hint = 'Type /pt <check> ok, or /pt <check> bad <what you saw>. /pt lists the checks.';
+      post(manager, hint);
+      game.ctx.chat.showGameMessage(OVERLAY_INFO, hint);
+    }
+    return true;
+  };
+
+  const enterGame = (ctx: PlaytestGameContext): void => {
+    leaveGame();
+    const { world } = ctx;
+    const timers: Array<ReturnType<typeof setInterval>> = [];
+    let rafId = 0;
+
+    // Checklist in its own tab, opened so it's the first thing on screen.
+    const { manager } = ctx.chat;
+    manager.addChannel(PLAYTEST_CHANNEL_ID, SENDER);
+    postChecklist(manager);
+    manager.setActiveChannel(PLAYTEST_CHANNEL_ID);
+    manager.setLocalCommandHandler(handleChat);
+    ctx.chat.showGameMessage(OVERLAY_INFO,
+      'Playtest mode: see the Playtest messages. Results are saved on the host to .local/playtest/results.jsonl');
+
+    recorder.record('metrics', 'boot', {
+      tv: opts.tv, metricsParam: ctx.metricsParam, overlayVisible: ctx.metricsOverlayVisible,
+    });
+
+    // tap: one event per press (see createTapTracker).
+    let lastHeldAt = -Infinity;
+    const tap = createTapTracker({
+      steps: () => world.selfSteps,
+      emit: (data) => recorder.record('tap', 'tap', data),
+    });
+
+    // turn: how prewalk reconciled each confirmation, in 5 s windows.
+    const turn: Record<ConfirmStepResult, number> = { match: 0, replaced: 0, flush: 0 };
+    setConfirmStepObserver((result) => { turn[result]++; });
+    timers.push(setInterval(() => {
+      if (turn.match + turn.replaced + turn.flush === 0) return;
+      recorder.record('turn', 'turn', { ...turn });
+      turn.match = turn.replaced = turn.flush = 0;
+    }, TURN_WINDOW_MS));
+
+    // blood: the pattern drawn for each splash/fluid, once per (item, subtype).
+    const fluidsSeen = new Set<string>();
+    setFluidPatternObserver((itemId, subtype, pattern) => {
+      const key = `${itemId}:${subtype}`;
+      if (fluidsSeen.has(key) || fluidsSeen.size >= 200) return;
+      fluidsSeen.add(key);
+      recorder.record('blood', 'fluid', { itemId, subtype, pattern });
+    });
+
+    // idle: frame cadence and animated scenery over 10 s windows standing still.
+    let frames: number[] = [];
+    let lastFrame = performance.now();
+    const frame = (now: number): void => {
+      frames.push(now - lastFrame);
+      lastFrame = now;
+      rafId = requestAnimationFrame(frame);
+    };
+    rafId = requestAnimationFrame((now) => { lastFrame = now; rafId = requestAnimationFrame(frame); });
+    const position = (): string => `${world.playerX},${world.playerY},${world.playerZ},${world.selfSteps}`;
+    let windowStart = performance.now();
+    let windowPos = position();
+    timers.push(setInterval(() => {
+      const now = performance.now();
+      const still = position() === windowPos && lastHeldAt < windowStart && !document.hidden;
+      if (still && frames.length > 0) {
+        recorder.record('idle', 'idle', { ...summarizeFrames(frames, now - windowStart), ...liveAnimationStats() });
+      }
+      frames = [];
+      windowStart = now;
+      windowPos = position();
+    }, IDLE_WINDOW_MS));
+
+    // battle + night: polled once a second, recorded on change.
+    let battleKey = '';
+    let lightKey = '';
+    timers.push(setInterval(() => {
+      const offsets = battleCandidates(world).flatMap((entry) => {
+        const c = world.getCreature(entry.id);
+        return c ? [{ id: c.id, dx: c.x - world.playerX, dy: c.y - world.playerY, dz: c.z - world.playerZ }] : [];
+      });
+      const key = offsets.map((o) => o.id).sort((a, b) => a - b).join(',') + `@${world.playerZ}`;
+      if (key !== battleKey) {
+        battleKey = key;
+        recorder.record('battle', 'battle', { ...summarizeBattle(offsets), visible: ctx.battleVisible() });
+      }
+      const { level, color } = world.worldLight;
+      const mode = loadLightMode();
+      const brightness = loadBrightness();
+      const lk = `${level}:${color}:${mode}:${brightness}`;
+      if (lk !== lightKey) {
+        lightKey = lk;
+        recorder.record('night', 'light', {
+          level, color, mode, brightness, ambient: computePlayerAmbient(level, color, mode, brightness),
+        });
+      }
+    }, POLL_MS));
+
+    game = {
+      ctx,
+      tap: {
+        sample: (dir, source, now) => {
+          if (dir !== null) lastHeldAt = now;
+          tap.sample(dir, source, now);
+        },
+        sent: () => tap.sent(),
+      },
+      stop: () => {
+        for (const t of timers) clearInterval(t);
+        cancelAnimationFrame(rafId);
+        setConfirmStepObserver(null);
+        setFluidPatternObserver(null);
+        manager.setLocalCommandHandler(null);
+        recorder.flush();
+      },
+    };
+  };
+
+  function leaveGame(): void {
+    game?.stop();
+    game = null;
+  }
+
+  return {
+    recorder,
+    enterGame,
+    leaveGame,
+    sampleHeld: (dir, source) => game?.tap.sample(dir, source, performance.now()),
+    stepSent: () => game?.tap.sent(),
+    handleChat,
+  };
+}

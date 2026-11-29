@@ -22,6 +22,8 @@ export function createLiveTileAnimation() {
   return {
     sprites,
     frame,
+    /** Whether the frame timer is ticking (playtest readout). */
+    get running() { return timer !== undefined; },
     sync() {
       if (!sprites.size) stop();
       else if (timer === undefined) {

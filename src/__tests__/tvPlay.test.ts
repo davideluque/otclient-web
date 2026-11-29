@@ -27,6 +27,7 @@ describe('tv:play decisions', () => {
 
   it('recognises the TV host and nothing else', () => {
     expect(isTVHost('/usr/local/bin/node scripts/tv.mjs serve')).toBe(true);
+    expect(isTVHost('/usr/local/bin/node scripts/tv.mjs deploy')).toBe(true);
     expect(isTVHost('node --import tsx proxy/server.ts')).toBe(true);
     expect(isTVHost('node node_modules/.bin/vite --port 8180')).toBe(false);
     expect(isTVHost('python3 -m http.server 8090')).toBe(false);
@@ -37,7 +38,7 @@ describe('tv:play decisions', () => {
     const root = '/home/p/otclient-web';
     const serve = { pid: 1, commandLine: 'node scripts/tv.mjs serve', cwd: root };
     const proxy = { pid: 2, commandLine: 'node --import tsx proxy/server.ts', cwd: root };
-    const other = { pid: 3, commandLine: 'python3 -m http.server 8180', cwd: '/tmp' };
+    const other = { pid: 3, name: 'python3', commandLine: 'python3 -m http.server 8180', cwd: '/tmp' };
     expect(hostState(ports, [[], []], root).state).toBe('free');
     expect(hostState(ports, [[serve], [proxy]], root).state).toBe('running');
     const partial = hostState(ports, [[], [proxy]], root);
@@ -48,11 +49,37 @@ describe('tv:play decisions', () => {
     expect(foreign.message).toContain('process 3');
   });
 
+  it.each([
+    ['a serve host', 'node scripts/tv.mjs serve', 'node --import tsx proxy/server.ts', 'running'],
+    ['a deploy host', 'node scripts/tv.mjs deploy', 'node --import tsx proxy/server.ts', 'running'],
+    ['swapped roles', 'node --import tsx proxy/server.ts', 'node scripts/tv.mjs serve', 'conflict'],
+    ['two previews', 'node scripts/tv.mjs serve', 'node scripts/tv.mjs deploy', 'conflict'],
+  ])('classifies %s by port role', (_label, httpCmd, wsCmd, state) => {
+    const root = '/home/p/otclient-web';
+    const http = { pid: 1, name: 'node', commandLine: httpCmd, cwd: root };
+    const ws = { pid: 2, name: 'node', commandLine: wsCmd, cwd: root };
+    expect(hostState(['8180', '8090'], [[http], [ws]], root).state).toBe(state);
+  });
+
+  it('names an unrelated process by lsof name and PID, never its arguments', () => {
+    const root = '/home/p/otclient-web';
+    const proxy = { pid: 2, name: 'node', commandLine: 'node --import tsx proxy/server.ts', cwd: root };
+    for (const [owners, port] of [
+      [[[{ pid: 9, name: 'python3', commandLine: 'python3 -m http.server --token SECRET_MARKER_123', cwd: '/tmp' }], [proxy]], '8180'],
+      [[[{ pid: 5, name: 'node', commandLine: 'node scripts/tv.mjs serve', cwd: root }], [{ pid: 9, name: 'python3', commandLine: 'python3 --token SECRET_MARKER_123', cwd: '/tmp' }]], '8090'],
+    ]) {
+      const result = hostState(['8180', '8090'], owners, root);
+      expect(result.state).toBe('conflict');
+      expect(result.message).toContain(`Port ${port} is in use by "python3" (process 9)`);
+      expect(result.message).not.toContain('SECRET_MARKER_123');
+    }
+  });
+
   it('does not reuse a TV host serving another checkout', () => {
     const elsewhere = '/home/p/worktrees/otclient-web-2';
     const result = hostState(['8180', '8090'], [
-      [{ pid: 7, commandLine: 'node scripts/tv.mjs serve', cwd: elsewhere }],
-      [{ pid: 8, commandLine: 'node --import tsx proxy/server.ts', cwd: elsewhere }],
+      [{ pid: 7, name: 'node', commandLine: 'node scripts/tv.mjs serve', cwd: elsewhere }],
+      [{ pid: 8, name: 'node', commandLine: 'node --import tsx proxy/server.ts', cwd: elsewhere }],
     ], '/home/p/otclient-web');
     expect(result.state).toBe('conflict');
     expect(result.message).toContain(elsewhere);

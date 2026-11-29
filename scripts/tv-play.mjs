@@ -36,13 +36,16 @@ export function isTVHost(commandLine) {
 /**
  * What holds the host ports. `owners` has one list of listeners per port, in
  * the order HTTP, WS. The host counts as running only when every port is held
- * by TV host processes; a lone proxy or preview is a leftover to close.
+ * by TV host processes from this checkout (`root`); a lone proxy or preview,
+ * or a host serving another checkout, is a leftover to close.
  */
-export function hostState(ports, owners) {
+export function hostState(ports, owners, root) {
   const label = (o) => `"${o.commandLine.replace(/\s+/g, ' ').slice(0, 80)}" (process ${o.pid})`;
   for (const [i, list] of owners.entries()) {
     const other = list.find((o) => !isTVHost(o.commandLine));
     if (other) return { state: 'conflict', message: `Port ${ports[i]} is in use by ${label(other)}. Close it, then run this again.` };
+    const elsewhere = list.find((o) => o.cwd !== root);
+    if (elsewhere) return { state: 'conflict', message: `A TV host from another checkout (${elsewhere.cwd || 'unknown folder'}) holds port ${ports[i]}: ${label(elsewhere)}. Stop it, then run this again.` };
   }
   const held = owners.map((list) => list.length > 0);
   if (held.every(Boolean)) return { state: 'running' };
@@ -70,8 +73,10 @@ function listeners(port) {
   try {
     return parseListeners(quiet('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpc'])).map((entry) => {
       let commandLine = entry.name;
+      let cwd = '';
       try { commandLine = quiet('ps', ['-o', 'command=', '-p', String(entry.pid)]); } catch { /* exited */ }
-      return { ...entry, commandLine };
+      try { cwd = quiet('lsof', ['-a', '-p', String(entry.pid), '-d', 'cwd', '-Fn']).split('\n').find((l) => l.startsWith('n'))?.slice(1) ?? ''; } catch { /* exited */ }
+      return { ...entry, commandLine, cwd };
     });
   } catch { return []; } // lsof exits 1 when nothing listens.
 }
@@ -87,9 +92,13 @@ async function main() {
   const update = !process.argv.includes('--no-update');
 
   // 1. Host ports first: fail fast if another program, or half a host, holds them.
-  const host = hostState(ports, ports.map(listeners));
-  if (host.state === 'conflict') fail(host.message);
-  const hostRunning = host.state === 'running';
+  const root = process.cwd();
+  const checkHost = () => {
+    const host = hostState(ports, ports.map(listeners), root);
+    if (host.state === 'conflict') fail(host.message);
+    return host.state === 'running';
+  };
+  checkHost();
 
   // 2. Latest code.
   if (update) {
@@ -130,8 +139,8 @@ async function main() {
     } catch { /* firewall tool unavailable */ }
   }
 
-  // 6. Serve until Ctrl-C. A running host already serves the fresh build.
-  if (hostRunning) {
+  // 6. Serve until Ctrl-C. Check again: the host may have started or stopped meanwhile.
+  if (checkHost()) {
     say('✓', 'The TV host is already running and now serves this build. Reopen OTClient on the TV.');
     return;
   }

@@ -34,16 +34,27 @@ describe('tv:play decisions', () => {
 
   it('treats the host as running only when both ports belong to it', () => {
     const ports = ['8180', '8090'];
-    const serve = { pid: 1, commandLine: 'node scripts/tv.mjs serve' };
-    const proxy = { pid: 2, commandLine: 'node --import tsx proxy/server.ts' };
-    const other = { pid: 3, commandLine: 'python3 -m http.server 8180' };
-    expect(hostState(ports, [[], []]).state).toBe('free');
-    expect(hostState(ports, [[serve], [proxy]]).state).toBe('running');
-    const partial = hostState(ports, [[], [proxy]]);
+    const root = '/home/p/otclient-web';
+    const serve = { pid: 1, commandLine: 'node scripts/tv.mjs serve', cwd: root };
+    const proxy = { pid: 2, commandLine: 'node --import tsx proxy/server.ts', cwd: root };
+    const other = { pid: 3, commandLine: 'python3 -m http.server 8180', cwd: '/tmp' };
+    expect(hostState(ports, [[], []], root).state).toBe('free');
+    expect(hostState(ports, [[serve], [proxy]], root).state).toBe('running');
+    const partial = hostState(ports, [[], [proxy]], root);
     expect(partial.state).toBe('conflict');
     expect(partial.message).toContain('nothing serves port 8180');
-    const foreign = hostState(ports, [[other], [proxy]]);
+    const foreign = hostState(ports, [[other], [proxy]], root);
     expect(foreign.state).toBe('conflict');
     expect(foreign.message).toContain('process 3');
+  });
+
+  it('does not reuse a TV host serving another checkout', () => {
+    const elsewhere = '/home/p/worktrees/otclient-web-2';
+    const result = hostState(['8180', '8090'], [
+      [{ pid: 7, commandLine: 'node scripts/tv.mjs serve', cwd: elsewhere }],
+      [{ pid: 8, commandLine: 'node --import tsx proxy/server.ts', cwd: elsewhere }],
+    ], '/home/p/otclient-web');
+    expect(result.state).toBe('conflict');
+    expect(result.message).toContain(elsewhere);
   });
 });

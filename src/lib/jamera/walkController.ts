@@ -16,10 +16,14 @@ import type { Direction } from '../player';
  * snapshots alone can't tell how many landed.
  *
  * Conservative per the Codex review: at most 2 outstanding (executing +
- * server-queued), the lookahead only goes out PREQUEUE_AFTER_MS after
- * the previous send (never tick-spam — the server replaces its single
- * queued task), and a timeout flushes the whole pipeline so a blocked
- * step doesn't leave a stale queued move walking the wrong way.
+ * server-queued), and never a send while a move may still sit in the
+ * server's queue — a newer move replaces it there, so the older one
+ * would never walk (#449). The first lookahead of a press waits most of
+ * a step, so a tap is one step; a timeout flushes the whole pipeline so
+ * a blocked step doesn't leave a stale queued move walking the wrong way.
+ *
+ * Every press owes exactly one move: one released before a gate opens
+ * is still sent once the gate opens (up to MAX_OWED_TAPS waiting).
  *
  * Input is pulled, not pushed: `getHeldDirection` is sampled every tick,
  * which composes the joystick and keyboard with plain `??` at the call
@@ -42,7 +46,14 @@ export interface WalkControllerOptions {
    * the pre-walk prediction starts its glide here, not at confirmation.
    */
   onStepSent?: (dir: Direction, now: number) => void;
+  /** The server's expected step duration (ms) for the next step. */
+  stepMs?: () => number;
+  /** A move was due but held back this tick, and why (playtest). */
+  onBlocked?: (gate: WalkGate) => void;
 }
+
+/** Why a due move was not sent on a tick. */
+export type WalkGate = 'queued' | 'full' | 'spacing' | 'lookahead' | 'suppressed';
 
 export interface WalkControllerHandle {
   destroy(): void;
@@ -62,6 +73,14 @@ const MAX_OUTSTANDING = 2;
 /** Minimum spacing between a send and its lookahead follow-up. */
 const PREQUEUE_AFTER_MS = 140;
 /**
+ * The first lookahead of a press goes out this long before the current
+ * step should end: the server's 50 ms scheduler floor, one tick and up to
+ * ~75 ms one-way latency. Anything shorter than stepMs - this is a tap.
+ */
+const LOOKAHEAD_LEAD_MS = 150;
+/** Released presses still waiting to send their move. */
+const MAX_OWED_TAPS = 2;
+/**
  * Send-quiet window after a server cancel. A joystick held into a wall
  * would otherwise loop send→0xB5→send at tick cadence (the 800ms step
  * timeout used to rate-limit that naturally). Lifted early when the held
@@ -76,8 +95,15 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
 
   // Outstanding sends, oldest first. expectedStep is the world selfSteps
   // value at which this send's confirmation has landed.
-  let sent: Array<{ sentAt: number; expectedStep: number; deadline: number }> = [];
+  // queued: may be waiting in the server's single move slot (sent while
+  // a step was still running) — nothing may be sent behind it.
+  let sent: Array<{ sentAt: number; expectedStep: number; deadline: number; queued: boolean }> = [];
   let lastSentAt = -Infinity;
+  let lastConfirmAt = -Infinity;
+  // The held press and whether its own move has gone out yet.
+  let press: { dir: Direction; sentAt: number | null } | null = null;
+  // Released presses whose move hasn't gone out, oldest first.
+  let owed: Direction[] = [];
   let lastSentDir: Direction | null = null;
   let suppressUntil = 0;
   let suppressedDir: Direction | null = null;
@@ -86,14 +112,20 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     const { client, world } = opts;
     if (client.getState() !== 'in_game') {
       sent = [];
+      owed = [];
+      press = null;
       return;
     }
     const now = performance.now();
+    // Unknown duration: no lookahead delay, and any send after a
+    // confirmation counts as possibly queued.
+    const stepMs = opts.stepMs?.();
 
     // Attribute confirmations (possibly several after a Wi-Fi batch).
     while (sent.length > 0 && world.selfSteps >= sent[0].expectedStep) {
       reportMetric('step', now - sent[0].sentAt);
       sent.shift();
+      lastConfirmAt = now;
       // The queued lookahead only starts walking now — give it a full
       // window from this confirmation, not from its (early) send time.
       if (sent.length > 0) {
@@ -108,15 +140,30 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       sent = [];
     }
 
-    const dir = opts.getHeldDirection();
+    // Press edges: a new direction is a new press owing one move; a
+    // RELEASED press that never sent keeps its move owed (a direction
+    // rolled through on the way to another is not a tap).
+    const held = opts.getHeldDirection();
+    if (held !== press?.dir) {
+      if (press && press.sentAt === null && held === null) owed = [...owed, press.dir].slice(-MAX_OWED_TAPS);
+      press = held === null ? null : { dir: held, sentAt: null };
+    }
+    // Owed taps go first, in order; then the held press's own move.
+    const firstMove = owed.length === 0 && press !== null && press.sentAt === null;
+    const dir = owed[0] ?? press?.dir ?? null;
     if (dir === null) return;
+    const block = (gate: WalkGate): void => opts.onBlocked?.(gate);
     if (now < suppressUntil) {
-      if (dir === suppressedDir) return;
+      if (dir === suppressedDir) return block('suppressed');
       suppressUntil = 0;
     }
-    if (sent.length >= MAX_OUTSTANDING) return;
-    // A quick confirmation must not turn a short tap into another step.
-    if (now - lastSentAt < PREQUEUE_AFTER_MS) return;
+    if (sent.length >= MAX_OUTSTANDING) return block('full');
+    if (sent.some((s) => s.queued)) return block('queued');
+    if (!firstMove && owed.length === 0) {
+      // Lookahead for the held press: never inside a tap's duration.
+      if (now - lastSentAt < PREQUEUE_AFTER_MS) return block('spacing');
+      if (now - press!.sentAt! < (stepMs ?? 0) - LOOKAHEAD_LEAD_MS) return block('lookahead');
+    }
 
     try {
       client.send(client.getProtocol().movement.buildMove(dir));
@@ -133,7 +180,12 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       // This send's step lands after every earlier outstanding one.
       expectedStep: world.selfSteps + sent.length + 1,
       deadline: now + stepTimeoutMs,
+      // From rest it walks on arrival; otherwise the server may hold it
+      // until the running step ends.
+      queued: sent.length > 0 || now - lastConfirmAt < (stepMs ?? Infinity),
     });
+    if (owed.length > 0) owed.shift();
+    else if (firstMove) press!.sentAt = now;
     lastSentAt = now;
     lastSentDir = dir;
     opts.onStepSent?.(dir, now);
@@ -146,6 +198,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     cancel: (dir?: Direction | null) => {
       telemetry('walk-cancel', { outstanding: sent.length });
       sent = [];
+      owed = [];
       suppressedDir = dir ?? lastSentDir;
       suppressUntil = performance.now() + CANCEL_SUPPRESS_MS;
     },

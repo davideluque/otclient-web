@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'Each movement tap takes exactly one step: quick taps in a row are no longer lost or doubled, and the screen no longer slides a tile too far and jumps back when you stop walking.' },
   { date: '2026-11-29', text: 'The TV app can play from a hosted server over HTTPS, so the computer no longer has to stay on. Package it once with TV_ORIGIN set to the server address.' },
   { date: '2026-11-29', text: 'Playtest mode has a new fastwalk check for creatures that move too fast. The black-areas check now records where any black area is, so you only need to reply.' },
   { date: '2026-11-29', text: 'Your name and health bar stay centred over your character whatever outfit you wear, instead of sitting slightly to the right for some outfits.' },

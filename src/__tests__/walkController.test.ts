@@ -44,9 +44,14 @@ describe('createWalkController (one-step lookahead)', () => {
     vi.advanceTimersByTime(400);
     expect(sent).toHaveLength(2);
 
-    // One confirmation → one refill (after the prequeue spacing).
+    // The first confirmation leaves the lookahead in the server's single
+    // move slot: a refill now would replace it and lose a step (#449).
     world.selfSteps = 1;
     vi.advanceTimersByTime(200);
+    expect(sent).toHaveLength(2);
+    // Once the lookahead walks too, the slot is free again.
+    world.selfSteps = 2;
+    vi.advanceTimersByTime(30);
     expect(sent).toHaveLength(3);
 
     held = null;
@@ -199,11 +204,9 @@ describe('createWalkController cancel (server 0xB5)', () => {
     expect(sent).toHaveLength(2);
 
     walker.cancel();
-    held = Direction.North; // turned away from the wall
+    held = Direction.North; // turned away from the wall: a new press
     vi.advanceTimersByTime(30);
-    expect(sent).toHaveLength(2);
-    vi.advanceTimersByTime(100);
-    expect(sent).toHaveLength(3); // no 250ms wait
+    expect(sent).toHaveLength(3); // no 250ms wait, no lookahead spacing
     expect(sent[2]).toBe(ClientOp.MoveNorth);
 
     walker.destroy();
@@ -255,7 +258,7 @@ it.each([150, 240, 500])('retains the executed cadence for a held direction at a
     setTimeout(() => { world.selfSteps++; }, 30);
   }, () => stepMs);
   const walker = createWalkController({
-    client, world, getHeldDirection: () => Direction.East,
+    client, world, getHeldDirection: () => Direction.East, stepMs: () => stepMs,
     onStepSent: () => { setTimeout(() => server.request('east'), 30); },
   });
   try {

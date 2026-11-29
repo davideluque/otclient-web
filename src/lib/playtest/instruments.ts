@@ -6,7 +6,7 @@ import type { PlaytestData } from './recorder';
 
 const DIR_LABELS = ['n', 'e', 's', 'w'] as const;
 
-/** A press is over once input has been released this long (> the 800 ms walk timeout). */
+/** A press is over once released (or last sent) this long ago (> the 800 ms walk timeout). */
 export const TAP_SETTLE_MS = 1000;
 
 export interface TapTrackerOptions {
@@ -20,43 +20,77 @@ export interface TapTracker {
   sample(dir: number | null, source: string, now: number): void;
   /** A walk packet left. */
   sent(): void;
+  /** A due move was held back this tick (walkController's WalkGate label). */
+  blocked(gate: string): void;
+}
+
+interface TrackedPress {
+  dir: number; source: string; start: number; end: number | null; released: boolean;
+  sends: number; steps: number; gate: string; lastSendAt: number;
 }
 
 /**
  * One event per press (a direction going down, or changing while held):
- * how long it was held, how many moves the client sent and how many steps
- * the server confirmed until the next press — or until input has been
- * released long enough for any queued step to land.
+ * how long it was held, how many moves the client sent for it, how many
+ * steps the server confirmed for those moves, and the last gate that held
+ * a move back. Sends go to the press the walk controller serves — the
+ * oldest released press still owed a move, else the held press — and
+ * confirmed steps go to sends in order, so a step queued by one tap and landing during the next is
+ * still counted for the tap that sent it.
  */
 export function createTapTracker(opts: TapTrackerOptions): TapTracker {
-  let press: { dir: number; source: string; start: number; end: number | null; sends: number; steps0: number } | null = null;
+  let open: TrackedPress[] = [];
   let held: number | null = null;
+  let seenSteps = opts.steps();
+  let now = 0;
 
-  const finish = (): void => {
-    if (!press) return;
-    opts.emit({
-      dir: DIR_LABELS[press.dir] ?? String(press.dir),
-      source: press.source,
-      holdMs: Math.round((press.end ?? press.start) - press.start),
-      sends: press.sends,
-      steps: opts.steps() - press.steps0,
-    });
-    press = null;
+  const current = (): TrackedPress | undefined => {
+    const last = open[open.length - 1];
+    return last && last.end === null ? last : undefined;
   };
+  // Mirrors walkController: released taps still owed a move, oldest
+  // first, then the held press (its first move or its lookahead).
+  // The walker keeps at most two owed taps (MAX_OWED_TAPS), newest.
+  const served = (): TrackedPress | undefined =>
+    open.filter((p) => p.released && p.sends === 0).slice(-2)[0] ?? current();
+  const emit = (p: TrackedPress): void => opts.emit({
+    dir: DIR_LABELS[p.dir] ?? String(p.dir),
+    source: p.source,
+    holdMs: Math.round((p.end ?? now) - p.start),
+    sends: p.sends,
+    steps: p.steps,
+    gate: p.gate,
+  });
 
   return {
-    sample(dir, source, now) {
-      if (dir !== null && dir !== held) {
-        finish();
-        press = { dir, source, start: now, end: null, sends: 0, steps0: opts.steps() };
-      } else if (dir === null && held !== null && press && press.end === null) {
-        press.end = now;
+    sample(dir, source, t) {
+      now = t;
+      for (let n = opts.steps(); seenSteps < n; seenSteps++) {
+        const p = open.find((q) => q.steps < q.sends) ?? open[open.length - 1];
+        if (p) p.steps++;
+      }
+      if (dir !== held) {
+        const cur = current();
+        if (cur) { cur.end = now; cur.released = dir === null; }
+        if (dir !== null) {
+          open.push({ dir, source, start: now, end: null, released: false, sends: 0, steps: 0, gate: 'none', lastSendAt: now });
+        }
       }
       held = dir;
-      if (press && press.end !== null && now - press.end >= TAP_SETTLE_MS) finish();
+      open = open.filter((p) => {
+        const done = p.end !== null && ((p.sends > 0 && p.steps >= p.sends)
+          || now - Math.max(p.end, p.lastSendAt) >= TAP_SETTLE_MS);
+        if (done) emit(p);
+        return !done;
+      });
     },
     sent() {
-      if (press) press.sends++;
+      const p = served();
+      if (p) { p.sends++; p.lastSendAt = now; }
+    },
+    blocked(gate) {
+      const p = served();
+      if (p) p.gate = gate;
     },
   };
 }

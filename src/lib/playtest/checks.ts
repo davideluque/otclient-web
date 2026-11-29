@@ -34,15 +34,19 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     id: 'tap',
     issue: '#449',
     title: 'One tap, one step',
-    steps: ['Stand still', 'Tap a direction once, ten times, standing still between taps'],
-    verdictHint: 'each tap moves exactly one tile',
+    steps: [
+      'Stand still',
+      'Tap a direction once, ten times, standing still between taps',
+      'Then tap quickly a few times in a row',
+    ],
+    verdictHint: 'each tap moves exactly one tile, even quick ones',
   },
   {
     id: 'turn',
     issue: '#450',
     title: 'Turning while walking',
-    steps: ['Hold one direction', 'Switch to a perpendicular direction mid-walk', 'Repeat a few times'],
-    verdictHint: 'the screen never jumps or snaps back when you turn',
+    steps: ['Hold one direction', 'Switch to a perpendicular direction mid-walk', 'Repeat a few times, then stop'],
+    verdictHint: 'the screen never jumps or snaps back when you turn or stop',
   },
   {
     id: 'idle',

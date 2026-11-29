@@ -56,18 +56,25 @@ const SUMMARIES = {
     const taps = presses.filter((p) => p.holdMs <= TAP_MAX_HOLD_MS);
     const by = (n) => taps.filter((p) => p.steps === n).length;
     const sources = [...new Set(taps.map((p) => p.source))].join('/') || '-';
+    const unsent = taps.filter((p) => p.sends === 0);
+    const gates = [...new Set(unsent.map((p) => p.gate ?? '?'))]
+      .map((g) => `${g} ${unsent.filter((p) => (p.gate ?? '?') === g).length}`).join(', ');
+    const lost = presses.filter((p) => p.steps < p.sends).length;
     return [
       `${taps.length} taps (held ≤ ${TAP_MAX_HOLD_MS} ms, via ${sources}): ${by(1)} one-step, `
         + `${taps.filter((p) => p.steps >= 2).length} two-or-more-step, ${by(0)} no-step`,
       `sends per tap: ${taps.map((p) => p.sends).join(' ') || '-'}; hold ms median ${median(taps.map((p) => p.holdMs))}`,
+      `taps that sent nothing: ${unsent.length}${gates ? ` (held back by: ${gates})` : ''}; `
+        + `presses with a send the server never walked: ${lost}`,
       `${presses.length - taps.length} longer holds (walking)`,
     ];
   },
   turn(events) {
-    const t = { match: 0, replaced: 0, flush: 0 };
+    const t = { match: 0, replaced: 0, flush: 0, expire: 0 };
     for (const e of events.filter((x) => x.kind === 'turn')) for (const k of Object.keys(t)) t[k] += e.data[k] ?? 0;
-    if (!t.match && !t.replaced && !t.flush) return ['no walk confirmations recorded'];
-    return [`confirmations: ${t.match} matched, ${t.replaced} replaced-queued-step glides, ${t.flush} flushes (snap)`];
+    if (!t.match && !t.replaced && !t.flush && !t.expire) return ['no walk confirmations recorded'];
+    return [`confirmations: ${t.match} matched, ${t.replaced} replaced-queued-step glides, ${t.flush} flushes (snap), `
+      + `${t.expire} predicted steps never walked (snap back)`];
   },
   idle(events) {
     const s = events.filter((e) => e.kind === 'idle').map((e) => e.data);

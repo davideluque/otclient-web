@@ -59,6 +59,8 @@ export interface Playtest {
   sampleHeld(dir: number | null, source: string): void;
   /** A walk packet left the client. */
   stepSent(): void;
+  /** The walk controller held a due move back (fixed gate label). */
+  walkBlocked(gate: string): void;
   /** Handle chat input; true when consumed (never sent to the server). */
   handleChat(text: string): boolean;
 }
@@ -144,13 +146,14 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
       emit: (data) => recorder.record('tap', 'tap', data),
     });
 
-    // turn: how prewalk reconciled each confirmation, in 5 s windows.
-    const turn: Record<ConfirmStepResult, number> = { match: 0, replaced: 0, flush: 0 };
+    // turn: how prewalk reconciled each confirmation (and predictions
+    // the server never walked), in 5 s windows.
+    const turn: Record<ConfirmStepResult, number> = { match: 0, replaced: 0, flush: 0, expire: 0 };
     setConfirmStepObserver((result) => { turn[result]++; });
     timers.push(setInterval(() => {
-      if (turn.match + turn.replaced + turn.flush === 0) return;
+      if (turn.match + turn.replaced + turn.flush + turn.expire === 0) return;
       recorder.record('turn', 'turn', { ...turn });
-      turn.match = turn.replaced = turn.flush = 0;
+      turn.match = turn.replaced = turn.flush = turn.expire = 0;
     }, TURN_WINDOW_MS));
 
     // blood: the pattern drawn for each splash/fluid, once per (item, subtype).
@@ -248,6 +251,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
           tap.sample(dir, source, now);
         },
         sent: () => tap.sent(),
+        blocked: (gate) => tap.blocked(gate),
       },
       stop: () => {
         for (const t of timers) clearInterval(t);
@@ -272,6 +276,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     leaveGame,
     sampleHeld: (dir, source) => game?.tap.sample(dir, source, performance.now()),
     stepSent: () => game?.tap.sent(),
+    walkBlocked: (gate) => game?.tap.blocked(gate),
     handleChat,
   };
 }

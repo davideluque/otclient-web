@@ -222,6 +222,38 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   });
   socket.once('close', walker.destroy);
 
+  // Private to this game connection. The fixture changes its UI only after
+  // receiving a use packet with the carried thing's actual virtual address.
+  const bagId = 106, foodId = 107, corpseWindow = 3;
+  let carriedFixture = false;
+  let foodInCorpse = true;
+  let backpackWindow: number | null = null;
+  function fixtureWindow(id: number, name: string, items: number[], hasParent = false): void {
+    const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(name).u8(8).u8(Number(hasParent)).u8(items.length);
+    for (const item of items) w.u16(item);
+    send(w);
+  }
+  function useCarriedItem(p: Buffer): void {
+    if (!carriedFixture || p.length !== 10 || p.readUInt16LE(1) !== 0xffff) return;
+    const y = p.readUInt16LE(3), slot = p[5], item = p.readUInt16LE(6), stack = p[8], index = p[9];
+    if (y === 3 && slot === 0 && stack === 3 && item === bagId) {
+      if (backpackWindow !== null) {
+        send(new FrameWriter().u8(0x6f).u8(backpackWindow));
+        backpackWindow = null;
+      } else if (index !== corpseWindow) {
+        backpackWindow = index;
+        fixtureWindow(index, 'My backpack', []);
+      }
+    } else if (y === (0x40 | corpseWindow) && stack === slot) {
+      if (foodInCorpse && slot === 0 && item === foodId) {
+        foodInCorpse = false;
+        send(new FrameWriter().u8(0x72).u8(corpseWindow).u8(slot));
+      } else if (slot === Number(foodInCorpse) && item === bagId && index === corpseWindow) {
+        fixtureWindow(index, 'Nested bag', [], true);
+      }
+    }
+  }
+
   // Screen catalogue fixtures run only in the production-layout smoke harness.
   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
   function layoutFixture(text: string): boolean {
@@ -262,6 +294,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       return;
     }
     switch (opcode) {
+      case 0x82: useCarriedItem(payload); break;
       case 0xd2:
         send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
         break;
@@ -337,6 +370,13 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           const marked = text === 'fixture markers on';
           send(new FrameWriter().u8(0x90).u32(0x10000002).u8(marked ? 4 : 0)
             .u8(0x91).u32(0x10000002).u8(marked ? 4 : 0));
+          break;
+        }
+        if (text === 'fixture carried items') {
+          carriedFixture = true;
+          foodInCorpse = true;
+          send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
+          fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
           break;
         }
         if (text === 'fixture target loss') simulateTargetLoss = true;

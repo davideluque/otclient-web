@@ -1,3 +1,4 @@
+import { carriedItemUse } from './carriedItemUse';
 import { debugConsole } from '../debugConsole';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { GameClient } from '../net/common/GameClient';
@@ -8,8 +9,8 @@ import type { ThingRef } from './interactions';
 /**
  * Feeds the inventory pane from live equipment packets, replacing #146's
  * discard consumers: 0x78 InventorySet (U8 slot + item) and 0x79
- * InventoryClear (U8 slot). Tapping a filled slot offers Unequip →
- * backpack. The pane starts hidden behind a game-menu entry, like the
+ * InventoryClear (U8 slot). Tapping a filled slot opens its action sheet
+ * or directly toggles the equipped backpack. The pane starts hidden behind a game-menu entry, like the
  * skill pane. Registered after registerWireSkips so these handlers
  * override per opcode.
  */
@@ -20,6 +21,8 @@ export interface InventoryBindingHandle {
 }
 
 export interface InventoryBindingOptions extends InventoryPaneOptions {
+  isContainer?: (itemId: number) => boolean;
+  nextContainerId?: () => number;
   /**
    * Arms the canvas crosshair mode (InteractionsHandle.armUseWith) with
    * the tapped equipment slot as the 0x83 `from`. Absent (tests) the
@@ -35,13 +38,23 @@ export function bindInventory(
   parent: HTMLElement = document.body,
   opts: InventoryBindingOptions = {},
 ): InventoryBindingHandle {
-  const { armUseWith, armTrade, ...paneOpts } = opts;
+  const { armUseWith, armTrade, isContainer, nextContainerId = () => 0, ...paneOpts } = opts;
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
   const dispatcher = client.getDispatcher();
 
   let pane: InventoryPaneHandle | null = null;
   let sheet: ActionSheetHandle | null = null;
+  let selectedSlot = 0;
+  const updateSlot = (wireSlot: number, itemId: number | null, count?: number): void => {
+    if (wireSlot === selectedSlot) {
+      sheet?.close();
+      sheet = null;
+      selectedSlot = 0;
+    }
+    const name = slotName(wireSlot);
+    if (name) ensurePane().setSlot(name, itemId, count);
+  };
   let open = false;
   const ensurePane = (): InventoryPaneHandle => {
     if (!pane) {
@@ -53,11 +66,15 @@ export function bindInventory(
           pane?.setVisible(false);
         },
         onSlotTap: (wireSlot, itemId, count) => {
-          // Unequipping the backpack onto its own slot would be a
-          // from == to move the server drops — no sheet for that slot.
-          if (wireSlot === PLAYER_BACKPACK_SLOT) return;
           sheet?.close();
-          const actions: ActionSheetAction[] = [{
+          const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
+          const backpack = wireSlot === PLAYER_BACKPACK_SLOT;
+          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, nextContainerId);
+          if (backpack) {
+            use.onSelect();
+            return;
+          }
+          const actions: ActionSheetAction[] = [use, {
             // Targeting the backpack equipment slot puts the item
             // inside the equipped backpack (queryDestination). The
             // fromStackpos of an inventory thing is the slot number
@@ -79,19 +96,16 @@ export function bindInventory(
             actions.push({
               // Same stackpos-is-the-slot rule as the unequip move above.
               label: 'Use with…',
-              onSelect: () => armUseWith({
-                position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot,
-              }),
+              onSelect: () => armUseWith(from),
             });
           }
           if (armTrade) {
             actions.push({
               label: 'Trade with…',
-              onSelect: () => armTrade({
-                position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot,
-              }),
+              onSelect: () => armTrade(from),
             });
           }
+          selectedSlot = wireSlot;
           sheet = showActionSheet({ title: `#${itemId}`, parent, actions });
         },
       });
@@ -101,13 +115,12 @@ export function bindInventory(
   };
 
   dispatcher.on(op.InventorySet, (p) => {
-    const slot = slotName(p.getU8());
+    const slot = p.getU8();
     const item = protocol.map.parseItem(p);
-    if (slot) ensurePane().setSlot(slot, item.id, item.count);
+    updateSlot(slot, item.id, item.count);
   });
   dispatcher.on(op.InventoryClear, (p) => {
-    const slot = slotName(p.getU8());
-    if (slot) ensurePane().setSlot(slot, null);
+    updateSlot(p.getU8(), null);
   });
 
   return {

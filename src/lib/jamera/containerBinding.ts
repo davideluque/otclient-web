@@ -1,3 +1,4 @@
+import { carriedItemUse } from './carriedItemUse';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { WirePosition } from '../net/common/types';
@@ -14,6 +15,7 @@ export interface ContainerBindingHandle {
 }
 
 export interface ContainerBindingOptions {
+  isContainer?: (itemId: number) => boolean;
   renderThumb?: ContainerPaneOptions['renderThumb'];
   /**
    * Live player position, read when Drop is selected (the drop target
@@ -36,7 +38,7 @@ export interface ContainerBindingOptions {
  * ContainerManager. Registered after registerWireSkips so these handlers
  * override the discard consumers per opcode. With a `parent`, a container
  * pane renders the manager: ✕ sends 0x87, ⬆ sends 0x88, and tapping an
- * item opens a Loot / Look / Drop action sheet; without one the binding
+ * item opens its action sheet; without one the binding
  * stays wire → state only (node-env tests).
  */
 export function bindContainers(
@@ -73,6 +75,8 @@ export function bindContainers(
         const from = containerSlotPosition(cid, slot);
         const count = item.count ?? 1;
         const actions: ActionSheetAction[] = [
+          carriedItemUse(client, { position: from, thingId: item.id, stackPos: slot },
+            opts.isContainer?.(item.id) === true, () => cid),
           {
             // The move target is the backpack *equipment slot*: with a
             // backpack equipped the server's queryDestination forwards

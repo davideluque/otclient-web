@@ -13,6 +13,7 @@ After setup, run `npm run tv:deploy` from the checkout. This builds the client, 
 | `npm run tv:package` | Make the address-free IPK under .webos-build using the global LG CLI. |
 | `npm run tv:install` | Install the last IPK on the configured CLI device. |
 | `npm run tv:launch -- --diagnostics --logs` | Launch diagnostics with the configured host and proxy. Choose Open game to continue with opt-in logs. |
+| `npm run tv:launch -- --metrics` | Show the FPS and timing readout for this launch. Without the flag the TV opens without it; Settings → Show metrics still works. |
 | `npm run tv:inspect` | Open LG's remote web inspector for the running app. |
 | `npm run tv:smoke` | Rebuild and test both TV resolutions with generated mock assets, a fake controller and software WebGL. |
 

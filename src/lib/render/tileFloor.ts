@@ -86,6 +86,11 @@ export class TileFloor {
     }
   }
 
+  /** Whether this floor currently draws the tile at world (x, y). */
+  has(x: number, y: number): boolean {
+    return this.entries.has(tilePositionKey(x, y));
+  }
+
   private remove(entry: TileEntry): void {
     for (const sprite of entry.animated) this.animated?.delete(sprite);
     entry.container.destroy({ children: true });

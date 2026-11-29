@@ -79,8 +79,15 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     id: 'black',
     issue: '#454',
     title: 'No stuck black areas',
-    steps: ['Walk around, change floors, come back'],
+    steps: ['Walk around, change floors, come back', 'If an area stays black, stand still 5 seconds, then reply'],
     verdictHint: 'no part of the map stays black',
+  },
+  {
+    id: 'fastwalk',
+    issue: '#451',
+    title: 'Creatures walk at their speed',
+    steps: ['Follow a rabbit, deer or NPC for a minute', 'Walk next to monsters as they chase you'],
+    verdictHint: 'no creature suddenly moves much faster than its normal pace',
   },
   {
     id: 'items',

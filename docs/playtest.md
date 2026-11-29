@@ -47,7 +47,8 @@ npm run playtest:report -- path/to/results.jsonl
 | `battle` | When the Battle candidates change: entry count, largest distance from you, entries on another floor or beyond 9 by 7 tiles. |
 | `blood` | Each splash or fluid drawn: item id, fluid type and the sprite pattern chosen, once per pair. |
 | `night` | Each change of server light level, light setting or brightness, with the resulting ambient colour. |
-| `black` | Your verdict only. |
+| `black` | Once a second, the visible cells no floor draws: `unpainted` (the client has the tile but did not draw it) and `missing` (no tile received, or real void such as cave rock), each with its offset range from you, plus how long a tile update has waited to paint. Recorded when unpainted cells last two polls in a row, or when the missing set changes; at most every 5 s. |
+| `fastwalk` | Each step of another creature whose glide was cut below 70% of its computed time by the next move arriving early: computed and played time, time between moves, creature speed, ground speed of the tile left and entered, diagonal, steps cut in a row and moves queued. At most one every 2 s, with a count of the ones skipped. |
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |

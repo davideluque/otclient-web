@@ -103,6 +103,22 @@ const SUMMARIES = {
     return [`${s.length} light changes, server level ${Math.min(...levels)}–${Math.max(...levels)}; `
       + `last: level ${last.level} colour ${last.color}, ${last.mode} ${last.brightness}%, ambient ${hex(last.ambient)}`];
   },
+  black(events) {
+    const s = events.filter((e) => e.kind === 'cells').map((e) => e.data);
+    if (!s.length) return ['no black cells recorded'];
+    const stuck = s.filter((d) => d.stuck);
+    return [`${stuck.length} stuck-unpainted samples (max ${Math.max(0, ...stuck.map((d) => d.unpainted))} cells), `
+      + `${s.length - stuck.length} missing-tile changes (max ${Math.max(...s.map((d) => d.missing))} cells)`,
+    ...stuck.slice(0, 10).map((d) => `  unpainted ${d.unpainted} at dx ${d.uMinDx}..${d.uMaxDx} dy ${d.uMinDy}..${d.uMaxDy}, `
+      + `z ${d.z}, repaint pending ${d.pendingMs} ms`)];
+  },
+  fastwalk(events) {
+    const s = events.filter((e) => e.kind === 'step').map((e) => e.data);
+    if (!s.length) return ['no creature glide cut below 70%'];
+    return [`${s.length} cut glides (+${s.reduce((a, d) => a + (d.suppressed ?? 0), 0)} rate-limited)`,
+      ...s.slice(0, 10).map((d) => `  step ${d.stepMs} ms played ${d.playedMs} (interval ${d.intervalMs}), speed ${d.speed}, `
+        + `ground ${d.groundFrom}->${d.groundTo}${d.diagonal ? ' diag' : ''}, streak ${d.streak}, queued ${d.queued}`)];
+  },
   metrics(events) {
     const s = events.filter((e) => e.kind === 'boot').map((e) => e.data);
     if (!s.length) return ['no game entry recorded'];

@@ -2,7 +2,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FLUSH_INTERVAL_MS, createPlaytestRecorder, playtestEndpoint, sanitizeData } from '../lib/playtest/recorder';
-import { createTapTracker, percentile, summarizeBattle, summarizeFrames } from '../lib/playtest/instruments';
+import {
+  createFastwalkTracker, createTapTracker, percentile, summarizeBattle, summarizeBlack, summarizeFrames,
+} from '../lib/playtest/instruments';
 import { PLAYTEST_CHANNEL_ID, startPlaytest } from '../lib/playtest/session';
 import { ChatManager } from '../lib/chat/ChatManager';
 import { parseCommand } from '../lib/chat/ChatUI';
@@ -89,6 +91,45 @@ describe('playtest instruments', () => {
     expect(summarizeBattle([{ dx: 3, dy: -7, dz: 0 }, { dx: -10, dy: 1, dz: 0 }, { dx: 0, dy: 0, dz: 1 }])).toEqual({
       entries: 3, maxDx: 10, maxDy: 7, maxDist: 10, offFloor: 1, outOfRange: 1,
     });
+  });
+});
+
+describe('playtest fastwalk and black probes', () => {
+  const step = (id: number, at: number, stepMs = 833) => ({
+    id, at, stepMs, speed: 180, groundFrom: 150, groundTo: 150, diagonal: false, queued: 1,
+  });
+
+  it('reports glides cut below 70% of their computed time, rate-limited', () => {
+    const events: Array<Record<string, unknown>> = [];
+    const t = createFastwalkTracker((d) => events.push(d));
+    t.step(step(1, 0));
+    t.step(step(1, 833)); // full glide
+    t.step(step(2, 900));
+    expect(events).toEqual([]);
+    t.step(step(1, 1233)); // 400 of 833 ms
+    expect(events).toEqual([{
+      stepMs: 833, playedMs: 400, intervalMs: 400, ratio: 400 / 833, speed: 180,
+      groundFrom: 150, groundTo: 150, diagonal: false, streak: 1, queued: 1, suppressed: 0,
+    }]);
+    t.step(step(1, 1300)); // cut again, inside the 2 s gap
+    t.step(step(1, 3300)); // full
+    t.step(step(1, 3400)); // cut, gap over
+    expect(events).toHaveLength(2);
+    expect(events[1]).toMatchObject({ playedMs: 100, streak: 1, suppressed: 1 });
+  });
+
+  it('splits black cells into unpainted and missing with offset ranges', () => {
+    expect(summarizeBlack([
+      { dx: 0, dy: 0, painted: true, known: true },
+      { dx: -8, dy: 2, painted: false, known: true },
+      { dx: -8, dy: -1, painted: false, known: true },
+      { dx: 5, dy: 7, painted: false, known: false },
+    ])).toEqual({
+      unpainted: 2, missing: 1,
+      uMinDx: -8, uMaxDx: -8, uMinDy: -1, uMaxDy: 2,
+      mMinDx: 5, mMaxDx: 5, mMinDy: 7, mMaxDy: 7,
+    });
+    expect(summarizeBlack([{ dx: 0, dy: 0, painted: true, known: false }])).toEqual({ unpainted: 0, missing: 0 });
   });
 });
 

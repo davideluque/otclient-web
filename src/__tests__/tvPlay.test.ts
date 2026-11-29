@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- plain ESM helper script without type declarations
-import { isTVHost, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
+import { hostState, isTVHost, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
 
 describe('tv:play decisions', () => {
   it('pulls only on a clean main', () => {
@@ -30,5 +30,20 @@ describe('tv:play decisions', () => {
     expect(isTVHost('node --import tsx proxy/server.ts')).toBe(true);
     expect(isTVHost('node node_modules/.bin/vite --port 8180')).toBe(false);
     expect(isTVHost('python3 -m http.server 8090')).toBe(false);
+  });
+
+  it('treats the host as running only when both ports belong to it', () => {
+    const ports = ['8180', '8090'];
+    const serve = { pid: 1, commandLine: 'node scripts/tv.mjs serve' };
+    const proxy = { pid: 2, commandLine: 'node --import tsx proxy/server.ts' };
+    const other = { pid: 3, commandLine: 'python3 -m http.server 8180' };
+    expect(hostState(ports, [[], []]).state).toBe('free');
+    expect(hostState(ports, [[serve], [proxy]]).state).toBe('running');
+    const partial = hostState(ports, [[], [proxy]]);
+    expect(partial.state).toBe('conflict');
+    expect(partial.message).toContain('nothing serves port 8180');
+    const foreign = hostState(ports, [[other], [proxy]]);
+    expect(foreign.state).toBe('conflict');
+    expect(foreign.message).toContain('process 3');
   });
 });

@@ -33,6 +33,24 @@ export function isTVHost(commandLine) {
   return /scripts\/tv\.mjs\s+serve|proxy\/server\.ts/.test(commandLine);
 }
 
+/**
+ * What holds the host ports. `owners` has one list of listeners per port, in
+ * the order HTTP, WS. The host counts as running only when every port is held
+ * by TV host processes; a lone proxy or preview is a leftover to close.
+ */
+export function hostState(ports, owners) {
+  const label = (o) => `"${o.commandLine.replace(/\s+/g, ' ').slice(0, 80)}" (process ${o.pid})`;
+  for (const [i, list] of owners.entries()) {
+    const other = list.find((o) => !isTVHost(o.commandLine));
+    if (other) return { state: 'conflict', message: `Port ${ports[i]} is in use by ${label(other)}. Close it, then run this again.` };
+  }
+  const held = owners.map((list) => list.length > 0);
+  if (held.every(Boolean)) return { state: 'running' };
+  if (!held.some(Boolean)) return { state: 'free' };
+  const i = held.indexOf(true);
+  return { state: 'conflict', message: `Only part of the TV host is running: ${label(owners[i][0])} holds port ${ports[i]}, but nothing serves port ${ports[held.indexOf(false)]}. Stop it, then run this again.` };
+}
+
 const say = (mark, text) => console.log(`${mark} ${text}`);
 const quiet = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const loud = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
@@ -68,14 +86,10 @@ async function main() {
   const otPorts = [...new Set([env.OT_LOGIN_PORT || '7171', env.OT_GAME_PORT || '7172'])];
   const update = !process.argv.includes('--no-update');
 
-  // 1. Host ports first: fail fast if another program holds them.
-  let hostRunning = false;
-  for (const port of ports) {
-    for (const owner of listeners(port)) {
-      if (!isTVHost(owner.commandLine)) fail(`Port ${port} is in use by "${owner.commandLine.replace(/\s+/g, ' ').slice(0, 80)}" (process ${owner.pid}). Close it, then run this again.`);
-      hostRunning = true;
-    }
-  }
+  // 1. Host ports first: fail fast if another program, or half a host, holds them.
+  const host = hostState(ports, ports.map(listeners));
+  if (host.state === 'conflict') fail(host.message);
+  const hostRunning = host.state === 'running';
 
   // 2. Latest code.
   if (update) {
@@ -122,9 +136,9 @@ async function main() {
     return;
   }
   say('▶', 'Starting the TV host. Open OTClient on the TV. Press Ctrl-C to stop.');
-  const host = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => host.kill(signal));
-  host.on('exit', (code) => process.exit(code ?? 0));
+  const server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal));
+  server.on('exit', (code) => process.exit(code ?? 0));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

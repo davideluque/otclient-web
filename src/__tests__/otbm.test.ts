@@ -26,10 +26,10 @@ function escapeBytes(raw: number[]): number[] {
   return escaped;
 }
 
-function buildRootData(): number[] {
+function buildRootData(version = 2): number[] {
   const raw: number[] = [];
   raw.push(OtbmNode.RootV1); // node type
-  pushU32(raw, 2);    // version
+  pushU32(raw, version);
   pushU16(raw, 1024); // width
   pushU16(raw, 1024); // height
   pushU32(raw, 3);    // majorVersionItems
@@ -106,6 +106,7 @@ function buildMapDataNode(children: number[]): number[] {
 function buildOtbm(opts: {
   tileAreas?: number[];
   towns?: number[];
+  version?: number;
 }): ArrayBuffer {
   const bytes: number[] = [];
 
@@ -114,7 +115,7 @@ function buildOtbm(opts: {
 
   // Root node
   bytes.push(NODE_START);
-  bytes.push(...buildRootData());
+  bytes.push(...buildRootData(opts.version));
 
   // Map data node with tile areas
   const mapChildren = [...(opts.tileAreas ?? []), ...(opts.towns ?? [])];
@@ -228,6 +229,66 @@ describe('parseOtbm', () => {
     const otbm = parseOtbm(buildOtbm({ tileAreas: tileArea }));
     expect(otbm.tiles[0].items[0].id).toBe(500);
     expect(otbm.tiles[0].items[0].actionId).toBe(1234);
+  });
+});
+
+describe('parseOtbm version-zero subtype byte', () => {
+  // Server ids of item types that carry a count or subtype (stackable,
+  // splash, fluid container). Values are arbitrary test ids.
+  const SPLASH = 2016;
+  const STACK = 3031;
+  const PLAIN = 1987;
+  const subTypeItemIds = new Set([SPLASH, STACK]);
+
+  function rawItem(id: number, ...rest: number[]): number[] {
+    const raw = [OtbmNode.Item];
+    pushU16(raw, id);
+    return [...raw, ...rest];
+  }
+
+  function parseOneTile(version: number, childItems: number[][], inline?: number[]) {
+    const tile = buildTileNode(0, 0, { childItems });
+    if (inline) {
+      // Insert inline tile-attribute bytes right after the tile header.
+      const head = escapeBytes([OtbmNode.Tile, 0, 0]);
+      tile.splice(1 + head.length, 0, ...escapeBytes(inline));
+    }
+    const area = buildTileAreaNode(0, 0, 7, tile);
+    return parseOtbm(buildOtbm({ version, tileAreas: area }), { subTypeItemIds }).tiles[0].items;
+  }
+
+  it('reads a splash fluid subtype written straight after the id', () => {
+    expect(parseOneTile(0, [rawItem(SPLASH, 5)])).toEqual([{ id: SPLASH, count: 5 }]);
+  });
+
+  it('reads a stackable count written straight after the id', () => {
+    expect(parseOneTile(0, [rawItem(STACK, 37)])).toEqual([{ id: STACK, count: 37 }]);
+  });
+
+  it('leaves an ordinary item without a subtype byte and keeps its attributes', () => {
+    expect(parseOneTile(0, [rawItem(PLAIN, OtbmAttr.ActionId, 0x39, 0x30)]))
+      .toEqual([{ id: PLAIN, actionId: 0x3039 }]);
+  });
+
+  it('does not read a subtype byte that equals an attribute tag as an attribute', () => {
+    // 4 = ActionId, 15 = Count: both would be misread as tagged attributes.
+    expect(parseOneTile(0, [rawItem(STACK, OtbmAttr.ActionId), rawItem(SPLASH, OtbmAttr.Count)]))
+      .toEqual([{ id: STACK, count: 4 }, { id: SPLASH, count: 15 }]);
+  });
+
+  it('reads tagged attributes after the subtype byte', () => {
+    expect(parseOneTile(0, [rawItem(STACK, 9, OtbmAttr.UniqueId, 0x10, 0x00)]))
+      .toEqual([{ id: STACK, count: 9, uniqueId: 16 }]);
+  });
+
+  it('reads the subtype byte of an inline tile item', () => {
+    expect(parseOneTile(0, [], [OtbmAttr.Item, SPLASH & 0xff, SPLASH >> 8, 2, OtbmAttr.Item, PLAIN & 0xff, PLAIN >> 8]))
+      .toEqual([{ id: SPLASH, count: 2 }, { id: PLAIN }]);
+  });
+
+  it('keeps tagged attributes unchanged for later OTBM versions', () => {
+    expect(parseOneTile(1, [rawItem(STACK, OtbmAttr.Count, 7), rawItem(SPLASH)]))
+      .toEqual([{ id: STACK, count: 7 }, { id: SPLASH }]);
   });
 });
 

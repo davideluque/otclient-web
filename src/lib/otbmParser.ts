@@ -1,5 +1,5 @@
 import { ParseError } from './parseError';
-import type { OtbmFile, OtbmRegion } from './otbm';
+import type { OtbmFile, OtbmParseOptions, OtbmRegion } from './otbm';
 
 /**
  * Minimal Worker-shaped interface — `Worker | MockWorker` for tests.
@@ -53,9 +53,9 @@ export class OtbmParser {
    * this call — all OTBM parsing has to go through this parser from
    * here on. Call once at startup before any parseRegion.
    */
-  setBuffer(buffer: ArrayBuffer): void {
+  setBuffer(buffer: ArrayBuffer, opts?: OtbmParseOptions): void {
     if (this.destroyed) throw new Error('OtbmParser destroyed');
-    this.worker.postMessage({ type: 'init', buffer }, [buffer]);
+    this.worker.postMessage(opts ? { type: 'init', buffer, opts } : { type: 'init', buffer }, [buffer]);
   }
 
   /**

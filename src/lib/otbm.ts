@@ -72,6 +72,13 @@ export interface OtbmFile {
   towns: OtbmTown[];
 }
 
+export interface OtbmParseOptions {
+  /** Server ids of item types with a count or subtype (stackable, splash,
+   *  fluid container). Version-0 maps write that byte straight after the
+   *  item id, untagged; without this set it cannot be told apart. */
+  subTypeItemIds?: ReadonlySet<number>;
+}
+
 export interface OtbmRegion {
   centerX: number;
   centerY: number;
@@ -127,15 +134,15 @@ function parseItemAttrs(reader: BinaryReader, item: OtbmItem): void {
  * Walk the raw OTBM byte stream, extracting tiles and items.
  * Uses a state-machine approach over the escape-encoded node tree.
  */
-export function parseOtbm(buffer: ArrayBuffer): OtbmFile {
-  return parseOtbmInternal(buffer);
+export function parseOtbm(buffer: ArrayBuffer, opts: OtbmParseOptions = {}): OtbmFile {
+  return parseOtbmInternal(buffer, opts);
 }
 
-export function parseOtbmRegion(buffer: ArrayBuffer, region: OtbmRegion): OtbmFile {
-  return parseOtbmInternal(buffer, region);
+export function parseOtbmRegion(buffer: ArrayBuffer, region: OtbmRegion, opts: OtbmParseOptions = {}): OtbmFile {
+  return parseOtbmInternal(buffer, opts, region);
 }
 
-function parseOtbmInternal(buffer: ArrayBuffer, region?: OtbmRegion): OtbmFile {
+function parseOtbmInternal(buffer: ArrayBuffer, opts: OtbmParseOptions, region?: OtbmRegion): OtbmFile {
   const data = new Uint8Array(buffer);
   let offset = 0;
 
@@ -171,6 +178,15 @@ function parseOtbmInternal(buffer: ArrayBuffer, region?: OtbmRegion): OtbmFile {
   };
 
   if (header.width === 0 || header.height === 0) throw new ParseError('Invalid OTBM map dimensions');
+
+  // Version-0 writers (Jamera's Item::CreateItem) put the count/subtype
+  // byte right after the id for stackables, splashes and fluid containers.
+  const subTypeIds = header.version === 0 ? opts.subTypeItemIds : undefined;
+  function readItem(r: BinaryReader): OtbmItem {
+    const item: OtbmItem = { id: r.getU16() };
+    if (subTypeIds?.has(item.id)) item.count = r.getU8();
+    return item;
+  }
 
   const tiles: OtbmTile[] = [];
   const towns: OtbmTown[] = [];
@@ -257,7 +273,7 @@ function parseOtbmInternal(buffer: ArrayBuffer, region?: OtbmRegion): OtbmFile {
             if (attrType === OtbmAttr.TileFlags) {
               tile.flags = r.getU32();
             } else if (attrType === OtbmAttr.Item) {
-              tile.items.push({ id: r.getU16() });
+              tile.items.push(readItem(r));
             } else if (attrType === OtbmAttr.Description) {
               r.getString(); // skip description string
             } else {
@@ -317,7 +333,7 @@ function parseOtbmInternal(buffer: ArrayBuffer, region?: OtbmRegion): OtbmFile {
       if (node.bytes.length > 0 && node.bytes[0] === OtbmNode.Item) {
         const r = makeReader(node.bytes);
         r.skip(1); // node type
-        const item: OtbmItem = { id: r.getU16() };
+        const item = readItem(r);
         parseItemAttrs(r, item);
         tile.items.push(item);
       }

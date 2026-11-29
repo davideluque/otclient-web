@@ -7,6 +7,7 @@ import {
   PORTRAIT_PLAY_TILES_X,
   VIEWPORT_EVENT,
   computeCoverZoom,
+  computeViewportZoom,
   getPlayArea,
   bindViewportCover,
 } from '../lib/jamera/viewport';
@@ -82,7 +83,7 @@ describe('bindViewportCover', () => {
       const width = window.innerWidth - 47;
       const height = window.innerHeight - 21;
       expect(resize).toHaveBeenCalledWith(window.innerWidth, window.innerHeight);
-      expect(scale.x).toBeCloseTo(computeCoverZoom(width, height));
+      expect(scale.x).toBeCloseTo(computeViewportZoom(window.innerWidth, window.innerHeight, { x: 47, y: 0, width, height }));
       expect(getPlayArea(app)).toEqual({ x: 47, y: 0, width, height });
       const world = { playerX: 80, playerY: 90, playerZ: 7 } as GameWorld;
       expect(screenToWorldTile(app, world, 47 + width / 2, height / 2)).toEqual({ x: 80, y: 90, z: 7 });

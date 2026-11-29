@@ -113,8 +113,18 @@ async function main() {
     const skip = updatePlan(quiet('git', ['rev-parse', '--abbrev-ref', 'HEAD']), quiet('git', ['status', '--porcelain']));
     if (skip) say('•', `Not updating (${skip}); building the current checkout.`);
     else {
+      const before = quiet('git', ['rev-parse', 'HEAD']);
       try { loud('git', ['pull', '--ff-only', 'origin', 'main']); say('✓', 'Up to date with main.'); }
       catch { say('!', 'Could not pull main (network or diverged history); building the current checkout.'); }
+      // A pull that changed this runner restarts it, so the new version does the rest.
+      const self = path.relative(process.cwd(), import.meta.filename);
+      if (quiet('git', ['diff', '--name-only', before, 'HEAD', '--', self])) {
+        say('↻', 'tv:play itself was updated; restarting it.');
+        const next = spawn(process.execPath, [self, '--no-update', ...process.argv.slice(2).filter((a) => a !== '--no-update')], { stdio: 'inherit' });
+        for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => next.kill(signal));
+        next.on('exit', (code) => process.exit(code ?? 0));
+        return;
+      }
     }
   }
 

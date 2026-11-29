@@ -8,6 +8,7 @@ import { OutputPacket } from './OutputPacket';
 import type {
   GameProtocol,
   CharacterInfo,
+  LoginQueue,
   LoginResponse,
 } from './types';
 
@@ -15,12 +16,14 @@ export type GameClientState =
   | 'disconnected'
   | 'logging_in'
   | 'character_list'
+  | 'queued'
   | 'entering_game'
   | 'in_game';
 
 export interface GameClientEvents {
   onStateChange?: (state: GameClientState) => void;
   onCharacterList?: (characters: CharacterInfo[], premiumDays: number, motd?: string) => void;
+  onQueue?: (queue: LoginQueue) => void;
   onLoginError?: (message: string) => void;
   onGamePacket?: (packet: InputPacket) => void;
   onDisconnect?: () => void;
@@ -162,6 +165,7 @@ export class GameClient {
     this.gameConn = new Connection(this.proxyUrl);
 
     this.gameConn.setPacketHandler((packet) => {
+      if (this.state === 'entering_game' && !this.admitFirstGameFrame(packet)) return;
       this.dispatcher.dispatch(packet);
     });
 
@@ -194,10 +198,35 @@ export class GameClient {
         this.xteaKey = generateXteaKey();
         this.gameConn.setXteaKey(this.xteaKey);
       }
-      this.setState('in_game');
     } catch {
       this.setState('disconnected');
     }
+  }
+
+  /**
+   * The first game frame decides admission: responses that arrive instead
+   * of the world are consumed here, in order, before any world handler is
+   * mounted. Returns true when the frame should be dispatched as game data.
+   */
+  private admitFirstGameFrame(packet: InputPacket): boolean {
+    const queue = this.protocol.login.readQueue(packet);
+    if (queue) {
+      // Detaches the close handler, so the server's own close after the
+      // queue frame cannot overwrite 'queued' with 'disconnected'.
+      this.gameConn?.disconnect();
+      this.setState('queued');
+      this.events.onQueue?.(queue);
+      return false;
+    }
+    // Mount world handlers before dispatching the first admitted frame.
+    this.setState('in_game');
+    return true;
+  }
+
+  retryQueue(character: CharacterInfo, password: string): void {
+    if (this.state !== 'queued') return;
+    this.password = password;
+    void this.selectCharacter(character);
   }
 
   /** Close both sockets; `reason`, when given, is reported via onLoginError. */

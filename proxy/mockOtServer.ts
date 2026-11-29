@@ -152,6 +152,8 @@ const loginServer = net.createServer({ noDelay: true }, (socket) => {
 
 // --- Game server ------------------------------------------------------
 
+// Two reserved synthetic accounts exercise game admission independently of other sessions.
+const queuedAccounts = new Set<number>();
 const gameServer = net.createServer({ noDelay: true }, (socket) => {
   const player = { ...SPAWN };
   let strip = process.env.MOCK_GROUND_STRIP === '1';
@@ -239,6 +241,13 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   function handlePacket(payload: Buffer): void {
     const opcode = payload[0];
     if (!entered) {
+      const account = payload.length >= 10 ? payload.readUInt32LE(6) : 0;
+      if ((account === 47001 || account === 47002) && !queuedAccounts.delete(account)) {
+        queuedAccounts.add(account);
+        // Protocol76::login sends the message and wait seconds, then closes the socket.
+        socket.end(new FrameWriter().u8(0x16).str('Mock queue position 3.').u8(4).frame());
+        return;
+      }
       enterGame(); // first packet on the game socket is the game login
       return;
     }

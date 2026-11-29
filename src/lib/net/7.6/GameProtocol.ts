@@ -19,6 +19,7 @@ import {
   buildLoginPacket,
   buildGameLoginPacket,
   parseLoginResponse,
+  readQueue,
   isLoginError,
 } from './loginProtocol';
 import { parseSkull, parseShield } from './creatureMarkers';
@@ -129,6 +130,7 @@ export class GameProtocol implements GameProtocolSpec {
       buildGameLogin: (accountNumber, characterName, password) =>
         buildGameLoginPacket(accountNumber, characterName, password, clientVersion),
       parseLoginResponse,
+      readQueue,
       isLoginError,
     };
 

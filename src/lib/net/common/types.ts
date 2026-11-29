@@ -212,7 +212,14 @@ export interface ProtocolConfig {
 
 // ─── Sub-protocol interfaces ───────────────────────────────────────────────
 
+export interface LoginQueue {
+  message: string;
+  seconds: number;
+}
+
 export interface LoginProtocol {
+  /** Consume a game-login queue response, leaving other packets untouched. */
+  readQueue(packet: InputPacket): LoginQueue | null;
   buildLoginRequest(accountNumber: number, password: string): OutputPacket;
   buildGameLogin(accountNumber: number, characterName: string, password: string): OutputPacket;
   parseLoginResponse(packet: InputPacket): LoginResponse | LoginError;

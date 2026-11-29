@@ -123,6 +123,8 @@ describe('GameClient credential retention', () => {
     MockWebSocket.instances.at(-1)!.open();
     await selecting;
 
+    expect(client.getState()).toBe('entering_game'); // the server may still queue the character
+    MockWebSocket.instances.at(-1)!.onmessage?.({data: Uint8Array.of(1,0,0x1e).buffer} as MessageEvent);
     expect(client.getState()).toBe('in_game');
     // @ts-expect-error reading private state for the test
     expect(client.password).toBe('');

@@ -171,15 +171,19 @@ async function main() {
   let reblock = () => {};
   if (toggle && firewallOn) {
     say('🔓', 'Allowing Node through the macOS firewall while the host runs. sudo may ask for your Mac password.');
-    try {
-      loud('sudo', [fw, '--add', process.execPath]);
-      loud('sudo', [fw, '--unblockapp', process.execPath]);
-    } catch { fail('Could not change the macOS firewall. Nothing was started.'); }
     reblock = () => {
       say('🔒', 'Blocking Node in the macOS firewall again. sudo may ask for your Mac password.');
       try { loud('sudo', [fw, '--blockapp', process.execPath]); }
       catch { say('!', `Node is still allowed. Block it with: sudo ${fw} --blockapp ${process.execPath}`); }
     };
+    // --add already allows Node, so a failure after it must roll back before stopping.
+    try {
+      loud('sudo', [fw, '--add', process.execPath]);
+      loud('sudo', [fw, '--unblockapp', process.execPath]);
+    } catch {
+      reblock();
+      fail('Could not change the macOS firewall. Nothing was started.');
+    }
   }
   say('▶', 'Starting the TV host. Open OTClient on the TV. Press Ctrl-C to stop.');
   const server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });

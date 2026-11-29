@@ -1,16 +1,19 @@
+# Build stage: bundle the proxy into one CommonJS file (same script as
+# scripts/deploy-host.sh). Node's type stripping cannot run the sources
+# directly because they use extensionless relative imports.
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY proxy/ ./proxy/
+RUN PROXY_OUT=/out/server.cjs npm run build:proxy
+
 FROM node:24-alpine
 
 WORKDIR /app
 
-# Production deps only — the bridge needs `ws`. Node 24 runs the TypeScript
-# entrypoint directly via built-in type stripping, so tsx (a devDependency)
-# is NOT needed at runtime and no build step is required. The previous image
-# ran `npx tsx` after `--omit=dev` dropped tsx, which forced a network fetch
-# on every start.
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-
-COPY proxy/ ./proxy/
+# The bundle includes `ws`, so no node_modules are needed at runtime.
+COPY --from=build /out/server.cjs ./proxy/server.cjs
 
 # Default to the Docker host rather than the container's own loopback. Runtime
 # deployments can override this with an OT service name or address; Linux
@@ -26,4 +29,4 @@ EXPOSE 8090
 # Run as the image's built-in unprivileged user.
 USER node
 
-CMD ["node", "proxy/server.ts"]
+CMD ["node", "proxy/server.cjs"]

@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test --config scripts/playwright.config.mjs",
     "test:watch": "vitest",
+    "build:proxy": "esbuild proxy/server.ts --bundle --platform=node --target=node24 --format=cjs --log-level=warning --outfile=${PROXY_OUT:-dist-proxy/server.cjs}",
     "proxy": "npx tsx proxy/server.ts",
     "proxy:jamera": "OT_GAME_PORT=7171 npx tsx proxy/server.ts",
     "tv:build": "tsc && vite build --config vite.tv.config.ts --mode tv && node scripts/tv-bundle.mjs",

@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'Controller spell slots can also target the next monster or stop attacking. Assign either action in Controller spells.' },
   { date: '2026-11-29', text: 'A quick movement tap from a standstill takes one step, even on a fast connection.' },
   { date: '2026-11-29', text: 'Turning while walking keeps the camera steady when the server replaces a queued step.' },
   { date: '2026-11-29', text: 'Torches, fire and other animated scenery keep moving while you stand still in the game.' },

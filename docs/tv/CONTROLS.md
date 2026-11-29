@@ -17,7 +17,7 @@ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust
 
 | Game menu | What you can do |
 |---|---|
-| Controller spells | Choose a layer and button, then pick a spell or clear the slot. **Repeat while held** is optional per slot. Spells that require a name or other argument are marked unavailable. |
+| Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, or clear the slot. Combat actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
 | Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Calibration also opens this screen after saving a profile. |
 | Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
 | Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Item actions, map use, and choosing a use-with destination require a pointer. |

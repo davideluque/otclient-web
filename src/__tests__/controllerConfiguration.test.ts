@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
-import { loadBindings, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { loadBindings, saveBindings, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
 afterEach(() => document.body.replaceChildren());
 
 it('assigns and clears one later-layer slot without changing the others', () => {
@@ -43,5 +43,25 @@ it('persists repeat for one slot and leaves the other 23 off', () => {
   expect(toggle.getAttribute('aria-pressed')).toBe('true');
   expect(loadRepeatSlots().map((on,i) => on ? i : -1).filter(i => i >= 0)).toEqual([12]);
   editor.close();
+  localStorage.clear();
+});
+
+it('assigns a named action to one slot without losing other saved spells', () => {
+  localStorage.clear();
+  const bindings = loadBindings();
+  bindings[23] = 'exori';
+  const editor = openBindings(bindings, () => saveBindings(bindings));
+  editor.el.querySelector('button')!.click();
+  const target = Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Target next monster');
+  expect(target).toBeDefined();
+  target!.click();
+  const saved = loadBindings();
+  expect(saved[23]).toBe('exori');
+  expect(saved[0]).toBe('action:next');
+  editor.close();
+
+  const sheet = openBindings(saved, () => {}, true);
+  expect(sheet.el.querySelector('button')?.textContent).toContain('Target next monster');
+  sheet.close();
   localStorage.clear();
 });

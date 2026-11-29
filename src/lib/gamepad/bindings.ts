@@ -1,4 +1,5 @@
 import { loadSpellSlots, spellByWords } from '../spells';
+import { namedAction } from './actions';
 import { slots } from './mapping';
 
 export const glyphs = ['✕','○','□','△','R1','R2'];
@@ -10,7 +11,7 @@ export function loadBindings(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (Array.isArray(value) && value.length === layers.length * slots.length
-      && value.every((word) => word === '' || typeof word === 'string' && spellByWords(word))) return value.map(castable);
+      && value.every((word) => word === '' || typeof word === 'string' && (spellByWords(word) || namedAction(word)))) return value.map(castable);
   } catch { /* Use the current touch slots on first use or invalid data. */ }
   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(castable);
 }

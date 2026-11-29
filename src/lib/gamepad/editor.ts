@@ -1,3 +1,4 @@
+import { namedActions, namedAction, bindingLabel } from './actions';
 import { SPELLS } from '../spells';
 import { glyphs, layers } from './bindings';
 import { dialog } from './focus';
@@ -15,8 +16,10 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
       rows.appendChild(document.createElement('strong')).textContent = layer;
       glyphs.forEach((glyph, i) => {
         const index = l*6+i;
-        const b = panel.button(glyph + ' ' + (words[index] || '—') + (repeatSlots?.[index] ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
-        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (words[index] || 'Empty') + (repeatSlots?.[index] ? ' · repeats' : ''));
+        const label = bindingLabel(words[index]);
+        const repeats = repeatSlots?.[index] && !namedAction(words[index]);
+        const b = panel.button(glyph + ' ' + (label || '—') + (repeats ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
+        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (label || 'Empty') + (repeats ? ' · repeats' : ''));
         b.disabled = readOnly;
         if (selected === index && !readOnly) b.focus();
       });
@@ -28,7 +31,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
   function picker() {
     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
     panel.button('Back to slots', grid).dataset.padBack = '';
-    if (repeatSlots) {
+    if (repeatSlots && !namedAction(words[selected])) {
       const repeat = panel.button('Repeat while held', () => {
         repeatSlots[selected] = !repeatSlots[selected];
         repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
@@ -41,6 +44,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     panel.el.appendChild(list);
     const assign = (word: string) => { words[selected] = word; change(); grid(); };
     panel.button('Clear slot', () => assign(''), list).focus();
+    for (const entry of namedActions) panel.button(entry.label, () => assign(entry.id), list);
     for (const spell of SPELLS) {
       const reason = spell.parameter ? ' · requires ' + spell.parameter : '';
       const choice = panel.button(spell.name + ' · ' + spell.words + reason, () => assign(spell.words), list);

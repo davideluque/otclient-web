@@ -1,6 +1,6 @@
 import { creatureMarkerLabel } from '../creatureLabel';
 import { Container, Graphics } from 'pixi.js';
-import { renderPlayer, type TintedTextureCache } from '../tileRenderer';
+import { readPixelDisplacement, renderPlayer, type TintedTextureCache } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
 import { createNameplate, type NameplateHandle } from './nameplate';
 import type { GameWorld, WorldCreature } from '../GameWorld';
@@ -92,7 +92,7 @@ export function drawCreatures(
       } else {
         plate.update(label, c.health);
       }
-      plate.container.x = (c.x + 0.5) * TILE_SIZE;
+      plate.container.x = plateCenterX(c, atlas);
       plate.container.y = c.y * TILE_SIZE - 14;
       const plateParent = c.id === world.playerCreatureId && selfPlateLayer
         ? selfPlateLayer
@@ -114,6 +114,19 @@ export function drawCreatures(
     }
   }
   return movables;
+}
+
+/**
+ * Plate x: the tile centre, shifted by the outfit's dat displacement just
+ * like its sprite (renderPlayer draws at tile − displacement). 7.6 player
+ * outfits declare (8, 8) while others declare none, so a plate fixed on
+ * the tile centre sat 8 px right of the body for those outfits only.
+ */
+export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
+  const thing = c.outfit && c.outfit.lookType !== 0
+    ? atlas.creatureIndex?.get(c.outfit.lookType)
+    : undefined;
+  return (c.x + 0.5) * TILE_SIZE - (thing ? readPixelDisplacement(thing).x : 0);
 }
 
 const ATTACK_MARKER_COLOR = 0xff0000;

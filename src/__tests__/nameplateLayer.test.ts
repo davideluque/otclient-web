@@ -3,10 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
 import { creatureDrawOrder } from '../lib/render/tileFloor';
-import { drawCreatures } from '../lib/render/creatures';
+import { drawCreatures, plateCenterX } from '../lib/render/creatures';
 import type { NameplateHandle } from '../lib/render/nameplate';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { DatAttr } from '../lib/dat';
+import { TILE_SIZE } from '../constants';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
 
 /**
@@ -93,5 +95,45 @@ describe('drawCreatures nameplate parenting', () => {
     const nameplates = draw(world, floorLayer, null);
 
     expect(nameplates.get(1)?.container.parent).toBe(floorLayer);
+  });
+});
+
+describe('plateCenterX', () => {
+  const thing = (displacement?: { x: number; y: number }, width = 1) => ({
+    attrs: new Map(displacement ? [[DatAttr.Displacement, displacement]] : []),
+    frameGroup: { width, height: width, layers: 1, numPatternX: 4, numPatternY: 1, numPatternZ: 1, animationPhases: 1, spriteIds: [] },
+  });
+  const atlas = {
+    creatureIndex: new Map<number, unknown>([
+      [128, thing({ x: 8, y: 8 })], // 7.6 player outfit: displaced 1x1
+      [135, thing()], // 1x1 with no displacement
+      [200, thing(undefined, 2)], // 2x2, no displacement
+    ]),
+  } as unknown as SpriteAtlas;
+  const at = (lookType: number) => ({
+    ...creature(1, 'Player', 50, 60, 8), outfit: { lookType, head: 0, body: 0, legs: 0, feet: 0 },
+  });
+  const tileCentre = 50.5 * TILE_SIZE;
+
+  it('centres on the tile for an undisplaced 1x1 and a 2x2 anchor', () => {
+    expect(plateCenterX(at(135), atlas)).toBe(tileCentre);
+    expect(plateCenterX(at(200), atlas)).toBe(tileCentre);
+  });
+
+  it('shifts left by the dat displacement, as the sprite (tile minus displacement) does', () => {
+    expect(plateCenterX(at(128), atlas)).toBe(tileCentre - 8);
+  });
+
+  it('falls back to the tile centre for an unknown or invisible outfit', () => {
+    expect(plateCenterX(at(999), atlas)).toBe(tileCentre);
+    expect(plateCenterX(at(0), atlas)).toBe(tileCentre);
+  });
+
+  it('drawCreatures puts the plate over the displaced body, not the tile', () => {
+    const world = worldWith([at(128), { ...at(135), id: 2, x: 52 }]);
+    const nameplates = new Map<number, NameplateHandle>();
+    drawCreatures(world, atlas, new Map([[8, new Container()]]), new Map(), nameplates, () => false, 1000, new Container());
+    expect(nameplates.get(1)?.container.x).toBe(tileCentre - 8);
+    expect(nameplates.get(2)?.container.x).toBe(52.5 * TILE_SIZE);
   });
 });

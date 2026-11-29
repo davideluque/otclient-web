@@ -69,5 +69,8 @@ describe('tv:play decisions', () => {
     expect(firewallWarning(on, open, permitted)).toBeNull();
     expect(firewallWarning(on, blockAll, permitted)).toContain('Block all incoming connections');
     expect(firewallWarning(on, open, blocked)).toContain('QUICK_START');
+    // tv:play allows Node itself when toggling, so only block-all still matters.
+    expect(firewallWarning(on, open, blocked, true)).toBeNull();
+    expect(firewallWarning(on, blockAll, blocked, true)).toContain('Block all incoming connections');
   });
 });

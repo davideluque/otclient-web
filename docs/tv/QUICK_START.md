@@ -14,6 +14,8 @@ sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$NODE_BIN"
 
 Repeat this after switching to a new Node version, and remove the old version's entry with `--remove`. The allowance applies to every Node program run with that binary, on any network. Away from a trusted home network, turn on *Block all incoming connections* in System Settings → Network → Firewall → Options.
 
+**Or let `tv:play` handle it:** set `TV_FIREWALL_TOGGLE=1` in `otclient-web/.env.tv.local`. When `tv:play` starts the host it allows Node through the firewall, and when you stop it with Ctrl-C it blocks Node again. Both steps use `sudo` and may ask for your password. If the terminal is closed instead of stopped with Ctrl-C, Node stays allowed until a later run is stopped normally.
+
 ## One command
 
 ```sh
@@ -28,7 +30,7 @@ This does steps 1 to 3 below and is safe to run again at any time:
 - Pulls main when the checkout is a clean `main`. On another branch or with local changes it builds what you have.
 - Runs `npm ci` only when `package-lock.json` changed, then builds the TV version.
 - Starts the game server with `docker compose up -d` in `OT_COMPOSE_DIR` (set it in `.env.tv.local`) when the server is not answering, and asks you to start Docker Desktop if Docker is not running.
-- Warns when the macOS firewall would block the TV (see above).
+- Warns when the macOS firewall would block the TV, or with `TV_FIREWALL_TOGGLE=1` allows Node only while the host runs (see above).
 - Starts the TV host and keeps running until Ctrl-C. If the host is already running, it only rebuilds; reopen OTClient on the TV to load the new build.
 
 ## Step by step

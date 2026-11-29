@@ -238,3 +238,21 @@ it('ignores an evicted Battle row on desktop while visible players remain select
   expect(combat.targetId).toBe(player.id);
   combat.destroy();
 });
+
+it('refreshes the visible attack marker on selection, retarget, cancellation and stop', () => {
+  const {client, dispatcher} = makeClient();
+  const rat = {id:0x40000001, x:100, y:99, z:7, health:100};
+  const wolf = {...rat, id:0x40000002, y:102};
+  const world = makeWorld([rat, wolf]);
+  const combat = bindCombat(client, world);
+  const seen: number[] = [];
+  world.onChange = () => seen.push(combat.targetId);
+  combat.attackNextMonster();
+  vi.advanceTimersByTime(1000);
+  combat.attackNextMonster();
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  vi.advanceTimersByTime(600);
+  combat.setAttacking(false);
+  expect(seen).toEqual([rat.id, wolf.id, 0, rat.id, 0]);
+  combat.destroy();
+});

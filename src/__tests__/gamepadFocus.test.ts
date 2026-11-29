@@ -42,3 +42,30 @@ it('stops the controller text grid at the field maxLength', () => {
   expect(field.value).toBe('aa');
   scope.remove();
 });
+
+it('keeps pad focus off editable fields and masks the password on its focus target', () => {
+  const scope = document.createElement('section');
+  const field = document.createElement('input');
+  field.type = 'password';
+  field.setAttribute('aria-label', 'Password');
+  field.value = 'private';
+  field.scrollIntoView = vi.fn();
+  scope.appendChild(field);
+  document.body.appendChild(scope);
+  const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  try {
+    focusAction(scope, Direction.South);
+    expect(document.activeElement).not.toBe(field);
+    expect(document.activeElement?.getAttribute('role')).toBe('button');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('Password');
+    expect(document.activeElement?.textContent).toContain('•••••••');
+    expect(document.activeElement?.textContent).not.toContain(field.value);
+    focusAction(scope, 'activate');
+    expect(document.activeElement?.tagName).toBe('BUTTON');
+    expect(document.querySelector('output')?.textContent).toBe('•••••••');
+  } finally {
+    rects.mockRestore();
+    document.querySelector('[data-pad-dialog]')?.remove();
+    scope.remove();
+  }
+});

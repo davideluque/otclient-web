@@ -51,7 +51,7 @@ Track mounted modal roots. Only their insertion, removal, visibility or a releva
 
 ### B3 · Login keyboard ownership
 
-Set inputmode to none before pad-driven focus enters a text field and restore its previous value on blur. Open and close the text grid without focusing the editable field. Keyboard and remote navigation retain normal field behavior.
+The first hardware session found that webOS opens its keyboard even with inputmode set to none. In #443 the pad focuses a temporary non-editable control and highlights the associated field. Selecting it opens the grid. Clicking the field or typing on a physical keyboard gives focus to the native input. The hardware checklist covers both handoffs.
 
 ### B4 · TV play layout
 

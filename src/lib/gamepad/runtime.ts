@@ -246,7 +246,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         return;
       }
       const direction = arrowKeys.indexOf(e.key);
-      if (profile && !wizard && (direction >= 0 || e.key === 'Enter' && e.target instanceof HTMLButtonElement)) {
+      if (profile && !wizard && (direction >= 0 || e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button,.pad-field-target'))) {
         remoteKeys.set(e.key, performance.now());
       }
       // Keep native horizontal caret movement. Vertical remote keys can leave a login field

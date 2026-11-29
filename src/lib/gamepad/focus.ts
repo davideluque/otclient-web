@@ -147,32 +147,52 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
 
 function isTextField(item: HTMLElement): item is HTMLInputElement | HTMLTextAreaElement {
   return item instanceof HTMLTextAreaElement || item instanceof HTMLInputElement
-    && ['text','number','password'].includes(item.type);
+    && ['text','number','password','search','email','tel','url'].includes(item.type);
 }
 
-function focusFromPad(item: HTMLElement) {
-  if (isTextField(item) && document.activeElement !== item) {
-    const original = item.getAttribute('inputmode');
-    item.setAttribute('inputmode','none');
-    const restore = () => {
-      if (original === null) item.removeAttribute('inputmode');
-      else item.setAttribute('inputmode',original);
-      item.removeEventListener('blur',restore);
-      item.removeEventListener('pointerdown',restore);
-      item.removeEventListener('keydown',restore);
-    };
-    item.addEventListener('blur',restore);
-    item.addEventListener('pointerdown',restore);
-    item.addEventListener('keydown',restore);
-  }
-  item.focus();
+// webOS can open its system keyboard as soon as an editable field takes
+// focus. Leave the real field in place for pointer/keyboard entry. Give pad
+// focus to a temporary accessible button and draw the ring on the field.
+const representedField = new WeakMap<HTMLElement, HTMLElement>();
+
+function focusFromPad(scope: HTMLElement, item: HTMLElement) {
+  if (!isTextField(item)) { item.focus(); return; }
+  if (document.activeElement instanceof HTMLElement && representedField.get(document.activeElement) === item) return;
+
+  const target = document.createElement('span');
+  target.tabIndex = -1;
+  target.className = 'pad-field-target';
+  target.setAttribute('role', 'button');
+  const label = item.getAttribute('aria-label') || item.labels?.[0]?.textContent || item.placeholder || 'text';
+  target.setAttribute('aria-label', 'Edit ' + label);
+  target.textContent = item instanceof HTMLInputElement && item.type === 'password'
+    ? '•'.repeat(item.value.length) : item.value;
+  representedField.set(target, item);
+  item.after(target);
+  item.classList.add('pad-field-ring');
+  target.addEventListener('blur', () => {
+    item.classList.remove('pad-field-ring');
+    target.remove();
+  }, { once: true });
+  target.addEventListener('click', () => textEntry(scope, item));
+  target.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      textEntry(scope, item);
+    } else if (event.key.length === 1 || event.isComposing || event.key === 'Dead') {
+      // Native text insertion goes to the focused field after keydown.
+      item.focus();
+    }
+  });
+  target.focus({ preventScroll: true });
 }
 
 export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true): void {
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);
   if (!items.length) return;
   const origin = document.activeElement === document.body ? gridOrigin.get(scope) : document.activeElement;
-  const index = items.indexOf(origin as HTMLElement);
+  const logicalOrigin = origin instanceof HTMLElement ? representedField.get(origin) ?? origin : null;
+  const index = logicalOrigin ? items.indexOf(logicalOrigin) : -1;
   const item = items[Math.max(0,index)];
   if (action === 'activate') {
     if (isTextField(item)) textEntry(scope,item);
@@ -191,7 +211,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
   } else {
     adjusting = null;
     const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action);
-    if (fromPad) focusFromPad(items[next]); else items[next].focus();
+    if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
     items[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }

@@ -38,8 +38,7 @@ mkdir -p "$stage/proxy"
 cp -a dist "$stage/web"
 cp -a dist-tv "$stage/tv"
 # One self-contained file, so the release does not depend on this checkout's node_modules.
-npx --no-install esbuild proxy/server.ts --bundle --platform=node --target=node24 \
-  --format=cjs --log-level=warning --outfile="$stage/proxy/server.cjs"
+PROXY_OUT="$stage/proxy/server.cjs" npm run --silent build:proxy
 previous="$(readlink -f "$DEPLOY_ROOT/current" 2>/dev/null || true)"
 [[ -z "$previous" || ! -f "$previous/proxy/server.cjs" ]] || cp "$previous/proxy/server.cjs" "$stage/previous-proxy.cjs"
 rm -rf "$release"

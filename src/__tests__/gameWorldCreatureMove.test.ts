@@ -48,9 +48,9 @@ function world6D(itemsOnFrom: number): { world: GameWorld; dispatcher: PacketDis
     things: [{ kind: 'item', item: toItem }], items: [toItem], creatures: [],
   };
   // @ts-expect-error private state
-  world.tiles.set('100:200:7', fromTile);
+  world.tiles.set(fromTile);
   // @ts-expect-error private state
-  world.tiles.set('101:200:7', toTile);
+  world.tiles.set(toTile);
   // @ts-expect-error private registry
   world.creatures.set(42, {
     id: 42, name: 'c42', x: 100, y: 200, z: 7,

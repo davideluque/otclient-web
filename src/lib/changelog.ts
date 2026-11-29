@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'A quick movement tap from a standstill takes one step, even on a fast connection.' },
   { date: '2026-11-29', text: 'Turning while walking keeps the camera steady when the server replaces a queued step.' },
   { date: '2026-11-29', text: 'Torches, fire and other animated scenery keep moving while you stand still in the game.' },
   { date: '2026-11-29', text: 'The TV no longer shows the FPS and timing readout on every launch. Start it with npm run tv:launch -- --metrics, or turn on Settings → Show metrics.' },

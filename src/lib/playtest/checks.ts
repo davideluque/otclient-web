@@ -45,7 +45,7 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     id: 'turn',
     issue: '#450',
     title: 'Turning while walking',
-    steps: ['Hold one direction', 'Switch to a perpendicular direction mid-walk', 'Repeat a few times, then stop'],
+    steps: ['Hold one direction', 'Switch to a perpendicular direction mid-walk', 'Repeat a few times, also with quick taps, then stop'],
     verdictHint: 'the screen never jumps or snaps back when you turn or stop',
   },
   {

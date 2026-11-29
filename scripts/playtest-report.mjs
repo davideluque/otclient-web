@@ -70,10 +70,11 @@ const SUMMARIES = {
     ];
   },
   turn(events) {
-    const t = { match: 0, replaced: 0, flush: 0, expire: 0 };
+    const t = { match: 0, replaced: 0, glide: 0, flush: 0, expire: 0 };
     for (const e of events.filter((x) => x.kind === 'turn')) for (const k of Object.keys(t)) t[k] += e.data[k] ?? 0;
-    if (!t.match && !t.replaced && !t.flush && !t.expire) return ['no walk confirmations recorded'];
-    return [`confirmations: ${t.match} matched, ${t.replaced} replaced-queued-step glides, ${t.flush} flushes (snap), `
+    if (!t.match && !t.replaced && !t.glide && !t.flush && !t.expire) return ['no walk confirmations recorded'];
+    return [`confirmations: ${t.match} matched, ${t.replaced} replaced-queued-step glides, `
+      + `${t.glide} one-tile-off glides (were snaps), ${t.flush} flushes (snap), `
       + `${t.expire} predicted steps never walked (snap back)`];
   },
   idle(events) {

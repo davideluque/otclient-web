@@ -109,10 +109,10 @@ describe('confirmStep', () => {
     expect(pw.steps.every((s) => s.confirmed)).toBe(true);
   });
 
-  it('a mismatched position flushes the chain (snap to the server)', () => {
+  it('a position two tiles off flushes the chain (snap to the server)', () => {
     const pw = createPrewalk();
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
-    expect(confirmStep(pw, { x: 100, y: 201, z: 7 }, 1700)).toBe(false);
+    expect(confirmStep(pw, { x: 100, y: 202, z: 7 }, 1700)).toBe(false);
     expect(prewalkStateAt(pw, 1700)).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe('confirmSelfMoves (batched confirmations)', () => {
   it('flushes when the final position disagrees with the chain', () => {
     const pw = createPrewalk();
     heldWalkEast(pw, 1000, 2);
-    confirmSelfMoves(pw, 2, { x: 101, y: 201, z: 7 }, 2400);
+    confirmSelfMoves(pw, 2, { x: 103, y: 201, z: 7 }, 2400);
     expect(prewalkStateAt(pw, 2400)).toBeNull();
   });
 
@@ -413,5 +413,42 @@ describe('a replacement at the server’s single queued move', () => {
     expect(confirmStep(pw, { ...ANCHOR, x: ANCHOR.x + 1 }, 270)).toBe(true);
     expect(confirmStep(pw, { ...ANCHOR, x: ANCHOR.x + 1, y: ANCHOR.y - 1 }, 770)).toBe(true);
     expect(pw.steps).toHaveLength(2);
+  });
+});
+
+describe('a confirmation one tile off the prediction (#450)', () => {
+  // The TV flush, from the #449 walker: a held walk west left a banked
+  // prediction the server never walked (its move was replaced in the
+  // server's single queued slot), then the next west send was capped
+  // out of the chain and north replaced it at the server. North's
+  // confirmation matches neither pending step nor the replaced pattern.
+  function flushSequence(): PrewalkState {
+    const pw = createPrewalk();
+    beginStep(pw, { x: 98, y: 100, z: 7 }, Direction.West, 0, 454);
+    confirmStep(pw, { x: 97, y: 100, z: 7 }, 20); // walked
+    beginStep(pw, { x: 97, y: 100, z: 7 }, Direction.West, 150, 454); // replaced at the server
+    beginStep(pw, { x: 97, y: 100, z: 7 }, Direction.West, 300, 454); // walked as one step
+    confirmStep(pw, { x: 96, y: 100, z: 7 }, 474);
+    return pw; // pending: a west step from 96 the server will never walk
+  }
+
+  it('glides from the screen position to a neighbour of the pending step’s origin', () => {
+    const pw = flushSequence();
+    const now = 1100;
+    const seen = prewalkStateAt(pw, now)!;
+    const north = { x: 96, y: 99, z: 7 };
+    expect(confirmStep(pw, north, now)).toBe(true);
+    expect(prewalkStateAt(pw, now)).toMatchObject({ x: seen.x, y: seen.y });
+    expect(prewalkStateAt(pw, now + PREWALK_CATCHUP_MS)).toMatchObject({ x: 96, y: 99, moving: false });
+    expect(prewalkContinuation(pw)).toEqual(north);
+  });
+
+  it('still flushes a confirmation two tiles away or on another floor', () => {
+    let pw = flushSequence();
+    expect(confirmStep(pw, { x: 98, y: 98, z: 7 }, 1100)).toBe(false);
+    expect(pw.steps).toHaveLength(0);
+    pw = flushSequence();
+    expect(confirmStep(pw, { x: 96, y: 99, z: 6 }, 1100)).toBe(false);
+    expect(pw.steps).toHaveLength(0);
   });
 });

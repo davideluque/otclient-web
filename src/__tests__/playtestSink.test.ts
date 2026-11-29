@@ -112,7 +112,7 @@ describe('playtest report', () => {
       data: { dir: 'e', source: 'pad', holdMs: 100, sends: steps || 1, steps } })),
     { received: 600_020, session: 'new2', t: 5, check: 'tap', kind: 'tap', data: { dir: 'e', source: 'pad', holdMs: 2400, sends: 5, steps: 5 } },
     { received: 600_030, session: 'new2', t: 6, check: 'turn', kind: 'turn', data: { match: 10, replaced: 2, flush: 1 } },
-    { received: 600_031, session: 'new2', t: 6, check: 'turn', kind: 'turn', data: { match: 4, replaced: 0, flush: 0, expire: 1 } },
+    { received: 600_031, session: 'new2', t: 6, check: 'turn', kind: 'turn', data: { match: 4, replaced: 0, glide: 3, flush: 0, expire: 1 } },
     { received: 600_032, session: 'new2', t: 6, check: 'tap', kind: 'tap',
       data: { dir: 'n', source: 'pad', holdMs: 60, sends: 0, steps: 0, gate: 'queued' } },
     { received: 600_040, session: 'new2', t: 7, check: 'idle', kind: 'idle',
@@ -132,7 +132,7 @@ describe('playtest report', () => {
     expect(out).toContain('5 taps (held ≤ 300 ms, via pad): 2 one-step, 1 two-or-more-step, 2 no-step');
     expect(out).toContain('taps that sent nothing: 1 (held back by: queued 1); presses with a send the server never walked: 1');
     expect(out).toContain('1 longer holds');
-    expect(out).toContain('14 matched, 2 replaced-queued-step glides, 1 flushes (snap), 1 predicted steps never walked');
+    expect(out).toContain('14 matched, 2 replaced-queued-step glides, 3 one-tile-off glides (were snaps), 1 flushes (snap), 1 predicted steps never walked');
     expect(out).toContain('fps median 58');
     expect(out).toContain('max distance 8 (x 8, y 5); off-floor entries 0, beyond 9x/7y 0');
     expect(out).toMatch(/2886\s+5\s+5/);

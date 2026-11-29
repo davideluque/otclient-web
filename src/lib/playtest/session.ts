@@ -148,12 +148,12 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
 
     // turn: how prewalk reconciled each confirmation (and predictions
     // the server never walked), in 5 s windows.
-    const turn: Record<ConfirmStepResult, number> = { match: 0, replaced: 0, flush: 0, expire: 0 };
+    const turn: Record<ConfirmStepResult, number> = { match: 0, replaced: 0, glide: 0, flush: 0, expire: 0 };
     setConfirmStepObserver((result) => { turn[result]++; });
     timers.push(setInterval(() => {
-      if (turn.match + turn.replaced + turn.flush + turn.expire === 0) return;
+      if (turn.match + turn.replaced + turn.glide + turn.flush + turn.expire === 0) return;
       recorder.record('turn', 'turn', { ...turn });
-      turn.match = turn.replaced = turn.flush = turn.expire = 0;
+      turn.match = turn.replaced = turn.glide = turn.flush = turn.expire = 0;
     }, TURN_WINDOW_MS));
 
     // blood: the pattern drawn for each splash/fluid, once per (item, subtype).

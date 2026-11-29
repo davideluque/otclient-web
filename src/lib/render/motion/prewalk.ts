@@ -173,8 +173,11 @@ export function beginRoute(
   }
 }
 
-/** 'expire': a predicted step the server never walked was dropped (snap back). */
-export type ConfirmStepResult = 'match' | 'replaced' | 'flush' | 'expire';
+/**
+ * 'glide': a one-tile disagreement reconciled by gliding instead of a flush.
+ * 'expire': a predicted step the server never walked was dropped (snap back).
+ */
+export type ConfirmStepResult = 'match' | 'replaced' | 'glide' | 'flush' | 'expire';
 
 let confirmObserver: ((result: ConfirmStepResult) => void) | null = null;
 
@@ -187,7 +190,8 @@ export function setConfirmStepObserver(observer: ((result: ConfirmStepResult) =>
  * Attribute a self position change (world.selfSteps increment) to the
  * oldest pending prediction. A match keeps the animation running
  * untouched — the confirmation only marks the step safe. When a newer
- * direction replaces one queued move, glide to the confirmed neighbour
+ * direction replaces one queued move — or the server walked any one
+ * tile from the pending step's origin — glide to the confirmed neighbour
  * from the current screen position. Other mismatches (server pushes,
  * floor changes or unexplained reroutes) flush the chain: the
  * playout buffer already renders those correctly, and a stale prediction
@@ -205,16 +209,23 @@ export function confirmStep(
     // direction won, it starts at the older pending move's origin. If the
     // older move already fired, its confirmation follows the ordinary path.
     const later = step && pw.steps[pw.steps.indexOf(step) + 1];
-    if (!pw.fromRoute && step && later && !later.confirmed && step.z === pos.z && later.z === pos.z
-        && pos.x === step.fromX + later.toX - later.fromX
-        && pos.y === step.fromY + later.toY - later.fromY) {
-      const rendered = prewalkStateAt(pw, now)!;
+    const replaced = !!later && !later.confirmed && later.z === pos.z
+      && pos.x === step.fromX + later.toX - later.fromX
+      && pos.y === step.fromY + later.toY - later.fromY;
+    // Otherwise the server still walked one tile from where the pending
+    // step starts, in a direction the chain doesn't hold (a prediction
+    // the server never walked sat in front of it). Same glide, if the
+    // screen is within a tile and a half of it (#450).
+    const rendered = step && prewalkStateAt(pw, now);
+    const neighbour = !!rendered && Math.max(Math.abs(pos.x - step.fromX), Math.abs(pos.y - step.fromY)) === 1
+      && Math.max(Math.abs(pos.x - rendered.x), Math.abs(pos.y - rendered.y)) <= 1.5;
+    if (!pw.fromRoute && step && rendered && step.z === pos.z && (replaced || neighbour)) {
       pw.steps = [{
         fromX: step.fromX, fromY: step.fromY, glideFrom: { x: rendered.x, y: rendered.y },
         toX: pos.x, toY: pos.y, z: pos.z, startAt: now, stepMs: PREWALK_CATCHUP_MS, confirmed: true,
       }];
       pw.lastConfirmedAt = now;
-      confirmObserver?.('replaced');
+      confirmObserver?.(replaced ? 'replaced' : 'glide');
       return true;
     }
     flushPrewalk(pw);

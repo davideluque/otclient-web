@@ -200,10 +200,12 @@ export class GameClient {
     }
   }
 
-  disconnect(): void {
+  /** Close both sockets; `reason`, when given, is reported via onLoginError. */
+  disconnect(reason?: string): void {
     this.loginConn.disconnect();
     this.gameConn?.disconnect();
     this.setState('disconnected');
+    if (reason) this.events.onLoginError?.(reason);
   }
 
   /**

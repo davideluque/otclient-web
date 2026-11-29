@@ -379,3 +379,39 @@ describe('flushPrewalk', () => {
     expect(prewalkStateAt(pw, 1000)).toBeNull();
   });
 });
+
+describe('a replacement at the server’s single queued move', () => {
+  it('keeps the rendered position continuous when north supersedes queued east', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 25, 500);
+    beginStep(pw, ANCHOR, Direction.North, 175, 500);
+    const seen = prewalkStateAt(pw, 250)!;
+    expect(seen.x).toBeGreaterThan(ANCHOR.x);
+    const north = { ...ANCHOR, y: ANCHOR.y - 1 };
+    expect(confirmStep(pw, north, 250)).toBe(true);
+    expect(prewalkStateAt(pw, 250)).toMatchObject({ x: seen.x, y: seen.y });
+    expect(prewalkStateAt(pw, 250 + PREWALK_CATCHUP_MS)).toMatchObject({ x: north.x, y: north.y });
+    expect(prewalkContinuation(pw)).toEqual(north);
+  });
+
+  it('glides back to the west neighbour on a reversal without changing the confirmed facing', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 25, 500);
+    beginStep(pw, ANCHOR, Direction.West, 175, 500);
+    const before = prewalkStateAt(pw, 250)!;
+    expect(confirmStep(pw, { ...ANCHOR, x: ANCHOR.x - 1 }, 250)).toBe(true);
+    expect(prewalkStateAt(pw, 250)?.x).toBe(before.x);
+    const active = prewalkActiveStep(pw, 250)!;
+    expect(active.toX - active.fromX).toBe(-1);
+    expect(prewalkStateAt(pw, 250 + PREWALK_CATCHUP_MS)?.x).toBe(ANCHOR.x - 1);
+  });
+
+  it('plays both steps if the old east bank executed before the north request arrived', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 25, 500);
+    beginStep(pw, ANCHOR, Direction.North, 175, 500);
+    expect(confirmStep(pw, { ...ANCHOR, x: ANCHOR.x + 1 }, 270)).toBe(true);
+    expect(confirmStep(pw, { ...ANCHOR, x: ANCHOR.x + 1, y: ANCHOR.y - 1 }, 770)).toBe(true);
+    expect(pw.steps).toHaveLength(2);
+  });
+});

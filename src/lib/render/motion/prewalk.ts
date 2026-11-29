@@ -1,5 +1,5 @@
 import type { WalkDirection } from '../../net/common/types';
-import type { PlaybackState } from './types';
+import type { PlaybackState, RenderPos } from './types';
 
 /**
  * Client-side walk prediction for SELF (classic Tibia/OTClient pre-walk).
@@ -56,6 +56,8 @@ const DIR_DELTA: Record<WalkDirection, { dx: number; dy: number }> = {
 export interface PrewalkStep {
   fromX: number;
   fromY: number;
+  /** If the server replaced a banked move, reconcile from the on-screen position. */
+  glideFrom?: RenderPos;
   toX: number;
   toY: number;
   z: number;
@@ -174,8 +176,10 @@ export function beginRoute(
 /**
  * Attribute a self position change (world.selfSteps increment) to the
  * oldest pending prediction. A match keeps the animation running
- * untouched — the confirmation only marks the step safe. Anything else
- * (server push, floor change, rejected-then-rerouted walk) flushes: the
+ * untouched — the confirmation only marks the step safe. When a newer
+ * direction replaces one queued move, glide to the confirmed neighbour
+ * from the current screen position. Other mismatches (server pushes,
+ * floor changes or unexplained reroutes) flush the chain: the
  * playout buffer already renders those correctly, and a stale prediction
  * on top of them would show the player somewhere the server disagrees
  * with. Returns whether the prediction matched.
@@ -187,6 +191,21 @@ export function confirmStep(
 ): boolean {
   const step = pw.steps.find((s) => !s.confirmed);
   if (!step || step.toX !== pos.x || step.toY !== pos.y || step.z !== pos.z) {
+    // Jamera keeps only the newest premature move. If the newer held
+    // direction won, it starts at the older pending move's origin. If the
+    // older move already fired, its confirmation follows the ordinary path.
+    const later = step && pw.steps[pw.steps.indexOf(step) + 1];
+    if (!pw.fromRoute && step && later && !later.confirmed && step.z === pos.z && later.z === pos.z
+        && pos.x === step.fromX + later.toX - later.fromX
+        && pos.y === step.fromY + later.toY - later.fromY) {
+      const rendered = prewalkStateAt(pw, now)!;
+      pw.steps = [{
+        fromX: step.fromX, fromY: step.fromY, glideFrom: { x: rendered.x, y: rendered.y },
+        toX: pos.x, toY: pos.y, z: pos.z, startAt: now, stepMs: PREWALK_CATCHUP_MS, confirmed: true,
+      }];
+      pw.lastConfirmedAt = now;
+      return true;
+    }
     flushPrewalk(pw);
     return false;
   }
@@ -293,15 +312,17 @@ export function prewalkStateAt(pw: PrewalkState, now: number): PlaybackState | n
   let i = pw.steps.length - 1;
   while (i > 0 && pw.steps[i].startAt > now) i--;
   const s = pw.steps[i];
-  if (now < s.startAt) return { x: s.fromX, y: s.fromY, moving: false };
+  const fromX = s.glideFrom?.x ?? s.fromX;
+  const fromY = s.glideFrom?.y ?? s.fromY;
+  if (now < s.startAt) return { x: fromX, y: fromY, moving: false };
   // Degenerate duration (nothing produces one today, but the module is
   // generic): treat as an instant step rather than dividing by zero.
   if (s.stepMs <= 0) return { x: s.toX, y: s.toY, moving: false };
   const u = (now - s.startAt) / s.stepMs;
   if (u >= 1) return { x: s.toX, y: s.toY, moving: false };
   return {
-    x: s.fromX + (s.toX - s.fromX) * u,
-    y: s.fromY + (s.toY - s.fromY) * u,
+    x: fromX + (s.toX - fromX) * u,
+    y: fromY + (s.toY - fromY) * u,
     moving: true,
   };
 }

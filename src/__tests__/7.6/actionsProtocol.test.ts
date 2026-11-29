@@ -73,3 +73,19 @@ describe('buildMoveThingPacket', () => {
     ]);
   });
 });
+
+it('offers only an unambiguous visible ground source for direct use', async () => {
+  const {groundUseStack} = await import('../../lib/net/7.6/actionsProtocol');
+  // IDs are their stack priority for the purposes of this test.
+  const orderOf=(id:number)=>id;
+  const resolve=(...orders:number[])=>{
+    const items=orders.map(id=>({id}));
+    return groundUseStack({x:1,y:1,z:7,items,creatures:[],things:items.map(item=>({kind:'item',item}))},orderOf);
+  };
+  expect(resolve(0)).toBeNull();
+  expect(resolve(0,2)).toBe(1);          // A ladder alone is unambiguous.
+  expect(resolve(0,2,4)).toBeNull();     // The ladder may have a server action.
+  expect(resolve(0,3,4,4)).toBe(2);      // First down item, never a buried one.
+  expect(resolve(0,1,3)).toBe(2);        // Last top item when no down item is present.
+  expect(resolve(0,...Array(9).fill(3))).toBeNull(); // A full stack can omit its down section.
+});

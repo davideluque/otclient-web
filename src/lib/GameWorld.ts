@@ -252,6 +252,10 @@ export class GameWorld {
     return i;
   }
 
+  groundUseStackPos(tile: MapTile): number | null {
+    return this.protocol.actions.groundUseStack(tile, id => this.topOrder(id));
+  }
+
   /** Index just past the last creature (where down items begin). */
   private downSectionStart(tile: MapTile): number {
     let i = this.creatureSectionStart(tile);

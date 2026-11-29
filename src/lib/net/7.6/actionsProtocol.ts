@@ -1,5 +1,5 @@
 import { OutputPacket } from '../common/OutputPacket';
-import type { WirePosition } from '../common/types';
+import type { MapTile, WirePosition } from '../common/types';
 import { ClientOp } from './opcodes';
 
 /**
@@ -74,6 +74,31 @@ export function buildUseItemWithPacket(
   out.addU16(toSpriteId);
   out.addU8(toStackPos);
   return out;
+}
+
+/** Game::internalGetThing(STACKPOS_USEITEM) may prefer a scripted order-2
+ * object, else the first down item or last top item. The server's script
+ * registry is unavailable here. Offer a source only when both paths agree. */
+export function groundUseStack(tile: MapTile, orderOf: (id: number) => number): number | null {
+  let scriptedCandidate: number | null = null;
+  let lastTop: number | null = null;
+  let down: number | null = null;
+  for (let i = 0; i < tile.things.length; i++) {
+    const thing = tile.things[i];
+    if (thing.kind !== 'item') continue;
+    const order = orderOf(thing.item.id);
+    if (order >= 4) {
+      down = i;
+      break;
+    }
+    if (order > 0) lastTop = i;
+    if (order === 2) scriptedCandidate = i;
+  }
+  // Protocol76::GetTileDescription sends at most ten entries. A down
+  // item hidden beyond a full top section can displace the visible top.
+  if (down === null && tile.things.length >= 10) return null;
+  const candidate = down ?? lastTop;
+  return scriptedCandidate !== null && scriptedCandidate !== candidate ? null : candidate;
 }
 
 /** 0x7D — offer one addressed item to a visible player. */

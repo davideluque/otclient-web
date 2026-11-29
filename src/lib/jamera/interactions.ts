@@ -208,7 +208,10 @@ export function bindInteractions(
   }
 
   function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean): boolean {
-    const target = topStackItemAtTile(position, accept);
+    return sendUseItem(topStackItemAtTile(position, accept));
+  }
+
+  function sendUseItem(target: ThingRef | null): boolean {
     if (!target) return false;
     // The byte is always sent, but only real containers should reserve an
     // id; doors/ladders/ropes may also use 0x82 and never answer with 0x6E.
@@ -276,8 +279,14 @@ export function bindInteractions(
     return null;
   }
 
-  function isDirectUseItem(id: number): boolean {
-    return isContainerItem(id) || isTapUseable(id);
+  function directUseItem(position: WirePosition): ThingRef | null {
+    const tile = world.getTile(position.x, position.y, position.z);
+    if (!tile) return null;
+    const stackPos = world.groundUseStackPos(tile);
+    if (stackPos === null) return null;
+    const thing = tile.things[stackPos];
+    if (thing.kind !== 'item' || !(isContainerItem(thing.item.id) || isTapUseable(thing.item.id))) return null;
+    return { position, thingId: thing.item.id, stackPos };
   }
 
   function pickupItem(position: WirePosition): (ThingRef & {count: number}) | null {
@@ -292,7 +301,7 @@ export function bindInteractions(
   }
 
   function describeTile(position: WirePosition): TileActions {
-    const useable = topStackItemAtTile(position, isDirectUseItem);
+    const useable = directUseItem(position);
     return {
       inReach: isWithinReach(position),
       use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
@@ -303,7 +312,7 @@ export function bindInteractions(
   }
 
   function useTile(position: WirePosition): boolean {
-    return isWithinReach(position) && useItemAtTile(position, isDirectUseItem);
+    return isWithinReach(position) && sendUseItem(directUseItem(position));
   }
 
   function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {

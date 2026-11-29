@@ -107,3 +107,15 @@ describe('tile interaction entry points', () => {
     api.destroy();
   });
 });
+
+it('does not open a buried container when the server would use its covering item', () => {
+  const {api,tile,sent,nextContainerId} = setup(2000,DatAttr.Container);
+  const covering = {id:2001};
+  tile.things.splice(0,tile.things.length,{kind:'creature',creature},{kind:'item',item:covering},{kind:'item',item:tile.items[0]});
+  tile.items.unshift(covering);
+  expect(api.describeTile(pos).use).toBeNull();
+  expect(api.useTile(pos)).toBe(false);
+  expect(sent).toEqual([]);
+  expect(nextContainerId).not.toHaveBeenCalled();
+  api.destroy();
+});

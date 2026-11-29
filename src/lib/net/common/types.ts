@@ -26,6 +26,7 @@ export interface MapTileItem {
 }
 
 export interface MapCreature {
+  forgottenId?: number;
   id: number;
   name: string;
   health: number;
@@ -209,6 +210,7 @@ export interface LoginProtocol {
 }
 
 export interface MapProtocol {
+  isPositionVisible(viewer: WirePosition, position: WirePosition): boolean;
   /**
    * Consume the 5-byte position prefix `(U16 x, U16 y, U8 z)` that the
    * server prepends to the initial map description (opcode 0x64). Movement

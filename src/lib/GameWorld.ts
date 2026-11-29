@@ -95,7 +95,7 @@ export class GameWorld {
    * its old tile (0x6C, which evicts the registry entry) and re-add it
    * in KNOWN form (0x62, no name on the wire) — without this memory the
    * name comes back empty ("my name disappears when I go down a floor").
-   * Bounded by the creatures seen in a session; entries are a few bytes.
+   * The server nominates an identity to forget when its dictionary fills.
    */
   private knownCreatureNames = new Map<number, string>();
 
@@ -428,6 +428,10 @@ export class GameWorld {
     return this.tiles.get(TileMap.key(x, y, z));
   }
 
+  canSee(position: TilePosition): boolean {
+    return this.protocol.map.isPositionVisible(this.playerPosition(), position);
+  }
+
   getCreature(id: number): WorldCreature | undefined {
     return this.creatures.get(id);
   }
@@ -479,9 +483,10 @@ export class GameWorld {
   }
 
   private rememberCreatureAt(creature: MapCreature, position: TilePosition): void {
+    if (creature.forgottenId) this.knownCreatureNames.delete(creature.forgottenId);
     const known = this.creatures.get(creature.id);
     const name = creature.name || known?.name || this.knownCreatureNames.get(creature.id) || '';
-    if (name) this.knownCreatureNames.set(creature.id, name);
+    if (creature.name) this.knownCreatureNames.set(creature.id, creature.name);
     this.creatures.set(creature.id, {
       id: creature.id,
       // KNOWN-form creatures (0x62) omit names; keep the name learned from
@@ -644,6 +649,17 @@ export class GameWorld {
     packet.skip(2 + 1);
   }
 
+  private forgetOutOfViewCreatures(): void {
+    const viewer = this.playerPosition();
+    for (const creature of this.creatures.values()) {
+      if (creature.id === this.playerCreatureId || this.protocol.map.isPositionVisible(viewer, creature)) continue;
+      const tile = this.getTile(creature.x, creature.y, creature.z);
+      if (tile) this.removeCreatureFromTile(tile, creature.id);
+      this.creatures.delete(creature.id);
+      this.creatureRevision++;
+    }
+  }
+
   private handleMapDescription(packet: InputPacket): void {
     // The initial 0x64 frame is prefixed with the player's position; later
     // movement updates (0x65-0x68) are not.
@@ -660,6 +676,7 @@ export class GameWorld {
 
     const tiles = this.protocol.map.parseDescription(packet, startX, startY, endX, endY, this.playerZ);
     for (const tile of tiles) this.setTile(tile);
+    this.forgetOutOfViewCreatures();
     this.onChange?.();
   }
 
@@ -722,7 +739,10 @@ export class GameWorld {
     );
     for (const tile of tiles) this.setTile(tile);
     this.syncSelfCreature(previousPosition.x, previousPosition.y, previousPosition.z);
-    if (!this.snapSelfSync) this.onChange?.();
+    if (!this.snapSelfSync) {
+      this.forgetOutOfViewCreatures();
+      this.onChange?.();
+    }
   }
 
   private playerPosition(): TilePosition {
@@ -821,6 +841,7 @@ export class GameWorld {
       queueMicrotask(() => {
         this.snapSelfSync = false;
         this.floorChangeNotifyPending = false;
+        this.forgetOutOfViewCreatures();
         this.onChange?.();
       });
     }

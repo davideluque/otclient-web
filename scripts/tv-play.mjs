@@ -28,21 +28,31 @@ export function parseListeners(output) {
   return found;
 }
 
-/** A listener started by `npm run tv:serve` or this script. */
+/** A listener started by `npm run tv:serve`, `tv:deploy` (same preview server) or this script. */
 export function isTVHost(commandLine) {
-  return /scripts\/tv\.mjs\s+serve|proxy\/server\.ts/.test(commandLine);
+  return /scripts\/tv\.mjs\s+(serve|deploy)|proxy\/server\.ts/.test(commandLine);
+}
+
+/** The process role a listener plays: the preview server (serve or deploy) or the WebSocket proxy. */
+function roleOf(commandLine) {
+  if (/scripts\/tv\.mjs\s+(serve|deploy)/.test(commandLine)) return 'preview';
+  if (/proxy\/server\.ts/.test(commandLine)) return 'proxy';
+  return null;
 }
 
 /**
  * What holds the host ports. `owners` has one list of listeners per port, in
- * the order HTTP, WS. The host counts as running only when every port is held
- * by TV host processes from this checkout (`root`); a lone proxy or preview,
- * or a host serving another checkout, is a leftover to close.
+ * the order HTTP, WS. The host counts as running only when the HTTP port is
+ * held by the preview server (serve or deploy) and the WS port by the proxy,
+ * all from this checkout (`root`); a lone proxy or preview, swapped roles, or
+ * a host serving another checkout is a leftover to close. Messages name a
+ * process by its lsof name and PID only, never its arguments.
  */
 export function hostState(ports, owners, root) {
-  const label = (o) => `"${o.commandLine.replace(/\s+/g, ' ').slice(0, 80)}" (process ${o.pid})`;
+  const expected = ['preview', 'proxy'];
+  const label = (o) => `"${o.name || 'unknown process'}" (process ${o.pid})`;
   for (const [i, list] of owners.entries()) {
-    const other = list.find((o) => !isTVHost(o.commandLine));
+    const other = list.find((o) => roleOf(o.commandLine) !== expected[i]);
     if (other) return { state: 'conflict', message: `Port ${ports[i]} is in use by ${label(other)}. Close it, then run this again.` };
     const elsewhere = list.find((o) => o.cwd !== root);
     if (elsewhere) return { state: 'conflict', message: `A TV host from another checkout (${elsewhere.cwd || 'unknown folder'}) holds port ${ports[i]}: ${label(elsewhere)}. Stop it, then run this again.` };

@@ -298,6 +298,18 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           text = 'Executed steps ' + JSON.stringify(recordedSteps);
           recordedSteps = undefined;
         }
+        if (text === 'fixture idle tile edit' || text === 'fixture idle tile and roof edit') {
+          // Two adjacent update opcodes in one frame, then no speech or movement.
+          const updates = new FrameWriter();
+          for (const item of [102, 105]) {
+            updates.u8(0x69).pos(SPAWN.x - 2, SPAWN.y, SPAWN.z).u16(item).u16(0xff00);
+          }
+          if (text === 'fixture idle tile and roof edit') {
+            updates.u8(0x69).pos(SPAWN.x, SPAWN.y, SPAWN.z - 1).u16(105).u16(0xff00);
+          }
+          send(updates);
+          break;
+        }
         if (text === 'fixture target loss') simulateTargetLoss = true;
         if (layoutFixture(text)) break;
         const w = new FrameWriter();

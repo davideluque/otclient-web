@@ -119,6 +119,7 @@ export function bindRenderer(
   let lastProbeKey = '';
   let paintedFirstVisible = NaN;
   let lastTileRebuildAt = 0;
+  let deferredRepaint: number | undefined;
   let creatureKey = '';
   // Outfit tint compositions are expensive; cache them for the lifetime
   // of this binding (i.e. per session).
@@ -445,9 +446,14 @@ export function bindRenderer(
     const roofStateChanged = firstVisible !== paintedFirstVisible;
     const revisionDue = revChanged && now - lastTileRebuildAt >= TILE_REVISION_THROTTLE_MS;
     if (fullRebuild || roofStateChanged || revisionDue) {
+      if (deferredRepaint !== undefined) {
+        window.clearTimeout(deferredRepaint);
+        deferredRepaint = undefined;
+      }
+      // A roof change may run before the timer. Paint any pending below-floor
+      // edits too before recording the whole world's revision as painted.
       const belowToRebuild = fullRebuild ? drawnBelow
-        : revisionDue ? dirtyFloorsWithBelowOcclusion(drawnBelow, paintedRevisionByZ, world.tileRevisionByZ)
-          : [];
+        : dirtyFloorsWithBelowOcclusion(drawnBelow, paintedRevisionByZ, world.tileRevisionByZ);
       // The above set is a function of the probe, so a probe change
       // rebuilds that whole (small, sparse) stack; roof-culled means
       // drawnAbove is simply empty and the parent ends up childless.
@@ -511,6 +517,13 @@ export function bindRenderer(
       // moves for floors this renderer never draws, and chasing those
       // would re-diff (and rebuild the light overlay) every update.
       paintedTileRevision = world.tileRevision;
+    } else if (revChanged && deferredRepaint === undefined) {
+      // An idle scene has no animation frame to revisit a throttled revision.
+      // Keep the first deadline even when later packets update more tiles.
+      deferredRepaint = window.setTimeout(() => {
+        deferredRepaint = undefined;
+        update();
+      }, Math.ceil(TILE_REVISION_THROTTLE_MS - (now - lastTileRebuildAt)));
     }
 
     // ── Creature layers (cheap): poses + creature state ──
@@ -630,6 +643,7 @@ export function bindRenderer(
   return () => {
     unsubscribeChat?.();
     if (rafId !== 0) cancelAnimationFrame(rafId);
+    window.clearTimeout(deferredRepaint);
     window.removeEventListener(LIGHT_PREF_EVENT, onLightPref);
     lightSpritePool.destroy();
     illuminationTexture.destroy(true);

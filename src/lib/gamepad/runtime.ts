@@ -1,4 +1,5 @@
 import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
+import type { Direction } from '../player';
 import { idle, mapFrame } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
@@ -10,7 +11,7 @@ import { openBindings } from './editor';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import './controller.css';
 
-export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void) {
+export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void) {
   function relaunch(event: Event) {
     if (String((event as CustomEvent).detail?.resetPad) !== 'true') return;
     const url = new URL(location.href);
@@ -213,6 +214,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
       if (typeof action === 'object') {
         if ('cast' in action) combat?.cast(action.cast);
+        else if ('turn' in action) turn(action.turn);
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
       else if (action === 'back') goBack(ui);

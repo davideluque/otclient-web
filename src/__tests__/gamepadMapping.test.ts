@@ -94,3 +94,48 @@ it('dispatches a named slot action once and never casts or repeats it', () => {
   expect(frame(['cross'],500)).toEqual([]);
   expect(frame(['circle'],700)).toEqual(['stop']);
 });
+
+describe('right stick turning', () => {
+  function stick(initial: Mode = 'game') {
+    let state = idle();
+    const frame = (right: [number, number], mode: Mode = initial) => {
+      state = mapFrame(state, {pressed:new Set(), left:[0,0], right}, mode, [], 0);
+      return state.actions;
+    };
+    frame([0, 0]);
+    return frame;
+  }
+  it('turns once per push and not again while held', () => {
+    const frame = stick();
+    expect(frame([1, 0])).toEqual([{turn: Direction.East}]);
+    expect(frame([1, 0])).toEqual([]);
+    expect(frame([.8, .1])).toEqual([]);
+  });
+  it('turns again after centring or changing direction', () => {
+    const frame = stick();
+    frame([1, 0]);
+    expect(frame([0, 0])).toEqual([]);
+    expect(frame([0, -1])).toEqual([{turn: Direction.North}]);
+    expect(frame([1, 0])).toEqual([{turn: Direction.East}]);
+  });
+  it('picks the dominant axis for a diagonal and ignores a deadzone wobble', () => {
+    const frame = stick();
+    expect(frame([.2, .2])).toEqual([]);
+    expect(frame([.7, -.9])).toEqual([{turn: Direction.North}]);
+    expect(frame([.9, -.8])).toEqual([]);
+  });
+  it('keeps the latch between the release and push thresholds', () => {
+    const frame = stick();
+    frame([1, 0]);
+    expect(frame([.45, 0])).toEqual([]);
+    expect(frame([1, 0])).toEqual([]);
+  });
+  it('does not turn in UI mode, nor when the mode returns to game with the stick held', () => {
+    const frame = stick('ui');
+    expect(frame([1, 0], 'ui')).toEqual([]);
+    expect(frame([1, 0], 'game')).toEqual([]);
+    expect(frame([1, 0], 'game')).toEqual([]);
+    frame([0, 0], 'game');
+    expect(frame([0, 1], 'game')).toEqual([{turn: Direction.South}]);
+  });
+});

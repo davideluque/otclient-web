@@ -127,6 +127,12 @@ const SUMMARIES = {
       ...s.slice(0, 10).map((d) => `  step ${d.stepMs} ms played ${d.playedMs} (interval ${d.intervalMs}), speed ${d.speed}, `
         + `ground ${d.groundFrom}->${d.groundTo}${d.diagonal ? ' diag' : ''}, streak ${d.streak}, queued ${d.queued}`)];
   },
+  follow(events) {
+    const s = events.filter((e) => e.kind === 'run').map((e) => e.data);
+    if (!s.length) return ['no follow or chase walks recorded'];
+    return s.slice(0, 10).map((d) => `${d.steps} server steps, glide ${d.stepMs} ms, `
+      + `stand between glides max ${d.gapMaxMs} ms mean ${d.gapMeanMs} ms`);
+  },
   metrics(events) {
     const s = events.filter((e) => e.kind === 'boot').map((e) => e.data);
     if (!s.length) return ['no game entry recorded'];

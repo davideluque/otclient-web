@@ -31,6 +31,13 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     verdictHint: 'your name stays centred over your character, standing and walking, for every outfit',
   },
   {
+    id: 'follow',
+    issue: '#549',
+    title: 'Following a monster',
+    steps: ['Attack or follow a monster that walks away', 'Watch your character'],
+    verdictHint: 'your character walks after it smoothly, not one tile at a time with stops',
+  },
+  {
     id: 'tap',
     issue: '#449',
     title: 'One tap, one step',

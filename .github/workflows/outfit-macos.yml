@@ -1,8 +1,14 @@
 name: macOS browser tests
 
 on:
-  push:
-    branches: [test/outfit-select-macos]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/e2e-mock-server.mjs'
+      - 'src/lib/jamera/outfitBinding.ts'
+      - 'src/lib/keyboard.ts'
+      - '.github/workflows/outfit-macos.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

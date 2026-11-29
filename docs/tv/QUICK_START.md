@@ -4,22 +4,22 @@ For a host and TV that are already set up. First-time setup (Developer Mode, pai
 
 ## macOS firewall (once per Node version)
 
-With the macOS application firewall on, the TV cannot reach the host until Node may accept incoming connections. Allow the Node that this checkout uses, from inside `otclient-web`:
+With the macOS application firewall on, the TV cannot reach the host until Node may accept incoming connections. Allow the Node that the `otclient-web` checkout uses, from the folder that contains it:
 
 ```sh
-NODE_BIN="$(node -p process.execPath)"
+NODE_BIN="$(cd otclient-web && node -p process.execPath)"
 sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add "$NODE_BIN"
 sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$NODE_BIN"
 ```
 
 Repeat this after switching to a new Node version, and remove the old version's entry with `--remove`. The allowance applies to every Node program run with that binary, on any network. Away from a trusted home network, turn on *Block all incoming connections* in System Settings → Network → Firewall → Options.
 
+Run each step from the folder that contains both the `otclient-web` and `jameraServer76` checkouts. The parentheses keep that folder as the working directory between steps.
+
 ## 1. Build the latest main
 
 ```sh
-cd otclient-web
-git checkout main && git pull
-npm ci && npm run tv:build
+(cd otclient-web && git checkout main && git pull && npm ci && npm run tv:build)
 ```
 
 Downloads the newest code, installs its dependencies and builds the TV version into `dist-tv/`. Use Node 24 as required by `package.json`.
@@ -27,8 +27,7 @@ Downloads the newest code, installs its dependencies and builds the TV version i
 ## 2. Start the game server
 
 ```sh
-cd jameraServer76/docker
-docker compose up -d
+(cd jameraServer76/docker && docker compose up -d)
 ```
 
 Starts the Jamera OT server and its database in the background. If they are already running, nothing changes. After server code changes, use `docker compose up -d --build`.
@@ -36,8 +35,7 @@ Starts the Jamera OT server and its database in the background. If they are alre
 ## 3. Start the TV host
 
 ```sh
-cd otclient-web
-npm run tv:serve
+(cd otclient-web && npm run tv:serve)
 ```
 
 Serves the TV build to the TV over HTTP and runs the WebSocket proxy that connects the TV to the game server. Keep this terminal open while you play, and press Ctrl-C to stop.

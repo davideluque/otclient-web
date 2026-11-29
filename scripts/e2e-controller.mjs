@@ -1,7 +1,7 @@
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { controllerFlow, fakeController, press, select, tap } from './controller-flow.mjs';
+import { controllerFlow, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -464,4 +464,11 @@ test('TV relaunch probes the host and ends a silent game session', async ({page}
   await expect(page.getByRole('dialog',{name:/Game connection closed/})).toBeVisible({timeout:18000});
   await page.getByRole('button',{name:'Retry'}).click();
   await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
+});
+
+test('rolling a calibrated hat from north to northeast walks east', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await fallbackSession(page);
+  await expect(page.locator('body > canvas')).toBeVisible();
+  await verifyHatRoll(page);
 });

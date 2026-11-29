@@ -66,3 +66,17 @@ it('opens phrases on L1 + Create once and releases movement', () => {
   expect(frame(['l1','create','up']).actions).toEqual(['phrases']);
   expect(frame(['l1','create']).actions).toEqual([]);
 });
+
+it('follows the newly pressed cardinal when rolling a shared hat across a diagonal', () => {
+  let state = idle();
+  const frame = (names: Button[]) => {
+    state = mapFrame(state, {pressed:new Set(names),left:[0,0],right:[0,0],hatDiagonal:names.length === 2}, 'ui', [], 0);
+    return state.actions;
+  };
+  frame([]);
+  expect(frame(['up'])).toEqual([{focus:Direction.North}]);
+  expect(frame(['up','right'])).toEqual([{focus:Direction.East}]);
+  expect(frame(['up','right'])).toEqual([]);
+  expect(frame(['right'])).toEqual([]);
+  expect(frame(['up','right'])).toEqual([{focus:Direction.North}]);
+});

@@ -6,6 +6,7 @@ export const buttons = [...slots, 'l1', 'l2', 'options', 'create', 'l3', 'r3', '
 export type Button = typeof buttons[number];
 export interface Snapshot {
   pressed: ReadonlySet<Button>;
+  hatDiagonal?: boolean;
   left: readonly [number, number];
   right: readonly [number, number];
 }
@@ -34,7 +35,13 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
-  const dpad = (['up', 'right', 'down', 'left'] as const).findIndex((b) => pressed.has(b));
+  const cardinals = ['up', 'right', 'down', 'left'] as const;
+  let dpad = cardinals.findIndex(b => pressed.has(b));
+  if (pad.hatDiagonal) {
+    const latest = cardinals.findIndex(b => pressed.has(b) && !prev.pressed.has(b));
+    if (latest >= 0) dpad = latest;
+    else if (prev.direction !== null && pressed.has(cardinals[prev.direction])) dpad = prev.direction;
+  }
   const direction = dpad < 0 ? directionFromKnob(...pad.left, 1, prev.direction) : dpad as Direction;
   const transition = !prev.connected || prev.mode !== mode;
   const blockDirection = direction !== null && (transition || prev.blockDirection);

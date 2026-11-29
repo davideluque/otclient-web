@@ -154,6 +154,10 @@ const loginServer = net.createServer({ noDelay: true }, (socket) => {
 
 // Two reserved synthetic accounts exercise game admission independently of other sessions.
 const queuedAccounts = new Set<number>();
+
+/** Game logins for this account are refused before entering the world. */
+const REFUSED_ACCOUNT = 49001;
+
 const gameServer = net.createServer({ noDelay: true }, (socket) => {
   const player = { ...SPAWN };
   let strip = process.env.MOCK_GROUND_STRIP === '1';
@@ -242,6 +246,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     const opcode = payload[0];
     if (!entered) {
       const account = payload.length >= 10 ? payload.readUInt32LE(6) : 0;
+      // Reserved synthetic account: Protocol76::disconnectClient sends
+      // U8 0x14 + reason string, then closes the socket.
+      if (account === REFUSED_ACCOUNT) {
+        socket.end(new FrameWriter().u8(0x14).str('Mock refusal: the server is closed for maintenance.').frame());
+        return;
+      }
       if ((account === 47001 || account === 47002) && !queuedAccounts.delete(account)) {
         queuedAccounts.add(account);
         // Protocol76::login sends the message and wait seconds, then closes the socket.

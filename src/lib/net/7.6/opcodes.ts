@@ -72,6 +72,8 @@ export const ServerOp = {
   // Game server responses
   SelfAppear: 0x0a,
   GMActions: 0x0b,
+  // Protocol76::disconnectClient during game login: reason string, then close.
+  GameLoginRefusal: 0x14,
   LoginQueue: 0x16,
   Ping: 0x1e,
   ReloginWindow: 0x28,

@@ -1,6 +1,7 @@
 import { OutputPacket } from '../common/OutputPacket';
 import { InputPacket } from '../common/InputPacket';
 import type { CharacterInfo, LoginResponse, LoginError } from '../common/types';
+import { ServerOp } from './opcodes';
 
 import { ServerOp } from './opcodes';
 import type { LoginQueue } from '../common/types';
@@ -146,4 +147,18 @@ export function parseLoginResponse(packet: InputPacket): LoginResponse | LoginEr
 /** Type guard for LoginError. */
 export function isLoginError(response: LoginResponse | LoginError): response is LoginError {
   return 'message' in response;
+}
+
+/**
+ * Read a game-login refusal from the first game frame, or leave the packet
+ * untouched and return null. Jamera's Protocol76::login and parseFirstPacket
+ * refuse admission (ban, maintenance, load failure, duplicate login) with
+ * `U8 0x14, String reason` and then close the socket. The version refusal
+ * uses 0x0a, which a successful SelfAppear also starts with, so it is not
+ * recognised here.
+ */
+export function readGameLoginRefusal(packet: InputPacket): string | null {
+  if (packet.bytesLeft === 0 || packet.peekU8() !== ServerOp.GameLoginRefusal) return null;
+  packet.skip(1);
+  return packet.getString();
 }

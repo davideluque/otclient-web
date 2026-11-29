@@ -266,3 +266,67 @@ describe('mountLoginScreen autoLogin', () => {
     mounted.unmount();
   });
 });
+
+describe('mountLoginScreen game-server refusal', () => {
+  class FakeSocket {
+    static all: FakeSocket[] = [];
+    static readonly OPEN = 1;
+    binaryType = 'blob';
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onmessage: ((e: MessageEvent) => void) | null = null;
+    readonly url: string;
+    constructor(url: string) { this.url = url; FakeSocket.all.push(this); }
+    open(): void { this.readyState = 1; this.onopen?.(); }
+    close(): void { this.readyState = 3; }
+    send(): void { /* captured nowhere: the server reply is scripted */ }
+    receive(bytes: number[]): void {
+      this.onmessage?.({ data: Uint8Array.of(bytes.length & 0xff, bytes.length >> 8, ...bytes).buffer } as MessageEvent);
+    }
+  }
+  const str = (s: string): number[] => [s.length & 0xff, s.length >> 8, ...Array.from(s, (c) => c.charCodeAt(0))];
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    FakeSocket.all = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    root.remove();
+  });
+
+  it('shows the reason, never enters the world and re-enables the login form', async () => {
+    const onEnterGame = vi.fn();
+    const mounted = mountLoginScreen(root, { proxyUrl: 'ws://proxy', onEnterGame });
+    (root.querySelector('input[name="account"]') as HTMLInputElement).value = '1';
+    (root.querySelector('input[name="password"]') as HTMLInputElement).value = 'mock';
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    FakeSocket.all[0].open();
+    await settle();
+    // MOTD-less character list: one character, zero premium days.
+    FakeSocket.all[0].receive([0x64, 1, ...str('Trinity'), ...str('Mock'), 127, 0, 0, 1, 0x1c, 0x1b, 0, 0]);
+    (root.querySelector('[data-role="characters"] button') as HTMLButtonElement).click();
+    await settle();
+    const game = FakeSocket.all[1];
+    expect(game.url).toBe('ws://proxy/game');
+    game.open();
+    await settle();
+
+    game.receive([0x14, ...str('Your account is banished!')]);
+
+    expect(root.querySelector('[data-role="error"]')?.textContent).toBe('Your account is banished!');
+    expect(onEnterGame).not.toHaveBeenCalled();
+    expect(mounted.client.getState()).toBe('disconnected');
+    expect((root.querySelector('.jamera-login') as HTMLElement).hidden).toBe(false);
+    expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
+    mounted.unmount();
+  });
+});

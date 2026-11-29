@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'On the TV the health, mana and level display is about 1.5 times larger, follows the TV text size, and has its own HUD size setting (Small, Medium, Large) in Settings.' },
   { date: '2026-11-29', text: 'Use food and other items from your inventory or a container. Open nested bags in place, or tap your equipped backpack to open or close it.' },
   { date: '2026-11-29', text: 'Controller spell slots can also target the next monster or stop attacking. Assign either action in Controller spells.' },
   { date: '2026-11-29', text: 'A quick movement tap from a standstill takes one step, even on a fast connection.' },

@@ -29,6 +29,66 @@ export async function checkLayout(page, info, width, height) {
     await page.locator('.game-menu-btn').click();
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
+  // HUD bars: size follows the HUD size setting; nothing overlaps; inside the safe area.
+  async function hudBox(selector) { return page.locator(selector).boundingBox(); }
+  async function measureHud(size) {
+    await menu('Battle');
+    await expect(page.locator('.battle-list')).toBeVisible();
+    const hud = await hudBox('.hud'), bar = await hudBox('.hud .hp'), level = await hudBox('.hud-level');
+    const num = await page.locator('.hud .hp .num').evaluate(n => parseFloat(getComputedStyle(n).fontSize));
+    const map = await hudBox('.minimap'), battle = await hudBox('.battle-list');
+    const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const unit = {1:1.125,2:1.5,3:2.1}[size] * rem / 21;
+    // Minimum bar/number heights at the medium text size of each screen.
+    expect(bar.height).toBeGreaterThanOrEqual(Math.round(12 * unit * 10) / 10 - 0.5);
+    expect(bar.height).toBeGreaterThanOrEqual({1:13,2:17,3:24}[size]);
+    expect(num).toBeGreaterThanOrEqual(9 * unit - 0.5);
+    expect(level.height).toBeGreaterThanOrEqual(34 * unit - 1);
+    expect(hud.x).toBeGreaterThanOrEqual(width * .05 - 1);
+    expect(hud.y).toBeGreaterThanOrEqual(height * .05 - 1);
+    expect(hud.x + hud.width).toBeLessThanOrEqual(width * .95 + 1);
+    expect(hud.y + hud.height).toBeLessThanOrEqual(map.y + 1);
+    // The condition row sits between them when the server shows one.
+    const status = await hudBox('.status-bar');
+    if (status) {
+      expect(hud.y + hud.height).toBeLessThanOrEqual(status.y + 1);
+      expect(status.y + status.height).toBeLessThanOrEqual(map.y + 1);
+    }
+    expect(map.y + map.height).toBeLessThanOrEqual(battle.y + 1);
+    expect(battle.y + battle.height).toBeLessThanOrEqual(height * .95 + 1);
+    await menu('Battle');
+    return bar.height;
+  }
+  async function checkHudSizes() {
+    await menu('Settings');
+    const slider = page.getByRole('slider',{name:'HUD size'});
+    await slider.focus();
+    await expect(slider).toHaveValue('2');
+    await page.keyboard.press('Escape');
+    const heights = {};
+    for (const [size,keys] of [[2,[]],[3,['ArrowRight']],[1,['ArrowLeft','ArrowLeft']]]) {
+      if (keys.length) {
+        await menu('Settings');
+        await slider.focus();
+        await page.keyboard.press('Enter');
+        for (const k of keys) await page.keyboard.press(k);
+        await expect(slider).toHaveValue(String(size));
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Escape');
+      }
+      heights[size] = await measureHud(size);
+    }
+    expect(heights[1]).toBeLessThan(heights[2]);
+    expect(heights[2]).toBeLessThan(heights[3]);
+    expect(await page.evaluate(() => localStorage.getItem('jamera.tv.hudSize'))).toBe('1');
+    // Back to medium for the rest of the walkthrough.
+    await menu('Settings');
+    await slider.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+  }
   await page.goto('/jamera.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await safe(page.locator('.tv-button-guide'));
   await shot('login');
@@ -50,6 +110,7 @@ export async function checkLayout(page, info, width, height) {
   const chat = await page.locator('.chat-glance-stack').boundingBox();
   expect(map.y + map.height).toBeLessThanOrEqual(chat.y);
   await shot('world');
+  await checkHudSizes();
   await menu('Outfit');
   const outfit = page.getByRole('dialog', { name: 'Change outfit' });
   await safe(outfit);

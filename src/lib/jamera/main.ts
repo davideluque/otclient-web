@@ -85,11 +85,11 @@ if (padMode) {
   });
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
-let tvTextSize: SettingsSlider | undefined;
+let tvSettings: SettingsSlider[] = [];
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
   void import('../tv/setup').then(({ configureTV, rememberField }) => {
-    tvTextSize = configureTV();
+    tvSettings = configureTV();
     rememberField('account', ' Remember account on this device');
     if (import.meta.env.MODE === 'tv') {
       rememberField('password', ' Save password in plain text on this TV. Anyone using this app can log in.');
@@ -308,7 +308,7 @@ const login = mountLoginScreen(root, {
     // current session even across re-logins.
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
-      ...(tvTextSize ? [tvTextSize] : []),
+      ...tvSettings,
       ...(tvMode ? [
         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
           hint: '1 Offensive · 2 Balanced · 3 Defensive',

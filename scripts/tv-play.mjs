@@ -168,7 +168,24 @@ async function main() {
     say('✓', 'The TV host is already running and now serves this build. Reopen OTClient on the TV.');
     return;
   }
+  // One idempotent cleanup for every way out: Ctrl-C or another signal (even
+  // during the firewall setup), a failed spawn, or the host exiting. It never
+  // re-blocks Node while another TV host from this checkout is serving.
   let reblock = () => {};
+  let server = null;
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (hostState(ports, ports.map(listeners), root).state === 'running') {
+      if (toggle) say('•', 'Another TV host is still serving; leaving the firewall allowance in place.');
+      return;
+    }
+    reblock();
+  };
+  const stop = (code) => { cleanup(); process.exit(code); };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => (server ? server.kill(signal) : stop(130)));
+
   if (toggle && firewallOn) {
     say('🔓', 'Allowing Node through the macOS firewall while the host runs. sudo may ask for your Mac password.');
     reblock = () => {
@@ -181,14 +198,14 @@ async function main() {
       loud('sudo', [fw, '--add', process.execPath]);
       loud('sudo', [fw, '--unblockapp', process.execPath]);
     } catch {
-      reblock();
-      fail('Could not change the macOS firewall. Nothing was started.');
+      say('✗', 'Could not change the macOS firewall. Nothing was started.');
+      stop(1);
     }
   }
   say('▶', 'Starting the TV host. Open OTClient on the TV. Press Ctrl-C to stop.');
-  const server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => server.kill(signal));
-  server.on('exit', (code) => { reblock(); process.exit(code ?? 0); });
+  server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
+  server.on('error', (error) => { say('✗', `Could not start the TV host: ${error.message}`); stop(1); });
+  server.on('exit', (code) => stop(code ?? 0));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

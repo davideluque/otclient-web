@@ -2,6 +2,18 @@
 
 For a host and TV that are already set up. First-time setup (Developer Mode, pairing, `.env.tv.local`, assets) is in the [hardware checklist](TOMORROW.md) and the [TV README](README.md).
 
+## macOS firewall (once per Node version)
+
+With the macOS application firewall on, the TV cannot reach the host until Node may accept incoming connections. Allow the Node that this checkout uses, from inside `otclient-web`:
+
+```sh
+NODE_BIN="$(node -p process.execPath)"
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add "$NODE_BIN"
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$NODE_BIN"
+```
+
+Repeat this after switching to a new Node version, and remove the old version's entry with `--remove`. The allowance applies to every Node program run with that binary, on any network. Away from a trusted home network, turn on *Block all incoming connections* in System Settings → Network → Firewall → Options.
+
 ## 1. Build the latest main
 
 ```sh

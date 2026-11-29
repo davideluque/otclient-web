@@ -202,8 +202,10 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
       const lk = `${level}:${color}:${mode}:${brightness}`;
       if (lk !== lightKey) {
         lightKey = lk;
+        const ambient = computePlayerAmbient(level, color, mode, brightness);
         recorder.record('night', 'light', {
-          level, color, mode, brightness, ambient: computePlayerAmbient(level, color, mode, brightness),
+          level, color, mode, brightness, ambient,
+          ambientHex: `#${ambient.toString(16).padStart(6, '0')}`,
         });
       }
     }, POLL_MS));

@@ -218,6 +218,15 @@ export class GameClient {
       this.events.onQueue?.(queue);
       return false;
     }
+    const refusal = this.protocol.login.readGameLoginRefusal(packet);
+    if (refusal !== null) {
+      // Server text goes to the screen only; diagnostics keep a fixed label.
+      recordFailure('Game login refused');
+      this.gameConn?.disconnect();
+      this.events.onLoginError?.(refusal);
+      this.setState('disconnected');
+      return false;
+    }
     // Mount world handlers before dispatching the first admitted frame.
     this.setState('in_game');
     return true;

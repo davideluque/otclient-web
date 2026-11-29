@@ -4,6 +4,7 @@ import {
   buildGameLoginPacket,
   parseLoginResponse,
   isLoginError,
+  readGameLoginRefusal,
 } from '../../lib/net/7.6/loginProtocol';
 import { InputPacket } from '../../lib/net/common/InputPacket';
 import { OutputPacket } from '../../lib/net/common/OutputPacket';
@@ -132,5 +133,31 @@ describe('parseLoginResponse', () => {
       expect(result.characters[0].name).toBe('Solo');
       expect(result.premiumDays).toBe(0);
     }
+  });
+});
+
+describe('readGameLoginRefusal', () => {
+  it('reads the reason Protocol76::disconnectClient(0x14, …) sends', () => {
+    const out = new OutputPacket();
+    out.addU8(0x14);
+    out.addString('You may only login with one character per account.');
+    const inp = new InputPacket(out.toArrayBuffer());
+
+    expect(readGameLoginRefusal(inp)).toBe('You may only login with one character per account.');
+    expect(inp.bytesLeft).toBe(0);
+  });
+
+  it('leaves a SelfAppear frame (0x0a) untouched', () => {
+    const out = new OutputPacket();
+    out.addU8(0x0a);
+    out.addU32(0x10000001);
+    const inp = new InputPacket(out.toArrayBuffer());
+
+    expect(readGameLoginRefusal(inp)).toBeNull();
+    expect(inp.position).toBe(0);
+  });
+
+  it('returns null for an empty frame', () => {
+    expect(readGameLoginRefusal(new InputPacket(new ArrayBuffer(0)))).toBeNull();
   });
 });

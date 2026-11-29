@@ -287,3 +287,75 @@ describe('Connection malformed-packet resilience', () => {
     expect(seen).toEqual([0x01, 0x02]);
   });
 });
+
+describe('GameClient game-login admission', () => {
+  const character = { name: 'Trinity', worldName: 'Jamera', worldIp: '127.0.0.1', worldPort: 7172 };
+
+  beforeEach(() => {
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function frame(payload: number[]): MessageEvent {
+    return { data: Uint8Array.of(payload.length & 0xff, payload.length >> 8, ...payload).buffer } as MessageEvent;
+  }
+
+  function refusal(reason: string): number[] {
+    return [0x14, reason.length & 0xff, reason.length >> 8, ...Array.from(reason, (ch) => ch.charCodeAt(0))];
+  }
+
+  async function enterGame(events: ConstructorParameters<typeof GameClient>[1]) {
+    const client = new GameClient('ws://proxy', events, new GameProtocol());
+    // @ts-expect-error driving private state for the test
+    client.state = 'character_list';
+    const selecting = client.selectCharacter(character);
+    const socket = MockWebSocket.instances.at(-1)!;
+    socket.open();
+    await selecting;
+    return { client, socket };
+  }
+
+  it('reports a server refusal, stays out of the world and allows a fresh login', async () => {
+    const states: string[] = [];
+    const onLoginError = vi.fn();
+    const onDisconnect = vi.fn();
+    const handled = vi.fn();
+    const reason = 'Server is closed to maintenance.';
+    const { client, socket } = await enterGame({ onStateChange: (s) => states.push(s), onLoginError, onDisconnect });
+    client.getDispatcher().on(0x14, handled);
+
+    socket.onmessage?.(frame(refusal(reason)));
+
+    expect(onLoginError).toHaveBeenCalledExactlyOnceWith(reason);
+    expect(client.getState()).toBe('disconnected');
+    expect(states).not.toContain('in_game');
+    expect(handled).not.toHaveBeenCalled();
+    expect(socket.closeCount).toBe(1);
+    expect(JSON.parse(diagnosticsText()).at(-1)).toMatchObject({ level: 'error', message: 'Game login refused' });
+    expect(diagnosticsText()).not.toContain(reason);
+
+    // The server's close after the refusal must not surface a second event.
+    socket.emitClose();
+    expect(onDisconnect).not.toHaveBeenCalled();
+
+    const retry = client.login(1, 'mock');
+    MockWebSocket.instances.at(-1)!.open();
+    await retry;
+    expect(client.getState()).toBe('logging_in');
+  });
+
+  it('enters the world on the first admitted frame before dispatching it', async () => {
+    const seenState: string[] = [];
+    const { client, socket } = await enterGame({});
+    client.getDispatcher().on(0x0a, (p) => { seenState.push(client.getState()); p.skip(p.bytesLeft); });
+
+    socket.onmessage?.(frame([0x0a, 1, 0, 0, 0x10, 0x32, 0, 0]));
+
+    expect(seenState).toEqual(['in_game']);
+    expect(client.getState()).toBe('in_game');
+  });
+});

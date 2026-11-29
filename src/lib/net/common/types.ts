@@ -224,6 +224,11 @@ export interface LoginProtocol {
   buildGameLogin(accountNumber: number, characterName: string, password: string): OutputPacket;
   parseLoginResponse(packet: InputPacket): LoginResponse | LoginError;
   isLoginError(response: LoginResponse | LoginError): response is LoginError;
+  /**
+   * Consume a refusal from the first game frame and return the server's
+   * reason. Returns null and leaves the packet untouched for anything else.
+   */
+  readGameLoginRefusal(packet: InputPacket): string | null;
 }
 
 export interface MapProtocol {

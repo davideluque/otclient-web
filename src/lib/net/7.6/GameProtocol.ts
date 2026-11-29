@@ -21,6 +21,7 @@ import {
   parseLoginResponse,
   readQueue,
   isLoginError,
+  readGameLoginRefusal,
 } from './loginProtocol';
 import { parseSkull, parseShield } from './creatureMarkers';
 import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
@@ -132,6 +133,7 @@ export class GameProtocol implements GameProtocolSpec {
       parseLoginResponse,
       readQueue,
       isLoginError,
+      readGameLoginRefusal,
     };
 
     this.map = {

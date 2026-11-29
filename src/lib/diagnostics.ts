@@ -1,7 +1,7 @@
 // Only fixed descriptions and one validated opcode byte may enter this buffer.
 type Failure = 'Missing XTEA key' | 'Packet send failed' | 'Malformed packet dropped'
   | 'Game renderer failed to start' | 'Map expansion failed' | 'Asset loading failed'
-  | 'Sprite atlas build failed';
+  | 'Sprite atlas build failed' | 'Game login refused';
 type Entry = { level: 'warn' | 'error'; message: string; time: string };
 const entries: Entry[] = [];
 let onFirstFailure: (() => void) | undefined;

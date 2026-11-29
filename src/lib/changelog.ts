@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'If the game server turns a character away, for example during maintenance, the login screen shows its reason and you can log in again.' },
   { date: '2026-11-29', text: 'When the game server is full, the login screen shows your queue message and counts down to the next attempt. You can cancel at any time.' },
   { date: '2026-11-29', text: 'If the server takes your character off the map without closing the game, you return to the login screen with a message instead of a world with no character.' },
   { date: '2026-11-29', text: 'If the server refuses to log you out, a later connection loss is still reported.' },

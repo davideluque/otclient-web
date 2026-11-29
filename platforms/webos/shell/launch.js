@@ -14,6 +14,7 @@
       if (params && String(params.resetPad) === 'true') destination.searchParams.set('reset-pad', '1');
       if (params && String(params.logs) === 'true') destination.searchParams.set('tvlogs', '1');
       if (params && String(params.metrics) === 'true') destination.searchParams.set('metrics', '1');
+      if (params && String(params.playtest) === 'true') destination.searchParams.set('playtest', '1');
       try { localStorage.setItem('origin', url.origin); localStorage.setItem('proxyPort', port); } catch (_) {}
     } catch (_) {
       if (!destination) status.textContent = 'Launch once from your host with npm run tv:launch.';

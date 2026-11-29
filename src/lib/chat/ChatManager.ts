@@ -53,12 +53,26 @@ export class ChatManager {
   private _presentationMode: ChatPresentationMode = 'glance';
   private _npcContext: NpcChatContext | null = null;
   private scrollPositions = new Map<string, number>();
+  private localCommand: ((text: string) => boolean) | null = null;
 
   constructor() {
     for (const channel of DEFAULT_CHANNELS) {
       this.addChannel(channel.id, channel.name);
     }
     this._activeChannelId = ChannelId.Default;
+  }
+
+  /**
+   * Client-side commands (e.g. playtest `/pt`): the handler returns true
+   * when it consumed the input, which then never reaches the server.
+   */
+  setLocalCommandHandler(handler: ((text: string) => boolean) | null): void {
+    this.localCommand = handler;
+  }
+
+  /** Every chat input path calls this before building a packet. */
+  handleLocalCommand(text: string): boolean {
+    return this.localCommand?.(text) ?? false;
   }
 
   get activeChannelId(): number {

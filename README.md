@@ -96,6 +96,10 @@ In Settings, **Follow game day and night** lets you choose how dark nights get. 
 
 After Developer Mode setup, `npm run tv:deploy` builds, installs and launches the hosted client and keeps its HTTP server and WebSocket proxy running. The hardware checklist covers the three asset files, local settings, pairing, diagnostics and controller-only login. [TV setup and first play session](docs/tv/TOMORROW.md)
 
+## Playtesting
+
+Add `&playtest=1` to the game URL, for example `http://<host>:5173/jamera.html?proxy=ws://<host>:8090&playtest=1`, or run `npm run tv:launch -- --playtest` on the TV. You get an in-game checklist of fixes to try. Report each with `/pt <check> ok` or `/pt <check> bad <what you saw>`. Restart the proxy first. It saves the results to `.local/playtest/results.jsonl`, and `npm run playtest:report` summarizes them. [Playtest guide](docs/playtest.md)
+
 ## Project structure
 
 ```

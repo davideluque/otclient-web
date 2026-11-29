@@ -8,6 +8,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import * as net from 'node:net';
 import * as http from 'node:http';
 import { handleTVReport } from './tvDiagnostics';
+import { handlePlaytest, playtestFile } from './playtest';
 import * as fs from 'node:fs';
 
 const WS_PORT = parseInt(process.env['WS_PORT'] ?? '8090', 10);
@@ -41,6 +42,10 @@ const TARGET_PORTS: Record<string, number> = {
 // itself (localhost or access-controlled front).
 const TELEMETRY_FILE = process.env['TELEMETRY_FILE'] ?? 'telemetry.jsonl';
 const TELEMETRY_MAX_BODY = 256 * 1024;
+
+// Playtest sink (?playtest=1 clients): checklist measurements and the
+// player's verdicts, appended as JSONL — see proxy/playtest.ts.
+const PLAYTEST_FILE = playtestFile();
 
 function handleTelemetry(req: http.IncomingMessage, res: http.ServerResponse): void {
   const cors = {
@@ -94,6 +99,13 @@ const httpServer = http.createServer((req, res) => {
     void handleTVReport(req, res, ALLOWED_ORIGINS);
     return;
   }
+  if ((req.url ?? '').split('?')[0] === '/playtest') {
+    void handlePlaytest(req, res, ALLOWED_ORIGINS, PLAYTEST_FILE).catch(() => {
+      if (!res.headersSent) res.writeHead(400);
+      res.end();
+    });
+    return;
+  }
   if ((req.url ?? '').split('?')[0] === '/telemetry') {
     handleTelemetry(req, res);
     return;
@@ -109,6 +121,7 @@ httpServer.listen(WS_PORT, () => {
 
 console.log(`WebSocket proxy listening on ws://0.0.0.0:${WS_PORT}`);
 console.log(`Telemetry sink: POST /telemetry → ${TELEMETRY_FILE}`);
+console.log(`Playtest sink: POST /playtest → ${PLAYTEST_FILE}`);
 console.log(`Forwarding to OT server at ${OT_HOST}:${OT_LOGIN_PORT} (login) / ${OT_GAME_PORT} (game)`);
 if (ALLOWED_ORIGINS.length) console.log(`Origin allowlist: ${ALLOWED_ORIGINS.join(', ')}`);
 

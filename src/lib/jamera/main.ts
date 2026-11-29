@@ -54,6 +54,7 @@ import { Application } from 'pixi.js';
 import { resolveProxyOverride } from './proxyUrl';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
+import { startPlaytest } from '../playtest/session';
 
 enableDiagnosticsDownload();
 
@@ -79,7 +80,11 @@ if (padMode) {
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => {
       if (login.client.getState() === 'character_list') login.client.disconnect();
-    }, text => login.client.send(login.client.getProtocol().chat.buildSay(text)),
+    }, text => {
+      // Controller phrases can carry a typed /pt verdict; keep it local.
+      if (teardownChat?.manager.handleLocalCommand(text)) return;
+      login.client.send(login.client.getProtocol().chat.buildSay(text));
+    },
     () => teardownChat?.presentation.openFull());
     if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
   });
@@ -124,6 +129,10 @@ if (import.meta.env.DEV && params.get('telemetry') !== '0' && proxyUrl) {
   }
 }
 
+// ?playtest=1: in-game checklist + measurements for hardware playtests,
+// saved by the proxy (src/lib/playtest/session.ts). Null when off.
+const playtest = startPlaytest(params, { proxyUrl, tv: tvMode, gamepad: padMode });
+
 const login = mountLoginScreen(root, {
   proxyUrl,
   clientVersion,
@@ -137,6 +146,7 @@ const login = mountLoginScreen(root, {
     return assetPipeline.ready();
   },
   onLeaveGame: () => {
+    playtest?.leaveGame();
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
     if (tvMode) {
@@ -433,6 +443,13 @@ const login = mountLoginScreen(root, {
       },
     ]);
     controller?.stampMenu();
+    playtest?.enterGame({
+      world,
+      chat: teardownChat,
+      battleVisible: () => teardownBattle?.visible ?? false,
+      metricsParam: params.get('metrics') === '1',
+      metricsOverlayVisible: metricsOverlay !== null,
+    });
     if (import.meta.env.DEV) {
       // Dev hook for E2E assertions on bubbles/messages.
       (window as unknown as { jameraChat: typeof teardownChat }).jameraChat = teardownChat;
@@ -776,28 +793,33 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   const stopShortcuts = bindDesktopShortcuts(i => teardownCombat?.castSlot(i),
     () => teardownChat?.presentation.openQuick(true));
 
+  // Pre-walk: predict the step the packet will cause so the renderer
+  // glides from the send instant instead of standing out the
+  // confirmation round-trip (the level-1 step-pause-step stutter).
+  // In playout mode the hook stays unset — no chain is ever seeded.
+  const predictStep = selfMotionMode !== 'prewalk' ? undefined : (dir: Direction, now: number): void => {
+    beginStep(
+      selfPrewalk,
+      { x: world.playerX, y: world.playerY, z: world.playerZ },
+      dir,
+      now,
+      predictedSelfStepMs(world),
+    );
+    // Wake the renderer: starting from idle there is no armed rAF loop
+    // and no world change until the confirmation — exactly the round
+    // trip the prediction exists to hide (Codex review, #303). The
+    // update pass sees the live chain and keeps itself armed.
+    world.onChange?.();
+  };
   const walker = createWalkController({
     client,
     world,
-    getHeldDirection: () => joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null),
-    // Pre-walk: predict the step the packet will cause so the renderer
-    // glides from the send instant instead of standing out the
-    // confirmation round-trip (the level-1 step-pause-step stutter).
-    // In playout mode the hook stays unset — no chain is ever seeded.
-    onStepSent: selfMotionMode !== 'prewalk' ? undefined : (dir, now) => {
-      beginStep(
-        selfPrewalk,
-        { x: world.playerX, y: world.playerY, z: world.playerZ },
-        dir,
-        now,
-        predictedSelfStepMs(world),
-      );
-      // Wake the renderer: starting from idle there is no armed rAF loop
-      // and no world change until the confirmation — exactly the round
-      // trip the prediction exists to hide (Codex review, #303). The
-      // update pass sees the live chain and keeps itself armed.
-      world.onChange?.();
+    getHeldDirection: () => {
+      const dir = joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
+      playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
+      return dir;
     },
+    onStepSent: playtest ? (dir, now) => { playtest.stepSent(); predictStep?.(dir, now); } : predictStep,
   });
   // GameWorld snaps the facing on 0xB5; the controller flushes its
   // pipeline so a rejected step stops the walk instantly. The wire

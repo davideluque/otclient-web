@@ -230,6 +230,15 @@ function resolveTintedTexture(
  * keeps an array of these for the visible region and swaps `sprite.texture`
  * each animation tick — no allocation per frame.
  */
+let fluidObserver: ((itemId: number, subtype: number, pattern: number) => void) | null = null;
+
+/** Playtest hook: observe the pattern chosen for each drawn splash or fluid. Null clears. */
+export function setFluidPatternObserver(
+  observer: ((itemId: number, subtype: number, pattern: number) => void) | null,
+): void {
+  fluidObserver = observer;
+}
+
 export interface AnimatedSprite {
   sprite: Sprite;
   texturesByPhase: (Texture | null)[];
@@ -318,6 +327,10 @@ export function renderTile(
     // and other ground tiles get their natural-looking variation across a
     // stretch — the cosmetic random Tibia uses to avoid an obvious grid.
     const variant = itemPattern(thingType, item.count);
+    if (fluidObserver && variant !== undefined && item.count !== undefined
+        && (thingType.attrs.has(DatAttr.Splash) || thingType.attrs.has(DatAttr.FluidContainer))) {
+      fluidObserver(item.clientId, item.count, variant);
+    }
     const patX = variant === undefined ? ((tile.x % numPatternX) + numPatternX) % numPatternX : variant % numPatternX;
     const patY = variant === undefined ? ((tile.y % numPatternY) + numPatternY) % numPatternY : Math.floor(variant / numPatternX) % numPatternY;
     const isAnimated = animationPhases > 1;

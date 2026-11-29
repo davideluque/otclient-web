@@ -292,6 +292,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     if (!text) return;
     inputEl.value = '';
     opts.chatManager.setDraft('');
+    if (opts.chatManager.handleLocalCommand(text)) return;
     const packet = parseCommand(text, opts.chatManager.activeChannelId, opts.protocol);
     if (packet) opts.sendPacket(packet);
   };

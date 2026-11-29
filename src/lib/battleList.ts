@@ -3,9 +3,11 @@
  * target. Pure component: the host supplies entries and receives tap
  * callbacks; the live binding owns world polling and the combat wire.
  */
+import type { CreatureMarkers } from './net/common/types';
+import { creatureMarkerLabel } from './creatureLabel';
 import { makeDraggable } from './draggable';
 
-export interface BattleEntry {
+export interface BattleEntry extends CreatureMarkers {
   id: number;
   name: string;
   /** 0-100. */
@@ -130,7 +132,14 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       fill.style.width = `${Math.max(0, Math.min(100, entry.healthPercent))}%`;
       fill.style.background = healthColor(entry.healthPercent);
       bar.appendChild(fill);
-      btn.append(name, bar);
+      btn.appendChild(name);
+      if (entry.skull || entry.shield) {
+        const markers = document.createElement('span');
+        markers.className = 'markers';
+        markers.textContent = creatureMarkerLabel(entry);
+        btn.appendChild(markers);
+      }
+      btn.appendChild(bar);
       btn.addEventListener('click', () => opts.onSelect(entry.id));
       entriesEl.appendChild(btn);
     }

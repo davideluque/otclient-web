@@ -24,7 +24,7 @@ export function battleCandidates(world: GameWorld, include?: (id: number) => boo
     .filter((c) => c.id !== world.playerCreatureId && c.z === world.playerZ && c.health > 0 && world.canSee(c)
       && (!include || include(c.id)))
     .map((c) => ({
-      id: c.id, name: c.name, healthPercent: c.health,
+      id: c.id, name: c.name, healthPercent: c.health, skull: c.skull, shield: c.shield,
       dist: Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY)),
     }))
     .sort((a, b) => a.dist - b.dist);

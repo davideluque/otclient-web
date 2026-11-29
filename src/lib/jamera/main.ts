@@ -820,6 +820,9 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       return dir;
     },
     onStepSent: playtest ? (dir, now) => { playtest.stepSent(); predictStep?.(dir, now); } : predictStep,
+    // Paces the first lookahead so a tap is one step (#449).
+    stepMs: () => predictedSelfStepMs(world),
+    onBlocked: playtest ? (gate) => playtest.walkBlocked(gate) : undefined,
   });
   // GameWorld snaps the facing on 0xB5; the controller flushes its
   // pipeline so a rejected step stops the walk instantly. The wire

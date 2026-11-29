@@ -70,18 +70,54 @@ describe('playtest instruments', () => {
     tracker.sent();
     tracker.sample(1, 'key', 60);
     tracker.sample(null, 'key', 110);
+    expect(events).toEqual([]); // released, its step not confirmed yet
     steps = 1;
     tracker.sample(null, 'key', 800);
-    expect(events).toEqual([]);
-    tracker.sample(null, 'key', 1110);
-    expect(events).toEqual([{ dir: 'e', source: 'key', holdMs: 100, sends: 1, steps: 1 }]);
-    // A new press closes the previous one early.
+    expect(events).toEqual([{ dir: 'e', source: 'key', holdMs: 100, sends: 1, steps: 1, gate: 'none' }]);
+    // A direction change ends the press at the change, not at 0 ms.
     tracker.sample(2, 'pad', 1200);
     tracker.sent();
+    tracker.blocked('lookahead');
     tracker.sent();
-    steps = 3;
     tracker.sample(3, 'pad', 1500);
-    expect(events[1]).toEqual({ dir: 's', source: 'pad', holdMs: 0, sends: 2, steps: 2 });
+    steps = 3;
+    tracker.sample(3, 'pad', 1510);
+    expect(events[1]).toEqual({ dir: 's', source: 'pad', holdMs: 300, sends: 2, steps: 2, gate: 'lookahead' });
+  });
+
+  it('credits a step that lands during the next tap to the tap that sent it', () => {
+    let steps = 0;
+    const events: Array<Record<string, unknown>> = [];
+    const tracker = createTapTracker({ steps: () => steps, emit: (d) => events.push(d) });
+    tracker.sample(1, 'pad', 0);
+    tracker.sent();
+    tracker.sample(null, 'pad', 100);
+    // Second tap while the first is still walking; it is held back and
+    // released before it could send (the walker owes it the move).
+    tracker.sample(1, 'pad', 200);
+    tracker.blocked('queued');
+    tracker.sample(null, 'pad', 300);
+    steps = 1; // the first tap's step
+    tracker.sample(null, 'pad', 400);
+    tracker.sent(); // the owed move goes out after release
+    steps = 2;
+    tracker.sample(null, 'pad', 900);
+    expect(events).toEqual([
+      { dir: 'e', source: 'pad', holdMs: 100, sends: 1, steps: 1, gate: 'none' },
+      { dir: 'e', source: 'pad', holdMs: 100, sends: 1, steps: 1, gate: 'queued' },
+    ]);
+  });
+
+  it('reports a press that never sent, with the gate that held it', () => {
+    const events: Array<Record<string, unknown>> = [];
+    const tracker = createTapTracker({ steps: () => 0, emit: (d) => events.push(d) });
+    tracker.sample(0, 'pad', 0);
+    tracker.blocked('suppressed');
+    tracker.sample(null, 'pad', 80);
+    tracker.sample(null, 'pad', 1000);
+    expect(events).toEqual([]);
+    tracker.sample(null, 'pad', 1080);
+    expect(events).toEqual([{ dir: 'n', source: 'pad', holdMs: 80, sends: 0, steps: 0, gate: 'suppressed' }]);
   });
 
   it('summarizes frames and battle offsets', () => {

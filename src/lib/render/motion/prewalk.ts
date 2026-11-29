@@ -173,7 +173,8 @@ export function beginRoute(
   }
 }
 
-export type ConfirmStepResult = 'match' | 'replaced' | 'flush';
+/** 'expire': a predicted step the server never walked was dropped (snap back). */
+export type ConfirmStepResult = 'match' | 'replaced' | 'flush' | 'expire';
 
 let confirmObserver: ((result: ConfirmStepResult) => void) | null = null;
 
@@ -306,7 +307,10 @@ export function settlePrewalk(pw: PrewalkState, now: number, handoffDelayMs: num
   if (pw.steps.length === 0) return;
   const pending = pw.steps.find((s) => !s.confirmed);
   if (pending) {
-    if (now > pending.startAt + pending.stepMs + PREWALK_CONFIRM_GRACE_MS) flushPrewalk(pw);
+    if (now > pending.startAt + pending.stepMs + PREWALK_CONFIRM_GRACE_MS) {
+      flushPrewalk(pw);
+      confirmObserver?.('expire');
+    }
     return;
   }
   const last = pw.steps[pw.steps.length - 1];

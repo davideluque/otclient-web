@@ -85,30 +85,36 @@ export function resetBrightnessCache(): void {
   brightnessCache = null;
 }
 
-/**
- * Effective ambient color for the overlay: the server's world light
- * (0x82 level 0–255 scaling its palette color) multiplied by the user's
- * brightness. The old implementation blended toward white, which made
- * 0% look fully bright whenever the server reported daylight—the exact
- * opposite of what a brightness control promises.
- */
-export function computeAmbient(level: number, colorIndex: number, brightnessPct: number): number {
-  const server = tibiaColorToHex(colorIndex);
-  const scale = Math.max(0, Math.min(255, level)) / 255;
-  const brightness = Math.max(0, Math.min(100, brightnessPct)) / 100;
-  const blend = (c: number): number => {
-    return Math.round(c * scale * brightness);
-  };
-  const r = blend((server >> 16) & 0xff);
-  const g = blend((server >> 8) & 0xff);
-  const b = blend(server & 0xff);
-  return (r << 16) | (g << 8) | b;
-}
-
 export const NIGHT_AMBIENT: LightingOptions = {
   ambientColor: 0x404868,
   enabled: true,
 };
+
+// A normal white sky reaches the viewer's moonlight colour at Jamera's
+// night level. The tint fades continuously towards both daylight and black.
+const NIGHT_LEVEL = 40;
+const DAY_LEVEL = 250;
+const skyPalette = Array.from({ length: 256 }, (_, level) => {
+  const tint = Math.max(0, Math.min(level / NIGHT_LEVEL, (DAY_LEVEL - level) / (DAY_LEVEL - NIGHT_LEVEL)));
+  const channel = (shift: number) => {
+    const moon = (NIGHT_AMBIENT.ambientColor >> shift) & 255;
+    return Math.round(level + (moon - NIGHT_LEVEL) * tint);
+  };
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+});
+
+/** Night tint applies to a neutral sky. Coloured server light retains its hue. */
+export function computeAmbient(level: number, colorIndex: number, brightnessPct: number): number {
+  const server = tibiaColorToHex(colorIndex);
+  const intensity = Math.max(0, Math.min(255, Math.round(level)));
+  const neutral = server === 0xffffff;
+  const base = neutral ? skyPalette[intensity] : server;
+  const brightness = Math.max(0, Math.min(100, brightnessPct)) / 100;
+  const scale = neutral ? brightness : brightness * intensity / 255;
+  if (scale === 1) return base;
+  const channel = (shift: number) => Math.round(((base >> shift) & 255) * scale);
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}
 
 export const DAY_AMBIENT: LightingOptions = {
   ambientColor: 0xffffff,

@@ -98,6 +98,39 @@ describe('drawCreatures nameplate parenting', () => {
   });
 });
 
+describe('drawCreatures nameplates on other floors', () => {
+  const drawFloors = (world: GameWorld, nameplates = new Map<number, NameplateHandle>()) => {
+    const layers = new Map([[7, new Container()], [8, new Container()], [9, new Container()]]);
+    drawCreatures(world, {} as SpriteAtlas, layers, new Map(), nameplates, () => false, 1000, new Container());
+    return nameplates;
+  };
+
+  it('names only creatures on the player\'s own floor, as in Tibia', () => {
+    const world = worldWith([
+      creature(1, 'Player', 50, 60, 8),
+      creature(2, 'Rat on my floor', 52, 60, 8),
+      creature(3, 'Rat one floor up', 51, 59, 7),
+      creature(4, 'Rat one floor down', 53, 61, 9),
+    ]);
+    const plates = drawFloors(world);
+    expect([...plates.keys()].sort()).toEqual([1, 2]);
+  });
+
+  it('drops a plate when its creature leaves the player\'s floor, and restores it on return', () => {
+    const rat = creature(2, 'Rat', 52, 60, 8);
+    const world = worldWith([creature(1, 'Player', 50, 60, 8), rat]);
+    const plates = drawFloors(world);
+    const first = plates.get(2)!.container;
+    rat.z = 7;
+    drawFloors(world, plates);
+    expect(plates.has(2)).toBe(false);
+    expect(first.destroyed).toBe(true);
+    rat.z = 8;
+    drawFloors(world, plates);
+    expect(plates.has(2)).toBe(true);
+  });
+});
+
 describe('plateCenterX', () => {
   const thing = (displacement?: { x: number; y: number }, width = 1) => ({
     attrs: new Map(displacement ? [[DatAttr.Displacement, displacement]] : []),

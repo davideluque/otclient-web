@@ -1,5 +1,7 @@
 # Playing the hosted client on webOS
 
+Already set up? Follow the three steps in the [quick start](QUICK_START.md).
+
 The host serves dist-tv over HTTP and bridges game traffic to the OT server. The installed app is a small launcher. Keep the host running while playing. Use the hardware checklist for first-time Developer Mode setup, assets, pairing, diagnostics and the first login. [Hardware checklist](TOMORROW.md)
 
 After setup, run `npm run tv:deploy` from the checkout. This builds the client, checks compatibility, packages the shell, installs it, starts both host services and launches the app. Keep that terminal open. On subsequent days, `npm run tv:serve` serves the last build with the same proxy. Open OTClient from the TV home screen. Rebuild client-only updates with `npm run tv:build` and reopen the app.

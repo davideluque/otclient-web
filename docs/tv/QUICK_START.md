@@ -1,0 +1,42 @@
+# Play on the TV: quick start
+
+For a host and TV that are already set up. First-time setup (Developer Mode, pairing, `.env.tv.local`, assets) is in the [hardware checklist](TOMORROW.md) and the [TV README](README.md).
+
+## 1. Build the latest main
+
+```sh
+cd otclient-web
+git checkout main && git pull
+npm ci && npm run tv:build
+```
+
+Downloads the newest code, installs its dependencies and builds the TV version into `dist-tv/`. Use Node 24 as required by `package.json`.
+
+## 2. Start the game server
+
+```sh
+cd jameraServer76/docker
+docker compose up -d
+```
+
+Starts the Jamera OT server and its database in the background. If they are already running, nothing changes. After server code changes, use `docker compose up -d --build`.
+
+## 3. Start the TV host
+
+```sh
+cd otclient-web
+npm run tv:serve
+```
+
+Serves the TV build to the TV over HTTP and runs the WebSocket proxy that connects the TV to the game server. Keep this terminal open while you play, and press Ctrl-C to stop.
+
+**On the TV:** press Home, open **OTClient** and log in.
+
+## If something does not work
+
+| Symptom | Try |
+| --- | --- |
+| OTClient is missing from the TV | Developer Mode expired. Extend it in the Developer Mode app, then run `npm run tv:deploy` to rebuild, reinstall and launch. |
+| The TV says it cannot reach the host | Check that step 3 is running. The host's LAN address may have changed: update `HOST_IP` in `.env.tv.local` and run `npm run tv:deploy`. If the address is right, check that the host's firewall allows the TV to connect to the HTTP and WebSocket ports. |
+| The app opens but shows an old version | Close and reopen OTClient on the TV after `npm run tv:build`. No reinstall is needed. |
+| Login fails | Check that step 2 is running (`docker compose ps`) and that `OT_HOST` and the OT ports in `.env.tv.local` point at it. |

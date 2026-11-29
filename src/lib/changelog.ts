@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'Torches, fire and other animated scenery keep moving while you stand still in the game.' },
   { date: '2026-11-29', text: 'The TV no longer shows the FPS and timing readout on every launch. Start it with npm run tv:launch -- --metrics, or turn on Settings → Show metrics.' },
   { date: '2026-11-29', text: 'If the game server turns a character away, for example during maintenance, the login screen shows its reason and you can log in again.' },
   { date: '2026-11-29', text: 'When the game server is full, the login screen shows your queue message and counts down to the next attempt. You can cancel at any time.' },

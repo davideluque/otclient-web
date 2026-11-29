@@ -15,6 +15,7 @@ import {
   floorLayerOffset, glideEndpoints, coveringRevisionKey,
 } from '../render/floorStack';
 import type { NameplateHandle } from '../render/nameplate';
+import { createLiveTileAnimation } from '../render/liveTileAnimation';
 import { CombatTextRenderer } from './combatText';
 import { SpeechBubbleRenderer } from '../chat/SpeechBubbleRenderer';
 import type { ChatManager } from '../chat/ChatManager';
@@ -78,6 +79,7 @@ export function bindRenderer(
   const floorsRoot = new Container();
   floorsRoot.sortableChildren = true;
   const floors = new Map<number, TileFloor>();
+  const itemAnimation = createLiveTileAnimation();
   // The SELF nameplate rides above the floor stack and
   // the light overlay: it hangs a tile above the player's head, which
   // right under a stairwell opening is exactly where the floor-above
@@ -493,10 +495,11 @@ export function bindRenderer(
         const occlusion = buildOcclusionSets(
           world, atlas.datIndex, x1, y1, x2, y2, [...drawnBelow].reverse(), world.playerZ,
         );
+        const frame = itemAnimation.frame();
         for (const z of [...belowToRebuild, ...aboveToRebuild]) {
           let floor = floors.get(z);
           if (!floor) {
-            floor = new TileFloor(atlas.datIndex, id => atlas.get(id));
+            floor = new TileFloor(atlas.datIndex, id => atlas.get(id), itemAnimation.sprites);
             floor.container.zIndex = -z;
             floorsRoot.addChild(floor.container);
             floors.set(z, floor);
@@ -505,9 +508,10 @@ export function bindRenderer(
           floor.container.position.set(offset.x * TILE_SIZE, offset.y * TILE_SIZE);
           floor.update(world.tilesInRegion(
             x1 - offset.x, y1 - offset.y, x2 - offset.x, y2 - offset.y, z,
-          ), occlusion.get(z));
+          ), occlusion.get(z), frame);
           paintedRevisionByZ.set(z, world.tileRevisionByZ.get(z) ?? 0);
         }
+        itemAnimation.sync();
         paintedFirstVisible = firstVisible;
         lastTileRebuildAt = now;
         // A floor may have entered or left the visible stack.
@@ -646,6 +650,7 @@ export function bindRenderer(
   update();
 
   return () => {
+    itemAnimation.destroy();
     unsubscribeChat?.();
     if (rafId !== 0) cancelAnimationFrame(rafId);
     window.clearTimeout(deferredRepaint);

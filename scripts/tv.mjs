@@ -31,15 +31,27 @@ function origin() {
   const host = isIP(env.HOST_IP) === 6 ? '[' + env.HOST_IP + ']' : env.HOST_IP;
   return new URL('http://' + host + ':' + port).origin;
 }
+// TV_ORIGIN=https://game.example plays from a hosted server instead of this computer.
+function remote() {
+  if (!env.TV_ORIGIN) return null;
+  const url = new URL(env.TV_ORIGIN);
+  if (!['http:','https:'].includes(url.protocol) || url.username || url.password) throw Error('TV_ORIGIN must be an http(s) origin.');
+  const settings = { origin: url.origin };
+  if (env.TV_PROXY_PORT) settings.proxyPort = env.TV_PROXY_PORT;
+  if (env.TV_PROXY_PATH) settings.proxyPath = env.TV_PROXY_PATH;
+  return settings;
+}
 async function pack() {
   const resolution = env.TV_RESOLUTION || '1280x720';
   if (!['1280x720','1920x1080'].includes(resolution)) throw Error('Unsupported TV_RESOLUTION');
   await mkdir(output, { recursive: true });
   const shell = await mkdtemp(path.join(output, 'shell-'));
   try {
-    for (const file of ['index.html','launch.js','icon.png','large-icon.png']) {
+    for (const file of ['index.html','config.js','destination.js','launch.js','icon.png','large-icon.png']) {
       await copyFile(path.join('platforms/webos/shell', file), path.join(shell, file));
     }
+    const settings = remote();
+    if (settings) await writeFile(path.join(shell, 'config.js'), 'var tvDefaults = ' + JSON.stringify(settings) + ';\n');
     const info = JSON.parse(await readFile('platforms/webos/shell/appinfo.json', 'utf8'));
     await writeFile(path.join(shell, 'appinfo.json'), JSON.stringify({ ...info, resolution }));
     await run('ares-package', [shell, '-o', output]);
@@ -49,7 +61,7 @@ async function pack() {
 }
 function launch() {
   return run('ares-launch', ['-d', device, id, '-p', JSON.stringify({
-    origin: origin(), proxyPort: env.WS_PORT || '8090',
+    ...(remote() || { origin: origin(), proxyPort: env.WS_PORT || '8090' }),
     resetPad: process.argv.includes('--reset-pad'), diagnostics: process.argv.includes('--diagnostics'), logs: process.argv.includes('--logs'), metrics: process.argv.includes('--metrics'), playtest: process.argv.includes('--playtest'),
   })]);
 }

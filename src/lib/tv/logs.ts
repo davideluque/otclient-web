@@ -10,7 +10,9 @@ export function errorLabel(name: unknown): string {
  * classic handler in jamera.html.
  */
 export function startTVLogs(proxy: string): void {
-  const endpoint = proxy.replace(/^ws/, 'http') + '/tv/log';
+  // Root path on the proxy's host, like /telemetry and /playtest and jamera.html's startup handler, so a
+  // proxy behind a path (wss://host/ws) still posts to https://host/tv/log.
+  const endpoint = new URL(proxy).origin.replace(/^ws/, 'http') + '/tv/log';
   const build = document.querySelector<HTMLMetaElement>('meta[name="tv-build"]')?.content;
   const post = (event: Record<string, string>) => {
     void fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },

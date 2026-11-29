@@ -68,3 +68,10 @@ it('forwards a renderer error as a label without its message or stack', () => {
   expect(JSON.parse(bodies[bodies.length - 1])).toMatchObject({ kind: 'renderer-error', errorName: 'TypeError' });
   for (const body of bodies) for (const leak of LEAKS) expect(body).not.toContain(leak);
 });
+
+it('posts TV logs to the proxy host root when the proxy sits behind a path', () => {
+  const fetchMock = vi.fn(() => Promise.resolve(new Response()));
+  vi.stubGlobal('fetch', fetchMock);
+  startTVLogs('wss://game.example/ws');
+  expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('https://game.example/tv/log');
+});

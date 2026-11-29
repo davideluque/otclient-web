@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'The TV app can play from a hosted server over HTTPS, so the computer no longer has to stay on. Package it once with TV_ORIGIN set to the server address.' },
   { date: '2026-11-29', text: 'Playtest mode has a new fastwalk check for creatures that move too fast. The black-areas check now records where any black area is, so you only need to reply.' },
   { date: '2026-11-29', text: 'Your name and health bar stay centred over your character whatever outfit you wear, instead of sitting slightly to the right for some outfits.' },
   { date: '2026-11-29', text: 'Light setting Fixed now gives blue moonlight instead of plain grey. Around 28% matches the classic night look, and 100% is full daylight.' },

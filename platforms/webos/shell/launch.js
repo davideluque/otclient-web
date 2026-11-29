@@ -4,18 +4,15 @@
   var retry = document.querySelector('button');
   function read(params) {
     try {
-      var origin = params && params.origin || localStorage.getItem('origin');
-      var url = new URL(origin);
-      if (url.protocol !== 'http:' || url.username || url.password) throw Error();
-      destination = new URL(params && String(params.diagnostics) === 'true' ? '/diagnostics.html' : '/jamera.html', url.origin);
-      destination.searchParams.set('tv', '1');
-      var port = params && params.proxyPort || localStorage.getItem('proxyPort') || '8090';
-      destination.searchParams.set('proxy', 'ws://' + url.hostname + ':' + port);
-      if (params && String(params.resetPad) === 'true') destination.searchParams.set('reset-pad', '1');
-      if (params && String(params.logs) === 'true') destination.searchParams.set('tvlogs', '1');
-      if (params && String(params.metrics) === 'true') destination.searchParams.set('metrics', '1');
-      if (params && String(params.playtest) === 'true') destination.searchParams.set('playtest', '1');
-      try { localStorage.setItem('origin', url.origin); localStorage.setItem('proxyPort', port); } catch (_) {}
+      var stored = {};
+      try { ['origin', 'proxyPort', 'proxyPath'].forEach(function (key) { stored[key] = localStorage.getItem(key) || ''; }); } catch (_) {}
+      var result = tvDestination(params, window.tvDefaults, stored);
+      destination = result.url;
+      try {
+        Object.keys(result.store).forEach(function (key) {
+          if (result.store[key]) localStorage.setItem(key, result.store[key]); else localStorage.removeItem(key);
+        });
+      } catch (_) {}
     } catch (_) {
       if (!destination) status.textContent = 'Launch once from your host with npm run tv:launch.';
     }
@@ -27,7 +24,8 @@
     function failed() {
       if (current !== sequence) return;
       sequence++;
-      status.textContent = "Can't reach " + destination.host + '. Is the server running?';
+      status.textContent = "Can't reach " + destination.host + (destination.protocol === 'https:'
+        ? '. Is the server running and its certificate trusted by the TV?' : '. Is the server running?');
       retry.focus();
     }
     var timer = setTimeout(failed, 5000);

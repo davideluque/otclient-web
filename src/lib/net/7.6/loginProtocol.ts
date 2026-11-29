@@ -3,7 +3,6 @@ import { InputPacket } from '../common/InputPacket';
 import type { CharacterInfo, LoginResponse, LoginError } from '../common/types';
 import { ServerOp } from './opcodes';
 
-import { ServerOp } from './opcodes';
 import type { LoginQueue } from '../common/types';
 
 /** Jamera Protocol76::login sends the queue on the game socket, then closes it. */

@@ -24,7 +24,7 @@ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust
 | Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
-| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and brightness. |
+| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. Follow game day and night sets night darkness. Turn it off to choose fixed brightness. |
 | Log out | Leave the current game. |
 
 The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).

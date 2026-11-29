@@ -53,6 +53,25 @@ export const DEFAULT_BRIGHTNESS = 100;
 // In-memory cache: loadBrightness is on the render path (per repaint),
 // and localStorage.getItem is synchronous blocking I/O.
 let brightnessCache: number | null = null;
+export type LightMode = 'follow' | 'fixed';
+const MODE_KEY = 'jamera.lightMode';
+let modeCache: LightMode | null = null;
+
+export function loadLightMode(): LightMode {
+  if (modeCache) return modeCache;
+  try {
+    const saved = localStorage.getItem(MODE_KEY);
+    if (saved === 'follow' || saved === 'fixed') return modeCache = saved;
+  } catch { /* storage blocked */ }
+  // An existing dimmer preference is closest to fixed daylight brightness.
+  modeCache = loadBrightness() < DEFAULT_BRIGHTNESS ? 'fixed' : 'follow';
+  return modeCache;
+}
+
+export function saveLightMode(mode: LightMode): void {
+  modeCache = mode;
+  try { localStorage.setItem(MODE_KEY, mode); } catch { /* session only */ }
+}
 
 export function loadBrightness(): number {
   if (brightnessCache !== null) return brightnessCache;
@@ -74,6 +93,9 @@ export function loadBrightness(): number {
 
 export function saveBrightness(pct: number): void {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  // Pin the mode before editing the legacy key, so the next page load
+  // can distinguish a new Follow slider value from an old dimmer setting.
+  saveLightMode(loadLightMode());
   brightnessCache = clamped;
   try {
     localStorage.setItem(BRIGHTNESS_KEY, String(clamped));
@@ -83,6 +105,7 @@ export function saveBrightness(pct: number): void {
 /** Test hook: drop the in-memory cache so loadBrightness re-reads storage. */
 export function resetBrightnessCache(): void {
   brightnessCache = null;
+  modeCache = null;
 }
 
 export const NIGHT_AMBIENT: LightingOptions = {
@@ -114,6 +137,18 @@ export function computeAmbient(level: number, colorIndex: number, brightnessPct:
   if (scale === 1) return base;
   const channel = (shift: number) => Math.round(((base >> shift) & 255) * scale);
   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}
+
+/** In Follow mode the level controls how much of the server's darkness
+ * is visible. In Fixed mode it is the ambient brightness itself. */
+export function computePlayerAmbient(level: number, color: number, mode: LightMode, pct: number): number {
+  const strength = Math.max(0, Math.min(100, pct)) / 100;
+  if (mode === 'fixed') return 0x010101 * Math.round(255 * strength);
+  if (strength === 0) return 0xffffff;
+  const ambient = computeAmbient(level, color, 100);
+  if (strength === 1) return ambient;
+  const mix = (shift: number) => Math.round(255 - (255 - ((ambient >> shift) & 255)) * strength);
+  return (mix(16) << 16) | (mix(8) << 8) | mix(0);
 }
 
 export const DAY_AMBIENT: LightingOptions = {

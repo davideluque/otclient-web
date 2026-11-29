@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test';
+import { mockAssets } from './mock-assets.mjs';
+
+for (const tv of [0,1]) {
+  test('lighting settings control the live overlay with tv=' + tv, async ({page}) => {
+    if (tv) await page.setViewportSize({width:1280,height:720});
+    for (const [name,body] of Object.entries(mockAssets)) {
+      await page.route('**/assets/760/' + name, route => route.fulfill({body}));
+    }
+    await page.goto('/jamera.html?tv=' + tv + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Password',{exact:true}).fill('1');
+    await page.getByRole('button',{name:'Log in'}).click();
+    await page.getByRole('button',{name:/Trinity/}).click();
+    await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
+    await page.locator('.game-menu-btn').click();
+    await page.locator('.game-menu-pane').getByRole('button',{name:'Settings',exact:true}).click();
+    const follow = page.getByRole('switch', {name:'Follow game day and night'});
+    const level = page.getByRole('slider', {name:'Light level'});
+    await expect(follow).toBeChecked();
+    await expect(level).toHaveValue('100');
+    const overlay = () => page.evaluate(() => window.jameraPixi.stage.children[0].children.some(c => c.blendMode === 'multiply'));
+    await expect.poll(overlay).toBe(true);
+    await follow.click();
+    await expect.poll(overlay).toBe(false);
+    await level.focus();
+    await page.keyboard.press('Home');
+    await expect(level).toHaveValue('0');
+    await expect.poll(overlay).toBe(true);
+    // A world-light change while the level is fixed must keep the same overlay.
+    expect(await page.evaluate(() => {
+      const world = window.jameraWorld;
+      const light = () => window.jameraPixi.stage.children[0].children.find(c => c.blendMode === 'multiply');
+      const before = light();
+      world.worldLight = {level:40,color:215};
+      world.onChange();
+      return light() === before;
+    })).toBe(true);
+  });
+}

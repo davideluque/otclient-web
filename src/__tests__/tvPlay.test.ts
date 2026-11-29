@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error -- plain ESM helper script without type declarations
+import { firewallWarning, hostState, isTVHost, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
+
+describe('tv:play decisions', () => {
+  it('pulls only on a clean main', () => {
+    expect(updatePlan('main', '')).toBeNull();
+    expect(updatePlan('main', '?? telemetry.jsonl\n?? scripts/probe.ts')).toBeNull();
+    expect(updatePlan('main', ' M src/main.ts')).toBe('local changes');
+    expect(updatePlan('feature/x', '')).toBe('on feature/x, not main');
+  });
+
+  it('reinstalls only when the lockfile is newer than the install', () => {
+    expect(needsInstall(10, undefined)).toBe(true);
+    expect(needsInstall(10, 5)).toBe(true);
+    expect(needsInstall(10, 10)).toBe(false);
+    expect(needsInstall(5, 10)).toBe(false);
+  });
+
+  it('reads listening processes from lsof field output', () => {
+    expect(parseListeners('p60685\nccom.docker.backend\nf5\np12\ncnode\nf20\n')).toEqual([
+      { pid: 60685, name: 'com.docker.backend' },
+      { pid: 12, name: 'node' },
+    ]);
+    expect(parseListeners('')).toEqual([]);
+  });
+
+  it('recognises the TV host and nothing else', () => {
+    expect(isTVHost('/usr/local/bin/node scripts/tv.mjs serve')).toBe(true);
+    expect(isTVHost('node --import tsx proxy/server.ts')).toBe(true);
+    expect(isTVHost('node node_modules/.bin/vite --port 8180')).toBe(false);
+    expect(isTVHost('python3 -m http.server 8090')).toBe(false);
+  });
+
+  it('treats the host as running only when both ports belong to it', () => {
+    const ports = ['8180', '8090'];
+    const root = '/home/p/otclient-web';
+    const serve = { pid: 1, commandLine: 'node scripts/tv.mjs serve', cwd: root };
+    const proxy = { pid: 2, commandLine: 'node --import tsx proxy/server.ts', cwd: root };
+    const other = { pid: 3, commandLine: 'python3 -m http.server 8180', cwd: '/tmp' };
+    expect(hostState(ports, [[], []], root).state).toBe('free');
+    expect(hostState(ports, [[serve], [proxy]], root).state).toBe('running');
+    const partial = hostState(ports, [[], [proxy]], root);
+    expect(partial.state).toBe('conflict');
+    expect(partial.message).toContain('nothing serves port 8180');
+    const foreign = hostState(ports, [[other], [proxy]], root);
+    expect(foreign.state).toBe('conflict');
+    expect(foreign.message).toContain('process 3');
+  });
+
+  it('does not reuse a TV host serving another checkout', () => {
+    const elsewhere = '/home/p/worktrees/otclient-web-2';
+    const result = hostState(['8180', '8090'], [
+      [{ pid: 7, commandLine: 'node scripts/tv.mjs serve', cwd: elsewhere }],
+      [{ pid: 8, commandLine: 'node --import tsx proxy/server.ts', cwd: elsewhere }],
+    ], '/home/p/otclient-web');
+    expect(result.state).toBe('conflict');
+    expect(result.message).toContain(elsewhere);
+  });
+
+  it('warns about the macOS firewall only when it would block the TV', () => {
+    const on = 'Firewall is enabled. (State = 1)';
+    const off = 'Firewall is disabled. (State = 0)';
+    const blockAll = 'Firewall has block all state set to enabled.';
+    const open = 'Firewall has block all state set to disabled.';
+    const permitted = 'Incoming connection to /x/node is permitted.';
+    const blocked = 'Incoming connection to /x/node is blocked.';
+    expect(firewallWarning(off, blockAll, blocked)).toBeNull();
+    expect(firewallWarning(on, open, permitted)).toBeNull();
+    expect(firewallWarning(on, blockAll, permitted)).toContain('Block all incoming connections');
+    expect(firewallWarning(on, open, blocked)).toContain('QUICK_START');
+  });
+});

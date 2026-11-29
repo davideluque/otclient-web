@@ -1,0 +1,170 @@
+// One command to play on the TV: update, build, start the game server if
+// needed, check the host ports, then serve. Safe to rerun at any point.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { connect } from 'node:net';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+/** Pull only on a clean main; anything else keeps the player's local work untouched. */
+export function updatePlan(branch, porcelain) {
+  if (branch !== 'main') return `on ${branch}, not main`;
+  if (porcelain.split('\n').some((line) => line && !line.startsWith('??'))) return 'local changes';
+  return null;
+}
+
+/** npm ci only when the lockfile is newer than the last install. */
+export function needsInstall(lockMtime, installedMtime) {
+  return installedMtime === undefined || lockMtime > installedMtime;
+}
+
+/** `lsof -Fpc` output to one entry per listening process. */
+export function parseListeners(output) {
+  const found = [];
+  for (const line of output.split('\n')) {
+    if (line.startsWith('p')) found.push({ pid: Number(line.slice(1)), name: '' });
+    else if (line.startsWith('c') && found.length) found[found.length - 1].name = line.slice(1);
+  }
+  return found;
+}
+
+/** A listener started by `npm run tv:serve` or this script. */
+export function isTVHost(commandLine) {
+  return /scripts\/tv\.mjs\s+serve|proxy\/server\.ts/.test(commandLine);
+}
+
+/**
+ * What holds the host ports. `owners` has one list of listeners per port, in
+ * the order HTTP, WS. The host counts as running only when every port is held
+ * by TV host processes from this checkout (`root`); a lone proxy or preview,
+ * or a host serving another checkout, is a leftover to close.
+ */
+export function hostState(ports, owners, root) {
+  const label = (o) => `"${o.commandLine.replace(/\s+/g, ' ').slice(0, 80)}" (process ${o.pid})`;
+  for (const [i, list] of owners.entries()) {
+    const other = list.find((o) => !isTVHost(o.commandLine));
+    if (other) return { state: 'conflict', message: `Port ${ports[i]} is in use by ${label(other)}. Close it, then run this again.` };
+    const elsewhere = list.find((o) => o.cwd !== root);
+    if (elsewhere) return { state: 'conflict', message: `A TV host from another checkout (${elsewhere.cwd || 'unknown folder'}) holds port ${ports[i]}: ${label(elsewhere)}. Stop it, then run this again.` };
+  }
+  const held = owners.map((list) => list.length > 0);
+  if (held.every(Boolean)) return { state: 'running' };
+  if (!held.some(Boolean)) return { state: 'free' };
+  const i = held.indexOf(true);
+  return { state: 'conflict', message: `Only part of the TV host is running: ${label(owners[i][0])} holds port ${ports[i]}, but nothing serves port ${ports[held.indexOf(false)]}. Stop it, then run this again.` };
+}
+
+/** macOS firewall outputs (`--getglobalstate`, `--getblockall`, `--getappblocked`) to a warning, or null. */
+export function firewallWarning(globalState, blockAll, app) {
+  if (!globalState.includes('enabled')) return null;
+  if (blockAll.includes('enabled')) return 'The macOS firewall blocks all incoming connections, so the TV cannot connect. Turn off "Block all incoming connections" (System Settings → Network → Firewall → Options) while you play at home.';
+  if (!app.includes('permitted')) return 'The macOS firewall may block the TV. See "macOS firewall" in docs/tv/QUICK_START.md.';
+  return null;
+}
+
+const say = (mark, text) => console.log(`${mark} ${text}`);
+const quiet = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const loud = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
+const fail = (text) => { say('✗', text); process.exit(1); };
+
+function reachable(host, port, ms = 1500) {
+  return new Promise((done) => {
+    const socket = connect({ host, port: Number(port) });
+    const finish = (ok) => { socket.destroy(); done(ok); };
+    socket.setTimeout(ms, () => finish(false));
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+  });
+}
+
+function listeners(port) {
+  try {
+    return parseListeners(quiet('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpc'])).map((entry) => {
+      let commandLine = entry.name;
+      let cwd = '';
+      try { commandLine = quiet('ps', ['-o', 'command=', '-p', String(entry.pid)]); } catch { /* exited */ }
+      try { cwd = quiet('lsof', ['-a', '-p', String(entry.pid), '-d', 'cwd', '-Fn']).split('\n').find((l) => l.startsWith('n'))?.slice(1) ?? ''; } catch { /* exited */ }
+      return { ...entry, commandLine, cwd };
+    });
+  } catch { return []; } // lsof exits 1 when nothing listens.
+}
+
+async function main() {
+  process.chdir(path.resolve(import.meta.dirname, '..'));
+  if (!existsSync('.env.tv.local')) fail('Missing .env.tv.local. Copy .env.tv.example and fill it in (docs/tv/TOMORROW.md).');
+  process.loadEnvFile('.env.tv.local');
+  const env = process.env;
+  for (const key of ['HOST_IP', 'OT_HOST']) if (!env[key]) fail(`Set ${key} in .env.tv.local.`);
+  const ports = [env.TV_PORT || '8180', env.WS_PORT || '8090'];
+  const otPorts = [...new Set([env.OT_LOGIN_PORT || '7171', env.OT_GAME_PORT || '7172'])];
+  const update = !process.argv.includes('--no-update');
+
+  // 1. Host ports first: fail fast if another program, or half a host, holds them.
+  const root = process.cwd();
+  const checkHost = () => {
+    const host = hostState(ports, ports.map(listeners), root);
+    if (host.state === 'conflict') fail(host.message);
+    return host.state === 'running';
+  };
+  checkHost();
+
+  // 2. Latest code.
+  if (update) {
+    const skip = updatePlan(quiet('git', ['rev-parse', '--abbrev-ref', 'HEAD']), quiet('git', ['status', '--porcelain']));
+    if (skip) say('•', `Not updating (${skip}); building the current checkout.`);
+    else {
+      const before = quiet('git', ['rev-parse', 'HEAD']);
+      try { loud('git', ['pull', '--ff-only', 'origin', 'main']); say('✓', 'Up to date with main.'); }
+      catch { say('!', 'Could not pull main (network or diverged history); building the current checkout.'); }
+      // A pull that changed this runner restarts it, so the new version does the rest.
+      const self = path.relative(process.cwd(), import.meta.filename);
+      if (quiet('git', ['diff', '--name-only', before, 'HEAD', '--', self])) {
+        say('↻', 'tv:play itself was updated; restarting it.');
+        const next = spawn(process.execPath, [self, '--no-update', ...process.argv.slice(2).filter((a) => a !== '--no-update')], { stdio: 'inherit' });
+        for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => next.kill(signal));
+        next.on('exit', (code) => process.exit(code ?? 0));
+        return;
+      }
+    }
+  }
+
+  // 3. Dependencies and build.
+  const installed = existsSync('node_modules/.package-lock.json') ? statSync('node_modules/.package-lock.json').mtimeMs : undefined;
+  if (needsInstall(statSync('package-lock.json').mtimeMs, installed)) loud('npm', ['ci']);
+  else say('✓', 'Dependencies are current.');
+  loud('npm', ['run', 'tv:build']);
+
+  // 4. Game server.
+  const otUp = async () => (await Promise.all(otPorts.map((p) => reachable(env.OT_HOST, p)))).every(Boolean);
+  if (await otUp()) say('✓', `Game server is answering on ${env.OT_HOST}:${otPorts.join('/')}.`);
+  else if (!env.OT_COMPOSE_DIR) fail(`Game server is not answering on ${env.OT_HOST}:${otPorts.join('/')}. Start it, or set OT_COMPOSE_DIR in .env.tv.local.`);
+  else {
+    try { quiet('docker', ['info']); } catch { fail('Docker is not running. Start Docker Desktop, then run this again.'); }
+    loud('docker', ['compose', 'up', '-d'], env.OT_COMPOSE_DIR);
+    let up = false;
+    for (let i = 0; i < 60 && !(up = await otUp()); i++) await new Promise((r) => setTimeout(r, 1000));
+    if (!up) fail('The game server did not start listening within a minute. Check `docker compose logs` in OT_COMPOSE_DIR.');
+    say('✓', 'Game server started.');
+  }
+
+  // 5. macOS firewall: read-only check.
+  if (process.platform === 'darwin') {
+    const fw = '/usr/libexec/ApplicationFirewall/socketfilterfw';
+    try {
+      const warning = firewallWarning(quiet(fw, ['--getglobalstate']), quiet(fw, ['--getblockall']), quiet(fw, ['--getappblocked', process.execPath]));
+      if (warning) say('!', warning);
+    } catch { /* firewall tool unavailable */ }
+  }
+
+  // 6. Serve until Ctrl-C. Check again: the host may have started or stopped meanwhile.
+  if (checkHost()) {
+    say('✓', 'The TV host is already running and now serves this build. Reopen OTClient on the TV.');
+    return;
+  }
+  say('▶', 'Starting the TV host. Open OTClient on the TV. Press Ctrl-C to stop.');
+  const server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal));
+  server.on('exit', (code) => process.exit(code ?? 0));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

@@ -14,9 +14,28 @@ sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$NODE_BIN"
 
 Repeat this after switching to a new Node version, and remove the old version's entry with `--remove`. The allowance applies to every Node program run with that binary, on any network. Away from a trusted home network, turn on *Block all incoming connections* in System Settings → Network → Firewall → Options.
 
+## One command
+
+```sh
+(cd otclient-web && npm run tv:play)
+```
+
+Run it from the folder that contains the `otclient-web` checkout, like the steps below.
+
+This does steps 1 to 3 below and is safe to run again at any time:
+
+- Stops with the program and process ID if another program holds the TV host ports, and tells you to close it.
+- Pulls main when the checkout is a clean `main`. On another branch or with local changes it builds what you have.
+- Runs `npm ci` only when `package-lock.json` changed, then builds the TV version.
+- Starts the game server with `docker compose up -d` in `OT_COMPOSE_DIR` (set it in `.env.tv.local`) when the server is not answering, and asks you to start Docker Desktop if Docker is not running.
+- Warns when the macOS firewall would block the TV (see above).
+- Starts the TV host and keeps running until Ctrl-C. If the host is already running, it only rebuilds; reopen OTClient on the TV to load the new build.
+
+## Step by step
+
 Run each step from the folder that contains both the `otclient-web` and `jameraServer76` checkouts. The parentheses keep that folder as the working directory between steps.
 
-## 1. Build the latest main
+### 1. Build the latest main
 
 ```sh
 (cd otclient-web && git checkout main && git pull && npm ci && npm run tv:build)
@@ -24,7 +43,7 @@ Run each step from the folder that contains both the `otclient-web` and `jameraS
 
 Downloads the newest code, installs its dependencies and builds the TV version into `dist-tv/`. Use Node 24 as required by `package.json`.
 
-## 2. Start the game server
+### 2. Start the game server
 
 ```sh
 (cd jameraServer76/docker && docker compose up -d)
@@ -32,7 +51,7 @@ Downloads the newest code, installs its dependencies and builds the TV version i
 
 Starts the Jamera OT server and its database in the background. If they are already running, nothing changes. After server code changes, use `(cd jameraServer76/docker && docker compose up -d --build)`.
 
-## 3. Start the TV host
+### 3. Start the TV host
 
 ```sh
 (cd otclient-web && npm run tv:serve)

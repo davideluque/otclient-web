@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMockWalker } from '../../proxy/mockWalkPacing';
 import { createWalkController } from '../lib/jamera/walkController';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
@@ -66,7 +67,9 @@ describe('createWalkController (one-step lookahead)', () => {
 
     world.selfSteps = 2; // both confirmations arrive together
     vi.advanceTimersByTime(30);
-    expect(sent).toHaveLength(3); // refill resumes immediately
+    expect(sent).toHaveLength(2); // an ACK doesn't restart the send clock
+    vi.advanceTimersByTime(100);
+    expect(sent).toHaveLength(3);
 
     walker.destroy();
   });
@@ -88,7 +91,9 @@ describe('createWalkController (one-step lookahead)', () => {
 
     world.selfSteps = 2;
     vi.advanceTimersByTime(30);
-    expect(reported).toHaveLength(3); // refill reported too
+    expect(reported).toHaveLength(2);
+    vi.advanceTimersByTime(100);
+    expect(reported).toHaveLength(3); // spaced refill reported too
 
     walker.destroy();
   });
@@ -175,6 +180,8 @@ describe('createWalkController cancel (server 0xB5)', () => {
     // SENT direction was north. North must not be stalled.
     walker.cancel(Direction.East);
     vi.advanceTimersByTime(30);
+    expect(sent).toHaveLength(2); // ordinary minimum spacing still applies
+    vi.advanceTimersByTime(100);
     expect(sent).toHaveLength(3);
     expect(sent[2]).toBe(ClientOp.MoveNorth);
 
@@ -194,6 +201,8 @@ describe('createWalkController cancel (server 0xB5)', () => {
     walker.cancel();
     held = Direction.North; // turned away from the wall
     vi.advanceTimersByTime(30);
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(100);
     expect(sent).toHaveLength(3); // no 250ms wait
     expect(sent[2]).toBe(ClientOp.MoveNorth);
 
@@ -219,4 +228,46 @@ describe('createWalkController cancel (server 0xB5)', () => {
 
     walker.destroy();
   });
+});
+
+describe.each([10, 60])('a confirmation after %i ms', delay => {
+  it.each([60, 100, 130, 160])('sends one move for a %i ms tap starting just after a tick', holdMs => {
+    const { client, world, sent } = makeFakes();
+    let held: Direction | null = Direction.East;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held,
+      onStepSent: () => { setTimeout(() => { world.selfSteps++; }, delay); },
+    });
+    try {
+      vi.advanceTimersByTime(holdMs);
+      held = null;
+      vi.advanceTimersByTime(700);
+      expect(sent).toEqual([ClientOp.MoveEast]);
+    } finally { walker.destroy(); }
+  });
+});
+
+it.each([150, 240, 500])('retains the executed cadence for a held direction at a %i ms step', stepMs => {
+  const { client, world } = makeFakes();
+  const executed: number[] = [];
+  const server = createMockWalker((_dir, at) => {
+    executed.push(at);
+    setTimeout(() => { world.selfSteps++; }, 30);
+  }, () => stepMs);
+  const walker = createWalkController({
+    client, world, getHeldDirection: () => Direction.East,
+    onStepSent: () => { setTimeout(() => server.request('east'), 30); },
+  });
+  try {
+    vi.advanceTimersByTime(6000);
+    expect(executed.length).toBeGreaterThanOrEqual(Math.floor(6000 / stepMs) - 1);
+    const gaps = executed.slice(1).map((at, i) => at - executed[i]);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(stepMs + 25);
+    // Allow at most one client tick of cumulative delay over the entire
+    // hold, including the server scheduler's 50 ms minimum on startup.
+    expect((executed.at(-1)! - executed[0]) - gaps.length * stepMs).toBeLessThanOrEqual(25);
+  } finally {
+    walker.destroy();
+    server.destroy();
+  }
 });

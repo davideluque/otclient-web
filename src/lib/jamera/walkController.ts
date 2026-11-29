@@ -77,7 +77,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   // Outstanding sends, oldest first. expectedStep is the world selfSteps
   // value at which this send's confirmation has landed.
   let sent: Array<{ sentAt: number; expectedStep: number; deadline: number }> = [];
-  let lastSentAt = 0;
+  let lastSentAt = -Infinity;
   let lastSentDir: Direction | null = null;
   let suppressUntil = 0;
   let suppressedDir: Direction | null = null;
@@ -115,7 +115,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       suppressUntil = 0;
     }
     if (sent.length >= MAX_OUTSTANDING) return;
-    if (sent.length > 0 && now - lastSentAt < PREQUEUE_AFTER_MS) return;
+    // A quick confirmation must not turn a short tap into another step.
+    if (now - lastSentAt < PREQUEUE_AFTER_MS) return;
 
     try {
       client.send(client.getProtocol().movement.buildMove(dir));

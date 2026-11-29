@@ -139,6 +139,14 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'stickturn',
+    issue: '#461',
+    title: 'Right stick turns',
+    steps: ['Push the right stick in each direction'],
+    verdictHint: 'your character faces that way without moving',
+    tvOnly: true,
+  },
+  {
     id: 'metrics',
     issue: '#507 #521',
     title: 'FPS readout hidden by default',

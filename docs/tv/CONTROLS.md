@@ -7,6 +7,7 @@ Press and release any button on the paired pad. On the login screen, move the fo
 | D-pad or left stick | Walk north, east, south or west. Release to stop issuing steps. |
 | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
+| Right stick | Face north, east, south or west without walking: one turn per push. Release it, or push another way, to turn again. Fixed, not remappable. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. |
 | R3 | Target the next living monster on your floor, starting with the nearest. |
 | L3 | Stop attacking. |
 | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |

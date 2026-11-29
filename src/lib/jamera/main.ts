@@ -85,7 +85,8 @@ if (padMode) {
       if (teardownChat?.manager.handleLocalCommand(text)) return;
       login.client.send(login.client.getProtocol().chat.buildSay(text));
     },
-    () => teardownChat?.presentation.openFull());
+    () => teardownChat?.presentation.openFull(),
+    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)));
     if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
   });
 }

@@ -21,7 +21,7 @@ import {
   parseLoginResponse,
   isLoginError,
 } from './loginProtocol';
-import { parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
+import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
 import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
 import { parsePlayerStats, parsePlayerSkills } from './playerProtocol';
 import { buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket } from './actionsProtocol';
@@ -132,6 +132,7 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.map = {
+      isPositionVisible,
       parsePosition,
       parseDescription: parseMapDescription,
       parseItem,

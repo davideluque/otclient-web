@@ -320,6 +320,8 @@ export interface ActionsProtocol {
    * container/inventory position (virtualPosition.ts).
    */
   buildUseItemWith(from: WirePosition, fromSpriteId: number, fromStackPos: number, to: WirePosition, toSpriteId: number, toStackPos: number): OutputPacket;
+  /** The visible source when a ground-use request cannot select a map item by stack. */
+  groundUseStack(tile: MapTile, orderOf: (id: number) => number): number | null;
   /** Offer an item to a visible player. */
   buildRequestTrade(from: WirePosition, spriteId: number, stackPos: number, playerId: number): OutputPacket;
   /** Inspect an item in either side of the active trade. */

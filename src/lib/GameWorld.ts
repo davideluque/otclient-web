@@ -117,6 +117,12 @@ export class GameWorld {
 
   /** Callback when map or creatures change. */
   onChange: (() => void) | null = null;
+  /**
+   * Callback when a 0x6C removes the player's own creature. Teleports and
+   * surface-to-underground steps also do this and re-add the player right
+   * after, so listeners must wait before treating it as the session ending.
+   */
+  onSelfRemoved: (() => void) | null = null;
 
   /**
    * Callback when the server cancels a walk (0xB5). The movement binding
@@ -631,6 +637,7 @@ export class GameWorld {
       const removed = this.removeAtStackPos(tile, stackPos);
       if (removed?.kind === 'creature') {
         this.creatures.delete(removed.creature.id);
+        if (removed.creature.id === this.playerCreatureId) this.onSelfRemoved?.();
         this.creatureRevision++;
       }
       this.bumpTileRevision(pos.z);

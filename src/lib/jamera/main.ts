@@ -1,6 +1,7 @@
 import type { Controller } from '../gamepad/runtime';
 import { recordFailure, enableDiagnosticsDownload } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
+import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
 import type { GameClient } from '../net/common/GameClient';
 import { OutputPacket } from '../net/common/OutputPacket';
@@ -71,6 +72,9 @@ let controller: Controller | null = null;
 let logoutIntent: LogoutIntent | null = null;
 // Jamera closes the socket after a death; the death dialog already explains it.
 let diedThisSession = false;
+// Issue #474: a server that drops the player's creature but keeps the socket
+// open would otherwise strand the player on an empty world.
+let teardownSelfRemoval: (() => void) | null = null;
 if (padMode) {
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => {
@@ -133,6 +137,8 @@ const login = mountLoginScreen(root, {
     return assetPipeline.ready();
   },
   onLeaveGame: () => {
+    teardownSelfRemoval?.();
+    teardownSelfRemoval = null;
     if (tvMode) {
       window.dispatchEvent(new Event('tv-world-left'));
       document.querySelector('.tv-render-error')?.remove();
@@ -224,6 +230,11 @@ const login = mountLoginScreen(root, {
     startPingLoop(client);
     assetPipeline.load();
     const world = bindGameWorld(client);
+    teardownSelfRemoval?.();
+    teardownSelfRemoval = bindSelfRemoval(world, () => {
+      // Death and a requested logout already explain why the world ended.
+      client.disconnect(diedThisSession || logoutIntent?.pending ? undefined : 'The server removed your character. Log in again to continue.');
+    });
     bindMovementInput(client, world);
     teardownCombat?.destroy();
     teardownCombat = bindCombat(client, world, padMode);

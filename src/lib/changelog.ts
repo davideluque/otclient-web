@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'If the server takes your character off the map without closing the game, you return to the login screen with a message instead of a world with no character.' },
   { date: '2026-11-29', text: 'If the server refuses to log you out, a later connection loss is still reported.' },
   { date: '2026-11-29', text: 'Skulls and party shields appear with creature names on the map and in Battle. The labels show the skull colour or party role.' },
   { date: '2026-11-29', text: 'A red square now marks the monster you are attacking until you stop, it dies, or it leaves your view.' },

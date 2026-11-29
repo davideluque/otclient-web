@@ -150,6 +150,17 @@ describe('GameClient credential retention', () => {
     expect(onLoginError).toHaveBeenCalledOnce();
   });
 
+  it('reports a disconnect reason after reaching disconnected, and none without one', () => {
+    const order: string[] = [];
+    const client = new GameClient('ws://proxy', {
+      onStateChange: (state) => order.push(state),
+      onLoginError: (msg) => order.push(msg),
+    }, new GameProtocol());
+    client.disconnect();
+    client.disconnect('The server removed your character.');
+    expect(order).toEqual(['disconnected', 'disconnected', 'The server removed your character.']);
+  });
+
   it('drops the stored password on any transition to disconnected', () => {
     const client = new GameClient('ws://proxy', {}, new GameProtocol());
     // @ts-expect-error seeding private state for the test

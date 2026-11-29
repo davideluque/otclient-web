@@ -44,21 +44,22 @@ function occupiedStepMs(x) {
 test('the mock limits a real keyboard hold to the speed of the occupied ground', async ({ page }) => {
   const recordedSteps = await enterGroundStrip(page);
   await page.keyboard.down('ArrowRight');
+  const heldAt = Date.now();
   try {
-    await page.waitForTimeout(2100);
+    // Hold until three steps are confirmed instead of for a fixed time: a
+    // loaded CI runner can lose seconds to client start-up and frame stalls
+    // (#520), which says nothing about the server's pacing. Pacing itself is
+    // asserted below from the server's own step timestamps, which an
+    // instantly confirming mock (#442) fails.
+    await page.waitForFunction(() => window.jameraWorld.playerX >= 103, null, { timeout: 15_000 });
   } finally {
     await page.keyboard.up('ArrowRight');
   }
-  const position = await page.evaluate(() => window.jameraWorld.playerX);
-  // The ceiling is the regression guard: an instantly confirming mock walks
-  // far past it. The floor only proves the walk started; a loaded runner can
-  // spend most of the hold on client start-up and frame stalls, so it must
-  // not count those against the server. Pacing itself is asserted below from
-  // the server's own step timestamps.
-  expect(position).toBeGreaterThanOrEqual(102);
-  expect(position).toBeLessThanOrEqual(105);
+  const heldMs = Date.now() - heldAt;
+  // Three paced steps on this strip take at least ~1.1 s of server time.
+  expect(heldMs).toBeGreaterThanOrEqual(occupiedStepMs(101) + occupiedStepMs(102) - 50);
   const steps = await recordedSteps();
-  expect(steps.length).toBeGreaterThanOrEqual(2);
+  expect(steps.length).toBeGreaterThanOrEqual(3);
   for (let i = 1; i < steps.length; i++) {
     const previous = steps[i - 1];
     expect(steps[i].x).toBe(previous.x + 1);

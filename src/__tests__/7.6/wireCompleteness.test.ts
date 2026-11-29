@@ -176,7 +176,7 @@ describe('GameWorld tile operations', () => {
   function seedTile(w: GameWorld, x: number, y: number, z: number, itemIds: number[]): void {
     const items = itemIds.map((id) => ({ id }));
     // @ts-expect-error driving private state for the test
-    w.tiles.set(`${x}:${y}:${z}`, {
+    w.tiles.set({
       x, y, z,
       things: items.map((item) => ({ kind: 'item' as const, item })),
       items,

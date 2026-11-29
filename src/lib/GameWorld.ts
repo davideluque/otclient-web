@@ -4,7 +4,8 @@ import type {
   GameProtocol, MapTile, MapCreature,
   MagicEffectEvent, AnimatedTextEvent, DistanceShotEvent, CreatureSquareEvent,
 } from './net/common/types';
-import { TileMap, type ResolvedTile } from './tileMap';
+import type { ResolvedTile } from './tileMap';
+import { TileIndex } from './tileIndex';
 import type { ThingType } from './dat';
 import { DatAttr } from './dat';
 import { directionFromStepDelta } from './player';
@@ -83,8 +84,7 @@ export interface WorldCreature {
  * Registers handlers on the PacketDispatcher to receive server updates.
  */
 export class GameWorld {
-  /** Live tiles indexed by "x:y:z". */
-  private tiles = new Map<string, MapTile>();
+  private tiles = new TileIndex<MapTile>();
 
   /** Creatures indexed by creature ID. */
   private creatures = new Map<number, WorldCreature>();
@@ -425,7 +425,7 @@ export class GameWorld {
   }
 
   getTile(x: number, y: number, z: number): MapTile | undefined {
-    return this.tiles.get(TileMap.key(x, y, z));
+    return this.tiles.get(x, y, z);
   }
 
   getCreature(id: number): WorldCreature | undefined {
@@ -452,26 +452,22 @@ export class GameWorld {
     // Row-major (y outer), matching TileMap.tilesInRegion: sprites stack
     // in insertion order, so southern rows must paint after northern ones
     // for 2.5D overlap (trees, wall tops) to layer correctly.
-    for (let y = y1; y <= y2; y++) {
-      for (let x = x1; x <= x2; x++) {
-        const tile = this.tiles.get(TileMap.key(x, y, z));
-        if (!tile) continue;
-        yield {
-          x: tile.x,
-          y: tile.y,
-          z: tile.z,
-          flags: 0,
-          items: tile.items.map((item) => ({
-            clientId: item.id,
-            count: item.count,
-          })),
-        };
-      }
+    for (const tile of this.tiles.region(x1, y1, x2, y2, z)) {
+      yield {
+        x: tile.x,
+        y: tile.y,
+        z: tile.z,
+        flags: 0,
+        items: tile.items.map((item) => ({
+          clientId: item.id,
+          count: item.count,
+        })),
+      };
     }
   }
 
   private setTile(tile: MapTile): void {
-    this.tiles.set(TileMap.key(tile.x, tile.y, tile.z), tile);
+    this.tiles.set(tile);
     this.bumpTileRevision(tile.z);
     if (tile.creatures.length > 0) this.creatureRevision++;
 
@@ -507,7 +503,7 @@ export class GameWorld {
     const pos = this.protocol.map.parsePosition(packet);
     if ((packet.peekU16() & 0xff00) === 0xff00) {
       packet.getU16();
-      this.tiles.delete(TileMap.key(pos.x, pos.y, pos.z));
+      this.tiles.delete(pos.x, pos.y, pos.z);
       this.bumpTileRevision(pos.z);
       this.onChange?.();
       return;
@@ -528,7 +524,7 @@ export class GameWorld {
     let tile = this.getTile(pos.x, pos.y, pos.z);
     if (!tile) {
       tile = { x: pos.x, y: pos.y, z: pos.z, things: [], items: [], creatures: [] };
-      this.tiles.set(TileMap.key(pos.x, pos.y, pos.z), tile);
+      this.tiles.set(tile);
     }
 
     const peek = packet.peekU16();

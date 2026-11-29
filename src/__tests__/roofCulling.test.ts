@@ -54,7 +54,7 @@ function mkTile(x: number, y: number, z: number, itemIds: number[]): MapTile {
 
 function seed(world: GameWorld, tile: MapTile): void {
   // @ts-expect-error reaching into private state for the test
-  world.tiles.set(`${tile.x}:${tile.y}:${tile.z}`, tile);
+  world.tiles.set(tile);
 }
 
 function dispatch(dispatcher: PacketDispatcher, build: (out: OutputPacket) => void): void {

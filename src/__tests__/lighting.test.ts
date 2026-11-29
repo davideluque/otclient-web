@@ -226,14 +226,14 @@ describe('computeAmbient', () => {
     expect(computeAmbient(255, 215, 0)).toBe(0x000000);
   });
 
-  it('100% preserves the server day/night level', () => {
+  it('100% preserves daylight and reaches black at level zero', () => {
     expect(computeAmbient(255, 215, 100)).toBe(0xffffff);
-    expect(computeAmbient(128, 215, 100)).toBe(0x808080);
+    expect(computeAmbient(128, 215, 100)).toBe(0x8e93a5);
     expect(computeAmbient(0, 215, 100)).toBe(0x000000);
   });
 
   it('scales the server light at intermediate brightness', () => {
     expect(computeAmbient(255, 215, 50)).toBe(0x808080);
-    expect(computeAmbient(128, 215, 50)).toBe(0x404040);
+    expect(computeAmbient(128, 215, 50)).toBe(0x474a53);
   });
 });

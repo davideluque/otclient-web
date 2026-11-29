@@ -310,6 +310,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           send(updates);
           break;
         }
+        if (text === 'fixture night') {
+          send(new FrameWriter().u8(0x82).u8(40).u8(215));
+          break;
+        }
         if (text === 'fixture target loss') simulateTargetLoss = true;
         if (layoutFixture(text)) break;
         const w = new FrameWriter();

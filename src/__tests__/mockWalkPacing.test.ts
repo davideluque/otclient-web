@@ -1,0 +1,48 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createMockWalker } from '../../proxy/mockWalkPacing';
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+it('executes the first move immediately and replaces an early move with the newest one', () => {
+  const execute = vi.fn();
+  const walker = createMockWalker(execute, () => 680);
+  walker.request('east');
+  walker.request('east');
+  vi.advanceTimersByTime(200);
+  walker.request('north');
+  vi.advanceTimersByTime(479);
+  expect(execute.mock.calls.map(([direction]) => direction)).toEqual(['east']);
+  vi.advanceTimersByTime(1);
+  expect(execute.mock.calls.map(([direction]) => direction)).toEqual(['east', 'north']);
+});
+
+it('waits at least 50ms to run a queued move and cancels pending work on disconnect', () => {
+  const execute = vi.fn();
+  const walker = createMockWalker(execute, () => 455);
+  walker.request('east');
+  vi.advanceTimersByTime(450);
+  walker.request('north');
+  vi.advanceTimersByTime(49);
+  expect(execute).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  expect(execute).toHaveBeenCalledTimes(2);
+  walker.request('west');
+  walker.destroy();
+  vi.runAllTimers();
+  expect(execute).toHaveBeenCalledTimes(2);
+});
+
+it('rechecks a queued move when another direction executes during the scheduler minimum', () => {
+  const execute = vi.fn();
+  const walker = createMockWalker(execute, () => 455);
+  walker.request('east');
+  vi.advanceTimersByTime(450);
+  walker.request('north');
+  vi.advanceTimersByTime(10);
+  walker.request('west');
+  vi.advanceTimersByTime(454);
+  expect(execute.mock.calls.map(([direction]) => direction)).toEqual(['east', 'west']);
+  vi.advanceTimersByTime(1);
+  expect(execute.mock.calls.map(([direction]) => direction)).toEqual(['east', 'west', 'north']);
+});

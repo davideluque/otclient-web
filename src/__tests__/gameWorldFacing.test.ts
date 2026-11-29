@@ -52,7 +52,7 @@ function seedTile(world: GameWorld, x: number, y: number, z: number, creatures: 
     creatures,
   };
   // @ts-expect-error reaching into private state for the test
-  (world.tiles as Map<string, MapTile>).set(`${x}:${y}:${z}`, tile);
+  world.tiles.set(tile);
 }
 
 describe('GameWorld facing on movement', () => {

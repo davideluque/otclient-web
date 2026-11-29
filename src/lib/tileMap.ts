@@ -1,3 +1,4 @@
+import { TileIndex } from './tileIndex';
 import type { OtbmFile, OtbmTile } from './otbm';
 import type { OtbFile } from './otb';
 import { OtbFlags } from './otb';
@@ -40,7 +41,7 @@ export interface Bounds {
  * and provides fast tile lookups by position.
  */
 export class TileMap {
-  private tiles = new Map<string, ResolvedTile>();
+  private tiles = new TileIndex<ResolvedTile>();
   private otb: OtbFile;
   private zBounds = new Map<number, Bounds>();
 
@@ -51,12 +52,8 @@ export class TileMap {
 
   get size(): number { return this.tiles.size; }
 
-  static key(x: number, y: number, z: number): string {
-    return `${x}:${y}:${z}`;
-  }
-
   getTile(x: number, y: number, z: number): ResolvedTile | undefined {
-    return this.tiles.get(TileMap.key(x, y, z));
+    return this.tiles.get(x, y, z);
   }
 
   /** Return the bounding box for a given floor, or null if empty. */
@@ -91,12 +88,7 @@ export class TileMap {
   *tilesInRegion(
     x1: number, y1: number, x2: number, y2: number, z: number,
   ): Generator<ResolvedTile> {
-    for (let y = y1; y <= y2; y++) {
-      for (let x = x1; x <= x2; x++) {
-        const tile = this.getTile(x, y, z);
-        if (tile) yield tile;
-      }
-    }
+    yield* this.tiles.region(x1, y1, x2, y2, z);
   }
 
   private ingestTiles(rawTiles: readonly OtbmTile[]): void {
@@ -104,8 +96,7 @@ export class TileMap {
       const resolved = this.resolveTile(tile);
       if (resolved.items.length === 0) continue;
 
-      const key = TileMap.key(tile.position.x, tile.position.y, tile.position.z);
-      this.tiles.set(key, resolved);
+      this.tiles.set(resolved);
       this.expandBounds(tile.position.x, tile.position.y, tile.position.z);
     }
   }

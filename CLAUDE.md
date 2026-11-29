@@ -6,6 +6,7 @@ Mobile-friendly Open Tibia 7.6 browser client. TypeScript + PixiJS + Vite.
 
 ## Conventions
 
+- Never apply the `good first issue` or `help wanted` labels. Remove either label wherever it is found.
 - Read README.md
 - Familiarize with typescript rules and style.
 - PRs go through CI (lint + build + test + review gate)

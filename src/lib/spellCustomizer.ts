@@ -72,6 +72,7 @@ function ensureStyles(): void {
       color: #888; font-size: 0.72rem; text-transform: uppercase;
       letter-spacing: 0.08em; padding: 6px 4px 0;
     }
+    .spell-customizer .pick:disabled { cursor: default; opacity: 0.65; }
     .spell-customizer .pick.assigned { border-color: #9a9a9a; }
     .spell-customizer .pick .in-slot { color: #9a9a9a; font-size: 0.72rem; }
     .spell-customizer.picking .rows, .spell-customizer.picking .hint { display: none; }
@@ -140,7 +141,7 @@ export function createSpellCustomizer(
     name.textContent = `Slot ${i + 1}: ${def.name}`;
     const words = document.createElement('span');
     words.className = 'words';
-    words.textContent = def.words;
+    words.textContent = def.parameter ? def.words + ' · requires ' + def.parameter : def.words;
     btn.append(iconEl(def), name, words);
   };
 
@@ -182,12 +183,13 @@ export function createSpellCustomizer(
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'pick';
+        btn.disabled = !!def.parameter;
         const name = document.createElement('span');
         name.className = 'name';
         name.textContent = def.name;
         const words = document.createElement('span');
         words.className = 'words';
-        words.textContent = def.words;
+        words.textContent = def.parameter ? def.words + ' · requires ' + def.parameter : def.words;
         btn.append(iconEl(def), name, words);
         const slotIdx = slots.indexOf(def.words);
         if (slotIdx !== -1) {

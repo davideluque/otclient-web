@@ -15,6 +15,7 @@ export interface SpellDef {
   label: string;
   /** Library image for the button face; label stays as fallback/tooltip. */
   iconUrl?: string | null;
+  disabledReason?: string;
   cooldownMs: number;
 }
 
@@ -136,7 +137,9 @@ export function createSpellBar(opts: SpellBarOptions): SpellBarHandle {
     btn.type = 'button';
     btn.style.right = `${Math.round(right)}px`;
     btn.style.bottom = `${Math.round(bottom)}px`;
-    btn.title = def.label;
+    btn.disabled = !!def.disabledReason;
+    btn.title = def.disabledReason ? def.label + ' · ' + def.disabledReason : def.label;
+    if (def.disabledReason) btn.setAttribute('aria-label', btn.title);
     const cd = document.createElement('div');
     cd.className = 'cd';
     if (def.iconUrl) {
@@ -166,7 +169,7 @@ export function createSpellBar(opts: SpellBarOptions): SpellBarHandle {
     castSlot(index) { const spell = opts.spells[index]; if (spell) cast(spell.id); },
     setEnabled: (id, enabled) => {
       const e = entries.get(id);
-      if (e) e.btn.disabled = !enabled;
+      if (e) e.btn.disabled = !enabled || !!e.def.disabledReason;
     },
     setVisible: (visible) => { el.style.display = visible ? '' : 'none'; },
     destroy: () => {

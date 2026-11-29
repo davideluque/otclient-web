@@ -1,6 +1,6 @@
 import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
-import { createSpellBar, type SpellBarHandle } from '../spellBar';
+import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '../spellBar';
 import { loadSpellSlots, spellByWords, spellIconUrl } from '../spells';
 import type { GameClient } from '../net/common/GameClient';
 import type { GameWorld } from '../GameWorld';
@@ -45,12 +45,13 @@ const RETARGET_MS = 500;
 const CANCEL_RETRY_MS = 5000;
 
 /** The configured right-side slots, resolved through the registry. */
-function slotSpells(): Array<{ id: string; label: string; iconUrl: string | null; cooldownMs: number }> {
+function slotSpells(): BarSpell[] {
   return loadSpellSlots().map((words) => {
     const def = spellByWords(words);
     return {
       id: words,
       label: def ? `${def.icon} ${def.name.split(' ')[0]}` : words,
+      disabledReason: def?.parameter ? `Requires ${def.parameter}. Cast from chat.` : undefined,
       iconUrl: def ? spellIconUrl(def) : null,
       cooldownMs: def?.cooldownMs ?? 2000,
     };
@@ -78,7 +79,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   function cast(words: string): boolean {
     const spell = spellByWords(words);
     const now = performance.now();
-    if (!spell || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
+    if (!spell || spell.parameter || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     if (!send(protocol.chat.buildSay(spell.words))) return false;
     deadlines.set(words, now + spell.cooldownMs);
     bar.triggerCooldown(words);

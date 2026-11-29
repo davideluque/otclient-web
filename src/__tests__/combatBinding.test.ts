@@ -36,6 +36,15 @@ afterEach(() => {
 });
 
 describe('bindCombat', () => {
+  it('refuses a bare argument spell without sending or starting its cooldown', () => {
+    const { client, sent } = makeClient();
+    const combat = bindCombat(client, makeWorld([]));
+    expect(combat.cast('exura sio')).toBe(false);
+    expect(sent).toHaveLength(0);
+    expect(combat.cooldownUntil('exura sio')).toBe(0);
+    combat.destroy();
+  });
+
   it('casts spells by saying the words', () => {
     const { client, sent } = makeClient();
     bindCombat(client, makeWorld([]));

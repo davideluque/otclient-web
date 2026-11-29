@@ -12,6 +12,9 @@ import { handlePlaytest, playtestFile } from './playtest';
 import * as fs from 'node:fs';
 
 const WS_PORT = parseInt(process.env['WS_PORT'] ?? '8090', 10);
+// Bind address. Unset = all interfaces (unchanged default). Behind nginx on a
+// server, set WS_HOST=127.0.0.1 so only the reverse proxy can reach it.
+const WS_HOST = process.env['WS_HOST'] || undefined;
 const OT_HOST = process.env['OT_HOST'] ?? '127.0.0.1';
 const OT_LOGIN_PORT = parseInt(process.env['OT_LOGIN_PORT'] ?? '7171', 10);
 const OT_GAME_PORT = parseInt(process.env['OT_GAME_PORT'] ?? '7172', 10);
@@ -115,11 +118,11 @@ const httpServer = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server: httpServer, maxPayload: MAX_PAYLOAD_BYTES });
-httpServer.listen(WS_PORT, () => {
+httpServer.listen(WS_PORT, WS_HOST, () => {
   if (process.env.TV_DIAGNOSTICS === '1') process.send?.('tv-proxy-listening');
 });
 
-console.log(`WebSocket proxy listening on ws://0.0.0.0:${WS_PORT}`);
+console.log(`WebSocket proxy listening on ws://${WS_HOST ?? '0.0.0.0'}:${WS_PORT}`);
 console.log(`Telemetry sink: POST /telemetry → ${TELEMETRY_FILE}`);
 console.log(`Playtest sink: POST /playtest → ${PLAYTEST_FILE}`);
 console.log(`Forwarding to OT server at ${OT_HOST}:${OT_LOGIN_PORT} (login) / ${OT_GAME_PORT} (game)`);

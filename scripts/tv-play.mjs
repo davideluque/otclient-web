@@ -54,11 +54,14 @@ export function hostState(ports, owners, root) {
   return { state: 'conflict', message: `Only part of the TV host is running: ${label(owners[i][0])} holds port ${ports[i]}, but nothing serves port ${ports[held.indexOf(false)]}. Stop it, then run this again.` };
 }
 
-/** macOS firewall outputs (`--getglobalstate`, `--getblockall`, `--getappblocked`) to a warning, or null. */
-export function firewallWarning(globalState, blockAll, app) {
+/**
+ * macOS firewall outputs (`--getglobalstate`, `--getblockall`, `--getappblocked`) to a warning, or null.
+ * With `toggling`, tv:play allows Node itself while serving, so only block-all mode is worth a warning.
+ */
+export function firewallWarning(globalState, blockAll, app, toggling = false) {
   if (!globalState.includes('enabled')) return null;
   if (blockAll.includes('enabled')) return 'The macOS firewall blocks all incoming connections, so the TV cannot connect. Turn off "Block all incoming connections" (System Settings → Network → Firewall → Options) while you play at home.';
-  if (!app.includes('permitted')) return 'The macOS firewall may block the TV. See "macOS firewall" in docs/tv/QUICK_START.md.';
+  if (!toggling && !app.includes('permitted')) return 'The macOS firewall may block the TV. See "macOS firewall" in docs/tv/QUICK_START.md.';
   return null;
 }
 
@@ -147,11 +150,15 @@ async function main() {
     say('✓', 'Game server started.');
   }
 
-  // 5. macOS firewall: read-only check.
+  // 5. macOS firewall. With TV_FIREWALL_TOGGLE=1, Node is allowed only while this host runs.
+  const fw = '/usr/libexec/ApplicationFirewall/socketfilterfw';
+  let firewallOn = false;
+  const toggle = process.platform === 'darwin' && env.TV_FIREWALL_TOGGLE === '1';
   if (process.platform === 'darwin') {
-    const fw = '/usr/libexec/ApplicationFirewall/socketfilterfw';
     try {
-      const warning = firewallWarning(quiet(fw, ['--getglobalstate']), quiet(fw, ['--getblockall']), quiet(fw, ['--getappblocked', process.execPath]));
+      const globalState = quiet(fw, ['--getglobalstate']);
+      firewallOn = globalState.includes('enabled');
+      const warning = firewallWarning(globalState, quiet(fw, ['--getblockall']), quiet(fw, ['--getappblocked', process.execPath]), toggle);
       if (warning) say('!', warning);
     } catch { /* firewall tool unavailable */ }
   }
@@ -161,10 +168,23 @@ async function main() {
     say('✓', 'The TV host is already running and now serves this build. Reopen OTClient on the TV.');
     return;
   }
+  let reblock = () => {};
+  if (toggle && firewallOn) {
+    say('🔓', 'Allowing Node through the macOS firewall while the host runs. sudo may ask for your Mac password.');
+    try {
+      loud('sudo', [fw, '--add', process.execPath]);
+      loud('sudo', [fw, '--unblockapp', process.execPath]);
+    } catch { fail('Could not change the macOS firewall. Nothing was started.'); }
+    reblock = () => {
+      say('🔒', 'Blocking Node in the macOS firewall again. sudo may ask for your Mac password.');
+      try { loud('sudo', [fw, '--blockapp', process.execPath]); }
+      catch { say('!', `Node is still allowed. Block it with: sudo ${fw} --blockapp ${process.execPath}`); }
+    };
+  }
   say('▶', 'Starting the TV host. Open OTClient on the TV. Press Ctrl-C to stop.');
   const server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal));
-  server.on('exit', (code) => process.exit(code ?? 0));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => server.kill(signal));
+  server.on('exit', (code) => { reblock(); process.exit(code ?? 0); });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

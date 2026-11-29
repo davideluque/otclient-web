@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'Names and health bars are shown only for creatures on your own floor, as in Tibia, not for creatures one floor above or below.' },
   { date: '2026-11-29', text: 'Turning while walking no longer snaps the screen when the server walks you one tile differently than expected; the character glides there instead.' },
   { date: '2026-11-29', text: 'Each movement tap takes exactly one step: quick taps in a row are no longer lost or doubled, and the screen no longer slides a tile too far and jumps back when you stop walking.' },
   { date: '2026-11-29', text: 'The TV app can play from a hosted server over HTTPS, so the computer no longer has to stay on. Package it once with TV_ORIGIN set to the server address.' },

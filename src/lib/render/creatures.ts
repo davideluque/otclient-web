@@ -81,7 +81,9 @@ export function drawCreatures(
       }
 
       // Nameplate (name + six-band health bar) above the creature's tile.
-      // Cached across pose updates and reparented when its floor changes.
+      // Like Tibia, only creatures on the player's own floor are named;
+      // an unseen plate is destroyed below and rebuilt on return.
+      if (c.z !== world.playerZ) continue;
       seen.add(c.id);
       const markers = creatureMarkerLabel(c);
       const label = markers ? c.name + ' ' + markers : c.name;

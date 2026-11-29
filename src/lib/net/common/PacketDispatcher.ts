@@ -5,12 +5,16 @@ import type { InputPacket } from './InputPacket';
 export type OpcodeHandler = (packet: InputPacket) => void;
 
 export class PacketDispatcher {
-  private frameListener: (() => void) | null = null;
+  private frameListeners = new Set<() => void>();
 
-  /** One-shot liveness observation. Leaves opcode handlers and packet offsets intact. */
+  /**
+   * One-shot liveness observation. Leaves opcode handlers and packet offsets
+   * intact. Several observers may wait at once (TV resume probe, logout intent).
+   */
   nextFrame(listener: () => void): () => void {
-    this.frameListener = listener;
-    return () => { if (this.frameListener === listener) this.frameListener = null; };
+    const once = (): void => listener();
+    this.frameListeners.add(once);
+    return () => { this.frameListeners.delete(once); };
   }
 
   private handlers = new Map<number, OpcodeHandler>();
@@ -38,10 +42,11 @@ export class PacketDispatcher {
    * Processes all opcodes in the packet (some server packets contain multiple).
    */
   dispatch(packet: InputPacket): void {
-    if (this.frameListener && packet.bytesLeft > 0) {
-      const listener = this.frameListener;
-      this.frameListener = null;
-      listener();
+    if (this.frameListeners.size > 0 && packet.bytesLeft > 0) {
+      // Snapshot first: a listener may re-arm for the following frame.
+      const listeners = [...this.frameListeners];
+      this.frameListeners.clear();
+      for (const listener of listeners) listener();
     }
     while (packet.bytesLeft > 0) {
       const opcode = packet.getU8();

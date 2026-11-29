@@ -51,6 +51,7 @@ import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application } from 'pixi.js';
 import { resolveProxyOverride } from './proxyUrl';
+import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 
 enableDiagnosticsDownload();
@@ -65,7 +66,9 @@ const tvFlag = params.get('tv');
 const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
 const padMode = tvMode || params.get('gamepad') === '1';
 let controller: Controller | null = null;
-let requestedLogout = false;
+// Scoped to the outstanding logout exchange: a refused logout (#493) must
+// not make a later, unrelated connection loss look deliberate.
+let logoutIntent: LogoutIntent | null = null;
 // Jamera closes the socket after a death; the death dialog already explains it.
 let diedThisSession = false;
 if (padMode) {
@@ -134,8 +137,9 @@ const login = mountLoginScreen(root, {
       window.dispatchEvent(new Event('tv-world-left'));
       document.querySelector('.tv-render-error')?.remove();
     }
-    controller?.leave(!requestedLogout && !diedThisSession);
-    requestedLogout = false;
+    controller?.leave(!(logoutIntent?.pending ?? false) && !diedThisSession);
+    logoutIntent?.dispose();
+    logoutIntent = null;
     diedThisSession = false;
     // Disconnect/kick: drop the per-session surfaces instead of leaving
     // a live joystick and chat floating over the re-shown login screen.
@@ -215,6 +219,8 @@ const login = mountLoginScreen(root, {
       });
     };
     client.getDispatcher().on(client.getProtocol().serverOpcodes.ReloginWindow, onDeath);
+    logoutIntent?.dispose();
+    logoutIntent = createLogoutIntent(client.getDispatcher());
     startPingLoop(client);
     assetPipeline.load();
     const world = bindGameWorld(client);
@@ -401,12 +407,13 @@ const login = mountLoginScreen(root, {
         onSelect: () => {
           try {
             client.send(client.getProtocol().actions.buildLogout());
-            requestedLogout = true;
+            logoutIntent?.request();
           } catch (e) {
             debugConsole?.warn('[jamera] logout send failed:', e instanceof Error ? e.message : e);
           }
           // The server saves and closes; the disconnect flows through
-          // onLeaveGame, which tears every per-session surface down.
+          // onLeaveGame, which tears every per-session surface down. If it
+          // refuses, frames keep arriving and logoutIntent lapses.
         },
       },
     ]);

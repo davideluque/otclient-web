@@ -118,7 +118,32 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     autoPickCharacter = false;
   };
 
+  let selectedCharacter: CharacterInfo | null = null;
+  let queueTimer: ReturnType<typeof setInterval> | undefined;
+  function stopCountdown(): void {
+    clearInterval(queueTimer);
+    ui.cancelQueue.hidden = true;
+  }
+  ui.cancelQueue.addEventListener('click', () => client.disconnect());
+  events.onQueue = ({message, seconds}) => {
+    const until = Date.now() + seconds * 1000;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      ui.statusEl.textContent = message + ' Retrying in ' + remaining + 's.';
+      if (remaining > 0) return;
+      stopCountdown();
+      if (selectedCharacter && ui.passwordInput.value) client.retryQueue(selectedCharacter, ui.passwordInput.value);
+      else client.disconnect();
+    };
+    ui.cancelQueue.hidden = false;
+    ui.cancelQueue.focus();
+    queueTimer = setInterval(tick, 250);
+    tick();
+  };
+
   events.onStateChange = (state) => {
+    stopCountdown();
+    if (state === 'disconnected') selectedCharacter = null;
     applyClientStateToLoginScreen(ui, state);
     if (state === 'disconnected') disarmAutoCharacterPick();
     if (state === 'in_game') opts.onEnterGame?.(client);
@@ -136,6 +161,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
           ui.statusEl.textContent = 'Loading game assets...';
           await opts.waitForReady();
         }
+        selectedCharacter = char;
         await client.selectCharacter(char);
       } catch (err) {
         // Re-enable selection after a failed attempt so the player can retry
@@ -206,6 +232,7 @@ interface UiHandles {
   form: HTMLFormElement;
   accountInput: HTMLInputElement;
   passwordInput: HTMLInputElement;
+  cancelQueue: HTMLButtonElement;
   loginButton: HTMLButtonElement;
   statusEl: HTMLElement;
   errorEl: HTMLElement;
@@ -222,6 +249,7 @@ function createLoginScreenUi(): UiHandles {
     form: container.querySelector('form')!,
     accountInput: container.querySelector('input[name="account"]') as HTMLInputElement,
     passwordInput: container.querySelector('input[name="password"]') as HTMLInputElement,
+    cancelQueue: container.querySelector('[data-role="cancel-queue"]')!,
     loginButton: container.querySelector('button[type="submit"]') as HTMLButtonElement,
     statusEl: container.querySelector('[data-role="status"]') as HTMLElement,
     errorEl: container.querySelector('[data-role="error"]') as HTMLElement,
@@ -231,6 +259,7 @@ function createLoginScreenUi(): UiHandles {
 
 const STATE_LABELS: Record<GameClientState, string> = {
   disconnected: 'Disconnected.',
+  queued: 'Waiting for an available place…',
   logging_in: 'Logging in…',
   character_list: 'Select a character.',
   entering_game: 'Entering game…',
@@ -256,7 +285,7 @@ function applyClientStateToLoginScreen(ui: UiHandles, state: GameClientState): v
 
   // Hide the stale list when dropping back to pre-character states — keeping
   // it visible would suggest selection is still possible.
-  if (state === 'disconnected' || state === 'logging_in') {
+  if (state === 'disconnected' || state === 'logging_in' || state === 'queued') {
     ui.characterListEl.hidden = true;
   }
 }

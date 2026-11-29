@@ -48,6 +48,9 @@ npm run playtest:report -- path/to/results.jsonl
 | `blood` | Each splash or fluid drawn: item id, fluid type and the sprite pattern chosen, once per pair. |
 | `night` | Each change of server light level, light setting or brightness, with the resulting ambient colour. |
 | `black` | Your verdict only. |
+| `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
+| `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |
 | `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. |
 
 The checks are listed in `src/lib/playtest/checks.ts`. Edit that file to add or retire one.

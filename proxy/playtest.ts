@@ -5,11 +5,22 @@
 // bridge's Origin allowlist when one is configured. Only a fixed shape is
 // accepted: labels, numbers, booleans and a short player note — anything
 // else (stack traces, URLs, free text in other fields) is dropped.
-import { appendFile, mkdir } from 'node:fs/promises';
+import { appendFile, mkdir, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, resolve } from 'node:path';
 
 export const PLAYTEST_MAX_BODY = 64 * 1024;
+/** The proxy may be internet-facing: stop appending once the file is this big. */
+export const PLAYTEST_MAX_FILE_BYTES = 20 * 1024 * 1024;
+let fullWarned = false;
+
+async function fileSize(file: string): Promise<number> {
+  try {
+    return (await stat(file)).size;
+  } catch {
+    return 0; // missing file
+  }
+}
 const MAX_EVENTS = 200;
 const MAX_KEYS = 24;
 const NOTE_MAX = 200;
@@ -91,6 +102,7 @@ export async function handlePlaytest(
   res: ServerResponse,
   allowed: string[],
   file: string,
+  maxFileBytes = PLAYTEST_MAX_FILE_BYTES,
 ): Promise<void> {
   const origin = req.headers.origin;
   if (allowed.length && (!origin || !allowed.includes(origin))) {
@@ -126,6 +138,14 @@ export async function handlePlaytest(
   const lines = parsePlaytestBatch(Buffer.concat(chunks).toString('utf8'), Date.now());
   if (!lines) {
     res.writeHead(400, cors).end();
+    return;
+  }
+  if (lines.length && await fileSize(file) >= maxFileBytes) {
+    if (!fullWarned) {
+      fullWarned = true;
+      console.warn(`playtest file ${file} is over ${maxFileBytes} bytes; refusing further results (move it away to resume)`);
+    }
+    res.writeHead(507, cors).end();
     return;
   }
   if (lines.length) {

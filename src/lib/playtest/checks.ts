@@ -73,6 +73,40 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     verdictHint: 'no part of the map stays black',
   },
   {
+    id: 'items',
+    issue: '#453',
+    title: 'Using and opening items',
+    steps: [
+      'Open your backpack',
+      'Tap a food item and choose Use: it is eaten',
+      'Tap a bag inside the backpack and choose Open: it opens in the same window',
+      'Tap your equipped backpack slot: it opens, tap again to close',
+    ],
+    verdictHint: 'each action works with one tap or click',
+  },
+  {
+    id: 'hud',
+    issue: '#512',
+    title: 'HUD size',
+    steps: [
+      'Settings → HUD size: try 1, 2 and 3 from where you sit',
+      "Check the bars don't overlap the minimap or Battle list",
+    ],
+    verdictHint: 'bars are readable; add the best size to your reply, e.g. /pt hud ok 2',
+    tvOnly: true,
+  },
+  {
+    id: 'padaction',
+    issue: '#460',
+    title: 'Controller target and stop actions',
+    steps: [
+      "Controller spells: put 'Target next monster' on a slot and 'Stop attacking' on another",
+      'Use them near monsters',
+    ],
+    verdictHint: 'one press targets the next monster or stops attacking; no spell is said in chat',
+    tvOnly: true,
+  },
+  {
     id: 'metrics',
     issue: '#507 #521',
     title: 'FPS readout hidden by default',

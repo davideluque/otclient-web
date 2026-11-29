@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handlePlaytest, parsePlaytestBatch, playtestFile, validatePlaytestEvent } from '../../proxy/playtest';
 // @ts-expect-error -- plain ESM helper script without type declarations
 import { filterSince, parseLines, summarize } from '../../scripts/playtest-report.mjs';
@@ -59,10 +59,10 @@ describe('POST /playtest', () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  async function start(allowed: string[]): Promise<{ url: string; file: string }> {
+  async function start(allowed: string[], maxBytes?: number): Promise<{ url: string; file: string }> {
     dir = mkdtempSync(join(tmpdir(), 'playtest-'));
     const file = join(dir, 'nested', 'results.jsonl');
-    server = createServer((req, res) => void handlePlaytest(req, res, allowed, file));
+    server = createServer((req, res) => void handlePlaytest(req, res, allowed, file, maxBytes));
     await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
@@ -85,12 +85,27 @@ describe('POST /playtest', () => {
     expect(lines).toHaveLength(1);
     expect(Object.keys(lines[0])).toEqual(['received', 'session', 't', 'check', 'kind', 'data']);
   });
+
+  it('refuses to grow the file past the size cap with 507', async () => {
+    const { url, file } = await start([], 50);
+    const post = () => fetch(url, { method: 'POST', body: JSON.stringify([ok]), headers: { 'content-type': 'text/plain' } });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await post()).status).toBe(204); // missing file counts as empty
+    const size = readFileSync(file).length;
+    expect(size).toBeGreaterThan(50);
+    expect((await post()).status).toBe(507);
+    expect((await post()).status).toBe(507);
+    expect(readFileSync(file).length).toBe(size);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
 });
 
 describe('playtest report', () => {
   const fixture = [
     { received: 1000, session: 'old1', t: 1, check: 'session', kind: 'start', data: { tv: false } },
     { received: 1100, session: 'old1', t: 2, check: 'tap', kind: 'verdict', data: { ok: true } },
+    { received: 1200, session: 'old1', t: 2, check: 'items', kind: 'verdict', data: { ok: false, note: 'bag opened a new window' } },
     { received: 600_000, session: 'new2', t: 3, check: 'session', kind: 'start', data: { tv: true, gamepad: true, w: 1280, h: 720 } },
     { received: 600_001, session: 'new2', t: 3, check: 'metrics', kind: 'boot', data: { tv: true, metricsParam: false, overlayVisible: false } },
     ...[1, 1, 2, 0].map((steps, i) => ({ received: 600_010 + i, session: 'new2', t: 4, check: 'tap', kind: 'tap',
@@ -105,6 +120,7 @@ describe('playtest report', () => {
     { received: 600_060, session: 'new2', t: 9, check: 'blood', kind: 'fluid', data: { itemId: 2886, subtype: 5, pattern: 5 } },
     { received: 600_070, session: 'new2', t: 10, check: 'night', kind: 'light', data: { level: 40, color: 215, mode: 'follow', brightness: 50, ambient: 0x203050 } },
     { received: 600_080, session: 'new2', t: 11, check: 'blood', kind: 'verdict', data: { ok: false, note: 'water looked red' } },
+    { received: 600_090, session: 'new2', t: 12, check: 'hud', kind: 'verdict', data: { ok: true, note: '2' } },
   ];
   const text = fixture.map((e) => JSON.stringify(e)).join('\n') + '\nnot json\n';
 
@@ -123,13 +139,17 @@ describe('playtest report', () => {
     // TV-only checks stay out of a desktop session's block.
     const old = out.slice(out.indexOf('Session old1'));
     expect(old).not.toContain('[metrics]');
+    expect(old).not.toContain('[hud]');
+    expect(old).toMatch(/\[items\][^\n]*\n {4}verdict: BAD — "bag opened a new window"/);
+    expect(out).toMatch(/\[hud\][^\n]*\n {4}verdict: OK — "2"/);
+    expect(out).toMatch(/\[padaction\][^\n]*\n {4}verdict: \(none yet\)/);
     expect(old).toContain('verdict: OK');
   });
 
   it('filters by minutes or by session', () => {
     const events = parseLines(text);
     expect(filterSince(events, 'new2').every((e: { session: string }) => e.session === 'new2')).toBe(true);
-    expect(filterSince(events, '1', 600_100)).toHaveLength(fixture.length - 2);
+    expect(filterSince(events, '1', 600_100)).toHaveLength(fixture.length - 3);
     expect(filterSince(events, 'missing')).toEqual([]);
   });
 });

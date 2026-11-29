@@ -48,18 +48,24 @@ describe('playtest checks registry', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const check of PLAYTEST_CHECKS) {
       expect(check.id).toMatch(/^[a-z]{2,12}$/);
+      for (const step of check.steps) expect(step).not.toMatch(/\.$/); // checkLine adds the full stops
       expect(check.issue).toMatch(/^#\d+( #\d+)*$/);
       expect(check.title.length).toBeGreaterThan(3);
       expect(check.steps.length).toBeGreaterThan(0);
       expect(check.verdictHint.length).toBeGreaterThan(3);
       expect(findCheck(check.id)).toBe(check);
     }
-    expect(ids).toEqual(expect.arrayContaining(['tap', 'turn', 'idle', 'battle', 'blood', 'night', 'black', 'metrics']));
+    expect(ids).toEqual(expect.arrayContaining(['tap', 'turn', 'idle', 'battle', 'blood', 'night', 'black', 'metrics', 'items', 'hud', 'padaction']));
   });
 
   it('shows the TV-only check only on the TV', () => {
-    expect(checksFor(false).map((c) => c.id)).not.toContain('metrics');
-    expect(checksFor(true).map((c) => c.id)).toContain('metrics');
+    const desktop = checksFor(false).map((c) => c.id);
+    const tv = checksFor(true).map((c) => c.id);
+    for (const id of ['metrics', 'hud', 'padaction']) {
+      expect(desktop).not.toContain(id);
+      expect(tv).toContain(id);
+    }
+    expect(desktop).toContain('items');
   });
 
   it('ends each line with the reply to type', () => {

@@ -38,6 +38,7 @@ import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
 import { GLIDE_PAD, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
 import { reportMetric } from './metrics';
+import type { CreatureStep, ViewCell } from '../playtest/instruments';
 
 
 /**
@@ -60,6 +61,17 @@ let liveItemAnimation: ReturnType<typeof createLiveTileAnimation> | null = null;
 /** Animated scenery currently on screen, for the playtest idle check. */
 export function liveAnimationStats(): { animated: number; animating: boolean } {
   return { animated: liveItemAnimation?.sprites.size ?? 0, animating: liveItemAnimation?.running ?? false };
+}
+
+// Playtest probes (#451, #454); null unless playtest mode is on.
+let forwardStepObserver: ((step: CreatureStep) => void) | null = null;
+export function setForwardStepObserver(observer: ((step: CreatureStep) => void) | null): void {
+  forwardStepObserver = observer;
+}
+let liveViewProbe: (() => { cells: ViewCell[]; pendingMs: number }) | null = null;
+/** Visible cells around the player and how long a tile revision has waited to paint. */
+export function liveViewCells(): { cells: ViewCell[]; pendingMs: number } | null {
+  return liveViewProbe?.() ?? null;
 }
 
 /**
@@ -181,14 +193,16 @@ export function bindRenderer(
   // The server's formula for the step the creature just took: ground
   // speed of the tile it LEFT over its current speed (0x8F updates keep
   // WorldCreature.speed fresh, so hastes shorten the glide immediately).
-  const stepMsFor = (c: WorldCreature, from: PlaybackSample): number => {
-    const groundId = world.getTile(from.x, from.y, from.z)?.items[0]?.id;
+  const groundSpeedAt = (x: number, y: number, z: number): number => {
+    const groundId = world.getTile(x, y, z)?.items[0]?.id;
     const groundAttr = groundId !== undefined
       ? atlas.datIndex.get(groundId)?.attrs.get(DatAttr.Ground)
       : undefined;
-    const groundSpeed = typeof groundAttr === 'number' ? groundAttr : 0;
+    return typeof groundAttr === 'number' ? groundAttr : 0;
+  };
+  const stepMsFor = (c: WorldCreature, from: PlaybackSample): number => {
     const diagonal = from.x !== c.x && from.y !== c.y;
-    return expectedStepMs(c.speed, groundSpeed, diagonal);
+    return expectedStepMs(c.speed, groundSpeedAt(from.x, from.y, from.z), diagonal);
   };
 
   const playbackFor = (c: WorldCreature): { samples: PlaybackSample[]; cadence: number } => {
@@ -205,6 +219,18 @@ export function bindRenderer(
     const last = p.samples[p.samples.length - 1];
     const stepMs = last ? stepMsFor(c, last) : 0;
     appendPlaybackSample(p, { x: c.x, y: c.y, z: c.z, at: c.lastMoveAt ?? performance.now() }, stepMs);
+    const next = p.samples[p.samples.length - 1];
+    if (forwardStepObserver && last && next !== last && next.stepMs !== undefined
+      && c.id !== world.playerCreatureId && next.z === last.z
+      && Math.abs(next.x - last.x) <= 1 && Math.abs(next.y - last.y) <= 1) {
+      const pendingAfter = performance.now() - RENDER_DELAY_MS;
+      forwardStepObserver({
+        id: c.id, at: next.at, stepMs: next.stepMs, speed: c.speed,
+        groundFrom: groundSpeedAt(last.x, last.y, last.z), groundTo: groundSpeedAt(next.x, next.y, next.z),
+        diagonal: next.x !== last.x && next.y !== last.y,
+        queued: p.samples.filter((q) => q.at > pendingAfter).length,
+      });
+    }
     return p;
   };
 
@@ -651,6 +677,28 @@ export function bindRenderer(
   window.addEventListener('resize', onResize);
   window.addEventListener(VIEWPORT_EVENT, onResize);
 
+  const viewProbe = (): { cells: ViewCell[]; pendingMs: number } => {
+    const drawn = [...drawnFloorsBelow(world.playerZ), ...drawnFloorsAbove(firstVisible, world.playerZ)];
+    const cells: ViewCell[] = [];
+    for (let dy = -HALF_H_TOP; dy <= HALF_H_BOTTOM; dy++) {
+      for (let dx = -HALF_W_LEFT; dx <= HALF_W_RIGHT; dx++) {
+        let painted = false;
+        let known = false;
+        for (const z of drawn) {
+          const o = z - world.playerZ;
+          const wx = world.playerX + dx - o;
+          const wy = world.playerY + dy - o;
+          painted ||= floors.get(z)?.has(wx, wy) ?? false;
+          known ||= (world.getTile(wx, wy, z)?.items.length ?? 0) > 0;
+        }
+        cells.push({ dx, dy, painted, known });
+      }
+    }
+    const pendingMs = world.tileRevision !== paintedTileRevision ? performance.now() - lastTileRebuildAt : 0;
+    return { cells, pendingMs };
+  };
+  liveViewProbe = viewProbe;
+
   world.onChange = update;
   // Render immediately in case MapDescription has already populated the
   // world before this binding ran (e.g., assets finished loading after
@@ -659,6 +707,7 @@ export function bindRenderer(
 
   return () => {
     if (liveItemAnimation === itemAnimation) liveItemAnimation = null;
+    if (liveViewProbe === viewProbe) liveViewProbe = null;
     itemAnimation.destroy();
     unsubscribeChat?.();
     if (rafId !== 0) cancelAnimationFrame(rafId);

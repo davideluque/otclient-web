@@ -108,3 +108,99 @@ export function summarizeBattle(entries: readonly BattleOffset[]): PlaytestData 
   }
   return { entries: entries.length, maxDx, maxDy, maxDist: Math.max(maxDx, maxDy), offFloor, outOfRange };
 }
+
+/** One confirmed step of another creature, as the renderer timed its glide. */
+export interface CreatureStep {
+  id: number;
+  /** Arrival time of the move (performance.now()). */
+  at: number;
+  /** Glide duration the renderer computed for this step. */
+  stepMs: number;
+  speed: number;
+  /** Ground speed of the tile left (what the client uses) and entered (what the server uses). */
+  groundFrom: number;
+  groundTo: number;
+  diagonal: boolean;
+  /** Buffered samples still waiting to play behind the render delay. */
+  queued: number;
+}
+
+/** A glide cut below this share of its computed duration counts as too fast. */
+export const FASTWALK_RATIO = 0.7;
+/** At most one outlier event per this long; the rest are counted. */
+export const FASTWALK_GAP_MS = 2000;
+const FASTWALK_MAX_CREATURES = 64;
+
+/**
+ * #451: a forward glide plays over its computed duration unless the next
+ * move arrives first and cuts it (forwardStateAt). Emits a step whose
+ * glide was cut below FASTWALK_RATIO, with the numbers that separate a
+ * wrong formula (interval steady but short) from a delivery burst.
+ */
+export function createFastwalkTracker(emit: (data: PlaytestData) => void): { step(s: CreatureStep): void } {
+  const last = new Map<number, { s: CreatureStep; streak: number }>();
+  let lastEmit = -Infinity;
+  let suppressed = 0;
+  return {
+    step(s) {
+      const prev = last.get(s.id);
+      let streak = 0;
+      if (prev) {
+        const intervalMs = s.at - prev.s.at;
+        const playedMs = Math.min(prev.s.stepMs, intervalMs);
+        if (playedMs < prev.s.stepMs * FASTWALK_RATIO) {
+          streak = prev.streak + 1;
+          if (s.at - lastEmit >= FASTWALK_GAP_MS) {
+            emit({
+              stepMs: prev.s.stepMs, playedMs, intervalMs, ratio: playedMs / prev.s.stepMs,
+              speed: prev.s.speed, groundFrom: prev.s.groundFrom, groundTo: prev.s.groundTo,
+              diagonal: prev.s.diagonal, streak, queued: s.queued, suppressed,
+            });
+            lastEmit = s.at;
+            suppressed = 0;
+          } else {
+            suppressed++;
+          }
+        }
+      }
+      last.delete(s.id);
+      last.set(s.id, { s, streak });
+      if (last.size > FASTWALK_MAX_CREATURES) last.delete(last.keys().next().value as number);
+    },
+  };
+}
+
+/** One screen cell of the visible region, relative to the player. */
+export interface ViewCell {
+  dx: number;
+  dy: number;
+  /** Some drawn floor paints a tile here. */
+  painted: boolean;
+  /** Some drawn floor has a tile with items here in the world model. */
+  known: boolean;
+}
+
+/**
+ * #454: black cells split by cause. `unpainted` cells have a tile in the
+ * world that no floor drew (a client repaint bug); `missing` cells have
+ * no tile at all (never received, or real void such as cave rock).
+ */
+export function summarizeBlack(cells: Iterable<ViewCell>): PlaytestData {
+  const out = { unpainted: 0, missing: 0 };
+  const box = { u: [99, -99, 99, -99], m: [99, -99, 99, -99] };
+  for (const c of cells) {
+    if (c.painted) continue;
+    const k = c.known ? 'u' : 'm';
+    out[c.known ? 'unpainted' : 'missing']++;
+    const b = box[k];
+    b[0] = Math.min(b[0], c.dx); b[1] = Math.max(b[1], c.dx);
+    b[2] = Math.min(b[2], c.dy); b[3] = Math.max(b[3], c.dy);
+  }
+  const data: PlaytestData = { ...out };
+  for (const [k, n] of [['u', out.unpainted], ['m', out.missing]] as const) {
+    if (n === 0) continue;
+    const [x1, x2, y1, y2] = box[k];
+    Object.assign(data, { [`${k}MinDx`]: x1, [`${k}MaxDx`]: x2, [`${k}MinDy`]: y1, [`${k}MaxDy`]: y2 });
+  }
+  return data;
+}

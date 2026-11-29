@@ -23,6 +23,13 @@ function region(left: number): ResolvedTile[] {
 }
 
 describe('TileFloor', () => {
+  it('reports which tiles it draws, skipping covered ones', () => {
+    const floor = new TileFloor(types, () => Texture.WHITE);
+    floor.update([tile(10, 5), tile(11, 5)], new Set([tilePositionKey(11, 5)]));
+    expect([floor.has(10, 5), floor.has(11, 5), floor.has(12, 5)]).toEqual([true, false, false]);
+    floor.destroy();
+  });
+
   it('paints a gliding creature above grass in both occupied columns', () => {
     const floor = new TileFloor(types, () => Texture.WHITE);
     floor.update([tile(100, 7), tile(101, 7)]);

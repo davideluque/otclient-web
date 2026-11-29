@@ -12,14 +12,14 @@
 import { PLAYTEST_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
 import type { GameWorld } from '../GameWorld';
 import { battleCandidates } from '../jamera/battleBinding';
-import { liveAnimationStats } from '../jamera/renderer';
+import { liveAnimationStats, liveViewCells, setForwardStepObserver } from '../jamera/renderer';
 import { computePlayerAmbient, loadBrightness, loadLightMode } from '../lighting';
 import { ChannelId, MessageType } from '../net/common/types';
 import { setConfirmStepObserver, type ConfirmStepResult } from '../render/motion/prewalk';
 import { setFluidPatternObserver } from '../tileRenderer';
 import { checklistLines, checksFor } from './checks';
 import { parsePlaytestCommand } from './command';
-import { createTapTracker, summarizeBattle, summarizeFrames } from './instruments';
+import { createFastwalkTracker, createTapTracker, summarizeBattle, summarizeBlack, summarizeFrames } from './instruments';
 import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from './recorder';
 
 export { PLAYTEST_CHANNEL_ID };
@@ -30,6 +30,8 @@ const OVERLAY_INFO = 0x16;
 const TURN_WINDOW_MS = 5000;
 const IDLE_WINDOW_MS = 10_000;
 const POLL_MS = 1000;
+const BLACK_GAP_MS = 5000;
+const BLACK_MAX_EVENTS = 200;
 
 export interface PlaytestStartOptions {
   proxyUrl: string | null | undefined;
@@ -160,6 +162,10 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
       recorder.record('blood', 'fluid', { itemId, subtype, pattern });
     });
 
+    // fastwalk: other creatures' glides cut short by an early next move.
+    const fastwalk = createFastwalkTracker((data) => recorder.record('fastwalk', 'step', data));
+    setForwardStepObserver((step) => fastwalk.step(step));
+
     // idle: frame cadence and animated scenery over 10 s windows standing still.
     let frames: number[] = [];
     let lastFrame = performance.now();
@@ -183,10 +189,34 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
       windowPos = position();
     }, IDLE_WINDOW_MS));
 
-    // battle + night: polled once a second, recorded on change.
+    // battle + night + black: polled once a second, recorded on change.
     let battleKey = '';
     let lightKey = '';
+    let blackKey = '';
+    let unpaintedBefore = false;
+    let blackAt = -Infinity;
+    let blackEvents = 0;
     timers.push(setInterval(() => {
+      const view = liveViewCells();
+      if (view) {
+        const data = summarizeBlack(view.cells);
+        const unpainted = (data.unpainted as number) > 0;
+        // Unpainted on two polls in a row outlasts the 300 ms repaint throttle.
+        const stuck = unpainted && unpaintedBefore;
+        unpaintedBefore = unpainted;
+        const key = JSON.stringify(data);
+        const now = performance.now();
+        if ((stuck || ((data.missing as number) > 0 && key !== blackKey))
+          && now - blackAt >= BLACK_GAP_MS && blackEvents < BLACK_MAX_EVENTS) {
+          recorder.record('black', 'cells', {
+            ...data, stuck, pendingMs: Math.round(view.pendingMs), z: world.playerZ, light: world.worldLight.level,
+          });
+          blackKey = key;
+          blackAt = now;
+          blackEvents++;
+        }
+      }
+
       const offsets = battleCandidates(world).flatMap((entry) => {
         const c = world.getCreature(entry.id);
         return c ? [{ id: c.id, dx: c.x - world.playerX, dy: c.y - world.playerY, dz: c.z - world.playerZ }] : [];
@@ -224,6 +254,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
         cancelAnimationFrame(rafId);
         setConfirmStepObserver(null);
         setFluidPatternObserver(null);
+        setForwardStepObserver(null);
         manager.setLocalCommandHandler(null);
         recorder.flush();
       },

@@ -24,6 +24,13 @@ export interface PlaytestCheck {
 
 export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   {
+    id: 'selfname',
+    issue: '#535',
+    title: 'Your name stays centred',
+    steps: ['Open the Outfit dialog and change outfit a few times', 'After each change, look at your name and health bar standing still, then walk a few tiles'],
+    verdictHint: 'your name stays centred over your character, standing and walking, for every outfit',
+  },
+  {
     id: 'tap',
     issue: '#449',
     title: 'One tap, one step',

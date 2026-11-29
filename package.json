@@ -25,6 +25,7 @@
     "tv:launch": "node scripts/tv.mjs launch",
     "tv:inspect": "node scripts/tv.mjs inspect",
     "tv:serve": "node scripts/tv.mjs serve",
+    "tv:play": "node scripts/tv-play.mjs",
     "tv:deploy": "node scripts/tv.mjs deploy"
   },
   "devDependencies": {

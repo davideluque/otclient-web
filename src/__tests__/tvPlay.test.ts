@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error -- plain ESM helper script without type declarations
+import { isTVHost, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
+
+describe('tv:play decisions', () => {
+  it('pulls only on a clean main', () => {
+    expect(updatePlan('main', '')).toBeNull();
+    expect(updatePlan('main', '?? telemetry.jsonl\n?? scripts/probe.ts')).toBeNull();
+    expect(updatePlan('main', ' M src/main.ts')).toBe('local changes');
+    expect(updatePlan('feature/x', '')).toBe('on feature/x, not main');
+  });
+
+  it('reinstalls only when the lockfile is newer than the install', () => {
+    expect(needsInstall(10, undefined)).toBe(true);
+    expect(needsInstall(10, 5)).toBe(true);
+    expect(needsInstall(10, 10)).toBe(false);
+    expect(needsInstall(5, 10)).toBe(false);
+  });
+
+  it('reads listening processes from lsof field output', () => {
+    expect(parseListeners('p60685\nccom.docker.backend\nf5\np12\ncnode\nf20\n')).toEqual([
+      { pid: 60685, name: 'com.docker.backend' },
+      { pid: 12, name: 'node' },
+    ]);
+    expect(parseListeners('')).toEqual([]);
+  });
+
+  it('recognises the TV host and nothing else', () => {
+    expect(isTVHost('/usr/local/bin/node scripts/tv.mjs serve')).toBe(true);
+    expect(isTVHost('node --import tsx proxy/server.ts')).toBe(true);
+    expect(isTVHost('node node_modules/.bin/vite --port 8180')).toBe(false);
+    expect(isTVHost('python3 -m http.server 8090')).toBe(false);
+  });
+});

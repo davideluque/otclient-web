@@ -72,7 +72,8 @@ export async function select(page, selector, label) {
       const items = Array.from(root.querySelectorAll('button:enabled,input:enabled')).filter(e => e.getClientRects().length);
       const dest = items.find(e => (e.getAttribute('aria-label') || e.textContent).trim() === label || e.textContent.trim().startsWith(label + '  ·'));
       if (!dest) return 'wait';
-      const current = items.indexOf(document.activeElement);
+      const current = items.indexOf(document.activeElement && document.activeElement.classList.contains('pad-field-target')
+        ? document.activeElement.previousElementSibling : document.activeElement);
       if (items[current] === dest || current === -1 && items[0] === dest) return 'activate';
       if (current === -1) return 13;
       const rects = items.map(e => e.getBoundingClientRect());

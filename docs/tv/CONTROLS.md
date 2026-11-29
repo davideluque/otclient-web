@@ -1,6 +1,6 @@
 # Playing with a DualSense
 
-Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. Selecting an account or password field opens a character grid. Choose **Done** to return to the form. Select **Log in**, then your character. Saving the account and saving the password are separate choices on this TV.
+Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. The D-pad highlights account and password fields. Press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Choose **Done** to return to the form. Select **Log in**, then your character. Saving the account and saving the password are separate choices on this TV.
 
 | During play | What happens |
 |---|---|

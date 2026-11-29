@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { fakeController } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 import { spawnMap } from '../src/__tests__/fixtures/spawnMap.ts';
 
@@ -219,6 +220,57 @@ test('tile and creature occlusion in the rendered mock world', async ({ page }, 
   const [outfit] = await samplePixels(page, testInfo, 'east-step.png', [await page.evaluate(() => window.walkPixel)]);
   [200, 125, 50].forEach((channel, i) => expect(Math.abs(outfit[i] - channel)).toBeLessThanOrEqual(6));
 });
+
+for (const edit of ['tile edit', 'tile and roof edit']) {
+  test('an idle ' + edit + ' reaches the canvas after the repaint throttle', async ({page}) => {
+    await page.setViewportSize({width:1280, height:720});
+    await page.addInitScript(fakeController);
+    for (const [name, body] of Object.entries(mockAssets)) {
+      await page.route('**/assets/760/' + name, route => route.fulfill({body}));
+    }
+    await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Password', {exact:true}).fill('1');
+    await page.getByRole('button', {name:'Log in'}).click();
+    await page.getByRole('button', {name:/Trinity/}).click();
+    await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
+    // Read the existing Pixi scene before the browser discards its WebGL
+    // drawing buffer. Rendering the stage does not run the world update.
+    const tilePixel = () => page.evaluate(() => {
+      const app = window.jameraPixi;
+      const point = app.stage.children[0].toGlobal({x:98*32+16, y:100*32+16});
+      app.render();
+      const gl = app.renderer.gl;
+      const x = Math.floor(point.x * gl.drawingBufferWidth / app.screen.width);
+      const y = gl.drawingBufferHeight - 1 - Math.floor(point.y * gl.drawingBufferHeight / app.screen.height);
+      const rgba = new Uint8Array(4);
+      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      return Array.from(rgba);
+    });
+    await page.evaluate(async () => {
+      const { setMetricsSink } = await import('/src/lib/jamera/metrics.ts');
+      window.editedTilePainted = false;
+      setMetricsSink({ report(name) {
+        if (name === 'repaint' && window.jameraWorld.getTile(98,100,7)?.items[0]?.id === 105) {
+          window.editedTilePainted = true;
+        }
+      }});
+    });
+    const grass = await tilePixel();
+    expect(grass[1]).toBeGreaterThan(grass[0]);
+    await page.locator('.game-menu-btn').click();
+    await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
+    await page.locator('.full-chat-input-row input').fill('fixture idle ' + edit);
+    await page.locator('.full-chat-input-row button').click();
+    await page.locator('.full-chat-close').click();
+    await page.waitForFunction(() => window.jameraWorld.getTile(98,100,7)?.items[0]?.id === 105);
+    // The fixture's new ground is purple. Reading the actual pixels catches a
+    // world revision that reached the parser but never reached the tile layer.
+    await page.waitForFunction(() => window.editedTilePainted, null, {timeout:5000});
+    const [r,g,b] = await tilePixel();
+    expect(Math.max(Math.abs(r-160), Math.abs(g-65), Math.abs(b-160))).toBeLessThanOrEqual(6);
+  });
+}
 
 async function samplePixels(page, testInfo, name, locations) {
   const png = await page.locator('body > canvas').screenshot({ path: testInfo.outputPath(name) });

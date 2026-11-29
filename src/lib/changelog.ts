@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-29', text: 'Scenery changes now finish drawing when you stand still, without having to walk away and come back.' },
   { date: '2026-11-29', text: 'Creatures disappear from Battle and controller targeting when you walk out of sight.' },
   { date: '2026-11-29', text: 'With a controller, highlight a text field and press ✕ to type in the character grid. A pointer click still opens the field directly.' },
   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },

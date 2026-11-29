@@ -1,0 +1,269 @@
+diff --git a/docs/tv/CONTROLS.md b/docs/tv/CONTROLS.md
+index 8cd54e67f4e13a2926862639e35793edac827e4b..0c59cd84133ba63a247dab105de35e23096f08dc 100644
+--- a/docs/tv/CONTROLS.md
++++ b/docs/tv/CONTROLS.md
+@@ -31,3 +31,7 @@ The remote and a USB keyboard remain available. Use the remote's **green key** f
+ 
+ 
+ On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly pressed direction in the game and in menus.
++
++### Choose a monster in Battle
++
++Open Battle from the game menu. Use **Focus next pane** (L1 + R3 by default) until Battle has the white focus outline. D-pad up and down move the yellow outline between creatures. Press ✕ on a monster to attack and return to movement. Player rows cannot be attacked with the pad. The engaged target keeps its red border. Press ○ to leave Battle open or hold ○ to close it.
+diff --git a/scripts/e2e-battle-focus.mjs b/scripts/e2e-battle-focus.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..04ca8d40abfec61c40353fa99885c50a9fc47248
+--- /dev/null
++++ b/scripts/e2e-battle-focus.mjs
+@@ -0,0 +1,56 @@
++import { expect, test } from '@playwright/test';
++import { fakeController, tap } from './controller-flow.mjs';
++import { mockAssets } from './mock-assets.mjs';
++
++test('Battle cursor rejects a player, attacks the second monster and returns cleanly to walking', async ({page}) => {
++  await page.clock.install();
++  await page.addInitScript(fakeController);
++  await page.setViewportSize({width:1280, height:720});
++  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route=>route.fulfill({body}));
++  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password',{exact:true}).fill('1');
++  await page.waitForFunction(() => window.padPolls > 2);
++  await tap(page,10);
++  await page.getByRole('button',{name:'Log in'}).click();
++  await page.getByRole('button',{name:/Trinity/}).click();
++  await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId));
++  await page.locator('.game-menu-btn').click();
++  await page.locator('.game-menu-pane').getByRole('button',{name:'Battle',exact:true}).click();
++
++  await expect(page.locator('.battle-list .entry')).toHaveCount(3);
++  // Distinguish short presses from holds independent of software WebGL speed.
++  const freeze = await page.evaluate(() => Date.now() + 1500);
++  await page.clock.pauseAt(new Date(freeze));
++  async function button(index, down) {
++    await page.evaluate(([i,pressed]) => {
++      Object.assign(window.testPad.buttons[i],{pressed,value:Number(pressed)});
++    }, [index,down]);
++    await page.clock.runFor(50);
++  }
++  async function shortPress(index) { await button(index,true); await button(index,false); }
++  // Focus the open Battle pane using the default L1 + R3 gesture.
++  await button(4,true); await shortPress(11); await button(4,false);
++  const selected = page.locator('.battle-list [data-pad-selected]');
++  await expect(selected).toContainText('Other player');
++  await shortPress(0);
++  await expect(selected).toContainText('Other player');
++  expect(await page.evaluate(() => window.mockReplies.messages.some(s => /Target \d+$/.test(s)))).toBe(false);
++  await shortPress(13);
++  await expect(selected).toContainText('Rat');
++  await shortPress(13);
++  await expect(selected).toContainText('Wolf');
++
++  await button(15,true);
++  await shortPress(0);
++  await expect(selected).toHaveCount(0);
++  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('Target 1073741826')))).toBe(true);
++  await page.clock.runFor(600);
++  await expect(page.locator('.battle-list .targeted')).toContainText('Wolf');
++  expect(await page.evaluate(() => window.mockReplies.east)).toBe(0);
++  expect(await page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('exura')))).toBe(false);
++  await button(15,false);
++  await button(15,true);
++  try { await expect.poll(() => page.evaluate(() => window.mockReplies.east)).toBeGreaterThan(0); }
++  finally { await button(15,false); }
++});
+diff --git a/src/__tests__/controllerBattleFocus.test.ts b/src/__tests__/controllerBattleFocus.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1878a577463ff4bc228153db76eab10a106181c
+--- /dev/null
++++ b/src/__tests__/controllerBattleFocus.test.ts
+@@ -0,0 +1,83 @@
++// @vitest-environment jsdom
++import { afterEach, expect, it, vi } from 'vitest';
++import { createBattleList } from '../lib/battleList';
++import { createBattleFocus } from '../lib/gamepad/battleFocus';
++import { Direction } from '../lib/player';
++
++afterEach(() => document.body.replaceChildren());
++const entries = [1,2,3].map(id => ({id, name:String(id), healthPercent:100, targeted:id === 2}));
++
++it('preserves selection across a reordered refresh, and only leaves for a successful attack', async () => {
++  const list = createBattleList({onSelect:vi.fn()});
++  list.setEntries(entries);
++  const attack = vi.fn((id: number) => id > 1);
++  const pane = createBattleFocus(() => list.el, attack);
++  list.setVisible(false);
++  expect(pane.keys()).toEqual([]);
++  list.setVisible(true);
++  pane.focus('battle');
++  pane.armPrimary();
++  pane.action('pane:use');
++  expect(attack).toHaveBeenLastCalledWith(1);
++  expect(pane.activeKey).toBe('battle');
++  pane.move(Direction.South);
++  list.setEntries([entries[2],entries[1],entries[0]]);
++  await Promise.resolve();
++  expect(list.el.querySelector('[data-pad-selected]')?.getAttribute('data-id')).toBe('2');
++  pane.move(Direction.North);
++  pane.armPrimary();
++  pane.action('pane:use');
++  expect(attack).toHaveBeenLastCalledWith(3);
++  expect(pane.activeKey).toBeNull();
++  expect(list.el.querySelector('[data-pad-selected]')).toBeNull();
++  list.destroy();
++});
++
++it('does not attack a replacement occupying a vanished row; closing or hiding a focused pane cleans up', async () => {
++  const list = createBattleList({onSelect:vi.fn(),onClose:() => list.setVisible(false)});
++  list.setVisible(true);
++  list.setEntries(entries);
++  const attack = vi.fn(() => true);
++  const pane = createBattleFocus(() => list.el, attack);
++  pane.focus('battle');
++  pane.armPrimary();
++  list.setEntries(entries.slice(1));
++  await Promise.resolve();
++  pane.action('pane:use');
++  expect(attack).not.toHaveBeenCalled();
++  pane.move(Direction.South);
++  expect(list.el.querySelector('[data-pad-selected]')?.getAttribute('data-id')).toBe('2');
++  pane.action('pane:close');
++  expect(list.visible).toBe(false);
++  expect(pane.activeKey).toBeNull();
++  list.destroy();
++});
++
++it('selects the first row when an opened list receives its first refresh', async () => {
++  const list = createBattleList({onSelect:vi.fn()});
++  const pane = createBattleFocus(() => list.el, () => false);
++  pane.focus('battle');
++  expect(list.el.querySelector('[data-pad-selected]')).toBeNull();
++  list.setEntries(entries);
++  await Promise.resolve();
++  expect(list.el.querySelector('[data-pad-selected]')?.getAttribute('data-id')).toBe('1');
++  pane.leave();
++  list.destroy();
++});
++
++
++it('cancels a pending activation when the cursor changes during the same press', () => {
++  const list = createBattleList({onSelect:vi.fn()});
++  list.setEntries(entries);
++  const attack = vi.fn(() => true);
++  const pane = createBattleFocus(() => list.el, attack);
++  pane.focus('battle');
++  pane.armPrimary();
++  pane.move(Direction.South);
++  pane.action('pane:use');
++  expect(attack).not.toHaveBeenCalled();
++  pane.armPrimary();
++  pane.action('pane:use');
++  expect(attack).toHaveBeenCalledWith(2);
++  list.destroy();
++});
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index 52f0c3b9e433827c608e4a3b06d61bf9bc23fbcd..7a61e7be4a2745bd20933aa6e903f4bb3ea42f00 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'Use the controller to choose a specific monster in Battle. A yellow outline follows your selection, and pressing ✕ attacks it and returns to walking.' },
+   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+diff --git a/src/lib/gamepad/battleFocus.ts b/src/lib/gamepad/battleFocus.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5448642d5cdd0b4e6b9d9b23b42190a66694ac0e
+--- /dev/null
++++ b/src/lib/gamepad/battleFocus.ts
+@@ -0,0 +1,76 @@
++import { Direction } from '../player';
++
++/** Battle rebuilds its rows as the world changes. Keep the cursor on a creature ID
++ * instead of a list index so a replacement can never inherit an attack press. */
++export function createBattleFocus(getPanel: () => HTMLElement | null, attack: (id: number) => boolean) {
++  let panel: HTMLElement | null = null;
++  let selected: string | undefined;
++  let waitingForEntries = false;
++  let armed: string | undefined;
++  let observer: MutationObserver | undefined;
++  const visible = (el: HTMLElement | null) => !!el?.isConnected && !el.hidden && el.style.display !== 'none';
++  const rows = () => Array.from(panel?.querySelectorAll<HTMLButtonElement>('.entry[data-id]') ?? []);
++  function paint(scroll = false): void {
++    const items = rows();
++    if (waitingForEntries && items.length) {
++      selected = items[0].dataset.id;
++      waitingForEntries = false;
++    }
++    const current = items.find(row => row.dataset.id === selected);
++    if (!current) selected = undefined;
++    for (const row of items) row.toggleAttribute('data-pad-selected', row === current);
++    if (scroll) current?.scrollIntoView?.({block:'nearest'});
++  }
++  function leave(): void {
++    observer?.disconnect();
++    observer = undefined;
++    panel?.removeAttribute('data-pad-battle-focus');
++    panel?.querySelector('[data-pad-selected]')?.removeAttribute('data-pad-selected');
++    panel = null;
++    selected = undefined;
++    armed = undefined;
++    waitingForEntries = false;
++  }
++  return {
++    keys: () => visible(getPanel()) ? ['battle'] : [],
++    get activeKey(): string | null {
++      if (panel && !visible(panel)) leave();
++      return panel ? 'battle' : null;
++    },
++    get legend(): string { return 'D-pad Choose creature · ✕ Attack monster · ○ Leave Battle'; },
++    focus(key: string): void {
++      leave();
++      const el = getPanel();
++      if (key !== 'battle' || !el || !visible(el)) return;
++      panel = el;
++      panel.setAttribute('data-pad-battle-focus','');
++      waitingForEntries = true;
++      paint(true);
++      observer = new MutationObserver(() => paint());
++      observer.observe(panel.querySelector('.entries')!, {childList:true});
++    },
++    move(direction: Direction): void {
++      if (direction !== Direction.North && direction !== Direction.South) return;
++      const items = rows();
++      const i = items.findIndex(row => row.dataset.id === selected);
++      const next = i < 0 ? 0 : Math.min(items.length - 1, Math.max(0, i + (direction === Direction.North ? -1 : 1)));
++      if (selected !== items[next]?.dataset.id) armed = undefined;
++      selected = items[next]?.dataset.id;
++      paint(true);
++    },
++    armPrimary(): void { armed = selected; },
++    action(action: string): void {
++      if (!panel) return;
++      if (action === 'pane:use') {
++        const row = rows().find(entry => entry.dataset.id === selected);
++        const same = row && armed === selected;
++        armed = undefined;
++        if (same && attack(Number(row.dataset.id))) leave();
++      } else if (action === 'pane:close') {
++        panel.querySelector<HTMLButtonElement>('.drag-handle button')?.click();
++        leave();
++      } else if (action === 'pane:leave') leave();
++    },
++    leave,
++  };
++}
+diff --git a/src/lib/gamepad/controller.css b/src/lib/gamepad/controller.css
+index 8f63085b4393e920ba35ab57f08bba5250497210..aea3c340861d557a8f68fe73889f7a60ca120d9f 100644
+--- a/src/lib/gamepad/controller.css
++++ b/src/lib/gamepad/controller.css
+@@ -7,3 +7,7 @@
+ .pad-active :focus { outline:3px solid #ffdc68 !important; outline-offset:-3px }
+ 
+ [data-pad-dialog] button[aria-pressed=true] {background:#425f43;border-color:#a3d695}
++
++/* Preserve the existing target border; the yellow outline follows the pad cursor. */
++.battle-list[data-pad-battle-focus] { outline: 2px solid #fff; }
++.battle-list .entry[data-pad-selected] { outline: 2px solid #ffd75e; outline-offset: -2px; }

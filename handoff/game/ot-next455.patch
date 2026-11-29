@@ -1,0 +1,247 @@
+diff --git a/proxy/mockOtServer.ts b/proxy/mockOtServer.ts
+index ce76d0f..8c8daf9 100644
+--- a/proxy/mockOtServer.ts
++++ b/proxy/mockOtServer.ts
+@@ -267,6 +267,14 @@ const gameServer = net.createServer((socket) => {
+         // payload: opcode, U8 type, string text
+         const len = payload[2] | (payload[3] << 8);
+         const text = payload.subarray(4, 4 + len).toString('latin1');
++        if (text === 'fixture clear target scenery' && process.env.MOCK_OCCLUSION_FIXTURE === '1') {
++          // Uncover the rat and wolf in this connection's occlusion fixture.
++          const changes = new FrameWriter();
++          changes.u8(0x6c).pos(SPAWN.x + 1, SPAWN.y + 2, SPAWN.z).u8(1);
++          changes.u8(0x6c).pos(SPAWN.x, SPAWN.y + 4, SPAWN.z).u8(1);
++          send(changes);
++          break;
++        }
+         if (text === 'fixture target loss') simulateTargetLoss = true;
+         if (layoutFixture(text)) break;
+         const w = new FrameWriter();
+diff --git a/scripts/e2e-attack-square.mjs b/scripts/e2e-attack-square.mjs
+new file mode 100644
+index 0000000..f2f41cf
+--- /dev/null
++++ b/scripts/e2e-attack-square.mjs
+@@ -0,0 +1,43 @@
++import {expect, test} from '@playwright/test';
++import {fakeController, tap} from './controller-flow.mjs';
++import {mockAssets} from './mock-assets.mjs';
++
++test('R3 moves the visible red square between monsters and L3 clears it', async ({page}) => {
++  await page.setViewportSize({width:1280, height:720});
++  await page.addInitScript(fakeController);
++  for (const [name, body] of Object.entries(mockAssets)) {
++    await page.route('**/assets/760/' + name, route => route.fulfill({body}));
++  }
++  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password', {exact:true}).fill('1');
++  await page.getByRole('button', {name:'Log in'}).click();
++  await page.getByRole('button', {name:/Trinity/}).click();
++  await page.locator('.game-menu-btn').click();
++  await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
++  await page.locator('.full-chat-input-row input').fill('fixture clear target scenery');
++  await page.locator('.full-chat-input-row button').click();
++  await page.locator('.full-chat-close').click();
++  await page.waitForFunction(() => window.jameraWorld.getTile(101,102,7)?.items.length === 1);
++
++  const markers = () => page.evaluate(() => {
++    const app = window.jameraPixi;
++    app.render();
++    const gl = app.renderer.gl;
++    return [102,104].map(y => {
++      const p = app.stage.children[0].toGlobal({x:100*32+4, y:y*32+16});
++      const rgba = new Uint8Array(4);
++      gl.readPixels(Math.floor(p.x * gl.drawingBufferWidth / app.screen.width),
++        gl.drawingBufferHeight - 1 - Math.floor(p.y * gl.drawingBufferHeight / app.screen.height),
++        1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
++      return rgba[0] > 120 && rgba[1] < 30 && rgba[2] < 30;
++    });
++  });
++  await tap(page, 10); // wake the fake pad
++  expect(await markers()).toEqual([false,false]);
++  for (const [button, id, expected] of [[11,1073741825,[true,false]], [11,1073741826,[false,true]], [10,0,[false,false]]]) {
++    await tap(page, button);
++    await page.waitForFunction(id => window.mockReplies.messages.some(s => s.endsWith('Target ' + id)), id);
++    await expect.poll(markers).toEqual(expected);
++  }
++});
+diff --git a/src/__tests__/combatBinding.test.ts b/src/__tests__/combatBinding.test.ts
+index d2c3ca5..01c11ad 100644
+--- a/src/__tests__/combatBinding.test.ts
++++ b/src/__tests__/combatBinding.test.ts
+@@ -227,3 +227,21 @@ it('continues hunting after a kill and cancellation without echoing a stop packe
+   expect(sent).toHaveLength(2);
+   binding.destroy();
+ });
++
++it('refreshes the visible attack marker on selection, retarget, cancellation and stop', () => {
++  const {client, dispatcher} = makeClient();
++  const rat = {id:0x40000001, x:100, y:99, z:7, health:100};
++  const wolf = {...rat, id:0x40000002, y:102};
++  const world = makeWorld([rat, wolf]);
++  const combat = bindCombat(client, world);
++  const seen: number[] = [];
++  world.onChange = () => seen.push(combat.targetId);
++  combat.attackNextMonster();
++  vi.advanceTimersByTime(1000);
++  combat.attackNextMonster();
++  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
++  vi.advanceTimersByTime(600);
++  combat.setAttacking(false);
++  expect(seen).toEqual([rat.id, wolf.id, 0, rat.id, 0]);
++  combat.destroy();
++});
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index eecbc4e..edc3e76 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'A red square follows the creature you are attacking and disappears when you stop.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+   { date: '2026-11-28', text: 'Tall scenery now covers creatures standing just west of it, and top decorations on their own square stay in front.' },
+diff --git a/src/lib/jamera/combatBinding.ts b/src/lib/jamera/combatBinding.ts
+index a55ddca..e64ea80 100644
+--- a/src/lib/jamera/combatBinding.ts
++++ b/src/lib/jamera/combatBinding.ts
+@@ -62,6 +62,11 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
+   const protocol = client.getProtocol();
+   let attacking = false;
+   let currentTarget = 0;
++  const setTarget = (id: number): void => {
++    if (id === currentTarget) return;
++    currentTarget = id;
++    world.onChange?.();
++  };
+   const retryAfter = new Map<number, number>();
+ 
+   const send = (packet: { toUint8Array(): Uint8Array }): boolean => {
+@@ -117,7 +122,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
+     if (!attacking || client.getState() !== 'in_game') return;
+     const target = nearestCreatureId();
+     if (target !== currentTarget) {
+-      currentTarget = target;
++      setTarget(target);
+       send(protocol.actions.buildAttack(target));
+     }
+   };
+@@ -131,7 +136,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
+     attackBtn.textContent = attacking ? '✋' : '⚔';
+     attackBtn.style.borderColor = attacking ? '#d9534f' : '#555';
+     if (!attacking && currentTarget !== 0) {
+-      currentTarget = 0;
++      setTarget(0);
+       send(protocol.actions.buildAttack(0)); // stop
+     } else {
+       retarget();
+@@ -143,7 +148,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
+     // The same packet reports a refusal, death, or loss of sight and carries no ID.
+     // Keep the player's auto-attack preference and let the next poll reacquire.
+     if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
+-    currentTarget = 0;
++    setTarget(0);
+   });
+ 
+   attackBtn.addEventListener('click', () => setAttacking(!attacking));
+@@ -157,7 +162,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
+     attacking = true;
+     attackBtn.textContent = '✋';
+     attackBtn.style.borderColor = '#d9534f';
+-    currentTarget = id;
++    setTarget(id);
+     send(protocol.actions.buildAttack(id));
+   };
+ 
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedf..147ca68 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -599,6 +599,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
+     teardownRenderer = bindRenderer(
+       world, atlas, app, chatManager,
+       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
++      () => teardownCombat?.targetId ?? 0,
+     );
+     if (tvMode) window.dispatchEvent(new Event('tv-world-ready'));
+     debugConsole?.info('[jamera] renderer bound to GameWorld');
+diff --git a/src/lib/jamera/renderer.ts b/src/lib/jamera/renderer.ts
+index 3c5388f..d7189f1 100644
+--- a/src/lib/jamera/renderer.ts
++++ b/src/lib/jamera/renderer.ts
+@@ -70,6 +70,7 @@ export function bindRenderer(
+   app: Application,
+   chatManager?: ChatManager,
+   prewalk?: PrewalkState,
++  getTargetId?: () => number,
+ ): () => void {
+   let root: Container | null = null;
+   // Deepest first, with both tiles and creatures sharing each floor's
+@@ -120,6 +121,7 @@ export function bindRenderer(
+   let paintedFirstVisible = NaN;
+   let lastTileRebuildAt = 0;
+   let creatureKey = '';
++  let paintedTarget = 0;
+   // Outfit tint compositions are expensive; cache them for the lifetime
+   // of this binding (i.e. per session).
+   const tintedCache: TintedTextureCache = new Map();
+@@ -516,7 +518,8 @@ export function bindRenderer(
+     // ── Creature layers (cheap): poses + creature state ──
+     // Refresh creatures on newly visible floors as well as on pose changes.
+     const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}`;
+-    if (ck !== creatureKey) {
++    const target = getTargetId?.() ?? 0;
++    if (ck !== creatureKey || target !== paintedTarget) {
+       for (const m of movables) {
+         if (m.isSprite) m.node.destroy({ children: true });
+       }
+@@ -524,9 +527,10 @@ export function bindRenderer(
+       movables = drawCreatures(
+         world, atlas, layers, tintedCache, nameplates,
+         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
+-        now, selfPlateLayer,
++        now, selfPlateLayer, target,
+       );
+       creatureKey = ck;
++      paintedTarget = target;
+     }
+ 
+     // ── Light overlay: server world light × brightness preference ──
+diff --git a/src/lib/render/creatures.ts b/src/lib/render/creatures.ts
+index 1df4d21..0732cb1 100644
+--- a/src/lib/render/creatures.ts
++++ b/src/lib/render/creatures.ts
+@@ -1,4 +1,4 @@
+-import { Container } from 'pixi.js';
++import { Container, Graphics } from 'pixi.js';
+ import { renderPlayer, type TintedTextureCache } from '../tileRenderer';
+ import { partitionByFloor } from './floorStack';
+ import { createNameplate, type NameplateHandle } from './nameplate';
+@@ -49,6 +49,7 @@ export function drawCreatures(
+   isMoving: (creature: WorldCreature) => boolean,
+   now: number,
+   selfPlateLayer: Container | null,
++  targetId = 0,
+ ): CreatureDisplay[] {
+   const movables: CreatureDisplay[] = [];
+   const x1 = world.playerX - HALF_W_LEFT - GLIDE_PAD;
+@@ -66,7 +67,15 @@ export function drawCreatures(
+     visible.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+ 
+     for (const c of visible) {
+-      const sprite = renderCreature(c, atlas, tintedCache, walkPhase(isMoving(c), now));
++      let sprite = renderCreature(c, atlas, tintedCache, walkPhase(isMoving(c), now));
++      if (c.id === targetId && c.health > 0 && c.z === world.playerZ) {
++        // An inset leaves the server's temporary outer attacker square visible.
++        // Children share the outfit's interpolated position and roof occlusion.
++        sprite ??= new Container();
++        sprite.addChild(new Graphics()
++          .rect(c.x * TILE_SIZE + 4, c.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8)
++          .stroke({ color: 0xff0000, width: 2 }));
++      }
+       if (sprite) {
+         sprite.zIndex = creatureDrawOrder(c.y, c.x);
+         container.addChild(sprite);

@@ -1,0 +1,164 @@
+[
+  {
+    "path": "game/ot-next455.patch",
+    "base": "7ba7837f318b20b87944714ba17bf942e5e438d6",
+    "summary": "#455 target square. Focused browser red/green. The full suite failed hold-to-recast.",
+    "sha256": "a972177df196a519a3e0ecf7da0f463d71791d7c55e71bd85a98a97d49cb07ef"
+  },
+  {
+    "path": "game/ot-next471.patch",
+    "base": "7ba7837f318b20b87944714ba17bf942e5e438d6",
+    "summary": "#471 live animation. Focused pixel and timing tests only.",
+    "sha256": "64d3855b14add9a9f6848403b1f41c3742acfd8c8320c3b28d31e8f2e86d0b1f"
+  },
+  {
+    "path": "game/nodelay489.patch",
+    "base": "7ba7837f318b20b87944714ba17bf942e5e438d6",
+    "summary": "#489 proxy no-delay change. Full browser gate pending.",
+    "sha256": "b516e889e62945b61d92024854190d89796c5377e3e9a32f92517c6b9a973414"
+  },
+  {
+    "path": "game/items465.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "#465 controller item slots, independent changes. Integrate after #460 and #464.",
+    "sha256": "1baa25103d921d1535645d3882b15a201092f26cdaaca58f4eab40d2fd138983"
+  },
+  {
+    "path": "game/test465.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "#465 assembled prerequisite experiment. Use for reproduction only.",
+    "sha256": "3a0e063b42bc2ed85d9cdbe48f053d362f48d4a716c755fa48d4d6fa87382389"
+  },
+  {
+    "path": "game/light-pair.patch",
+    "base": "22801d18defca1267185f8b33d8ad8bde7739f7e",
+    "summary": "#498/#499 rehearsed semantic conflict. Preserve both the night palette and mode selector.",
+    "sha256": "290ceda7f997f9ea046a05cb8af0db1bfc8d8047c519cc1dfc244f40051d4f93"
+  },
+  {
+    "path": "game/play495latest.patch",
+    "base": "bcc8b97171b5960fbcff506a3a5a1c3d611a2c13",
+    "summary": "#501 reproduction against the previously merged host helper. Evaluate against current main.",
+    "sha256": "0606a66c2e6eb8f764f48c64c9c6dc7fe55327a4b12e8860680deaf9e26bf4b2"
+  },
+  {
+    "path": "controller/issue-453.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Plain carried-item Use/Open. Local 27 browser tests passed. Production TV gate first failed due to a local symlink; rerun pending.",
+    "sha256": "4f1a313a49acd5d1f261548a938a69738c8db4a2a39cbde87a6841aa9b1a15b0"
+  },
+  {
+    "path": "controller/issue-460a.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Named controller actions. Includes fix waiting for two neutral frames after a mode change. Full-suite rerun pending.",
+    "sha256": "8f52ef8548a12e3db297e98bdb66cf25dfdadf318a33644dd30e46575a463ee7"
+  },
+  {
+    "path": "controller/issue-460b.patch",
+    "base": "7ba7837f318b20b87944714ba17bf942e5e438d6",
+    "summary": "Gesture preferences, Classic/default layouts, tap/hold and chords. Includes 460a as a rehearsal. Preserve the newer main hatDiagonal code.",
+    "sha256": "66e01730ba673d251f6f80dc59c30eba0c0c85a2c3c76fbf60c2e2fa0f6b6221"
+  },
+  {
+    "path": "controller/issue-461.patch",
+    "base": "7ba7837f318b20b87944714ba17bf942e5e438d6",
+    "summary": "Right stick turning. Includes previous stages as a rehearsal.",
+    "sha256": "44b7acc7363540114c9c76161e5c4c434d2106e5a025bc4ecf9987f2722152f9"
+  },
+  {
+    "path": "controller/issue-462.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "World targeting outline, HUD and front/underfoot action. Includes previous stages. Apply only the 462 delta and retain final #497 ground-source safety.",
+    "sha256": "34c8bfef2a05a8181532ee538b1ceb9626bf4c6b60bc906e86f0a03dcf3bd05d"
+  },
+  {
+    "path": "controller/issue-463.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Container focus and paced take-all. Includes upstream stage copies. Later revisions guard item swaps, fluid subtype, damage and reservations.",
+    "sha256": "ccbc5f4f9059d947ae0ff59feba5934d2c12e6d2d5154046dab5e47e2036ec15"
+  },
+  {
+    "path": "controller/issue-464a.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Independent observable equipment state. Small two-file seam. Full browser gate pending.",
+    "sha256": "68a0f36dab3cf701984df66bd50adc7df59b8c8e942930f66f9c39c391180fd0"
+  },
+  {
+    "path": "controller/issue-464b.patch",
+    "base": "ec45aa6508ed41c56940cfe504b35dbd21267217",
+    "summary": "Focus own backpack and equipment. Includes earlier stages. Preserve #467 final creature-ID checks; this rehearsal predates them.",
+    "sha256": "27d20b355af4b19b5c9944d587532ad0a5e04c6e49a0b8d9249732f0685c0859"
+  },
+  {
+    "path": "controller/issue-467.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Destination chooser, live identity validation and verified 0x84 for targeted monsters. Three focused browser scenarios passed. Server proposal santi1584/jameraServer76#24.",
+    "sha256": "2bbe69e2e29dca37c913c01c15e1d5eb202ec816834ea53ff18be7ce54d2b41b"
+  },
+  {
+    "path": "session/issue-466.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "#466 unit/browser work. Reconcile with current main and run full gates.",
+    "sha256": "3833ec2cad72be280eb8ec81c3aeba33e5c2a4a0798e26d2bbe3a54fc0857220"
+  },
+  {
+    "path": "session/issue-468.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "#468 unit/browser work. Reconcile with current main and run full gates.",
+    "sha256": "d44d9c23298e9d969382ab4b70d7a1028b2620d7d2454a077cded9d7dca7450e"
+  },
+  {
+    "path": "session/issue-474.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "#474 unit/browser work. Reconcile with current main and run full gates.",
+    "sha256": "564a10b60b23ea2c8a2bddfda2fb69e38f96ac01739f792500bceb9443fbba5d"
+  },
+  {
+    "path": "session/s466-runtime-reference.diff",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "#466 runtime wiring reference. Check interaction with #460.",
+    "sha256": "06c1082de7eb2c954ed345aa1c0dbfd9fc54b0b58270d7c09ec846871a3a1143"
+  },
+  {
+    "path": "session/new-468-queue-test.mjs",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "#468 additional cancel/reconnect test for integration with #494.",
+    "sha256": "1ca6aa34c5434fe0a31589c6cbd386430f53a3d94605de64f20b91aa6496954c"
+  },
+  {
+    "path": "walk/449-original-failing-test.patch",
+    "base": "1f64fc5c6ea09c7a6d8f14047fcd00843113ea0b",
+    "summary": "Historical walking stage. Rebase and retest after #488.",
+    "sha256": "efd09943d198cb2f7ff5270888119ca952d9b8ba0651082d469449dabbf3f404"
+  },
+  {
+    "path": "walk/449-short-taps.patch",
+    "base": "7ba7837f318b20b87944714ba17bf942e5e438d6",
+    "summary": "Historical walking stage. Rebase and retest after #488.",
+    "sha256": "5c30b41861bc75126914ca5a204909c3e8a27102b1c5df0759001a03883bcbc2"
+  },
+  {
+    "path": "walk/450-ground.patch",
+    "base": "7ba7837f318b20b87944714ba17bf942e5e438d6",
+    "summary": "Historical walking stage. Rebase and retest after #488.",
+    "sha256": "de2d718c8315107d87f2cbeb13d02d2fb7e8d8daa2345842e7aaa193b1d679a2"
+  },
+  {
+    "path": "walk/450-queued-turn.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Historical walking stage. Rebase and retest after #488.",
+    "sha256": "f17ae0c7a94489fc41f5a4ef9b489d41d9b25cba49fa91162fe23baa357facc9"
+  },
+  {
+    "path": "walk/486-assembled.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Assembled simulation only. Do not merge this patch.",
+    "sha256": "c3e1dd7f52724f164a615ce67dd1bf71222ff73075add83cf6fcac295a1d358d"
+  },
+  {
+    "path": "walk/486-feature-only.patch",
+    "base": "39864b9cf57e9e81a9245d6f0e807ffd70950ffe",
+    "summary": "Apply after prerequisite stages.",
+    "sha256": "ab523fc64a5bce340a38f76e1a3a5034817aca646db2bba1c2f3de19d7fca95b"
+  }
+]

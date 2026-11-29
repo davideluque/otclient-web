@@ -1,0 +1,239 @@
+diff --git a/docs/tv/CONTROLS.md b/docs/tv/CONTROLS.md
+index 8cd54e67f4e13a2926862639e35793edac827e4b..66044760448211ad1e722b255f049b51551a1f71 100644
+--- a/docs/tv/CONTROLS.md
++++ b/docs/tv/CONTROLS.md
+@@ -17,7 +17,7 @@ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust
+ 
+ | Game menu | What you can do |
+ |---|---|
+-| Controller spells | Choose a layer and button, then pick a spell or clear the slot. **Repeat while held** is optional per slot. Spells that require a name or other argument are marked unavailable. |
++| Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, or clear the slot. Combat actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
+ | Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Calibration also opens this screen after saving a profile. |
+ | Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
+ | Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Item actions, map use, and choosing a use-with destination require a pointer. |
+diff --git a/scripts/e2e-controller.mjs b/scripts/e2e-controller.mjs
+index f22851361502533ebe86e29fb9844fb0f5410b41..a2700f1b65e0526525e7ad9b767f9a08a599ddb6 100644
+--- a/scripts/e2e-controller.mjs
++++ b/scripts/e2e-controller.mjs
+@@ -472,3 +472,19 @@ test('rolling a calibrated hat from north to northeast walks east', async ({page
+   await expect(page.locator('body > canvas')).toBeVisible();
+   await verifyHatRoll(page);
+ });
++
++test('a named slot uses combat targeting, appears on the HUD, and never says its binding', async ({page}) => {
++  await fallbackSession(page);
++  await page.locator('.game-menu-btn').click();
++  await page.getByRole('button',{name:'Controller spells',exact:true}).click();
++  await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
++  await page.getByRole('button',{name:'Target next monster',exact:true}).click();
++  await page.getByRole('button',{name:'Close',exact:true}).click();
++  await expect(page.locator('.controller-hud li').first()).toHaveText('✕ Target next monster');
++  // The mapper intentionally consumes held buttons on the UI → game transition.
++  // Let it observe a neutral game frame before presenting the new press.
++  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
++  await tap(page,0);
++  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 1073741825')))).toBe(true);
++  expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.includes('action:next')))).toBe(false);
++});
+diff --git a/src/__tests__/controllerConfiguration.test.ts b/src/__tests__/controllerConfiguration.test.ts
+index 8c4de891504ed5e741913fbf6030466a98b68cec..386ab08197055ffae2b2e3038d5f6f74b5117581 100644
+--- a/src/__tests__/controllerConfiguration.test.ts
++++ b/src/__tests__/controllerConfiguration.test.ts
+@@ -1,7 +1,7 @@
+ // @vitest-environment happy-dom
+ import { afterEach, expect, it, vi } from 'vitest';
+ import { openBindings } from '../lib/gamepad/editor';
+-import { loadBindings, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
++import { loadBindings, saveBindings, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
+ afterEach(() => document.body.replaceChildren());
+ 
+ it('assigns and clears one later-layer slot without changing the others', () => {
+@@ -45,3 +45,23 @@ it('persists repeat for one slot and leaves the other 23 off', () => {
+   editor.close();
+   localStorage.clear();
+ });
++
++it('assigns a named action to one slot without losing other saved spells', () => {
++  localStorage.clear();
++  const bindings = loadBindings();
++  bindings[23] = 'exori';
++  const editor = openBindings(bindings, () => saveBindings(bindings));
++  editor.el.querySelector('button')!.click();
++  const target = Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Target next monster');
++  expect(target).toBeDefined();
++  target!.click();
++  const saved = loadBindings();
++  expect(saved[23]).toBe('exori');
++  expect(saved[0]).toBe('action:next');
++  editor.close();
++
++  const sheet = openBindings(saved, () => {}, true);
++  expect(sheet.el.querySelector('button')?.textContent).toContain('Target next monster');
++  sheet.close();
++  localStorage.clear();
++});
+diff --git a/src/__tests__/gamepadMapping.test.ts b/src/__tests__/gamepadMapping.test.ts
+index 3a57cafb24fade4816515ce27c07101381517310..8556e4b753abdf8066704f49296b63070e232400 100644
+--- a/src/__tests__/gamepadMapping.test.ts
++++ b/src/__tests__/gamepadMapping.test.ts
+@@ -80,3 +80,17 @@ it('follows the newly pressed cardinal when rolling a shared hat across a diagon
+   expect(frame(['right'])).toEqual([]);
+   expect(frame(['up','right'])).toEqual([{focus:Direction.North}]);
+ });
++
++it('dispatches a named slot action once and never casts or repeats it', () => {
++  const bindings = ['action:next', 'action:stop'];
++  const repeats = [true, true];
++  let state = idle();
++  const frame = (buttons: Button[], time: number) => {
++    state = mapFrame(state, {pressed:new Set(buttons), left:[0,0],right:[0,0]}, 'game', bindings, time, repeats);
++    return state.actions;
++  };
++  frame([],0);
++  expect(frame(['cross'],50)).toEqual(['next']);
++  expect(frame(['cross'],500)).toEqual([]);
++  expect(frame(['circle'],700)).toEqual(['stop']);
++});
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index 52f0c3b9e433827c608e4a3b06d61bf9bc23fbcd..7f6256b2366c4d8d79a3f4907d18f51b973960b6 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'Controller spell slots can also target the next monster or stop attacking. Assign either action in Controller spells.' },
+   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+diff --git a/src/lib/gamepad/bindings.ts b/src/lib/gamepad/bindings.ts
+index 3ac76acf0ea45a8414377f361bd1e23ac7960659..133c38dcb1fd11284f8ed9036577ebaa76b6ca37 100644
+--- a/src/lib/gamepad/bindings.ts
++++ b/src/lib/gamepad/bindings.ts
+@@ -1,4 +1,5 @@
+ import { loadSpellSlots, spellByWords } from '../spells';
++import { namedAction } from './actions';
+ import { slots } from './mapping';
+ 
+ export const glyphs = ['✕','○','□','△','R1','R2'];
+@@ -10,7 +11,7 @@ export function loadBindings(): string[] {
+   try {
+     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
+     if (Array.isArray(value) && value.length === layers.length * slots.length
+-      && value.every((word) => word === '' || typeof word === 'string' && spellByWords(word))) return value.map(castable);
++      && value.every((word) => word === '' || typeof word === 'string' && (spellByWords(word) || namedAction(word)))) return value.map(castable);
+   } catch { /* Use the current touch slots on first use or invalid data. */ }
+   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(castable);
+ }
+diff --git a/src/lib/gamepad/editor.ts b/src/lib/gamepad/editor.ts
+index 0bf3b007f4c840c1797c7bfad0f18ca3a5d58386..05dfd80910bd740cb55f8c82e5b639e896eac233 100644
+--- a/src/lib/gamepad/editor.ts
++++ b/src/lib/gamepad/editor.ts
+@@ -1,3 +1,4 @@
++import { namedActions, namedAction, bindingLabel } from './actions';
+ import { SPELLS } from '../spells';
+ import { glyphs, layers } from './bindings';
+ import { dialog } from './focus';
+@@ -15,8 +16,10 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+       rows.appendChild(document.createElement('strong')).textContent = layer;
+       glyphs.forEach((glyph, i) => {
+         const index = l*6+i;
+-        const b = panel.button(glyph + ' ' + (words[index] || '—') + (repeatSlots?.[index] ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
+-        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (words[index] || 'Empty') + (repeatSlots?.[index] ? ' · repeats' : ''));
++        const label = bindingLabel(words[index]);
++        const repeats = repeatSlots?.[index] && !namedAction(words[index]);
++        const b = panel.button(glyph + ' ' + (label || '—') + (repeats ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
++        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (label || 'Empty') + (repeats ? ' · repeats' : ''));
+         b.disabled = readOnly;
+         if (selected === index && !readOnly) b.focus();
+       });
+@@ -28,7 +31,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+   function picker() {
+     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
+     panel.button('Back to slots', grid).dataset.padBack = '';
+-    if (repeatSlots) {
++    if (repeatSlots && !namedAction(words[selected])) {
+       const repeat = panel.button('Repeat while held', () => {
+         repeatSlots[selected] = !repeatSlots[selected];
+         repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
+@@ -41,6 +44,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+     panel.el.appendChild(list);
+     const assign = (word: string) => { words[selected] = word; change(); grid(); };
+     panel.button('Clear slot', () => assign(''), list).focus();
++    for (const entry of namedActions) panel.button(entry.label, () => assign(entry.id), list);
+     for (const spell of SPELLS) {
+       const reason = spell.parameter ? ' · requires ' + spell.parameter : '';
+       const choice = panel.button(spell.name + ' · ' + spell.words + reason, () => assign(spell.words), list);
+diff --git a/src/lib/gamepad/hud.ts b/src/lib/gamepad/hud.ts
+index 3abfc7bba5a149dbe6e6ed0ae2056f225199564a..9cc3862c45247ec3f73a29ef166892d163e09d55 100644
+--- a/src/lib/gamepad/hud.ts
++++ b/src/lib/gamepad/hud.ts
+@@ -1,4 +1,5 @@
+ import { spellByWords, spellIconUrl } from '../spells';
++import { namedAction } from './actions';
+ import { glyphs, layers } from './bindings';
+ 
+ function ensureStyles() {
+@@ -30,6 +31,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
+     items.forEach((item, i) => {
+       const words = bindings[layer * 6 + i] || '';
+       if (item.dataset.words !== words) {
++        const command = namedAction(words);
+         const spell = spellByWords(words);
+         const icon = spell && spellIconUrl(spell);
+         item.replaceChildren(glyphs[i] + ' ');
+@@ -39,11 +41,11 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
+           image.alt = spell.name;
+           item.appendChild(image);
+         }
+-        item.append(words || '—');
+-        item.title = spell ? spell.name + ' · ' + words : 'Empty slot';
++        item.append(command?.label || words || '—');
++        item.title = command ? command.label : spell ? spell.name + ' · ' + words : 'Empty slot';
+         item.dataset.words = words;
+       }
+-      const cooling = String(!!words && cooldown(words) > now);
++      const cooling = String(!!words && !namedAction(words) && cooldown(words) > now);
+       if (item.dataset.cooling !== cooling) item.dataset.cooling = cooling;
+     });
+   }, destroy: () => el.remove() };
+diff --git a/src/lib/gamepad/mapping.ts b/src/lib/gamepad/mapping.ts
+index 15116fc84de4923936988412a804c836ac1b70c5..ae413e817ba79a3a87d6d69df22a94fb2c67b449 100644
+--- a/src/lib/gamepad/mapping.ts
++++ b/src/lib/gamepad/mapping.ts
+@@ -1,3 +1,4 @@
++import { namedAction } from './actions';
+ import { Direction } from '../player';
+ import { directionFromKnob } from '../joystick';
+ 
+@@ -69,6 +70,11 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
+       const words = bindings[slot];
+       if (!words || !pressed.has(button)) return;
+       const first = edge(button);
++      const command = namedAction(words);
++      if (command) {
++        if (first) actions.push(command.action);
++        return;
++      }
+       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
+       if (repeatSlots?.[slot] && (first || armed)) repeatingSlots |= 1 << i;
+       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
+diff --git a/src/lib/gamepad/actions.ts b/src/lib/gamepad/actions.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b524f06f0d347bc6983a06d2af429c3200dce53
+--- /dev/null
++++ b/src/lib/gamepad/actions.ts
+@@ -0,0 +1,13 @@
++/** Stable binding IDs live alongside existing spell words in the 24 saved slots. */
++export const namedActions = [
++  {id:'action:next', action:'next', label:'Target next monster'},
++  {id:'action:stop', action:'stop', label:'Stop attacking'},
++] as const;
++
++export function namedAction(binding: string) {
++  return binding.startsWith('action:') ? namedActions.find(entry => entry.id === binding) : undefined;
++}
++
++export function bindingLabel(binding: string): string {
++  return namedAction(binding)?.label ?? binding;
++}

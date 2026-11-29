@@ -1,0 +1,524 @@
+diff --git a/docs/tv/TOMORROW.md b/docs/tv/TOMORROW.md
+index 8f4cba5..4e243e5 100644
+--- a/docs/tv/TOMORROW.md
++++ b/docs/tv/TOMORROW.md
+@@ -54,6 +54,10 @@
+ 
+ The [controller guide](CONTROLS.md) lists every game binding, menu and recovery shortcut. For repeatable 4× and 6× desktop CPU samples, see [the stress measurements](PERF.md).
+ 
++## Walking capture for #450 and #451
++
++Launch with `npm run tv:launch -- --logs` while the host is serving the TV build with diagnostics enabled. Walk from road to grass and back, then hold one direction and turn. Include a short recording of any jump or of a nearby creature changing pace. In `docs/tv/device-events.jsonl`, the `walk-steps` batches report predicted and confirmed step durations and both ground IDs. The optional `intervalMs` is the time between that creature's move packets, including network jitter and time spent standing still. A ground ID of zero means the ground was unknown. Keep the recording and matching timestamps together for #447.
++
+ ## Verification status
+ 
+ | Capability | Verified by tests here | Verified in real Chromium 79 on x64 CI | On the TV, 2026-11-28 ([session notes](HARDWARE-SESSION.md)) |
+diff --git a/scripts/e2e-ground-timing.mjs b/scripts/e2e-ground-timing.mjs
+new file mode 100644
+index 0000000..1c977c1
+--- /dev/null
++++ b/scripts/e2e-ground-timing.mjs
+@@ -0,0 +1,55 @@
++import { readFile } from 'node:fs/promises';
++import { expect, test } from '@playwright/test';
++import { mockAssets } from './mock-assets.mjs';
++
++test('a move across the grass/road boundary uses the same terrain cost in the prediction and confirmation', async ({ page }) => {
++  const file = new URL('../test-results/tv-diagnostics/device-events.jsonl', import.meta.url);
++  const started = Date.now();
++  async function recordedSteps() {
++    try {
++      const lines = (await readFile(file, 'utf8')).trim().split('\n');
++      return lines.map(line => JSON.parse(line))
++        .filter(row => row.received >= started && row.event.kind === 'walk-steps')
++        .flatMap(row => row.event.steps);
++    } catch { return []; } // The proxy can be creating/appending the file.
++  }
++  // Fixed times avoid racing a delayed Playwright command on software WebGL.
++  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
++  await page.setViewportSize({ width: 1280, height: 720 });
++  for (const [name, body] of Object.entries(mockAssets)) {
++    await page.route('**/assets/760/' + name, route => route.fulfill({ body }));
++  }
++  await page.goto('/jamera.html?tv=1&tvlogs=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password', { exact: true }).fill('1');
++  await page.getByRole('button', { name: 'Log in' }).click();
++  await page.getByRole('button', { name: /Trinity/ }).click();
++  await page.locator('.game-menu-btn').click();
++  await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
++  await page.locator('.full-chat-input-row input').fill('fixture record steps');
++  await page.locator('.full-chat-input-row button').click();
++  await page.locator('.full-chat-close').click();
++  await page.waitForFunction(() => window.jameraWorld?.getTile(100, 100, 7)?.items[0]?.id === 101);
++
++  await page.clock.pauseAt(new Date('2030-01-01T01:00:00Z'));
++  for (const [key, destinationX, fromGround, toGround, stepMs] of [
++    ['ArrowRight', 101, 101, 102, 681], ['ArrowLeft', 100, 102, 101, 454],
++  ]) {
++    await page.keyboard.down(key);
++    try { await page.clock.runFor(75); }
++    finally { await page.keyboard.up(key); }
++    await expect.poll(() => page.evaluate(() => window.jameraWorld.playerX)).toBe(destinationX);
++    // The real server commits the step asynchronously. Catch its batched trace
++    // after the browser has sampled the new position.
++    await page.clock.runFor(40);
++    await page.clock.fastForward(1200);
++    for (const phase of ['prediction', 'confirmation']) {
++      await expect.poll(async () => (await recordedSteps()).some(step =>
++        step.phase === phase && step.fromGround === fromGround && step.toGround === toGround
++        && step.stepMs === stepMs)).toBe(true);
++    }
++  }
++  const confirmations = (await recordedSteps()).filter(step => step.phase === 'confirmation');
++  expect(confirmations[0].intervalMs).toBeUndefined();
++  expect(confirmations[1].intervalMs).toBeGreaterThan(0);
++});
+diff --git a/src/__tests__/prewalk.test.ts b/src/__tests__/prewalk.test.ts
+index b0d2188..2767586 100644
+--- a/src/__tests__/prewalk.test.ts
++++ b/src/__tests__/prewalk.test.ts
+@@ -304,17 +304,18 @@ describe('beginRoute (tap-to-walk prediction)', () => {
+       .toEqual({ x: 102, y: 201, moving: false });
+   });
+ 
+-  it('asks stepMsFrom per departure tile, flagging diagonals', () => {
++  it('passes each destination and its preceding tile, including diagonals', () => {
+     const pw = createPrewalk();
+     const asked: Array<{ x: number; y: number; diagonal: boolean }> = [];
+     // east, then north-east (an escape move in a real route).
+-    beginRoute(pw, ANCHOR, [1, 4], 1000, (from, diagonal) => {
+-      asked.push({ x: from.x, y: from.y, diagonal });
++    beginRoute(pw, ANCHOR, [1, 4], 1000, (to, from) => {
++      const diagonal = from.x !== to.x && from.y !== to.y;
++      asked.push({ x: to.x, y: to.y, diagonal });
+       return diagonal ? 2 * SLOW_STEP_MS : SLOW_STEP_MS;
+     });
+     expect(asked).toEqual([
+-      { x: 100, y: 200, diagonal: false },
+-      { x: 101, y: 200, diagonal: true },
++      { x: 101, y: 200, diagonal: false },
++      { x: 102, y: 199, diagonal: true },
+     ]);
+     // The diagonal lands one tile north-east over its doubled duration.
+     expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 3))
+@@ -379,3 +380,12 @@ describe('flushPrewalk', () => {
+     expect(prewalkStateAt(pw, 1000)).toBeNull();
+   });
+ });
++
++it('uses the ground being entered on both legs of a mixed-terrain route', () => {
++  const pw = createPrewalk();
++  const groundAt = (x: number) => x === 101 ? 100 : 150;
++  // Road east, then grass west. The server charges each step using the
++  // ground under the creature after movement (Creature::getStepDuration).
++  beginRoute(pw, ANCHOR, [1, 3], 0, destination => groundAt(destination.x) * 5);
++  expect(pw.steps.map(step => step.stepMs)).toEqual([500, 750]);
++});
+diff --git a/src/__tests__/smoothWalk.test.ts b/src/__tests__/smoothWalk.test.ts
+index e5042ea..dac10a0 100644
+--- a/src/__tests__/smoothWalk.test.ts
++++ b/src/__tests__/smoothWalk.test.ts
+@@ -86,13 +86,13 @@ describe('playbackPosAt (playout buffer)', () => {
+ 
+ describe('expectedStepMs (server step-duration formula)', () => {
+   it('matches otserv getStepDuration: 1000 × ground / speed', () => {
+-    // NPC base speed 110 on grass (ground speed 150) ≈ 1364ms/tile.
+-    expect(expectedStepMs(110, 150, false)).toBe(1364);
+-    expect(expectedStepMs(220, 150, false)).toBe(682);
++    // NPC base speed 110 on grass (ground speed 150) uses 1363ms/tile after integer division.
++    expect(expectedStepMs(110, 150, false)).toBe(1363);
++    expect(expectedStepMs(220, 150, false)).toBe(681);
+   });
+ 
+   it('doubles on diagonal steps', () => {
+-    expect(expectedStepMs(220, 150, true)).toBe(1364);
++    expect(expectedStepMs(220, 150, true)).toBe(1362);
+   });
+ 
+   it('clamps degenerate values instead of freezing or teleporting', () => {
+diff --git a/src/__tests__/stepDuration.test.ts b/src/__tests__/stepDuration.test.ts
+new file mode 100644
+index 0000000..866f8f0
+--- /dev/null
++++ b/src/__tests__/stepDuration.test.ts
+@@ -0,0 +1,30 @@
++import { describe, expect, it } from 'vitest';
++import { DatAttr, type ThingType } from '../lib/dat';
++import { tileStepDuration } from '../lib/jamera/stepDuration';
++
++const grass = { x: 100, y: 100, z: 7 };
++const road = { x: 101, y: 100, z: 7 };
++const unknown = { x: 102, y: 100, z: 7 };
++const world = { getTile(x: number, y: number, z: number) {
++  if (x !== grass.x && x !== road.x) return undefined;
++  return { x, y, z, things: [], items: [{ id: x }], creatures: [] };
++} };
++function ground(speed: number): Pick<ThingType, 'attrs'> {
++  return { attrs: new Map([[DatAttr.Ground, speed]]) };
++}
++const dat = new Map([[100, ground(150)], [101, ground(100)]]);
++
++describe('Jamera terrain duration', () => {
++  it('uses the newly occupied tile for both grass-road and road-grass crossings', () => {
++    expect(tileStepDuration(world, dat, 220, grass, road)).toBe(454);
++    expect(tileStepDuration(world, dat, 220, road, grass)).toBe(681);
++  });
++  it('reads known departure ground if the destination is missing, then defaults to grass', () => {
++    expect(tileStepDuration(world, dat, 220, road, unknown)).toBe(454);
++    expect(tileStepDuration(world, undefined, 220, road, unknown)).toBe(681);
++  });
++  it('charges twice the integer duration on a diagonal or floor change', () => {
++    expect(tileStepDuration(world, dat, 220, grass, { ...road, y: 101 })).toBe(908);
++    expect(tileStepDuration(world, dat, 220, road, { ...grass, z: 6 })).toBe(1362);
++  });
++});
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index eecbc4e..02050e0 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'Walking onto a road or slower ground changes your glide speed at the terrain boundary. Nearby creatures follow the same terrain.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+   { date: '2026-11-28', text: 'Tall scenery now covers creatures standing just west of it, and top decorations on their own square stay in front.' },
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedf..b156bba 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -38,9 +38,10 @@ import { bindCombat, type CombatBindingHandle } from './combatBinding';
+ import { loadBrightness, saveBrightness } from '../lighting';
+ import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
+ import { LIGHT_PREF_EVENT } from './renderer';
+-import { expectedStepMs } from '../render/motion/forward';
++import { tileStepDuration, type WalkStepSample } from './stepDuration';
++import type { WirePosition } from '../net/common/types';
+ import {
+-  beginRoute, beginStep, createPrewalk, flushPrewalk, prewalkContinuation, prewalkStateAt,
++  beginRoute, beginStep, createPrewalk, flushPrewalk, prewalkContinuation, prewalkStateAt, stepDestination,
+ } from '../render/motion/prewalk';
+ import { resolveSelfMotionMode } from '../render/motion/selfMotion';
+ import { createJoystick } from '../joystick';
+@@ -89,8 +90,11 @@ if (tvMode) {
+     }
+   });
+ }
+-if (tvMode && params.get('tvlogs') === '1' && proxyUrl) {
+-  void import('../tv/logs').then(({ startTVLogs }) => startTVLogs(proxyUrl));
++let writeWalkSample: ((sample: WalkStepSample) => void) | undefined;
++const traceWalk = tvMode && params.get('tvlogs') === '1' && proxyUrl
++  ? (sample: WalkStepSample) => writeWalkSample?.(sample) : undefined;
++if (traceWalk && proxyUrl) {
++  void import('../tv/logs').then(({ startTVLogs }) => { writeWalkSample = startTVLogs(proxyUrl); });
+ }
+ const clientVersion = parseClientVersion(params.get('clientVersion'));
+ const rendererPreference = params.get('renderer') === 'webgpu' ? 'webgpu' : 'webgl';
+@@ -587,7 +591,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
+             { x: world.playerX, y: world.playerY, z: world.playerZ },
+             route,
+             performance.now(),
+-            (from, diagonal) => selfStepMsFrom(world, from, diagonal),
++            (to, from) => selfStepDuration(world, from, to),
+           );
+           // Same idle-start wake as onStepSent: a tap from a still
+           // scene arms no rAF loop and gets no world change until the
+@@ -599,6 +603,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
+     teardownRenderer = bindRenderer(
+       world, atlas, app, chatManager,
+       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
++      traceWalk,
+     );
+     if (tvMode) window.dispatchEvent(new Event('tv-world-ready'));
+     debugConsole?.info('[jamera] renderer bound to GameWorld');
+@@ -695,23 +700,12 @@ let teardownMovement: (() => void) | null = null;
+ // walk controller (sends), reconciled and drawn by the renderer.
+ const selfPrewalk = createPrewalk();
+ 
+-/**
+- * The step duration the server will charge for a predicted step leaving
+- * `from`: that tile's ground speed over the player's current speed.
+- * Before the atlas is ready there is no ground attribute to read;
+- * expectedStepMs falls back to its default ground.
+- */
+-function selfStepMsFrom(
+-  world: GameWorld,
+-  from: { x: number; y: number; z: number },
+-  diagonal: boolean,
+-): number {
++function selfStepDuration(world: GameWorld, from: WirePosition, to: WirePosition): number {
+   const speed = world.getCreature(world.playerCreatureId)?.speed ?? 0;
+-  const groundId = world.getTile(from.x, from.y, from.z)?.items[0]?.id;
+-  const groundAttr = groundId !== undefined && assetPipeline.atlas
+-    ? assetPipeline.atlas.datIndex.get(groundId)?.attrs.get(DatAttr.Ground)
+-    : undefined;
+-  return expectedStepMs(speed, typeof groundAttr === 'number' ? groundAttr : 0, diagonal);
++  return tileStepDuration(world, assetPipeline.atlas?.datIndex, speed, from, to,
++    traceWalk && ((fromGround, toGround, stepMs) => traceWalk({
++      phase: 'prediction', creatureId: world.playerCreatureId, fromGround, toGround, stepMs,
++    })));
+ }
+ 
+ /**
+@@ -720,10 +714,10 @@ function selfStepMsFrom(
+  * prewalkContinuation skips a route's unconfirmed tail, which beginStep
+  * is about to drop (Codex review, #305).
+  */
+-function predictedSelfStepMs(world: GameWorld): number {
++function predictedSelfStepMs(world: GameWorld, dir: Direction): number {
+   const from = prewalkContinuation(selfPrewalk)
+     ?? { x: world.playerX, y: world.playerY, z: world.playerZ };
+-  return selfStepMsFrom(world, from, false);
++  return selfStepDuration(world, from, stepDestination(from, dir));
+ }
+ 
+ function bindMovementInput(client: GameClient, world: GameWorld): void {
+@@ -757,7 +751,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
+         { x: world.playerX, y: world.playerY, z: world.playerZ },
+         dir,
+         now,
+-        predictedSelfStepMs(world),
++        predictedSelfStepMs(world, dir),
+       );
+       // Wake the renderer: starting from idle there is no armed rAF loop
+       // and no world change until the confirmation — exactly the round
+diff --git a/src/lib/jamera/renderer.ts b/src/lib/jamera/renderer.ts
+index 3c5388f..b7bc12e 100644
+--- a/src/lib/jamera/renderer.ts
++++ b/src/lib/jamera/renderer.ts
+@@ -19,13 +19,13 @@ import { CombatTextRenderer } from './combatText';
+ import { SpeechBubbleRenderer } from '../chat/SpeechBubbleRenderer';
+ import type { ChatManager } from '../chat/ChatManager';
+ import type { GameWorld, WorldCreature } from '../GameWorld';
+-import { DatAttr } from '../dat';
++import { tileStepDuration, type WalkStepSample } from './stepDuration';
+ import type { SpriteAtlas } from '../spriteAtlas';
+ import type { PlaybackSample, PlaybackState, RenderPos } from '../render/motion/types';
+ import {
+   RENDER_DELAY_MS, STEP_GLIDE_DEFAULT_MS, appendPlaybackSample, playbackStateAt,
+ } from '../render/motion/playout';
+-import { expectedStepMs, forwardStateAt } from '../render/motion/forward';
++import { forwardStateAt } from '../render/motion/forward';
+ import {
+   confirmSelfMoves, prewalkActiveStep, prewalkStateAt, settlePrewalk, type PrewalkState,
+ } from '../render/motion/prewalk';
+@@ -70,6 +70,7 @@ export function bindRenderer(
+   app: Application,
+   chatManager?: ChatManager,
+   prewalk?: PrewalkState,
++  traceWalk?: (sample: WalkStepSample) => void,
+ ): () => void {
+   let root: Container | null = null;
+   // Deepest first, with both tiles and creatures sharing each floor's
+@@ -159,25 +160,12 @@ export function bindRenderer(
+   let movables: CreatureDisplay[] = [];
+ 
+   // Per-creature playout buffers (see playbackPosAt).
+-  const playback = new Map<number, { samples: PlaybackSample[]; cadence: number }>();
++  const playback = new Map<number, { samples: PlaybackSample[]; cadence: number; lastArrivalAt?: number }>();
+ 
+   // Self position changes seen so far, for attributing new ones to the
+   // pre-walk prediction chain (same counter the walk controller reads).
+   let seenSelfSteps = world.selfSteps;
+ 
+-  // The server's formula for the step the creature just took: ground
+-  // speed of the tile it LEFT over its current speed (0x8F updates keep
+-  // WorldCreature.speed fresh, so hastes shorten the glide immediately).
+-  const stepMsFor = (c: WorldCreature, from: PlaybackSample): number => {
+-    const groundId = world.getTile(from.x, from.y, from.z)?.items[0]?.id;
+-    const groundAttr = groundId !== undefined
+-      ? atlas.datIndex.get(groundId)?.attrs.get(DatAttr.Ground)
+-      : undefined;
+-    const groundSpeed = typeof groundAttr === 'number' ? groundAttr : 0;
+-    const diagonal = from.x !== c.x && from.y !== c.y;
+-    return expectedStepMs(c.speed, groundSpeed, diagonal);
+-  };
+-
+   const playbackFor = (c: WorldCreature): { samples: PlaybackSample[]; cadence: number } => {
+     let p = playback.get(c.id);
+     if (!p) {
+@@ -190,8 +178,15 @@ export function bindRenderer(
+       playback.set(c.id, p);
+     }
+     const last = p.samples[p.samples.length - 1];
+-    const stepMs = last ? stepMsFor(c, last) : 0;
+-    appendPlaybackSample(p, { x: c.x, y: c.y, z: c.z, at: c.lastMoveAt ?? performance.now() }, stepMs);
++    if (last && last.x === c.x && last.y === c.y && last.z === c.z) return p;
++    const previousArrival = p.lastArrivalAt;
++    const at = c.lastMoveAt ?? performance.now();
++    const stepMs = last ? tileStepDuration(world, atlas.datIndex, c.speed, last, c,
++      traceWalk && ((fromGround, toGround, duration) => traceWalk({
++        phase: 'confirmation', creatureId: c.id, fromGround, toGround, stepMs: duration,
++        intervalMs: previousArrival === undefined ? undefined : Math.round(at - previousArrival),
++      }))) : 0;
++    appendPlaybackSample(p, { x: c.x, y: c.y, z: c.z, at }, stepMs);
+     return p;
+   };
+ 
+diff --git a/src/lib/jamera/stepDuration.ts b/src/lib/jamera/stepDuration.ts
+new file mode 100644
+index 0000000..e2ee45e
+--- /dev/null
++++ b/src/lib/jamera/stepDuration.ts
+@@ -0,0 +1,40 @@
++import type { GameWorld } from '../GameWorld';
++import { DatAttr, type ThingType } from '../dat';
++import type { WirePosition } from '../net/common/types';
++import { expectedStepMs } from '../render/motion/forward';
++
++export interface WalkStepSample {
++  phase: 'prediction' | 'confirmation';
++  creatureId: number;
++  fromGround: number;
++  toGround: number;
++  stepMs: number;
++  /** Interval since this creature's preceding move packet, absent on first steps. */
++  intervalMs?: number;
++}
++
++export type StepGroundTrace = (fromGround: number, toGround: number, stepMs: number) => void;
++
++/** Jamera reads the ground under the creature after it has moved. An
++ * unmapped destination uses the last known ground, then the motion default. */
++export function tileStepDuration(
++  world: Pick<GameWorld, 'getTile'>,
++  dat: ReadonlyMap<number, Pick<ThingType, 'attrs'>> | undefined,
++  speed: number,
++  from: WirePosition,
++  to: WirePosition,
++  trace?: StepGroundTrace,
++): number {
++  const idAt = (tile: WirePosition) => world.getTile(tile.x, tile.y, tile.z)?.items[0]?.id;
++  const groundSpeed = (id: number | undefined): number | undefined => {
++    const value = id === undefined ? undefined : dat?.get(id)?.attrs.get(DatAttr.Ground);
++    return typeof value === 'number' && value > 0 ? value : undefined;
++  };
++  const toId = idAt(to);
++  const destinationSpeed = groundSpeed(toId);
++  const fromId = !destinationSpeed || trace ? idAt(from) : undefined;
++  const doubled = from.z !== to.z || (from.x !== to.x && from.y !== to.y);
++  const stepMs = expectedStepMs(speed, destinationSpeed ?? groundSpeed(fromId) ?? 0, doubled);
++  trace?.(fromId ?? 0, toId ?? 0, stepMs);
++  return stepMs;
++}
+diff --git a/src/lib/render/motion/forward.ts b/src/lib/render/motion/forward.ts
+index c08b9e3..23bfd99 100644
+--- a/src/lib/render/motion/forward.ts
++++ b/src/lib/render/motion/forward.ts
+@@ -20,8 +20,8 @@ export const FORWARD_STEP_MAX_MS = 2500;
+ export function expectedStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean): number {
+   if (creatureSpeed <= 0) return STEP_GLIDE_DEFAULT_MS;
+   const ground = groundSpeed > 0 ? groundSpeed : 150;
+-  const dur = ((1000 * ground) / creatureSpeed) * (diagonal ? 2 : 1);
+-  return Math.max(FORWARD_STEP_MIN_MS, Math.min(FORWARD_STEP_MAX_MS, Math.round(dur)));
++  const dur = Math.floor((1000 * ground) / creatureSpeed) * (diagonal ? 2 : 1);
++  return Math.max(FORWARD_STEP_MIN_MS, Math.min(FORWARD_STEP_MAX_MS, dur));
+ }
+ 
+ /**
+diff --git a/src/lib/render/motion/prewalk.ts b/src/lib/render/motion/prewalk.ts
+index 017f484..f611050 100644
+--- a/src/lib/render/motion/prewalk.ts
++++ b/src/lib/render/motion/prewalk.ts
+@@ -1,4 +1,4 @@
+-import type { WalkDirection } from '../../net/common/types';
++import type { WalkDirection, WirePosition } from '../../net/common/types';
+ import type { PlaybackState } from './types';
+ 
+ /**
+@@ -53,6 +53,11 @@ const DIR_DELTA: Record<WalkDirection, { dx: number; dy: number }> = {
+   7: { dx: -1, dy: -1 },
+ };
+ 
++export function stepDestination(from: WirePosition, dir: WalkDirection): WirePosition {
++  const { dx, dy } = DIR_DELTA[dir];
++  return { x: from.x + dx, y: from.y + dy, z: from.z };
++}
++
+ export interface PrewalkStep {
+   fromX: number;
+   fromY: number;
+@@ -138,7 +143,7 @@ export function beginStep(
+  * replaces its current walk. The pending cap doesn't apply: the whole
+  * route is legitimately outstanding server-side, and a mispredicted
+  * tail flushes at the first disagreeing confirmation like any other
+- * mismatch. Step durations come per tile from `stepMsFrom` — ground
++ * mismatch. Step durations come from each destination tile — ground
+  * changes along the route change the pace.
+  */
+ export function beginRoute(
+@@ -146,27 +151,26 @@ export function beginRoute(
+   anchor: { x: number; y: number; z: number },
+   route: ReadonlyArray<WalkDirection>,
+   now: number,
+-  stepMsFrom: (from: { x: number; y: number; z: number }, diagonal: boolean) => number,
++  durationFor: (to: WirePosition, from: WirePosition) => number,
+ ): void {
+   flushPrewalk(pw);
+   pw.fromRoute = true;
+   let from = anchor;
+   let startAt = now;
+   for (const dir of route) {
+-    const { dx, dy } = DIR_DELTA[dir];
+-    const diagonal = dx !== 0 && dy !== 0;
+-    const stepMs = stepMsFrom(from, diagonal);
++    const to = stepDestination(from, dir);
++    const stepMs = durationFor(to, from);
+     pw.steps.push({
+       fromX: from.x,
+       fromY: from.y,
+-      toX: from.x + dx,
+-      toY: from.y + dy,
++      toX: to.x,
++      toY: to.y,
+       z: from.z,
+       startAt,
+       stepMs,
+       confirmed: false,
+     });
+-    from = { x: from.x + dx, y: from.y + dy, z: from.z };
++    from = to;
+     startAt += stepMs;
+   }
+ }
+diff --git a/src/lib/tv/logs.ts b/src/lib/tv/logs.ts
+index 1cc5f2d..34e6c8c 100644
+--- a/src/lib/tv/logs.ts
++++ b/src/lib/tv/logs.ts
+@@ -1,8 +1,10 @@
++import type { WalkStepSample } from '../jamera/stepDuration';
++
+ /** Startup exceptions are reported by the classic handler in jamera.html. */
+-export function startTVLogs(proxy: string): void {
++export function startTVLogs(proxy: string): (sample: WalkStepSample) => void {
+   const endpoint = proxy.replace(/^ws/, 'http') + '/tv/log';
+   const build = document.querySelector<HTMLMetaElement>('meta[name="tv-build"]')?.content;
+-  const post = (event: Record<string, string | number>) => {
++  const post = (event: Record<string, string | number | WalkStepSample[]>) => {
+     void fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+       body: JSON.stringify({ ...event, build }) }).catch(() => {});
+   };
+@@ -12,5 +14,20 @@ export function startTVLogs(proxy: string): void {
+     const { message, stack } = (e as CustomEvent<{message:string; stack?:string}>).detail;
+     post({kind:'renderer-error',message:message.slice(0,1000),stack:(stack || '').slice(0,4000)});
+   });
+-  document.addEventListener('visibilitychange', () => post({ kind: document.visibilityState }));
++  // One bounded batch per second while walking, even with a crowded floor.
++  let steps: WalkStepSample[] = [];
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  function flushSteps() {
++    timer = undefined;
++    if (steps.length) post({ kind: 'walk-steps', steps });
++    steps = [];
++  }
++  document.addEventListener('visibilitychange', () => {
++    post({ kind: document.visibilityState });
++    if (document.hidden && timer !== undefined) { clearTimeout(timer); flushSteps(); }
++  });
++  return sample => {
++    if (steps.length < 64) steps.push(sample);
++    if (timer === undefined) timer = setTimeout(flushSteps, 1000);
++  };
+ }

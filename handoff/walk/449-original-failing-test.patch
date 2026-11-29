@@ -1,0 +1,28 @@
+diff --git a/src/__tests__/walkController.test.ts b/src/__tests__/walkController.test.ts
+index cffde81..c9b60fc 100644
+--- a/src/__tests__/walkController.test.ts
++++ b/src/__tests__/walkController.test.ts
+@@ -220,3 +220,23 @@ describe('createWalkController cancel (server 0xB5)', () => {
+     walker.destroy();
+   });
+ });
++
++it('sends one move for a 100 ms tap when the first step is confirmed after 10 ms', () => {
++  const { client, world, sent } = makeFakes();
++  let held: Direction | null = Direction.East;
++  const sendsAt: number[] = [];
++  const start = performance.now();
++  const walker = createWalkController({
++    client, world, getHeldDirection: () => held,
++    onStepSent: (_dir, time) => {
++      sendsAt.push(time - start);
++      if (sendsAt.length === 1) setTimeout(() => { world.selfSteps++; }, 10);
++    },
++  });
++  try {
++    vi.advanceTimersByTime(100);
++    held = null;
++    vi.advanceTimersByTime(700);
++    expect(sent, 'move timestamps in ms: ' + sendsAt.join(', ')).toHaveLength(1);
++  } finally { walker.destroy(); }
++});

@@ -1,0 +1,107 @@
+diff --git a/src/__tests__/inventoryBinding.test.ts b/src/__tests__/inventoryBinding.test.ts
+index ff0290212cf9cd7252b8d4ea944645dfd78c0b7e..eecfdbe78306e64fa3f2bfafc8f491332f002c8a 100644
+--- a/src/__tests__/inventoryBinding.test.ts
++++ b/src/__tests__/inventoryBinding.test.ts
+@@ -90,3 +90,28 @@ describe('bindInventory', () => {
+     expect(document.querySelector('.inventory-pane')).toBeNull();
+   });
+ });
++
++it('reports authoritative equipment replacements and removals until unsubscribed or destroyed', () => {
++  const {client,dispatcher} = makeClient();
++  const binding = bindInventory(client);
++  const counts: (number|undefined)[] = [];
++  const off = binding.subscribeItems(() => counts.push(binding.items.get(10)?.count));
++  function equip(wireSlot:number, count:number) {
++    const p = new OutputPacket();
++    p.addU8(0x78); p.addU8(wireSlot); p.addU16(ARROWS_ID); p.addU8(count);
++    dispatcher.dispatch(new InputPacket(p.toArrayBuffer()));
++  }
++  const clear = new OutputPacket();
++  clear.addU8(0x79); clear.addU8(10);
++  equip(255,9);
++  expect(binding.items.size).toBe(0);
++  equip(10,8); equip(10,3);
++  expect(binding.items.get(10)).toEqual({id:ARROWS_ID,count:3});
++  dispatcher.dispatch(new InputPacket(clear.toArrayBuffer()));
++  off(); equip(10,2);
++  expect(counts).toEqual([8,3,undefined]);
++  binding.destroy();
++  expect(binding.items.size).toBe(0);
++  equip(10,1);
++  expect(binding.items.size).toBe(0);
++});
+diff --git a/src/lib/jamera/inventoryBinding.ts b/src/lib/jamera/inventoryBinding.ts
+index a895297f1207b7b19eade7d4a3439ecab4cdf2ab..3053b8de4f2755b0e71f597b99f6a4015d0075ad 100644
+--- a/src/lib/jamera/inventoryBinding.ts
++++ b/src/lib/jamera/inventoryBinding.ts
+@@ -1,5 +1,6 @@
+ import { debugConsole } from '../debugConsole';
+ import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
++import type { MapTileItem } from '../net/common/types';
+ import type { GameClient } from '../net/common/GameClient';
+ import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+ import { showActionSheet, type ActionSheetHandle, type ActionSheetAction } from '../actionSheet';
+@@ -14,6 +15,9 @@ import type { ThingRef } from './interactions';
+  * override per opcode.
+  */
+ export interface InventoryBindingHandle {
++  /** Live equipment by wire slot, independent of whether the pane is open. */
++  readonly items: ReadonlyMap<number, MapTileItem>;
++  subscribeItems(listener: () => void): () => void;
+   /** Toggle pane visibility (wired to a game-menu entry). */
+   toggle(): void;
+   destroy(): void;
+@@ -40,6 +44,8 @@ export function bindInventory(
+   const op = protocol.serverOpcodes;
+   const dispatcher = client.getDispatcher();
+ 
++  const items = new Map<number, MapTileItem>();
++  const listeners = new Set<() => void>();
+   let pane: InventoryPaneHandle | null = null;
+   let sheet: ActionSheetHandle | null = null;
+   let open = false;
+@@ -100,17 +106,27 @@ export function bindInventory(
+     return pane;
+   };
+ 
++  function updateSlot(wireSlot: number, item: MapTileItem | null) {
++    const name = slotName(wireSlot);
++    if (!name) return;
++    if (item) items.set(wireSlot, item);
++    else items.delete(wireSlot);
++    ensurePane().setSlot(name, item?.id ?? null, item?.count);
++    for (const listener of listeners) listener();
++  }
++
+   dispatcher.on(op.InventorySet, (p) => {
+-    const slot = slotName(p.getU8());
+-    const item = protocol.map.parseItem(p);
+-    if (slot) ensurePane().setSlot(slot, item.id, item.count);
+-  });
+-  dispatcher.on(op.InventoryClear, (p) => {
+-    const slot = slotName(p.getU8());
+-    if (slot) ensurePane().setSlot(slot, null);
++    const wireSlot = p.getU8();
++    updateSlot(wireSlot, protocol.map.parseItem(p));
+   });
++  dispatcher.on(op.InventoryClear, (p) => updateSlot(p.getU8(), null));
+ 
+   return {
++    items,
++    subscribeItems(listener) {
++      listeners.add(listener);
++      return () => { listeners.delete(listener); };
++    },
+     toggle: () => {
+       open = !open;
+       ensurePane().setVisible(open);
+@@ -120,6 +136,8 @@ export function bindInventory(
+       dispatcher.off(op.InventoryClear);
+       sheet?.close();
+       pane?.destroy();
++      listeners.clear();
++      items.clear();
+     },
+   };
+ }

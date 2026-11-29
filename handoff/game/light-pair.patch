@@ -1,0 +1,254 @@
+diff --git a/scripts/e2e-light-settings.mjs b/scripts/e2e-light-settings.mjs
+new file mode 100644
+index 0000000..3e1165b
+--- /dev/null
++++ b/scripts/e2e-light-settings.mjs
+@@ -0,0 +1,40 @@
++import { expect, test } from '@playwright/test';
++import { mockAssets } from './mock-assets.mjs';
++
++for (const tv of [0,1]) {
++  test('lighting settings control the live overlay with tv=' + tv, async ({page}) => {
++    if (tv) await page.setViewportSize({width:1280,height:720});
++    for (const [name,body] of Object.entries(mockAssets)) {
++      await page.route('**/assets/760/' + name, route => route.fulfill({body}));
++    }
++    await page.goto('/jamera.html?tv=' + tv + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
++    await page.getByLabel('Account number').fill('1');
++    await page.getByLabel('Password',{exact:true}).fill('1');
++    await page.getByRole('button',{name:'Log in'}).click();
++    await page.getByRole('button',{name:/Trinity/}).click();
++    await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
++    await page.locator('.game-menu-btn').click();
++    await page.locator('.game-menu-pane').getByRole('button',{name:'Settings',exact:true}).click();
++    const follow = page.getByRole('switch', {name:'Follow game day and night'});
++    const level = page.getByRole('slider', {name:'Light level'});
++    await expect(follow).toBeChecked();
++    await expect(level).toHaveValue('100');
++    const overlay = () => page.evaluate(() => window.jameraPixi.stage.children[0].children.some(c => c.blendMode === 'multiply'));
++    await expect.poll(overlay).toBe(true);
++    await follow.click();
++    await expect.poll(overlay).toBe(false);
++    await level.focus();
++    await page.keyboard.press('Home');
++    await expect(level).toHaveValue('0');
++    await expect.poll(overlay).toBe(true);
++    // A world-light change while the level is fixed must keep the same overlay.
++    expect(await page.evaluate(() => {
++      const world = window.jameraWorld;
++      const light = () => window.jameraPixi.stage.children[0].children.find(c => c.blendMode === 'multiply');
++      const before = light();
++      world.worldLight = {level:40,color:215};
++      world.onChange();
++      return light() === before;
++    })).toBe(true);
++  });
++}
+diff --git a/src/__tests__/playerLighting.test.ts b/src/__tests__/playerLighting.test.ts
+new file mode 100644
+index 0000000..30bd59b
+--- /dev/null
++++ b/src/__tests__/playerLighting.test.ts
+@@ -0,0 +1,37 @@
++// @vitest-environment happy-dom
++import {afterEach, expect, it} from 'vitest';
++import {computeAmbient, computePlayerAmbient, loadLightMode, resetBrightnessCache, saveLightMode, saveBrightness} from '../lib/lighting';
++
++afterEach(() => { localStorage.clear(); resetBrightnessCache(); });
++
++it.each([40,250])('provides fixed daylight, mid-grey and darkness at server level %i', level => {
++  expect([0,50,100].map(pct => computePlayerAmbient(level, 215, 'fixed', pct)))
++    .toEqual([0,0x808080,0xffffff]);
++});
++
++it.each([40,250])('follows the server palette at adjustable strength at level %i', level => {
++  const server = computeAmbient(level,215,100);
++  expect(computePlayerAmbient(level,215,'follow',100)).toBe(server);
++  expect(computePlayerAmbient(level,215,'follow',0)).toBe(0xffffff);
++  const half = computePlayerAmbient(level,215,'follow',50);
++  for (const shift of [16,8,0]) {
++    const full = (server >> shift) & 255;
++    expect((half >> shift) & 255).toBe(Math.round((255 + full) / 2));
++  }
++});
++
++it('migrates dimmed daylight to fixed mode and preserves an explicit follow choice', () => {
++  expect(loadLightMode()).toBe('follow');
++  localStorage.setItem('jamera.brightness','35');
++  resetBrightnessCache();
++  expect(loadLightMode()).toBe('fixed');
++  saveLightMode('follow');
++  resetBrightnessCache();
++  expect(loadLightMode()).toBe('follow');
++});
++
++it('remembers follow mode when the first change is a slider edit', () => {
++  saveBrightness(50);
++  resetBrightnessCache();
++  expect(loadLightMode()).toBe('follow');
++});
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedf..a74020d 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -35,7 +35,7 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
+ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
+ import { bindInteractions, type InteractionsHandle } from './interactions';
+ import { bindCombat, type CombatBindingHandle } from './combatBinding';
+-import { loadBrightness, saveBrightness } from '../lighting';
++import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
+ import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
+ import { LIGHT_PREF_EVENT } from './renderer';
+ import { expectedStepMs } from '../render/motion/forward';
+@@ -333,10 +333,20 @@ const login = mountLoginScreen(root, {
+         get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
+         set: (on: boolean) => screenWakeLock?.setEnabled(on),
+       }]),
++      {
++        kind: 'toggle',
++        label: 'Follow game day and night',
++        hint: 'Turn off for a fixed light level.',
++        get: () => loadLightMode() === 'follow',
++        set: (follow) => {
++          saveLightMode(follow ? 'follow' : 'fixed');
++          window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
++        },
++      },
+       {
+         kind: 'slider',
+-        label: 'Brightness',
+-        hint: '0% is dark; 100% shows the server’s full day/night light.',
++        label: 'Light level',
++        hint: 'With Follow on, higher values give darker nights. With Follow off, higher values brighten the world.',
+         min: 0,
+         max: 100,
+         step: 5,
+diff --git a/src/lib/jamera/renderer.ts b/src/lib/jamera/renderer.ts
+index 3c5388f..4bd7864 100644
+--- a/src/lib/jamera/renderer.ts
++++ b/src/lib/jamera/renderer.ts
+@@ -1,8 +1,8 @@
+ import { Container, Graphics, RenderTexture, Sprite } from 'pixi.js';
+ import type { Application } from 'pixi.js';
+ import {
+-  buildIlluminationOverlay, collectTileLights, computeAmbient, createLightMaskTexture,
+-  creatureLightSource, loadBrightness, tibiaColorToHex, LightSpritePool, type LightSource,
++  buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture,
++  creatureLightSource, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
+ } from '../lighting';
+ import {
+   spriteIndex, readPixelDisplacement,
+@@ -103,9 +103,9 @@ export function bindRenderer(
+   // the live tile revision, so lights never lag a throttled tile repaint.
+   let tileLights: LightSource[] = [];
+   let tileLightKey = '';
+-  const illuminationTexture = RenderTexture.create({ width: 1, height: 1 });
++  let illuminationTexture: RenderTexture | undefined;
+   const lightSpritePool = new LightSpritePool();
+-  const lightMask = createLightMaskTexture();
++  let lightMask: ReturnType<typeof createLightMaskTexture> | undefined;
+   let paintedCenterX = NaN;
+   let paintedCenterY = NaN;
+   let paintedCenterZ = NaN;
+@@ -530,12 +530,11 @@ export function bindRenderer(
+     }
+ 
+     // ── Light overlay: server world light × brightness preference ──
+-    const brightness = loadBrightness();
+-    const ambientColor = computeAmbient(world.worldLight.level, world.worldLight.color, brightness);
++    const ambientColor = computePlayerAmbient(world.worldLight.level, world.worldLight.color, loadLightMode(), loadBrightness());
+     // Multiplying by pure white is a no-op, and additive light bubbles
+     // cannot brighten it further. Skip the render-texture pass in daylight.
+     const lk = ambientColor === 0xffffff ? 'off'
+-      : `${paintedTileRevision}:${creatureKey}:${world.worldLight.level}:${world.worldLight.color}:${brightness}`;
++      : `${paintedTileRevision}:${creatureKey}:${ambientColor}`;
+     if (lk !== lightKey) {
+       if (lightLayer) {
+         root.removeChild(lightLayer);
+@@ -582,6 +581,8 @@ export function bindRenderer(
+           tileLights = collectTileLights(world, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
+           tileLightKey = tk;
+         }
++        lightMask ??= createLightMaskTexture();
++        illuminationTexture ??= RenderTexture.create({ width: 1, height: 1 });
+         lightLayer = buildIlluminationOverlay(
+           app, world, atlas.datIndex, lightMask,
+           illuminationTexture, lightSpritePool,
+@@ -632,8 +633,8 @@ export function bindRenderer(
+     if (rafId !== 0) cancelAnimationFrame(rafId);
+     window.removeEventListener(LIGHT_PREF_EVENT, onLightPref);
+     lightSpritePool.destroy();
+-    illuminationTexture.destroy(true);
+-    lightMask.destroy(true);
++    illuminationTexture?.destroy(true);
++    lightMask?.destroy(true);
+     lightLayer = null; // destroyed with root below
+     // Tinted outfit textures are dynamically created GPU resources; the
+     // shared atlas textures live for the page, but these are per-binding.
+diff --git a/src/lib/lighting.ts b/src/lib/lighting.ts
+index 8a5f550..65f35ee 100644
+--- a/src/lib/lighting.ts
++++ b/src/lib/lighting.ts
+@@ -53,6 +53,25 @@ export const DEFAULT_BRIGHTNESS = 100;
+ // In-memory cache: loadBrightness is on the render path (per repaint),
+ // and localStorage.getItem is synchronous blocking I/O.
+ let brightnessCache: number | null = null;
++export type LightMode = 'follow' | 'fixed';
++const MODE_KEY = 'jamera.lightMode';
++let modeCache: LightMode | null = null;
++
++export function loadLightMode(): LightMode {
++  if (modeCache) return modeCache;
++  try {
++    const saved = localStorage.getItem(MODE_KEY);
++    if (saved === 'follow' || saved === 'fixed') return modeCache = saved;
++  } catch { /* storage blocked */ }
++  // An existing dimmer preference is closest to fixed daylight brightness.
++  modeCache = loadBrightness() < DEFAULT_BRIGHTNESS ? 'fixed' : 'follow';
++  return modeCache;
++}
++
++export function saveLightMode(mode: LightMode): void {
++  modeCache = mode;
++  try { localStorage.setItem(MODE_KEY, mode); } catch { /* session only */ }
++}
+ 
+ export function loadBrightness(): number {
+   if (brightnessCache !== null) return brightnessCache;
+@@ -74,6 +93,9 @@ export function loadBrightness(): number {
+ 
+ export function saveBrightness(pct: number): void {
+   const clamped = Math.max(0, Math.min(100, Math.round(pct)));
++  // Pin the mode before editing the legacy key, so the next page load
++  // can distinguish a new Follow slider value from an old dimmer setting.
++  saveLightMode(loadLightMode());
+   brightnessCache = clamped;
+   try {
+     localStorage.setItem(BRIGHTNESS_KEY, String(clamped));
+@@ -83,6 +105,7 @@ export function saveBrightness(pct: number): void {
+ /** Test hook: drop the in-memory cache so loadBrightness re-reads storage. */
+ export function resetBrightnessCache(): void {
+   brightnessCache = null;
++  modeCache = null;
+ }
+ 
+ export const NIGHT_AMBIENT: LightingOptions = {
+@@ -116,6 +139,18 @@ export function computeAmbient(level: number, colorIndex: number, brightnessPct:
+   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+ }
+ 
++/** In Follow mode the level controls how much of the server's darkness
++ * is visible. In Fixed mode it is the ambient brightness itself. */
++export function computePlayerAmbient(level: number, color: number, mode: LightMode, pct: number): number {
++  const strength = Math.max(0, Math.min(100, pct)) / 100;
++  if (mode === 'fixed') return 0x010101 * Math.round(255 * strength);
++  if (strength === 0) return 0xffffff;
++  const ambient = computeAmbient(level, color, 100);
++  if (strength === 1) return ambient;
++  const mix = (shift: number) => Math.round(255 - (255 - ((ambient >> shift) & 255)) * strength);
++  return (mix(16) << 16) | (mix(8) << 8) | mix(0);
++}
++
+ export const DAY_AMBIENT: LightingOptions = {
+   ambientColor: 0xffffff,
+   enabled: false,

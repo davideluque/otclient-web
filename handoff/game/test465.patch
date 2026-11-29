@@ -1,0 +1,3411 @@
+diff --git a/docs/tv/CONTROLS.md b/docs/tv/CONTROLS.md
+index 8cd54e6..1c3512e 100644
+--- a/docs/tv/CONTROLS.md
++++ b/docs/tv/CONTROLS.md
+@@ -7,20 +7,27 @@ Press and release any button on the paired pad. On the login screen, move the fo
+ | D-pad or left stick | Walk north, east, south or west. Release to stop issuing steps. |
+ | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
+ | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
+-| R3 | Target the next living monster on your floor, starting with the nearest. |
+-| L3 | Stop attacking. |
++| Tap L3 | Release to target the next living monster, starting with the nearest. |
++| Hold L3 | Stop attacking after about half a second. Releasing the stick afterwards keeps the attack stopped. |
++| Right stick | Face that direction without walking. Holding the stick keeps your aim. In full chat, up and down scroll through messages. |
++| Tap R3 | Use the outlined tile or attack a monster. Face it first with the right stick. If the tile in front has no action, check underfoot; the HUD shows the button and verb. |
++| Hold R3 | Open the tile actions. Choose Use or Open, Look, Pick up, or Attack when available. Pick up moves the top accessible item into your backpack. |
++| L1 + R3, L1 + L3, touchpad | Assign spells or combat actions in **Controller spells → Stick and touchpad bindings**. The touchpad is optional during calibration. |
+ | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
+ | Create | Show or close your spell layout. |
+ | L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
+ 
++Enable **Settings → Classic sticks** for immediate R3 target and L3 stop. Each layout remembers its own stick and touchpad edits. If a control has a hold assignment, a quick release fires its press assignment. With no hold assignment, pressing fires immediately.
++
+ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust with left/right, and press ✕ again to navigate. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+ 
+ | Game menu | What you can do |
+ |---|---|
+-| Controller spells | Choose a layer and button, then pick a spell or clear the slot. **Repeat while held** is optional per slot. Spells that require a name or other argument are marked unavailable. |
++| Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, or clear the slot. Combat actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
++Choose a layer and button, then pick a spell or **Choose carried item**. Pick **Use** for food, **Use on myself**, or **Use on current target** for a selected monster. 
+ | Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Calibration also opens this screen after saving a profile. |
+ | Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
+-| Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Item actions, map use, and choosing a use-with destination require a pointer. |
++| Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Carried-item actions and choosing a use-with destination currently use the pointer. |
+ | Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
+ | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
+ | Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
+@@ -30,4 +37,8 @@ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust
+ The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).
+ 
+ 
+-On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly pressed direction in the game and in menus.
++### Loot a corpse
++
++Face the corpse and tap Interact to open it, or hold Interact and select **Loot all** to empty it and close its window. A gold border marks the open pane and selected slot. The D-pad moves that marker. Tap ✕ to take the entire stack. Hold ✕ for **Take some…**, **Use** (eat food), **Open** (nested bags), **Look** or **Drop**. **Create** takes the contents one item at a time. A full backpack stops the transfer and the server explains why on screen.
++
++Tap ○ to leave the window open, hold ○ to close it, or use L1 + ○ inside a nested bag to go up. L1 + R3 focuses the next open pane. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Taking damage gives the two pane buttons back to combat immediately. You can turn that off in Settings under **Leave loot on damage**.
+diff --git a/proxy/mockOtServer.ts b/proxy/mockOtServer.ts
+index ce76d0f..e72705a 100644
+--- a/proxy/mockOtServer.ts
++++ b/proxy/mockOtServer.ts
+@@ -196,6 +196,122 @@ const gameServer = net.createServer((socket) => {
+     send(w);
+   }
+ 
++  // Private to this game connection. The fixture changes its UI only after
++  // receiving a use packet with the carried thing's actual virtual address.
++  const bagId = 106, foodId = 107, corpseWindow = 3;
++  let carriedFixture = false;
++  let foodInCorpse = true;
++  let backpackWindow: number | null = null;
++  let toolFixture = false;
++  let toolUses = 0;
++  let lootFixture = false;
++  let corpseId: number | null = null;
++  let nested = false;
++  let lootLimit = Infinity;
++  let accepted = 0;
++  const stackId = 114;
++  const contents: {id:number;count:number}[] = [];
++  function openLoot(id:number,inside=false):void {
++    nested = inside;
++    corpseId = id;
++    const items = inside ? [] : contents;
++    const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(inside ? 'Nested bag' : 'Training corpse')
++      .u8(8).u8(Number(inside)).u8(items.length);
++    for (const item of items) {
++      w.u16(item.id);
++      if (item.id === stackId) w.u8(item.count);
++    }
++    send(w);
++  }
++  function fromLoot(p:Buffer) {
++    if (!lootFixture || corpseId === null || nested || p.readUInt16LE(1) !== 0xffff || p.readUInt16LE(3) !== (0x40 | corpseId)) return;
++    const slot = p[5], item = contents[slot];
++    if (item && item.id === p.readUInt16LE(6) && p[8] === slot) return {id:corpseId,slot,item};
++  }
++  function moveLoot(p:Buffer): boolean {
++    if (p.length !== 15) return false;
++    const src = fromLoot(p);
++    if (!src || p.readUInt16LE(9) !== 0xffff || p.readUInt16LE(11) !== 3 || p[13] !== 0) return false;
++    const count = p[14];
++    if (count < 1 || count > src.item.count) return false;
++    if (accepted >= lootLimit) {
++      send(new FrameWriter().u8(0xb4).u8(0x17).str('Container is full.'));
++    } else {
++      accepted++;
++      src.item.count -= count;
++      if (src.item.count) send(new FrameWriter().u8(0x71).u8(src.id).u8(src.slot).u16(src.item.id).u8(src.item.count));
++      else {
++        contents.splice(src.slot,1);
++        send(new FrameWriter().u8(0x72).u8(src.id).u8(src.slot));
++      }
++      send(new FrameWriter().u8(0xb4).u8(0x16).str('Backpack received '+count+' of '+src.item.id));
++    }
++    return true;
++  }
++  function fixtureWindow(id: number, name: string, items: number[], hasParent = false): void {
++    const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(name).u8(8).u8(Number(hasParent)).u8(items.length);
++    for (const item of items) w.u16(item);
++    send(w);
++  }
++  function useCarriedItem(p: Buffer): void {
++    if (p.length !== 10 || p.readUInt16LE(1) !== 0xffff) return;
++    const src = fromLoot(p);
++    if (src) {
++      if (src.item.id === bagId && p[9] === src.id) openLoot(src.id,true);
++      if (src.item.id === foodId && p[9] === 0) {
++        contents.splice(src.slot,1);
++        send(new FrameWriter().u8(0x72).u8(src.id).u8(src.slot));
++      }
++      return;
++    }
++    if (!carriedFixture) return;
++    const y = p.readUInt16LE(3), slot = p[5], item = p.readUInt16LE(6), stack = p[8], index = p[9];
++    if (y === 3 && slot === 0 && stack === 3 && item === bagId) {
++      if (backpackWindow !== null) {
++        send(new FrameWriter().u8(0x6f).u8(backpackWindow));
++        backpackWindow = null;
++      } else if (index !== corpseWindow) {
++        backpackWindow = index;
++        fixtureWindow(index, 'My backpack', []);
++      }
++    } else if (y === (0x40 | corpseWindow) && stack === slot) {
++      if (foodInCorpse && slot === 0 && item === foodId) {
++        foodInCorpse = false;
++        send(new FrameWriter().u8(0x72).u8(corpseWindow).u8(slot));
++      } else if (slot === Number(foodInCorpse) && item === bagId && index === corpseWindow) {
++        fixtureWindow(index, 'Nested bag', [], true);
++      }
++    }
++  }
++
++  let worldFixture = false;
++  function placeWorldFixture(loose: boolean): void {
++    worldFixture = true;
++    const w = new FrameWriter();
++    // Protocol76::sendAddTileItem. Client DAT flags determine their stack priority.
++    for (const [x,y,id] of [[101,100,108],[99,100,110],[100,101,111],[100,100,loose ? 113 : bagId]]) {
++      w.u8(0x6a).pos(x,y,7).u16(id);
++    }
++    send(w);
++  }
++  function useWorldItem(p: Buffer): void {
++    if (!worldFixture || p.length !== 10 || p[5] !== player.z) return;
++    const x = p.readUInt16LE(1), y = p.readUInt16LE(3), id = p.readUInt16LE(6), stack = p[8];
++    if (Math.max(Math.abs(x-player.x), Math.abs(y-player.y)) > 1) return;
++    if (x === 101 && y === 100 && id === 108 && stack === 1 ||
++      x === 100 && y === 101 && id === 111 && stack === 1) {
++      send(new FrameWriter().u8(0x6b).pos(x,y,7).u8(stack).u16(id+1));
++    } else if (x === 99 && y === 100 && id === 110 && stack === 1) {
++      player.z = 6;
++      const w = new FrameWriter().u8(0x64).pos(player.x,player.y,player.z);
++      writeMapArea(w,18,14,player.z);
++      send(w);
++    } else if (x === 100 && y === 100 && id === bagId && stack === 2) {
++      if (lootFixture) openLoot(p[9]);
++      else fixtureWindow(p[9], 'Training corpse', [foodId,bagId]);
++    }
++  }
++
+   // Screen catalogue fixtures run only in the production-layout smoke harness.
+   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
+   function layoutFixture(text: string): boolean {
+@@ -223,6 +339,48 @@ const gameServer = net.createServer((socket) => {
+       return;
+     }
+     switch (opcode) {
++      case 0x84: {
++        if (!toolFixture || payload.length !== 13 || payload.readUInt16LE(6) !== 115 || !fromLoot(payload)) break;
++        const monsterId = payload.readUInt32LE(9);
++        const name = monsterId === 0x40000001 ? 'rat' : monsterId === 0x40000002 ? 'wolf' : '';
++        if (name) {
++          // Simulate the server moving the chosen creature before action execution.
++          // Only an entity-addressed request can follow it from the former tile.
++          const y = name === 'rat' ? 102 : 104, stack = name === 'rat' ? 1 : 2;
++          send(new FrameWriter().u8(0x6d).pos(100,y,7).u8(stack).pos(101,y,7));
++          toolUses++;
++          send(new FrameWriter().u8(0xb4).u8(0x16).str('Used tool on '+name));
++        }
++        break;
++      }
++      case 0x83: {
++        if (!toolFixture || payload.length !== 17 || payload.readUInt16LE(6) !== 115) break;
++        const ground = payload.readUInt16LE(1) === 101 && payload.readUInt16LE(3) === 100 && payload[5] === 7 && payload[8] === 1;
++        const cell = fromLoot(payload);
++        if (!ground && !cell) break;
++        const x = payload.readUInt16LE(9), y = payload.readUInt16LE(11), z = payload[13], stack = payload[16];
++        // Protocol76::parseUseItemEx → Game::playerUseItemEx addresses the
++        // target by its stack. Never accept the other player's tile here.
++        const target = x === 100 && y === 100 && stack === 1 ? 'self'
++          : x === 101 && y === 100 && stack === 1 ? 'front' : '';
++        if (z === 7 && target) {
++          toolUses++;
++          send(new FrameWriter().u8(0xb4).u8(0x16).str('Used tool on '+target));
++        }
++        break;
++      }
++      case 0x82:
++        if (payload.length === 10 && payload.readUInt16LE(1) === 0xffff) useCarriedItem(payload);
++        else useWorldItem(payload);
++        break;
++      case 0x78:
++        if (moveLoot(payload)) break;
++        if (worldFixture && payload.length === 15 && payload[14] === 1 && payload.readUInt16LE(1) === 100 && payload.readUInt16LE(3) === 100
++          && payload[5] === 7 && payload.readUInt16LE(6) === 113 && payload[8] === 2
++          && payload.readUInt16LE(9) === 0xffff && payload.readUInt16LE(11) === 3 && payload[13] === 0) {
++          send(new FrameWriter().u8(0x6c).pos(100,100,7).u8(2));
++        }
++        break;
+       case 0xd2:
+         send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
+         break;
+@@ -260,13 +418,58 @@ const gameServer = net.createServer((socket) => {
+       case 0x80:
+         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7f));
+         break;
++      case 0x88:
++        if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
++        break;
+       case 0x87:
++        if (lootFixture && payload[1] === corpseId) {
++          corpseId = null; send(new FrameWriter().u8(0x6f).u8(payload[1])); break;
++        }
+         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
+         break;
+       case 0x96: { // say → echo back as creature speech
+         // payload: opcode, U8 type, string text
+         const len = payload[2] | (payload[3] << 8);
+         const text = payload.subarray(4, 4 + len).toString('latin1');
++        if (text === 'fixture tool') {
++          toolFixture = lootFixture = worldFixture = true;
++          contents.splice(0,contents.length,{id:115,count:1});
++          send(new FrameWriter().u8(0x6a).pos(101,100,7).u16(115).u8(0x6a).pos(100,100,7).u16(bagId));
++          break;
++        }
++        if (text === 'fixture tool count' && toolFixture) {
++          send(new FrameWriter().u8(0xb4).u8(0x16).str('Tool uses '+toolUses)); break;
++        }
++        if (text === 'fixture loot' || text === 'fixture loot full') {
++          lootFixture = true;
++          contents.splice(0,contents.length,{id:stackId,count:5},{id:foodId,count:1},{id:bagId,count:1});
++          lootLimit = text === 'fixture loot full' ? 1 : Infinity;
++          accepted = 0;
++          send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
++          if (!worldFixture) placeWorldFixture(false);
++          break;
++        }
++        if (text === 'fixture loot damage' && lootFixture) {
++          send(new FrameWriter().u8(0xa0).u16(75).u16(150).u16(350).u32(0).u16(1).u8(0)
++            .u16(30).u16(30).u8(0).u8(0).u8(100)); break;
++        }
++        if (text === 'fixture world use' || text === 'fixture world pickup') {
++          placeWorldFixture(text === 'fixture world pickup');
++          break;
++        }
++        if (text === 'fixture carried items') {
++          carriedFixture = true;
++          foodInCorpse = true;
++          send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
++          fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
++          break;
++        }
++        if (text === 'fixture bound rune') {
++          toolFixture = lootFixture = true;
++          contents.splice(0, contents.length, {id:115, count:1});
++          openLoot(4);
++          break;
++        }
+         if (text === 'fixture target loss') simulateTargetLoss = true;
+         if (layoutFixture(text)) break;
+         const w = new FrameWriter();
+diff --git a/scripts/e2e-bound-items.mjs b/scripts/e2e-bound-items.mjs
+new file mode 100644
+index 0000000..9f5db5c
+--- /dev/null
++++ b/scripts/e2e-bound-items.mjs
+@@ -0,0 +1,70 @@
++import { expect, test } from '@playwright/test';
++import { fakeController, tap } from './controller-flow.mjs';
++import { mockAssets } from './mock-assets.mjs';
++
++test('bound food and runes use carried positions and stop when a bag closes', async ({page}) => {
++  await page.setViewportSize({width:1280,height:720});
++  await page.addInitScript(fakeController);
++  await page.addInitScript(() => {
++    const slots = Array(24).fill('');
++    slots[0] = 'item:107:use';
++    slots[1] = 'item:115:target';
++    slots[2] = 'item:115:self';
++    slots[3] = 'action:next';
++    localStorage.setItem('jamera.controllerSpells', JSON.stringify(slots));
++  });
++  for (const [file,body] of Object.entries(mockAssets)) {
++    await page.route('**/assets/760/' + file, route => route.fulfill({body}));
++  }
++  const uses = [];
++  page.on('websocket', ws => {
++    if (!ws.url().endsWith('/game')) return;
++    ws.on('framesent', ({payload}) => {
++      if (Buffer.isBuffer(payload) && [0x82,0x83,0x84].includes(payload[2])) uses.push(payload);
++    });
++  });
++  await page.goto('/jamera.html?autologin=0&tv=1&telemetry=0&proxy=ws://127.0.0.1:18090');
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password',{exact:true}).fill('1');
++  await page.getByRole('button',{name:'Log in'}).click();
++  await page.getByRole('button',{name:/Trinity/}).click();
++  await expect(page.locator('.controller-hud')).toBeVisible();
++  await tap(page,0); // reconnect latch, then release
++  const slots = page.locator('.controller-hud li');
++  async function chat(text) {
++    await page.locator('.game-menu-btn').click();
++    await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
++    await page.locator('.full-chat-input-row input').fill(text);
++    await page.locator('.full-chat-input-row button').click();
++    await page.locator('.full-chat-close').click();
++    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
++  }
++  await chat('fixture carried items');
++  await expect(slots.nth(0)).toContainText('×1');
++  await tap(page,0);
++  // The mock removes food only after validating window, slot, stack position and ID.
++  await expect(slots.nth(0)).toContainText('×0');
++  await chat('fixture bound rune');
++  await expect(slots.nth(1)).toContainText('×1');
++  await expect(slots.nth(1).locator('canvas')).toBeVisible();
++  await tap(page,1);
++  await expect(page.locator('.controller-hud')).toContainText('Select a nearby monster');
++  expect(uses.map(p => p[2])).toEqual([0x82]);
++  await tap(page,3); // select the rat; the other player is closer
++  await tap(page,1);
++  await expect.poll(() => uses.length).toBe(2);
++  await tap(page,2);
++  await expect.poll(() => uses.length).toBe(3);
++  // Jamera resolves a monster by ID, including when it moves before the action executes.
++  expect(uses[1][2]).toBe(0x84);
++  expect(uses[1].readUInt32LE(11)).toBe(0x40000001);
++  expect(uses[2][2]).toBe(0x83);
++  expect([uses[2].readUInt16LE(11),uses[2].readUInt16LE(13),uses[2][15]]).toEqual([100,100,7]);
++  await chat('fixture tool count');
++  await expect(page.locator('.game-message-overlay')).toContainText('Tool uses 2');
++  await page.locator('.container-pane [data-container-id="4"] button').filter({hasText:'✕'}).click();
++  await expect(slots.nth(1)).toContainText('×0');
++  await tap(page,1);
++  await expect(page.locator('.controller-hud')).toContainText('Open the container holding #115');
++  expect(uses).toHaveLength(3);
++});
+diff --git a/scripts/e2e-pad-loot.mjs b/scripts/e2e-pad-loot.mjs
+new file mode 100644
+index 0000000..4bc05d6
+--- /dev/null
++++ b/scripts/e2e-pad-loot.mjs
+@@ -0,0 +1,147 @@
++import {test,expect} from '@playwright/test';
++import {fakeController,press,select,tap} from './controller-flow.mjs';
++import {mockAssets} from './mock-assets.mjs';
++
++const marker = '.container-pane [data-pad-slot]';
++const prompt = '.controller-world-action';
++async function neutral(page) {
++  await page.evaluate(() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
++}
++async function openChat(page) {
++  await page.locator('.game-menu-btn').click();
++  await page.getByRole('button',{name:'Chat',exact:true}).click();
++}
++async function ackCount(page,text,count) {
++  await openChat(page);
++  await expect(page.locator('.full-chat-messages .msg').filter({hasText:text})).toHaveCount(count);
++}
++async function sayThroughChat(page,text) {
++  await openChat(page);
++  await page.locator('.full-chat-input-row input').fill(text);
++  await page.locator('.full-chat-input-row button').click();
++  await page.locator('.full-chat-close').click();
++  await neutral(page);
++}
++async function start(page,w=1280,h=720,full=false) {
++  await page.setViewportSize({width:w,height:h});
++  await page.addInitScript(fakeController);
++  for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
++  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
++  await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
++  await tap(page,9);
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password',{exact:true}).fill('1');
++  await page.getByRole('button',{name:'Log in',exact:true}).click();
++  await page.getByRole('button',{name:/Trinity/}).click();
++  await sayThroughChat(page,full ? 'fixture loot full' : 'fixture loot');
++  await page.waitForFunction(()=>window.jameraWorld?.getTile(100,100,7)?.items.some(item=>item.id===106));
++  await neutral(page);
++  await page.evaluate(()=> {window.testPad.axes[3] = -1;});
++  await expect(page.locator(prompt)).toHaveText('R3 · Open');
++  await page.evaluate(()=> {window.testPad.axes[3] = 0;});
++  await neutral(page);
++}
++async function short(page,index) {
++  await neutral(page);
++  await page.evaluate(index=>new Promise(done=>{
++    const b=window.testPad.buttons[index];
++    b.pressed=true; b.value=1;
++    requestAnimationFrame(()=>{b.pressed=false;b.value=0;requestAnimationFrame(done);});
++  }),index);
++}
++async function holdSheet(page,index) {
++  await press(page,index);
++  try { await expect(page.locator('.action-sheet-backdrop')).toBeVisible(); }
++  finally { await press(page,index,false); }
++  await neutral(page);
++}
++async function open(page) {
++  await short(page,11);
++  await expect(page.locator(marker)).toHaveText('5');
++  await expect(page.locator(prompt)).toContainText('Create Take all');
++}
++
++for (const [width,height] of [[1280,720],[1920,1080]]) {
++  test((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,async({page})=>{
++    await start(page,width,height);
++    await open(page);
++    for(const selector of [marker,prompt]) {
++      const r=await page.locator(selector).boundingBox();
++      expect(r.x).toBeGreaterThanOrEqual(width*.05-2); expect(r.y).toBeGreaterThanOrEqual(height*.05-2);
++      expect(r.x+r.width).toBeLessThanOrEqual(width*.95+2); expect(r.y+r.height).toBeLessThanOrEqual(height*.95+2);
++    }
++    if (width === 1920) {
++      await short(page,1);
++      await expect(page.locator(marker)).toHaveCount(0);
++      return;
++    }
++    await holdSheet(page,0);
++    await select(page,'.action-sheet-backdrop','Take some…');
++    await select(page,'[data-pad-dialog]','More');
++    await expect(page.locator('[data-pad-dialog] output')).toHaveText('2');
++    await select(page,'[data-pad-dialog]','Take');
++    await expect(page.locator(marker)).toHaveText('3');
++    await short(page,0);
++    await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
++    await holdSheet(page,0);
++    await select(page,'.action-sheet-backdrop','Use');
++    await expect(page.locator('.container-pane .cell.filled')).toHaveCount(1);
++    await ackCount(page,'Backpack received',2);
++  });
++}
++
++test('nested bags reuse their window and can return to the parent, leave or close',async({page})=>{
++    await start(page);
++    await open(page);
++    await short(page,15); await short(page,15);
++    await holdSheet(page,0);
++    await select(page,'.action-sheet-backdrop','Open');
++    await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
++    await press(page,4); await short(page,1); await press(page,4,false);
++    await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
++    await short(page,1);
++    await expect(page.locator(marker)).toHaveCount(0);
++    await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
++    await press(page,4); await short(page,11); await press(page,4,false);
++    await expect(page.locator(marker)).toHaveCount(1);
++    await press(page,1);
++    try { await expect(page.locator('.container-pane .window')).toHaveCount(0); }
++    finally { await press(page,1,false); }
++  });
++
++test('Loot all empties and closes the corpse without taking focus; a full backpack stops Take all',async({page})=>{
++  await start(page);
++  await holdSheet(page,11);
++  await expect(page.locator('.action-sheet button').first()).toHaveText('Loot all');
++  await select(page,'.action-sheet-backdrop','Loot all');
++  await expect(page.locator(prompt)).toContainText('All items taken');
++  await expect(page.locator('.container-pane .window')).toHaveCount(0);
++  await expect(page.locator(marker)).toHaveCount(0);
++  await sayThroughChat(page,'fixture loot full');
++  await open(page);
++  await short(page,8);
++  await expect(page.locator('.game-message-overlay')).toContainText('Container is full.');
++  await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
++  // Leave time for a mistaken retry, then inspect actual server replies.
++  await expect(page.locator(prompt)).toContainText(/stopped|No more items/);
++  await ackCount(page,'Container is full.',1);
++});
++
++test('left stick and spell work while looting, damage frees controls, and walking away closes the corpse',async({page})=>{
++  await start(page);
++  await open(page);
++  await short(page,2); // square, independent of the two pane buttons
++  const spell=(await page.locator('.controller-hud li').nth(2).getAttribute('data-words'));
++  await page.waitForFunction(spell=>window.mockReplies.messages.some(m=>m.endsWith(spell)),spell);
++  await sayThroughChat(page,'fixture loot damage');
++  await expect(page.locator(prompt)).toContainText('damage');
++  await expect(page.locator(marker)).toHaveCount(0);
++  await expect(page.locator('.container-pane .window')).toHaveCount(1);
++  await press(page,4); await short(page,11); await press(page,4,false);
++  await expect(page.locator(marker)).toHaveCount(1);
++  await page.evaluate(()=>{window.testPad.axes[0]=1;});
++  try { await page.waitForFunction(()=>window.jameraWorld.playerX>=102); }
++  finally {await page.evaluate(()=>{window.testPad.axes[0]=0;});}
++  await expect(page.locator('.container-pane .window')).toHaveCount(0);
++  await expect(page.locator(marker)).toHaveCount(0);
++});
+diff --git a/scripts/local465.config.mjs b/scripts/local465.config.mjs
+new file mode 100644
+index 0000000..52657ed
+--- /dev/null
++++ b/scripts/local465.config.mjs
+@@ -0,0 +1,40 @@
++import { resolve } from 'node:path';
++import { defineConfig } from '@playwright/test';
++
++const root = resolve(import.meta.dirname, '..');
++const mockPorts = { OT_LOGIN_PORT: '24651', OT_GAME_PORT: '24652' };
++
++export default defineConfig({
++  testDir: '.',
++  timeout: 60_000,
++  testMatch: 'local465.mjs',
++  outputDir: '../test-results',
++  use: {
++    baseURL: 'http://127.0.0.1:24654',
++    viewport: { width: 1100, height: 700 },
++    screenshot: 'only-on-failure',
++    launchOptions: { executablePath: process.env.PW_CHROME, args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'] },
++  },
++  webServer: [
++    {
++      command: 'npm exec -- tsx proxy/mockOtServer.ts',
++      cwd: root,
++      env: { ...mockPorts, MOCK_OCCLUSION_FIXTURE: '1', TV_LAYOUT_FIXTURES: process.env.TV_SMOKE === '1' ? '1' : '0' },
++      port: 24652,
++    },
++    {
++      command: 'npm run proxy',
++      cwd: root,
++      env: { ...mockPorts, TV_DIAGNOSTICS: '1', WS_ALLOWED_ORIGINS: 'http://127.0.0.1:24654',
++        TV_REPORT_DIR: resolve(root, 'test-results/tv-diagnostics'), OT_HOST: '127.0.0.1', WS_PORT: '24653' },
++      port: 24653,
++    },
++    {
++      command: process.env.TV_SMOKE === '1'
++        ? 'npm exec -- vite preview --config vite.tv.config.ts --host 127.0.0.1 --port 24654 --strictPort'
++        : 'npm run dev -- --host 127.0.0.1 --port 24654 --strictPort',
++      cwd: root,
++      url: 'http://127.0.0.1:24654/jamera.html',
++    },
++  ],
++});
+diff --git a/scripts/local465.mjs b/scripts/local465.mjs
+new file mode 100644
+index 0000000..a2d05be
+--- /dev/null
++++ b/scripts/local465.mjs
+@@ -0,0 +1,70 @@
++import { expect, test } from '@playwright/test';
++import { fakeController, tap } from './controller-flow.mjs';
++import { mockAssets } from './mock-assets.mjs';
++
++test('bound food and runes use carried positions and stop when a bag closes', async ({page}) => {
++  await page.setViewportSize({width:1280,height:720});
++  await page.addInitScript(fakeController);
++  await page.addInitScript(() => {
++    const slots = Array(24).fill('');
++    slots[0] = 'item:107:use';
++    slots[1] = 'item:115:target';
++    slots[2] = 'item:115:self';
++    slots[3] = 'action:next';
++    localStorage.setItem('jamera.controllerSpells', JSON.stringify(slots));
++  });
++  for (const [file,body] of Object.entries(mockAssets)) {
++    await page.route('**/assets/760/' + file, route => route.fulfill({body}));
++  }
++  const uses = [];
++  page.on('websocket', ws => {
++    if (!ws.url().endsWith('/game')) return;
++    ws.on('framesent', ({payload}) => {
++      if (Buffer.isBuffer(payload) && [0x82,0x83,0x84].includes(payload[2])) uses.push(payload);
++    });
++  });
++  await page.goto('/jamera.html?autologin=0&tv=1&telemetry=0&proxy=ws://127.0.0.1:24653');
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password',{exact:true}).fill('1');
++  await page.getByRole('button',{name:'Log in'}).click();
++  await page.getByRole('button',{name:/Trinity/}).click();
++  await expect(page.locator('.controller-hud')).toBeVisible();
++  await tap(page,0); // reconnect latch, then release
++  const slots = page.locator('.controller-hud li');
++  async function chat(text) {
++    await page.locator('.game-menu-btn').click();
++    await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
++    await page.locator('.full-chat-input-row input').fill(text);
++    await page.locator('.full-chat-input-row button').click();
++    await page.locator('.full-chat-close').click();
++    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
++  }
++  await chat('fixture carried items');
++  await expect(slots.nth(0)).toContainText('×1');
++  await tap(page,0);
++  // The mock removes food only after validating window, slot, stack position and ID.
++  await expect(slots.nth(0)).toContainText('×0');
++  await chat('fixture bound rune');
++  await expect(slots.nth(1)).toContainText('×1');
++  await expect(slots.nth(1).locator('canvas')).toBeVisible();
++  await tap(page,1);
++  await expect(page.locator('.controller-hud')).toContainText('Select a nearby monster');
++  expect(uses.map(p => p[2])).toEqual([0x82]);
++  await tap(page,3); // select the rat; the other player is closer
++  await tap(page,1);
++  await expect.poll(() => uses.length).toBe(2);
++  await tap(page,2);
++  await expect.poll(() => uses.length).toBe(3);
++  // Jamera resolves a monster by ID, including when it moves before the action executes.
++  expect(uses[1][2]).toBe(0x84);
++  expect(uses[1].readUInt32LE(11)).toBe(0x40000001);
++  expect(uses[2][2]).toBe(0x83);
++  expect([uses[2].readUInt16LE(11),uses[2].readUInt16LE(13),uses[2][15]]).toEqual([100,100,7]);
++  await chat('fixture tool count');
++  await expect(page.locator('.game-message-overlay')).toContainText('Tool uses 2');
++  await page.locator('.container-pane [data-container-id="4"] button').filter({hasText:'✕'}).click();
++  await expect(slots.nth(1)).toContainText('×0');
++  await tap(page,1);
++  await expect(page.locator('.controller-hud')).toContainText('Open the container holding #115');
++  expect(uses).toHaveLength(3);
++});
+diff --git a/scripts/mock-assets.mjs b/scripts/mock-assets.mjs
+index 274eb95..48066c0 100644
+--- a/scripts/mock-assets.mjs
++++ b/scripts/mock-assets.mjs
+@@ -14,11 +14,17 @@ function thing(sprite, attrs = [], animated = false) {
+ }
+ 
+ function dat(stress = false) {
+-  const bytes = [...u32(0), ...u16(105), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
++  const bytes = [...u32(0), ...u16(115), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(100)], stress && item === 102));
+   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
+   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
+   bytes.push(...thing(4, [3]), ...thing(5, [0, ...u16(100)]));
++  bytes.push(...thing(2, [4]), ...thing(1)); // 106: bag (DAT Container), 107: food.
++  // Closed/open door, force-use ladder, lever before/after, and a loose item.
++  bytes.push(...thing(3,[3,6]), ...thing(1), ...thing(5,[2,6]),
++    ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3));
++  bytes.push(...thing(1,[5])); // 114: stackable loot.
++  bytes.push(...thing(4,[7])); // 115: multi-use tool.
+   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
+   if (stress) bytes.push(...thing(2, [], true));
+   return Buffer.from(bytes);
+@@ -48,7 +54,8 @@ function otb() {
+   const version = [...u32(3), ...u32(760), ...u32(0), ...Buffer.alloc(128)];
+   const root = [0, ...u32(0), 1, ...u16(version.length), ...version];
+   const ground = [1, ...u32(0), 0x10, ...u16(2), ...u16(102), 0x11, ...u16(2), ...u16(102)];
+-  return Buffer.from([...u32(0), start, ...root, start, ...ground, end, end]);
++  const loose = [0, ...u32(1 << 6), 0x10, ...u16(2), ...u16(113), 0x11, ...u16(2), ...u16(113)];
++  return Buffer.from([...u32(0), start, ...root, start, ...ground, end, start, ...loose, end, end]);
+ }
+ 
+ export const mockAssets = { 'Tibia.dat': dat(), 'Tibia.spr': spr(), 'items.otb': otb() };
+diff --git a/src/__tests__/calibration.test.ts b/src/__tests__/calibration.test.ts
+index 6602810..7b1e1a3 100644
+--- a/src/__tests__/calibration.test.ts
++++ b/src/__tests__/calibration.test.ts
+@@ -1,7 +1,7 @@
+ // @vitest-environment happy-dom
+ import { afterEach, expect, it, vi } from 'vitest';
+ import { calibrate } from '../lib/gamepad/calibration';
+-import { loadProfile, normalize, saveProfile } from '../lib/gamepad/device';
++import { loadProfile, normalize, saveProfile, standardProfile } from '../lib/gamepad/device';
+ 
+ afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
+ 
+@@ -75,5 +75,20 @@ it('rejects duplicate controls without advancing', () => {
+   const s = setup();
+   s.button(0); s.button(0);
+   expect(document.body.textContent).toContain('Already assigned');
+-  expect(document.body.textContent).toContain('2 of 24');
++  expect(document.body.textContent).toContain('2 of 25');
++});
++
++it('reads old profiles without a touchpad and leaves the system button unbound', () => {
++  const {pad} = setup();
++  const raw = {...pad, axes:[0,0,0,0], buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
++  const {touchpad: standardTouch, ...old} = standardProfile();
++  expect(standardTouch).toEqual({button:17});
++  localStorage.setItem('jamera.pad.' + raw.id,JSON.stringify(old));
++  const saved = loadProfile(raw);
++  expect(saved?.touchpad).toBeNull();
++  raw.buttons[16].pressed = true;
++  expect(normalize(raw,standardProfile()).pressed.size).toBe(0);
++  raw.buttons[17].pressed = true;
++  expect(normalize(raw,standardProfile()).pressed).toEqual(new Set(['touchpad']));
++  expect(normalize(raw,saved!).pressed.size).toBe(0);
+ });
+diff --git a/src/__tests__/controllerCarriedActions.test.ts b/src/__tests__/controllerCarriedActions.test.ts
+new file mode 100644
+index 0000000..7551531
+--- /dev/null
++++ b/src/__tests__/controllerCarriedActions.test.ts
+@@ -0,0 +1,44 @@
++import {expect, it, vi} from 'vitest';
++import {ContainerManager} from '../lib/containers';
++import {bindCarriedActions} from '../lib/gamepad/carriedActions';
++import {containerSlotPosition} from '../lib/net/common/virtualPosition';
++
++it('resolves each press from live positions, stops after the bag closes, and unsubscribes', () => {
++  const manager = new ContainerManager();
++  const use = vi.fn();
++  const useWith = vi.fn(() => true);
++  const off = vi.fn();
++  const actions = bindCarriedActions(manager,{items:new Map(),subscribeItems:() => off},
++    {isStackable:() => true, use, useWith});
++  manager.open({containerId:3, containerItemId:100, name:'Bag', capacity:8, hasParent:true,
++    items:[{id:200,count:3},{id:300,count:1}]});
++  expect(actions.use({id:300,mode:'target'})).toBe('');
++  expect(useWith).toHaveBeenCalledWith({thingId:300, position:containerSlotPosition(3,1),stackPos:1},'target');
++  manager.removeItem(3,0);
++  expect(actions.use({id:300,mode:'use'})).toBe('');
++  expect(use).toHaveBeenCalledWith({thingId:300, position:containerSlotPosition(3,0),stackPos:0});
++  useWith.mockReturnValue(false);
++  expect(actions.use({id:300,mode:'target'})).toMatch(/monster/i);
++  manager.close(3);
++  expect(actions.use({id:300,mode:'self'})).toMatch(/container/i);
++  expect(useWith).toHaveBeenCalledTimes(2);
++  actions.destroy();
++  expect(off).toHaveBeenCalledOnce();
++});
++
++it('uses the chosen vial contents even when a different liquid is first in the bag', () => {
++  const bags = new ContainerManager();
++  const use = vi.fn();
++  const actions = bindCarriedActions(bags, {items:new Map(),subscribeItems:() => () => {}}, {
++    isStackable:() => false, isFluid:() => true, use, useWith:() => true,
++  });
++  bags.open({containerId:3, containerItemId:100, name:'Bag', capacity:8, hasParent:false,
++    items:[{id:200,count:3},{id:200,count:7},{id:200,count:7}]});
++  expect(actions.use({id:200,mode:'use',subType:7})).toBe('');
++  expect(use).toHaveBeenCalledWith({thingId:200,position:containerSlotPosition(3,1),stackPos:1});
++  expect([...actions.items.values()].map(item => item.count)).toEqual([1,2]);
++  bags.removeItem(3,1); bags.removeItem(3,1);
++  expect(actions.use({id:200,mode:'use',subType:7})).toMatch(/container/i);
++  expect(use).toHaveBeenCalledTimes(1);
++  actions.destroy();
++});
+diff --git a/src/__tests__/controllerDestinations.test.ts b/src/__tests__/controllerDestinations.test.ts
+new file mode 100644
+index 0000000..b0060e7
+--- /dev/null
++++ b/src/__tests__/controllerDestinations.test.ts
+@@ -0,0 +1,55 @@
++// @vitest-environment happy-dom
++import { afterEach,expect,it,vi } from 'vitest';
++import { createUseWithDestinations } from '../lib/gamepad/useWithDestinations';
++import type { ThingRef } from '../lib/jamera/interactions';
++
++afterEach(()=>document.body.replaceChildren());
++const from: ThingRef = {position:{x:65535,y:64,z:1},stackPos:1,thingId:106};
++function setup() {
++  let current = 42;
++  const rows = [{id:42,name:'Rat'},{id:43,name:'Troll'}];
++  let live = true;
++  const creature=vi.fn(()=>true), tile=vi.fn(()=>true);
++  const chooser = createUseWithDestinations({
++    self:()=>7,target:()=>current,front:()=>({x:10,y:9,z:7}),monsters:()=>rows,
++    useOnCreature:creature,useOnTile:tile,
++  });
++  return {chooser,rows,creature,tile,setTarget:(n:number)=>{current=n;},alive:()=>live,drop:()=>{live=false;}};
++}
++const button = (label:string) => [...document.querySelectorAll('button')].find(b=>b.textContent===label);
++it('uses the live self, monster or forward tile without arming a pointer',()=>{
++  const {chooser,setTarget,creature,tile}=setup();
++  expect(chooser.useWithDestination(from,'self')).toBe(true);
++  expect(creature).toHaveBeenCalledWith(from,7);
++  expect(chooser.useWithDestination(from,'target')).toBe(true);
++  expect(creature).toHaveBeenCalledWith(from,42);
++  setTarget(8); expect(chooser.useWithDestination(from,'target')).toBe(false);
++  expect(chooser.useWithDestination(from,'front')).toBe(true);
++  expect(tile).toHaveBeenCalledWith(from,{x:10,y:9,z:7});
++});
++it('revalidates the chosen source, the target identity and the live battle list on activation',()=>{
++  const {chooser,rows,creature,tile,setTarget,alive,drop}=setup();
++  chooser.chooseUseWithTarget(from,alive);
++  setTarget(43);
++  button('My current target')!.click();
++  expect(creature).not.toHaveBeenCalled(); // Do not fire at a replacement silently.
++  chooser.chooseUseWithTarget(from,alive);
++  button('Choose from the battle list')!.click();
++  const selected=button('Troll')!;
++  rows.pop();
++  selected.click();
++  expect(creature).not.toHaveBeenCalled();
++  chooser.chooseUseWithTarget(from,alive);
++  drop(); button('The tile in front')!.click();
++  expect(tile).not.toHaveBeenCalled();
++});
++it('omits a player target and cancelling either page sends nothing',()=>{
++  const {chooser,setTarget,creature,tile}=setup();
++  setTarget(7); chooser.chooseUseWithTarget(from);
++  expect(button('My current target')).toBeUndefined();
++  button('Choose from the battle list')!.click();
++  button('Cancel')!.click();
++  expect(creature).not.toHaveBeenCalled(); expect(tile).not.toHaveBeenCalled();
++  expect(document.querySelector('[data-pad-dialog]')).toBeNull();
++  chooser.destroy();
++});
+diff --git a/src/__tests__/controllerItemBindingUI.test.ts b/src/__tests__/controllerItemBindingUI.test.ts
+new file mode 100644
+index 0000000..55107f2
+--- /dev/null
++++ b/src/__tests__/controllerItemBindingUI.test.ts
+@@ -0,0 +1,67 @@
++// @vitest-environment happy-dom
++import {afterEach, expect, it, vi} from 'vitest';
++import {loadBindings,saveBindings} from '../lib/gamepad/bindings';
++import {idle,mapFrame,type Snapshot} from '../lib/gamepad/mapping';
++import {createControllerHUD} from '../lib/gamepad/hud';
++import {openBindings} from '../lib/gamepad/editor';
++import {encodeItemBinding} from '../lib/gamepad/itemSlots';
++
++afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
++
++it('keeps older spell words and saved item slots together, and never says or repeats an item', () => {
++  const words = Array<string>(24).fill('');
++  words[0] = 'exura';
++  saveBindings(words);
++  expect(loadBindings()).toEqual(words);
++  words[1] = encodeItemBinding(213,'self');
++  saveBindings(words);
++  expect(loadBindings()).toEqual(words);
++  const released: Snapshot = {left:[0,0],right:[0,0],pressed:new Set()};
++  const held: Snapshot = {...released,pressed:new Set(['circle'])};
++  const repeats = Array<boolean>(24).fill(true);
++  const start = mapFrame(idle(),released,'game',words,0,repeats);
++  const down = mapFrame(start,held,'game',words,10,repeats);
++  expect(down.actions).toEqual([{useItem:{id:213,mode:'self'}}]);
++  expect(mapFrame(down,held,'game',words,1500,repeats).actions).toEqual([]);
++});
++
++it('lets a player bind a carried item and shows its sprite, use mode and current count', () => {
++  const words = Array<string>(24).fill('');
++  const from = {position:{x:65535,y:64,z:0},thingId:213,stackPos:0};
++  const items = new Map([[213,{from,count:3}]]);
++  const source = {items, thumbnail:() => document.createElement('canvas')};
++  const editor = openBindings(words,vi.fn(),false,[],undefined,source);
++  editor.el.querySelector<HTMLButtonElement>('[aria-label="Base ✕: Empty"]')!.click();
++  const click = (text:string) => {
++    const b = [...editor.el.querySelectorAll('button')].find(b => b.textContent === text);
++    expect(b).toBeDefined();
++    b!.click();
++  };
++  click('Choose carried item');
++  click('#213 ×3');
++  click('Use on current target');
++  expect(words[0]).toBe(encodeItemBinding(213,'target'));
++  expect(editor.el.textContent).toContain('#213');
++  const hud = createControllerHUD();
++  hud.update(0,words,()=>0,0,source);
++  expect(hud.el.querySelector('li canvas')).toBeTruthy();
++  expect(hud.el.querySelector('li')?.textContent).toContain('×3');
++  items.clear();
++  hud.update(0,words,()=>0,1,source);
++  expect(hud.el.querySelector('li')?.textContent).toContain('×0 · Open bag');
++  expect(hud.el.querySelector('li')?.title).toMatch(/open/i);
++  editor.close();hud.destroy();
++});
++
++it('shows the selected fluid subtype on its own button and HUD sprite', () => {
++  const words = Array<string>(24).fill('');
++  words[0] = encodeItemBinding(213,'use',7);
++  const from = {position:{x:65535,y:64,z:0},thingId:213,stackPos:0};
++  const items = new Map([['213:7',{from,count:2,subType:7}],['213:3',{from,count:1,subType:3}]]);
++  const thumbnail = vi.fn(() => document.createElement('canvas'));
++  const hud = createControllerHUD();
++  hud.update(0,words,()=>0,0,{items,thumbnail});
++  expect(hud.el.querySelector('li')?.textContent).toContain('fluid 7 ×2');
++  expect(thumbnail).toHaveBeenCalledWith(213,7);
++  hud.destroy();
++});
+diff --git a/src/__tests__/controllerItemSlots.test.ts b/src/__tests__/controllerItemSlots.test.ts
+new file mode 100644
+index 0000000..44783d5
+--- /dev/null
++++ b/src/__tests__/controllerItemSlots.test.ts
+@@ -0,0 +1,38 @@
++import { expect, it } from 'vitest';
++import { carriedItems, decodeItemBinding, encodeItemBinding } from '../lib/gamepad/itemSlots';
++import { containerSlotPosition, inventorySlotPosition } from '../lib/net/common/virtualPosition';
++
++it('finds a nested open bag and counts stacks across containers and equipment', () => {
++  const bags = [
++    {id:0, items:[{id:101}]}, // Nested bag, already open in window 4.
++    {id:4, items:[{id:99},{id:102,count:3}]},
++    {id:7, items:[{id:102,count:8}]},
++  ];
++  const equipment = new Map([[6,{id:102,count:2}]]);
++  const items = carriedItems(bags, equipment, id => id === 102);
++  expect(items.get(102)).toEqual({count:13, from:{position:containerSlotPosition(4,1),thingId:102,stackPos:1}});
++  expect(items.has(88)).toBe(false);
++});
++
++it('counts individual fluid containers once and addresses equipment by its own slot', () => {
++  const items = carriedItems([], new Map([[5,{id:200,count:19}],[7,{id:200,count:11}]]), () => false);
++  expect(items.get(200)).toEqual({count:2,from:{position:inventorySlotPosition(5),thingId:200,stackPos:5}});
++});
++
++it('preserves source choice when a container is closed or the equipment moves', () => {
++  const bag = {id:3,items:[{id:313}]};
++  const equipment = new Map([[9,{id:313}]]);
++  expect(carriedItems([bag],equipment,()=>false).get(313)?.from.position).toEqual(containerSlotPosition(3,0));
++  expect(carriedItems([],equipment,()=>false).get(313)?.from.position).toEqual(inventorySlotPosition(9));
++  expect(carriedItems([],new Map(),()=>false).has(313)).toBe(false);
++});
++
++it('round-trips a slot without confusing spells, named actions or malformed saved values with items', () => {
++  for (const mode of ['use','self','target'] as const) {
++    expect(decodeItemBinding(encodeItemBinding(345,mode))).toEqual({id:345,mode});
++  }
++  expect(decodeItemBinding(encodeItemBinding(345,'self',7))).toEqual({id:345,mode:'self',subType:7});
++  for (const invalid of ['item:345:self:256','item:345:self:-1','exura','action:next','item:-1:self','item:65536:use','item:12:say','item:0:use']) {
++    expect(decodeItemBinding(invalid)).toBeNull();
++  }
++});
+diff --git a/src/__tests__/controllerLoot.test.ts b/src/__tests__/controllerLoot.test.ts
+new file mode 100644
+index 0000000..5946bc7
+--- /dev/null
++++ b/src/__tests__/controllerLoot.test.ts
+@@ -0,0 +1,57 @@
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { ContainerManager } from '../lib/containers';
++import { createContainerLoot } from '../lib/gamepad/containerLoot';
++
++beforeEach(() => vi.useFakeTimers());
++afterEach(() => vi.useRealTimers());
++function fixture() {
++  const manager = new ContainerManager();
++  manager.open({containerId:3,containerItemId:41,name:'Corpse',capacity:8,hasParent:false,
++    items:[{id:80,count:3},{id:80,count:3},{id:81}]});
++  const move = vi.fn(() => true);
++  const ended = vi.fn();
++  const loot = createContainerLoot(manager,move,ended);
++  return {manager,move,ended,loot};
++}
++it('sends one real stack at a time, even when consecutive stacks are identical', () => {
++  const {manager,move,ended,loot} = fixture();
++  loot.start(3);
++  expect(move.mock.calls).toEqual([[3,{id:80,count:3}]]);
++  vi.advanceTimersByTime(200);
++  expect(move).toHaveBeenCalledTimes(1);
++  manager.removeItem(3,0);
++  expect(move).toHaveBeenCalledTimes(1);
++  vi.advanceTimersByTime(500);
++  expect(move.mock.calls.at(-1)).toEqual([3,{id:80,count:3}]);
++  manager.removeItem(3,0);
++  vi.advanceTimersByTime(500);
++  expect(move.mock.calls.at(-1)).toEqual([3,{id:81}]);
++  manager.removeItem(3,0);
++  expect(ended).toHaveBeenCalledWith(3,'done');
++  expect(move).toHaveBeenCalledTimes(3);
++  loot.destroy();
++});
++
++it.each(['refused','partial','closed','timeout','changed','destroy'])('stops before touching another item on %s', mode => {
++  const {manager,move,ended,loot} = fixture();
++  loot.start(3);
++  if (mode === 'refused') loot.refuse();
++  if (mode === 'partial') manager.updateItem(3,0,{id:80,count:2});
++  if (mode === 'closed') manager.close(3);
++  if (mode === 'changed') manager.removeItem(3,2);
++  if (mode === 'destroy') loot.destroy();
++  vi.advanceTimersByTime(30000);
++  expect(move).toHaveBeenCalledTimes(1);
++  if (mode !== 'destroy') expect(ended).toHaveBeenCalledWith(3,mode);
++  loot.destroy();
++});
++
++it('ignores an update to another window and cancels the delay on teardown', () => {
++  const {manager,move,loot} = fixture();
++  loot.start(3);
++  manager.open({containerId:4,containerItemId:42,name:'My bag',capacity:8,hasParent:false,items:[{id:80}]});
++  manager.removeItem(3,0);
++  loot.destroy();
++  vi.advanceTimersByTime(6000);
++  expect(move).toHaveBeenCalledTimes(1);
++});
+diff --git a/src/__tests__/controllerPaneMapping.test.ts b/src/__tests__/controllerPaneMapping.test.ts
+new file mode 100644
+index 0000000..b971cb9
+--- /dev/null
++++ b/src/__tests__/controllerPaneMapping.test.ts
+@@ -0,0 +1,42 @@
++import { expect, it } from 'vitest';
++import { Direction } from '../lib/player';
++import { mapFrame, idle, type Button, type Mode, type Snapshot } from '../lib/gamepad/mapping';
++
++function driver() {
++  let state = idle();
++  return (buttons: Button[], mode: Mode, now: number, left: Snapshot['left'] = [0,0]) => {
++    state = mapFrame(state,{pressed:new Set(buttons),left,right:[0,0]},mode,Array(24).fill('exura'),now);
++    return state;
++  };
++}
++it('keeps left-stick walking and fighting spells while D-pad selects a slot', () => {
++  const frame = driver();
++  frame([],'pane',0);
++  const state = frame(['right','square','l2'],'pane',100,[-1,0]);
++  expect(state.held).toBe(Direction.West);
++  expect(state.actions).toEqual(expect.arrayContaining([{paneMove:Direction.East},{cast:'exura'}]));
++  expect(state.layer).toBe(2);
++});
++it('uses cross/circle taps and holds exclusively, and consumes input on pane transitions', () => {
++  const frame = driver();
++  frame([],'game',0);
++  frame(['cross','right'],'pane',10);
++  expect(frame(['cross','right'],'pane',600).actions).toEqual([]);
++  expect(frame([],'pane',650).actions).toEqual([]);
++  expect(frame(['cross'],'pane',700).actions).toEqual([]);
++  expect(frame([],'pane',800).actions).toEqual(['pane:use']);
++  frame(['circle'],'pane',900);
++  expect(frame(['circle'],'pane',1400).actions).toEqual(['pane:close']);
++  expect(frame(['circle'],'game',1450).actions).toEqual([]);
++  expect(frame([],'game',1500).actions).toEqual([]);
++});
++it('keeps combat on L3 and uses Create for Take all while a container is focused', () => {
++  const frame = driver();
++  frame([],'pane',0);
++  expect(frame(['create'],'pane',100).actions).toEqual(['pane:take-all']);
++  frame(['l3'],'pane',200);
++  expect(frame([],'pane',300).actions).toEqual(['next']);
++  frame(['cross'],'pane',500);
++  expect(frame(['cross'],'pane',1000).actions).toEqual(['pane:options']);
++  expect(frame([],'pane',1100).actions).toEqual([]);
++});
+diff --git a/src/__tests__/inventoryBinding.test.ts b/src/__tests__/inventoryBinding.test.ts
+index ff02902..eecfdbe 100644
+--- a/src/__tests__/inventoryBinding.test.ts
++++ b/src/__tests__/inventoryBinding.test.ts
+@@ -90,3 +90,28 @@ describe('bindInventory', () => {
+     expect(document.querySelector('.inventory-pane')).toBeNull();
+   });
+ });
++
++it('reports authoritative equipment replacements and removals until unsubscribed or destroyed', () => {
++  const {client,dispatcher} = makeClient();
++  const binding = bindInventory(client);
++  const counts: (number|undefined)[] = [];
++  const off = binding.subscribeItems(() => counts.push(binding.items.get(10)?.count));
++  function equip(wireSlot:number, count:number) {
++    const p = new OutputPacket();
++    p.addU8(0x78); p.addU8(wireSlot); p.addU16(ARROWS_ID); p.addU8(count);
++    dispatcher.dispatch(new InputPacket(p.toArrayBuffer()));
++  }
++  const clear = new OutputPacket();
++  clear.addU8(0x79); clear.addU8(10);
++  equip(255,9);
++  expect(binding.items.size).toBe(0);
++  equip(10,8); equip(10,3);
++  expect(binding.items.get(10)).toEqual({id:ARROWS_ID,count:3});
++  dispatcher.dispatch(new InputPacket(clear.toArrayBuffer()));
++  off(); equip(10,2);
++  expect(counts).toEqual([8,3,undefined]);
++  binding.destroy();
++  expect(binding.items.size).toBe(0);
++  equip(10,1);
++  expect(binding.items.size).toBe(0);
++});
+diff --git a/src/__tests__/lootActions.test.ts b/src/__tests__/lootActions.test.ts
+index aa9bbaf..416c5d3 100644
+--- a/src/__tests__/lootActions.test.ts
++++ b/src/__tests__/lootActions.test.ts
+@@ -90,6 +90,22 @@ function sheetButton(label: string): HTMLElement | undefined {
+ }
+ 
+ describe('container item tap → action sheet', () => {
++  it('offers Use first for food and Open first for a nested bag in the same window', () => {
++    const { client, dispatcher, sent } = makeClient();
++    bindContainers(client, document.body, { isContainer: id => id === BAG_ID });
++    dispatcher.dispatch(openFrame(3, [{ id: STACKABLE_ID, count: 2 }, { id: BAG_ID }]));
++    containerCells()[0].click();
++    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Use');
++    sheetButton('Use')!.click();
++    containerCells()[1].click();
++    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Open');
++    sheetButton('Open')!.click();
++    expect(sent).toEqual([
++      [0x82,0xff,0xff,0x43,0,0,0xd7,0x0b,0,0],
++      [0x82,0xff,0xff,0x43,0,1,0x25,0x0b,1,3],
++    ]);
++  });
++
+   it('Loot sends the exact 0x78 (container slot → backpack equipment slot), count 1 for a plain item', () => {
+     const { client, dispatcher, sent } = makeClient();
+     bindContainers(client, document.body, { playerPosition: () => ({ x: 100, y: 200, z: 7 }) });
+@@ -214,13 +230,40 @@ describe('equipment tap → unequip sheet', () => {
+     ]);
+   });
+ 
+-  it('tapping the equipped backpack itself opens no sheet (from == to is server-dropped)', () => {
++  it('offers plain Use on equipped items and opens equipped bags under a free window ID', () => {
++    const { client, dispatcher, sent } = makeClient();
++    bindInventory(client, document.body, { isContainer: id => id === BAG_ID, nextContainerId: () => 7 });
++    equip(dispatcher, 5, STACKABLE_ID, 2);
++    slotCell('#3031').click();
++    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Use');
++    sheetButton('Use')!.click();
++    equip(dispatcher, 6, BAG_ID);
++    slotCell('#2853').click();
++    sheetButton('Open')!.click();
++    expect(sent).toEqual([
++      [0x82,0xff,0xff,5,0,0,0xd7,0x0b,5,0],
++      [0x82,0xff,0xff,6,0,0,0x25,0x0b,6,7],
++    ]);
++  });
++
++  it('dismisses Use if the server replaces the item in the selected equipment slot', () => {
+     const { client, dispatcher, sent } = makeClient();
+     bindInventory(client);
+-    equip(dispatcher, 3, BAG_ID);
++    equip(dispatcher, 5, STACKABLE_ID, 2);
++    slotCell('#3031').click();
++    equip(dispatcher, 6, BAG_ID);
++    expect(sheetButton('Use')).toBeDefined();
++    equip(dispatcher, 5, BAG_ID);
++    expect(document.querySelector('.action-sheet')).toBeNull();
++    expect(sent).toEqual([]);
++  });
+ 
++  it('tapping the equipped backpack opens it directly without an unequip sheet', () => {
++    const { client, dispatcher, sent } = makeClient();
++    bindInventory(client, document.body, {nextContainerId: () => 2});
++    equip(dispatcher, 3, BAG_ID);
+     slotCell('#2853').click();
+     expect(document.querySelector('.action-sheet-backdrop')).toBeNull();
+-    expect(sent).toEqual([]);
++    expect(sent).toEqual([[0x82,0xff,0xff,3,0,0,0x25,0x0b,3,2]]);
+   });
+ });
+diff --git a/src/__tests__/lootPaneFocus.test.ts b/src/__tests__/lootPaneFocus.test.ts
+new file mode 100644
+index 0000000..1cc7125
+--- /dev/null
++++ b/src/__tests__/lootPaneFocus.test.ts
+@@ -0,0 +1,65 @@
++// @vitest-environment happy-dom
++import { afterEach, expect, it, vi } from 'vitest';
++import { ContainerManager } from '../lib/containers';
++import { bindLootPanes } from '../lib/gamepad/lootPanes';
++import { GameProtocol } from '../lib/net/7.6/GameProtocol';
++import type { GameClient } from '../lib/net/common/GameClient';
++import type { WirePosition } from '../lib/net/common/types';
++import { Direction } from '../lib/player';
++
++afterEach(()=> document.body.replaceChildren());
++
++function setup() {
++  const manager = new ContainerManager();
++  const send = vi.fn();
++  const client = { getProtocol:() => new GameProtocol(), send } as unknown as GameClient;
++  const notice = vi.fn();
++  const pos: WirePosition = {x:11,y:12,z:7};
++  const pane = bindLootPanes(client,manager,() => pos,id=>id===111,notice);
++  const open = (id:number) => manager.open({containerId:id,containerItemId:101,name:'Corpse',capacity:6,
++    hasParent:false,items:[{id:110,count:3},{id:111}]});
++  return {manager,pane,open,send,notice,pos};
++}
++
++it('focuses only a matching controller-opened corpse and forgets it on server close', () => {
++  const {pane,manager,open,pos} = setup();
++  pane.expectWorld(2,pos,false);
++  open(3); expect(pane.focused).toBe(false);
++  open(2); expect(pane.focused).toBe(true);
++  manager.close(3); expect(pane.focused).toBe(true);
++  manager.close(2); expect(pane.focused).toBe(false);
++  pane.destroy();
++});
++
++it('leaves focus and keeps the pane on a health drop, with a reversible preference', () => {
++  const {pane,open,manager,notice} = setup();
++  open(2); pane.focus('container:2'); pane.health(100,true); pane.health(95,false);
++  expect(pane.focused).toBe(true);
++  pane.health(94,true);
++  expect(pane.focused).toBe(false);
++  expect(manager.get(2)).toBeDefined();
++  expect(notice).toHaveBeenCalledWith(expect.stringContaining('damage'));
++  pane.destroy();
++});
++
++it('moves the selected stack and ignores a stale item action after a server update', () => {
++  const {pane,open,manager,send} = setup();
++  open(2); pane.focus('container:2'); pane.action('pane:options');
++  const stale = [...document.querySelectorAll('button')].find(b=>b.textContent==='Use')!;
++  manager.removeItem(2,0); stale.click();
++  expect(send).not.toHaveBeenCalled();
++  pane.move(Direction.West); pane.action('pane:use');
++  expect(send.mock.calls[0][0].toUint8Array()[0]).toBe(0x78);
++  pane.destroy();
++});
++
++it('walking out of range requests one close and drops focus before the server echoes it', () => {
++  const {pane,open,pos,send} = setup();
++  pane.expectWorld(1,{...pos},false); open(1);
++  pos.x++; pane.checkReach(); expect(pane.focused).toBe(true);
++  pos.x++; pane.checkReach(); pane.checkReach();
++  expect(pane.focused).toBe(false);
++  expect(send).toHaveBeenCalledTimes(1);
++  expect([...send.mock.calls[0][0].toUint8Array()]).toEqual([0x87,1]);
++  pane.destroy();
++});
+diff --git a/src/__tests__/paneNavigation.test.ts b/src/__tests__/paneNavigation.test.ts
+new file mode 100644
+index 0000000..dc1e3a9
+--- /dev/null
++++ b/src/__tests__/paneNavigation.test.ts
+@@ -0,0 +1,12 @@
++import { expect, it } from 'vitest';
++import { Direction } from '../lib/player';
++import { movePaneSlot } from '../lib/gamepad/paneNavigation';
++
++it('moves between occupied container slots in four columns without wrapping to another row', () => {
++  expect(movePaneSlot(3,Direction.East,7,4)).toBe(3);
++  expect(movePaneSlot(4,Direction.West,7,4)).toBe(4);
++  expect(movePaneSlot(3,Direction.South,7,4)).toBe(6);
++  expect(movePaneSlot(6,Direction.North,7,4)).toBe(2);
++  expect(movePaneSlot(6,Direction.South,7,4)).toBe(6);
++  expect(movePaneSlot(3,Direction.West,0,4)).toBe(0);
++});
+diff --git a/src/lib/GameWorld.ts b/src/lib/GameWorld.ts
+index 1b160a5..46aefd9 100644
+--- a/src/lib/GameWorld.ts
++++ b/src/lib/GameWorld.ts
+@@ -259,6 +259,13 @@ export class GameWorld {
+     return i;
+   }
+ 
++  /** Stack position selected by a ground-item move. The first down item
++   * sits after ground, top items, and creatures in server order. */
++  topDownItemStackPos(tile: MapTile): number | null {
++    const index = this.downSectionStart(tile);
++    return index < tile.things.length ? index : null;
++  }
++
+   /** Mirror of otserv creatures.insert(begin): newest creature first. */
+   private insertCreature(tile: MapTile, creature: MapCreature): void {
+     tile.things.splice(this.creatureSectionStart(tile), 0, { kind: 'creature', creature });
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index 52f0c3b..6a6fa31 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,7 +14,13 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'Controller slots can use food or a rune from your equipment and open bags. The slot shows how many you can reach.' },
+   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },
++  { date: '2026-11-29', text: 'Controller players can open and loot corpses, take part of a stack, eat from a container and return to combat when hurt.' },
++  { date: '2026-11-29', text: 'From the controller, tap R3 to interact with the outlined tile. Hold it to look, pick up ground items, or choose another available action.' },
++  { date: '2026-11-29', text: 'Aim wave and beam spells without walking by pushing the right stick in the direction you want to face.' },
++  { date: '2026-11-29', text: 'Tap L3 to select the next monster or hold it to stop. Customize stick and touchpad presses and holds, or restore the previous buttons with Classic sticks in Settings.' },
++  { date: '2026-11-29', text: 'Controller spell slots can also target the next monster or stop attacking. Assign either action in Controller spells.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+   { date: '2026-11-28', text: 'Tall scenery now covers creatures standing just west of it, and top decorations on their own square stay in front.' },
+diff --git a/src/lib/containerPane.ts b/src/lib/containerPane.ts
+index 379717d..95a3c24 100644
+--- a/src/lib/containerPane.ts
++++ b/src/lib/containerPane.ts
+@@ -136,6 +136,7 @@ export function createContainerPane(
+   const renderWindow = (container: OpenContainer): HTMLElement => {
+     const win = document.createElement('div');
+     win.className = 'window';
++    win.dataset.containerId = String(container.id);
+     const head = document.createElement('div');
+     head.className = 'head';
+     const name = document.createElement('span');
+diff --git a/src/lib/gamepad/actions.ts b/src/lib/gamepad/actions.ts
+new file mode 100644
+index 0000000..385bf65
+--- /dev/null
++++ b/src/lib/gamepad/actions.ts
+@@ -0,0 +1,22 @@
++import { Direction } from '../player';
++
++/** Stable binding IDs live alongside existing spell words in the 24 saved slots. */
++export const namedActions = [
++  {id:'action:focus-pane', action:'focus-pane', label:'Focus next pane'},
++  {id:'action:interact', action:'interact', label:'Interact with tile'},
++  {id:'action:tile-options', action:'tile-options', label:'Tile actions'},
++  {id:'action:next', action:'next', label:'Target next monster'},
++  {id:'action:face-north', action:{turn:Direction.North}, label:'Face north'},
++  {id:'action:face-east', action:{turn:Direction.East}, label:'Face east'},
++  {id:'action:face-south', action:{turn:Direction.South}, label:'Face south'},
++  {id:'action:face-west', action:{turn:Direction.West}, label:'Face west'},
++  {id:'action:stop', action:'stop', label:'Stop attacking'},
++] as const;
++
++export function namedAction(binding: string) {
++  return binding.startsWith('action:') ? namedActions.find(entry => entry.id === binding) : undefined;
++}
++
++export function bindingLabel(binding: string): string {
++  return namedAction(binding)?.label ?? binding;
++}
+diff --git a/src/lib/gamepad/bindings.ts b/src/lib/gamepad/bindings.ts
+index 3ac76ac..0bf372c 100644
+--- a/src/lib/gamepad/bindings.ts
++++ b/src/lib/gamepad/bindings.ts
+@@ -1,4 +1,6 @@
+ import { loadSpellSlots, spellByWords } from '../spells';
++import { namedAction } from './actions';
++import { decodeItemBinding } from './itemSlots';
+ import { slots } from './mapping';
+ 
+ export const glyphs = ['✕','○','□','△','R1','R2'];
+@@ -10,7 +12,7 @@ export function loadBindings(): string[] {
+   try {
+     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
+     if (Array.isArray(value) && value.length === layers.length * slots.length
+-      && value.every((word) => word === '' || typeof word === 'string' && spellByWords(word))) return value.map(castable);
++      && value.every((word) => word === '' || typeof word === 'string' && (spellByWords(word) || namedAction(word) || decodeItemBinding(word)))) return value.map(castable);
+   } catch { /* Use the current touch slots on first use or invalid data. */ }
+   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(castable);
+ }
+diff --git a/src/lib/gamepad/calibration.ts b/src/lib/gamepad/calibration.ts
+index 4a2b4f3..a29ca18 100644
+--- a/src/lib/gamepad/calibration.ts
++++ b/src/lib/gamepad/calibration.ts
+@@ -4,7 +4,7 @@ import { dialog } from './focus';
+ 
+ const labels: Record<Control, string> = {
+   cross:glyphs[0], circle:glyphs[1], square:glyphs[2], triangle:glyphs[3], r1:'R1', r2:'R2',
+-  l1:'L1', l2:'L2', l3:'L3', r3:'R3', options:'Options', create:'Create',
++  l1:'L1', l2:'L2', l3:'L3', r3:'R3', options:'Options', create:'Create', touchpad:'Touchpad click',
+   up:'D-pad up', down:'D-pad down', left:'D-pad left', right:'D-pad right',
+   'leftX+':'left stick right', 'leftX-':'left stick left', 'leftY+':'left stick down', 'leftY-':'left stick up',
+   'rightX+':'right stick right', 'rightX-':'right stick left', 'rightY+':'right stick down', 'rightY-':'right stick up',
+diff --git a/src/lib/gamepad/carriedActions.ts b/src/lib/gamepad/carriedActions.ts
+new file mode 100644
+index 0000000..c8ab649
+--- /dev/null
++++ b/src/lib/gamepad/carriedActions.ts
+@@ -0,0 +1,41 @@
++import type { ContainerManager } from '../containers';
++import type { ThingRef } from '../jamera/interactions';
++import type { MapTileItem } from '../net/common/types';
++import { carriedItems, carriedKey, carriedLabel, type ItemBinding } from './itemSlots';
++
++interface Equipment {
++  readonly items: ReadonlyMap<number, MapTileItem>;
++  subscribeItems(listener: () => void): () => void;
++}
++
++interface ItemActions {
++  isStackable(id: number): boolean;
++  isFluid?(id: number): boolean;
++  use(from: ThingRef): void;
++  useWith(from: ThingRef, target: 'self' | 'target'): boolean;
++}
++
++/** Share one inventory snapshot between the editor, HUD and action sink.
++ * Re-index after a container/equipment packet, never on the gamepad poll. */
++export function bindCarriedActions(containers: ContainerManager, equipment: Equipment, actions: ItemActions) {
++  const read = () => carriedItems(containers.list, equipment.items, actions.isStackable, actions.isFluid);
++  let items = read();
++  const refresh = () => { items = read(); };
++  const unsubscribeBags = containers.subscribe(refresh);
++  const unsubscribeEquipment = equipment.subscribeItems(refresh);
++  return {
++    get items() { return items; },
++    use(binding: ItemBinding): string {
++      const source = items.get(carriedKey(binding.id,binding.subType));
++      if (!source) return 'Open the container holding ' + carriedLabel(binding.id,binding.subType) + ' or equip the item.';
++      if (binding.mode === 'use') actions.use(source.from);
++      else if (!actions.useWith(source.from, binding.mode)) {
++        return binding.mode === 'target' ? 'Select a nearby monster to use this item.' : 'Your character is unavailable.';
++      }
++      return '';
++    },
++    destroy() { unsubscribeBags(); unsubscribeEquipment(); },
++  };
++}
++
++export type CarriedActions = ReturnType<typeof bindCarriedActions>;
+diff --git a/src/lib/gamepad/containerLoot.ts b/src/lib/gamepad/containerLoot.ts
+new file mode 100644
+index 0000000..c39c69a
+--- /dev/null
++++ b/src/lib/gamepad/containerLoot.ts
+@@ -0,0 +1,62 @@
++import type { ContainerManager, OpenContainer } from '../containers';
++import type { MapTileItem } from '../net/common/types';
++
++type Outcome = 'done' | 'refused' | 'partial' | 'closed' | 'changed' | 'timeout';
++const MOVE_SPACING_MS = 180;
++const ACK_TIMEOUT_MS = 2500;
++
++/** Wait for the same source window to acknowledge each removal. Equal-looking
++ * stacks have distinct slot objects, so consecutive identical stacks are safe. */
++export function createContainerLoot(manager: ContainerManager,
++  moveFirst: (id: number,item: MapTileItem) => boolean, ended: (id:number, reason:Outcome) => void) {
++  let source: OpenContainer | undefined;
++  let waiting: readonly MapTileItem[] | null = null;
++  let timer: ReturnType<typeof setTimeout> | undefined;
++
++  function clear() {
++    clearTimeout(timer);
++    source = undefined;
++    waiting = null;
++  }
++  function stop(reason: Outcome) {
++    const id = source?.id;
++    clear();
++    if (id !== undefined) ended(id,reason);
++  }
++  function next() {
++    if (!source) return;
++    if (!source.items.length) { stop('done'); return; }
++    waiting = [...source.items];
++    timer = setTimeout(() => stop('timeout'),ACK_TIMEOUT_MS);
++    if (!moveFirst(source.id,waiting[0])) stop('refused');
++  }
++  function changed() {
++    if (!source) return;
++    if (manager.get(source.id) !== source) { stop('closed'); return; }
++    if (!waiting) return;
++    const items = source.items;
++    if (items.length === waiting.length && items.every((item,i) => item === waiting![i])) return;
++    if (items.length === waiting.length - 1 && items.every((item,i) => item === waiting![i+1])) {
++      clearTimeout(timer);
++      waiting = null;
++      if (!items.length) stop('done');
++      else timer = setTimeout(next,MOVE_SPACING_MS);
++      return;
++    }
++    const first = items[0], old = waiting[0];
++    const partial = items.length === waiting.length && first?.id === old.id && (first.count ?? 1) < (old.count ?? 1);
++    stop(partial ? 'partial' : 'changed');
++  }
++  const off = manager.subscribe(changed);
++  return {
++    get active() { return source?.id ?? null; },
++    start(id: number) {
++      if (source) return;
++      source = manager.get(id);
++      if (source) next();
++    },
++    refuse() { if (source) stop('refused'); },
++    cancel() { clear(); },
++    destroy() { clear(); off(); },
++  };
++}
+diff --git a/src/lib/gamepad/controller.css b/src/lib/gamepad/controller.css
+index 8f63085..152569f 100644
+--- a/src/lib/gamepad/controller.css
++++ b/src/lib/gamepad/controller.css
+@@ -7,3 +7,7 @@
+ .pad-active :focus { outline:3px solid #ffdc68 !important; outline-offset:-3px }
+ 
+ [data-pad-dialog] button[aria-pressed=true] {background:#425f43;border-color:#a3d695}
++
++.pad-active .container-pane [data-pad-focused] { border: 2px solid #ffda62; }
++.pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }
++.pad-active .controller-world-action { max-width: min(560px, 48vw); }
+diff --git a/src/lib/gamepad/device.ts b/src/lib/gamepad/device.ts
+index b74f134..f81420e 100644
+--- a/src/lib/gamepad/device.ts
++++ b/src/lib/gamepad/device.ts
+@@ -14,6 +14,7 @@ const standardOrder: Button[] = ['cross','circle','square','triangle','l1','r1',
+ export function standardProfile(): Profile {
+   const profile = {} as Profile;
+   standardOrder.forEach((name, button) => { profile[name] = { button }; });
++  profile.touchpad = { button:17 }; // The PS button at 16 stays with the system.
+   controls.slice(buttons.length).forEach((name, i) => {
+     profile[name] = { axis: Math.floor(i / 2), neutral: 0, active: i % 2 === 0 ? 1 : -1 };
+   });
+@@ -103,6 +104,8 @@ export function loadProfile(pad: RawPad): Profile | null {
+   try {
+     const saved = JSON.parse(localStorage.getItem('jamera.pad.' + pad.id) ?? 'null');
+     if (saved === 'standard') return standardProfile();
++    // Profiles saved before touchpad calibration have no entry for it.
++    if (saved && typeof saved === 'object' && !('touchpad' in saved)) saved.touchpad = null;
+     if (saved && controls.every((name) => {
+       const src = saved[name];
+       if (src === null) return true;
+diff --git a/src/lib/gamepad/editor.ts b/src/lib/gamepad/editor.ts
+index 0bf3b00..b0bd8b1 100644
+--- a/src/lib/gamepad/editor.ts
++++ b/src/lib/gamepad/editor.ts
+@@ -1,13 +1,38 @@
++import { namedActions, namedAction, bindingLabel } from './actions';
++import { gestureLabels, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
+ import { SPELLS } from '../spells';
+ import { glyphs, layers } from './bindings';
++import { carriedLabel, decodeItemBinding, encodeItemBinding, itemUseLabels, type ItemPickerSource, type ItemUseMode } from './itemSlots';
+ import { dialog } from './focus';
+ 
+ /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
+-export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[]) {
++export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, source?: ItemPickerSource) {
+   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
+   let selected = 0;
++  let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
++  function gestureGrid() {
++    if (!gestures) return;
++    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
++    panel.button('Back to slots', grid).dataset.padBack = '';
++    const rows = document.createElement('div');
++    rows.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center';
++    panel.el.appendChild(rows);
++    for (const name of Object.keys(gestureLabels) as Gesture[]) {
++      rows.appendChild(document.createElement('strong')).textContent = gestureLabels[name];
++      for (const edge of ['press','hold'] as const) {
++        const value = bindingLabel(gestures[name][edge]);
++        const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
++        const button = panel.button(text, () => { selectedGesture = {name,edge}; picker(); }, rows);
++        button.setAttribute('aria-label',gestureLabels[name] + ' ' + text);
++        button.disabled = readOnly;
++        if (!readOnly && selectedGesture?.name === name && selectedGesture.edge === edge) button.focus();
++      }
++    }
++    if (readOnly || !selectedGesture) panel.el.querySelector('button')?.focus();
++  }
+   function grid() {
+     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
++    selectedGesture = null;
+     const rows = document.createElement('div');
+     rows.style.cssText = 'display:grid;grid-template-columns:5em repeat(6,1fr);align-items:center';
+     panel.el.appendChild(rows);
+@@ -15,20 +40,26 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+       rows.appendChild(document.createElement('strong')).textContent = layer;
+       glyphs.forEach((glyph, i) => {
+         const index = l*6+i;
+-        const b = panel.button(glyph + ' ' + (words[index] || '—') + (repeatSlots?.[index] ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
+-        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (words[index] || 'Empty') + (repeatSlots?.[index] ? ' · repeats' : ''));
++        const item = decodeItemBinding(words[index] || '');
++        const label = item ? carriedLabel(item.id,item.subType) + ' · ' + itemUseLabels[item.mode] : bindingLabel(words[index]);
++        const repeats = repeatSlots?.[index] && !item && !namedAction(words[index]);
++        const b = panel.button(glyph + ' ' + (label || '—') + (repeats ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
++        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (label || 'Empty') + (repeats ? ' · repeats' : ''));
+         b.disabled = readOnly;
+         if (selected === index && !readOnly) b.focus();
+       });
+     });
++    if (gestures) panel.button('Stick and touchpad bindings', gestureGrid);
+     const close = panel.button('Close', panel.close);
+     close.dataset.padBack = '';
+     if (readOnly) close.focus();
+   }
+   function picker() {
+     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
+-    panel.button('Back to slots', grid).dataset.padBack = '';
+-    if (repeatSlots) {
++    const target = selectedGesture;
++    panel.button(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
++    if (!target && source) panel.button('Choose carried item', carriedPicker);
++    if (!target && !decodeItemBinding(words[selected]) && repeatSlots && !namedAction(words[selected])) {
+       const repeat = panel.button('Repeat while held', () => {
+         repeatSlots[selected] = !repeatSlots[selected];
+         repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
+@@ -39,14 +70,53 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+     const list = document.createElement('div');
+     list.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr)';
+     panel.el.appendChild(list);
+-    const assign = (word: string) => { words[selected] = word; change(); grid(); };
++    const assign = (word: string) => {
++      if (target && gestures) {
++        gestures[target.name][target.edge] = word;
++        change();
++        gestureGrid();
++      } else {
++        words[selected] = word;
++        change();
++        grid();
++      }
++    };
+     panel.button('Clear slot', () => assign(''), list).focus();
++    for (const entry of namedActions) panel.button(entry.label, () => assign(entry.id), list);
+     for (const spell of SPELLS) {
+       const reason = spell.parameter ? ' · requires ' + spell.parameter : '';
+       const choice = panel.button(spell.name + ' · ' + spell.words + reason, () => assign(spell.words), list);
+       choice.disabled = !!spell.parameter;
+     }
+   }
++  function carriedPicker() {
++    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
++    panel.button('Back to choices', picker).dataset.padBack = '';
++    const hint = panel.el.appendChild(document.createElement('div'));
++    hint.textContent = 'Equip the item or keep its container open to use this slot.';
++    let first: HTMLButtonElement | undefined;
++    for (const item of source!.items.values()) {
++      const id = item.from.thingId;
++      const button = panel.button(carriedLabel(id,item.subType) + ' ×' + item.count, () => chooseMode(id,item.subType));
++      const icon = source!.thumbnail(id,item.subType);
++      if (icon) button.prepend(icon);
++      first ??= button;
++    }
++    (first ?? panel.el.querySelector('button'))?.focus();
++  }
++  function chooseMode(id: number, subType?: number) {
++    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
++    panel.button('Back to carried items', carriedPicker).dataset.padBack = '';
++    for (const mode of ['use','self','target'] as const satisfies readonly ItemUseMode[]) {
++      const button = panel.button(itemUseLabels[mode], () => {
++        words[selected] = encodeItemBinding(id, mode, subType);
++        if (repeatSlots) repeatSlots[selected] = false;
++        change();
++        grid();
++      });
++      if (mode === 'use') button.focus();
++    }
++  }
+   grid();
+   return panel;
+ }
+diff --git a/src/lib/gamepad/gesturePreferences.ts b/src/lib/gamepad/gesturePreferences.ts
+new file mode 100644
+index 0000000..ee8d524
+--- /dev/null
++++ b/src/lib/gamepad/gesturePreferences.ts
+@@ -0,0 +1,40 @@
++import { spellByWords } from '../spells';
++import { namedAction } from './actions';
++import { defaultGestures, gestureLabels, type Gesture, type GestureBindings } from './gestures';
++
++const classicKey = 'jamera.classicSticks';
++export function getClassicSticks(): boolean {
++  try { return localStorage.getItem(classicKey) === '1'; } catch { return false; }
++}
++export function setClassicSticks(on: boolean): void {
++  try { localStorage.setItem(classicKey, on ? '1' : '0'); } catch { /* Session state is held by the controller. */ }
++}
++function valid(value: unknown): value is string {
++  if (typeof value !== 'string') return false;
++  const spell = spellByWords(value);
++  return value === '' || !!namedAction(value) || !!spell && !spell.parameter;
++}
++function key(classic: boolean): string { return 'jamera.controllerGestures.' + (classic ? 'classic' : 'default'); }
++export function loadGestures(classic: boolean): GestureBindings {
++  const bindings = defaultGestures(classic);
++  try {
++    const saved = JSON.parse(localStorage.getItem(key(classic)) ?? 'null');
++    for (const name of Object.keys(gestureLabels) as Gesture[]) {
++      const entry = saved?.[name];
++      if (valid(entry?.press)) bindings[name].press = entry.press;
++      if (valid(entry?.hold)) bindings[name].hold = entry.hold;
++    }
++  } catch { /* Keep defaults when storage is unavailable. */ }
++  return bindings;
++}
++export function saveGestures(classic: boolean, bindings: GestureBindings): void {
++  const defaults = defaultGestures(classic);
++  const edits: Partial<Record<Gesture,Partial<GestureBindings[Gesture]>>> = {};
++  for (const name of Object.keys(gestureLabels) as Gesture[]) {
++    for (const edge of ['press','hold'] as const) {
++      if (bindings[name][edge] === defaults[name][edge]) continue;
++      (edits[name] ??= {})[edge] = bindings[name][edge];
++    }
++  }
++  try { localStorage.setItem(key(classic), JSON.stringify(edits)); } catch { /* Keep edits in this session. */ }
++}
+diff --git a/src/lib/gamepad/gestures.ts b/src/lib/gamepad/gestures.ts
+new file mode 100644
+index 0000000..f828fce
+--- /dev/null
++++ b/src/lib/gamepad/gestures.ts
+@@ -0,0 +1,88 @@
++import { directionFromKnob } from '../joystick';
++import type { Direction } from '../player';
++import type { Snapshot } from './mapping';
++
++export const GESTURE_HOLD_MS = 450;
++const stick = ['stickNorth','stickEast','stickSouth','stickWest'] as const;
++const physical = ['l3','r3','touchpad', ...stick] as const;
++type Physical = typeof physical[number];
++export type Gesture = Physical | 'l1L3' | 'l1R3';
++export const gestureLabels: Record<Gesture,string> = {
++  l3:'L3', r3:'R3', touchpad:'Touchpad', l1L3:'L1 + L3', l1R3:'L1 + R3',
++  stickNorth:'Right stick ↑', stickEast:'Right stick →', stickSouth:'Right stick ↓', stickWest:'Right stick ←',
++};
++export interface GestureBinding { press: string; hold: string }
++export type GestureBindings = Record<Gesture,GestureBinding>;
++export function defaultGestures(classic: boolean): GestureBindings {
++  const result = {} as GestureBindings;
++  for (const key of Object.keys(gestureLabels) as Gesture[]) result[key] = {press:'',hold:''};
++  result.l1R3.press = 'action:focus-pane';
++  if (classic) {
++    result.r3.press = 'action:next';
++    result.l3.press = 'action:stop';
++  } else {
++    result.r3 = {press:'action:interact',hold:'action:tile-options'};
++    result.l3 = {press:'action:next', hold:'action:stop'};
++    result.stickNorth.press = 'action:face-north';
++    result.stickEast.press = 'action:face-east';
++    result.stickSouth.press = 'action:face-south';
++    result.stickWest.press = 'action:face-west';
++  }
++  return result;
++}
++
++export interface GestureDown<K extends string = Gesture> {
++  key: K;
++  since: number;
++  finished: boolean;
++}
++interface GestureFrame {
++  rightDirection: Direction | null;
++  down: Partial<Record<Physical,GestureDown>>;
++  bindings: string[];
++}
++
++const idleGestures: GestureFrame = {rightDirection:null, down:{}, bindings:[]};
++
++function gestureKey(input: Physical, l1: boolean): Gesture {
++  if (input === 'r3' && l1) return 'l1R3';
++  if (input === 'l3' && l1) return 'l1L3';
++  return input;
++}
++
++export function pollGesture<K extends string>(old: GestureDown<K> | undefined, key: K, active: boolean,
++  enabled: boolean, choice: GestureBinding, now: number): {down?:GestureDown<K>; binding?:string} {
++  if (!active) return enabled && old && !old.finished && old.key === key ? {binding:choice.press} : {};
++  if (!old) return {
++    down:{key,since:now,finished:!enabled || !choice.hold},
++    binding:enabled && !choice.hold ? choice.press : '',
++  };
++  if (old.finished) return {down:old};
++  if (!enabled || old.key !== key) return {down:{...old,finished:true}};
++  if (now-old.since >= GESTURE_HOLD_MS) return {down:{...old,finished:true},binding:choice.hold};
++  return {down:old};
++}
++
++/** A gesture is armed by its physical edge. Suspension or a modifier
++ * change consumes it through release, including when the game reopens. */
++export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
++  layout: GestureBindings, now: number): GestureFrame {
++  const rightDirection = directionFromKnob(...pad.right, 1, previous?.rightDirection ?? null);
++  if ((!previous || previous === idleGestures) && rightDirection === null &&
++    !pad.pressed.has('r3') && !pad.pressed.has('l3') && !pad.pressed.has('touchpad')) return idleGestures;
++  const down: GestureFrame['down'] = {};
++  const bindings: string[] = [];
++  for (const input of physical) {
++    const active = input === 'l3' || input === 'r3' || input === 'touchpad'
++      ? pad.pressed.has(input) : rightDirection !== null && stick[rightDirection] === input;
++    const old = previous?.down[input];
++    if (!active && !old) continue;
++    const key = gestureKey(input, pad.pressed.has('l1'));
++    const choice = layout[key];
++    const result = pollGesture(old,key,active,enabled,choice,now);
++    if (result.down) down[input] = result.down;
++    if (result.binding) bindings.push(result.binding);
++  }
++  if (rightDirection === null && !Object.keys(down).length && !bindings.length) return idleGestures;
++  return {rightDirection, down, bindings};
++}
+diff --git a/src/lib/gamepad/hud.ts b/src/lib/gamepad/hud.ts
+index 3abfc7b..4c8fe65 100644
+--- a/src/lib/gamepad/hud.ts
++++ b/src/lib/gamepad/hud.ts
+@@ -1,4 +1,6 @@
+ import { spellByWords, spellIconUrl } from '../spells';
++import { namedAction } from './actions';
++import { carriedKey, carriedLabel, decodeItemBinding, itemUseLabels, type ItemBinding, type ItemPickerSource } from './itemSlots';
+ import { glyphs, layers } from './bindings';
+ 
+ function ensureStyles() {
+@@ -11,7 +13,7 @@ function ensureStyles() {
+     padding:.4em .65em; font:.9rem/1.35 system-ui,sans-serif; }
+   .pad-active:not(.tv-layout) .controller-hud { bottom:calc(170px + var(--game-inset-bottom,0px)) }
+   .controller-hud ul { display:grid; grid-template-columns:repeat(3,1fr); gap:2px 12px; list-style:none; margin:0; padding:0 }
+-  .controller-hud img { width:1.4em; height:1.4em; vertical-align:middle; margin:0 .2em; image-rendering:pixelated }
++  .controller-hud img, .controller-hud canvas { width:1.4em; height:1.4em; vertical-align:middle; margin:0 .2em; image-rendering:pixelated }
+   .controller-hud li[data-cooling="true"] { opacity:.55; text-decoration:line-through }
+   `;
+   document.head.appendChild(style);
+@@ -22,14 +24,40 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
+   el.className = 'controller-hud';
+   const layerName = document.createElement('strong');
+   const list = document.createElement('ul');
+-  el.append(layerName, list);
++  const prompt = document.createElement('div');
++  prompt.className = 'controller-world-action';
++  prompt.hidden = true;
++  el.append(layerName, list, prompt);
+   const items = glyphs.map(() => list.appendChild(document.createElement('li')));
++  const carried = new Array<ItemBinding | null>(items.length).fill(null);
+   parent.appendChild(el);
+-  return { el, update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number) {
++  return { el, prompt(label: string) {
++    if (prompt.textContent === label) return;
++    prompt.textContent = label;
++    prompt.hidden = !label;
++  }, update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number, source?: ItemPickerSource) {
+     if (layerName.textContent !== layers[layer]) layerName.textContent = layers[layer];
+     items.forEach((item, i) => {
+       const words = bindings[layer * 6 + i] || '';
+-      if (item.dataset.words !== words) {
++      const changed = item.dataset.words !== words;
++      if (changed) carried[i] = decodeItemBinding(words);
++      const bound = carried[i];
++      if (bound) {
++        const count = source?.items.get(carriedKey(bound.id,bound.subType))?.count ?? 0;
++        if (changed || item.dataset.count !== String(count)) {
++          item.replaceChildren(glyphs[i] + ' ');
++          const icon = source?.thumbnail(bound.id,bound.subType);
++          if (icon) item.appendChild(icon);
++          item.append(carriedLabel(bound.id, bound.subType) + ' ×' + count + (count ? '' : ' · Open bag'));
++          item.title = itemUseLabels[bound.mode] + ' · ' + (count ? 'Keep its container open or the item equipped.' : 'Open the container holding this item.');
++          item.dataset.words = words;
++          item.dataset.count = String(count);
++          item.dataset.cooling = 'false';
++        }
++        return;
++      }
++      if (changed) {
++        const command = namedAction(words);
+         const spell = spellByWords(words);
+         const icon = spell && spellIconUrl(spell);
+         item.replaceChildren(glyphs[i] + ' ');
+@@ -39,12 +67,12 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
+           image.alt = spell.name;
+           item.appendChild(image);
+         }
+-        item.append(words || '—');
+-        item.title = spell ? spell.name + ' · ' + words : 'Empty slot';
++        item.append(command?.label || words || '—');
++        item.title = command ? command.label : spell ? spell.name + ' · ' + words : 'Empty slot';
+         item.dataset.words = words;
+       }
+-      const cooling = String(!!words && cooldown(words) > now);
++      const cooling = String(!!words && !namedAction(words) && cooldown(words) > now);
+       if (item.dataset.cooling !== cooling) item.dataset.cooling = cooling;
+     });
+-  }, destroy: () => el.remove() };
++  }, destroy() { el.remove(); } };
+ }
+diff --git a/src/lib/gamepad/itemSlots.ts b/src/lib/gamepad/itemSlots.ts
+new file mode 100644
+index 0000000..92f56e3
+--- /dev/null
++++ b/src/lib/gamepad/itemSlots.ts
+@@ -0,0 +1,69 @@
++import type { OpenContainer } from '../containers';
++import type { ThingRef } from '../jamera/interactions';
++import type { MapTileItem } from '../net/common/types';
++import { containerSlotPosition, inventorySlotPosition } from '../net/common/virtualPosition';
++
++export type ItemUseMode = 'use' | 'self' | 'target';
++export interface ItemBinding { id: number; mode: ItemUseMode; subType?: number }
++export interface CarriedItem { from: ThingRef; count: number; subType?: number }
++
++export interface ItemPickerSource {
++  readonly items: ReadonlyMap<string | number, CarriedItem>;
++  thumbnail(id: number, subType?: number): HTMLCanvasElement | null;
++}
++export const itemUseLabels = { use: 'Use', self: 'Use on myself', target: 'Use on current target' } as const;
++
++export function encodeItemBinding(id: number, mode: ItemUseMode, subType?: number): string {
++  return 'item:' + id + ':' + mode + (subType === undefined ? '' : ':' + subType);
++}
++
++export function decodeItemBinding(value: string): ItemBinding | null {
++  if (!value.startsWith('item:')) return null;
++  const match = /^item:([1-9][0-9]{0,4}):(use|self|target)(?::(0|[1-9][0-9]{0,2}))?$/.exec(value);
++  if (!match) return null;
++  const id = Number(match[1]);
++  if (id > 65535) return null;
++  const binding: ItemBinding = {id, mode: match[2] as ItemUseMode};
++  if (match[3] !== undefined) {
++    binding.subType = Number(match[3]);
++    if (binding.subType > 255) return null;
++  }
++  return binding;
++}
++
++export function carriedKey(id: number, subType?: number): string | number {
++  return subType === undefined ? id : id + ':' + subType;
++}
++
++export function carriedLabel(id: number, subType?: number): string {
++  return '#' + id + (subType === undefined ? '' : ' · fluid ' + subType);
++}
++
++/** Index each open server window once, including nested containers opened in
++ * their own window. Unopened bags do not expose the positions of their contents. */
++export function carriedItems(
++  containers: readonly Pick<OpenContainer, 'id' | 'items'>[],
++  equipment: ReadonlyMap<number, MapTileItem>,
++  isStackable: (id: number) => boolean,
++  isFluid: (id: number) => boolean = () => false,
++): Map<string | number, CarriedItem> {
++  const items = new Map<string | number, CarriedItem>();
++  function add(item: MapTileItem, from: ThingRef): void {
++    // The same wire byte describes a fluid subtype on non-stackable items.
++    const count = isStackable(item.id) ? item.count ?? 1 : 1;
++    const subType = isFluid(item.id) ? item.count ?? 0 : undefined;
++    const key = carriedKey(item.id,subType);
++    const existing = items.get(key);
++    if (existing) existing.count += count;
++    else items.set(key, { from, count, subType });
++  }
++  for (const container of containers) {
++    container.items.forEach((item, index) => {
++      add(item, { position: containerSlotPosition(container.id, index), thingId: item.id, stackPos: index });
++    });
++  }
++  for (const [slot, item] of equipment) {
++    add(item, { position: inventorySlotPosition(slot), thingId: item.id, stackPos: slot });
++  }
++  return items;
++}
+diff --git a/src/lib/gamepad/lootPanes.ts b/src/lib/gamepad/lootPanes.ts
+new file mode 100644
+index 0000000..af5c3e8
+--- /dev/null
++++ b/src/lib/gamepad/lootPanes.ts
+@@ -0,0 +1,171 @@
++import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
++import type { ContainerManager, OpenContainer } from '../containers';
++import { carriedItemUse } from '../jamera/carriedItemUse';
++import type { ThingRef } from '../jamera/interactions';
++import type { GameClient } from '../net/common/GameClient';
++import type { MapTileItem, WirePosition } from '../net/common/types';
++import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
++import type { Direction } from '../player';
++import { createContainerLoot } from './containerLoot';
++import { dialog } from './focus';
++import type { PaneAction } from './mapping';
++import { movePaneSlot } from './paneNavigation';
++
++const BACKPACK = inventorySlotPosition(PLAYER_BACKPACK_SLOT);
++const WINDOW_ACK_MS = 5000;
++const keyFor = (id: number) => 'container:' + id;
++
++export function bindLootPanes(client: GameClient, manager: ContainerManager, player: () => WirePosition,
++  isContainer: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void,
++  useWith?: (from:ThingRef,stillPresent:()=>boolean) => void, canUseWith?: (itemId:number) => boolean) {
++  const protocol = client.getProtocol();
++  const origins = new Map<number,WirePosition>();
++  const pending = new Map<number,{position:WirePosition;loot:boolean;expires:number;previous?:OpenContainer}>();
++  let selected: number | null = null;
++  let slot = 0;
++  let selectedItem: MapTileItem | undefined;
++  let lastHealth: number | null = null;
++  let autoClose: number | null = null;
++  let sheet: ActionSheetHandle | null = null;
++  let quantity: ReturnType<typeof dialog> | null = null;
++  let markedWindow: HTMLElement | null = null;
++  let markedSlot: HTMLElement | null = null;
++  function send(packet: Parameters<GameClient['send']>[0]): boolean {
++    try { client.send(packet); return true; }
++    catch { notice('Action failed. Check the game connection.'); return false; }
++  }
++  function moveItem(id:number, index:number, item:MapTileItem, count:number, target:WirePosition): boolean {
++    if (manager.get(id)?.items[index] !== item) return false;
++    return send(protocol.actions.buildMoveThing(containerSlotPosition(id,index),item.id,index,target,count));
++  }
++  const loot = createContainerLoot(manager,(id,item) => moveItem(id,0,item,item.count ?? 1,BACKPACK),
++    (id,result) => {
++      if (result === 'done' && autoClose === id) send(protocol.containers.buildClose(id));
++      autoClose = null;
++      const messages = {done:'All items taken.',refused:'Take all stopped. Check the server message.',
++        partial:'Backpack received only part of the stack.',changed:'Take all stopped because the contents changed.',
++        closed:'Container closed.',timeout:'No more items moved. Check your backpack and the server message.'};
++      notice(messages[result]);
++    });
++  function dismiss() { sheet?.close(); quantity?.close(); sheet = null; quantity = null; }
++  function paint() {
++    markedWindow?.removeAttribute('data-pad-focused'); markedSlot?.removeAttribute('data-pad-slot');
++    markedWindow = null; markedSlot = null;
++    if (selected === null) return;
++    markedWindow = document.querySelector<HTMLElement>('.container-pane [data-container-id="'+selected+'"]');
++    markedSlot = markedWindow?.querySelectorAll<HTMLElement>('.cell')[slot] ?? null;
++    markedWindow?.setAttribute('data-pad-focused','');
++    markedSlot?.setAttribute('data-pad-slot','');
++    markedSlot?.scrollIntoView?.({block:'nearest',inline:'nearest'});
++  }
++  function leave() { dismiss(); selected = null; selectedItem = undefined; slot = 0; paint(); }
++  function select(id:number) {
++    if (!manager.get(id)) return;
++    beforeFocus?.();
++    dismiss();
++    selected = id; slot = 0; selectedItem = manager.get(id)?.items[slot];
++    paint();
++  }
++  function changed() {
++    const now = performance.now();
++    for (const [id,request] of pending) {
++      if (request.expires <= now) { pending.delete(id); continue; }
++      const opened = manager.get(id);
++      if (!opened || opened === request.previous) continue;
++      pending.delete(id); origins.set(id,request.position);
++      if (request.loot) { if (loot.active === null) {autoClose = id; loot.start(id);} }
++      else select(id);
++    }
++    for (const id of origins.keys()) if (!manager.get(id)) origins.delete(id);
++    if (selected === null) return;
++    const container = manager.get(selected);
++    if (!container) { leave(); return; }
++    slot = Math.min(slot,Math.max(0,container.items.length-1));
++    const item = container.items[slot];
++    if (item !== selectedItem) dismiss();
++    selectedItem = item;
++    paint();
++  }
++  const off = manager.subscribe(changed);
++  function takeSome(id:number, index:number, item:MapTileItem) {
++    dismiss();
++    const panel = dialog('Take some');
++    quantity = panel;
++    let count = 1;
++    const value = document.createElement('output');
++    value.textContent = '1';
++    panel.el.appendChild(value);
++    const change = (delta:number) => {
++      count = Math.max(1,Math.min(item.count ?? 1,count+delta)); value.textContent = String(count);
++    };
++    panel.button('Fewer',() => change(-1));
++    panel.button('More',() => change(1)).focus();
++    panel.button('Take',() => { moveItem(id,index,item,count,BACKPACK); dismiss(); });
++    panel.button('Cancel',dismiss).dataset.padBack = '';
++  }
++  function options(id:number, index:number, item:MapTileItem) {
++    dismiss();
++    const from = {position:containerSlotPosition(id,index),thingId:item.id,stackPos:index};
++    const use = carriedItemUse(client,from,isContainer(item.id),() => id);
++    const actions:ActionSheetAction[] = [{label:'Take',onSelect:() => { moveItem(id,index,item,item.count ?? 1,BACKPACK); }}];
++    if ((item.count ?? 1) > 1) actions.push({label:'Take some…',onSelect:() => takeSome(id,index,item)});
++    actions.push(use,{label:'Look',onSelect:() => { send(protocol.actions.buildLookAt(from.position,item.id,index)); }},
++      {label:'Drop',onSelect:() => { moveItem(id,index,item,item.count ?? 1,player()); }});
++    if (useWith && canUseWith?.(item.id)) {
++      actions.push({label:'Use with…',onSelect:() => useWith(from,() => manager.get(id)?.items[index] === item)});
++    }
++    const live = actions.map(action => ({label:action.label,onSelect:() => {
++      if (manager.get(id)?.items[index] === item) action.onSelect();
++    }}));
++    sheet = showActionSheet({title:'Container item',actions:live});
++    sheet.el.querySelector('button')?.focus();
++  }
++  return {
++    get focused() { return selected !== null; },
++    get activeKey() { return selected !== null ? keyFor(selected) : null; },
++    get legend() { return 'D-pad Select · ✕ Take · Hold ✕ Actions · Create Take all · ○ Leave · Hold ○ Close' +
++      (selected !== null && manager.get(selected)?.hasParent ? ' · L1 + ○ Parent' : ''); },
++    keys:() => manager.list.map(c => keyFor(c.id)),
++    focus(key:string) { const c = manager.list.find(c => keyFor(c.id) === key); if (c) select(c.id); },
++    leave,
++    expectWorld(id:number,position:WirePosition,all:boolean) {
++      pending.set(id,{position:{...position},loot:all,expires:performance.now()+WINDOW_ACK_MS,previous:manager.get(id)});
++    },
++    checkReach() {
++      if (!origins.size) return;
++      const self = player();
++      for (const [id,pos] of origins) {
++        if (self.z === pos.z && Math.max(Math.abs(self.x-pos.x),Math.abs(self.y-pos.y)) <= 1) continue;
++        origins.delete(id);
++        if (selected === id) leave();
++        if (autoClose === id) autoClose = null;
++        if (loot.active === id) loot.cancel();
++        send(protocol.containers.buildClose(id));
++      }
++    },
++    health(hp:number, exitOnDamage:boolean) {
++      if (lastHealth !== null && hp < lastHealth && selected !== null && exitOnDamage) {
++        if (loot.active === selected) loot.cancel();
++        leave(); notice('Took damage. Combat controls restored.');
++      }
++      lastHealth = hp;
++    },
++    move(direction:Direction) {
++      if (selected === null) return;
++      const next = movePaneSlot(slot,direction,manager.get(selected)?.items.length ?? 0,4);
++      if (next !== slot) { slot = next; selectedItem = manager.get(selected)?.items[slot]; paint(); }
++    },
++    action(action:PaneAction) {
++      if (selected === null) return;
++      const id = selected, container = manager.get(id);
++      if (!container) return;
++      if (action === 'pane:leave') leave();
++      else if (action === 'pane:close') { leave(); send(protocol.containers.buildClose(id)); }
++      else if (action === 'pane:up' && container.hasParent) send(protocol.containers.buildUp(id));
++      else if (action === 'pane:take-all') loot.start(id);
++      else if (container.items[slot] && action === 'pane:use') moveItem(id,slot,container.items[slot],container.items[slot].count ?? 1,BACKPACK);
++      else if (container.items[slot] && action === 'pane:options') options(id,slot,container.items[slot]);
++    },
++    destroy() { leave(); loot.destroy(); off(); pending.clear(); origins.clear(); },
++  };
++}
+diff --git a/src/lib/gamepad/mapping.ts b/src/lib/gamepad/mapping.ts
+index 15116fc..d2e43a0 100644
+--- a/src/lib/gamepad/mapping.ts
++++ b/src/lib/gamepad/mapping.ts
+@@ -1,8 +1,11 @@
++import { defaultGestures, gestureFrame, type GestureBindings, type GestureDown, pollGesture } from './gestures';
++import { namedAction } from './actions';
++import { decodeItemBinding, type ItemBinding } from './itemSlots';
+ import { Direction } from '../player';
+ import { directionFromKnob } from '../joystick';
+ 
+ export const slots = ['cross', 'circle', 'square', 'triangle', 'r1', 'r2'] as const;
+-export const buttons = [...slots, 'l1', 'l2', 'options', 'create', 'l3', 'r3', 'up', 'right', 'down', 'left'] as const;
++export const buttons = [...slots, 'l1', 'l2', 'options', 'create', 'l3', 'r3', 'up', 'right', 'down', 'left', 'touchpad'] as const;
+ export type Button = typeof buttons[number];
+ export interface Snapshot {
+   pressed: ReadonlySet<Button>;
+@@ -10,10 +13,15 @@ export interface Snapshot {
+   left: readonly [number, number];
+   right: readonly [number, number];
+ }
+-export type Mode = 'game' | 'ui';
+-export type Action = 'activate' | 'back' | 'menu' | 'phrases' | 'sheet' | 'next' | 'stop'
+-  | { cast: string } | { focus: Direction };
++export type Mode = 'game' | 'ui' | 'pane';
++export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
++export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
++  | 'focus-pane' | PaneAction | {paneMove:Direction}
++  | { turn: Direction } | { useItem: ItemBinding } | { cast: string } | { focus: Direction };
+ export interface Mapping {
++  panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
++  leftBlocked?: boolean;
++  gestures?: ReturnType<typeof gestureFrame>;
+   actions: Action[];
+   mode: Mode;
+   connected: boolean;
+@@ -31,7 +39,8 @@ export function idle(): Mapping {
+   return { actions: [], mode: 'ui', connected: false, pressed: new Set(), direction: null,
+     held: null, blockDirection: false, repeatAt: 0, repeatingSlots: 0, retryCastAt: 0, layer: 0 };
+ }
+-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[]): Mapping {
++const defaults = defaultGestures(false);
++export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults): Mapping {
+   if (!pad) return idle();
+   const { pressed } = pad;
+   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
+@@ -42,12 +51,29 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
+     if (latest >= 0) dpad = latest;
+     else if (prev.direction !== null && pressed.has(cardinals[prev.direction])) dpad = prev.direction;
+   }
+-  const direction = dpad < 0 ? directionFromKnob(...pad.left, 1, prev.direction) : dpad as Direction;
++  const left = directionFromKnob(...pad.left, 1, mode === 'pane' ? prev.held : prev.direction);
++  const direction = dpad < 0 ? mode === 'pane' ? null : left : dpad as Direction;
+   const transition = !prev.connected || prev.mode !== mode;
+   const blockDirection = direction !== null && (transition || prev.blockDirection);
+-  const held = mode === 'game' && !blockDirection ? direction : null;
++  const leftBlocked = left !== null && (transition || !!prev.leftBlocked);
++  const held = mode === 'pane' && !leftBlocked ? left : mode === 'game' && !blockDirection ? direction : null;
+   const actions: Action[] = [];
+   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
++  const allowGesture = !transition && mode !== 'ui' && !edge('options') && !edge('create');
++  const gestureState = gestureFrame(prev.gestures, pad, allowGesture, gestures, now);
++  const panePress: Mapping['panePress'] = {};
++  if (mode === 'pane') {
++    for (const button of ['cross','circle'] as const) {
++      const old = prev.panePress?.[button];
++      if (!pressed.has(button) && !old) continue;
++      const key = (pressed.has('l1') ? 'l1:' : '')+button;
++      const choice = button === 'cross' ? {press:'pane:use',hold:'pane:options'} :
++        pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold:'pane:close'};
++      const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now);
++      if (result.down) panePress[button] = result.down;
++      if (result.binding) actions.push(result.binding as PaneAction);
++    }
++  }
+   let repeatAt = prev.repeatAt;
+   let repeatingSlots = 0;
+   if (mode === 'ui') {
+@@ -60,15 +86,29 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
+       repeatAt = now + (direction !== prev.direction ? 380 : 150);
+     }
+   } else if (edge('options')) actions.push('menu');
+-  else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : 'sheet');
++  else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : mode === 'pane' ? 'pane:take-all' : 'sheet');
+   else {
+-    if (edge('l3')) actions.push('stop');
+-    else if (edge('r3')) actions.push('next');
++    if (mode === 'pane' && direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {
++      actions.push({paneMove:direction});
++      repeatAt = now + (direction !== prev.direction ? 380 : 150);
++    }
++    for (const binding of gestureState.bindings) actions.push(namedAction(binding)?.action ?? {cast:binding});
+     slots.forEach((button, i) => {
++      if (mode === 'pane' && (button === 'cross' || button === 'circle')) return;
+       const slot = layer * slots.length + i;
+       const words = bindings[slot];
+       if (!words || !pressed.has(button)) return;
+       const first = edge(button);
++      const command = namedAction(words);
++      if (command) {
++        if (first) actions.push(command.action);
++        return;
++      }
++      if (words.startsWith('item:')) {
++        const binding = first && decodeItemBinding(words);
++        if (binding) actions.push({ useItem: binding });
++        return;
++      }
+       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
+       if (repeatSlots?.[slot] && (first || armed)) repeatingSlots |= 1 << i;
+       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
+@@ -77,5 +117,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
+   const opensOverlay = actions.includes('phrases') || actions.includes('menu') || actions.includes('sheet');
+   // This limits local retries. The shared combat binding owns actual spell cooldowns.
+   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
+-  return { repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
++  return { panePress, leftBlocked, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
+ }
+diff --git a/src/lib/gamepad/paneNavigation.ts b/src/lib/gamepad/paneNavigation.ts
+new file mode 100644
+index 0000000..9e8ee57
+--- /dev/null
++++ b/src/lib/gamepad/paneNavigation.ts
+@@ -0,0 +1,34 @@
++import { Direction } from '../player';
++
++export function movePaneSlot(slot: number, direction: Direction, length: number, columns: number): number {
++  if (length === 0) return 0;
++  const last = length - 1;
++  const current = Math.min(last, Math.max(0,slot));
++  switch (direction) {
++    case Direction.North: return current >= columns ? current-columns : current;
++    case Direction.South: return Math.floor(current/columns) < Math.floor(last/columns) ? Math.min(last,current+columns) : current;
++    case Direction.West: return current % columns ? current-1 : current;
++    case Direction.East: return current % columns === columns-1 ? current : Math.min(last,current+1);
++  }
++}
++
++export interface PaneParticipant {
++  keys(): readonly string[];
++  readonly activeKey: string | null;
++  focus(key: string): void;
++  leave(): void;
++  move(direction: Direction): void;
++  action(action: import('./mapping').PaneAction): void;
++  readonly legend: string;
++}
++
++export function cyclePane(participants: readonly PaneParticipant[]): boolean {
++  const choices = participants.flatMap(pane => pane.keys().map(key => ({pane,key})));
++  if (!choices.length) return false;
++  const current = participants.find(pane => pane.activeKey !== null);
++  const index = choices.findIndex(({key}) => key === current?.activeKey);
++  const next = choices[(index+1) % choices.length];
++  current?.leave();
++  next.pane.focus(next.key);
++  return true;
++}
+diff --git a/src/lib/gamepad/runtime.ts b/src/lib/gamepad/runtime.ts
+index 70a5a23..b39455f 100644
+--- a/src/lib/gamepad/runtime.ts
++++ b/src/lib/gamepad/runtime.ts
+@@ -1,4 +1,13 @@
+ import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
++import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
++import type { ThingRef } from '../jamera/interactions';
++import type { ItemDestination } from './useWithDestinations';
++import type { Direction } from '../player';
++import { bindLootPanes } from './lootPanes';
++import { cyclePane, type PaneParticipant } from './paneNavigation';
++import { bindControllerWorld } from './worldControls';
++import { gestureLabels, type Gesture } from './gestures';
++import { glyphs } from './bindings';
+ import { idle, mapFrame } from './mapping';
+ import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
+ import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
+@@ -6,11 +15,20 @@ import { createControllerHUD } from './hud';
+ import { openInputTester } from './inputTester';
+ import { calibrate } from './calibration';
+ import { openPhrases } from './phrases';
++import { bindCarriedActions, type CarriedActions } from './carriedActions';
++import { DatAttr } from '../dat';
++import { renderItemThumbnail } from '../itemThumbnail';
++import type { GameClient } from '../net/common/GameClient';
++import type { ContainerManager } from '../containers';
++import type { InventoryBindingHandle } from '../jamera/inventoryBinding';
++import type { SpriteAtlas } from '../spriteAtlas';
++import { carriedItemUse } from '../jamera/carriedItemUse';
++import type { ItemPickerSource } from './itemSlots';
+ import { openBindings } from './editor';
+ import type { CombatBindingHandle } from '../jamera/combatBinding';
+ import './controller.css';
+ 
+-export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void) {
++export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void) {
+   function relaunch(event: Event) {
+     if (String((event as CustomEvent).detail?.resetPad) !== 'true') return;
+     const url = new URL(location.href);
+@@ -29,8 +47,28 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   document.querySelector('.jamera-login')?.appendChild(hint);
+   const words = loadBindings();
+   const repeatSlots = loadRepeatSlots();
++  let classic = getClassicSticks();
++  let gestures = loadGestures(classic);
+   let state = idle();
+   let combat: CombatBindingHandle | null = null;
++  let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
++  let lootPanes: ReturnType<typeof bindLootPanes> | null = null;
++  const panes: PaneParticipant[] = [];
++  const activePane = () => panes.find(pane => pane.activeKey !== null);
++  let exitOnDamage = true;
++  try { exitOnDamage = localStorage.getItem('jamera.padLootExitOnDamage') !== 'off'; } catch { /* session setting */ }
++  let hintUntil = 0;
++  let worldHint = '';
++  function interactionLabel(layer: number, binding: string) {
++    for (const name of Object.keys(gestures) as Gesture[]) {
++      if (gestures[name].press === binding) return gestureLabels[name];
++      if (gestures[name].hold === binding) return 'Hold ' + gestureLabels[name];
++    }
++    const offset = layer*6;
++    for (let i=0; i<6; i++) if (words[offset+i] === binding) return glyphs[i];
++    return '';
++  }
++  let carried: (CarriedActions & ItemPickerSource) | undefined;
+   let hud: ReturnType<typeof createControllerHUD> | null = null;
+   let sheet: ReturnType<typeof openBindings> | null = null;
+   let editor: ReturnType<typeof openBindings> | null = null;
+@@ -161,11 +199,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   }
+   function showEditor() {
+     editor?.close();
+-    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); }, false, repeatSlots);
++    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures, carried);
+   }
+   function showSheet() {
+     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
+-    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots);
++    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots, gestures, carried);
+   }
+   let lastSample = 0;
+   const device = createDevice((pad, now, switching) => {
+@@ -192,7 +230,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+     lastSample = now;
+     if (tester && !tester.el.isConnected) tester = null;
+     if (tester && ui === tester.el) tester.update(snapshot);
+-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots);
++    lootPanes?.checkReach();
++    const focusedPane = activePane();
++    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures);
+     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
+       lastCircle = performance.now();
+       clearTimeout(backTimer);
+@@ -213,19 +253,37 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+       }
+       if (typeof action === 'object') {
+         if ('cast' in action) combat?.cast(action.cast);
+-        else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
++        else if ('turn' in action) turn(action.turn);
++        else if ('paneMove' in action) focusedPane?.move(action.paneMove);
++        else if ('useItem' in action) {
++          const message = carried?.use(action.useItem);
++          if (message) { worldHint = message; hintUntil = now + 4500; }
++        } else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
+       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
+       else if (action === 'back') goBack(ui);
+       else if (action === 'menu') {
+         if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
+         else if (combat) closeSurfaces();
+       }
++      else if (action === 'interact' && worldActions) {
++        worldHint = worldActions.use(); hintUntil = now + 1200;
++      }
++      else if (action === 'focus-pane') {
++        if (!cyclePane(panes)) { worldHint = 'No pane is open.'; hintUntil = now + 1500; }
++      }
++      else if (action.startsWith('pane:')) focusedPane?.action(action as import('./mapping').PaneAction);
++      else if (action === 'tile-options') worldActions?.options();
+       else if (action === 'next') combat?.attackNextMonster();
+       else if (action === 'stop') combat?.setAttacking(false);
+       else if (action === 'sheet') showSheet();
+       else if (action === 'phrases') openPhrases(say,fullChat);
+     }
+-    if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now);
++    if (combat && hud) {
++      const aim = worldActions?.update(!!snapshot && !ui && !focusedPane);
++      const label = aim && interactionLabel(next.layer, aim.binding);
++      hud.prompt(now < hintUntil && worldHint ? worldHint : focusedPane && !ui ? focusedPane.legend : label ? label + ' · ' + aim.label : '');
++      hud.update(next.layer, words, combat.cooldownUntil, now, carried);
++    }
+   });
+   function keydown(e: KeyboardEvent) {
+     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
+@@ -266,6 +324,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   window.addEventListener('focus', focus);
+   document.addEventListener('visibilitychange', reset);
+   function leave(disconnected: boolean) {
++    lootPanes?.destroy(); lootPanes = null; panes.length = 0;
++    worldActions?.destroy(); worldActions = null; worldHint = '';
++    carried?.destroy(); carried = undefined;
+     hud?.destroy(); hud = null; combat = null;
+     sheet?.close(); sheet = null;
+     editor?.close(); editor = null;
+@@ -275,7 +336,58 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+     if (disconnected) networkNotice();
+   }
+   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
++    bindItems(client: GameClient, bags: ContainerManager, inventory: InventoryBindingHandle, getAtlas: () => SpriteAtlas | null) {
++      carried?.destroy();
++      const actions = bindCarriedActions(bags, inventory, {
++        isFluid: id => !!getAtlas()?.datIndex.get(id)?.attrs.has(DatAttr.FluidContainer),
++        isStackable: id => !!getAtlas()?.datIndex.get(id)?.attrs.has(DatAttr.Stackable),
++        use: from => {
++          const container = !!getAtlas()?.datIndex.get(from.thingId)?.attrs.has(DatAttr.Container);
++          carriedItemUse(client, from, container, () => bags.nextFreeId()).onSelect();
++        },
++        useWith: (from, target) => worldActions?.destinations.useWithDestination(from, target) ?? false,
++      });
++      carried = {
++        get items() { return actions.items; },
++        use: actions.use,
++        destroy: actions.destroy,
++        thumbnail(id,subType) {
++          const atlas = getAtlas();
++          return atlas && renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType);
++        },
++      };
++    },
+     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
++    bindWorld(...args: Parameters<typeof bindControllerWorld>) {
++      worldActions?.destroy();
++      worldActions = bindControllerWorld(...args);
++    },
++    chooseUseWithTarget(from:ThingRef,stillPresent?:()=>boolean) { worldActions?.destinations.chooseUseWithTarget(from,stillPresent); },
++    useWithDestination(from:ThingRef,destination:ItemDestination) { return worldActions?.destinations.useWithDestination(from,destination) ?? false; },
++    bindLoot(client:Parameters<typeof bindLootPanes>[0], manager:Parameters<typeof bindLootPanes>[1],
++      position:Parameters<typeof bindLootPanes>[2], isContainer:Parameters<typeof bindLootPanes>[3], canUseWith:(id:number)=>boolean) {
++      if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
++      lootPanes = bindLootPanes(client,manager,position,isContainer, message => { worldHint = message; hintUntil = performance.now() + 2700; },
++        () => { for (const pane of panes) if (pane !== lootPanes) pane.leave(); },
++        (from,stillPresent) => worldActions?.destinations.chooseUseWithTarget(from,stillPresent),canUseWith);
++      panes.push(lootPanes);
++    },
++    expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean) {
++      lootPanes?.expectWorld(id,position,all);
++    },
++    get exitLootOnDamage() { return exitOnDamage; },
++    changeExitLootOnDamage(on:boolean) {
++      exitOnDamage = on;
++      try {localStorage.setItem('jamera.padLootExitOnDamage',on ? 'on' : 'off');} catch { /* session setting */ }
++    },
++    health(hp:number) { lootPanes?.health(hp,exitOnDamage); },
++    get classicSticks() { return classic; },
++    changeClassic(on: boolean) {
++      classic = on;
++      setClassicSticks(on);
++      gestures = loadGestures(on);
++      reset();
++    },
+     leave, showEditor, startCalibration, showTester, stampMenu,
+     destroy() {
+       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();
+diff --git a/src/lib/gamepad/useWithDestinations.ts b/src/lib/gamepad/useWithDestinations.ts
+new file mode 100644
+index 0000000..2dfd888
+--- /dev/null
++++ b/src/lib/gamepad/useWithDestinations.ts
+@@ -0,0 +1,56 @@
++import type { ThingRef } from '../jamera/interactions';
++import type { WirePosition } from '../net/common/types';
++import { dialog } from './focus';
++
++export type ItemDestination = 'self' | 'target' | 'front';
++interface DestinationOptions {
++  self(): number;
++  target(): number;
++  front(): WirePosition | null;
++  monsters(): readonly {id:number; name:string}[];
++  useOnCreature(from:ThingRef,id:number): boolean;
++  useOnTile(from:ThingRef,position:WirePosition): boolean;
++  notice?: (message:string) => void;
++}
++
++export function createUseWithDestinations(options: DestinationOptions) {
++  let panel: ReturnType<typeof dialog> | null = null;
++  const close = () => { panel?.close(); panel = null; };
++  const monsterPresent = (id:number) => options.monsters().some(row => row.id === id);
++  function useWithDestination(from:ThingRef,destination:ItemDestination):boolean {
++    if (destination === 'front') {
++      const target = options.front();
++      return !!target && options.useOnTile(from,target);
++    }
++    const id = destination === 'self' ? options.self() : options.target();
++    return !!id && (destination === 'self' || monsterPresent(id)) && options.useOnCreature(from,id);
++  }
++  function chooseUseWithTarget(from:ThingRef, sourcePresent = () => true) {
++    close();
++    function commit(use:() => boolean) {
++      close();
++      if (!sourcePresent()) { options.notice?.('The source item moved. Choose it again.'); return; }
++      if (!use()) options.notice?.('The target moved. Choose it again.');
++    }
++    function cancel() { panel!.button('Cancel',close).dataset.padBack = ''; }
++    const chooseMonster = () => {
++      close();
++      panel = dialog('Choose a monster');
++      for (const row of options.monsters()) panel.button(row.name,() => commit(
++        () => monsterPresent(row.id) && options.useOnCreature(from,row.id),
++      ));
++      cancel();
++      panel.el.querySelector('button')?.focus();
++    };
++    panel = dialog('Use with');
++    panel.button('Myself',() => commit(() => useWithDestination(from,'self'))).focus();
++    const current = options.target();
++    if (current && monsterPresent(current)) panel.button('My current target',() => commit(
++      () => current === options.target() && useWithDestination(from,'target'),
++    ));
++    panel.button('The tile in front',() => commit(() => useWithDestination(from,'front')));
++    panel.button('Choose from the battle list',chooseMonster);
++    cancel();
++  }
++  return {useWithDestination,chooseUseWithTarget,destroy:close};
++}
+diff --git a/src/lib/gamepad/worldAim.ts b/src/lib/gamepad/worldAim.ts
+new file mode 100644
+index 0000000..5a3548a
+--- /dev/null
++++ b/src/lib/gamepad/worldAim.ts
+@@ -0,0 +1,45 @@
++import { Direction } from '../player';
++import type { WirePosition } from '../net/common/types';
++import type { TileActions } from '../jamera/interactions';
++
++export function facingTile(self: WirePosition, direction: Direction): WirePosition {
++  const dx = direction === Direction.East ? 1 : direction === Direction.West ? -1 : 0;
++  const dy = direction === Direction.South ? 1 : direction === Direction.North ? -1 : 0;
++  return { x:self.x + dx, y:self.y + dy, z:self.z };
++}
++
++type Verb = 'Open' | 'Use' | 'Attack';
++export interface InteractionAim {
++  position: WirePosition;
++  tile: TileActions;
++  verb: Verb | null;
++  hint: { binding:'action:interact' | 'action:tile-options'; label:Verb | 'Pick up' | 'Use with…' } | null;
++  monsterId: number | null;
++}
++
++/** Prefer the tile in front for direct use. Ordinary walkable ground always
++ * supports Look, so it must not hide actionable scenery under the character. */
++export function chooseInteractionTile(self: WirePosition, direction: number,
++  describe: (position: WirePosition) => TileActions, isMonster: (id: number) => boolean): InteractionAim {
++  function inspect(position: WirePosition): InteractionAim {
++    const tile = describe(position);
++    const monsterId = tile.creatureId !== null && isMonster(tile.creatureId) ? tile.creatureId : null;
++    let verb: Verb | null = null;
++    if (tile.inReach) {
++      if (monsterId !== null) verb = 'Attack';
++      else if (tile.use) verb = tile.use === 'open' ? 'Open' : 'Use';
++    }
++    const hint: InteractionAim['hint'] = verb ? {binding:'action:interact',label:verb}
++      : tile.inReach && tile.canUseWith ? {binding:'action:tile-options',label:'Use with…'}
++      : tile.inReach && tile.canPickUp ? {binding:'action:tile-options',label:'Pick up'} : null;
++    return { position, tile, monsterId, verb, hint };
++  }
++  // This client turns in four directions. After a noncardinal server facing,
++  // underfoot is unambiguous until the next turn or movement update.
++  if (direction !== Direction.North && direction !== Direction.East &&
++      direction !== Direction.South && direction !== Direction.West) return inspect(self);
++  const front = inspect(facingTile(self,direction));
++  if (front.hint) return front;
++  const underfoot = inspect(self);
++  return underfoot.hint ? underfoot : front;
++}
+diff --git a/src/lib/gamepad/worldControls.ts b/src/lib/gamepad/worldControls.ts
+new file mode 100644
+index 0000000..6786adc
+--- /dev/null
++++ b/src/lib/gamepad/worldControls.ts
+@@ -0,0 +1,90 @@
++import { Graphics, type Container } from 'pixi.js';
++import { TILE_SIZE } from '../../constants';
++import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
++import { battleCandidates } from '../jamera/battleBinding';
++import { createUseWithDestinations } from './useWithDestinations';
++import { Direction } from '../player';
++import type { WirePosition } from '../net/common/types';
++import type { GameWorld } from '../GameWorld';
++import type { InteractionsHandle } from '../jamera/interactions';
++import type { CombatBindingHandle } from '../jamera/combatBinding';
++import { chooseInteractionTile,facingTile } from './worldAim';
++
++export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
++  isMonster: (id: number) => boolean, combat: CombatBindingHandle,
++  containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void, notice?: (message:string)=>void) {
++  const outline = new Graphics().rect(1,1,TILE_SIZE-2,TILE_SIZE-2).stroke({width:2,color:0xffdd66});
++  outline.label = 'Controller interaction tile';
++  outline.visible = false;
++  root.addChild(outline);
++  let sheet: ActionSheetHandle | null = null;
++  const destinations = createUseWithDestinations({
++    notice,
++    self:() => world.playerCreatureId,
++    target:() => combat.targetId,
++    front:() => {
++      const dir = world.getCreature(world.playerCreatureId)?.direction;
++      if (dir !== Direction.North && dir !== Direction.East && dir !== Direction.South && dir !== Direction.West) return null;
++      return facingTile({x:world.playerX,y:world.playerY,z:world.playerZ},dir);
++    },
++    monsters:() => battleCandidates(world,isMonster),
++    useOnCreature:(from,id) => id === world.playerCreatureId ? interactions.useWithCreature(id,from) : interactions.useWithMonster(from,id),
++    useOnTile:(from,position) => interactions.useWithTile(position,from),
++  });
++  let lastTileRevision = -1;
++  let lastCreatureRevision = -1;
++  let lastFacing = -1;
++  let lastX = -1, lastY = -1, lastZ = -1;
++  let cached: ReturnType<typeof chooseInteractionTile> | null = null;
++  function aim() {
++    const self = world.getCreature(world.playerCreatureId);
++    if (!self) { cached = null; return null; }
++    if (!cached || lastTileRevision !== world.tileRevision || lastCreatureRevision !== world.creatureRevision ||
++      lastX !== world.playerX || lastY !== world.playerY || lastZ !== world.playerZ || lastFacing !== self.direction) {
++      lastX = world.playerX; lastY = world.playerY; lastZ = world.playerZ; lastFacing = self.direction;
++      lastTileRevision = world.tileRevision; lastCreatureRevision = world.creatureRevision;
++      cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, interactions.describeTile, isMonster);
++    }
++    return cached;
++  }
++  function use(): string {
++    const target = aim();
++    if (!target?.tile.inReach) return 'Out of reach';
++    if (target.verb === 'Attack' && target.monsterId !== null) combat.attackTarget(target.monsterId);
++    else if (target.tile.use) interactions.useTile(target.position,(id,itemId) => containerOpened?.(id,target.position,false,itemId));
++    else return 'Nothing to use here';
++    return '';
++  }
++  function options() {
++    const target = aim();
++    if (!target) return;
++    const {position,tile,monsterId} = target;
++    const entries: ActionSheetAction[] = [];
++    if (tile.use === 'open' && tile.inReach && containerOpened) {
++      entries.push({label:'Loot all',onSelect:() => interactions.useTile(position,(id,itemId) => containerOpened(id,position,true,itemId))});
++    }
++    if (tile.use && tile.inReach) entries.push({label:tile.use === 'open' ? 'Open' : 'Use',
++      onSelect:() => interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId))});
++    const source = interactions.useWithSourceAt(position);
++    if (source) entries.push({label:'Use with…',onSelect:() => destinations.chooseUseWithTarget(source,() => {
++      const live = interactions.useWithSourceAt(position);
++      return live?.thingId === source.thingId && live.stackPos === source.stackPos;
++    })});
++    if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
++    if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});
++    if (monsterId !== null) entries.push({label:'Attack',onSelect:() => {
++      if (interactions.describeTile(position).creatureId === monsterId && isMonster(monsterId)) combat.attackTarget(monsterId);
++    }});
++    if (!entries.length) return;
++    sheet?.close();
++    sheet = showActionSheet({title:'Tile actions',actions:entries});
++    sheet.el.querySelector('button')?.focus();
++  }
++  function update(playing: boolean) {
++    const target = playing ? aim() : null;
++    outline.visible = !!target?.hint;
++    if (outline.visible && target) outline.position.set(target.position.x*TILE_SIZE,target.position.y*TILE_SIZE);
++    return target?.hint ?? null;
++  }
++  return {use,options,update,destinations,destroy() { sheet?.close(); destinations.destroy(); if (!outline.destroyed) outline.destroy(); }};
++}
+diff --git a/src/lib/jamera/carriedItemUse.ts b/src/lib/jamera/carriedItemUse.ts
+new file mode 100644
+index 0000000..440e553
+--- /dev/null
++++ b/src/lib/jamera/carriedItemUse.ts
+@@ -0,0 +1,25 @@
++import type { ActionSheetAction } from '../actionSheet';
++import { debugConsole } from '../debugConsole';
++import type { GameClient } from '../net/common/GameClient';
++import type { ThingRef } from './interactions';
++
++/** A container chooses its window only when the player actually opens it. */
++export function carriedItemUse(
++  client: GameClient,
++  from: ThingRef,
++  container: boolean,
++  windowId: () => number,
++): ActionSheetAction {
++  return {
++    label: container ? 'Open' : 'Use',
++    onSelect: () => {
++      try {
++        client.send(client.getProtocol().actions.buildUseItem(
++          from.position, from.thingId, from.stackPos, container ? windowId() : 0,
++        ));
++      } catch {
++        debugConsole?.warn('[jamera] carried item use failed');
++      }
++    },
++  };
++}
+diff --git a/src/lib/jamera/containerBinding.ts b/src/lib/jamera/containerBinding.ts
+index 85d6826..6bd26c8 100644
+--- a/src/lib/jamera/containerBinding.ts
++++ b/src/lib/jamera/containerBinding.ts
+@@ -1,3 +1,4 @@
++import { carriedItemUse } from './carriedItemUse';
+ import { debugConsole } from '../debugConsole';
+ import type { GameClient } from '../net/common/GameClient';
+ import type { WirePosition } from '../net/common/types';
+@@ -14,6 +15,7 @@ export interface ContainerBindingHandle {
+ }
+ 
+ export interface ContainerBindingOptions {
++  isContainer?: (itemId: number) => boolean;
+   renderThumb?: ContainerPaneOptions['renderThumb'];
+   /**
+    * Live player position, read when Drop is selected (the drop target
+@@ -36,7 +38,7 @@ export interface ContainerBindingOptions {
+  * ContainerManager. Registered after registerWireSkips so these handlers
+  * override the discard consumers per opcode. With a `parent`, a container
+  * pane renders the manager: ✕ sends 0x87, ⬆ sends 0x88, and tapping an
+- * item opens a Loot / Look / Drop action sheet; without one the binding
++ * item opens its action sheet; without one the binding
+  * stays wire → state only (node-env tests).
+  */
+ export function bindContainers(
+@@ -73,6 +75,8 @@ export function bindContainers(
+         const from = containerSlotPosition(cid, slot);
+         const count = item.count ?? 1;
+         const actions: ActionSheetAction[] = [
++          carriedItemUse(client, { position: from, thingId: item.id, stackPos: slot },
++            opts.isContainer?.(item.id) === true, () => cid),
+           {
+             // The move target is the backpack *equipment slot*: with a
+             // backpack equipped the server's queryDestination forwards
+diff --git a/src/lib/jamera/interactions.ts b/src/lib/jamera/interactions.ts
+index 180d08c..f6d59cd 100644
+--- a/src/lib/jamera/interactions.ts
++++ b/src/lib/jamera/interactions.ts
+@@ -1,3 +1,4 @@
++import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+ import { getPlayArea } from './viewport';
+ import { debugConsole } from '../debugConsole';
+ import type { Application } from 'pixi.js';
+@@ -34,6 +35,16 @@ import { loadTapToWalk } from './interactionPreferences';
+  * the hint's ✕, or cancelUseWith disarms without sending.
+  */
+ export interface InteractionsHandle {
++  describeTile(position: WirePosition): TileActions;
++  useWithSourceAt(position: WirePosition): ThingRef | null;
++  useWithMonster(from:ThingRef, id:number): boolean;
++  /** Use a reachable container or tap-useable item; never start a walk. */
++  useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
++  lookAtTile(position: WirePosition): boolean;
++  pickUpTile(position: WirePosition): boolean;
++  /** Consume an armed use-with, even when the target disappeared. */
++  useWithTile(position: WirePosition, source?: ThingRef): boolean;
++  useWithCreature(creatureId: number, source?: ThingRef): boolean;
+   /** Arm crosshair mode: the next canvas tap uses `from` on the tapped thing. */
+   armUseWith(from: ThingRef): void;
+   /** Disarm crosshair mode without sending anything. */
+@@ -44,6 +55,15 @@ export interface InteractionsHandle {
+   destroy(): void;
+ }
+ 
++export interface TileActions {
++  canUseWith?: boolean;
++  inReach: boolean;
++  use: 'open' | 'use' | null;
++  canPickUp: boolean;
++  canLook: boolean;
++  creatureId: number | null;
++}
++
+ /** A thing addressed the way the wire wants: position + sprite id + stackpos. */
+ export interface ThingRef {
+   readonly position: WirePosition;
+@@ -171,34 +191,38 @@ export function bindInteractions(
+     return null;
+   }
+ 
+-  function isContainerTarget(target: ThingRef): boolean {
+-    return datIndex?.get(target.thingId)?.attrs.has(DatAttr.Container) ?? false;
++  function isContainerItem(id: number): boolean {
++    return datIndex?.get(id)?.attrs.has(DatAttr.Container) ?? false;
+   }
+ 
+-  function send(packet: { toUint8Array(): Uint8Array }): void {
++  function send(packet: Parameters<GameClient['send']>[0]): boolean {
+     try {
+-      client.send(packet as Parameters<GameClient['send']>[0]);
++      client.send(packet);
++      return true;
+     } catch (e) {
+       debugConsole?.warn('[jamera] interaction send failed:', e instanceof Error ? e.message : e);
++      return false;
+     }
+   }
+ 
+-  function look(clientX: number, clientY: number): void {
+-    const target = topStackThingAtTile(worldTileAtPointer(clientX, clientY));
+-    if (!target) return;
+-    send(protocol.actions.buildLookAt(target.position, target.thingId, target.stackPos));
++  function lookAtTile(position: WirePosition): boolean {
++    const target = topStackThingAtTile(position);
++    return !!target && send(protocol.actions.buildLookAt(target.position, target.thingId, target.stackPos));
+   }
+ 
+-  function use(clientX: number, clientY: number, accept?: (itemId: number) => boolean): void {
+-    const target = topStackItemAtTile(worldTileAtPointer(clientX, clientY), accept);
+-    if (!target) return;
++  function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean, onContainer?: (id:number,itemId:number) => void): boolean {
++    const target = topStackItemAtTile(position, accept);
++    if (!target) return false;
+     // The byte is always sent, but only real containers should reserve an
+     // id; doors/ladders/ropes may also use 0x82 and never answer with 0x6E.
+-    const containerId = isContainerTarget(target) ? opts.nextContainerId?.(target) ?? 0 : 0;
+-    send(protocol.actions.buildUseItem(
++    const container = isContainerItem(target.thingId);
++    const containerId = container ? opts.nextContainerId?.(target) ?? 0 : 0;
++    const sent = send(protocol.actions.buildUseItem(
+       target.position, target.thingId, target.stackPos,
+       containerId,
+     ));
++    if (sent && container) onContainer?.(containerId,target.thingId);
++    return sent;
+   }
+ 
+   // Ladders and similar "use to travel" items flag ForceUse in the .dat
+@@ -258,6 +282,60 @@ export function bindInteractions(
+     return null;
+   }
+ 
++  function isDirectUseItem(id: number): boolean {
++    return isContainerItem(id) || isTapUseable(id);
++  }
++
++  function pickupItem(position: WirePosition): (ThingRef & {count: number}) | null {
++    if (!opts.moveableIds || !isWithinReach(position)) return null;
++    const tile = world.getTile(position.x, position.y, position.z);
++    if (!tile) return null;
++    const stackPos = world.topDownItemStackPos(tile);
++    if (stackPos === null) return null;
++    const thing = tile.things[stackPos];
++    if (thing.kind !== 'item' || !opts.moveableIds.has(thing.item.id)) return null;
++    return {position, thingId: thing.item.id, stackPos, count: thing.item.count ?? 1};
++  }
++
++  function useWithSourceAt(position: WirePosition): ThingRef | null {
++    if (!isWithinReach(position)) return null;
++    const tile = world.getTile(position.x,position.y,position.z);
++    // Only offer a ground source shared by both server resolver modes.
++    // STACKPOS_USE selects the first down item, while STACKPOS_USEITEM
++    // may prefer an order-2 item carrying an action unknown to the client.
++    if (!tile || tile.items.some(item => datIndex?.get(item.id)?.attrs.has(DatAttr.OnBottom))) return null;
++    const stackPos = world.topDownItemStackPos(tile);
++    if (stackPos === null) return null;
++    const thing = tile.things[stackPos];
++    if (thing.kind !== 'item' || !datIndex?.get(thing.item.id)?.attrs.has(DatAttr.MultiUse)) return null;
++    return {position,thingId:thing.item.id,stackPos};
++  }
++
++  function describeTile(position: WirePosition): TileActions {
++    const useable = topStackItemAtTile(position, isDirectUseItem);
++    return {
++      inReach: isWithinReach(position),
++      canUseWith: useWithSourceAt(position) !== null,
++      use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
++      canPickUp: pickupItem(position) !== null,
++      canLook: topStackThingAtTile(position) !== null,
++      creatureId: topCreatureAtTile(position),
++    };
++  }
++
++  function useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean {
++    return isWithinReach(position) && useItemAtTile(position, isDirectUseItem, onContainer);
++  }
++
++  function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {
++    return send(protocol.actions.buildMoveThing(item.position, item.thingId, item.stackPos, destination, item.count));
++  }
++
++  function pickUpTile(position: WirePosition): boolean {
++    const item = pickupItem(position);
++    return !!item && moveItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT));
++  }
++
+   // Tap/click-to-walk: A* over the known window, sent as one 0x64
+   // autowalk — the server walks the route and confirms each step like
+   // manual moves. A tap that starts a double-tap still walks first
+@@ -309,7 +387,7 @@ export function bindInteractions(
+       if (tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
+         || isWithinReach(pointed)) {
+         showTapFeedback(clientX, clientY, 'use');
+-        use(clientX, clientY, isTapUseable);
++        useItemAtTile(pointed, isTapUseable);
+         return;
+       }
+       showTapFeedback(clientX, clientY, 'walk');
+@@ -395,18 +473,32 @@ export function bindInteractions(
+     ));
+   }
+ 
+-  function fireUseWith(clientX: number, clientY: number): void {
+-    const from = armedUseWith;
+-    cancelUseWith();
+-    if (!from) return;
+-    const target = topStackThingAtTile(worldTileAtPointer(clientX, clientY));
+-    if (!target) return;
+-    send(protocol.actions.buildUseItemWith(
++  function consumeUseWith(target: ThingRef | null, source?: ThingRef): boolean {
++    const from = source ?? armedUseWith;
++    if (!source) cancelUseWith();
++    if (!from || !target) return false;
++    return send(protocol.actions.buildUseItemWith(
+       from.position, from.thingId, from.stackPos,
+       target.position, target.thingId, target.stackPos,
+     ));
+   }
+ 
++  function useWithTile(position: WirePosition, source?: ThingRef): boolean {
++    return consumeUseWith(topStackThingAtTile(position),source);
++  }
++
++  function useWithCreature(creatureId: number, source?: ThingRef): boolean {
++    const creature = world.getCreature(creatureId);
++    if (!creature) return consumeUseWith(null,source);
++    const { x, y, z } = creature;
++    const stackPos = world.getTile(x, y, z)?.things.findIndex(
++      thing => thing.kind === 'creature' && thing.creature.id === creatureId,
++    ) ?? -1;
++    return consumeUseWith(stackPos < 0 ? null : {
++      position: { x, y, z }, thingId: creatureId & 0xffff, stackPos,
++    },source);
++  }
++
+   // Desktop: left-click walks, right-click looks, double-click uses.
+   // Touch taps walk via pointerup below; browsers also synthesize a
+   // click after a tap, so non-mouse clicks are ignored here (browsers
+@@ -424,7 +516,7 @@ export function bindInteractions(
+     const pointerType = (e as PointerEvent).pointerType;
+     if (pointerType && pointerType !== 'mouse') return;
+     if (armedUseWith) {
+-      fireUseWith(e.clientX, e.clientY);
++      useWithTile(worldTileAtPointer(e.clientX, e.clientY));
+       return;
+     }
+     if (armedTrade) {
+@@ -440,17 +532,17 @@ export function bindInteractions(
+     const isFixedDirectUse = (id: number): boolean => itemForcesUse(id) || itemLooksDirectUse(id);
+     const pointed = worldTileAtPointer(e.clientX, e.clientY);
+     if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
+-      use(e.clientX, e.clientY, isFixedDirectUse);
++      useItemAtTile(pointed, isFixedDirectUse);
+       return;
+     }
+     walkTo(e.clientX, e.clientY);
+   };
+   const onContextMenu = (e: MouseEvent): void => {
+     e.preventDefault();
+-    if (inPlayArea(e)) look(e.clientX, e.clientY);
++    if (inPlayArea(e)) lookAtTile(worldTileAtPointer(e.clientX, e.clientY));
+   };
+   const onDblClick = (e: MouseEvent): void => {
+-    if (inPlayArea(e)) use(e.clientX, e.clientY);
++    if (inPlayArea(e)) useItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
+   };
+ 
+   // Touch: a press held LONG_PRESS_MS without wandering looks. The press
+@@ -531,7 +623,7 @@ export function bindInteractions(
+         cancelTrade();
+         return;
+       }
+-      look(pressX, pressY);
++      lookAtTile(worldTileAtPointer(pressX, pressY));
+     }, LONG_PRESS_MS);
+   };
+   const onPointerMove = (e: PointerEvent): void => {
+@@ -577,9 +669,7 @@ export function bindInteractions(
+       if (destination.x !== item.position.x
+         || destination.y !== item.position.y
+         || destination.z !== item.position.z) {
+-        send(protocol.actions.buildMoveThing(
+-          item.position, item.thingId, item.stackPos, destination, item.count,
+-        ));
++        moveItem(item, destination);
+       }
+       if (e.pointerType === 'touch') lastTouchTapAt = Date.now();
+       else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
+@@ -596,7 +686,7 @@ export function bindInteractions(
+     cancelPress(e);
+     if (!wasTap) return;
+     lastTouchTapAt = Date.now();
+-    if (armedUseWith) fireUseWith(e.clientX, e.clientY);
++    if (armedUseWith) useWithTile(worldTileAtPointer(e.clientX, e.clientY));
+     else if (armedTrade) fireTrade(e.clientX, e.clientY);
+     else smartTouchTap(e.clientX, e.clientY);
+   };
+@@ -614,6 +704,14 @@ export function bindInteractions(
+   canvas.addEventListener('pointercancel', onPointerCancel);
+ 
+   return {
++    describeTile,
++    useWithSourceAt,
++    useWithMonster(from,id) {
++      const target = world.getCreature(id);
++      if (!protocol.creature.isMonsterId(id) || !target || target.health <= 0 || world.playerZ !== target.z) return false;
++      return send(protocol.actions.buildUseOnCreature(from.position,from.thingId,from.stackPos,id));
++    },
++    useTile, lookAtTile, pickUpTile, useWithTile, useWithCreature,
+     armUseWith,
+     cancelUseWith,
+     armTrade,
+diff --git a/src/lib/jamera/inventoryBinding.ts b/src/lib/jamera/inventoryBinding.ts
+index a895297..ab93ee4 100644
+--- a/src/lib/jamera/inventoryBinding.ts
++++ b/src/lib/jamera/inventoryBinding.ts
+@@ -1,5 +1,7 @@
++import { carriedItemUse } from './carriedItemUse';
+ import { debugConsole } from '../debugConsole';
+ import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
++import type { MapTileItem } from '../net/common/types';
+ import type { GameClient } from '../net/common/GameClient';
+ import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+ import { showActionSheet, type ActionSheetHandle, type ActionSheetAction } from '../actionSheet';
+@@ -8,18 +10,23 @@ import type { ThingRef } from './interactions';
+ /**
+  * Feeds the inventory pane from live equipment packets, replacing #146's
+  * discard consumers: 0x78 InventorySet (U8 slot + item) and 0x79
+- * InventoryClear (U8 slot). Tapping a filled slot offers Unequip →
+- * backpack. The pane starts hidden behind a game-menu entry, like the
++ * InventoryClear (U8 slot). Tapping a filled slot opens its action sheet
++ * or directly toggles the equipped backpack. The pane starts hidden behind a game-menu entry, like the
+  * skill pane. Registered after registerWireSkips so these handlers
+  * override per opcode.
+  */
+ export interface InventoryBindingHandle {
++  /** Live equipment by wire slot, independent of whether the pane is open. */
++  readonly items: ReadonlyMap<number, MapTileItem>;
++  subscribeItems(listener: () => void): () => void;
+   /** Toggle pane visibility (wired to a game-menu entry). */
+   toggle(): void;
+   destroy(): void;
+ }
+ 
+ export interface InventoryBindingOptions extends InventoryPaneOptions {
++  isContainer?: (itemId: number) => boolean;
++  nextContainerId?: () => number;
+   /**
+    * Arms the canvas crosshair mode (InteractionsHandle.armUseWith) with
+    * the tapped equipment slot as the 0x83 `from`. Absent (tests) the
+@@ -35,13 +42,16 @@ export function bindInventory(
+   parent: HTMLElement = document.body,
+   opts: InventoryBindingOptions = {},
+ ): InventoryBindingHandle {
+-  const { armUseWith, armTrade, ...paneOpts } = opts;
++  const { armUseWith, armTrade, isContainer, nextContainerId = () => 0, ...paneOpts } = opts;
+   const protocol = client.getProtocol();
+   const op = protocol.serverOpcodes;
+   const dispatcher = client.getDispatcher();
+ 
++  const items = new Map<number, MapTileItem>();
++  const listeners = new Set<() => void>();
+   let pane: InventoryPaneHandle | null = null;
+   let sheet: ActionSheetHandle | null = null;
++  let selectedSlot = 0;
+   let open = false;
+   const ensurePane = (): InventoryPaneHandle => {
+     if (!pane) {
+@@ -53,11 +63,15 @@ export function bindInventory(
+           pane?.setVisible(false);
+         },
+         onSlotTap: (wireSlot, itemId, count) => {
+-          // Unequipping the backpack onto its own slot would be a
+-          // from == to move the server drops — no sheet for that slot.
+-          if (wireSlot === PLAYER_BACKPACK_SLOT) return;
+           sheet?.close();
+-          const actions: ActionSheetAction[] = [{
++          const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
++          const backpack = wireSlot === PLAYER_BACKPACK_SLOT;
++          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, nextContainerId);
++          if (backpack) {
++            use.onSelect();
++            return;
++          }
++          const actions: ActionSheetAction[] = [use, {
+             // Targeting the backpack equipment slot puts the item
+             // inside the equipped backpack (queryDestination). The
+             // fromStackpos of an inventory thing is the slot number
+@@ -79,19 +93,16 @@ export function bindInventory(
+             actions.push({
+               // Same stackpos-is-the-slot rule as the unequip move above.
+               label: 'Use with…',
+-              onSelect: () => armUseWith({
+-                position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot,
+-              }),
++              onSelect: () => armUseWith(from),
+             });
+           }
+           if (armTrade) {
+             actions.push({
+               label: 'Trade with…',
+-              onSelect: () => armTrade({
+-                position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot,
+-              }),
++              onSelect: () => armTrade(from),
+             });
+           }
++          selectedSlot = wireSlot;
+           sheet = showActionSheet({ title: `#${itemId}`, parent, actions });
+         },
+       });
+@@ -100,17 +111,28 @@ export function bindInventory(
+     return pane;
+   };
+ 
++  function updateSlot(wireSlot: number, item: MapTileItem | null) {
++    const name = slotName(wireSlot);
++    if (!name) return;
++    if (wireSlot === selectedSlot) {sheet?.close(); sheet = null; selectedSlot = 0;}
++    if (item) items.set(wireSlot, item);
++    else items.delete(wireSlot);
++    ensurePane().setSlot(name, item?.id ?? null, item?.count);
++    for (const listener of listeners) listener();
++  }
++
+   dispatcher.on(op.InventorySet, (p) => {
+-    const slot = slotName(p.getU8());
+-    const item = protocol.map.parseItem(p);
+-    if (slot) ensurePane().setSlot(slot, item.id, item.count);
+-  });
+-  dispatcher.on(op.InventoryClear, (p) => {
+-    const slot = slotName(p.getU8());
+-    if (slot) ensurePane().setSlot(slot, null);
++    const wireSlot = p.getU8();
++    updateSlot(wireSlot, protocol.map.parseItem(p));
+   });
++  dispatcher.on(op.InventoryClear, (p) => updateSlot(p.getU8(), null));
+ 
+   return {
++    items,
++    subscribeItems(listener) {
++      listeners.add(listener);
++      return () => { listeners.delete(listener); };
++    },
+     toggle: () => {
+       open = !open;
+       ensurePane().setVisible(open);
+@@ -120,6 +142,8 @@ export function bindInventory(
+       dispatcher.off(op.InventoryClear);
+       sheet?.close();
+       pane?.destroy();
++      listeners.clear();
++      items.clear();
+     },
+   };
+ }
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedf..0dad1df 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -65,6 +65,7 @@ const tvFlag = params.get('tv');
+ const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
+ const padMode = tvMode || params.get('gamepad') === '1';
+ let controller: Controller | null = null;
++let bindPadWorld: (() => void) | null = null;
+ let requestedLogout = false;
+ // Jamera closes the socket after a death; the death dialog already explains it.
+ let diedThisSession = false;
+@@ -73,8 +74,8 @@ if (padMode) {
+     controller = mountController(tvMode, () => {
+       if (login.client.getState() === 'character_list') login.client.disconnect();
+     }, text => login.client.send(login.client.getProtocol().chat.buildSay(text)),
+-    () => teardownChat?.presentation.openFull());
+-    if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
++    () => teardownChat?.presentation.openFull(), dir => login.client.send(login.client.getProtocol().movement.buildTurn(dir)));
++    if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); bindControllerItems(); controller.stampMenu(); }
+   });
+ }
+ const proxyUrl = resolveProxyOverride(params.get('proxy'));
+@@ -162,6 +163,7 @@ const login = mountLoginScreen(root, {
+     teardownRenderer = null;
+     teardownInteractions?.destroy();
+     teardownInteractions = null;
++    bindPadWorld = null;
+     teardownCombat?.destroy();
+     teardownCombat = null;
+     settingsPane?.destroy();
+@@ -229,7 +231,9 @@ const login = mountLoginScreen(root, {
+       const atlas = assetPipeline.atlas;
+       return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
+     };
++    const isContainer = (id:number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true;
+     teardownInventory = bindInventory(client, document.body, {
++      isContainer,
+       // Lazy atlas read: the bundle may still be loading when the pane
+       // binds; slots re-render on every 0x78, so thumbnails appear as
+       // soon as the atlas exists.
+@@ -242,6 +246,7 @@ const login = mountLoginScreen(root, {
+     });
+     teardownContainers?.destroy();
+     teardownContainers = bindContainers(client, document.body, {
++      isContainer,
+       // Same lazy atlas read as the inventory pane above: windows
+       // re-render on every container packet, so thumbnails appear as
+       // soon as the atlas exists.
+@@ -253,6 +258,7 @@ const login = mountLoginScreen(root, {
+       armTrade: (from) => teardownInteractions?.armTrade(from),
+     });
+     teardownShop?.destroy();
++    bindControllerItems();
+     teardownShop = bindShop(client, document.body, {
+       // Same lazy atlas read as the container pane above.
+       renderThumb,
+@@ -288,6 +294,15 @@ const login = mountLoginScreen(root, {
+     settingsPane?.destroy();
+     settingsPane = createSettingsPane([
+       ...(tvTextSize ? [tvTextSize] : []),
++      ...(padMode ? [{
++        kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
++        get: () => controller?.classicSticks ?? false,
++        set: (on: boolean) => controller?.changeClassic(on),
++      }, {
++        kind:'toggle' as const, label:'Leave loot on damage', hint:'Return both spell buttons to combat when health drops.',
++        get: () => controller?.exitLootOnDamage ?? true,
++        set: (on:boolean) => controller?.changeExitLootOnDamage(on),
++      }] : []),
+       ...(tvMode ? [
+         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
+           hint: '1 Offensive · 2 Balanced · 3 Defensive',
+@@ -399,7 +414,7 @@ const login = mountLoginScreen(root, {
+           // onLeaveGame, which tears every per-session surface down.
+         },
+       },
+-    ]);
++    ], padMode ? hp => controller?.health(hp) : undefined);
+     controller?.stampMenu();
+     if (import.meta.env.DEV) {
+       // Dev hook for E2E assertions on bubbles/messages.
+@@ -599,6 +614,18 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
+     teardownRenderer = bindRenderer(
+       world, atlas, app, chatManager,
+       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
++      padMode && client ? root => {
++        bindPadWorld = () => {
++          if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
++          controller.bindLoot(client,teardownContainers.manager,
++            () => ({x:world.playerX,y:world.playerY,z:world.playerZ}), id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Container) === true,
++            id => atlas.datIndex.get(id)?.attrs.has(DatAttr.MultiUse) === true);
++          if (teardownStats?.health != null) controller.health(teardownStats.health);
++          controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
++            (id,position,all) => controller?.expectContainer(id,position,all));
++        };
++        bindPadWorld();
++      } : undefined,
+     );
+     if (tvMode) window.dispatchEvent(new Event('tv-world-ready'));
+     debugConsole?.info('[jamera] renderer bound to GameWorld');
+@@ -615,6 +642,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
+  */
+ const assetPipeline = createAssetPipeline();
+ 
++function bindControllerItems(): void {
++  if (controller && teardownContainers && teardownInventory) {
++    controller.bindItems(login.client, teardownContainers.manager, teardownInventory, () => assetPipeline.atlas);
++  }
++}
++
+ /**
+  * Keep-alive + end-to-end send() smoke test. Tibia 7.6 servers expect
+  * a periodic Ping (client opcode `0x1E`) and treat long silence as
+diff --git a/src/lib/jamera/renderer.ts b/src/lib/jamera/renderer.ts
+index 3c5388f..0b72b7b 100644
+--- a/src/lib/jamera/renderer.ts
++++ b/src/lib/jamera/renderer.ts
+@@ -70,6 +70,7 @@ export function bindRenderer(
+   app: Application,
+   chatManager?: ChatManager,
+   prewalk?: PrewalkState,
++  onWorldRoot?: (root: Container) => void,
+ ): () => void {
+   let root: Container | null = null;
+   // Deepest first, with both tiles and creatures sharing each floor's
+@@ -429,6 +430,7 @@ export function bindRenderer(
+       root.addChild(effectsLayer);
+       root.addChild(combatTexts.getContainer());
+       if (bubbles) root.addChild(bubbles.getContainer());
++      onWorldRoot?.(root);
+     }
+ 
+     // ── Tile layers (expensive): hysteresis + throttle ──
+diff --git a/src/lib/jamera/statsBinding.ts b/src/lib/jamera/statsBinding.ts
+index 071799f..f9b9e27 100644
+--- a/src/lib/jamera/statsBinding.ts
++++ b/src/lib/jamera/statsBinding.ts
+@@ -12,6 +12,7 @@ import type { PlayerSkills } from '../net/common/types';
+  * discard consumers.
+  */
+ export interface StatsBindingHandle {
++  readonly health: number | null;
+   destroy(): void;
+ }
+ 
+@@ -30,10 +31,12 @@ export function bindStats(
+   client: GameClient,
+   parent: HTMLElement = document.body,
+   extraMenuItems: GameMenuItem[] = [],
++  onHealth?: (health: number) => void,
+ ): StatsBindingHandle {
+   const protocol = client.getProtocol();
+   const op = protocol.serverOpcodes;
+ 
++  let health: number | null = null;
+   let hud: HudHandle | null = null;
+   let pane: SkillPaneHandle | null = null;
+   let paneOpen = false;
+@@ -54,6 +57,8 @@ export function bindStats(
+   const dispatcher = client.getDispatcher();
+   dispatcher.on(op.PlayerStats, (p) => {
+     const stats = protocol.player.parseStats(p);
++    health = stats.health;
++    onHealth?.(health);
+     if (!hud) hud = createHud(stats, parent);
+     else hud.setStats(stats);
+     // The skills pane shows the character block from the same packet.
+@@ -80,6 +85,7 @@ export function bindStats(
+   ], parent);
+ 
+   return {
++    get health() { return health; },
+     destroy: () => {
+       dispatcher.off(op.PlayerStats);
+       dispatcher.off(op.PlayerSkills);
+diff --git a/src/lib/net/7.6/GameProtocol.ts b/src/lib/net/7.6/GameProtocol.ts
+index c4cc396..e453af8 100644
+--- a/src/lib/net/7.6/GameProtocol.ts
++++ b/src/lib/net/7.6/GameProtocol.ts
+@@ -24,7 +24,7 @@ import {
+ import { parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
+ import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
+ import { parsePlayerStats, parsePlayerSkills } from './playerProtocol';
+-import { buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket } from './actionsProtocol';
++import { buildLookAtPacket, buildUseOnCreaturePacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket } from './actionsProtocol';
+ import {
+   parseContainerOpen,
+   parseContainerClose,
+@@ -166,6 +166,7 @@ export class GameProtocol implements GameProtocolSpec {
+       buildLookAt: buildLookAtPacket,
+       buildUseItem: buildUseItemPacket,
+       buildUseItemWith: buildUseItemWithPacket,
++      buildUseOnCreature: buildUseOnCreaturePacket,
+       buildUpdateTextWindow: buildUpdateTextWindowPacket,
+       buildUpdateHouseWindow: buildUpdateHouseWindowPacket,
+       buildLogout: buildLogoutPacket,
+@@ -206,6 +207,8 @@ export class GameProtocol implements GameProtocolSpec {
+     };
+ 
+     this.chat = {
++      // Protocol76::sendCancel uses MSG_STATUS_SMALL (const76.h).
++      isSmallStatus: messageClass => messageClass === 0x17,
+       parseSpeak: parseCreatureSpeak,
+       parseChannelOpen,
+       parseChannelClose,
+diff --git a/src/lib/net/7.6/actionsProtocol.ts b/src/lib/net/7.6/actionsProtocol.ts
+index 50686dd..230b463 100644
+--- a/src/lib/net/7.6/actionsProtocol.ts
++++ b/src/lib/net/7.6/actionsProtocol.ts
+@@ -76,6 +76,17 @@ export function buildUseItemWithPacket(
+   return out;
+ }
+ 
++/** Protocol76::parseBattleWindow preserves creatureId through scheduled retries. */
++export function buildUseOnCreaturePacket(from: WirePosition, spriteId: number, stackPos: number, creatureId: number): OutputPacket {
++  const out = new OutputPacket();
++  out.addU8(ClientOp.UseOnCreature);
++  out.addPosition(from.x,from.y,from.z);
++  out.addU16(spriteId);
++  out.addU8(stackPos);
++  out.addU32(creatureId);
++  return out;
++}
++
+ /** 0x7D — offer one addressed item to a visible player. */
+ export function buildRequestTradePacket(
+   from: WirePosition,
+diff --git a/src/lib/net/7.6/opcodes.ts b/src/lib/net/7.6/opcodes.ts
+index 85d372a..423479a 100644
+--- a/src/lib/net/7.6/opcodes.ts
++++ b/src/lib/net/7.6/opcodes.ts
+@@ -47,6 +47,7 @@ export const ClientOp = {
+   ShopClose: 0x7c,
+   UseItem: 0x82,
+   UseItemWith: 0x83,
++  UseOnCreature: 0x84,
+   RequestTrade: 0x7d,
+   LookInTrade: 0x7e,
+   AcceptTrade: 0x7f,
+diff --git a/src/lib/net/common/types.ts b/src/lib/net/common/types.ts
+index e302306..f9bc7c2 100644
+--- a/src/lib/net/common/types.ts
++++ b/src/lib/net/common/types.ts
+@@ -317,6 +317,7 @@ export interface ActionsProtocol {
+    * full pos + spriteId + stackpos triples; either may be a virtual
+    * container/inventory position (virtualPosition.ts).
+    */
++  buildUseOnCreature(from: WirePosition, spriteId: number, stackPos: number, creatureId: number): OutputPacket;
+   buildUseItemWith(from: WirePosition, fromSpriteId: number, fromStackPos: number, to: WirePosition, toSpriteId: number, toStackPos: number): OutputPacket;
+   /** Offer an item to a visible player. */
+   buildRequestTrade(from: WirePosition, spriteId: number, stackPos: number, playerId: number): OutputPacket;
+@@ -506,6 +507,8 @@ export interface MovementProtocol {
+ }
+ 
+ export interface ChatProtocol {
++  /** Small server status messages include action refusals. */
++  isSmallStatus(messageClass: number): boolean;
+   parseSpeak(packet: InputPacket): ChatMessage;
+   parseChannelOpen(packet: InputPacket): ChatChannelInfo;
+   parseChannelClose(packet: InputPacket): number;

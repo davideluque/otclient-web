@@ -1,0 +1,180 @@
+diff --git a/scripts/e2e-walk-taps.mjs b/scripts/e2e-walk-taps.mjs
+new file mode 100644
+index 0000000..a095a58
+--- /dev/null
++++ b/scripts/e2e-walk-taps.mjs
+@@ -0,0 +1,43 @@
++import { expect, test } from '@playwright/test';
++import { fakeController, tap } from './controller-flow.mjs';
++import { mockAssets } from './mock-assets.mjs';
++
++test('ten short D-pad taps from rest produce ten confirmed east steps', async ({page}) => {
++  await page.setViewportSize({width:1280, height:720});
++  // Fixed times avoid racing a delayed Playwright command on software WebGL.
++  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
++  await page.addInitScript(fakeController);
++  for (const [name, body] of Object.entries(mockAssets)) {
++    await page.route('**/assets/760/' + name, route => route.fulfill({body}));
++  }
++  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password', {exact:true}).fill('1');
++  await page.getByRole('button', {name:'Log in'}).click();
++  await page.getByRole('button', {name:/Trinity/}).click();
++  await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
++  await tap(page, 10); // activate the controller before the first measured tap
++
++  // Freeze browser time after entering the world. Slow software rendering must
++  // not turn the fixture's 100 ms tap into a long hold. The network stays real.
++  await page.clock.pauseAt(new Date('2030-01-01T01:00:00Z'));
++  async function setEast(pressed) {
++    await page.evaluate(pressed => {
++      const east = window.testPad.buttons[15];
++      east.pressed = pressed;
++      east.value = Number(pressed);
++    }, pressed);
++  }
++  for (let step = 1; step <= 10; step++) {
++    await setEast(true);
++    await page.clock.runFor(100);
++    await setEast(false);
++    await page.clock.runFor(32);
++    await expect.poll(() => page.evaluate(() => window.jameraWorld.playerX)).toBe(100 + step);
++    // Grass costs about 681 ms at the mock character's speed. Let a queued
++    // accidental follow-up execute before checking this tap's final position.
++    await page.waitForTimeout(800);
++    await page.clock.fastForward(800);
++    expect(await page.evaluate(() => window.jameraWorld.playerX)).toBe(100 + step);
++  }
++});
+diff --git a/src/__tests__/walkController.test.ts b/src/__tests__/walkController.test.ts
+index cffde81..1039e5f 100644
+--- a/src/__tests__/walkController.test.ts
++++ b/src/__tests__/walkController.test.ts
+@@ -1,4 +1,5 @@
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { createMockWalker } from '../../proxy/mockWalkPacing';
+ import { createWalkController } from '../lib/jamera/walkController';
+ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+ import type { GameClient } from '../lib/net/common/GameClient';
+@@ -66,7 +67,9 @@ describe('createWalkController (one-step lookahead)', () => {
+ 
+     world.selfSteps = 2; // both confirmations arrive together
+     vi.advanceTimersByTime(30);
+-    expect(sent).toHaveLength(3); // refill resumes immediately
++    expect(sent).toHaveLength(2); // an ACK doesn't restart the send clock
++    vi.advanceTimersByTime(100);
++    expect(sent).toHaveLength(3);
+ 
+     walker.destroy();
+   });
+@@ -88,7 +91,9 @@ describe('createWalkController (one-step lookahead)', () => {
+ 
+     world.selfSteps = 2;
+     vi.advanceTimersByTime(30);
+-    expect(reported).toHaveLength(3); // refill reported too
++    expect(reported).toHaveLength(2);
++    vi.advanceTimersByTime(100);
++    expect(reported).toHaveLength(3); // spaced refill reported too
+ 
+     walker.destroy();
+   });
+@@ -175,6 +180,8 @@ describe('createWalkController cancel (server 0xB5)', () => {
+     // SENT direction was north. North must not be stalled.
+     walker.cancel(Direction.East);
+     vi.advanceTimersByTime(30);
++    expect(sent).toHaveLength(2); // ordinary minimum spacing still applies
++    vi.advanceTimersByTime(100);
+     expect(sent).toHaveLength(3);
+     expect(sent[2]).toBe(ClientOp.MoveNorth);
+ 
+@@ -194,6 +201,8 @@ describe('createWalkController cancel (server 0xB5)', () => {
+     walker.cancel();
+     held = Direction.North; // turned away from the wall
+     vi.advanceTimersByTime(30);
++    expect(sent).toHaveLength(2);
++    vi.advanceTimersByTime(100);
+     expect(sent).toHaveLength(3); // no 250ms wait
+     expect(sent[2]).toBe(ClientOp.MoveNorth);
+ 
+@@ -220,3 +229,45 @@ describe('createWalkController cancel (server 0xB5)', () => {
+     walker.destroy();
+   });
+ });
++
++describe.each([10, 60])('a confirmation after %i ms', delay => {
++  it.each([60, 100, 130, 160])('sends one move for a %i ms tap starting just after a tick', holdMs => {
++    const { client, world, sent } = makeFakes();
++    let held: Direction | null = Direction.East;
++    const walker = createWalkController({
++      client, world, getHeldDirection: () => held,
++      onStepSent: () => { setTimeout(() => { world.selfSteps++; }, delay); },
++    });
++    try {
++      vi.advanceTimersByTime(holdMs);
++      held = null;
++      vi.advanceTimersByTime(700);
++      expect(sent).toEqual([ClientOp.MoveEast]);
++    } finally { walker.destroy(); }
++  });
++});
++
++it.each([150, 240, 500])('retains the executed cadence for a held direction at a %i ms step', stepMs => {
++  const { client, world } = makeFakes();
++  const executed: number[] = [];
++  const server = createMockWalker((_dir, at) => {
++    executed.push(at);
++    setTimeout(() => { world.selfSteps++; }, 30);
++  }, () => stepMs);
++  const walker = createWalkController({
++    client, world, getHeldDirection: () => Direction.East,
++    onStepSent: () => { setTimeout(() => server.request('east'), 30); },
++  });
++  try {
++    vi.advanceTimersByTime(6000);
++    expect(executed.length).toBeGreaterThanOrEqual(Math.floor(6000 / stepMs) - 1);
++    const gaps = executed.slice(1).map((at, i) => at - executed[i]);
++    expect(Math.max(...gaps)).toBeLessThanOrEqual(stepMs + 25);
++    // Allow at most one client tick of cumulative delay over the entire
++    // hold, including the server scheduler's 50 ms minimum on startup.
++    expect((executed.at(-1)! - executed[0]) - gaps.length * stepMs).toBeLessThanOrEqual(25);
++  } finally {
++    walker.destroy();
++    server.destroy();
++  }
++});
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index eecbc4e..6de637e 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'A quick movement tap from a standstill takes one step, even on a fast connection.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+   { date: '2026-11-28', text: 'Tall scenery now covers creatures standing just west of it, and top decorations on their own square stay in front.' },
+diff --git a/src/lib/jamera/walkController.ts b/src/lib/jamera/walkController.ts
+index 4ad22ee..14c58f9 100644
+--- a/src/lib/jamera/walkController.ts
++++ b/src/lib/jamera/walkController.ts
+@@ -77,7 +77,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
+   // Outstanding sends, oldest first. expectedStep is the world selfSteps
+   // value at which this send's confirmation has landed.
+   let sent: Array<{ sentAt: number; expectedStep: number; deadline: number }> = [];
+-  let lastSentAt = 0;
++  let lastSentAt = -Infinity;
+   let lastSentDir: Direction | null = null;
+   let suppressUntil = 0;
+   let suppressedDir: Direction | null = null;
+@@ -115,7 +115,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
+       suppressUntil = 0;
+     }
+     if (sent.length >= MAX_OUTSTANDING) return;
+-    if (sent.length > 0 && now - lastSentAt < PREQUEUE_AFTER_MS) return;
++    // A quick confirmation must not turn a short tap into another step.
++    if (now - lastSentAt < PREQUEUE_AFTER_MS) return;
+ 
+     try {
+       client.send(client.getProtocol().movement.buildMove(dir));

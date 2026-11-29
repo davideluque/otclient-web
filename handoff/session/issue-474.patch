@@ -1,0 +1,236 @@
+diff --git a/proxy/mockOtServer.ts b/proxy/mockOtServer.ts
+index ce76d0ffece28df74ac99dea062e66fb226e3391..33083003c8c7da86db7a44941d77d41f2d97bdaf 100644
+--- a/proxy/mockOtServer.ts
++++ b/proxy/mockOtServer.ts
+@@ -149,6 +149,7 @@ const gameServer = net.createServer((socket) => {
+   const player = { ...SPAWN };
+   let entered = false;
+   let simulateTargetLoss = false;
++  let removeOnLogout = false;
+   let buffered = Buffer.alloc(0);
+ 
+   const send = (w: FrameWriter): void => { socket.write(w.frame()); };
+@@ -263,10 +264,19 @@ const gameServer = net.createServer((socket) => {
+       case 0x87:
+         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
+         break;
++      case 0x14:
++        if (removeOnLogout) send(new FrameWriter().u8(0x6c).pos(player.x, player.y, player.z).u8(1));
++        break;
+       case 0x96: { // say → echo back as creature speech
+         // payload: opcode, U8 type, string text
+         const len = payload[2] | (payload[3] << 8);
+         const text = payload.subarray(4, 4 + len).toString('latin1');
++        if (text === 'fixture delayed logout') removeOnLogout = true;
++        if (text === 'fixture remove self') {
++          // The idle-removal path sends RemoveTileItem and can leave TCP open.
++          send(new FrameWriter().u8(0x6c).pos(player.x, player.y, player.z).u8(1));
++          break;
++        }
+         if (text === 'fixture target loss') simulateTargetLoss = true;
+         if (layoutFixture(text)) break;
+         const w = new FrameWriter();
+diff --git a/scripts/e2e-session-removal.mjs b/scripts/e2e-session-removal.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf411bc88d9f31374071f4c62f6581d44dc33153
+--- /dev/null
++++ b/scripts/e2e-session-removal.mjs
+@@ -0,0 +1,43 @@
++import { expect, test } from '@playwright/test';
++import { fakeController, tap } from './controller-flow.mjs';
++import { mockAssets } from './mock-assets.mjs';
++
++for (const [tv, logout] of [[false, false], [true, false], [true, true]]) {
++  test('server removes the character without closing the socket ' + (logout ? '(deliberate logout)' : tv ? '(TV)' : '(desktop)'), async ({ page }) => {
++    await page.setViewportSize({width:1280, height:720});
++    if (tv) await page.addInitScript(fakeController);
++    for (const [name, body] of Object.entries(mockAssets)) {
++      await page.route('**/assets/760/' + name, route => route.fulfill({body}));
++    }
++    await page.goto('/jamera.html?autologin=0&telemetry=0&tv=' + Number(tv) + '&proxy=ws://127.0.0.1:18090');
++    await page.getByLabel('Account number').fill('1');
++    await page.getByLabel('Password', {exact:true}).fill('1');
++    await page.getByRole('button', {name:'Log in'}).click();
++    await page.getByRole('button', {name:/Trinity/}).click();
++    // The session UI mounts on game login, before the first map description.
++    // Verify an admitted and rendered character before exercising its removal.
++    await page.waitForFunction(() => {
++      const world = window.jameraWorld;
++      return world?.getCreature(world.playerCreatureId) && window.jameraPixi?.stage.children[0]?.children.length;
++    });
++    if (tv) await tap(page, 10);
++    await page.locator('.game-menu-btn').click();
++    await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
++    await page.locator('.full-chat-input-row input').fill(logout ? 'fixture delayed logout' : 'fixture remove self');
++    await page.locator('.full-chat-input-row button').click();
++    if (logout) {
++      await page.locator('.full-chat-close').click();
++      await page.locator('.game-menu-btn').click();
++      await page.getByRole('button', {name:'Log out', exact:true}).click();
++    }
++    await page.waitForFunction(() => window.jameraWorld?.playerCreatureId && !window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId));
++    await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
++    if (logout) {
++      await expect(page.locator('[data-role="error"]')).toBeEmpty();
++      await expect(page.getByRole('dialog', {name:/Game connection closed/})).toHaveCount(0);
++      return;
++    }
++    await expect(page.locator('[data-role="error"]')).toContainText('Log in again');
++    if (tv) await expect(page.getByRole('dialog', {name:/Game connection closed/})).toBeVisible();
++  });
++}
+diff --git a/src/__tests__/selfRemoval.test.ts b/src/__tests__/selfRemoval.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d2a56a1a4ec8757463fe06d3146e1e9b3fd3c1a
+--- /dev/null
++++ b/src/__tests__/selfRemoval.test.ts
+@@ -0,0 +1,37 @@
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { bindSelfRemoval } from '../lib/jamera/selfRemoval';
++import type { GameWorld } from '../lib/GameWorld';
++
++beforeEach(() => vi.useFakeTimers());
++afterEach(() => vi.useRealTimers());
++
++function setup() {
++  const end = vi.fn();
++  const world = {playerCreatureId: 1, onSelfRemoved: null as (() => void) | null, getCreature: vi.fn()};
++  const destroy = bindSelfRemoval(world as unknown as GameWorld, end);
++  return {world, end, destroy};
++}
++
++it('allows a delayed floor re-description and detects a subsequent lasting removal', () => {
++  const {world, end, destroy} = setup();
++  world.onSelfRemoved!();
++  vi.advanceTimersByTime(500);
++  world.getCreature.mockReturnValue({});
++  vi.advanceTimersByTime(10000);
++  expect(end).not.toHaveBeenCalled();
++  world.getCreature.mockReturnValue(undefined);
++  world.onSelfRemoved!();
++  expect(end).not.toHaveBeenCalled();
++  vi.advanceTimersByTime(10000);
++  expect(end).toHaveBeenCalledTimes(1);
++  destroy();
++});
++
++it('disarms an old session before the next character enters', () => {
++  const {world, end, destroy} = setup();
++  world.onSelfRemoved!();
++  destroy();
++  vi.advanceTimersByTime(10000);
++  expect(end).not.toHaveBeenCalled();
++  expect(world.onSelfRemoved).toBeNull();
++});
+diff --git a/src/lib/GameWorld.ts b/src/lib/GameWorld.ts
+index 1b160a55da78135478ea282736da070c0a9bd30d..2f2ae2314291ab09c39c02d05c081ac028abab58 100644
+--- a/src/lib/GameWorld.ts
++++ b/src/lib/GameWorld.ts
+@@ -117,6 +117,7 @@ export class GameWorld {
+ 
+   /** Callback when map or creatures change. */
+   onChange: (() => void) | null = null;
++  onSelfRemoved: (() => void) | null = null;
+ 
+   /**
+    * Callback when the server cancels a walk (0xB5). The movement binding
+@@ -601,6 +602,7 @@ export class GameWorld {
+       const removed = this.removeAtStackPos(tile, stackPos);
+       if (removed?.kind === 'creature') {
+         this.creatures.delete(removed.creature.id);
++        if (removed.creature.id === this.playerCreatureId) this.onSelfRemoved?.();
+         this.creatureRevision++;
+       }
+       this.bumpTileRevision(pos.z);
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index 52f0c3b9e433827c608e4a3b06d61bf9bc23fbcd..264482851d475eb2ae0a228b7b3cdcba15a16f9e 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'If the server removes your character and leaves the connection open, you return to login with a message.' },
+   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedfe81b48181500bf2b495dd0310966084a9..d1716e2384f9e9f4137d72f3b1193ecac98864c0 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -1,6 +1,7 @@
+ import type { Controller } from '../gamepad/runtime';
+ import { recordFailure, enableDiagnosticsDownload } from '../diagnostics';
+ import { debugConsole } from '../debugConsole';
++import { bindSelfRemoval } from './selfRemoval';
+ import { mountLoginScreen } from './loginScreen';
+ import type { GameClient } from '../net/common/GameClient';
+ import { OutputPacket } from '../net/common/OutputPacket';
+@@ -130,6 +131,8 @@ const login = mountLoginScreen(root, {
+     return assetPipeline.ready();
+   },
+   onLeaveGame: () => {
++    teardownSelfRemoval?.();
++    teardownSelfRemoval = null;
+     if (tvMode) {
+       window.dispatchEvent(new Event('tv-world-left'));
+       document.querySelector('.tv-render-error')?.remove();
+@@ -218,6 +221,9 @@ const login = mountLoginScreen(root, {
+     startPingLoop(client);
+     assetPipeline.load();
+     const world = bindGameWorld(client);
++    teardownSelfRemoval = bindSelfRemoval(world, () => {
++      client.disconnect(diedThisSession || requestedLogout ? undefined : 'The server removed your character. Log in again to continue.');
++    });
+     bindMovementInput(client, world);
+     teardownCombat?.destroy();
+     teardownCombat = bindCombat(client, world, padMode);
+@@ -687,6 +693,7 @@ assetPipeline.load();
+  * the previous session's input down first — two controllers would
+  * double-send steps for the same hold.
+  */
++let teardownSelfRemoval: (() => void) | null = null;
+ let teardownMovement: (() => void) | null = null;
+ 
+ // Self pre-walk prediction chain. Page-lifetime like the renderer's other
+diff --git a/src/lib/jamera/selfRemoval.ts b/src/lib/jamera/selfRemoval.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf7edb1c20f7d3226b09ee75cacfcbda9596fcbf
+--- /dev/null
++++ b/src/lib/jamera/selfRemoval.ts
+@@ -0,0 +1,18 @@
++import type { GameWorld } from '../GameWorld';
++
++// Floor changes and teleports can remove and then re-describe the player.
++const REAPPEAR_GRACE_MS = 3000;
++
++export function bindSelfRemoval(world: GameWorld, endSession: () => void): () => void {
++  let deadline: ReturnType<typeof setTimeout> | undefined;
++  world.onSelfRemoved = () => {
++    clearTimeout(deadline);
++    deadline = setTimeout(() => {
++      if (!world.getCreature(world.playerCreatureId)) endSession();
++    }, REAPPEAR_GRACE_MS);
++  };
++  return () => {
++    clearTimeout(deadline);
++    world.onSelfRemoved = null;
++  };
++}
+diff --git a/src/lib/net/common/GameClient.ts b/src/lib/net/common/GameClient.ts
+index 34ad7485fdc72b0a9a14d8fccd88a090df05614a..ec267218bca8b5ea4acc6db2b4206ed10cd1046a 100644
+--- a/src/lib/net/common/GameClient.ts
++++ b/src/lib/net/common/GameClient.ts
+@@ -200,10 +200,11 @@ export class GameClient {
+     }
+   }
+ 
+-  disconnect(): void {
++  disconnect(reason?: string): void {
+     this.loginConn.disconnect();
+     this.gameConn?.disconnect();
+     this.setState('disconnected');
++    if (reason) this.events.onLoginError?.(reason);
+   }
+ 
+   /**

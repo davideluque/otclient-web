@@ -1,0 +1,736 @@
+diff --git a/docs/tv/CONTROLS.md b/docs/tv/CONTROLS.md
+index 8cd54e6..2e705fd 100644
+--- a/docs/tv/CONTROLS.md
++++ b/docs/tv/CONTROLS.md
+@@ -17,7 +17,7 @@ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust
+ 
+ | Game menu | What you can do |
+ |---|---|
+-| Controller spells | Choose a layer and button, then pick a spell or clear the slot. **Repeat while held** is optional per slot. Spells that require a name or other argument are marked unavailable. |
++| Controller spells | Choose a layer and button, then pick a spell or **Choose carried item**. Pick **Use** for food, **Use on myself**, or **Use on current target** for a selected monster. Equip the item or leave its container open. The HUD shows the reachable quantity. Each press uses one item, even if you hold the button. **Repeat while held** is optional per slot. Spells that require a name or other argument are marked unavailable. |
+ | Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Calibration also opens this screen after saving a profile. |
+ | Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
+ | Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Item actions, map use, and choosing a use-with destination require a pointer. |
+diff --git a/proxy/mockOtServer.ts b/proxy/mockOtServer.ts
+index ce76d0f..2b5f0f5 100644
+--- a/proxy/mockOtServer.ts
++++ b/proxy/mockOtServer.ts
+@@ -267,6 +267,12 @@ const gameServer = net.createServer((socket) => {
+         // payload: opcode, U8 type, string text
+         const len = payload[2] | (payload[3] << 8);
+         const text = payload.subarray(4, 4 + len).toString('latin1');
++        if (text === 'fixture bound rune') {
++          toolFixture = lootFixture = true;
++          contents.splice(0, contents.length, {id:115, count:1});
++          openLoot(4);
++          break;
++        }
+         if (text === 'fixture target loss') simulateTargetLoss = true;
+         if (layoutFixture(text)) break;
+         const w = new FrameWriter();
+diff --git a/scripts/e2e-bound-items.mjs b/scripts/e2e-bound-items.mjs
+new file mode 100644
+index 0000000..9f5db5c
+--- /dev/null
++++ b/scripts/e2e-bound-items.mjs
+@@ -0,0 +1,70 @@
++import { expect, test } from '@playwright/test';
++import { fakeController, tap } from './controller-flow.mjs';
++import { mockAssets } from './mock-assets.mjs';
++
++test('bound food and runes use carried positions and stop when a bag closes', async ({page}) => {
++  await page.setViewportSize({width:1280,height:720});
++  await page.addInitScript(fakeController);
++  await page.addInitScript(() => {
++    const slots = Array(24).fill('');
++    slots[0] = 'item:107:use';
++    slots[1] = 'item:115:target';
++    slots[2] = 'item:115:self';
++    slots[3] = 'action:next';
++    localStorage.setItem('jamera.controllerSpells', JSON.stringify(slots));
++  });
++  for (const [file,body] of Object.entries(mockAssets)) {
++    await page.route('**/assets/760/' + file, route => route.fulfill({body}));
++  }
++  const uses = [];
++  page.on('websocket', ws => {
++    if (!ws.url().endsWith('/game')) return;
++    ws.on('framesent', ({payload}) => {
++      if (Buffer.isBuffer(payload) && [0x82,0x83,0x84].includes(payload[2])) uses.push(payload);
++    });
++  });
++  await page.goto('/jamera.html?autologin=0&tv=1&telemetry=0&proxy=ws://127.0.0.1:18090');
++  await page.getByLabel('Account number').fill('1');
++  await page.getByLabel('Password',{exact:true}).fill('1');
++  await page.getByRole('button',{name:'Log in'}).click();
++  await page.getByRole('button',{name:/Trinity/}).click();
++  await expect(page.locator('.controller-hud')).toBeVisible();
++  await tap(page,0); // reconnect latch, then release
++  const slots = page.locator('.controller-hud li');
++  async function chat(text) {
++    await page.locator('.game-menu-btn').click();
++    await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
++    await page.locator('.full-chat-input-row input').fill(text);
++    await page.locator('.full-chat-input-row button').click();
++    await page.locator('.full-chat-close').click();
++    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
++  }
++  await chat('fixture carried items');
++  await expect(slots.nth(0)).toContainText('×1');
++  await tap(page,0);
++  // The mock removes food only after validating window, slot, stack position and ID.
++  await expect(slots.nth(0)).toContainText('×0');
++  await chat('fixture bound rune');
++  await expect(slots.nth(1)).toContainText('×1');
++  await expect(slots.nth(1).locator('canvas')).toBeVisible();
++  await tap(page,1);
++  await expect(page.locator('.controller-hud')).toContainText('Select a nearby monster');
++  expect(uses.map(p => p[2])).toEqual([0x82]);
++  await tap(page,3); // select the rat; the other player is closer
++  await tap(page,1);
++  await expect.poll(() => uses.length).toBe(2);
++  await tap(page,2);
++  await expect.poll(() => uses.length).toBe(3);
++  // Jamera resolves a monster by ID, including when it moves before the action executes.
++  expect(uses[1][2]).toBe(0x84);
++  expect(uses[1].readUInt32LE(11)).toBe(0x40000001);
++  expect(uses[2][2]).toBe(0x83);
++  expect([uses[2].readUInt16LE(11),uses[2].readUInt16LE(13),uses[2][15]]).toEqual([100,100,7]);
++  await chat('fixture tool count');
++  await expect(page.locator('.game-message-overlay')).toContainText('Tool uses 2');
++  await page.locator('.container-pane [data-container-id="4"] button').filter({hasText:'✕'}).click();
++  await expect(slots.nth(1)).toContainText('×0');
++  await tap(page,1);
++  await expect(page.locator('.controller-hud')).toContainText('Open the container holding #115');
++  expect(uses).toHaveLength(3);
++});
+diff --git a/src/__tests__/controllerCarriedActions.test.ts b/src/__tests__/controllerCarriedActions.test.ts
+new file mode 100644
+index 0000000..7551531
+--- /dev/null
++++ b/src/__tests__/controllerCarriedActions.test.ts
+@@ -0,0 +1,44 @@
++import {expect, it, vi} from 'vitest';
++import {ContainerManager} from '../lib/containers';
++import {bindCarriedActions} from '../lib/gamepad/carriedActions';
++import {containerSlotPosition} from '../lib/net/common/virtualPosition';
++
++it('resolves each press from live positions, stops after the bag closes, and unsubscribes', () => {
++  const manager = new ContainerManager();
++  const use = vi.fn();
++  const useWith = vi.fn(() => true);
++  const off = vi.fn();
++  const actions = bindCarriedActions(manager,{items:new Map(),subscribeItems:() => off},
++    {isStackable:() => true, use, useWith});
++  manager.open({containerId:3, containerItemId:100, name:'Bag', capacity:8, hasParent:true,
++    items:[{id:200,count:3},{id:300,count:1}]});
++  expect(actions.use({id:300,mode:'target'})).toBe('');
++  expect(useWith).toHaveBeenCalledWith({thingId:300, position:containerSlotPosition(3,1),stackPos:1},'target');
++  manager.removeItem(3,0);
++  expect(actions.use({id:300,mode:'use'})).toBe('');
++  expect(use).toHaveBeenCalledWith({thingId:300, position:containerSlotPosition(3,0),stackPos:0});
++  useWith.mockReturnValue(false);
++  expect(actions.use({id:300,mode:'target'})).toMatch(/monster/i);
++  manager.close(3);
++  expect(actions.use({id:300,mode:'self'})).toMatch(/container/i);
++  expect(useWith).toHaveBeenCalledTimes(2);
++  actions.destroy();
++  expect(off).toHaveBeenCalledOnce();
++});
++
++it('uses the chosen vial contents even when a different liquid is first in the bag', () => {
++  const bags = new ContainerManager();
++  const use = vi.fn();
++  const actions = bindCarriedActions(bags, {items:new Map(),subscribeItems:() => () => {}}, {
++    isStackable:() => false, isFluid:() => true, use, useWith:() => true,
++  });
++  bags.open({containerId:3, containerItemId:100, name:'Bag', capacity:8, hasParent:false,
++    items:[{id:200,count:3},{id:200,count:7},{id:200,count:7}]});
++  expect(actions.use({id:200,mode:'use',subType:7})).toBe('');
++  expect(use).toHaveBeenCalledWith({thingId:200,position:containerSlotPosition(3,1),stackPos:1});
++  expect([...actions.items.values()].map(item => item.count)).toEqual([1,2]);
++  bags.removeItem(3,1); bags.removeItem(3,1);
++  expect(actions.use({id:200,mode:'use',subType:7})).toMatch(/container/i);
++  expect(use).toHaveBeenCalledTimes(1);
++  actions.destroy();
++});
+diff --git a/src/__tests__/controllerItemBindingUI.test.ts b/src/__tests__/controllerItemBindingUI.test.ts
+new file mode 100644
+index 0000000..78b6468
+--- /dev/null
++++ b/src/__tests__/controllerItemBindingUI.test.ts
+@@ -0,0 +1,67 @@
++// @vitest-environment happy-dom
++import {afterEach, expect, it, vi} from 'vitest';
++import {loadBindings,saveBindings} from '../lib/gamepad/bindings';
++import {idle,mapFrame,type Snapshot} from '../lib/gamepad/mapping';
++import {createControllerHUD} from '../lib/gamepad/hud';
++import {openBindings} from '../lib/gamepad/editor';
++import {encodeItemBinding} from '../lib/gamepad/itemSlots';
++
++afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
++
++it('keeps older spell words and saved item slots together, and never says or repeats an item', () => {
++  const words = Array<string>(24).fill('');
++  words[0] = 'exura';
++  saveBindings(words);
++  expect(loadBindings()).toEqual(words);
++  words[1] = encodeItemBinding(213,'self');
++  saveBindings(words);
++  expect(loadBindings()).toEqual(words);
++  const released: Snapshot = {left:[0,0],right:[0,0],pressed:new Set()};
++  const held: Snapshot = {...released,pressed:new Set(['circle'])};
++  const repeats = Array<boolean>(24).fill(true);
++  const start = mapFrame(idle(),released,'game',words,0,repeats);
++  const down = mapFrame(start,held,'game',words,10,repeats);
++  expect(down.actions).toEqual([{useItem:{id:213,mode:'self'}}]);
++  expect(mapFrame(down,held,'game',words,1500,repeats).actions).toEqual([]);
++});
++
++it('lets a player bind a carried item and shows its sprite, use mode and current count', () => {
++  const words = Array<string>(24).fill('');
++  const from = {position:{x:65535,y:64,z:0},thingId:213,stackPos:0};
++  const items = new Map([[213,{from,count:3}]]);
++  const source = {items, thumbnail:() => document.createElement('canvas')};
++  const editor = openBindings(words,vi.fn(),false,[],source);
++  editor.el.querySelector<HTMLButtonElement>('[aria-label="Base ✕: Empty"]')!.click();
++  const click = (text:string) => {
++    const b = [...editor.el.querySelectorAll('button')].find(b => b.textContent === text);
++    expect(b).toBeDefined();
++    b!.click();
++  };
++  click('Choose carried item');
++  click('#213 ×3');
++  click('Use on current target');
++  expect(words[0]).toBe(encodeItemBinding(213,'target'));
++  expect(editor.el.textContent).toContain('#213');
++  const hud = createControllerHUD();
++  hud.update(0,words,()=>0,0,source);
++  expect(hud.el.querySelector('li canvas')).toBeTruthy();
++  expect(hud.el.querySelector('li')?.textContent).toContain('×3');
++  items.clear();
++  hud.update(0,words,()=>0,1,source);
++  expect(hud.el.querySelector('li')?.textContent).toContain('×0 · Open bag');
++  expect(hud.el.querySelector('li')?.title).toMatch(/open/i);
++  editor.close();hud.destroy();
++});
++
++it('shows the selected fluid subtype on its own button and HUD sprite', () => {
++  const words = Array<string>(24).fill('');
++  words[0] = encodeItemBinding(213,'use',7);
++  const from = {position:{x:65535,y:64,z:0},thingId:213,stackPos:0};
++  const items = new Map([['213:7',{from,count:2,subType:7}],['213:3',{from,count:1,subType:3}]]);
++  const thumbnail = vi.fn(() => document.createElement('canvas'));
++  const hud = createControllerHUD();
++  hud.update(0,words,()=>0,0,{items,thumbnail});
++  expect(hud.el.querySelector('li')?.textContent).toContain('fluid 7 ×2');
++  expect(thumbnail).toHaveBeenCalledWith(213,7);
++  hud.destroy();
++});
+diff --git a/src/__tests__/controllerItemSlots.test.ts b/src/__tests__/controllerItemSlots.test.ts
+new file mode 100644
+index 0000000..44783d5
+--- /dev/null
++++ b/src/__tests__/controllerItemSlots.test.ts
+@@ -0,0 +1,38 @@
++import { expect, it } from 'vitest';
++import { carriedItems, decodeItemBinding, encodeItemBinding } from '../lib/gamepad/itemSlots';
++import { containerSlotPosition, inventorySlotPosition } from '../lib/net/common/virtualPosition';
++
++it('finds a nested open bag and counts stacks across containers and equipment', () => {
++  const bags = [
++    {id:0, items:[{id:101}]}, // Nested bag, already open in window 4.
++    {id:4, items:[{id:99},{id:102,count:3}]},
++    {id:7, items:[{id:102,count:8}]},
++  ];
++  const equipment = new Map([[6,{id:102,count:2}]]);
++  const items = carriedItems(bags, equipment, id => id === 102);
++  expect(items.get(102)).toEqual({count:13, from:{position:containerSlotPosition(4,1),thingId:102,stackPos:1}});
++  expect(items.has(88)).toBe(false);
++});
++
++it('counts individual fluid containers once and addresses equipment by its own slot', () => {
++  const items = carriedItems([], new Map([[5,{id:200,count:19}],[7,{id:200,count:11}]]), () => false);
++  expect(items.get(200)).toEqual({count:2,from:{position:inventorySlotPosition(5),thingId:200,stackPos:5}});
++});
++
++it('preserves source choice when a container is closed or the equipment moves', () => {
++  const bag = {id:3,items:[{id:313}]};
++  const equipment = new Map([[9,{id:313}]]);
++  expect(carriedItems([bag],equipment,()=>false).get(313)?.from.position).toEqual(containerSlotPosition(3,0));
++  expect(carriedItems([],equipment,()=>false).get(313)?.from.position).toEqual(inventorySlotPosition(9));
++  expect(carriedItems([],new Map(),()=>false).has(313)).toBe(false);
++});
++
++it('round-trips a slot without confusing spells, named actions or malformed saved values with items', () => {
++  for (const mode of ['use','self','target'] as const) {
++    expect(decodeItemBinding(encodeItemBinding(345,mode))).toEqual({id:345,mode});
++  }
++  expect(decodeItemBinding(encodeItemBinding(345,'self',7))).toEqual({id:345,mode:'self',subType:7});
++  for (const invalid of ['item:345:self:256','item:345:self:-1','exura','action:next','item:-1:self','item:65536:use','item:12:say','item:0:use']) {
++    expect(decodeItemBinding(invalid)).toBeNull();
++  }
++});
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index 52f0c3b..f461070 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'Controller slots can use food or a rune from your equipment and open bags. The slot shows how many you can reach.' },
+   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+diff --git a/src/lib/gamepad/bindings.ts b/src/lib/gamepad/bindings.ts
+index 3ac76ac..1c9bc81 100644
+--- a/src/lib/gamepad/bindings.ts
++++ b/src/lib/gamepad/bindings.ts
+@@ -1,4 +1,5 @@
+ import { loadSpellSlots, spellByWords } from '../spells';
++import { decodeItemBinding } from './itemSlots';
+ import { slots } from './mapping';
+ 
+ export const glyphs = ['✕','○','□','△','R1','R2'];
+@@ -10,7 +11,7 @@ export function loadBindings(): string[] {
+   try {
+     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
+     if (Array.isArray(value) && value.length === layers.length * slots.length
+-      && value.every((word) => word === '' || typeof word === 'string' && spellByWords(word))) return value.map(castable);
++      && value.every((word) => word === '' || typeof word === 'string' && (spellByWords(word) || decodeItemBinding(word)))) return value.map(castable);
+   } catch { /* Use the current touch slots on first use or invalid data. */ }
+   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(castable);
+ }
+diff --git a/src/lib/gamepad/carriedActions.ts b/src/lib/gamepad/carriedActions.ts
+new file mode 100644
+index 0000000..c8ab649
+--- /dev/null
++++ b/src/lib/gamepad/carriedActions.ts
+@@ -0,0 +1,41 @@
++import type { ContainerManager } from '../containers';
++import type { ThingRef } from '../jamera/interactions';
++import type { MapTileItem } from '../net/common/types';
++import { carriedItems, carriedKey, carriedLabel, type ItemBinding } from './itemSlots';
++
++interface Equipment {
++  readonly items: ReadonlyMap<number, MapTileItem>;
++  subscribeItems(listener: () => void): () => void;
++}
++
++interface ItemActions {
++  isStackable(id: number): boolean;
++  isFluid?(id: number): boolean;
++  use(from: ThingRef): void;
++  useWith(from: ThingRef, target: 'self' | 'target'): boolean;
++}
++
++/** Share one inventory snapshot between the editor, HUD and action sink.
++ * Re-index after a container/equipment packet, never on the gamepad poll. */
++export function bindCarriedActions(containers: ContainerManager, equipment: Equipment, actions: ItemActions) {
++  const read = () => carriedItems(containers.list, equipment.items, actions.isStackable, actions.isFluid);
++  let items = read();
++  const refresh = () => { items = read(); };
++  const unsubscribeBags = containers.subscribe(refresh);
++  const unsubscribeEquipment = equipment.subscribeItems(refresh);
++  return {
++    get items() { return items; },
++    use(binding: ItemBinding): string {
++      const source = items.get(carriedKey(binding.id,binding.subType));
++      if (!source) return 'Open the container holding ' + carriedLabel(binding.id,binding.subType) + ' or equip the item.';
++      if (binding.mode === 'use') actions.use(source.from);
++      else if (!actions.useWith(source.from, binding.mode)) {
++        return binding.mode === 'target' ? 'Select a nearby monster to use this item.' : 'Your character is unavailable.';
++      }
++      return '';
++    },
++    destroy() { unsubscribeBags(); unsubscribeEquipment(); },
++  };
++}
++
++export type CarriedActions = ReturnType<typeof bindCarriedActions>;
+diff --git a/src/lib/gamepad/editor.ts b/src/lib/gamepad/editor.ts
+index 0bf3b00..bd8234d 100644
+--- a/src/lib/gamepad/editor.ts
++++ b/src/lib/gamepad/editor.ts
+@@ -1,9 +1,10 @@
+ import { SPELLS } from '../spells';
+ import { glyphs, layers } from './bindings';
++import { carriedLabel, decodeItemBinding, encodeItemBinding, itemUseLabels, type ItemPickerSource, type ItemUseMode } from './itemSlots';
+ import { dialog } from './focus';
+ 
+ /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
+-export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[]) {
++export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], source?: ItemPickerSource) {
+   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
+   let selected = 0;
+   function grid() {
+@@ -15,8 +16,10 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+       rows.appendChild(document.createElement('strong')).textContent = layer;
+       glyphs.forEach((glyph, i) => {
+         const index = l*6+i;
+-        const b = panel.button(glyph + ' ' + (words[index] || '—') + (repeatSlots?.[index] ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
+-        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (words[index] || 'Empty') + (repeatSlots?.[index] ? ' · repeats' : ''));
++        const item = decodeItemBinding(words[index] || '');
++        const label = item ? carriedLabel(item.id,item.subType) + ' · ' + itemUseLabels[item.mode] : words[index];
++        const b = panel.button(glyph + ' ' + (label || '—') + (repeatSlots?.[index] ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
++        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (label || 'Empty') + (repeatSlots?.[index] ? ' · repeats' : ''));
+         b.disabled = readOnly;
+         if (selected === index && !readOnly) b.focus();
+       });
+@@ -28,7 +31,8 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+   function picker() {
+     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
+     panel.button('Back to slots', grid).dataset.padBack = '';
+-    if (repeatSlots) {
++    if (source) panel.button('Choose carried item', carriedPicker);
++    if (repeatSlots && !decodeItemBinding(words[selected])) {
+       const repeat = panel.button('Repeat while held', () => {
+         repeatSlots[selected] = !repeatSlots[selected];
+         repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
+@@ -47,6 +51,34 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+       choice.disabled = !!spell.parameter;
+     }
+   }
++  function carriedPicker() {
++    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
++    panel.button('Back to choices', picker).dataset.padBack = '';
++    const hint = panel.el.appendChild(document.createElement('div'));
++    hint.textContent = 'Equip the item or keep its container open to use this slot.';
++    let first: HTMLButtonElement | undefined;
++    for (const item of source!.items.values()) {
++      const id = item.from.thingId;
++      const button = panel.button(carriedLabel(id,item.subType) + ' ×' + item.count, () => chooseMode(id,item.subType));
++      const icon = source!.thumbnail(id,item.subType);
++      if (icon) button.prepend(icon);
++      first ??= button;
++    }
++    (first ?? panel.el.querySelector('button'))?.focus();
++  }
++  function chooseMode(id: number, subType?: number) {
++    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
++    panel.button('Back to carried items', carriedPicker).dataset.padBack = '';
++    for (const mode of ['use','self','target'] as const satisfies readonly ItemUseMode[]) {
++      const button = panel.button(itemUseLabels[mode], () => {
++        words[selected] = encodeItemBinding(id, mode, subType);
++        if (repeatSlots) repeatSlots[selected] = false;
++        change();
++        grid();
++      });
++      if (mode === 'use') button.focus();
++    }
++  }
+   grid();
+   return panel;
+ }
+diff --git a/src/lib/gamepad/hud.ts b/src/lib/gamepad/hud.ts
+index 3abfc7b..6e491ac 100644
+--- a/src/lib/gamepad/hud.ts
++++ b/src/lib/gamepad/hud.ts
+@@ -1,4 +1,5 @@
+ import { spellByWords, spellIconUrl } from '../spells';
++import { carriedKey, carriedLabel, decodeItemBinding, itemUseLabels, type ItemBinding, type ItemPickerSource } from './itemSlots';
+ import { glyphs, layers } from './bindings';
+ 
+ function ensureStyles() {
+@@ -11,7 +12,7 @@ function ensureStyles() {
+     padding:.4em .65em; font:.9rem/1.35 system-ui,sans-serif; }
+   .pad-active:not(.tv-layout) .controller-hud { bottom:calc(170px + var(--game-inset-bottom,0px)) }
+   .controller-hud ul { display:grid; grid-template-columns:repeat(3,1fr); gap:2px 12px; list-style:none; margin:0; padding:0 }
+-  .controller-hud img { width:1.4em; height:1.4em; vertical-align:middle; margin:0 .2em; image-rendering:pixelated }
++  .controller-hud img, .controller-hud canvas { width:1.4em; height:1.4em; vertical-align:middle; margin:0 .2em; image-rendering:pixelated }
+   .controller-hud li[data-cooling="true"] { opacity:.55; text-decoration:line-through }
+   `;
+   document.head.appendChild(style);
+@@ -22,14 +23,35 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
+   el.className = 'controller-hud';
+   const layerName = document.createElement('strong');
+   const list = document.createElement('ul');
+-  el.append(layerName, list);
++  const feedback = document.createElement('div');
++  feedback.setAttribute('role','status');
++  el.append(layerName, list, feedback);
++  let clearFeedback: ReturnType<typeof setTimeout> | undefined;
+   const items = glyphs.map(() => list.appendChild(document.createElement('li')));
++  const carried = new Array<ItemBinding | null>(items.length).fill(null);
+   parent.appendChild(el);
+-  return { el, update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number) {
++  return { el, update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number, source?: ItemPickerSource) {
+     if (layerName.textContent !== layers[layer]) layerName.textContent = layers[layer];
+     items.forEach((item, i) => {
+       const words = bindings[layer * 6 + i] || '';
+-      if (item.dataset.words !== words) {
++      const changed = item.dataset.words !== words;
++      if (changed) carried[i] = decodeItemBinding(words);
++      const bound = carried[i];
++      if (bound) {
++        const count = source?.items.get(carriedKey(bound.id,bound.subType))?.count ?? 0;
++        if (changed || item.dataset.count !== String(count)) {
++          item.replaceChildren(glyphs[i] + ' ');
++          const icon = source?.thumbnail(bound.id,bound.subType);
++          if (icon) item.appendChild(icon);
++          item.append(carriedLabel(bound.id, bound.subType) + ' ×' + count + (count ? '' : ' · Open bag'));
++          item.title = itemUseLabels[bound.mode] + ' · ' + (count ? 'Keep its container open or the item equipped.' : 'Open the container holding this item.');
++          item.dataset.words = words;
++          item.dataset.count = String(count);
++          item.dataset.cooling = 'false';
++        }
++        return;
++      }
++      if (changed) {
+         const spell = spellByWords(words);
+         const icon = spell && spellIconUrl(spell);
+         item.replaceChildren(glyphs[i] + ' ');
+@@ -46,5 +68,9 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
+       const cooling = String(!!words && cooldown(words) > now);
+       if (item.dataset.cooling !== cooling) item.dataset.cooling = cooling;
+     });
+-  }, destroy: () => el.remove() };
++  }, notice(message: string) {
++    clearTimeout(clearFeedback);
++    feedback.textContent = message;
++    clearFeedback = setTimeout(() => { feedback.textContent = ''; }, 4500);
++  }, destroy() { clearTimeout(clearFeedback); el.remove(); } };
+ }
+diff --git a/src/lib/gamepad/itemSlots.ts b/src/lib/gamepad/itemSlots.ts
+new file mode 100644
+index 0000000..92f56e3
+--- /dev/null
++++ b/src/lib/gamepad/itemSlots.ts
+@@ -0,0 +1,69 @@
++import type { OpenContainer } from '../containers';
++import type { ThingRef } from '../jamera/interactions';
++import type { MapTileItem } from '../net/common/types';
++import { containerSlotPosition, inventorySlotPosition } from '../net/common/virtualPosition';
++
++export type ItemUseMode = 'use' | 'self' | 'target';
++export interface ItemBinding { id: number; mode: ItemUseMode; subType?: number }
++export interface CarriedItem { from: ThingRef; count: number; subType?: number }
++
++export interface ItemPickerSource {
++  readonly items: ReadonlyMap<string | number, CarriedItem>;
++  thumbnail(id: number, subType?: number): HTMLCanvasElement | null;
++}
++export const itemUseLabels = { use: 'Use', self: 'Use on myself', target: 'Use on current target' } as const;
++
++export function encodeItemBinding(id: number, mode: ItemUseMode, subType?: number): string {
++  return 'item:' + id + ':' + mode + (subType === undefined ? '' : ':' + subType);
++}
++
++export function decodeItemBinding(value: string): ItemBinding | null {
++  if (!value.startsWith('item:')) return null;
++  const match = /^item:([1-9][0-9]{0,4}):(use|self|target)(?::(0|[1-9][0-9]{0,2}))?$/.exec(value);
++  if (!match) return null;
++  const id = Number(match[1]);
++  if (id > 65535) return null;
++  const binding: ItemBinding = {id, mode: match[2] as ItemUseMode};
++  if (match[3] !== undefined) {
++    binding.subType = Number(match[3]);
++    if (binding.subType > 255) return null;
++  }
++  return binding;
++}
++
++export function carriedKey(id: number, subType?: number): string | number {
++  return subType === undefined ? id : id + ':' + subType;
++}
++
++export function carriedLabel(id: number, subType?: number): string {
++  return '#' + id + (subType === undefined ? '' : ' · fluid ' + subType);
++}
++
++/** Index each open server window once, including nested containers opened in
++ * their own window. Unopened bags do not expose the positions of their contents. */
++export function carriedItems(
++  containers: readonly Pick<OpenContainer, 'id' | 'items'>[],
++  equipment: ReadonlyMap<number, MapTileItem>,
++  isStackable: (id: number) => boolean,
++  isFluid: (id: number) => boolean = () => false,
++): Map<string | number, CarriedItem> {
++  const items = new Map<string | number, CarriedItem>();
++  function add(item: MapTileItem, from: ThingRef): void {
++    // The same wire byte describes a fluid subtype on non-stackable items.
++    const count = isStackable(item.id) ? item.count ?? 1 : 1;
++    const subType = isFluid(item.id) ? item.count ?? 0 : undefined;
++    const key = carriedKey(item.id,subType);
++    const existing = items.get(key);
++    if (existing) existing.count += count;
++    else items.set(key, { from, count, subType });
++  }
++  for (const container of containers) {
++    container.items.forEach((item, index) => {
++      add(item, { position: containerSlotPosition(container.id, index), thingId: item.id, stackPos: index });
++    });
++  }
++  for (const [slot, item] of equipment) {
++    add(item, { position: inventorySlotPosition(slot), thingId: item.id, stackPos: slot });
++  }
++  return items;
++}
+diff --git a/src/lib/gamepad/mapping.ts b/src/lib/gamepad/mapping.ts
+index 15116fc..7932b80 100644
+--- a/src/lib/gamepad/mapping.ts
++++ b/src/lib/gamepad/mapping.ts
+@@ -1,3 +1,4 @@
++import { decodeItemBinding, type ItemBinding } from './itemSlots';
+ import { Direction } from '../player';
+ import { directionFromKnob } from '../joystick';
+ 
+@@ -12,7 +13,7 @@ export interface Snapshot {
+ }
+ export type Mode = 'game' | 'ui';
+ export type Action = 'activate' | 'back' | 'menu' | 'phrases' | 'sheet' | 'next' | 'stop'
+-  | { cast: string } | { focus: Direction };
++  | { useItem: ItemBinding } | { cast: string } | { focus: Direction };
+ export interface Mapping {
+   actions: Action[];
+   mode: Mode;
+@@ -69,6 +70,11 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
+       const words = bindings[slot];
+       if (!words || !pressed.has(button)) return;
+       const first = edge(button);
++      if (words.startsWith('item:')) {
++        const binding = first && decodeItemBinding(words);
++        if (binding) actions.push({ useItem: binding });
++        return;
++      }
+       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
+       if (repeatSlots?.[slot] && (first || armed)) repeatingSlots |= 1 << i;
+       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
+diff --git a/src/lib/gamepad/runtime.ts b/src/lib/gamepad/runtime.ts
+index 70a5a23..8ab45ec 100644
+--- a/src/lib/gamepad/runtime.ts
++++ b/src/lib/gamepad/runtime.ts
+@@ -6,6 +6,15 @@ import { createControllerHUD } from './hud';
+ import { openInputTester } from './inputTester';
+ import { calibrate } from './calibration';
+ import { openPhrases } from './phrases';
++import { bindCarriedActions, type CarriedActions } from './carriedActions';
++import { DatAttr } from '../dat';
++import { renderItemThumbnail } from '../itemThumbnail';
++import type { GameClient } from '../net/common/GameClient';
++import type { ContainerManager } from '../containers';
++import type { InventoryBindingHandle } from '../jamera/inventoryBinding';
++import type { SpriteAtlas } from '../spriteAtlas';
++import { carriedItemUse } from '../jamera/carriedItemUse';
++import type { ItemPickerSource } from './itemSlots';
+ import { openBindings } from './editor';
+ import type { CombatBindingHandle } from '../jamera/combatBinding';
+ import './controller.css';
+@@ -31,6 +40,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   const repeatSlots = loadRepeatSlots();
+   let state = idle();
+   let combat: CombatBindingHandle | null = null;
++  let carried: (CarriedActions & ItemPickerSource) | undefined;
+   let hud: ReturnType<typeof createControllerHUD> | null = null;
+   let sheet: ReturnType<typeof openBindings> | null = null;
+   let editor: ReturnType<typeof openBindings> | null = null;
+@@ -161,11 +171,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   }
+   function showEditor() {
+     editor?.close();
+-    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); }, false, repeatSlots);
++    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); }, false, repeatSlots, carried);
+   }
+   function showSheet() {
+     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
+-    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots);
++    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots, carried);
+   }
+   let lastSample = 0;
+   const device = createDevice((pad, now, switching) => {
+@@ -213,7 +223,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+       }
+       if (typeof action === 'object') {
+         if ('cast' in action) combat?.cast(action.cast);
+-        else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
++        else if ('useItem' in action) {
++          const message = carried?.use(action.useItem);
++          if (message) hud?.notice(message);
++        } else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
+       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
+       else if (action === 'back') goBack(ui);
+       else if (action === 'menu') {
+@@ -225,7 +238,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+       else if (action === 'sheet') showSheet();
+       else if (action === 'phrases') openPhrases(say,fullChat);
+     }
+-    if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now);
++    if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now, carried);
+   });
+   function keydown(e: KeyboardEvent) {
+     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
+@@ -266,6 +279,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   window.addEventListener('focus', focus);
+   document.addEventListener('visibilitychange', reset);
+   function leave(disconnected: boolean) {
++    carried?.destroy(); carried = undefined;
+     hud?.destroy(); hud = null; combat = null;
+     sheet?.close(); sheet = null;
+     editor?.close(); editor = null;
+@@ -275,6 +289,27 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+     if (disconnected) networkNotice();
+   }
+   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
++    bindItems(client: GameClient, bags: ContainerManager, inventory: InventoryBindingHandle, getAtlas: () => SpriteAtlas | null) {
++      carried?.destroy();
++      const actions = bindCarriedActions(bags, inventory, {
++        isFluid: id => !!getAtlas()?.datIndex.get(id)?.attrs.has(DatAttr.FluidContainer),
++        isStackable: id => !!getAtlas()?.datIndex.get(id)?.attrs.has(DatAttr.Stackable),
++        use: from => {
++          const container = !!getAtlas()?.datIndex.get(from.thingId)?.attrs.has(DatAttr.Container);
++          carriedItemUse(client, from, container, () => bags.nextFreeId()).onSelect();
++        },
++        useWith: (from, target) => worldActions?.destinations.useWithDestination(from, target) ?? false,
++      });
++      carried = {
++        get items() { return actions.items; },
++        use: actions.use,
++        destroy: actions.destroy,
++        thumbnail(id,subType) {
++          const atlas = getAtlas();
++          return atlas && renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType);
++        },
++      };
++    },
+     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+     leave, showEditor, startCalibration, showTester, stampMenu,
+     destroy() {
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedf..12c78a0 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -74,7 +74,11 @@ if (padMode) {
+       if (login.client.getState() === 'character_list') login.client.disconnect();
+     }, text => login.client.send(login.client.getProtocol().chat.buildSay(text)),
+     () => teardownChat?.presentation.openFull());
+-    if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
++    if (teardownCombat) {
++      controller.enter(teardownCombat);
++      bindControllerItems();
++      controller.stampMenu();
++    }
+   });
+ }
+ const proxyUrl = resolveProxyOverride(params.get('proxy'));
+@@ -253,6 +257,7 @@ const login = mountLoginScreen(root, {
+       armTrade: (from) => teardownInteractions?.armTrade(from),
+     });
+     teardownShop?.destroy();
++    bindControllerItems();
+     teardownShop = bindShop(client, document.body, {
+       // Same lazy atlas read as the container pane above.
+       renderThumb,
+@@ -615,6 +620,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
+  */
+ const assetPipeline = createAssetPipeline();
+ 
++function bindControllerItems(): void {
++  if (controller && teardownContainers && teardownInventory) {
++    controller.bindItems(login.client, teardownContainers.manager, teardownInventory, () => assetPipeline.atlas);
++  }
++}
++
+ /**
+  * Keep-alive + end-to-end send() smoke test. Tibia 7.6 servers expect
+  * a periodic Ping (client opcode `0x1E`) and treat long silence as

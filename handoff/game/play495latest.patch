@@ -1,0 +1,57 @@
+diff --git a/scripts/tv-play.mjs b/scripts/tv-play.mjs
+index ad39d34..c32f84e 100644
+--- a/scripts/tv-play.mjs
++++ b/scripts/tv-play.mjs
+@@ -28,9 +28,13 @@ export function parseListeners(output) {
+   return found;
+ }
+ 
+-/** A listener started by `npm run tv:serve` or this script. */
++const hostCommands = [
++  /(?:^|[\s/])scripts\/tv\.mjs\s+(?:serve|deploy)(?:\s|$)/,
++  /(?:^|[\s/])proxy\/server\.ts(?:\s|$)/,
++];
++
+ export function isTVHost(commandLine) {
+-  return /scripts\/tv\.mjs\s+serve|proxy\/server\.ts/.test(commandLine);
++  return hostCommands.some(role => role.test(commandLine));
+ }
+ 
+ /**
+@@ -40,9 +44,9 @@ export function isTVHost(commandLine) {
+  * or a host serving another checkout, is a leftover to close.
+  */
+ export function hostState(ports, owners, root) {
+-  const label = (o) => `"${o.commandLine.replace(/\s+/g, ' ').slice(0, 80)}" (process ${o.pid})`;
++  const label = (o) => `"${o.name || 'unknown'}" (process ${o.pid})`;
+   for (const [i, list] of owners.entries()) {
+-    const other = list.find((o) => !isTVHost(o.commandLine));
++    const other = list.find((o) => !hostCommands[i].test(o.commandLine));
+     if (other) return { state: 'conflict', message: `Port ${ports[i]} is in use by ${label(other)}. Close it, then run this again.` };
+     const elsewhere = list.find((o) => o.cwd !== root);
+     if (elsewhere) return { state: 'conflict', message: `A TV host from another checkout (${elsewhere.cwd || 'unknown folder'}) holds port ${ports[i]}: ${label(elsewhere)}. Stop it, then run this again.` };
+diff --git a/src/__tests__/tvPlay.test.ts b/src/__tests__/tvPlay.test.ts
+index 962d666..6afce79 100644
+--- a/src/__tests__/tvPlay.test.ts
++++ b/src/__tests__/tvPlay.test.ts
+@@ -71,3 +71,20 @@ describe('tv:play decisions', () => {
+     expect(firewallWarning(on, open, blocked)).toContain('QUICK_START');
+   });
+ });
++
++it('identifies the deployed HTTP host and requires its proxy on the other port', () => {
++  const ports = ['8180','8090'], root = '/checkout';
++  const http = {pid:7, name:'node', commandLine:'node scripts/tv.mjs deploy --logs', cwd:root};
++  const proxy = {pid:8, name:'node', commandLine:'node --import tsx proxy/server.ts', cwd:root};
++  expect(hostState(ports, [[http],[proxy]],root).state).toBe('running');
++  expect(hostState(ports, [[proxy],[proxy]],root).state).toBe('conflict');
++});
++
++it('reports an unrelated listener by name and PID without copying its arguments', () => {
++  const root = '/checkout';
++  const other = {pid:15, name:'fixture', commandLine:'fixture --unrelated=private-marker', cwd:root};
++  const result = hostState(['8180','8090'],[[other],[]],root);
++  expect(result.message).toContain('fixture');
++  expect(result.message).toContain('process 15');
++  expect(result.message).not.toContain('private-marker');
++});

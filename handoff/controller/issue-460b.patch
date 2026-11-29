@@ -1,0 +1,799 @@
+diff --git a/docs/tv/CONTROLS.md b/docs/tv/CONTROLS.md
+index c5f13dbe9c95796f729a9e62cc94cc8927905c66..7f3ff6ec8c844dc0ae4a99832317e4299d25c046 100644
+--- a/docs/tv/CONTROLS.md
++++ b/docs/tv/CONTROLS.md
+@@ -7,17 +7,20 @@ Press and release any button on the paired pad. On the login screen, move the fo
+ | D-pad or left stick | Walk north, east, south or west. Release to stop issuing steps. |
+ | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
+ | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
+-| R3 | Target the next living monster on your floor, starting with the nearest. |
+-| L3 | Stop attacking. |
++| Tap L3 | Release to target the next living monster, starting with the nearest. |
++| Hold L3 | Stop attacking after about half a second. Releasing the stick afterwards keeps the attack stopped. |
++| Right stick directions, R3, L1 + R3, L1 + L3, touchpad | Assign spells or combat actions in **Controller spells → Stick and touchpad bindings**. The touchpad is optional during calibration. |
+ | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
+ | Create | Show or close your spell layout. |
+ | L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
+ 
++Enable **Settings → Classic sticks** for immediate R3 target and L3 stop. Each layout remembers its own stick and touchpad edits. If a control has a hold assignment, a quick release fires its press assignment. With no hold assignment, pressing fires immediately.
++
+ In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust with left/right, and press ✕ again to navigate. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+ 
+ | Game menu | What you can do |
+ |---|---|
+-| Controller spells | Choose a layer and button, then pick a spell or clear the slot. **Repeat while held** is optional per slot. Spells that require a name or other argument are marked unavailable. |
++| Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, or clear the slot. Combat actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
+ | Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Calibration also opens this screen after saving a profile. |
+ | Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
+ | Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Item actions, map use, and choosing a use-with destination require a pointer. |
+diff --git a/docs/tv/TOMORROW.md b/docs/tv/TOMORROW.md
+index 8f4cba52d9be953edf89de75ece1e78b42709961..646bc60d6143c0977add9a90a7ebe397c43c5b0c 100644
+--- a/docs/tv/TOMORROW.md
++++ b/docs/tv/TOMORROW.md
+@@ -40,7 +40,7 @@
+ 
+    Open Settings for Fight stance, Chase opponent and Secure mode. With Battle visible, check the whole first row and read all six HUD incantations from the sofa at 720p.
+ 
+-9. **Test play and recovery.** Walk with D-pad and left stick. Open Options → Controller spells, assign an incantation your character knows (spells needing an additional spoken argument are disabled), close with ○, and cast. Repeat while held is off for every slot initially. To try it, select one slot in Controller spells, toggle Repeat while held, then cast and release. Expect repeat casts only as its cooldown allows. Hold L1, L2 and both to check all layers. Before the first R3 press, run `rg -n 'idRange\(' '<deployed Jamera source>/source 7.6/'{player,monster,npc}.h` against the source of the running server. Expect 0x10000000, 0x40000000 and 0x80000000 respectively. For an unknown build, obtain the allocator from its operator before testing targeting. Once verified, use R3 near known monsters and L3 to stop. Check all four edges from the sofa. Open and close a pane using remote Back, disconnect the controller during a walk, then wake it and press a button. The disconnect notice should disappear automatically. Press Ctrl-C in the deployment terminal, run `npm run tv:serve`, select Retry on the TV, and log in again. If an input fires twice, record the physical button, page, action and diagnostic key code.
++9. **Test play and recovery.** Walk with D-pad and left stick. Open Options → Controller spells, assign an incantation your character knows (spells needing an additional spoken argument are disabled), close with ○, and cast. Repeat while held is off for every slot initially. To try it, select one slot in Controller spells, toggle Repeat while held, then cast and release. Expect repeat casts only as its cooldown allows. Hold L1, L2 and both to check all layers. Before targeting a monster, run `rg -n 'idRange\(' '<deployed Jamera source>/source 7.6/'{player,monster,npc}.h` against the source of the running server. Expect 0x10000000, 0x40000000 and 0x80000000 respectively. For an unknown build, obtain the allocator from its operator before testing targeting. Once verified, tap L3 near known monsters, then hold L3 to stop. Turn on Classic sticks in Settings to try the previous R3 select / L3 stop layout. Check all four edges from the sofa. Open and close a pane using remote Back, disconnect the controller during a walk, then wake it and press a button. The disconnect notice should disappear automatically. Press Ctrl-C in the deployment terminal, run `npm run tv:serve`, select Retry on the TV, and log in again. If an input fires twice, record the physical button, page, action and diagnostic key code.
+ 
+    In Settings, adjust **TV text size** (1 through 3). Press ✕ on a slider, adjust with left/right, then press ✕ again to resume navigation. Check it at your normal seating distance and after relaunch. Open Settings with metrics enabled, check that its first row is visible, and check that recent speech clears the minimap. The footer identifies navigation, select and Back while a modal is open.
+ 
+diff --git a/scripts/controller-flow.mjs b/scripts/controller-flow.mjs
+index edad4804f85b1956c38be9b77921d2996079616f..d25015aa3a31b324b67c62291425060d023a49d2 100644
+--- a/scripts/controller-flow.mjs
++++ b/scripts/controller-flow.mjs
+@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
+ export function fakeController() {
+   const pad = {
+     id: 'Test standard controller', index: 0, mapping:'standard', connected: true,
+-    buttons: Array.from({length:17}, () => ({value:0, pressed:false})), axes:[0,0,0,0],
++    buttons: Array.from({length:18}, () => ({value:0, pressed:false})), axes:[0,0,0,0],
+   };
+   window.surfaceScans = 0;
+   const query = document.querySelectorAll;
+@@ -127,9 +127,10 @@ export async function controllerFlow(page, url, production = false, interruptedL
+   const reply = word => until(() => page.evaluate(word => window.mockReplies.messages.some(m => m.endsWith(word)),word),word);
+   await reply('exura');
+   if (!production) assert.equal(await page.evaluate(() => window.jameraWorld.playerX > 100 && window.jameraChat.manager.speechBubbles.some(b => b.text === 'exura')),true);
+-  await tap(page,11); await reply('Target 1073741825');
+-  await tap(page,11); await reply('Target 1073741826');
+-  await tap(page,10); await reply('Target 0');
++  await tap(page,10); await reply('Target 1073741825');
++  await tap(page,10); await reply('Target 1073741826');
++  await press(page,10);
++  try { await reply('Target 0'); } finally { await press(page,10,false); }
+   const targets = await page.evaluate(() => window.mockReplies.messages.map(m => /Target (\d+)$/.exec(m)).filter(Boolean).map(match => Number(match[1])));
+   assert.deepEqual(targets,[0x40000001,0x40000002,0]);
+   if (!production) {
+diff --git a/scripts/e2e-controller.mjs b/scripts/e2e-controller.mjs
+index 54a81545ad203fbdc7355c0a17f8d72399b0828a..e5751337715bb2375fb034ee1bebaf34c602a7cd 100644
+--- a/scripts/e2e-controller.mjs
++++ b/scripts/e2e-controller.mjs
+@@ -465,3 +465,32 @@ test('TV relaunch probes the host and ends a silent game session', async ({page}
+   await page.getByRole('button',{name:'Retry'}).click();
+   await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
+ });
++
++test('a right-stick assignment and Classic sticks use their distinct targets', async ({page}) => {
++  await fallbackSession(page);
++  const menu = page.locator('.game-menu-btn');
++  await menu.click();
++  await page.getByRole('button',{name:'Controller spells',exact:true}).click();
++  await page.getByRole('button',{name:'Stick and touchpad bindings'}).click();
++  await page.getByRole('button',{name:'Right stick → Press · Empty'}).click();
++  await page.getByRole('button',{name:'Target next monster',exact:true}).click();
++  await page.getByRole('button',{name:'Back to slots'}).click();
++  await page.getByRole('button',{name:'Close',exact:true}).click();
++  // Release any UI-mode input and sample one neutral gameplay frame first.
++  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
++  const targets = () => page.evaluate(() => window.mockReplies.messages.map(s => /Target (\d+)$/.exec(s)).filter(Boolean).map(m => Number(m[1])));
++  await page.evaluate(() => { window.testPad.axes[2] = 1; });
++  await expect.poll(targets).toEqual([1073741825]);
++  await page.waitForTimeout(600);
++  expect(await targets()).toEqual([1073741825]);
++  await page.evaluate(() => { window.testPad.axes[2] = 0; });
++  await menu.click();
++  await page.getByRole('button',{name:'Settings',exact:true}).click();
++  await page.getByRole('switch',{name:'Classic sticks'}).click();
++  await page.getByRole('button',{name:'Close settings'}).click();
++  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
++  await tap(page,11);
++  await expect.poll(targets).toEqual([1073741825,1073741826]);
++  await tap(page,10);
++  await expect.poll(targets).toEqual([1073741825,1073741826,0]);
++});
+diff --git a/src/__tests__/calibration.test.ts b/src/__tests__/calibration.test.ts
+index 66028108cc5ac4be234540c7b7f2965a447d6a6a..7b1e1a3a6422085228a89b18f0ddb7e9c2a62316 100644
+--- a/src/__tests__/calibration.test.ts
++++ b/src/__tests__/calibration.test.ts
+@@ -1,7 +1,7 @@
+ // @vitest-environment happy-dom
+ import { afterEach, expect, it, vi } from 'vitest';
+ import { calibrate } from '../lib/gamepad/calibration';
+-import { loadProfile, normalize, saveProfile } from '../lib/gamepad/device';
++import { loadProfile, normalize, saveProfile, standardProfile } from '../lib/gamepad/device';
+ 
+ afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
+ 
+@@ -75,5 +75,20 @@ it('rejects duplicate controls without advancing', () => {
+   const s = setup();
+   s.button(0); s.button(0);
+   expect(document.body.textContent).toContain('Already assigned');
+-  expect(document.body.textContent).toContain('2 of 24');
++  expect(document.body.textContent).toContain('2 of 25');
++});
++
++it('reads old profiles without a touchpad and leaves the system button unbound', () => {
++  const {pad} = setup();
++  const raw = {...pad, axes:[0,0,0,0], buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
++  const {touchpad: standardTouch, ...old} = standardProfile();
++  expect(standardTouch).toEqual({button:17});
++  localStorage.setItem('jamera.pad.' + raw.id,JSON.stringify(old));
++  const saved = loadProfile(raw);
++  expect(saved?.touchpad).toBeNull();
++  raw.buttons[16].pressed = true;
++  expect(normalize(raw,standardProfile()).pressed.size).toBe(0);
++  raw.buttons[17].pressed = true;
++  expect(normalize(raw,standardProfile()).pressed).toEqual(new Set(['touchpad']));
++  expect(normalize(raw,saved!).pressed.size).toBe(0);
+ });
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index eecbc4e863d24feea8fa2433e8e3699bd550ef41..e0a57d0f4e0853a74bd4130aa62f0c74151dbb67 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,8 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'Tap L3 to select the next monster or hold it to stop. Customize stick and touchpad presses and holds, or restore the previous buttons with Classic sticks in Settings.' },
++  { date: '2026-11-29', text: 'Controller spell slots can also target the next monster or stop attacking. Assign either action in Controller spells.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+   { date: '2026-11-28', text: 'Tall scenery now covers creatures standing just west of it, and top decorations on their own square stay in front.' },
+diff --git a/src/lib/gamepad/bindings.ts b/src/lib/gamepad/bindings.ts
+index 3ac76acf0ea45a8414377f361bd1e23ac7960659..133c38dcb1fd11284f8ed9036577ebaa76b6ca37 100644
+--- a/src/lib/gamepad/bindings.ts
++++ b/src/lib/gamepad/bindings.ts
+@@ -1,4 +1,5 @@
+ import { loadSpellSlots, spellByWords } from '../spells';
++import { namedAction } from './actions';
+ import { slots } from './mapping';
+ 
+ export const glyphs = ['✕','○','□','△','R1','R2'];
+@@ -10,7 +11,7 @@ export function loadBindings(): string[] {
+   try {
+     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
+     if (Array.isArray(value) && value.length === layers.length * slots.length
+-      && value.every((word) => word === '' || typeof word === 'string' && spellByWords(word))) return value.map(castable);
++      && value.every((word) => word === '' || typeof word === 'string' && (spellByWords(word) || namedAction(word)))) return value.map(castable);
+   } catch { /* Use the current touch slots on first use or invalid data. */ }
+   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(castable);
+ }
+diff --git a/src/lib/gamepad/calibration.ts b/src/lib/gamepad/calibration.ts
+index 4a2b4f3f15f77ea2acb54d40aa55567869b80e49..a29ca18b08f9695fe968890db2570b579309d2b4 100644
+--- a/src/lib/gamepad/calibration.ts
++++ b/src/lib/gamepad/calibration.ts
+@@ -4,7 +4,7 @@ import { dialog } from './focus';
+ 
+ const labels: Record<Control, string> = {
+   cross:glyphs[0], circle:glyphs[1], square:glyphs[2], triangle:glyphs[3], r1:'R1', r2:'R2',
+-  l1:'L1', l2:'L2', l3:'L3', r3:'R3', options:'Options', create:'Create',
++  l1:'L1', l2:'L2', l3:'L3', r3:'R3', options:'Options', create:'Create', touchpad:'Touchpad click',
+   up:'D-pad up', down:'D-pad down', left:'D-pad left', right:'D-pad right',
+   'leftX+':'left stick right', 'leftX-':'left stick left', 'leftY+':'left stick down', 'leftY-':'left stick up',
+   'rightX+':'right stick right', 'rightX-':'right stick left', 'rightY+':'right stick down', 'rightY-':'right stick up',
+diff --git a/src/lib/gamepad/device.ts b/src/lib/gamepad/device.ts
+index c1abc419ad8049d74f2afcfa53fdbe87dce5dfb1..f81420e29ddd74ad42fef2dd5f4c6565aebe7929 100644
+--- a/src/lib/gamepad/device.ts
++++ b/src/lib/gamepad/device.ts
+@@ -14,12 +14,53 @@ const standardOrder: Button[] = ['cross','circle','square','triangle','l1','r1',
+ export function standardProfile(): Profile {
+   const profile = {} as Profile;
+   standardOrder.forEach((name, button) => { profile[name] = { button }; });
++  profile.touchpad = { button:17 }; // The PS button at 16 stays with the system.
+   controls.slice(buttons.length).forEach((name, i) => {
+     profile[name] = { axis: Math.floor(i / 2), neutral: 0, active: i % 2 === 0 ? 1 : -1 };
+   });
+   return profile;
+ }
+ 
++const cardinals = ['up','right','down','left'] as const;
++type Cardinal = typeof cardinals[number];
++type Hat = { axis: number; rest: number; tolerance: number; sectors: {value: number; directions: Cardinal[]}[] };
++const hats = new WeakMap<Profile, Hat | null>();
++
++function calibratedHat(profile: Profile): Hat | null {
++  const up = profile.up;
++  if (!up || !('axis' in up)) return null;
++  if (hats.has(profile)) return hats.get(profile) ?? null;
++  const points: {value: number; direction: Cardinal}[] = [];
++  for (const direction of cardinals) {
++    const source = profile[direction];
++    if (!source || !('axis' in source) || source.axis !== up.axis) break;
++    points.push({value:source.active, direction});
++  }
++  let hat: Hat | null = null;
++  if (points.length === 4) {
++    points.sort((a,b) => a.value-b.value);
++    const step = (points[3].value-points[0].value)/6;
++    const regular = points.every((point,i) => {
++      const next = points[(i+1)%4];
++      return Math.abs(cardinals.indexOf(point.direction)-cardinals.indexOf(next.direction)) % 2 === 1
++        && Math.abs(point.value-points[0].value-i*2*step) < step/2;
++    });
++    if (step > 0 && regular) {
++      const sectors = points.map(p => ({value:p.value, directions:[p.direction]}));
++      for (let i = 1; i < points.length; i++) {
++        sectors.push({value:(points[i-1].value+points[i].value)/2, directions:[points[i-1].direction,points[i].direction]});
++      }
++      // The remaining diagonal lies outside the sampled cardinals, at
++      // the end of the normalized axis with room for one more sector.
++      const wrap = points[0].value + 1 > 1 - points[3].value ? points[0].value-step : points[3].value+step;
++      sectors.push({value:wrap, directions:[points[3].direction,points[0].direction]});
++      hat = {axis:up.axis,rest:up.neutral,tolerance:step/2,sectors};
++    }
++  }
++  hats.set(profile,hat);
++  return hat;
++}
++
+ export function normalize(pad: RawPad, profile: Profile): Snapshot {
+   const rawButtons = pad.buttons, axes = pad.axes;
+   function value(control: Control): number {
+@@ -37,8 +78,17 @@ export function normalize(pad: RawPad, profile: Profile): Snapshot {
+     }
+     return Math.max(0, Math.min(1, (raw - src.neutral) / (src.active - src.neutral)));
+   }
++  const hat = calibratedHat(profile);
++  const raw = hat && axes[hat.axis];
++  const sector = hat && raw != null ? hat.sectors.find(s => {
++    const distance = Math.abs(raw-s.value);
++    return distance <= hat.tolerance && distance < Math.abs(raw-hat.rest);
++  }) : undefined;
++  const pressed = new Set(buttons.filter(name => hat && cardinals.includes(name as Cardinal)
++    ? sector?.directions.includes(name as Cardinal) : value(name) > 0.5));
+   return {
+-    pressed: new Set(buttons.filter((name) => value(name) > 0.5)),
++    pressed,
++    hatDiagonal: sector?.directions.length === 2,
+     left: [value('leftX+') - value('leftX-'), value('leftY+') - value('leftY-')],
+     right: [value('rightX+') - value('rightX-'), value('rightY+') - value('rightY-')],
+   };
+@@ -54,6 +104,8 @@ export function loadProfile(pad: RawPad): Profile | null {
+   try {
+     const saved = JSON.parse(localStorage.getItem('jamera.pad.' + pad.id) ?? 'null');
+     if (saved === 'standard') return standardProfile();
++    // Profiles saved before touchpad calibration have no entry for it.
++    if (saved && typeof saved === 'object' && !('touchpad' in saved)) saved.touchpad = null;
+     if (saved && controls.every((name) => {
+       const src = saved[name];
+       if (src === null) return true;
+diff --git a/src/lib/gamepad/editor.ts b/src/lib/gamepad/editor.ts
+index 0bf3b007f4c840c1797c7bfad0f18ca3a5d58386..43299c4504e54ea73481f2a06dfd27a3a72d5b43 100644
+--- a/src/lib/gamepad/editor.ts
++++ b/src/lib/gamepad/editor.ts
+@@ -1,13 +1,37 @@
++import { namedActions, namedAction, bindingLabel } from './actions';
++import { gestureLabels, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
+ import { SPELLS } from '../spells';
+ import { glyphs, layers } from './bindings';
+ import { dialog } from './focus';
+ 
+ /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
+-export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[]) {
++export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings) {
+   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
+   let selected = 0;
++  let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
++  function gestureGrid() {
++    if (!gestures) return;
++    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
++    panel.button('Back to slots', grid).dataset.padBack = '';
++    const rows = document.createElement('div');
++    rows.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center';
++    panel.el.appendChild(rows);
++    for (const name of Object.keys(gestureLabels) as Gesture[]) {
++      rows.appendChild(document.createElement('strong')).textContent = gestureLabels[name];
++      for (const edge of ['press','hold'] as const) {
++        const value = bindingLabel(gestures[name][edge]);
++        const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
++        const button = panel.button(text, () => { selectedGesture = {name,edge}; picker(); }, rows);
++        button.setAttribute('aria-label',gestureLabels[name] + ' ' + text);
++        button.disabled = readOnly;
++        if (!readOnly && selectedGesture?.name === name && selectedGesture.edge === edge) button.focus();
++      }
++    }
++    if (readOnly || !selectedGesture) panel.el.querySelector('button')?.focus();
++  }
+   function grid() {
+     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
++    selectedGesture = null;
+     const rows = document.createElement('div');
+     rows.style.cssText = 'display:grid;grid-template-columns:5em repeat(6,1fr);align-items:center';
+     panel.el.appendChild(rows);
+@@ -15,20 +39,24 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+       rows.appendChild(document.createElement('strong')).textContent = layer;
+       glyphs.forEach((glyph, i) => {
+         const index = l*6+i;
+-        const b = panel.button(glyph + ' ' + (words[index] || '—') + (repeatSlots?.[index] ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
+-        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (words[index] || 'Empty') + (repeatSlots?.[index] ? ' · repeats' : ''));
++        const label = bindingLabel(words[index]);
++        const repeats = repeatSlots?.[index] && !namedAction(words[index]);
++        const b = panel.button(glyph + ' ' + (label || '—') + (repeats ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
++        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (label || 'Empty') + (repeats ? ' · repeats' : ''));
+         b.disabled = readOnly;
+         if (selected === index && !readOnly) b.focus();
+       });
+     });
++    if (gestures) panel.button('Stick and touchpad bindings', gestureGrid);
+     const close = panel.button('Close', panel.close);
+     close.dataset.padBack = '';
+     if (readOnly) close.focus();
+   }
+   function picker() {
+     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
+-    panel.button('Back to slots', grid).dataset.padBack = '';
+-    if (repeatSlots) {
++    const target = selectedGesture;
++    panel.button(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
++    if (!target && repeatSlots && !namedAction(words[selected])) {
+       const repeat = panel.button('Repeat while held', () => {
+         repeatSlots[selected] = !repeatSlots[selected];
+         repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
+@@ -39,8 +67,19 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
+     const list = document.createElement('div');
+     list.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr)';
+     panel.el.appendChild(list);
+-    const assign = (word: string) => { words[selected] = word; change(); grid(); };
++    const assign = (word: string) => {
++      if (target && gestures) {
++        gestures[target.name][target.edge] = word;
++        change();
++        gestureGrid();
++      } else {
++        words[selected] = word;
++        change();
++        grid();
++      }
++    };
+     panel.button('Clear slot', () => assign(''), list).focus();
++    for (const entry of namedActions) panel.button(entry.label, () => assign(entry.id), list);
+     for (const spell of SPELLS) {
+       const reason = spell.parameter ? ' · requires ' + spell.parameter : '';
+       const choice = panel.button(spell.name + ' · ' + spell.words + reason, () => assign(spell.words), list);
+diff --git a/src/lib/gamepad/mapping.ts b/src/lib/gamepad/mapping.ts
+index 96d3bb07535b947b68a808406d2f93f41c8659e3..794ded5180a11feed0a6412db584e97f8cad608f 100644
+--- a/src/lib/gamepad/mapping.ts
++++ b/src/lib/gamepad/mapping.ts
+@@ -1,11 +1,14 @@
++import { defaultGestures, gestureFrame, type GestureBindings } from './gestures';
++import { namedAction } from './actions';
+ import { Direction } from '../player';
+ import { directionFromKnob } from '../joystick';
+ 
+ export const slots = ['cross', 'circle', 'square', 'triangle', 'r1', 'r2'] as const;
+-export const buttons = [...slots, 'l1', 'l2', 'options', 'create', 'l3', 'r3', 'up', 'right', 'down', 'left'] as const;
++export const buttons = [...slots, 'l1', 'l2', 'options', 'create', 'l3', 'r3', 'up', 'right', 'down', 'left', 'touchpad'] as const;
+ export type Button = typeof buttons[number];
+ export interface Snapshot {
+   pressed: ReadonlySet<Button>;
++  hatDiagonal?: boolean;
+   left: readonly [number, number];
+   right: readonly [number, number];
+ }
+@@ -13,6 +16,7 @@ export type Mode = 'game' | 'ui';
+ export type Action = 'activate' | 'back' | 'menu' | 'phrases' | 'sheet' | 'next' | 'stop'
+   | { cast: string } | { focus: Direction };
+ export interface Mapping {
++  gestures?: ReturnType<typeof gestureFrame>;
+   actions: Action[];
+   mode: Mode;
+   connected: boolean;
+@@ -30,17 +34,26 @@ export function idle(): Mapping {
+   return { actions: [], mode: 'ui', connected: false, pressed: new Set(), direction: null,
+     held: null, blockDirection: false, repeatAt: 0, repeatingSlots: 0, retryCastAt: 0, layer: 0 };
+ }
+-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[]): Mapping {
++const defaults = defaultGestures(false);
++export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults): Mapping {
+   if (!pad) return idle();
+   const { pressed } = pad;
+   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
+-  const dpad = (['up', 'right', 'down', 'left'] as const).findIndex((b) => pressed.has(b));
++  const cardinals = ['up', 'right', 'down', 'left'] as const;
++  let dpad = cardinals.findIndex(b => pressed.has(b));
++  if (pad.hatDiagonal) {
++    const latest = cardinals.findIndex(b => pressed.has(b) && !prev.pressed.has(b));
++    if (latest >= 0) dpad = latest;
++    else if (prev.direction !== null && pressed.has(cardinals[prev.direction])) dpad = prev.direction;
++  }
+   const direction = dpad < 0 ? directionFromKnob(...pad.left, 1, prev.direction) : dpad as Direction;
+   const transition = !prev.connected || prev.mode !== mode;
+   const blockDirection = direction !== null && (transition || prev.blockDirection);
+   const held = mode === 'game' && !blockDirection ? direction : null;
+   const actions: Action[] = [];
+   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
++  const allowGesture = !transition && mode === 'game' && !edge('options') && !edge('create');
++  const gestureState = gestureFrame(prev.gestures, pad, allowGesture, gestures, now);
+   let repeatAt = prev.repeatAt;
+   let repeatingSlots = 0;
+   if (mode === 'ui') {
+@@ -55,13 +68,17 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
+   } else if (edge('options')) actions.push('menu');
+   else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : 'sheet');
+   else {
+-    if (edge('l3')) actions.push('stop');
+-    else if (edge('r3')) actions.push('next');
++    for (const binding of gestureState.bindings) actions.push(namedAction(binding)?.action ?? {cast:binding});
+     slots.forEach((button, i) => {
+       const slot = layer * slots.length + i;
+       const words = bindings[slot];
+       if (!words || !pressed.has(button)) return;
+       const first = edge(button);
++      const command = namedAction(words);
++      if (command) {
++        if (first) actions.push(command.action);
++        return;
++      }
+       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
+       if (repeatSlots?.[slot] && (first || armed)) repeatingSlots |= 1 << i;
+       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
+@@ -70,5 +87,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
+   const opensOverlay = actions.includes('phrases') || actions.includes('menu') || actions.includes('sheet');
+   // This limits local retries. The shared combat binding owns actual spell cooldowns.
+   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
+-  return { repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
++  return { gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
+ }
+diff --git a/src/lib/gamepad/runtime.ts b/src/lib/gamepad/runtime.ts
+index 70a5a2393a5d1d85aaa82abb123682d94b867363..dc8f34df007987c12ea0ebf798fa9fc96354bcb2 100644
+--- a/src/lib/gamepad/runtime.ts
++++ b/src/lib/gamepad/runtime.ts
+@@ -1,4 +1,5 @@
+ import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
++import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
+ import { idle, mapFrame } from './mapping';
+ import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
+ import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
+@@ -29,6 +30,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   document.querySelector('.jamera-login')?.appendChild(hint);
+   const words = loadBindings();
+   const repeatSlots = loadRepeatSlots();
++  let classic = getClassicSticks();
++  let gestures = loadGestures(classic);
+   let state = idle();
+   let combat: CombatBindingHandle | null = null;
+   let hud: ReturnType<typeof createControllerHUD> | null = null;
+@@ -161,11 +164,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   }
+   function showEditor() {
+     editor?.close();
+-    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); }, false, repeatSlots);
++    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures);
+   }
+   function showSheet() {
+     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
+-    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots);
++    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots, gestures);
+   }
+   let lastSample = 0;
+   const device = createDevice((pad, now, switching) => {
+@@ -192,7 +195,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+     lastSample = now;
+     if (tester && !tester.el.isConnected) tester = null;
+     if (tester && ui === tester.el) tester.update(snapshot);
+-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots);
++    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots, gestures);
+     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
+       lastCircle = performance.now();
+       clearTimeout(backTimer);
+@@ -276,6 +279,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   }
+   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
+     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
++    get classicSticks() { return classic; },
++    changeClassic(on: boolean) {
++      classic = on;
++      setClassicSticks(on);
++      gestures = loadGestures(on);
++      reset();
++    },
+     leave, showEditor, startCalibration, showTester, stampMenu,
+     destroy() {
+       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedfe81b48181500bf2b495dd0310966084a9..2c913c60dffa75010a851856ffb8b21292294e9d 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -288,6 +288,11 @@ const login = mountLoginScreen(root, {
+     settingsPane?.destroy();
+     settingsPane = createSettingsPane([
+       ...(tvTextSize ? [tvTextSize] : []),
++      ...(padMode ? [{
++        kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
++        get: () => controller?.classicSticks ?? false,
++        set: (on: boolean) => controller?.changeClassic(on),
++      }] : []),
+       ...(tvMode ? [
+         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
+           hint: '1 Offensive · 2 Balanced · 3 Defensive',
+diff --git a/src/__tests__/controllerGestures.test.ts b/src/__tests__/controllerGestures.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e8ba3ded74e278124f189931d1a1c05c7dc56c6
+--- /dev/null
++++ b/src/__tests__/controllerGestures.test.ts
+@@ -0,0 +1,87 @@
++import { expect, it } from 'vitest';
++import { gestureFrame, defaultGestures, GESTURE_HOLD_MS } from '../lib/gamepad/gestures';
++import type { Snapshot, Button } from '../lib/gamepad/mapping';
++
++function driver(classic = false) {
++  const bindings = defaultGestures(classic);
++  let state: ReturnType<typeof gestureFrame> | undefined;
++  function frame(time: number, pressed: Button[] = [], right: Snapshot['right'] = [0,0], enabled = true) {
++    state = gestureFrame(state, {pressed:new Set(pressed), left:[0,0], right}, enabled, bindings, time);
++    return state.bindings;
++  }
++  return {bindings, frame};
++}
++
++it('a short L3 press selects once on release and a long hold only stops', () => {
++  const {frame} = driver();
++  expect(frame(0,['l3'])).toEqual([]);
++  expect(frame(100)).toEqual(['action:next']);
++  expect(frame(150)).toEqual([]);
++  frame(200,['l3']);
++  expect(frame(200 + GESTURE_HOLD_MS,['l3'])).toEqual(['action:stop']);
++  expect(frame(1200,['l3'])).toEqual([]);
++  expect(frame(1300)).toEqual([]);
++});
++
++it('does not infer a hold from a slow frame that first samples a release', () => {
++  const {frame} = driver();
++  frame(20,['l3']);
++  expect(frame(GESTURE_HOLD_MS+40)).toEqual(['action:next']);
++});
++
++it('cancels an armed hold across a menu change, modifier change or disconnect', () => {
++  const {frame} = driver();
++  frame(0,['l3']);
++  frame(150,['l3'],[0,0],false);
++  expect(frame(800,['l3'])).toEqual([]);
++  expect(frame(820)).toEqual([]);
++  frame(1000,['l3']);
++  expect(frame(1100,['l1','l3'])).toEqual([]);
++  expect(frame(2000)).toEqual([]);
++  // First snapshot of the next controller is gated by mapFrame's transition.
++  const reconnected = driver().frame;
++  reconnected(0,['l3'],[0,0],false);
++  expect(reconnected(800)).toEqual([]);
++});
++
++it('classic sticks select and stop immediately on their previous physical buttons', () => {
++  const {frame} = driver(true);
++  expect(frame(0,['r3'])).toEqual(['action:next']);
++  expect(frame(60,['r3'])).toEqual([]);
++  expect(frame(130,['l3'])).toEqual(['action:stop']);
++});
++
++it('fires right stick actions once per cardinal change, and requires release after UI use', () => {
++  const {bindings, frame} = driver();
++  bindings.stickEast.press = 'action:next';
++  bindings.stickNorth.press = 'action:stop';
++  expect(frame(0,[],[0.1,0])).toEqual([]);
++  expect(frame(10,[],[0.75,0])).toEqual(['action:next']);
++  expect(frame(20,[],[1,0.1])).toEqual([]);
++  expect(frame(40,[],[0,-0.9])).toEqual(['action:stop']);
++  expect(frame(60,[],[0.9,0],false)).toEqual([]);
++  expect(frame(80,[],[0.9,0])).toEqual([]);
++  frame(90);
++  expect(frame(100,[],[0.9,0])).toEqual(['action:next']);
++});
++
++it('supports the optional touchpad and L1 chords without an extra unmodified press', () => {
++  const {bindings,frame} = driver();
++  bindings.touchpad.press = 'exura';
++  bindings.l1L3.press = 'utani hur';
++  expect(frame(0,['touchpad'])).toEqual(['exura']);
++  expect(frame(100,['l1','l3'])).toEqual(['utani hur']);
++  expect(frame(150,['l3'])).toEqual([]);
++  expect(frame(200)).toEqual([]);
++});
++
++it('Classic sticks preserve targeting on modifier layers and stop wins simultaneous stick clicks', () => {
++  const {frame}=driver(true);
++  expect(frame(10,['l1','r3'])).toEqual(['action:next']);
++  frame(20);
++  expect(frame(30,['l1','l2','l3'])).toEqual(['action:stop']);
++  frame(40);
++  expect(frame(50,['l3','r3'])).toEqual(['action:stop']);
++  frame(60);
++  expect(frame(70,['l1','l3','r3'])).toEqual(['action:stop']);
++});
+diff --git a/src/__tests__/gesturePreferences.test.ts b/src/__tests__/gesturePreferences.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..471dc11b8969aafd48fdc6126be204bf6258483a
+--- /dev/null
++++ b/src/__tests__/gesturePreferences.test.ts
+@@ -0,0 +1,20 @@
++// @vitest-environment happy-dom
++import { afterEach, expect, it } from 'vitest';
++import { loadGestures, saveGestures, setClassicSticks, getClassicSticks } from '../lib/gamepad/gesturePreferences';
++afterEach(() => localStorage.clear());
++
++it('preserves separate custom layouts and only persists edges a player changed', () => {
++  const bindings = loadGestures(false);
++  bindings.r3.hold = 'exura';
++  bindings.l3.press = '';
++  saveGestures(false, bindings);
++  expect(JSON.parse(localStorage.getItem('jamera.controllerGestures.default')!)).toEqual({
++    r3:{hold:'exura'}, l3:{press:''},
++  });
++  expect(loadGestures(false)).toEqual(bindings);
++  setClassicSticks(true);
++  expect(getClassicSticks()).toBe(true);
++  expect(loadGestures(true).r3).toEqual({press:'action:next',hold:''});
++  setClassicSticks(false);
++  expect(loadGestures(false).r3.hold).toBe('exura');
++});
+diff --git a/src/lib/gamepad/actions.ts b/src/lib/gamepad/actions.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b524f06f0d347bc6983a06d2af429c3200dce53
+--- /dev/null
++++ b/src/lib/gamepad/actions.ts
+@@ -0,0 +1,13 @@
++/** Stable binding IDs live alongside existing spell words in the 24 saved slots. */
++export const namedActions = [
++  {id:'action:next', action:'next', label:'Target next monster'},
++  {id:'action:stop', action:'stop', label:'Stop attacking'},
++] as const;
++
++export function namedAction(binding: string) {
++  return binding.startsWith('action:') ? namedActions.find(entry => entry.id === binding) : undefined;
++}
++
++export function bindingLabel(binding: string): string {
++  return namedAction(binding)?.label ?? binding;
++}
+diff --git a/src/lib/gamepad/gesturePreferences.ts b/src/lib/gamepad/gesturePreferences.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ee8d524ae592d8420aea650a8855067ca685c394
+--- /dev/null
++++ b/src/lib/gamepad/gesturePreferences.ts
+@@ -0,0 +1,40 @@
++import { spellByWords } from '../spells';
++import { namedAction } from './actions';
++import { defaultGestures, gestureLabels, type Gesture, type GestureBindings } from './gestures';
++
++const classicKey = 'jamera.classicSticks';
++export function getClassicSticks(): boolean {
++  try { return localStorage.getItem(classicKey) === '1'; } catch { return false; }
++}
++export function setClassicSticks(on: boolean): void {
++  try { localStorage.setItem(classicKey, on ? '1' : '0'); } catch { /* Session state is held by the controller. */ }
++}
++function valid(value: unknown): value is string {
++  if (typeof value !== 'string') return false;
++  const spell = spellByWords(value);
++  return value === '' || !!namedAction(value) || !!spell && !spell.parameter;
++}
++function key(classic: boolean): string { return 'jamera.controllerGestures.' + (classic ? 'classic' : 'default'); }
++export function loadGestures(classic: boolean): GestureBindings {
++  const bindings = defaultGestures(classic);
++  try {
++    const saved = JSON.parse(localStorage.getItem(key(classic)) ?? 'null');
++    for (const name of Object.keys(gestureLabels) as Gesture[]) {
++      const entry = saved?.[name];
++      if (valid(entry?.press)) bindings[name].press = entry.press;
++      if (valid(entry?.hold)) bindings[name].hold = entry.hold;
++    }
++  } catch { /* Keep defaults when storage is unavailable. */ }
++  return bindings;
++}
++export function saveGestures(classic: boolean, bindings: GestureBindings): void {
++  const defaults = defaultGestures(classic);
++  const edits: Partial<Record<Gesture,Partial<GestureBindings[Gesture]>>> = {};
++  for (const name of Object.keys(gestureLabels) as Gesture[]) {
++    for (const edge of ['press','hold'] as const) {
++      if (bindings[name][edge] === defaults[name][edge]) continue;
++      (edits[name] ??= {})[edge] = bindings[name][edge];
++    }
++  }
++  try { localStorage.setItem(key(classic), JSON.stringify(edits)); } catch { /* Keep edits in this session. */ }
++}
+diff --git a/src/lib/gamepad/gestures.ts b/src/lib/gamepad/gestures.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d57a0fa9a0259d12fda51525a47cfa21c9a69992
+--- /dev/null
++++ b/src/lib/gamepad/gestures.ts
+@@ -0,0 +1,89 @@
++import { directionFromKnob } from '../joystick';
++import type { Direction } from '../player';
++import type { Snapshot } from './mapping';
++
++export const GESTURE_HOLD_MS = 450;
++const stick = ['stickNorth','stickEast','stickSouth','stickWest'] as const;
++const physical = ['l3','r3','touchpad', ...stick] as const;
++type Physical = typeof physical[number];
++export type Gesture = Physical | 'l1L3' | 'l1R3';
++export const gestureLabels: Record<Gesture,string> = {
++  l3:'L3', r3:'R3', touchpad:'Touchpad', l1L3:'L1 + L3', l1R3:'L1 + R3',
++  stickNorth:'Right stick ↑', stickEast:'Right stick →', stickSouth:'Right stick ↓', stickWest:'Right stick ←',
++};
++export interface GestureBinding { press: string; hold: string }
++export type GestureBindings = Record<Gesture,GestureBinding>;
++export function defaultGestures(classic: boolean): GestureBindings {
++  const result = {} as GestureBindings;
++  for (const key of Object.keys(gestureLabels) as Gesture[]) result[key] = {press:'',hold:''};
++  if (classic) {
++    result.r3.press = 'action:next';
++    result.l3.press = result.l1L3.press = 'action:stop';
++    result.l1R3.press = 'action:next';
++  } else {
++    result.l3 = {press:'action:next', hold:'action:stop'};
++  }
++  return result;
++}
++
++interface Down {
++  key: Gesture;
++  since: number;
++  finished: boolean;
++}
++interface GestureFrame {
++  rightDirection: Direction | null;
++  down: Partial<Record<Physical,Down>>;
++  bindings: string[];
++}
++
++const idleGestures: GestureFrame = {rightDirection:null, down:{}, bindings:[]};
++
++function gestureKey(input: Physical, l1: boolean): Gesture {
++  if (input === 'r3' && l1) return 'l1R3';
++  if (input === 'l3' && l1) return 'l1L3';
++  return input;
++}
++
++/** A gesture is armed by its physical edge. Suspension or a modifier
++ * change consumes it through release, including when the game reopens. */
++export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
++  layout: GestureBindings, now: number): GestureFrame {
++  const rightDirection = directionFromKnob(...pad.right, 1, previous?.rightDirection ?? null);
++  if ((!previous || previous === idleGestures) && rightDirection === null &&
++    !pad.pressed.has('r3') && !pad.pressed.has('l3') && !pad.pressed.has('touchpad')) return idleGestures;
++  const down: GestureFrame['down'] = {};
++  const bindings: string[] = [];
++  const stop = layout[gestureKey('l3',pad.pressed.has('l1'))];
++  const stopEdge = pad.pressed.has('l3') && !previous?.down.l3 && stop.press === 'action:stop' && !stop.hold;
++  for (const input of physical) {
++    const active = input === 'l3' || input === 'r3' || input === 'touchpad'
++      ? pad.pressed.has(input) : rightDirection !== null && stick[rightDirection] === input;
++    const old = previous?.down[input];
++    if (!active && !old) continue;
++    const key = gestureKey(input, pad.pressed.has('l1'));
++    const choice = layout[key];
++    // The original layout gave Stop priority when both sticks clicked together.
++    const allow = enabled && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
++    if (active) {
++      if (!old) {
++        const finished = !allow || !choice.hold;
++        down[input] = {key, since:now, finished};
++        if (allow && !choice.hold && choice.press) bindings.push(choice.press);
++      } else if (old.finished) {
++        down[input] = old;
++      } else if (!enabled || old.key !== key || now - old.since >= GESTURE_HOLD_MS) {
++        down[input] = {...old, finished:true};
++        if (enabled && old.key === key && choice.hold) bindings.push(choice.hold);
++      } else {
++        down[input] = old;
++      }
++    } else if (enabled && old && !old.finished && old.key === key) {
++      // A release observed after a delayed frame does not establish that the
++      // button was still down at the hold deadline. Only a held sample can.
++      if (choice.press) bindings.push(choice.press);
++    }
++  }
++  if (rightDirection === null && !Object.keys(down).length && !bindings.length) return idleGestures;
++  return {rightDirection, down, bindings};
++}

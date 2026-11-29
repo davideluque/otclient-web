@@ -1,0 +1,417 @@
+diff --git a/proxy/mockOtServer.ts b/proxy/mockOtServer.ts
+index ce76d0ffece28df74ac99dea062e66fb226e3391..f8f6caab93e82022b4821b1884214766e4e3fe9a 100644
+--- a/proxy/mockOtServer.ts
++++ b/proxy/mockOtServer.ts
+@@ -196,6 +196,38 @@ const gameServer = net.createServer((socket) => {
+     send(w);
+   }
+ 
++  // Private to this game connection. The fixture changes its UI only after
++  // receiving a use packet with the carried thing's actual virtual address.
++  const bagId = 106, foodId = 107, corpseWindow = 3;
++  let carriedFixture = false;
++  let foodInCorpse = true;
++  let backpackWindow: number | null = null;
++  function fixtureWindow(id: number, name: string, items: number[], hasParent = false): void {
++    const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(name).u8(8).u8(Number(hasParent)).u8(items.length);
++    for (const item of items) w.u16(item);
++    send(w);
++  }
++  function useCarriedItem(p: Buffer): void {
++    if (!carriedFixture || p.length !== 10 || p.readUInt16LE(1) !== 0xffff) return;
++    const y = p.readUInt16LE(3), slot = p[5], item = p.readUInt16LE(6), stack = p[8], index = p[9];
++    if (y === 3 && slot === 0 && stack === 3 && item === bagId) {
++      if (backpackWindow !== null) {
++        send(new FrameWriter().u8(0x6f).u8(backpackWindow));
++        backpackWindow = null;
++      } else if (index !== corpseWindow) {
++        backpackWindow = index;
++        fixtureWindow(index, 'My backpack', []);
++      }
++    } else if (y === (0x40 | corpseWindow) && stack === slot) {
++      if (foodInCorpse && slot === 0 && item === foodId) {
++        foodInCorpse = false;
++        send(new FrameWriter().u8(0x72).u8(corpseWindow).u8(slot));
++      } else if (slot === Number(foodInCorpse) && item === bagId && index === corpseWindow) {
++        fixtureWindow(index, 'Nested bag', [], true);
++      }
++    }
++  }
++
+   // Screen catalogue fixtures run only in the production-layout smoke harness.
+   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
+   function layoutFixture(text: string): boolean {
+@@ -223,6 +255,7 @@ const gameServer = net.createServer((socket) => {
+       return;
+     }
+     switch (opcode) {
++      case 0x82: useCarriedItem(payload); break;
+       case 0xd2:
+         send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
+         break;
+@@ -267,6 +300,13 @@ const gameServer = net.createServer((socket) => {
+         // payload: opcode, U8 type, string text
+         const len = payload[2] | (payload[3] << 8);
+         const text = payload.subarray(4, 4 + len).toString('latin1');
++        if (text === 'fixture carried items') {
++          carriedFixture = true;
++          foodInCorpse = true;
++          send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
++          fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
++          break;
++        }
+         if (text === 'fixture target loss') simulateTargetLoss = true;
+         if (layoutFixture(text)) break;
+         const w = new FrameWriter();
+diff --git a/scripts/mock-assets.mjs b/scripts/mock-assets.mjs
+index 274eb95fcd1adaa034d1ffb5e610c70a7064001a..cc9d2134cf982f8b656ba166001b019592295e1b 100644
+--- a/scripts/mock-assets.mjs
++++ b/scripts/mock-assets.mjs
+@@ -14,11 +14,12 @@ function thing(sprite, attrs = [], animated = false) {
+ }
+ 
+ function dat(stress = false) {
+-  const bytes = [...u32(0), ...u16(105), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
++  const bytes = [...u32(0), ...u16(107), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(100)], stress && item === 102));
+   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
+   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
+   bytes.push(...thing(4, [3]), ...thing(5, [0, ...u16(100)]));
++  bytes.push(...thing(2, [4]), ...thing(1)); // 106: bag (DAT Container), 107: food.
+   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
+   if (stress) bytes.push(...thing(2, [], true));
+   return Buffer.from(bytes);
+diff --git a/src/__tests__/lootActions.test.ts b/src/__tests__/lootActions.test.ts
+index aa9bbaf837ac3f4a48258aea6c4df4f6cacd59e7..416c5d3ea42b8b69724e479e48fe1b94c6f3820f 100644
+--- a/src/__tests__/lootActions.test.ts
++++ b/src/__tests__/lootActions.test.ts
+@@ -90,6 +90,22 @@ function sheetButton(label: string): HTMLElement | undefined {
+ }
+ 
+ describe('container item tap → action sheet', () => {
++  it('offers Use first for food and Open first for a nested bag in the same window', () => {
++    const { client, dispatcher, sent } = makeClient();
++    bindContainers(client, document.body, { isContainer: id => id === BAG_ID });
++    dispatcher.dispatch(openFrame(3, [{ id: STACKABLE_ID, count: 2 }, { id: BAG_ID }]));
++    containerCells()[0].click();
++    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Use');
++    sheetButton('Use')!.click();
++    containerCells()[1].click();
++    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Open');
++    sheetButton('Open')!.click();
++    expect(sent).toEqual([
++      [0x82,0xff,0xff,0x43,0,0,0xd7,0x0b,0,0],
++      [0x82,0xff,0xff,0x43,0,1,0x25,0x0b,1,3],
++    ]);
++  });
++
+   it('Loot sends the exact 0x78 (container slot → backpack equipment slot), count 1 for a plain item', () => {
+     const { client, dispatcher, sent } = makeClient();
+     bindContainers(client, document.body, { playerPosition: () => ({ x: 100, y: 200, z: 7 }) });
+@@ -214,13 +230,40 @@ describe('equipment tap → unequip sheet', () => {
+     ]);
+   });
+ 
+-  it('tapping the equipped backpack itself opens no sheet (from == to is server-dropped)', () => {
++  it('offers plain Use on equipped items and opens equipped bags under a free window ID', () => {
++    const { client, dispatcher, sent } = makeClient();
++    bindInventory(client, document.body, { isContainer: id => id === BAG_ID, nextContainerId: () => 7 });
++    equip(dispatcher, 5, STACKABLE_ID, 2);
++    slotCell('#3031').click();
++    expect(document.querySelector('.action-sheet button')?.textContent).toBe('Use');
++    sheetButton('Use')!.click();
++    equip(dispatcher, 6, BAG_ID);
++    slotCell('#2853').click();
++    sheetButton('Open')!.click();
++    expect(sent).toEqual([
++      [0x82,0xff,0xff,5,0,0,0xd7,0x0b,5,0],
++      [0x82,0xff,0xff,6,0,0,0x25,0x0b,6,7],
++    ]);
++  });
++
++  it('dismisses Use if the server replaces the item in the selected equipment slot', () => {
+     const { client, dispatcher, sent } = makeClient();
+     bindInventory(client);
+-    equip(dispatcher, 3, BAG_ID);
++    equip(dispatcher, 5, STACKABLE_ID, 2);
++    slotCell('#3031').click();
++    equip(dispatcher, 6, BAG_ID);
++    expect(sheetButton('Use')).toBeDefined();
++    equip(dispatcher, 5, BAG_ID);
++    expect(document.querySelector('.action-sheet')).toBeNull();
++    expect(sent).toEqual([]);
++  });
+ 
++  it('tapping the equipped backpack opens it directly without an unequip sheet', () => {
++    const { client, dispatcher, sent } = makeClient();
++    bindInventory(client, document.body, {nextContainerId: () => 2});
++    equip(dispatcher, 3, BAG_ID);
+     slotCell('#2853').click();
+     expect(document.querySelector('.action-sheet-backdrop')).toBeNull();
+-    expect(sent).toEqual([]);
++    expect(sent).toEqual([[0x82,0xff,0xff,3,0,0,0x25,0x0b,3,2]]);
+   });
+ });
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index 52f0c3b9e433827c608e4a3b06d61bf9bc23fbcd..e4be60b968b5962e1508a5ac5f9aa65aab095fad 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'Use food and other items from your inventory or a container. Open nested bags in place, or tap your equipped backpack to open or close it.' },
+   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+diff --git a/src/lib/jamera/containerBinding.ts b/src/lib/jamera/containerBinding.ts
+index 85d682640d603e76819e6877115e7798a94dc495..6bd26c8247c6c3c3ac8172a3ab11e1cad86fbc93 100644
+--- a/src/lib/jamera/containerBinding.ts
++++ b/src/lib/jamera/containerBinding.ts
+@@ -1,3 +1,4 @@
++import { carriedItemUse } from './carriedItemUse';
+ import { debugConsole } from '../debugConsole';
+ import type { GameClient } from '../net/common/GameClient';
+ import type { WirePosition } from '../net/common/types';
+@@ -14,6 +15,7 @@ export interface ContainerBindingHandle {
+ }
+ 
+ export interface ContainerBindingOptions {
++  isContainer?: (itemId: number) => boolean;
+   renderThumb?: ContainerPaneOptions['renderThumb'];
+   /**
+    * Live player position, read when Drop is selected (the drop target
+@@ -36,7 +38,7 @@ export interface ContainerBindingOptions {
+  * ContainerManager. Registered after registerWireSkips so these handlers
+  * override the discard consumers per opcode. With a `parent`, a container
+  * pane renders the manager: ✕ sends 0x87, ⬆ sends 0x88, and tapping an
+- * item opens a Loot / Look / Drop action sheet; without one the binding
++ * item opens its action sheet; without one the binding
+  * stays wire → state only (node-env tests).
+  */
+ export function bindContainers(
+@@ -73,6 +75,8 @@ export function bindContainers(
+         const from = containerSlotPosition(cid, slot);
+         const count = item.count ?? 1;
+         const actions: ActionSheetAction[] = [
++          carriedItemUse(client, { position: from, thingId: item.id, stackPos: slot },
++            opts.isContainer?.(item.id) === true, () => cid),
+           {
+             // The move target is the backpack *equipment slot*: with a
+             // backpack equipped the server's queryDestination forwards
+diff --git a/src/lib/jamera/inventoryBinding.ts b/src/lib/jamera/inventoryBinding.ts
+index a895297f1207b7b19eade7d4a3439ecab4cdf2ab..470526a9cb3e40a7adcafebfa7718de3a93abd25 100644
+--- a/src/lib/jamera/inventoryBinding.ts
++++ b/src/lib/jamera/inventoryBinding.ts
+@@ -1,3 +1,4 @@
++import { carriedItemUse } from './carriedItemUse';
+ import { debugConsole } from '../debugConsole';
+ import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
+ import type { GameClient } from '../net/common/GameClient';
+@@ -8,8 +9,8 @@ import type { ThingRef } from './interactions';
+ /**
+  * Feeds the inventory pane from live equipment packets, replacing #146's
+  * discard consumers: 0x78 InventorySet (U8 slot + item) and 0x79
+- * InventoryClear (U8 slot). Tapping a filled slot offers Unequip →
+- * backpack. The pane starts hidden behind a game-menu entry, like the
++ * InventoryClear (U8 slot). Tapping a filled slot opens its action sheet
++ * or directly toggles the equipped backpack. The pane starts hidden behind a game-menu entry, like the
+  * skill pane. Registered after registerWireSkips so these handlers
+  * override per opcode.
+  */
+@@ -20,6 +21,8 @@ export interface InventoryBindingHandle {
+ }
+ 
+ export interface InventoryBindingOptions extends InventoryPaneOptions {
++  isContainer?: (itemId: number) => boolean;
++  nextContainerId?: () => number;
+   /**
+    * Arms the canvas crosshair mode (InteractionsHandle.armUseWith) with
+    * the tapped equipment slot as the 0x83 `from`. Absent (tests) the
+@@ -35,13 +38,23 @@ export function bindInventory(
+   parent: HTMLElement = document.body,
+   opts: InventoryBindingOptions = {},
+ ): InventoryBindingHandle {
+-  const { armUseWith, armTrade, ...paneOpts } = opts;
++  const { armUseWith, armTrade, isContainer, nextContainerId = () => 0, ...paneOpts } = opts;
+   const protocol = client.getProtocol();
+   const op = protocol.serverOpcodes;
+   const dispatcher = client.getDispatcher();
+ 
+   let pane: InventoryPaneHandle | null = null;
+   let sheet: ActionSheetHandle | null = null;
++  let selectedSlot = 0;
++  const updateSlot = (wireSlot: number, itemId: number | null, count?: number): void => {
++    if (wireSlot === selectedSlot) {
++      sheet?.close();
++      sheet = null;
++      selectedSlot = 0;
++    }
++    const name = slotName(wireSlot);
++    if (name) ensurePane().setSlot(name, itemId, count);
++  };
+   let open = false;
+   const ensurePane = (): InventoryPaneHandle => {
+     if (!pane) {
+@@ -53,11 +66,15 @@ export function bindInventory(
+           pane?.setVisible(false);
+         },
+         onSlotTap: (wireSlot, itemId, count) => {
+-          // Unequipping the backpack onto its own slot would be a
+-          // from == to move the server drops — no sheet for that slot.
+-          if (wireSlot === PLAYER_BACKPACK_SLOT) return;
+           sheet?.close();
+-          const actions: ActionSheetAction[] = [{
++          const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
++          const backpack = wireSlot === PLAYER_BACKPACK_SLOT;
++          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, nextContainerId);
++          if (backpack) {
++            use.onSelect();
++            return;
++          }
++          const actions: ActionSheetAction[] = [use, {
+             // Targeting the backpack equipment slot puts the item
+             // inside the equipped backpack (queryDestination). The
+             // fromStackpos of an inventory thing is the slot number
+@@ -79,19 +96,16 @@ export function bindInventory(
+             actions.push({
+               // Same stackpos-is-the-slot rule as the unequip move above.
+               label: 'Use with…',
+-              onSelect: () => armUseWith({
+-                position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot,
+-              }),
++              onSelect: () => armUseWith(from),
+             });
+           }
+           if (armTrade) {
+             actions.push({
+               label: 'Trade with…',
+-              onSelect: () => armTrade({
+-                position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot,
+-              }),
++              onSelect: () => armTrade(from),
+             });
+           }
++          selectedSlot = wireSlot;
+           sheet = showActionSheet({ title: `#${itemId}`, parent, actions });
+         },
+       });
+@@ -101,13 +115,12 @@ export function bindInventory(
+   };
+ 
+   dispatcher.on(op.InventorySet, (p) => {
+-    const slot = slotName(p.getU8());
++    const slot = p.getU8();
+     const item = protocol.map.parseItem(p);
+-    if (slot) ensurePane().setSlot(slot, item.id, item.count);
++    updateSlot(slot, item.id, item.count);
+   });
+   dispatcher.on(op.InventoryClear, (p) => {
+-    const slot = slotName(p.getU8());
+-    if (slot) ensurePane().setSlot(slot, null);
++    updateSlot(p.getU8(), null);
+   });
+ 
+   return {
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedfe81b48181500bf2b495dd0310966084a9..530c698f022ebeedd662106f4d69629a63482033 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -229,7 +229,10 @@ const login = mountLoginScreen(root, {
+       const atlas = assetPipeline.atlas;
+       return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
+     };
++    const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true;
+     teardownInventory = bindInventory(client, document.body, {
++      isContainer,
++      nextContainerId: () => teardownContainers?.manager.nextFreeId() ?? 0,
+       // Lazy atlas read: the bundle may still be loading when the pane
+       // binds; slots re-render on every 0x78, so thumbnails appear as
+       // soon as the atlas exists.
+@@ -242,6 +245,7 @@ const login = mountLoginScreen(root, {
+     });
+     teardownContainers?.destroy();
+     teardownContainers = bindContainers(client, document.body, {
++      isContainer,
+       // Same lazy atlas read as the inventory pane above: windows
+       // re-render on every container packet, so thumbnails appear as
+       // soon as the atlas exists.
+diff --git a/scripts/e2e-carried-items.mjs b/scripts/e2e-carried-items.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef14f0024579498cdcbf2ca4d089f6e27f4bfb3c
+--- /dev/null
++++ b/scripts/e2e-carried-items.mjs
+@@ -0,0 +1,42 @@
++import { expect, test } from '@playwright/test';
++import { mockAssets } from './mock-assets.mjs';
++
++for (const tv of [false, true]) {
++  test('use food, open a nested bag and toggle the equipped backpack with a pointer (TV=' + tv + ')', async ({page}) => {
++    await page.setViewportSize({width:1280,height:720});
++    for (const [name, body] of Object.entries(mockAssets)) {
++      await page.route('**/assets/760/' + name, route => route.fulfill({body}));
++    }
++    await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090&tv=' + Number(tv));
++    await page.getByLabel('Account number').fill('1');
++    await page.getByLabel('Password', {exact:true}).fill('1');
++    await page.getByRole('button', {name:'Log in'}).click();
++    await page.getByRole('button', {name:/Trinity/}).click();
++    const menu = page.locator('.game-menu-btn');
++    await menu.click();
++    await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
++    await page.locator('.full-chat-input-row input').fill('fixture carried items');
++    await page.locator('.full-chat-input-row button').click();
++    await page.locator('.full-chat-close').click();
++
++    const cells = page.locator('.container-pane .cell.filled');
++    await expect(cells).toHaveCount(2);
++    await cells.first().click();
++    const sheet = page.locator('.action-sheet');
++    await sheet.getByRole('button', {name:'Use',exact:true}).click();
++    await expect(cells).toHaveCount(1);
++    await cells.first().click();
++    await sheet.getByRole('button', {name:'Open',exact:true}).click();
++    await expect(page.locator('.container-pane .window')).toHaveCount(1);
++    await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
++    await menu.click();
++    await page.locator('.game-menu-pane').getByRole('button', {name:'Inventory',exact:true}).click();
++    const backpackSlot = page.locator('.inventory-pane .slot.filled');
++    await backpackSlot.click();
++    const backpack = page.locator('.container-pane .name').filter({hasText:'My backpack'});
++    await expect(backpack).toBeVisible();
++    await backpackSlot.click();
++    await expect(backpack).toHaveCount(0);
++    await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
++  });
++}
+diff --git a/src/lib/jamera/carriedItemUse.ts b/src/lib/jamera/carriedItemUse.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..440e5532b592d2a7f1823a106cdee0df56064d40
+--- /dev/null
++++ b/src/lib/jamera/carriedItemUse.ts
+@@ -0,0 +1,25 @@
++import type { ActionSheetAction } from '../actionSheet';
++import { debugConsole } from '../debugConsole';
++import type { GameClient } from '../net/common/GameClient';
++import type { ThingRef } from './interactions';
++
++/** A container chooses its window only when the player actually opens it. */
++export function carriedItemUse(
++  client: GameClient,
++  from: ThingRef,
++  container: boolean,
++  windowId: () => number,
++): ActionSheetAction {
++  return {
++    label: container ? 'Open' : 'Use',
++    onSelect: () => {
++      try {
++        client.send(client.getProtocol().actions.buildUseItem(
++          from.position, from.thingId, from.stackPos, container ? windowId() : 0,
++        ));
++      } catch {
++        debugConsole?.warn('[jamera] carried item use failed');
++      }
++    },
++  };
++}

@@ -1,0 +1,609 @@
+diff --git a/docs/tv/CONTROLS.md b/docs/tv/CONTROLS.md
+index 8cd54e67f4e13a2926862639e35793edac827e4b..a83fc7350d8d7d0e99f40888493cb0e33f5074bd 100644
+--- a/docs/tv/CONTROLS.md
++++ b/docs/tv/CONTROLS.md
+@@ -1,6 +1,6 @@
+ # Playing with a DualSense
+ 
+-Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. Selecting an account or password field opens a character grid. Choose **Done** to return to the form. Select **Log in**, then your character. Saving the account and saving the password are separate choices on this TV.
++Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. Selecting an account or password field opens a character grid. Choose **Done** to return to the form. Select **Log in**, then your character. After an unexpected disconnect, select **Reconnect** to return to the same character, or **Retry** to go back to the form. Saving the account and saving the password are separate choices on this TV.
+ 
+ | During play | What happens |
+ |---|---|
+diff --git a/proxy/mockOtServer.ts b/proxy/mockOtServer.ts
+index ce76d0ffece28df74ac99dea062e66fb226e3391..d57acba6e2ddfc6af976c9fa8b62d952d7dda76d 100644
+--- a/proxy/mockOtServer.ts
++++ b/proxy/mockOtServer.ts
+@@ -128,8 +128,15 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
+ 
+ // --- Login server -----------------------------------------------------
+ 
++const refuseReconnect = new Set<number>();
++const refuseGame = new Set<number>();
+ const loginServer = net.createServer((socket) => {
+-  socket.once('data', () => {
++  socket.once('data', (request: Buffer) => {
++    const account = request.length >= 23 ? request.readUInt32LE(19) : 0;
++    if (refuseReconnect.has(account)) {
++      socket.end(new FrameWriter().u8(0x0a).str('Mock login refused.').frame());
++      return;
++    }
+     const w = new FrameWriter();
+     w.u8(0x14).str('1\nWelcome to the mock server.');
+     w.u8(0x64);
+@@ -148,6 +155,7 @@ const loginServer = net.createServer((socket) => {
+ const gameServer = net.createServer((socket) => {
+   const player = { ...SPAWN };
+   let entered = false;
++  let account = 0;
+   let simulateTargetLoss = false;
+   let buffered = Buffer.alloc(0);
+ 
+@@ -219,10 +227,16 @@ const gameServer = net.createServer((socket) => {
+   function handlePacket(payload: Buffer): void {
+     const opcode = payload[0];
+     if (!entered) {
++      account = payload.length >= 10 ? payload.readUInt32LE(6) : 0;
++      if (refuseGame.has(account)) {
++        socket.end(new FrameWriter().u8(0x14).str('Mock character refused.').frame());
++        return;
++      }
+       enterGame(); // first packet on the game socket is the game login
+       return;
+     }
+     switch (opcode) {
++      case 0x14: socket.end(); break; // logout
+       case 0xd2:
+         send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
+         break;
+@@ -267,6 +281,17 @@ const gameServer = net.createServer((socket) => {
+         // payload: opcode, U8 type, string text
+         const len = payload[2] | (payload[3] << 8);
+         const text = payload.subarray(4, 4 + len).toString('latin1');
++        if (text === 'fixture refuse game reconnect') {
++          refuseGame.add(account);
++          socket.end();
++          break;
++        }
++        if (text === 'fixture refuse reconnect') {
++          refuseReconnect.add(account);
++          socket.end();
++          break;
++        }
++        if (text === 'fixture drop session') { socket.end(); break; }
+         if (text === 'fixture target loss') simulateTargetLoss = true;
+         if (layoutFixture(text)) break;
+         const w = new FrameWriter();
+diff --git a/scripts/e2e-reconnect.mjs b/scripts/e2e-reconnect.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b3809c012b50564a77fad7a7115923f67d9d9729
+--- /dev/null
++++ b/scripts/e2e-reconnect.mjs
+@@ -0,0 +1,160 @@
++import { expect, test } from '@playwright/test';
++import { fakeController, select, tap } from './controller-flow.mjs';
++import { mockAssets } from './mock-assets.mjs';
++
++async function enter(page, account = '1', tv = false) {
++  for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
++  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090&tv='+Number(tv));
++  await page.getByLabel('Account number').fill(account);
++  await page.getByLabel('Password',{exact:true}).fill('mock-session-only');
++  await page.getByRole('button',{name:'Log in'}).click();
++  await page.getByRole('button',{name:/Trinity/}).click();
++  await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
++}
++
++async function drop(page, reason = 'fixture drop session') {
++  await page.locator('.game-menu-btn').click();
++  await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
++  await page.locator('.full-chat-input-row input').fill(reason);
++  await page.locator('.full-chat-input-row button').click();
++  await expect(page.locator('.jamera-login')).toBeVisible();
++}
++
++test('login field lifetime across visibility changes, an actual drop, logout and account edits', async ({page}) => {
++  await enter(page);
++  const existingPassword = () => page.getByLabel('Password',{exact:true}).evaluate(el => el.value === 'mock-session-only');
++  expect(await existingPassword()).toBe(true);
++  await page.evaluate(() => {
++    document.dispatchEvent(new Event('visibilitychange'));
++    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
++    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
++  });
++  expect(await existingPassword()).toBe(true);
++  await drop(page);
++  expect(await existingPassword()).toBe(true);
++  await page.getByLabel('Account number').fill('2');
++  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
++  expect(await existingPassword()).toBe(true);
++  await page.getByRole('button',{name:'Log in'}).click();
++  await page.getByRole('button',{name:/Trinity/}).click();
++  await page.locator('.game-menu-btn').click();
++  await page.getByRole('button',{name:'Log out',exact:true}).click();
++  await expect(page.locator('.jamera-login')).toBeVisible();
++  expect(await existingPassword()).toBe(true);
++  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
++  await page.reload();
++  expect(await existingPassword()).toBe(false);
++});
++
++test('mock drop offers reconnect to the selected character', async ({page}) => {
++  await enter(page);
++  await drop(page);
++  await page.getByRole('button',{name:/Reconnect/}).click({timeout:4000});
++  await expect(page.locator('.jamera-login')).toBeHidden();
++  await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId)?.name === 'Trinity');
++});
++
++
++test('a refusal backs off and stops after three attempts without storing the credential', async ({page}) => {
++  await enter(page,'46803');
++  await drop(page,'fixture refuse reconnect');
++  const retry = page.getByRole('button',{name:'Reconnect',exact:true});
++  for (let i = 0; i < 3; i++) {
++    await retry.click();
++    if (i < 2) {
++      await expect(page.getByText('Mock login refused.')).toBeVisible();
++      await expect(retry).toBeDisabled();
++      await expect(retry).toBeEnabled();
++    }
++  }
++  await expect(page.getByText(/Reconnect attempts exhausted/)).toBeVisible();
++  await expect(retry).toHaveCount(0);
++  expect(await page.evaluate(() => [localStorage,sessionStorage].every(storage =>
++    Object.values(storage).every(value => !value.includes('mock-session-only'))))).toBe(true);
++});
++
++test('controller Reconnect returns to the same character and subsequent deliberate logout stays logged out', async ({page}) => {
++  await page.setViewportSize({width:1280,height:720});
++  await page.addInitScript(fakeController);
++  await enter(page,'46804',true);
++  await page.waitForFunction(() => window.padPolls > 2);
++  await tap(page,10);
++  await drop(page);
++  await select(page,'[data-pad-dialog]', 'Reconnect');
++  await expect(page.locator('.jamera-login')).toBeHidden();
++  await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
++  await page.locator('.game-menu-btn').click();
++  await page.getByRole('button',{name:'Log out',exact:true}).click();
++  await expect(page.locator('.jamera-login')).toBeVisible();
++  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
++});
++
++test.describe('touchscreen', () => {
++  test.use({hasTouch:true,isMobile:true});
++  test('a close delivered just after the page becomes visible still reconnects once', async ({page}) => {
++    let games = 0;
++    page.on('websocket', ws => { if (ws.url().endsWith('/game')) games++; });
++    await page.addInitScript(fakeController);
++    await enter(page,'46807');
++    await page.evaluate(() => {
++      Object.defineProperty(document,'hidden',{value:true,configurable:true});
++      document.dispatchEvent(new Event('visibilitychange'));
++      Object.defineProperty(document,'hidden',{value:false,configurable:true});
++      document.dispatchEvent(new Event('visibilitychange'));
++      window.dropMockSession();
++    });
++    await expect.poll(() => games).toBe(2);
++    await expect(page.locator('.jamera-login')).toBeHidden();
++  });
++
++  test('returning to the page makes only one automatic attempt',async ({page}) => {
++    let logins = 0;
++    page.on('websocket', ws => { if (ws.url().endsWith('/login')) logins++; });
++    await enter(page,'46805');
++    await drop(page,'fixture refuse reconnect');
++    const visible = () => page.evaluate(() => {
++      Object.defineProperty(document,'hidden',{value:true,configurable:true});
++      document.dispatchEvent(new Event('visibilitychange'));
++      Object.defineProperty(document,'hidden',{value:false,configurable:true});
++      document.dispatchEvent(new Event('visibilitychange'));
++    });
++    await visible();
++    await expect(page.getByText('Mock login refused.')).toBeVisible();
++    await expect(page.getByRole('button',{name:'Reconnect'})).toBeEnabled();
++    await visible();
++    await page.waitForTimeout(250);
++    expect(logins).toBe(2);
++  });
++});
++
++
++test('a game-handshake refusal during TV reconnect leaves the backoff and exit on screen', async ({page}) => {
++  await page.setViewportSize({width:1280,height:720});
++  await page.addInitScript(fakeController);
++  await enter(page,'46808',true);
++  await page.waitForFunction(() => window.padPolls > 2);
++  await tap(page,10);
++  await drop(page,'fixture refuse game reconnect');
++  await select(page,'[data-pad-dialog]','Reconnect');
++  await expect(page.getByText(/Could not reconnect/)).toBeVisible();
++  await expect(page.getByRole('dialog',{name:/Game connection closed/})).toHaveCount(0);
++  await select(page,'.jamera-login','Return to login');
++  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
++});
++
++test('give up while the login request is awaiting a character list never re-enters a game', async ({page}) => {
++  let games = 0, logins = 0, held;
++  page.on('websocket', ws => { if (ws.url().endsWith('/game')) games++; });
++  await page.routeWebSocket(/\/login$/, route => {
++    if (++logins === 1) { route.connectToServer(); return; }
++    held = route;
++  });
++  await enter(page,'46809');
++  await drop(page);
++  await page.getByRole('button',{name:'Reconnect'}).click();
++  await expect.poll(() => Boolean(held)).toBe(true);
++  await page.getByRole('button',{name:'Return to login'}).click();
++  await expect(page.getByRole('button',{name:'Log in'})).toBeEnabled();
++  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
++  expect(games).toBe(1);
++});
+diff --git a/src/__tests__/GameClient.test.ts b/src/__tests__/GameClient.test.ts
+index 4eb38120c829e861901b6f0426a49bb0cafccd93..bbe0a29ff05986427f016d4c3c819aa65028a4f4 100644
+--- a/src/__tests__/GameClient.test.ts
++++ b/src/__tests__/GameClient.test.ts
+@@ -110,6 +110,18 @@ describe('GameClient credential retention', () => {
+     vi.unstubAllGlobals();
+   });
+ 
++  it('cancelling a connecting login discards its eventual socket-open event', async () => {
++    const client = new GameClient('ws://proxy', {}, new GameProtocol());
++    void client.login(1, 'mock');
++    const pending = MockWebSocket.instances.at(-1)!;
++    client.disconnect();
++    pending.open();
++    await Promise.resolve();
++    expect(client.getState()).toBe('disconnected');
++    expect(pending.sent).toEqual([]);
++    expect(MockWebSocket.instances).toHaveLength(1);
++  });
++
+   it('drops the stored password once the game login packet is sent', async () => {
+     const client = new GameClient('ws://proxy', {}, new GameProtocol());
+     // @ts-expect-error driving private state for the test
+diff --git a/src/__tests__/reconnect.test.ts b/src/__tests__/reconnect.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..39c649099754be7e98f419324a4bc36ad126434e
+--- /dev/null
++++ b/src/__tests__/reconnect.test.ts
+@@ -0,0 +1,6 @@
++import { expect, it } from 'vitest';
++import { reconnectDelay } from '../lib/net/common/reconnect';
++
++it('allows the first attempt, backs off between failures and stops after three', () => {
++  expect([0,1,2,3,4].map(reconnectDelay)).toEqual([0,1000,2000,null,null]);
++});
+diff --git a/src/lib/changelog.ts b/src/lib/changelog.ts
+index 52f0c3b9e433827c608e4a3b06d61bf9bc23fbcd..bfa6aaf40d82fb644d9e4fd5d6ad77c1a92739c3 100644
+--- a/src/lib/changelog.ts
++++ b/src/lib/changelog.ts
+@@ -14,6 +14,7 @@ export interface ChangelogEntry {
+ }
+ 
+ export const CHANGELOG: ChangelogEntry[] = [
++  { date: '2026-11-29', text: 'After a dropped connection, choose Reconnect to return to your character. On a phone, returning to the page can retry once.' },
+   { date: '2026-11-29', text: 'On calibrated controllers with an eight-way D-pad hat, rolling across a diagonal keeps you moving or navigating the menu.' },
+   { date: '2026-11-29', text: 'Hotkeys show which spells need extra words. Cast those from chat or replace a saved slot with a one-tap spell.' },
+   { date: '2026-11-28', text: 'Item piles and fluids on the ground now show their quantity or colour and update when it changes.' },
+diff --git a/src/lib/gamepad/runtime.ts b/src/lib/gamepad/runtime.ts
+index 70a5a2393a5d1d85aaa82abb123682d94b867363..f78decfb13f10ceb94b5c9ad1073b449fc9207f1 100644
+--- a/src/lib/gamepad/runtime.ts
++++ b/src/lib/gamepad/runtime.ts
+@@ -149,13 +149,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+     button.dataset.padBack = '';
+     button.focus();
+   }
+-  function networkNotice() {
++  function networkNotice(reconnect?: () => void) {
+     const panel = dialog('Game connection closed. Retry to return to login.');
+     closedGame = panel;
+     const retry = panel.button('Retry', () => {
+       panel.close(); closedGame = null; reset();
+       if (id && !profile && !controllerPaused) startCalibration();
+     });
++    if (reconnect) panel.button('Reconnect', () => {
++      panel.close(); closedGame = null; reset(); reconnect();
++    });
+     retry.dataset.padBack = '';
+     retry.focus();
+   }
+@@ -265,14 +268,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   window.addEventListener('blur', blur);
+   window.addEventListener('focus', focus);
+   document.addEventListener('visibilitychange', reset);
+-  function leave(disconnected: boolean) {
++  function leave(disconnected: boolean, reconnect?: () => void) {
+     hud?.destroy(); hud = null; combat = null;
+     sheet?.close(); sheet = null;
+     editor?.close(); editor = null;
+     document.querySelectorAll('[data-pad-dialog]').forEach(el => el.remove());
+     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
+     reset();
+-    if (disconnected) networkNotice();
++    if (disconnected) networkNotice(reconnect);
+   }
+   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
+     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+diff --git a/src/lib/jamera/loginScreen.html b/src/lib/jamera/loginScreen.html
+index fed647583e8f64886d3025f9825f557da09317a8..1961b6620afa7c641e8f8db09a8449cc017ad1c5 100644
+--- a/src/lib/jamera/loginScreen.html
++++ b/src/lib/jamera/loginScreen.html
+@@ -59,6 +59,8 @@
+   <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required />
+   <button type="submit">Log in</button>
+ </form>
++<button type="button" data-role="reconnect" hidden>Reconnect</button>
++<button type="button" data-role="give-up" hidden>Return to login</button>
+ <div class="status" data-role="status">Idle.</div>
+ <div class="error" data-role="error"></div>
+ <div class="characters" data-role="characters" hidden></div>
+diff --git a/src/lib/jamera/loginScreen.ts b/src/lib/jamera/loginScreen.ts
+index 10713ca5a6d6114dd72ca02faf64a069626d1b31..2123f3e21fa1d7f893250817de9b0652c669cbd6 100644
+--- a/src/lib/jamera/loginScreen.ts
++++ b/src/lib/jamera/loginScreen.ts
+@@ -1,3 +1,4 @@
++import { reconnectDelay } from '../net/common/reconnect';
+ import { GameClient } from '../net/common/GameClient';
+ import type { GameClientState, GameClientEvents } from '../net/common/GameClient';
+ import type { CharacterInfo } from '../net/common/types';
+@@ -44,7 +45,10 @@ export interface MountOptions {
+    * per-session UI — input, chat, HUD — instead of leaving it mounted
+    * over the re-shown login screen.
+    */
+-  onLeaveGame?: () => void;
++  onLeaveGame?: (reconnect?: () => void, failedRetry?: boolean) => void;
++  /** Distinguish an interrupted game from a handshake or an intentional exit. */
++  disconnectCause?: () => 'lost' | 'expected' | 'unadmitted';
++  autoReconnectOnVisibility?: boolean;
+ 
+   /**
+    * Awaited before entering the game world (character select). Use it to
+@@ -118,11 +122,104 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
+     autoPickCharacter = false;
+   };
+ 
++  let selected: Pick<CharacterInfo, 'name' | 'worldName'> | null = null;
++  let selectionGeneration = 0;
++  let offered = false;
++  let retrying = false;
++  let failures = 0;
++  let resumed = false;
++  // A backgrounded mobile browser can dispatch the deferred socket close just
++  // after visibilitychange. Later, unrelated foreground drops stay manual.
++  const resumeGraceMs = 1500;
++  let visibleUntil = 0;
++  let wasHidden = document.hidden;
++  let retryTimer: ReturnType<typeof setTimeout> | undefined;
++  function forgetSelection(): void {
++    clearTimeout(retryTimer);
++    selectionGeneration++;
++    visibleUntil = 0;
++    selected = null;
++    offered = retrying = resumed = false;
++    failures = 0;
++    ui.reconnect.hidden = ui.giveUp.hidden = true;
++  }
++  function giveUp(): void {
++    const cancelConnection = retrying;
++    forgetSelection();
++    if (cancelConnection) client.disconnect();
++  }
++  function offerReconnect(): void {
++    const delay = reconnectDelay(failures);
++    retrying = false;
++    if (delay === null) {
++      forgetSelection();
++      showError(ui, 'Reconnect attempts exhausted. Log in to try again.');
++      return;
++    }
++    offered = true;
++    ui.reconnect.hidden = ui.giveUp.hidden = false;
++    ui.reconnect.disabled = delay > 0;
++    if (delay) retryTimer = setTimeout(() => { ui.reconnect.disabled = false; }, delay);
++  }
++  function reconnect(): void {
++    if (client.getState() !== 'disconnected' || !offered || retrying || !selected || ui.reconnect.disabled) return;
++    const parsed = parseLoginAccount(ui.accountInput.value);
++    if (!parsed.ok || !client.isCurrentAccount(parsed.account) || !ui.passwordInput.value) {
++      giveUp();
++      return;
++    }
++    retrying = true;
++    offered = false;
++    ui.reconnect.disabled = true;
++    clearError(ui);
++    void client.login(parsed.account, ui.passwordInput.value);
++  }
++  function resume(): void {
++    if (document.hidden) {
++      wasHidden = true;
++      visibleUntil = 0;
++      return;
++    }
++    if (!wasHidden) return;
++    wasHidden = false;
++    visibleUntil = performance.now() + resumeGraceMs;
++    if (!resumed && offered && !ui.reconnect.disabled) {
++      resumed = true;
++      reconnect();
++    }
++  }
++  if (opts.autoReconnectOnVisibility) document.addEventListener('visibilitychange', resume);
++  ui.reconnect.addEventListener('click', reconnect);
++  ui.giveUp.addEventListener('click', giveUp);
++  ui.form.addEventListener('input', giveUp);
++
+   events.onStateChange = (state) => {
+     applyClientStateToLoginScreen(ui, state);
+-    if (state === 'disconnected') disarmAutoCharacterPick();
++    if (state === 'disconnected') {
++      selectionGeneration++;
++      disarmAutoCharacterPick();
++    }
+     if (state === 'in_game') opts.onEnterGame?.(client);
+-    if (lastState === 'in_game' && state !== 'in_game') opts.onLeaveGame?.();
++    if (lastState === 'in_game' && state !== 'in_game') {
++      const cause = opts.disconnectCause?.();
++      if (cause === 'lost' && selected && ui.passwordInput.value) {
++        failures = 0;
++        resumed = false;
++        offerReconnect();
++      } else if (cause === 'expected' || !retrying) forgetSelection();
++      opts.onLeaveGame?.(offered ? reconnect : undefined, retrying && cause === 'unadmitted');
++      if (offered && visibleUntil > performance.now() && !document.hidden) {
++        resumed = true;
++        visibleUntil = 0;
++        // Finish old state/teardown before opening the next connection.
++        queueMicrotask(reconnect);
++      }
++    }
++    if (state === 'disconnected' && retrying) {
++      if (!ui.errorEl.textContent) showError(ui, 'Could not reconnect. Retry or return to login.');
++      failures++;
++      offerReconnect();
++    }
+     lastState = state;
+   };
+   events.onLoginError = (msg) => {
+@@ -130,21 +227,35 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
+     showError(ui, msg);
+   };
+   events.onCharacterList = (characters, premiumDays, motd) => {
+-    renderCharacterList(ui, characters, premiumDays, motd, async (char) => {
++    const generation = selectionGeneration;
++    const select = async (char: CharacterInfo) => {
+       try {
+         if (opts.waitForReady) {
+           ui.statusEl.textContent = 'Loading game assets...';
+           await opts.waitForReady();
+         }
++        if (generation !== selectionGeneration) return;
++        selected = {name: char.name, worldName: char.worldName};
+         await client.selectCharacter(char);
+       } catch (err) {
+         // Re-enable selection after a failed attempt so the player can retry
+         // without a full re-login; the next state transition re-applies the
+         // state-driven disabling anyway.
++        if (retrying) client.disconnect();
+         showError(ui, (err as Error).message);
+         setCharacterSelectionDisabled(ui, false);
+       }
+-    });
++    };
++    if (retrying) {
++      const same = characters.find(c => c.name === selected?.name && c.worldName === selected.worldName);
++      if (same) void select(same);
++      else {
++        giveUp();
++        showError(ui, 'This character is no longer available. Log in to choose another.');
++      }
++      return;
++    }
++    renderCharacterList(ui, characters, premiumDays, motd, select);
+     // Disarm on the FIRST list response either way — an empty list must not
+     // leave the auto-pilot lurking for a later manual login. (clickFirst… is
+     // a no-op when there's no button, i.e. an empty character list.)
+@@ -168,6 +279,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
+     // null shared state out from under the new session.
+     if (client.getState() !== 'disconnected') return;
+ 
++    giveUp();
+     const parsedAccount = parseLoginAccount(ui.accountInput.value);
+     if (!parsedAccount.ok) {
+       disarmAutoCharacterPick();
+@@ -195,6 +307,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
+   return {
+     client,
+     unmount() {
++      document.removeEventListener('visibilitychange', resume);
++      forgetSelection();
+       client.disconnect();
+       ui.container.remove();
+     },
+@@ -203,6 +317,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
+ 
+ interface UiHandles {
+   container: HTMLElement;
++  reconnect: HTMLButtonElement;
++  giveUp: HTMLButtonElement;
+   form: HTMLFormElement;
+   accountInput: HTMLInputElement;
+   passwordInput: HTMLInputElement;
+@@ -219,6 +335,8 @@ function createLoginScreenUi(): UiHandles {
+ 
+   return {
+     container,
++    reconnect: container.querySelector('[data-role=reconnect]')!,
++    giveUp: container.querySelector('[data-role=give-up]')!,
+     form: container.querySelector('form')!,
+     accountInput: container.querySelector('input[name="account"]') as HTMLInputElement,
+     passwordInput: container.querySelector('input[name="password"]') as HTMLInputElement,
+diff --git a/src/lib/jamera/main.ts b/src/lib/jamera/main.ts
+index 136eedfe81b48181500bf2b495dd0310966084a9..609a57059e475c91da675cc6f25041d1deb691ae 100644
+--- a/src/lib/jamera/main.ts
++++ b/src/lib/jamera/main.ts
+@@ -66,6 +66,7 @@ const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.user
+ const padMode = tvMode || params.get('gamepad') === '1';
+ let controller: Controller | null = null;
+ let requestedLogout = false;
++let admittedWorld: GameWorld | null = null;
+ // Jamera closes the socket after a death; the death dialog already explains it.
+ let diedThisSession = false;
+ if (padMode) {
+@@ -129,12 +130,18 @@ const login = mountLoginScreen(root, {
+     assetPipeline.load();
+     return assetPipeline.ready();
+   },
+-  onLeaveGame: () => {
++  autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
++  disconnectCause: () => {
++    if (requestedLogout || diedThisSession) return 'expected';
++    return admittedWorld?.playerCreatureId ? 'lost' : 'unadmitted';
++  },
++  onLeaveGame: (reconnect, failedRetry) => {
++    admittedWorld = null;
+     if (tvMode) {
+       window.dispatchEvent(new Event('tv-world-left'));
+       document.querySelector('.tv-render-error')?.remove();
+     }
+-    controller?.leave(!requestedLogout && !diedThisSession);
++    controller?.leave(!requestedLogout && !diedThisSession && !failedRetry, reconnect);
+     requestedLogout = false;
+     diedThisSession = false;
+     // Disconnect/kick: drop the per-session surfaces instead of leaving
+@@ -218,6 +225,7 @@ const login = mountLoginScreen(root, {
+     startPingLoop(client);
+     assetPipeline.load();
+     const world = bindGameWorld(client);
++    admittedWorld = world;
+     bindMovementInput(client, world);
+     teardownCombat?.destroy();
+     teardownCombat = bindCombat(client, world, padMode);
+diff --git a/src/lib/net/common/GameClient.ts b/src/lib/net/common/GameClient.ts
+index 34ad7485fdc72b0a9a14d8fccd88a090df05614a..cd1dab15405ac5749d2e2d53ea821c8eb6b3bc0c 100644
+--- a/src/lib/net/common/GameClient.ts
++++ b/src/lib/net/common/GameClient.ts
+@@ -80,6 +80,10 @@ export class GameClient {
+     }
+   }
+ 
++  isCurrentAccount(number: number): boolean {
++    return this.accountNumber === number;
++  }
++
+   getState(): GameClientState {
+     return this.state;
+   }
+diff --git a/src/lib/net/common/reconnect.ts b/src/lib/net/common/reconnect.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..56143e7f866fbdfea61a0a7d6180cb8c6202f92d
+--- /dev/null
++++ b/src/lib/net/common/reconnect.ts
+@@ -0,0 +1,5 @@
++/** Number of manual retries remaining is bounded per interrupted session.
++ * Reconnection starts immediately, with back-off after unsuccessful handshakes. */
++export function reconnectDelay(failed: number): number | null {
++  return [0, 1000, 2000][failed] ?? null;
++}

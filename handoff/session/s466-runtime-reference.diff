@@ -1,0 +1,37 @@
+diff --git a/dev/shm/otclient-queue-20261129/pad/issue463/src/lib/gamepad/runtime.ts b/dev/shm/otclient-queue-20261129/test466/src/lib/gamepad/runtime.ts
+index 828af95..f2d5931 100644
+--- a/dev/shm/otclient-queue-20261129/pad/issue463/src/lib/gamepad/runtime.ts
++++ b/dev/shm/otclient-queue-20261129/test466/src/lib/gamepad/runtime.ts
+@@ -1,3 +1,4 @@
++import { createBattleFocus } from './battleFocus';
+ import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
+ import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
+ import type { Direction } from '../player';
+@@ -42,6 +43,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   let combat: CombatBindingHandle | null = null;
+   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
+   let lootPanes: ReturnType<typeof bindLootPanes> | null = null;
++  const battle = createBattleFocus(() => document.querySelector('.battle-list'), id => {
++    if (combat && combat.targetId !== id) combat.attackTarget(id);
++    return combat?.targetId === id;
++  });
+   const panes: PaneParticipant[] = [];
+   const activePane = () => panes.find(pane => pane.activeKey !== null);
+   let exitOnDamage = true;
+@@ -309,6 +314,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+   window.addEventListener('focus', focus);
+   document.addEventListener('visibilitychange', reset);
+   function leave(disconnected: boolean) {
++    battle.leave();
+     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
+     worldActions?.destroy(); worldActions = null; worldHint = '';
+     hud?.destroy(); hud = null; combat = null;
+@@ -320,7 +326,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void,
+     if (disconnected) networkNotice();
+   }
+   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
+-    enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
++    enter(binding: CombatBindingHandle) { if (!panes.includes(battle)) panes.push(battle); combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
+       worldActions?.destroy();
+       worldActions = bindControllerWorld(...args);

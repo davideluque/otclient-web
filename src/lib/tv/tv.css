@@ -1,4 +1,6 @@
-html.tv-layout {font-size:calc(14px + .55vw)}
+html.tv-layout {font-size:calc(14px + .55vw);
+  --hud-u:calc(var(--hud-k,1.5)/21*1rem);--hud-grow:calc(34*(var(--hud-u) - 1px))}
+.tv-layout .hud {--hud-level-font:calc(12.8*var(--hud-u))}
 .tv-layout .joystick,.tv-layout .spell-bar,.tv-layout .chat-open-btn {display:none!important}
 .tv-layout .jamera-login {padding:5vh 5vw;overflow:auto}
 .tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:22rem;max-width:85vw}
@@ -11,7 +13,7 @@ html.tv-layout {font-size:calc(14px + .55vw)}
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
 .tv-layout .combat-modes {display:none!important}
-.tv-layout .battle-list {top:calc(212px + var(--game-inset-top))}
+.tv-layout .battle-list {top:calc(212px + var(--hud-grow) + var(--game-inset-top))}
 .tv-layout .controller-hud {font-size:1.05rem}
 
 html.tv-layout[data-tv-text-size="1"] {font-size:calc(12px + .5vw)}

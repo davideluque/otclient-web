@@ -1,7 +1,9 @@
 import './tv.css';
 import type { SettingsSlider } from '../settingsPane';
+import { HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize, type HudSize } from '../hudSize';
+const HUD_DEFAULT: HudSize = 2;
 
-export function configureTV(): SettingsSlider {
+export function configureTV(): SettingsSlider[] {
   const root = document.documentElement;
   const key = 'jamera.tv.textSize';
   let size = 2;
@@ -10,6 +12,10 @@ export function configureTV(): SettingsSlider {
     if (saved === '1' || saved === '3') size = Number(saved);
   } catch { /* Storage is optional. */ }
   root.dataset.tvTextSize = String(size);
+  let hudSize = HUD_DEFAULT;
+  try { hudSize = parseHudSize(localStorage.getItem(HUD_SIZE_KEY)); } catch { /* Storage is optional. */ }
+  const applyHud = () => root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
+  applyHud();
   document.documentElement.classList.add('tv-layout');
   const resize = () => {
     const style = document.documentElement.style;
@@ -18,7 +24,7 @@ export function configureTV(): SettingsSlider {
   };
   resize();
   window.addEventListener('resize', resize);
-  return {
+  return [{
     kind: 'slider', label: 'TV text size', hint: '1 Small · 2 Medium · 3 Large',
     min: 1, max: 3, step: 1, get: () => size,
     set(value) {
@@ -26,7 +32,15 @@ export function configureTV(): SettingsSlider {
       root.dataset.tvTextSize = String(size);
       try { localStorage.setItem(key,String(size)); } catch { /* Session only. */ }
     },
-  };
+  }, {
+    kind: 'slider', label: 'HUD size', hint: '1 Small · 2 Medium · 3 Large (health and mana bars)',
+    min: 1, max: 3, step: 1, get: () => hudSize,
+    set(value) {
+      hudSize = parseHudSize(String(value));
+      applyHud();
+      try { localStorage.setItem(HUD_SIZE_KEY,String(hudSize)); } catch { /* Session only. */ }
+    },
+  }];
 }
 
 export function rememberField(name: 'account' | 'password', label: string): void {

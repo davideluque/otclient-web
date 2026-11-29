@@ -23,6 +23,10 @@ export interface HudHandle {
   destroy(): void;
 }
 
+/*
+ * Sizes are multiples of --hud-u, which is 1px unless TV mode redefines it
+ * (see tv/tv.css and hudSize.ts), so phones and desktop keep today's pixels.
+ */
 const STYLE_ID = 'hud-style';
 
 function ensureStyles(): void {
@@ -32,19 +36,19 @@ function ensureStyles(): void {
   style.textContent = `
     .hud {
       position: fixed; top: calc(8px + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: center; gap: calc(8 * var(--hud-u, 1px));
       font-family: system-ui, sans-serif; z-index: 30;
       user-select: none; pointer-events: none;
     }
     .hud .hud-level {
-      width: 34px; height: 34px; border-radius: 50%;
+      width: calc(34 * var(--hud-u, 1px)); height: calc(34 * var(--hud-u, 1px)); border-radius: 50%;
       background: #161616; border: 2px solid #9a9a9a;
-      color: #e0e0e0; font-size: 0.8rem; font-weight: bold;
+      color: #e0e0e0; font-size: var(--hud-level-font, 0.8rem); font-weight: bold;
       display: flex; align-items: center; justify-content: center;
     }
-    .hud .hud-bars { display: flex; flex-direction: column; gap: 4px; }
+    .hud .hud-bars { display: flex; flex-direction: column; gap: calc(4 * var(--hud-u, 1px)); }
     .hud .hud-bar {
-      width: 140px; height: 12px; border-radius: 6px;
+      width: calc(140 * var(--hud-u, 1px)); height: calc(12 * var(--hud-u, 1px)); border-radius: calc(6 * var(--hud-u, 1px));
       background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.25);
       overflow: hidden; position: relative;
     }
@@ -56,7 +60,7 @@ function ensureStyles(): void {
     .hud .hud-bar.mp .fill { background: linear-gradient(#4f74d9, #2243a0); }
     .hud .hud-bar .num {
       position: absolute; top: 0; right: 0; bottom: 0; left: 0; text-align: center;
-      font-size: 9px; line-height: 12px; color: #fff;
+      font-size: calc(9 * var(--hud-u, 1px)); line-height: calc(12 * var(--hud-u, 1px)); color: #fff;
       text-shadow: 0 1px 1px #000;
     }
   `;

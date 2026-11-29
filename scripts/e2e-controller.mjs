@@ -235,25 +235,26 @@ test('sleeping controller and closed game can both be dismissed with no pad', as
   await expect(page.getByLabel('Account number')).toBeVisible();
 });
 
-test('pre-world errors and rejections show their message and forward a bounded stack', async ({page}) => {
+test('pre-world errors and rejections show their message locally and forward only labels', async ({page}) => {
   const records = [];
   await page.route('**/tv/log', async route => {
-    records.push(route.request().postDataJSON());
+    records.push(route.request().postData());
     await route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'}});
   });
   await page.goto('/jamera.html?tv=1&tvlogs=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await page.evaluate(() => {
-    const error = new TypeError('Startup fixture');
-    error.stack = 'Test stack ' + 'x'.repeat(5000);
+    const error = new TypeError('Startup fixture MARKER_7f3a');
+    error.stack = 'at secretFunction (fake-file.js:1:1) ' + 'x'.repeat(5000);
     error.fieldValue = 'omit-this-field';
-    window.dispatchEvent(new ErrorEvent('error',{error,message:error.message,lineno:42,colno:8}));
+    window.dispatchEvent(new ErrorEvent('error',{error,message:error.message,filename:'https://x/fake-file.js',lineno:42,colno:8}));
   });
-  await expect(page.locator('.tv-render-error')).toContainText('Startup fixture');
-  await expect.poll(() => records.some(r => r.message === 'Startup fixture' && r.line === 42 && r.stack.length === 4000)).toBe(true);
-  await page.evaluate(() => void Promise.reject(new Error('Rejected fixture')));
-  await expect(page.locator('.tv-render-error')).toContainText('Rejected fixture');
-  await expect.poll(() => records.some(r => r.kind === 'unhandledrejection' && r.stack.includes('Rejected fixture'))).toBe(true);
-  expect(JSON.stringify(records)).not.toContain('omit-this-field');
+  await expect(page.locator('.tv-render-error')).toContainText('Startup fixture MARKER_7f3a');
+  await expect.poll(() => records.some(r => r.includes('"startup-error"') && r.includes('"errorName":"TypeError"') && r.includes('"line":42'))).toBe(true);
+  await page.evaluate(() => void Promise.reject(new Error('Rejected fixture MARKER_7f3a')));
+  await expect(page.locator('.tv-render-error')).toContainText('Rejected fixture MARKER_7f3a');
+  await expect.poll(() => records.some(r => r.includes('"unhandled-rejection"'))).toBe(true);
+  const sent = records.join('\n');
+  for (const leak of ['MARKER_7f3a','fake-file','secretFunction','omit-this-field','Startup fixture']) expect(sent).not.toContain(leak);
 });
 
 test('Battle stays open during controller and keyboard walking', async ({page}) => {

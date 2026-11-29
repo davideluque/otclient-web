@@ -578,7 +578,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       notice.setAttribute('role', 'alert');
       notice.textContent = 'WebGL initialization failed. ' + message;
       document.body.appendChild(notice);
-      window.dispatchEvent(new CustomEvent('tv-render-error', { detail: { message, stack: err instanceof Error ? err.stack : '' } }));
+      window.dispatchEvent(new CustomEvent('tv-render-error', { detail: { name: err instanceof Error ? err.name : '' } }));
     }
     debugConsole?.warn('[jamera] renderer: PIXI not ready, aborting:', err instanceof Error ? err.message : err);
     return;

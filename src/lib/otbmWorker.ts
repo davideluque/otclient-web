@@ -7,7 +7,7 @@
  * heavy parse no longer blocks the render loop.
  *
  * Protocol (see otbmParser.ts on the main side):
- *   IN  { type: 'init', buffer: ArrayBuffer }   transferred, no reply
+ *   IN  { type: 'init', buffer, opts? }        buffer transferred, no reply
  *   IN  { type: 'parse', id: number, region }   parses, replies once
  *   OUT { id: number, result: OtbmFile }        success
  *   OUT { id: number, error: string }           failure or no-init
@@ -15,9 +15,9 @@
 
 import { ParseError } from './parseError';
 import { parseOtbmRegion } from './otbm';
-import type { OtbmRegion } from './otbm';
+import type { OtbmParseOptions, OtbmRegion } from './otbm';
 
-type InitMessage = { type: 'init'; buffer: ArrayBuffer };
+type InitMessage = { type: 'init'; buffer: ArrayBuffer; opts?: OtbmParseOptions };
 type ParseMessage = { type: 'parse'; id: number; region: OtbmRegion };
 type InboundMessage = InitMessage | ParseMessage;
 
@@ -28,6 +28,7 @@ type InboundMessage = InitMessage | ParseMessage;
 declare const self: DedicatedWorkerGlobalScope;
 
 let buffer: ArrayBuffer | null = null;
+let opts: OtbmParseOptions = {};
 
 self.onmessage = (e: MessageEvent<InboundMessage>) => {
   const msg = e.data;
@@ -37,6 +38,7 @@ self.onmessage = (e: MessageEvent<InboundMessage>) => {
 
   if (msg.type === 'init') {
     buffer = msg.buffer;
+    opts = msg.opts ?? {};
     return;
   }
 
@@ -49,7 +51,7 @@ self.onmessage = (e: MessageEvent<InboundMessage>) => {
       return;
     }
     try {
-      const result = parseOtbmRegion(buffer, msg.region);
+      const result = parseOtbmRegion(buffer, msg.region, opts);
       self.postMessage({ id: msg.id, result });
     } catch (err) {
       self.postMessage({

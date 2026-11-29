@@ -5,7 +5,7 @@ import { debugConsole } from './lib/debugConsole';
 import { Application, Container } from 'pixi.js';
 import { parseDat, DatAttr } from './lib/dat';
 import { parseSpr, releaseSprBuffer } from './lib/spr';
-import { parseOtb } from './lib/otb';
+import { parseOtb, subTypeServerIds } from './lib/otb';
 import { findMapSpawn } from './lib/mapSpawn';
 import { OtbmParser } from './lib/otbmParser';
 import { buildAtlasPages, collectReferencedSpriteIds, computeAtlasLayout } from './lib/atlas';
@@ -215,7 +215,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
   // passes above ran synchronously before the transfer, when the
   // buffer was still here.)
   const otbmParser = new OtbmParser();
-  otbmParser.setBuffer(loaded.otbm);
+  otbmParser.setBuffer(loaded.otbm, { subTypeItemIds: subTypeServerIds(otb) });
 
   const initialRegion: OtbmRegion = regionAround(spawn);
   const otbm: OtbmFile = await otbmParser.parseRegion(initialRegion).catch(error => {

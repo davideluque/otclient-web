@@ -149,6 +149,15 @@ describe('OtbmParser', () => {
     await expect(parser.parseRegion(region)).rejects.toThrow('destroyed');
   });
 
+  it('passes parse options with the init message', () => {
+    const mock = new MockWorker();
+    const parser = new OtbmParser({ workerFactory: () => mock });
+    const buf = new ArrayBuffer(8);
+    const opts = { subTypeItemIds: new Set([2016]) };
+    parser.setBuffer(buf, opts);
+    expect(mock.posted[0].message).toEqual({ type: 'init', buffer: buf, opts });
+  });
+
   it('setBuffer after destroy throws', () => {
     const mock = new MockWorker();
     const parser = new OtbmParser({ workerFactory: () => mock });

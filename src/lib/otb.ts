@@ -254,8 +254,22 @@ export function floorChangeClientIds(otb: OtbFile): Set<number> {
 
 /** The 7.6 OTB node-type groups this client cares about (itemloader.h). */
 export const OtbGroups = {
+  Splash: 11,
+  Fluid: 12,
   Door: 13,
 } as const;
+
+/** Server ids of item types that carry a count or fluid subtype
+ *  (stackables, splashes, fluid containers — Jamera's Item::CreateItem). */
+export function subTypeServerIds(otb: OtbFile): Set<number> {
+  const ids = new Set<number>();
+  for (const item of otb.items) {
+    if ((item.flags & OtbFlags.Stackable) !== 0 || item.group === OtbGroups.Splash || item.group === OtbGroups.Fluid) {
+      ids.add(item.serverId);
+    }
+  }
+  return ids;
+}
 
 /** Client ids of items the server expects to receive through UseItem (0x82).
  * This includes containers/corpses, doors, ladders, levers and grates.

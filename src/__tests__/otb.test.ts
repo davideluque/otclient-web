@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ParseError } from '../lib/parseError';
-import { parseOtb, useableClientIds, OtbAttr, OtbGroups } from '../lib/otb';
+import { parseOtb, useableClientIds, subTypeServerIds, OtbAttr, OtbGroups, OtbFlags } from '../lib/otb';
 
 const NODE_START = 0xfe;
 const NODE_END = 0xff;
@@ -214,5 +214,17 @@ describe('useableClientIds', () => {
   it('parses the node-type group byte', () => {
     const otb = parseOtb(buildOtb([{ serverId: 1211, clientId: 1630, group: OtbGroups.Door }]));
     expect(otb.items[0].group).toBe(OtbGroups.Door);
+  });
+});
+
+describe('subTypeServerIds', () => {
+  it('collects stackables, splashes and fluid containers by server id', () => {
+    const ids = subTypeServerIds(parseOtb(buildOtb([
+      { serverId: 100, clientId: 1, flags: OtbFlags.Stackable },
+      { serverId: 101, clientId: 2, group: OtbGroups.Splash },
+      { serverId: 102, clientId: 3, group: OtbGroups.Fluid },
+      { serverId: 103, clientId: 4, group: OtbGroups.Door },
+    ])));
+    expect(ids).toEqual(new Set([100, 101, 102]));
   });
 });

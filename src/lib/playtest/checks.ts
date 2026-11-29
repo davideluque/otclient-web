@@ -83,7 +83,11 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     id: 'black',
     issue: '#454',
     title: 'No stuck black areas',
-    steps: ['Walk around, change floors, come back', 'If an area stays black, stand still 5 seconds, then reply'],
+    steps: [
+      'Walk around, go up to higher floors, come back',
+      'Watch the left and right edges of the map',
+      'If an area stays black, stand still 5 seconds, then reply',
+    ],
     verdictHint: 'no part of the map stays black',
   },
   {

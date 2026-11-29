@@ -41,6 +41,37 @@ export function computeCoverZoom(screenWidth: number, screenHeight: number): num
   return screenWidth / (tilesAcross * TILE_SIZE);
 }
 
+/** Tiles from the centre of the player's tile to each canvas edge. */
+export function visibleTileExtent(
+  screenWidth: number, screenHeight: number, area: PlayArea, zoom: number,
+): { left: number; right: number; top: number; bottom: number } {
+  const tile = zoom * TILE_SIZE;
+  const cx = area.x + area.width / 2;
+  const cy = area.y + area.height / 2;
+  return { left: cx / tile, right: (screenWidth - cx) / tile, top: cy / tile, bottom: (screenHeight - cy) / tile };
+}
+
+/**
+ * The cover zoom fits the play area, but the canvas is full-bleed: on the
+ * TV (5% overscan insets) and beside a phone notch the margins showed a
+ * column the server never sends, black until the player walked into it
+ * (#454). Zoom in until no canvas edge reaches past the server window.
+ * Portrait keeps its wide view by design (see the header comment), so only
+ * the horizontal limit applies there.
+ */
+export function computeViewportZoom(screenWidth: number, screenHeight: number, area: PlayArea): number {
+  const atOne = visibleTileExtent(screenWidth, screenHeight, area, 1);
+  let zoom = Math.max(
+    computeCoverZoom(area.width, area.height),
+    atOne.left / (HALF_W_LEFT + 0.5),
+    atOne.right / (HALF_W_RIGHT + 0.5),
+  );
+  if (area.width > area.height) {
+    zoom = Math.max(zoom, atOne.top / (HALF_H_TOP + 0.5), atOne.bottom / (HALF_H_BOTTOM + 0.5));
+  }
+  return zoom;
+}
+
 /**
  * Size the renderer to the *visual* viewport and scale the stage to the
  * mobile play zoom — now, and again on every resize / orientation change /
@@ -66,7 +97,7 @@ export function bindViewportCover(app: Application): () => void {
     if (!(w >= 1) || !(h >= 1)) return; // hidden tab / mid-orientation
     const area = readPlayArea(w, h);
     if (area.width < 1 || area.height < 1) return;
-    const zoom = computeCoverZoom(area.width, area.height);
+    const zoom = computeViewportZoom(w, h, area);
     const previous = playAreas.get(app);
     const areaChanged = previous?.x !== area.x || previous.y !== area.y
       || previous.width !== area.width || previous.height !== area.height;

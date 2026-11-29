@@ -80,3 +80,17 @@ it('follows the newly pressed cardinal when rolling a shared hat across a diagon
   expect(frame(['right'])).toEqual([]);
   expect(frame(['up','right'])).toEqual([{focus:Direction.North}]);
 });
+
+it('dispatches a named slot action once and never casts or repeats it', () => {
+  const bindings = ['action:next', 'action:stop'];
+  const repeats = [true, true];
+  let state = idle();
+  const frame = (buttons: Button[], time: number) => {
+    state = mapFrame(state, {pressed:new Set(buttons), left:[0,0],right:[0,0]}, 'game', bindings, time, repeats);
+    return state.actions;
+  };
+  frame([],0);
+  expect(frame(['cross'],50)).toEqual(['next']);
+  expect(frame(['cross'],500)).toEqual([]);
+  expect(frame(['circle'],700)).toEqual(['stop']);
+});

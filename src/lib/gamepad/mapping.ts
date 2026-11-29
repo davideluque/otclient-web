@@ -1,3 +1,4 @@
+import { namedAction } from './actions';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
 
@@ -69,6 +70,11 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const words = bindings[slot];
       if (!words || !pressed.has(button)) return;
       const first = edge(button);
+      const command = namedAction(words);
+      if (command) {
+        if (first) actions.push(command.action);
+        return;
+      }
       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
       if (repeatSlots?.[slot] && (first || armed)) repeatingSlots |= 1 << i;
       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });

@@ -498,3 +498,19 @@ test('rolling a calibrated hat from north to northeast walks east', async ({page
   await expect(page.locator('body > canvas')).toBeVisible();
   await verifyHatRoll(page);
 });
+
+test('a named slot uses combat targeting, appears on the HUD, and never says its binding', async ({page}) => {
+  await fallbackSession(page);
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button',{name:'Controller spells',exact:true}).click();
+  await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
+  await page.getByRole('button',{name:'Target next monster',exact:true}).click();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(page.locator('.controller-hud li').first()).toHaveText('✕ Target next monster');
+  // The mapper intentionally consumes held buttons on the UI → game transition.
+  // Let it observe a neutral game frame before presenting the new press.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await tap(page,0);
+  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 1073741825')))).toBe(true);
+  expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.includes('action:next')))).toBe(false);
+});

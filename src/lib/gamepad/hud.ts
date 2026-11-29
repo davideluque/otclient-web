@@ -1,4 +1,5 @@
 import { spellByWords, spellIconUrl } from '../spells';
+import { namedAction } from './actions';
 import { glyphs, layers } from './bindings';
 
 function ensureStyles() {
@@ -30,6 +31,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     items.forEach((item, i) => {
       const words = bindings[layer * 6 + i] || '';
       if (item.dataset.words !== words) {
+        const command = namedAction(words);
         const spell = spellByWords(words);
         const icon = spell && spellIconUrl(spell);
         item.replaceChildren(glyphs[i] + ' ');
@@ -39,11 +41,11 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
           image.alt = spell.name;
           item.appendChild(image);
         }
-        item.append(words || '—');
-        item.title = spell ? spell.name + ' · ' + words : 'Empty slot';
+        item.append(command?.label || words || '—');
+        item.title = command ? command.label : spell ? spell.name + ' · ' + words : 'Empty slot';
         item.dataset.words = words;
       }
-      const cooling = String(!!words && cooldown(words) > now);
+      const cooling = String(!!words && !namedAction(words) && cooldown(words) > now);
       if (item.dataset.cooling !== cooling) item.dataset.cooling = cooling;
     });
   }, destroy: () => el.remove() };

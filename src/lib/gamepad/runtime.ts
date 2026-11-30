@@ -154,12 +154,22 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     button.dataset.padBack = '';
     button.focus();
   }
-  function networkNotice() {
+  function dismissNetworkNotice() {
+    if (!closedGame) return;
+    closedGame.close();
+    closedGame = null;
+    reset();
+  }
+  function networkNotice(reconnect?: () => void, giveUp?: () => void) {
     const panel = dialog('Game connection closed. Retry to return to login.');
     closedGame = panel;
     const retry = panel.button('Retry', () => {
+      giveUp?.();
       panel.close(); closedGame = null; reset();
       if (id && !profile && !controllerPaused) startCalibration();
+    });
+    if (reconnect) panel.button('Reconnect', () => {
+      reconnect();
     });
     retry.dataset.padBack = '';
     retry.focus();
@@ -279,14 +289,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', reset);
-  function leave(disconnected: boolean) {
+  function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
     document.querySelectorAll('[data-pad-dialog]').forEach(el => el.remove());
     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
     reset();
-    if (disconnected) networkNotice();
+    if (disconnected) networkNotice(reconnect, giveUp);
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
@@ -297,7 +307,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       gestures = on ? layouts.classic : layouts.standard;
       reset();
     },
-    leave, showEditor, startCalibration, showTester, stampMenu,
+    leave, dismissNetworkNotice, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();
       if (tv) document.documentElement.classList.remove('tv-modal-open');

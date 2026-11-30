@@ -135,15 +135,27 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
 
 // --- Login server -----------------------------------------------------
 
+const refusedLoginAttempts = new Map<number, number>();
+const refuseGame = new Set<number>();
+const queueReconnect = new Set<number>();
 const loginServer = net.createServer({ noDelay: true }, (socket) => {
-  socket.once('data', () => {
+  socket.once('data', (request: Buffer) => {
+    const account = request.length >= 23 ? request.readUInt32LE(19) : 0;
+    const remaining = refusedLoginAttempts.get(account) ?? 0;
+    if (remaining > 0) {
+      if (remaining === 1) refusedLoginAttempts.delete(account);
+      else refusedLoginAttempts.set(account, remaining - 1);
+      socket.end(new FrameWriter().u8(0x0a).str('Mock login refused.').frame());
+      return;
+    }
     const w = new FrameWriter();
     w.u8(0x14).str('1\nWelcome to the mock server.');
     w.u8(0x64);
-    w.u8(1); // one character
-    w.str('Trinity').str('Mock');
-    w.u8(127).u8(0).u8(0).u8(1); // worldIp (ignored by the client — proxy routes)
-    w.u16(GAME_PORT);
+    const names = account === 46811 ? ['First character', 'Trinity'] : ['Trinity'];
+    w.u8(names.length);
+    for (const name of names) {
+      w.str(name).str('Mock').u8(127).u8(0).u8(0).u8(1).u16(GAME_PORT);
+    }
     w.u16(30); // premium days
     socket.write(w.frame());
   });
@@ -162,6 +174,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   const player = { ...SPAWN };
   let strip = process.env.MOCK_GROUND_STRIP === '1';
   let entered = false;
+  let account = 0;
   let simulateTargetLoss = false;
   let buffered = Buffer.alloc(0);
 
@@ -277,14 +290,22 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   function handlePacket(payload: Buffer): void {
     const opcode = payload[0];
     if (!entered) {
-      const account = payload.length >= 10 ? payload.readUInt32LE(6) : 0;
+      account = payload.length >= 10 ? payload.readUInt32LE(6) : 0;
+      if (account === 46811 && payload.subarray(12, 12 + payload.readUInt16LE(10)).toString('latin1') !== 'Trinity') {
+        socket.end(new FrameWriter().u8(0x14).str('Wrong mock character.').frame());
+        return;
+      }
       // Reserved synthetic account: Protocol76::disconnectClient sends
       // U8 0x14 + reason string, then closes the socket.
+      if (refuseGame.delete(account)) {
+        socket.end(new FrameWriter().u8(0x14).str('Mock character refused.').frame());
+        return;
+      }
       if (account === REFUSED_ACCOUNT) {
         socket.end(new FrameWriter().u8(0x14).str('Mock refusal: the server is closed for maintenance.').frame());
         return;
       }
-      if ((account === 47001 || account === 47002) && !queuedAccounts.delete(account)) {
+      if (queueReconnect.delete(account) || ((account === 47001 || account === 47002) && !queuedAccounts.delete(account))) {
         queuedAccounts.add(account);
         // Protocol76::login sends the message and wait seconds, then closes the socket.
         socket.end(new FrameWriter().u8(0x16).str('Mock queue position 3.').u8(4).frame());
@@ -294,6 +315,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       return;
     }
     switch (opcode) {
+      case 0x14: socket.end(); break; // deliberate logout
       case 0x82: useCarriedItem(payload); break;
       case 0xd2:
         send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
@@ -377,6 +399,13 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           foodInCorpse = true;
           send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
           fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
+          break;
+        }
+        if (text === 'fixture drop session' || text === 'fixture refuse game reconnect' || text === 'fixture refuse reconnect') {
+          if (text === 'fixture refuse game reconnect') refuseGame.add(account);
+          if (text === 'fixture refuse reconnect') refusedLoginAttempts.set(account, account === 46803 ? 3 : 1);
+          if (account === 46810) queueReconnect.add(account);
+          socket.end();
           break;
         }
         if (text === 'fixture target loss') simulateTargetLoss = true;

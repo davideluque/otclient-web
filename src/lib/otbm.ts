@@ -26,6 +26,7 @@ export const OtbmAttr = {
   TeleDest: 0x08,
   Item: 0x09,
   Count: 0x0f,
+  RuneCharges: 0x0c,
   Charges: 0x16,
 } as const;
 
@@ -97,15 +98,18 @@ function makeReader(bytes: Uint8Array): BinaryReader {
  * Parse item attributes from a BinaryReader at the current position.
  * Reads attributes until the reader is exhausted.
  */
-function parseItemAttrs(reader: BinaryReader, item: OtbmItem): void {
+function parseItemAttrs(reader: BinaryReader, item: OtbmItem, legacyContainerTag: boolean): void {
   while (reader.position < reader.length) {
     const attrType = reader.getU8();
 
     switch (attrType) {
+      case OtbmAttr.RuneCharges:
       case OtbmAttr.Count:
         item.count = reader.getU8();
         break;
       case OtbmAttr.Charges:
+        // In Jamera this tag begins IOMapSerialize container contents, outside the OTBM attribute stream.
+        if (legacyContainerTag) return;
         item.count = reader.getU16();
         break;
       case OtbmAttr.ActionId:
@@ -181,6 +185,9 @@ function parseOtbmInternal(buffer: ArrayBuffer, opts: OtbmParseOptions, region?:
 
   // Version-0 writers (Jamera's Item::CreateItem) put the count/subtype
   // byte right after the id for stackables, splashes and fluid containers.
+  // OTB minor id 10 is the 8.20 item database. RME writes two-byte charges
+  // from that database onward, even when saving version-zero maps.
+  const legacyContainerTag = header.version === 0 && header.minorVersionItems < 10;
   const subTypeIds = header.version === 0 ? opts.subTypeItemIds : undefined;
   function readItem(r: BinaryReader): OtbmItem {
     const item: OtbmItem = { id: r.getU16() };
@@ -334,7 +341,7 @@ function parseOtbmInternal(buffer: ArrayBuffer, opts: OtbmParseOptions, region?:
         const r = makeReader(node.bytes);
         r.skip(1); // node type
         const item = readItem(r);
-        parseItemAttrs(r, item);
+        parseItemAttrs(r, item, legacyContainerTag);
         tile.items.push(item);
       }
 

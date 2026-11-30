@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-30', text: 'Loot corpses and browse nested containers with the controller. Take one item, choose a stack quantity or use Loot all.' },
   { date: '2026-11-30', text: 'Open Settings → Controller to calibrate, test, reset or forget your pad. Controller spells stays in the game menu.' },
   { date: '2026-11-30', text: 'Held walking now times the next step from the ground ahead and the measured connection delay on every device.' },
   { date: '2026-11-30', text: 'Tap R3 to interact with a door, lever, ladder or corpse. Hold R3 for the actions on the highlighted tile.' },

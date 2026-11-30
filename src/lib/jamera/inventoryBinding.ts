@@ -22,7 +22,7 @@ export interface InventoryBindingHandle {
 
 export interface InventoryBindingOptions extends InventoryPaneOptions {
   isContainer?: (itemId: number) => boolean;
-  nextContainerId?: () => number;
+  nextContainerId?: () => number | null;
   /**
    * Arms the canvas crosshair mode (InteractionsHandle.armUseWith) with
    * the tapped equipment slot as the 0x83 `from`. Absent (tests) the

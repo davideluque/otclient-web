@@ -20,7 +20,8 @@ try {
   await mkdir('test-results/chromium79',{recursive:true});
   for (const [width,height] of [[1280,720],[1920,1080]]) {
     console.log('Opening viewport',width,height);
-    const page = await browser.newPage();
+    const context = await browser.createIncognitoBrowserContext();
+    const page = await context.newPage();
     console.log('Page target ready');
     const errors = [];
     page.on('pageerror', e => { errors.push(e.message); console.error(e.stack || e.message); });
@@ -60,6 +61,6 @@ try {
       await page.screenshot({path:'test-results/chromium79/' + width + 'x' + height + '-failure.png'}).catch(console.error);
       throw error;
     }
-    await page.close();
+    await context.close();
   }
 } finally { await browser.close(); }

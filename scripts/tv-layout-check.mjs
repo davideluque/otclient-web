@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { fakeController, press, tap } from './controller-flow.mjs';
+import { fakeController, press, tap, tapStick } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 export async function checkLayout(page, info, width, height) {
@@ -146,7 +146,8 @@ export async function checkLayout(page, info, width, height) {
   await shot('settings');
   const slider = page.getByRole('slider',{name:'Night darkness'});
   await slider.focus();
-  await tap(page,14);
+  // Release after one sampled frame. Slow software rendering can otherwise trigger D-pad repeat.
+  await tapStick(page,14);
   await expect(slider).toHaveValue('95');
   await tap(page,3);
   await expect(slider).toHaveValue('100');

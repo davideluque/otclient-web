@@ -328,6 +328,11 @@ const login = mountLoginScreen(root, {
           {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
           {kind:'action' as const, label:'Use standard mapping', run:() => controller?.useStandard()},
           {kind:'action' as const, label:'Forget this controller', run:() => controller?.forgetCurrent()},
+          {
+            kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
+            get: () => controller?.classicSticks ?? false,
+            set: (on: boolean) => controller?.changeClassic(on),
+          },
         ],
       }] : []),
       ...(tvMode ? [

@@ -82,7 +82,7 @@ if (production) test('diagnostics save the TV observations on the proxy host', a
   await expect.poll(async () => {
     try {
       const report = JSON.parse(await readFile(file,'utf8'));
-      return report.fps > 0 && report.websocket.roundTripMs >= 0 && report.pads[0].buttonCount === 17
+      return report.fps > 0 && report.websocket.roundTripMs >= 0 && report.pads[0].buttonCount === 18
         && report.keys.some(e => e.code === 'ArrowDown' && e.ms >= 0)
         && report.features.moduleScript && report.features.dynamicImport && report.features.flexGap
         && typeof report.features.performanceMemory === 'boolean'
@@ -533,4 +533,40 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   await tap(page,0);
   await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 1073741825')))).toBe(true);
   expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.includes('action:next')))).toBe(false);
+});
+
+test('a right-stick assignment and Classic sticks use their distinct targets', async ({page}) => {
+  await fallbackSession(page);
+  const menu = page.locator('.game-menu-btn');
+  await menu.click();
+  await page.getByRole('button',{name:'Controller spells',exact:true}).click();
+  await page.getByRole('button',{name:'Stick and touchpad bindings'}).click();
+  await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
+  await page.getByRole('button',{name:'Target next monster',exact:true}).click();
+  await page.getByRole('button',{name:'Back to slots'}).click();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  // Release any UI-mode input and sample one neutral gameplay frame first.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const targets = () => page.evaluate(() => window.mockReplies.messages.map(s => /Target (\d+)$/.exec(s)).filter(Boolean).map(m => Number(m[1])));
+  await page.evaluate(() => { window.testPad.axes[2] = 1; });
+  await expect.poll(targets).toEqual([1073741825]);
+  await page.waitForTimeout(600);
+  expect(await targets()).toEqual([1073741825]);
+  await page.evaluate(() => { window.testPad.axes[2] = 0; });
+  await menu.click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('switch',{name:'Classic sticks'}).click();
+  await page.getByRole('button',{name:'Close settings'}).click();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await tap(page,11);
+  await expect.poll(targets).toEqual([1073741825,1073741826]);
+  await tap(page,10);
+  await expect.poll(targets).toEqual([1073741825,1073741826,0]);
+  await page.setViewportSize({width:1280,height:720});
+  await tap(page,8);
+  await select(page,'[data-pad-dialog]','Stick and touchpad bindings');
+  await select(page,'[data-pad-dialog]','Right stick ← Hold · Empty');
+  const last = page.getByRole('button',{name:'Right stick ← Hold · Empty'});
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
 });

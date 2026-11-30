@@ -15,7 +15,7 @@ import { openBindings } from './editor';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import './controller.css';
 
-export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void) {
+export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, deviceChanged: () => void) {
   function relaunch(event: Event) {
     if (String((event as CustomEvent).detail?.resetPad) !== 'true') return;
     const url = new URL(location.href);
@@ -60,7 +60,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let closedGame: ReturnType<typeof dialog> | null = null;
   let wizard: ReturnType<typeof calibrate> | null = null;
   let tester: ReturnType<typeof openInputTester> | null = null;
-  function showTester() { tester?.close(); tester = openInputTester(); }
+  function showTester(returnTo?: HTMLElement) { tester?.close(); tester = openInputTester(returnTo); }
   function stampMenu() {
     const stamp = document.querySelector<HTMLMetaElement>('meta[name="tv-build"]')?.content;
     const menu = document.querySelector('.game-menu-pane');
@@ -129,7 +129,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function reset() { padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
-  function startCalibration() {
+  function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
     controllerPaused = false;
     stopWizard();
@@ -137,8 +137,25 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (id !== null) saveProfile(id, learned);
       profile = learned;
       stopWizard();
-      showTester();
-    }, () => { controllerPaused = !profile; retryOnPress = !tv && !profile; stopWizard(); });
+      if (returnTo?.isConnected) returnTo.focus();
+      else showTester();
+    }, () => {
+      controllerPaused = !profile; retryOnPress = !tv && !profile; stopWizard();
+      if (returnTo?.isConnected) returnTo.focus();
+    });
+  }
+  function useStandard() {
+    if (!id) return;
+    saveProfile(id,'standard');
+    profile = standardProfile();
+    controllerPaused = retryOnPress = false;
+    reset();
+  }
+  function forgetCurrent() {
+    if (id) forgetProfile(id);
+    profile = null;
+    controllerPaused = true;
+    reset();
   }
   function showRescue() {
     stopWizard();
@@ -149,12 +166,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     function close() { panel.close(); rescue = null; reset(); closedGame?.el.querySelector('button')?.focus(); }
     const calibrateButton = panel.button('Recalibrate', () => { close(); startCalibration(); });
     const standard = panel.button('Use standard mapping', () => {
-      if (!id) return;
-      saveProfile(id,'standard'); profile = standardProfile(); controllerPaused = false; retryOnPress = false; close();
+      useStandard(); close();
     });
     const forget = panel.button('Forget this controller', () => {
-      if (id) forgetProfile(id);
-      profile = null; controllerPaused = true; close();
+      forgetCurrent(); close();
     });
     for (const button of [calibrateButton,standard,forget]) button.disabled = id === null;
     const without = panel.button('Continue without controller', () => { controllerPaused = true; close(); });
@@ -191,9 +206,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
-  function showEditor() {
+  function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures);
+    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures, returnTo);
   }
   function showSheet() {
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
@@ -205,6 +220,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if ((pad?.id ?? null) !== id) {
       const hadPad = id !== null;
       id = pad?.id ?? null;
+      deviceChanged();
       hint.hidden = id !== null;
       stopWizard();
       profile = pad ? loadProfile(pad) : null;
@@ -337,7 +353,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       gestures = on ? layouts.classic : layouts.standard;
       reset();
     },
-    leave, dismissNetworkNotice, showEditor, startCalibration, showTester, stampMenu,
+    get hasDevice() { return id !== null; },
+    useStandard, forgetCurrent, leave, dismissNetworkNotice, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();
       if (tv) document.documentElement.classList.remove('tv-modal-open');

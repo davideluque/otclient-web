@@ -163,7 +163,11 @@ export async function checkLayout(page, info, width, height) {
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],['Hotkeys','.spell-customizer'],
     ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Controller input tester','[data-pad-dialog]'],
   ]) {
-    await menu(label);
+    const settingsTool = label === 'Calibrate controller' || label === 'Controller input tester';
+    if (settingsTool) {
+      await menu('Settings');
+      await page.getByRole('button',{name:label,exact:true}).click();
+    } else await menu(label);
     await expect(page.locator(selector)).toBeVisible();
     if (label === 'Chat' || label === 'Changelog') {
       const card = page.locator(label === 'Chat' ? '.full-chat-card' : '.changelog-card');
@@ -178,6 +182,7 @@ export async function checkLayout(page, info, width, height) {
     }
     if (passive) await menu(label);
     else await page.keyboard.press('Escape');
+    if (settingsTool) await page.keyboard.press('Escape');
   }
   async function fixture(name) {
     await menu('Chat');

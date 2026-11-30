@@ -1,6 +1,7 @@
 import { carriedItemUse } from './carriedItemUse';
 import { debugConsole } from '../debugConsole';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
+import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { showActionSheet, type ActionSheetHandle, type ActionSheetAction } from '../actionSheet';
@@ -15,6 +16,8 @@ import type { ThingRef } from './interactions';
  * override per opcode.
  */
 export interface InventoryBindingHandle {
+  readonly items: ReadonlyMap<number, Readonly<MapTileItem>>;
+  subscribeItems(listener: () => void): () => void;
   /** Toggle pane visibility (wired to a game-menu entry). */
   toggle(): void;
   destroy(): void;
@@ -47,15 +50,21 @@ export function bindInventory(
 
   let pane: InventoryPaneHandle | null = null;
   let sheet: ActionSheetHandle | null = null;
+  const items = new Map<number, MapTileItem>();
+  const listeners = new Set<() => void>();
   let selectedSlot = 0;
-  const updateSlot = (wireSlot: number, itemId: number | null, count?: number): void => {
+  const updateSlot = (wireSlot: number, item: MapTileItem | null): void => {
     if (wireSlot === selectedSlot) {
       sheet?.close();
       sheet = null;
       selectedSlot = 0;
     }
     const name = slotName(wireSlot);
-    if (name) ensurePane().setSlot(name, itemId, count);
+    if (!name) return;
+    if (item) items.set(wireSlot,item);
+    else items.delete(wireSlot);
+    ensurePane().setSlot(name,item?.id ?? null,item?.count);
+    for (const listener of listeners) listener();
   };
   let open = false;
   const ensurePane = (): InventoryPaneHandle => {
@@ -130,13 +139,18 @@ export function bindInventory(
 
   dispatcher.on(op.InventorySet, (p) => {
     const { slot, item } = protocol.inventory.parseSet(p);
-    updateSlot(slot, item.id, item.count);
+    updateSlot(slot, item);
   });
   dispatcher.on(op.InventoryClear, (p) => {
     updateSlot(protocol.inventory.parseClear(p).slot, null);
   });
 
   return {
+    items,
+    subscribeItems(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     toggle: () => {
       open = !open;
       ensurePane().setVisible(open);
@@ -146,6 +160,8 @@ export function bindInventory(
       dispatcher.off(op.InventoryClear);
       sheet?.close();
       pane?.destroy();
+      listeners.clear();
+      items.clear();
     },
   };
 }

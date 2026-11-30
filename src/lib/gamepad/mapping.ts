@@ -13,7 +13,7 @@ export interface Snapshot {
   right: readonly [number, number];
 }
 export type Mode = 'game' | 'ui';
-export type Action = 'activate' | 'back' | 'menu' | 'phrases' | 'sheet' | 'interact' | 'tile-options' | 'next' | 'stop'
+export type Action = 'activate' | 'back' | 'menu' | 'phrases' | 'sheet' | 'next' | 'stop'
   | { turn: Direction } | { cast: string } | { focus: Direction };
 export interface Mapping {
   actions: Action[];

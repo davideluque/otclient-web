@@ -76,8 +76,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
 
   const send = (packet: { toUint8Array(): Uint8Array }): boolean => {
     try {
-      client.send(packet as Parameters<GameClient['send']>[0]);
-      return true;
+      return client.send(packet as Parameters<GameClient['send']>[0]);
     } catch (e) {
       debugConsole?.warn('[jamera] combat send failed:', e instanceof Error ? e.message : e);
       return false;

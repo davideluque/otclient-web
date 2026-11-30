@@ -266,7 +266,7 @@ export class GameClient {
    * `protocol.config.useXTEA` so 8.x implementations get encrypted
    * payloads automatically.
    */
-  send(packet: OutputPacket): void {
+  send(packet: OutputPacket): boolean {
     if (this.state !== 'in_game') {
       recordFailure('Packet send failed');
       throw new Error(`Cannot send packet: client state is ${this.state}`);
@@ -278,7 +278,7 @@ export class GameClient {
       recordFailure('Packet send failed');
       throw new Error('Cannot send packet: game connection is not initialized');
     }
-    this.gameConn.send(packet, this.protocol.config.useXTEA);
+    return this.gameConn.send(packet, this.protocol.config.useXTEA);
   }
 
   private handleLoginResponse(packet: InputPacket): void {

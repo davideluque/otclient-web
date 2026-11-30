@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {expect,test} from '@playwright/test';
-import {fakeController, tap} from './controller-flow.mjs';
+import {fakeController, select, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
 for (const [width,height] of [[1280,720],[390,844]]) {
@@ -59,9 +59,10 @@ test('controller can download and dismiss an account-server refusal without expo
   await expect(page.locator('[data-role=error]')).toHaveText('Mock login refused.');
   const link=page.getByRole('link',{name:'Save diagnostics'});
   await expect(link).toBeVisible();
+  // A report must leave the parent login controls reachable without dismissing it.
   await tap(page,13);
-  await expect(link).toBeFocused();
-  const [download]=await Promise.all([page.waitForEvent('download'),tap(page,0)]);
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
+  const [download]=await Promise.all([page.waitForEvent('download'),select(page,'.jamera-login','Save diagnostics')]);
   const report=JSON.parse(await readFile(await download.path(),'utf8'));
   expect(report).toContainEqual({level:'error',message:'Account login refused',time:expect.any(String)});
   expect(JSON.stringify(report)).not.toContain('Mock login refused');

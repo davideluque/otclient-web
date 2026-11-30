@@ -63,11 +63,12 @@ export function dismissDiagnostics(): void {
 function showFailure(): void {
   if (notice) return;
   const panel = document.createElement('div');
-  panel.setAttribute('role','dialog');
+  panel.dataset.diagnosticReport = '';
   panel.setAttribute('aria-label','Diagnostic report');
   const login = document.querySelector<HTMLElement>('.jamera-login:not([hidden])');
   const loader = document.getElementById('loader');
   const host = login ?? (loader?.getClientRects().length ? loader : null);
+  panel.setAttribute('role', login ? 'group' : 'dialog');
   panel.style.cssText = 'background:#222;color:white;padding:.4em .7em;white-space:nowrap';
   // During login the actions participate in the form layout. An in-game
   // renderer failure stays below Chat, the minimap and controller controls.

@@ -136,6 +136,7 @@ export function createContainerPane(
   const renderWindow = (container: OpenContainer): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
+    win.dataset.containerId = String(container.id);
     const head = document.createElement('div');
     head.className = 'head';
     const name = document.createElement('span');

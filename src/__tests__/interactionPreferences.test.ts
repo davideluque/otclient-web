@@ -18,3 +18,13 @@ describe('tap-to-walk preference', () => {
     expect(loadTapToWalk()).toBe(false);
   });
 });
+
+it('migrates the prior device choice once and retains later changes', () => {
+  localStorage.clear();
+  resetTapToWalkCache();
+  localStorage.setItem('jamera.tapToWalk','false');
+  expect(loadTapToWalk()).toBe(false);
+  localStorage.setItem('jamera.tapToWalk','true');
+  resetTapToWalkCache();
+  expect(loadTapToWalk()).toBe(false);
+});

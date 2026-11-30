@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-13', text: 'Settings now remembers Show metrics on this device. An explicit metrics launch flag takes precedence for that launch.' },
   { date: '2026-12-23', text: 'Assign Quick chat to any controller button in Controller spells. It opens your phrases with a nearby NPC conversation first, so you can greet, trade and answer without leaving the dialog.' },
   { date: '2026-12-23', text: 'Chat has real channels: tap # (or pick Channels with the controller) to see the server\'s channel list and join one, leave a channel with × on its tab, and start a private chat by name. Private messages you receive open their own tab. On 7.6 the Game Chat, Trade and Help tabs now actually join those channels.' },
   { date: '2026-12-22', text: 'Walking is smoother on TVs and slower phones, especially at night: each step does about half the work it used to.' },

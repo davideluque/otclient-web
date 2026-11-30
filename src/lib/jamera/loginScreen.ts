@@ -37,7 +37,7 @@ export interface MountOptions {
    * transitions to `in_game`). Receives the live GameClient so follow-up
    * code can register packet handlers, send chat, etc.
    */
-  onEnterGame?: (client: GameClient) => void;
+  onEnterGame?: (client: GameClient, character: CharacterInfo | null) => void;
 
   /**
    * Invoked when the session leaves the game world (in_game → anything
@@ -231,7 +231,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       retrying = offered = resumed = false;
       failures = 0;
       ui.reconnect.hidden = ui.giveUp.hidden = true;
-      opts.onEnterGame?.(client);
+      opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
       if (opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value) offerReconnect();

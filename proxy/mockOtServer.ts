@@ -219,6 +219,13 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     player.x += dx;
     player.y += dy;
     const w = new FrameWriter();
+    if (account === 50602 && direction === 'east' && player.x === SPAWN.x + 1) {
+      player.z = 8;
+      w.u8(0x64).pos(player.x,player.y,player.z);
+      writeMapArea(w,18,14,player.z,player.x-8,strip);
+      send(w);
+      return;
+    }
     w.u8(opcode);
     // The new edge slice: a column for east/west, a row for north/south.
     const left = dx === 1 ? player.x + 9 : player.x - 8;

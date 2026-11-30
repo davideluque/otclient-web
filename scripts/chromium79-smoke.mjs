@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { controllerFlow, fakeController, verifyHatRoll } from './controller-flow.mjs';
+import { controllerFlow, fakeController, select, tap, tapStick, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 const [executablePath, url] = process.argv.slice(2);
@@ -37,6 +37,22 @@ try {
     try {
       await controllerFlow(page,url,true,false,async () => {
         await page.screenshot({path:'test-results/chromium79/' + width + 'x' + height + '-world.png'});
+        await tap(page,9);
+        await select(page,'.game-menu-pane.open','Settings');
+        await page.waitForSelector('.settings-pane.open');
+        // Real Chromium 79 traverses Display with the same mapped controls as the TV.
+        for (let step=0; step<3; step++) await tapStick(page,13);
+        await tapStick(page,15);
+        await page.waitForFunction(() => document.activeElement.textContent === 'Fixed');
+        await tapStick(page,13);
+        await tapStick(page,14);
+        await page.waitForFunction(() => document.activeElement.type === 'range' && document.activeElement.value === '95');
+        await tapStick(page,3);
+        await page.waitForFunction(() => document.activeElement.value === '100');
+        await tapStick(page,5);
+        await page.waitForFunction(() => document.querySelector('.settings-tabs [aria-selected=true]').textContent === 'Controller');
+        await tap(page,9);
+        await page.waitForFunction(() => !document.querySelector('.settings-pane.open'));
         await verifyHatRoll(page);
       });
       if (errors.length) throw Error(errors.join('\n'));

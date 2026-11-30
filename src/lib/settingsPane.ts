@@ -91,7 +91,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       group.append(description);
       legend.appendChild(group);
     }
-    keys([padLabels.activate], entry ? action : 'Open');
+    if (entry?.kind === 'slider') keys(['←','→'],'Adjust');
+    else keys([padLabels.activate], entry ? action : 'Open');
     keys([padLabels.previous, padLabels.next], 'Section');
     if (entry && entry.kind !== 'action') keys([padLabels.reset],'Reset this one');
     keys([padLabels.back], 'Back');
@@ -101,8 +102,10 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     else if (entry.kind !== 'action') entry.set(entry.defaultValue);
   }
   function refresh() {
+    const previousEntry = focusedEntry();
+    const focusedTab = tabs.contains(document.activeElement);
     sectionsShown = sections.filter(name => entries.some(entry => entry.section === name && visible(entry)));
-    if (!sectionsShown.includes(section)) section = sectionsShown[0] ?? 'Display';
+    if (!sectionsShown.includes(section)) section = sectionsShown.includes('Display') ? 'Display' : sectionsShown[0] ?? 'Display';
     title.textContent = section;
     panel.setAttribute('aria-label',section);
     for (const [name, tab] of nav) {
@@ -118,6 +121,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     for (const [name, heading] of groups) heading.hidden = !shown.some(entry => entry.group === name);
     resetSection.hidden = !shown.some(entry => entry.kind !== 'action');
     resetSection.textContent = 'Reset ' + section + ' to defaults';
+    if (previousEntry && !shown.includes(previousEntry)) firstRow();
+    else if (focusedTab && document.activeElement?.closest('[hidden]')) nav.get(section)?.focus();
     showHelp(focusedEntry());
   }
   function focusedEntry() {
@@ -177,6 +182,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     if (entry.kind === 'action') {
       const item = button('',entry.label);
       item.addEventListener('click', () => entry.run(item));
+      row.addEventListener('click', event => { if (!item.contains(event.target as Node)) item.click(); });
       target = item;
       row.appendChild(item);
     } else {
@@ -242,7 +248,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
 
   function close() {
     el.classList.remove('open');
-    if (previousFocus?.isConnected) previousFocus.focus();
+    if (previousFocus?.isConnected && !previousFocus.closest('.game-menu-pane:not(.open)') && previousFocus.getClientRects().length) previousFocus.focus();
+    else document.querySelector<HTMLElement>('.game-menu-btn')?.focus();
   }
   function navigate(action: string) {
     const onTab = tabs.contains(document.activeElement);
@@ -285,8 +292,24 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   });
   const commands: Record<string,string> = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'activate',Escape:'back'};
   el.addEventListener('keydown', event => {
+    if (event.key === 'Tab') {
+      controllerInput = false;
+      showHelp(focusedEntry());
+      const stops = Array.from(el.querySelectorAll<HTMLElement>('button:enabled,input:enabled,[tabindex="0"]'))
+        .filter(item => item.tabIndex >= 0 && item.getClientRects().length);
+      const boundary = event.shiftKey ? stops[0] : stops[stops.length-1];
+      if (document.activeElement === boundary) {
+        event.preventDefault();
+        (event.shiftKey ? stops[stops.length-1] : stops[0])?.focus();
+      }
+      return;
+    }
     const action = commands[event.key];
-    if (!action || event.defaultPrevented) return;
+    if (!action || event.defaultPrevented) {
+      // Preserve native button and browser shortcuts while keeping held game keys out of the world.
+      event.stopPropagation();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     controllerInput = false;

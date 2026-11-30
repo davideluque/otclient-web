@@ -119,9 +119,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     return scope;
   }
-  function goBack(surface: HTMLElement | null) {
+  function goBack(surface: HTMLElement | null, fromPad = true) {
     if (surface?.matches('.jamera-login')) cancelCharacterSelect();
-    else back(surface);
+    else back(surface, fromPad);
   }
   // Options toggles the game menu: from any depth it closes every open surface.
   // A surface may step back inside itself (the spell picker returns to its slot
@@ -335,7 +335,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   });
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
-      e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
+      e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope(), false);
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) showRescue();
@@ -343,7 +343,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat && performance.now()-lastCircle > 200) {
         clearTimeout(backTimer);
-        backTimer = setTimeout(() => goBack(currentScope()), id !== null ? 100 : 0);
+        backTimer = setTimeout(() => goBack(currentScope(), false), id !== null ? 100 : 0);
       }
     } else if (tv) {
       const recent = padKeys.get(e.key);

@@ -86,3 +86,39 @@ it('runs a settings action from its labelled row and supplies the focus return b
     expect(button.closest('.settings-row')?.textContent).toContain('Inspect the pad.');
   } finally { pane.destroy(); }
 });
+
+it('keeps focus on a visible row when a device disconnects', () => {
+  let connected = true;
+  const pane = createSettingsPane([
+    {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>true,set:()=>{}},
+    {kind:'toggle',section:'Controller',label:'Classic sticks',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
+  ]);
+  pane.open();
+  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'next',pad:true}}));
+  expect(document.activeElement).toBe(sw('Classic sticks'));
+  connected = false;
+  pane.refresh();
+  expect(document.activeElement).toBe(sw('Minimap'));
+  pane.destroy();
+});
+
+it('shows the left and right controls in the slider legend', () => {
+  const pane = createSettingsPane([{kind:'slider',section:'Display',label:'Brightness',defaultValue:100,min:0,max:100,step:5,get:()=>100,set:()=>{}}]);
+  pane.open();
+  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'left',pad:true}}));
+  expect(pane.el.querySelector('.settings-legend')?.textContent).toContain('←→');
+  expect(pane.el.querySelector('.settings-legend')?.textContent).not.toContain('✕Change');
+  pane.destroy();
+});
+
+it('keeps walking keys off the game while Settings has focus', () => {
+  const pane = createSettingsPane([{kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>true,set:()=>{}}]);
+  let reachedGame = false;
+  const gameKey = () => { reachedGame = true; };
+  window.addEventListener('keydown', gameKey);
+  try {
+    pane.open();
+    sw('Minimap').dispatchEvent(new KeyboardEvent('keydown',{key:'w',code:'KeyW',bubbles:true}));
+    expect(reachedGame).toBe(false);
+  } finally { window.removeEventListener('keydown',gameKey); pane.destroy(); }
+});

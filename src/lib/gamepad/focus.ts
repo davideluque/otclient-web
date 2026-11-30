@@ -265,10 +265,10 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
   }
 }
 
-export function back(scope: HTMLElement | null): void {
+export function back(scope: HTMLElement | null, fromPad = true): void {
   if (!scope) { document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); return; }
   if (scope.matches('.settings-pane')) {
-    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'back',pad:true}}));
+    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'back',pad:fromPad}}));
     return;
   }
   if (scope instanceof HTMLDialogElement && scope.open) {

@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, tap} from './controller-flow.mjs';
+import {fakeController, tap, tapStick} from './controller-flow.mjs';
 
 for (const [width, height] of [[1280,720], [390,844], [844,390]]) {
   test('Display opens full-screen with live choices at ' + width, async ({page}, info) => {
@@ -29,7 +29,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) {
     await expect(minimap).toBeFocused();
     const day = settings.getByRole('group',{name:'Day and night'});
     if (tv) {
-      for (let i=0;i<3;i++) await tap(page,13);
+      for (let i=0;i<3;i++) await tapStick(page,13);
       await expect(day.getByRole('button',{name:'Follow the game'})).toBeFocused();
       await expect(settings.locator('.settings-legend')).toBeVisible();
       await expect(page.locator('.tv-button-guide')).toBeHidden();

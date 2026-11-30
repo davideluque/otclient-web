@@ -9,7 +9,7 @@ It is off by default. Without the flag nothing is recorded, and no timers or lis
 1. Restart the proxy so it has the `/playtest` endpoint. It prints `Playtest sink: POST /playtest → <absolute path>` when it starts.
 2. Open the game with `playtest=1`:
    - Desktop or phone: `http://<host>:5173/jamera.html?proxy=ws://<host>:8090&playtest=1`
-   - LG TV: `npm run tv:play -- --playtest` (works with `--metrics` too) builds, serves and opens the app in playtest mode. To relaunch while the host runs, use `npm run tv:launch -- --playtest`.
+   - LG TV: `npm run tv:play -- --playtest` (works with `--metrics` too) builds, serves and opens the app in playtest mode. To change launch options, run `npm run tv:play -- --playtest` again: it closes the app first, because relaunching an open app keeps its old page and options.
 3. Log in. The Default tab stays selected; open the Playtest tab for one line per check, for example:
 
    `[tap] Stand still. Tap a direction once, ten times, standing still between taps. Expect: each tap moves exactly one tile. When done type: /pt tap ok  (or /pt tap bad <what you saw>)`

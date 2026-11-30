@@ -190,14 +190,23 @@ async function main() {
     let up = false;
     for (let i = 0; i < 30 && !(up = await reachable(env.HOST_IP, ports[0])); i++) await new Promise((r) => setTimeout(r, 1000));
     if (!up) { say('!', 'The TV host did not answer, so OTClient was not opened on the TV.'); return; }
-    const run = (args) => new Promise((done) => {
-      const child = spawn(process.execPath, args, { stdio: 'ignore', env });
-      child.on('error', () => done(false));
-      child.on('exit', (code) => done(code === 0));
+    const run = (cmd, args) => new Promise((done) => {
+      let out = '';
+      const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'], env });
+      child.stdout.on('data', (chunk) => { out += chunk; });
+      child.on('error', () => done({ ok: false, out }));
+      child.on('exit', (code) => done({ ok: code === 0, out }));
     });
-    await run(['scripts/tv.mjs', 'close']);
-    if (await run(['scripts/tv.mjs', 'launch', ...flags])) say('📺', `Opened OTClient on the TV${flags.length ? ' with ' + flags.join(' ') : ''}.`);
-    else say('!', 'Could not open OTClient on the TV. Check that it is on and Developer Mode is active, then run npm run tv:launch.');
+    // A launch that reaches a still-open app only relaunches the old page, so
+    // confirm it closed. Closing an app that is not running is fine.
+    await run(process.execPath, ['scripts/tv.mjs', 'close']);
+    const running = await run('ares-launch', ['-d', env.TV_DEVICE || 'sofa', '--running']);
+    if (running.ok && running.out.includes('org.otclient.tv')) {
+      say('!', 'Could not close OTClient on the TV, so it would keep its old build and options. Close it with the remote, then run this again.');
+      return;
+    }
+    if ((await run(process.execPath, ['scripts/tv.mjs', 'launch', ...flags])).ok) say('📺', `Opened OTClient on the TV${flags.length ? ' with ' + flags.join(' ') : ''}.`);
+    else say('!', 'Could not open OTClient on the TV. Check that it is on and Developer Mode is active, then run this again.');
   };
 
   // 6. Serve until Ctrl-C. Check again: the host may have started or stopped meanwhile.

@@ -33,7 +33,7 @@ The launcher also opens a game hosted on a server over HTTPS, so the computer ca
 From then on, open OTClient from TV Home. The app goes to `https://<site>/jamera.html` with `proxy=wss://<site>/ws`. Set `TV_PROXY_PATH=/other` or `TV_PROXY_PORT=8443` while packaging if the proxy is elsewhere on the same host. `TV_ORIGIN=https://<site> npm run tv:launch` launches the hosted game once without repackaging, and the app remembers it. A plain `npm run tv:launch` from the Mac still opens the Mac's game for that launch only. Pad profiles and saved logins belong to the origin, so they start empty on the hosted site.
 
 
-Press and release a button once to make the browser expose the pad. D-pad or left stick moves one cardinal direction. ✕ ○ □ △ R1 R2 cast the six visible incantations. Hold L1, L2 or both for the other three layers. R3 cycles living monsters, nearest first. L3 clears the attack. Options opens the game menu and closes it again from any depth. Create shows or closes the layout.
+Press and release a button once to make the browser expose the pad. D-pad or left stick moves one cardinal direction. ✕ ○ □ △ R1 R2 cast the six visible incantations. Hold L1, L2 or both for the other three layers. Tap L3 to cycle living monsters, nearest first. Hold L3 for 450 ms to clear the attack. Settings → Classic sticks restores R3 target and L3 stop. Options opens the game menu and closes it again from any depth. Create shows or closes the layout.
 
 Choose **Controller spells** to assign or clear any slot. Changes take effect immediately. **Calibrate controller** learns the raw inputs one at a time and stores the profile by device ID. Follow the neutral and release prompts. An unknown mapping opens calibration on first connection. Every game session displays the active layer and cooling spells in the controller HUD.
 
@@ -58,7 +58,7 @@ Use the [controller guide](CONTROLS.md) for the in-game controls. [TOMORROW.md](
 
 ## Limits
 
-Use L1 + Create for phrases and free text, and the right stick to scroll full chat. Inventory management, targeted runes and world interactions still require a pointer. Movement on this branch is cardinal. Ctrl + arrow turns in place on a keyboard. The controller has no turn binding yet. The binding editor lists spell incantations, including spells that conjure items. Actual availability depends on character vocation, learned spells, mana and the server. The system owns PS. A missing device report means hardware verification is still pending.
+Use L1 + Create for phrases and free text, and the right stick to scroll full chat. Inventory management, targeted runes and world interactions still require a pointer. Movement on this branch is cardinal. Ctrl + arrow turns in place on a keyboard. Push the right stick to turn in place. The binding editor lists spell incantations, including spells that conjure items. Actual availability depends on character vocation, learned spells, mana and the server. The system owns PS. A missing device report means hardware verification is still pending.
 
 The baseline uses one mock atlas page. The real asset set, CPU/GPU memory, Bluetooth mapping and sustained frame rate require measurement on the TV before changing resolution or atlas allocation. Developer Mode expires on the TV's own countdown. Open Developer Mode and extend the session before it expires. If the app was removed, enable Dev Mode again, verify the CLI key, and run the deployment command again.
 

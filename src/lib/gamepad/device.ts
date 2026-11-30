@@ -14,6 +14,7 @@ const standardOrder: Button[] = ['cross','circle','square','triangle','l1','r1',
 export function standardProfile(): Profile {
   const profile = {} as Profile;
   standardOrder.forEach((name, button) => { profile[name] = { button }; });
+  profile.touchpad = { button:17 }; // Button 16 belongs to the system.
   controls.slice(buttons.length).forEach((name, i) => {
     profile[name] = { axis: Math.floor(i / 2), neutral: 0, active: i % 2 === 0 ? 1 : -1 };
   });
@@ -103,6 +104,8 @@ export function loadProfile(pad: RawPad): Profile | null {
   try {
     const saved = JSON.parse(localStorage.getItem('jamera.pad.' + pad.id) ?? 'null');
     if (saved === 'standard') return standardProfile();
+    // Profiles saved before touchpad calibration have no entry for it.
+    if (saved && typeof saved === 'object' && !('touchpad' in saved)) saved.touchpad = null;
     if (saved && controls.every((name) => {
       const src = saved[name];
       if (src === null) return true;

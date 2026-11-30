@@ -66,6 +66,12 @@ export function parseChannelClose(packet: InputPacket): number {
 
 // --- Outgoing packet builders ---
 
+export function buildRequestChannels(): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(0x97);
+  return out;
+}
+
 /**
  * Build a Say packet (local chat on the map).
  */

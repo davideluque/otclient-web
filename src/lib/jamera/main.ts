@@ -154,6 +154,10 @@ const login = mountLoginScreen(root, {
   autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onLeaveGame: (reconnect, giveUp) => {
+    if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
+      // The login screen has just become visible. Keep its recovery actions together.
+      recordFailure('Connection unavailable');
+    }
     playtest?.leaveGame();
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;

@@ -69,3 +69,21 @@ test('controller can download and dismiss an account-server refusal without expo
   await tap(page,1);
   await expect(link).toHaveCount(0);
 });
+
+test('a short phone can reach both failure actions below the character list', async ({page}) => {
+  await page.setViewportSize({width:844,height:390});
+  for (const [file,body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/'+file, route=>route.fulfill({body}));
+  }
+  await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
+  await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).recordFailure('Game renderer failed to start'));
+  const login = page.locator('.jamera-login');
+  await expect(login.getByRole('link',{name:'Save diagnostics'})).toBeInViewport({ratio:1});
+  await expect(login.getByRole('button',{name:'Dismiss diagnostics'})).toBeInViewport({ratio:1});
+  await login.getByRole('button',{name:'Dismiss diagnostics'}).click();
+  await expect(login.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+});

@@ -184,10 +184,11 @@ export class GameClient {
     });
 
     this.gameConn.setErrorHandler((err) => {
+      const admissionFailed = this.state === 'entering_game';
       this.gameConn?.disconnect();
-      recordFailure('Connection unavailable');
       this.events.onLoginError?.(err);
       this.setState('disconnected');
+      if (admissionFailed) recordFailure('Connection unavailable');
     });
 
     try {

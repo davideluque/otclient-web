@@ -56,16 +56,18 @@ export function diagnosticsCount(): number { return entries.length; }
 
 export function dismissDiagnostics(): void {
   pendingFailure = false;
+  notice?.parentElement?.classList.remove('has-report');
   notice?.remove();
   notice = null;
 }
 
 function showFailure(): void {
-  if (notice) return;
+  const login = document.querySelector<HTMLElement>('.jamera-login:not([hidden])');
+  if (notice && (!login || notice.parentElement === login)) return;
+  notice?.remove();
   const panel = document.createElement('div');
   panel.dataset.diagnosticReport = '';
   panel.setAttribute('aria-label','Diagnostic report');
-  const login = document.querySelector<HTMLElement>('.jamera-login:not([hidden])');
   const loader = document.getElementById('loader');
   const host = login ?? (loader?.getClientRects().length ? loader : null);
   panel.setAttribute('role', login ? 'group' : 'dialog');
@@ -86,6 +88,10 @@ function showFailure(): void {
   panel.append(link,close);
   notice = panel;
   (host ?? document.body).appendChild(panel);
+  if (login) {
+    login.classList.add('has-report');
+    panel.scrollIntoView?.({block:'nearest'});
+  }
 }
 
 export function enableDiagnosticsDownload(onChange?: () => void): void {

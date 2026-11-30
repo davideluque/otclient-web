@@ -6,7 +6,7 @@ import type { CompleteLoadedFiles } from '../fileLoader';
 import { buildSpriteAtlas, type SpriteAtlas } from '../spriteAtlas';
 import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat } from '../dat';
-import { parseOtb, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
+import { OtbGroups, parseOtb, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
 import { telemetry } from './telemetry';
 
 /**
@@ -27,6 +27,7 @@ const JAMERA_FILE_KEYS = ['dat', 'spr', 'otb'] as const;
 /** OTB-derived client-id knowledge the interaction layer needs. */
 export interface WireData {
   /** Ids that floor-change (stairs, ramps, holes) — NotWalkable in .dat. */
+  sceneryIds: Set<number>;
   floorChangeIds: Set<number>;
   /** Ids a tap handles as UseItem: containers, doors, ladders, levers, grates. */
   useableIds: Set<number>;
@@ -58,6 +59,7 @@ export interface AssetPipeline {
   ready(): Promise<void>;
   /** Page-lifetime atlas cache — null until built (or after a failed build). */
   readonly atlas: SpriteAtlas | null;
+  readonly sceneryIds: Set<number> | null;
   readonly floorChangeIds: Set<number> | null;
   readonly useableIds: Set<number> | null;
   readonly moveableIds: Set<number> | null;
@@ -73,7 +75,9 @@ export interface AssetPipeline {
 function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
   setItemWireFlags(readAsset(loaded.dat, 'Tibia.dat', parseDat));
   const parsedOtb = readAsset(loaded.otb, 'items.otb', parseOtb);
+  const sceneryIds = new Set(parsedOtb.items.filter(item => item.group === OtbGroups.Door).map(item => item.clientId));
   return {
+    sceneryIds,
     floorChangeIds: floorChangeClientIds(parsedOtb),
     useableIds: useableClientIds(parsedOtb),
     moveableIds: moveableClientIds(parsedOtb),
@@ -196,6 +200,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
     },
     ready: () => gate,
     get atlas() { return atlas; },
+    get sceneryIds() { return wireData?.sceneryIds ?? null; },
     get floorChangeIds() { return wireData?.floorChangeIds ?? null; },
     get useableIds() { return wireData?.useableIds ?? null; },
     get moveableIds() { return wireData?.moveableIds ?? null; },

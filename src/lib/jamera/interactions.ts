@@ -56,6 +56,8 @@ export interface InteractionsHandle {
 
 export interface TileActions {
   inReach: boolean;
+  sceneryPrompt?: boolean;
+  walkOnStairs?: boolean;
   use: 'open' | 'use' | null;
   canPickUp: boolean;
   canUseWith: boolean;
@@ -85,6 +87,7 @@ export interface InteractionsOptions {
    * target them and going up/down by tap silently does nothing.
    */
   floorChangeIds?: Set<number>;
+  sceneryIds?: Set<number>;
   /** OTB Useable ids: containers/corpses, doors and levers. DAT metadata
    *  fills gaps in old OTB files for ladders, switches and fixed objects. */
   useableIds?: Set<number>;
@@ -325,8 +328,14 @@ export function bindInteractions(
 
   function describeTile(position: WirePosition): TileActions {
     const useable = directUseItem(position);
+    const floorChanges = opts.floorChangeIds;
+    const lens = useable && datIndex?.get(useable.thingId)?.attrs.get(DatAttr.LensHelp);
     return {
       inReach: isWithinReach(position),
+      walkOnStairs: !useable && !!floorChanges && tileHasItem(position, id => floorChanges.has(id)),
+      sceneryPrompt: !!useable && (isContainerItem(useable.thingId) ||
+        opts.sceneryIds?.has(useable.thingId) || opts.floorChangeIds?.has(useable.thingId) ||
+        lens === 1100 || lens === 1103),
       use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
       canUseWith: tileUseWithSource(position) !== null,
       canPickUp: pickupItem(position) !== null,

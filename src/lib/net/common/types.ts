@@ -293,6 +293,7 @@ export interface CreatureProtocol {
   parseSkull(packet: InputPacket): CreatureMarkerUpdate;
   parseShield(packet: InputPacket): CreatureMarkerUpdate;
   isMonsterId(id: number): boolean;
+  isNpcId(id: number): boolean;
   parseMove(packet: InputPacket): CreatureMoveEvent;
   parseTurn(packet: InputPacket): CreatureTurnEvent;
   parseHealth(packet: InputPacket): CreatureHealthEvent;

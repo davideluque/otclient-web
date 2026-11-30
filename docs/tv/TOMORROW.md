@@ -44,7 +44,7 @@
 
    In Settings, adjust **TV text size** (1 through 3). Press ✕ on a slider, adjust with left/right, then press ✕ again to resume navigation. Check it at your normal seating distance and after relaunch. Open Settings with metrics enabled, check that its first row is visible, and check that recent speech clears the minimap. The footer identifies navigation, select and Back while a modal is open.
 
-   Try **L1 + Create** near an NPC. Select **hi**, compose a phrase in the grid, or select **Full chat** and scroll history with the right stick.
+   Try **Create** near an NPC. Select **hi**, compose a phrase in the grid, or select **Full chat** and scroll history with the right stick.
 
    Open **Controller input tester** after calibration or from the menu. Inspect every button and both sticks. Hold Options and press ○ to close, or use the remote. Compare the revision and UTC build time at the foot of the game menu with diagnostics and forwarded events before reporting a discrepancy.
 

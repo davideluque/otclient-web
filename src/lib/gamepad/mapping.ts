@@ -59,7 +59,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   let repeatingSlots = 0;
   if (mode === 'ui') {
     if (edge('options')) actions.push('menu');
-    else if (edge('create')) actions.push('sheet');
+    else if (edge('create') && pressed.has('l1')) actions.push('sheet');
     else if (edge('circle')) actions.push('back');
     else if (edge('cross')) actions.push('activate');
     else if (direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {
@@ -67,7 +67,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
     }
   } else if (edge('options')) actions.push('menu');
-  else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : 'sheet');
+  else if (edge('create')) actions.push(pressed.has('l1') ? 'sheet' : 'phrases');
   else {
     for (const binding of gestureState.bindings) {
       const turn = turnBindings.find(entry => entry.id === binding);

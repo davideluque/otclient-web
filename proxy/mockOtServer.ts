@@ -87,6 +87,7 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
       const neighbours = new Map<number, [number, string]>([
         [playerCell, [PLAYER_ID, 'Trinity']],
         [playerCell - 1, [0x10000002, 'Other player']],
+        [playerCell - 2*height - 1, [0x80000001, 'Merchant']],
         [playerCell + 2, [0x40000001, 'Rat']],
         [playerCell + 4, [0x40000002, 'Wolf']],
       ]);

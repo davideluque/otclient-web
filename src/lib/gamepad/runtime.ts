@@ -1,4 +1,5 @@
 import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
+import type { GameWorld } from '../GameWorld';
 import type { Direction } from '../player';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
 import { idle, mapFrame } from './mapping';
@@ -7,12 +8,12 @@ import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './
 import { createControllerHUD } from './hud';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
-import { openPhrases } from './phrases';
+import { nearbyNpc, openPhrases } from './phrases';
 import { openBindings } from './editor';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import './controller.css';
 
-export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void) {
+export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, chatWorld: () => GameWorld | null, isNpc: (id: number) => boolean) {
   function relaunch(event: Event) {
     if (String((event as CustomEvent).detail?.resetPad) !== 'true') return;
     const url = new URL(location.href);
@@ -80,7 +81,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const guide = tv ? document.createElement('aside') : null;
   if (guide) {
     guide.className = 'tv-button-guide';
-    guide.textContent = 'D-pad Navigate   ·   ✕ Select   ·   ○ Back';
+    guide.textContent = 'D-pad Navigate   ·   ✕ Select   ·   ○ Back   ·   Create Quick phrases   ·   L1 + Create Layout';
     document.body.appendChild(guide);
   }
   const observer = observeSurfaces(() => { dirty = true; });
@@ -229,7 +230,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.setAttacking(false);
       else if (action === 'sheet') showSheet();
-      else if (action === 'phrases') openPhrases(say,fullChat);
+      else if (action === 'phrases') {
+        const world = chatWorld();
+        openPhrases(say,fullChat,world ? nearbyNpc(world,isNpc) : null);
+      }
     }
     if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now);
   });

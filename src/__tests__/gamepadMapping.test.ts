@@ -60,10 +60,13 @@ it('retries an opted-in cast until release and disarms on layer, mode or device 
   frame(null); expect(frame(['cross'],'game',1200).actions).toEqual([]);
 });
 
-it('opens phrases on L1 + Create once and releases movement', () => {
+it('opens quick phrases on Create and the layout on L1 + Create without repeating', () => {
   const frame = driver();
   frame([]);
-  expect(frame(['l1','create','up']).actions).toEqual(['phrases']);
+  expect(frame(['create','up']).actions).toEqual(['phrases']);
+  expect(frame(['create']).actions).toEqual([]);
+  frame([]);
+  expect(frame(['l1','create','up']).actions).toEqual(['sheet']);
   expect(frame(['l1','create']).actions).toEqual([]);
 });
 

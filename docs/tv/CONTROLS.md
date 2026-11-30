@@ -11,8 +11,8 @@ Press and release any button on the paired pad. On the login screen, move the fo
 | Tap L3 / hold L3 | Release to target the next living monster, or hold for 450 ms to stop attacking. |
 | R3, L1 + R3, L1 + L3, touchpad | Assign a press or hold in **Controller spells → Stick and touchpad bindings**. Touchpad calibration is optional. |
 | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
-| Create | Show or close your spell layout. |
-| L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
+| Create | Open quick phrases. Say several words to a nearby NPC or choose a saved phrase to send and close. Type… and Edit let you add and remove phrases. |
+| L1 + Create | Show or close your spell layout. |
 
 **Classic sticks** in Settings restores immediate R3 target and L3 stop. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 

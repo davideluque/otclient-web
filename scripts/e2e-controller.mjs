@@ -402,24 +402,54 @@ if (production) for (const [width,height] of sizes) {
   });
 }
 test('controller NPC phrases use server speech and custom phrases survive reopening', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await page.addInitScript(() => localStorage.setItem('jamera.pad.phrases',JSON.stringify(
+    Array.from({length:15},(_,i) => 'Saved phrase ' + i))));
   await fallbackSession(page);
-  async function phrases() {
-    await press(page,4); await tap(page,8); await press(page,4,false);
-    await expect(page.getByRole('dialog',{name:'Quick phrases'})).toBeVisible();
-  }
-  await phrases();
-  await select(page,'[data-pad-dialog]','hi');
-  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('hi')))).toBe(true);
-  await phrases();
   const root = page.getByRole('dialog',{name:'Quick phrases'});
+  const button = name => root.getByRole('button',{name,exact:true});
+  await tap(page,8);
+  await expect(root.getByRole('heading',{name:'Talk to Merchant'})).toBeVisible();
+  await expect(button('hi')).toBeFocused();
+  await tap(page,0);
+  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('hi')))).toBe(true);
+  await expect(button('hi')).toBeFocused();
+  await tap(page,15);
+  await expect(button('trade')).toBeFocused();
+  await tap(page,14);
+  await expect(button('hi')).toBeFocused();
+  const saved = root.locator('.phrase-buttons').last();
+  expect(await saved.evaluate(el => new Set(Array.from(el.children,b => b.getBoundingClientRect().top)).size)).toBeGreaterThan(1);
+  await tap(page,13);
+  await expect(button('Saved phrase 0')).toBeFocused();
+  await tap(page,13);
+  const wrapped = await saved.evaluate(el => {
+    const tops = Array.from(new Set(Array.from(el.children,b => b.getBoundingClientRect().top)));
+    return document.activeElement?.getBoundingClientRect().top === tops[1];
+  });
+  expect(wrapped).toBe(true);
+  await tap(page,12);
+  await expect(button('Saved phrase 0')).toBeFocused();
+  await tap(page,12);
+  await expect(button('hi')).toBeFocused();
+  await button('Type…').click();
   await root.getByRole('textbox').fill('mission');
-  await root.getByRole('button',{name:'Save phrase'}).click();
-  await page.keyboard.press('Escape');
-  await phrases();
-  await expect(root.getByRole('button',{name:'mission',exact:true})).toBeVisible();
-  await root.getByRole('button',{name:'Remove mission'}).click();
-  await expect(root.getByRole('button',{name:'mission',exact:true})).toHaveCount(0);
-  await root.getByRole('button',{name:'Full chat'}).click();
+  await button('Save phrase').click();
+  await expect(button('Remove mission')).toHaveCount(0);
+  await button('mission').click();
+  await expect(root).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('mission')))).toBe(true);
+  await tap(page,15); // east, beyond the merchant's two-tile talk radius
+  await expect.poll(() => page.evaluate(() => window.mockReplies.east)).toBeGreaterThan(0);
+  await tap(page,8);
+  await expect(root.getByRole('heading',{level:3}).first()).toHaveText('My phrases');
+  await expect(root.getByRole('heading',{name:'Talk to Merchant'})).toHaveCount(0);
+  await expect(button('Saved phrase 0')).toBeFocused();
+  await button('Edit').click();
+  await button('Remove mission').click();
+  await button('Back').click();
+  await expect(button('mission')).toHaveCount(0);
+  await button('Full chat').click();
   await expect(page.locator('.full-chat')).toBeVisible();
 });
 
@@ -544,7 +574,7 @@ test('a right-stick assignment and Classic sticks use their distinct targets', a
   await tap(page,10);
   await expect.poll(targets).toEqual([1073741825,1073741826,0]);
   await page.setViewportSize({width:1280,height:720});
-  await tap(page,8);
+  await press(page,4); await tap(page,8); await press(page,4,false);
   await select(page,'[data-pad-dialog]','Stick and touchpad bindings');
   await select(page,'[data-pad-dialog]','Right stick ← Hold · Empty');
   const last = page.getByRole('button',{name:'Right stick ← Hold · Empty'});

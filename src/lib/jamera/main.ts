@@ -68,6 +68,7 @@ const tvFlag = params.get('tv');
 const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
 const padMode = tvMode || params.get('gamepad') === '1';
 let controller: Controller | null = null;
+let controllerWorld: GameWorld | null = null;
 // Scoped to the outstanding logout exchange: a refused logout (#493) must
 // not make a later, unrelated connection loss look deliberate.
 let logoutIntent: LogoutIntent | null = null;
@@ -86,7 +87,8 @@ if (padMode) {
       login.client.send(login.client.getProtocol().chat.buildSay(text));
     },
     () => teardownChat?.presentation.openFull(),
-    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)));
+    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
+    () => controllerWorld, id => login.client.getProtocol().creature.isNpcId(id));
     if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
   });
 }
@@ -185,6 +187,7 @@ const login = mountLoginScreen(root, {
     teardownInteractions = null;
     teardownCombat?.destroy();
     teardownCombat = null;
+    controllerWorld = null;
     settingsPane?.destroy();
     settingsPane = null;
     teardownMinimap?.destroy();
@@ -241,6 +244,7 @@ const login = mountLoginScreen(root, {
     startPingLoop(client);
     assetPipeline.load();
     const world = bindGameWorld(client);
+    if (padMode) controllerWorld = world;
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
       // Death and a requested logout already explain why the world ended.

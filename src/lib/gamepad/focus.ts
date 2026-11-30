@@ -66,19 +66,24 @@ export function topSurface(): HTMLElement | null {
 }
 
 /** Directional search in CSS pixels. Prefer the same row/column where possible. */
-export function neighbour(rects: readonly DOMRect[], index: number, dir: Direction): number {
+export function neighbour(rects: readonly DOMRect[], index: number, dir: Direction, byRow = false): number {
   if (index < 0) return 0;
   const vertical = dir === Direction.North || dir === Direction.South;
   const sign = dir === Direction.North || dir === Direction.West ? -1 : 1;
   const origin = rects[index];
-  let winner = index, best = Infinity;
+  let winner = index, best = Infinity, rowDistance = Infinity;
   rects.forEach((rect, i) => {
     const dx = rect.left + rect.width/2 - origin.left - origin.width/2;
     const dy = rect.top + rect.height/2 - origin.top - origin.height/2;
     const forward = (vertical ? dy : dx) * sign;
     if (forward < 1) return;
     const cross = Math.abs(vertical ? dx : dy);
-    const cost = forward + cross * 3;
+    if (byRow) {
+      const row = Math.abs(rect.top - origin.top);
+      if (!vertical && row > 1 || vertical && (row < 1 || row > rowDistance + 1)) return;
+      if (vertical && row < rowDistance - 1) { best = Infinity; rowDistance = row; }
+    }
+    const cost = byRow && vertical ? cross : forward + cross * 3;
     if (cost < best) { best = cost; winner = i; }
   });
   return winner;
@@ -210,7 +215,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     item.dispatchEvent(new Event('input', { bubbles: true }));
   } else {
     adjusting = null;
-    const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action);
+    const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action, scope.classList.contains('phrase-grid'));
     if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
     items[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }

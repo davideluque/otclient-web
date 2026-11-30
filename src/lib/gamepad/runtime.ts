@@ -113,7 +113,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       scope = topSurface();
       dirty = false;
       if (guide) {
-        guide.hidden = !scope;
+        guide.hidden = !scope || scope.matches('.settings-pane');
         document.documentElement.classList.toggle('tv-modal-open', !!scope);
       }
     }
@@ -221,6 +221,19 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
     else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots, gestures);
   }
+  function settingsLegend(scope: HTMLElement | null) {
+    if (!scope?.matches('.settings-pane') || !profile) return;
+    const glyphs = ['✕','○','□','△','L1','R1','L2','R2','Create','Options','L3','R3','↑','↓','←','→'];
+    function label(key: 'cross'|'circle'|'l1'|'r1'|'triangle') {
+      const source = profile?.[key];
+      if (!source) return '—';
+      if ('axis' in source) return 'Axis ' + (source.axis+1);
+      return glyphs[source.button] ?? 'Button ' + (source.button+1);
+    }
+    scope.dispatchEvent(new CustomEvent('settings-controller',{detail:{
+      activate:label('cross'),back:label('circle'),previous:label('l1'),next:label('r1'),reset:label('triangle'),
+    }}));
+  }
   let lastSample = 0;
   const device = createDevice((pad, now, switching) => {
     if (document.hidden || suspended) { if (state.connected) reset(); return; }
@@ -264,6 +277,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (typeof action === 'object' && 'paneMove' in action) padKeys.set(arrowKeys[action.paneMove], performance.now());
       }
     }
+    if (ui?.matches('.settings-pane') && state.connected && state.mode === next.mode) {
+      const shortcut = (['l1','r1','triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
+      if (shortcut) {
+        state = next;
+        settingsLegend(ui);
+        const action = {l1:'previous',r1:'next',triangle:'reset'}[shortcut];
+        ui.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
+        return;
+      }
+    }
     if (ui?.classList.contains('pad-keyboard') && state.connected && state.mode === next.mode) {
       const shortcut = (['options', 'square', 'triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
       if (shortcut) {
@@ -303,6 +326,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'sheet') showSheet();
       else if (action === 'phrases') openPhrases(say,fullChat);
     }
+    if (next.actions.length) settingsLegend(document.querySelector<HTMLElement>('.settings-pane.open'));
     if (combat && hud) {
       const prompt = worldActions?.update(!!snapshot && !ui && !focusedPane, binding => interactionLabel(next.layer, binding));
       hud.prompt(now < hintUntil && worldHint ? worldHint : focusedPane && !ui ? focusedPane.legend : prompt ?? '');

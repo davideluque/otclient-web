@@ -24,6 +24,11 @@ export interface PlaytestCheck {
 
 export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   {
+    id:'settings-look', issue:'#591', title:'Read and navigate Settings from the sofa',
+    steps:['Open Display at 1280×720, change Day and night and move the slider', 'Use L1/R1 to visit each section, then reset a setting with △'],
+    verdictHint:'report clipped rows, lost focus and the number of labels too small to read from the sofa', tvOnly:true,
+  },
+  {
     id: 'selfname',
     issue: '#535',
     title: 'Your name stays centred',

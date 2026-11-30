@@ -1,56 +1,30 @@
-/**
- * Settings pane — a centered overlay of toggle rows, opened from the
- * game menu. Toggles are *adapters*: each row reads its live state via
- * `get()` when the pane opens and writes through `set(on)`, so the pane
- * never owns game state and can't drift from other control surfaces
- * (e.g. the combat bar's ⚔ circle). Self-contained component
- * (joystick.ts pattern): injected styles, no page-CSS deps.
- */
-import { makeDraggable } from './draggable';
+import './settings.css';
 
-export interface SettingsToggle {
-  kind: 'toggle';
-  label: string;
-  /** Read the current value (called every time the pane opens). */
-  get(): boolean;
-  /** Apply a new value. */
-  set(on: boolean): void;
-  /** Optional explanation line under the label. */
-  hint?: string;
-}
-
-/** A numeric range row (e.g. brightness %) — same adapter contract. */
-export interface SettingsSlider {
-  kind: 'slider';
-  label: string;
-  min: number;
-  max: number;
-  step?: number;
-  /** Suffix shown after the value readout, e.g. '%'. */
-  unit?: string;
-  get(): number;
-  set(value: number): void;
-  hint?: string;
-}
-
-interface SettingsAction {
-  kind: 'action';
+export type SettingsSection = 'Gameplay' | 'Combat' | 'Display' | 'Controller' | 'Sound' | 'Advanced';
+const sections: SettingsSection[] = ['Gameplay', 'Combat', 'Display', 'Controller', 'Sound', 'Advanced'];
+interface Entry {
+  section: SettingsSection;
   label: string;
   hint?: string;
-  run(button: HTMLButtonElement): void;
+  group?: string;
+  visible?: () => boolean;
+  getLabel?: () => string;
 }
-type SettingsControl = SettingsToggle | SettingsSlider | SettingsAction;
-export type SettingsEntry = SettingsControl | {
-  kind: 'section';
-  label: string;
-  visible(): boolean;
-  entries: SettingsControl[];
-};
-
-function isSlider(entry: SettingsEntry): entry is SettingsSlider {
-  return entry.kind === 'slider';
+export interface SettingsToggle extends Entry {
+  kind: 'toggle'; defaultValue: boolean; get(): boolean; set(value: boolean): void;
 }
-
+export interface SettingsSlider extends Entry {
+  kind: 'slider'; defaultValue: number; min: number; max: number; step?: number; unit?: string;
+  get(): number; set(value: number): void;
+}
+export interface SettingsChoice extends Entry {
+  kind: 'choice'; defaultValue: number; options: ReadonlyArray<{value:number; label:string}>;
+  get(): number; set(value:number): void;
+}
+interface SettingsAction extends Entry {
+  kind: 'action'; run(button:HTMLButtonElement): void;
+}
+export type SettingsEntry = SettingsToggle | SettingsSlider | SettingsChoice | SettingsAction;
 export interface SettingsPaneHandle {
   readonly el: HTMLElement;
   open(): void;
@@ -59,234 +33,272 @@ export interface SettingsPaneHandle {
   destroy(): void;
 }
 
-const STYLE_ID = 'settings-pane-style';
-
-function ensureStyles(): void {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
-    .settings-pane {
-      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60;
-      display: none; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.55);
-      font-family: system-ui, sans-serif;
-    }
-    .settings-pane.open { display: flex; }
-    .settings-card {
-      width: min(92vw, 380px); max-height: min(70vh, 480px);
-      background: rgba(20,20,36,0.98); color: #e0e0e0;
-      border: 1px solid #555; border-radius: 12px;
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    .settings-head {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 14px; border-bottom: 1px solid #333;
-      font-weight: bold; font-size: 0.95rem;
-    }
-    .settings-head button {
-      background: none; border: none; color: #888;
-      font-size: 1rem; cursor: pointer; padding: 2px 6px;
-    }
-    .settings-head button:hover, .settings-head button:active { color: #fff; }
-    .settings-head button:focus-visible {
-      color: #fff; outline: 2px solid #888; outline-offset: 2px; border-radius: 4px;
-    }
-    .settings-section { grid-column:1 / -1 }
-    .settings-section h3 { margin:.5em .75em }
-    .settings-list { overflow-y: auto; padding: 4px 0 10px; }
-    .settings-row {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 12px; padding: 10px 14px;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-    }
-    .settings-row .text { min-width: 0; }
-    .settings-row .label { font-size: 0.84rem; }
-    .settings-row .hint { font-size: 0.72rem; color: #888; margin-top: 2px; }
-    .settings-switch {
-      flex-shrink: 0; width: 46px; height: 26px; border-radius: 13px;
-      border: 1px solid #555; background: #222;
-      position: relative; cursor: pointer; padding: 0;
-      transition: background 0.15s ease;
-    }
-    .settings-switch::after {
-      content: ''; position: absolute; top: 2px; left: 2px;
-      width: 20px; height: 20px; border-radius: 50%;
-      background: #888; transition: transform 0.15s ease, background 0.15s ease;
-    }
-    .settings-switch:focus-visible { outline: 2px solid #888; outline-offset: 2px; }
-    .settings-switch[aria-checked="true"] { background: #4a4a4a; }
-    .settings-switch[aria-checked="true"]::after {
-      transform: translateX(20px); background: #e0e0e0;
-    }
-    .settings-row input[type="range"] {
-      flex: 1; min-width: 90px; max-width: 160px; accent-color: #e0e0e0;
-      touch-action: none;
-    }
-    .settings-row .value {
-      flex-shrink: 0; width: 44px; text-align: right;
-      color: #aaa; font-size: 0.8rem; font-variant-numeric: tabular-nums;
-    }
-  `;
-  document.head.appendChild(style);
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
 }
-
-export function createSettingsPane(
-  entries: SettingsEntry[],
-  parent: HTMLElement = document.body,
-): SettingsPaneHandle {
-  ensureStyles();
-
-  const el = document.createElement('div');
-  el.className = 'settings-pane';
-
-  const card = document.createElement('div');
-  card.className = 'settings-card';
-
-  const head = document.createElement('div');
-  head.className = 'settings-head';
-  const title = document.createElement('span');
-  title.textContent = 'Settings';
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.textContent = '✕';
-  closeBtn.setAttribute('aria-label', 'Close settings');
-  head.append(title, closeBtn);
-  const stopDragging = makeDraggable(card, head);
-
-  const list = document.createElement('div');
-  list.className = 'settings-list';
-
-  const syncs: Array<() => void> = [];
-  function addControl(entry: SettingsControl, parent: HTMLElement): void {
-    const row = document.createElement('div');
-    row.className = 'settings-row';
-
-    const text = document.createElement('div');
-    text.className = 'text';
-    const label = document.createElement('div');
-    label.className = 'label';
-    label.textContent = entry.label;
-    text.appendChild(label);
-    if (entry.hint) {
-      const hint = document.createElement('div');
-      hint.className = 'hint';
-      hint.textContent = entry.hint;
-      text.appendChild(hint);
-    }
-
-    if (entry.kind === 'action') {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = entry.label;
-      button.addEventListener('click', () => entry.run(button));
-      row.appendChild(button);
-      if (entry.hint) {
-        text.removeChild(label);
-        row.appendChild(text);
-      }
-      parent.appendChild(row);
-      return;
-    }
-    if (isSlider(entry)) {
-      const input = document.createElement('input');
-      input.type = 'range';
-      input.min = String(entry.min);
-      input.max = String(entry.max);
-      input.step = String(entry.step ?? 1);
-      input.setAttribute('aria-label', entry.label);
-      const value = document.createElement('span');
-      value.className = 'value';
-      const readout = (): void => {
-        value.textContent = `${entry.get()}${entry.unit ?? ''}`;
-      };
-      input.addEventListener('input', () => {
-        entry.set(Number(input.value));
-        readout(); // re-read: set() may clamp
-      });
-      row.append(text, input, value);
-      parent.appendChild(row);
-      syncs.push(() => {
-        input.value = String(entry.get());
-        readout();
-      });
-      return;
-    }
-
-    const toggle = entry;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'settings-switch';
-    btn.setAttribute('role', 'switch');
-    btn.setAttribute('aria-label', toggle.label);
-    btn.addEventListener('click', () => {
-      const next = !(btn.getAttribute('aria-checked') === 'true');
-      toggle.set(next);
-      // Re-read instead of assuming: set() may refuse or clamp.
-      btn.setAttribute('aria-checked', String(toggle.get()));
-    });
-
-    row.append(text, btn);
-    parent.appendChild(row);
-    syncs.push(() => btn.setAttribute('aria-checked', String(toggle.get())));
-  }
-
-  for (const entry of entries) {
-    if (entry.kind !== 'section') {
-      addControl(entry, list);
-      continue;
-    }
-    const group = document.createElement('section');
-    group.className = 'settings-section';
-    group.setAttribute('aria-label',entry.label);
-    const heading = document.createElement('h3');
-    heading.textContent = entry.label;
-    group.appendChild(heading);
-    for (const control of entry.entries) addControl(control, group);
-    list.appendChild(group);
-    syncs.push(() => { group.hidden = !entry.visible(); });
-  }
-
-  card.append(head, list);
-  el.appendChild(card);
+function button(className: string, label: string) {
+  const node = element('button', className, label);
+  node.type = 'button';
+  return node;
+}
+export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement = document.body): SettingsPaneHandle {
+  const el = element('div','settings-pane');
+  el.setAttribute('role','dialog');
+  el.setAttribute('aria-modal','true');
+  el.setAttribute('aria-label','Settings');
+  const sidebar = element('div','settings-sidebar');
+  const head = element('header','settings-head');
+  const closeButton = button('settings-close','×');
+  closeButton.setAttribute('aria-label','Close settings');
+  head.append(element('h1','','Settings'),closeButton);
+  const tabs = element('nav','settings-tabs');
+  tabs.setAttribute('role','tablist');
+  tabs.setAttribute('aria-label','Settings sections');
+  sidebar.append(head,tabs);
+  const panel = element('main','settings-panel');
+  panel.setAttribute('role','tabpanel');
+  const title = element('h2','');
+  const list = element('div','settings-list');
+  const help = element('div','settings-help');
+  const legend = element('div','settings-legend');
+  legend.hidden = true;
+  panel.append(title,list,help,legend);
+  el.append(sidebar,panel);
   parent.appendChild(el);
 
-  const syncAll = (): void => {
-    for (const sync of syncs) sync();
-  };
-  // role="switch" requires aria-checked from the start, not only after
-  // the first open.
-  syncAll();
+  let section: SettingsSection = 'Display';
+  let controllerInput = false;
+  let padLabels = {activate:'✕', back:'○', previous:'L1', next:'R1', reset:'△'};
+  let sectionsShown: SettingsSection[] = [];
+  let previousFocus: HTMLElement | null = null;
+  const nav = new Map<SettingsSection,HTMLButtonElement>();
+  const visible = (entry: SettingsEntry) => !entry.visible || entry.visible();
+  const active = () => entries.filter(entry => entry.section === section && visible(entry));
+  const controls = new Map<SettingsEntry, {row: HTMLElement; focus(): void; sync(): void}>();
 
-  // Escape closes too; the listener only exists while the pane is open
-  // so a closed pane costs nothing and can't leak past destroy().
-  const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
+  function showHelp(entry?: SettingsEntry) {
+    help.textContent = entry?.hint ?? '';
+    legend.hidden = !controllerInput;
+    const action = entry?.kind === 'toggle' ? 'Toggle' : entry?.kind === 'action' ? 'Open' : 'Change';
+    legend.textContent = '';
+    if (!controllerInput) return;
+    function keys(labels:string[], description:string) {
+      const group = element('span','');
+      for (const key of labels) group.appendChild(element('kbd','',key));
+      group.append(description);
+      legend.appendChild(group);
+    }
+    keys([padLabels.activate], entry ? action : 'Open');
+    keys([padLabels.previous, padLabels.next], 'Section');
+    if (entry && entry.kind !== 'action') keys([padLabels.reset],'Reset this one');
+    keys([padLabels.back], 'Back');
+  }
+  function reset(entry: SettingsEntry) {
+    if (entry.kind === 'toggle') entry.set(entry.defaultValue);
+    else if (entry.kind !== 'action') entry.set(entry.defaultValue);
+  }
+  function refresh() {
+    sectionsShown = sections.filter(name => entries.some(entry => entry.section === name && visible(entry)));
+    if (!sectionsShown.includes(section)) section = sectionsShown[0] ?? 'Display';
+    title.textContent = section;
+    panel.setAttribute('aria-label',section);
+    for (const [name, tab] of nav) {
+      tab.hidden = !sectionsShown.includes(name);
+      tab.setAttribute('aria-selected',String(name === section));
+      tab.tabIndex = name === section ? 0 : -1;
+    }
+    const shown = active();
+    for (const [entry, control] of controls) {
+      control.row.hidden = !shown.includes(entry);
+      control.sync();
+    }
+    for (const [name, heading] of groups) heading.hidden = !shown.some(entry => entry.group === name);
+    resetSection.hidden = !shown.some(entry => entry.kind !== 'action');
+    resetSection.textContent = 'Reset ' + section + ' to defaults';
+    showHelp(focusedEntry());
+  }
+  function focusedEntry() {
+    return entries.find(entry => controls.get(entry)?.row.contains(document.activeElement));
+  }
+  function firstRow() {
+    const first = active()[0];
+    if (first) controls.get(first)?.focus();
+    else closeButton.focus();
+  }
+  function select(name: SettingsSection, where: 'tab' | 'row') {
+    section = name;
+    refresh();
+    list.scrollTop = 0;
+    if (where === 'row') firstRow();
+    else nav.get(name)?.focus();
+  }
+  const icons: Record<SettingsSection,string> = {
+    Gameplay:'M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7z',
+    Combat:'M4 17L16 5h4v4L8 21zM4 14l6 6',
+    Display:'M3 4h18v13H3zM12 17v4m-5 0h10',
+    Controller:'M7 7h10a5 5 0 0 1 5 5v3a3 3 0 0 1-5 2l-2-2H9l-2 2a3 3 0 0 1-5-2v-3a5 5 0 0 1 5-5zM7 10v5m-2.5-2.5h5m5-1h1m1.5 2h1',
+    Sound:'M4 9h4l5-4v14l-5-4H4zM16 8a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14',
+    Advanced:'M3 7h7m5 0h6M3 17h3m5 0h10M10 4h5v6h-5zM6 14h5v6H6z',
   };
-  const open = (): void => {
-    syncAll(); // live state may have changed from other surfaces (⚔)
-    el.classList.add('open');
-    document.addEventListener('keydown', onKeyDown);
-  };
-  const close = (): void => {
+  for (const name of sections) {
+    const tab = button('',name);
+    const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('viewBox','0 0 24 24');
+    icon.setAttribute('aria-hidden','true');
+    const path = document.createElementNS(icon.namespaceURI,'path');
+    path.setAttribute('d',icons[name]);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke','currentColor');
+    path.setAttribute('stroke-width','2');
+    path.setAttribute('stroke-linejoin','round');
+    path.setAttribute('stroke-linecap','round');
+    icon.appendChild(path);
+    tab.prepend(icon);
+    tab.setAttribute('role','tab');
+    tab.addEventListener('click', () => select(name,'tab'));
+    nav.set(name,tab);
+    tabs.appendChild(tab);
+  }
+  const groups = new Map<string,HTMLElement>();
+  for (const entry of entries) {
+    if (entry.group && !groups.has(entry.group)) {
+      const group = element('h3','settings-group',entry.group);
+      groups.set(entry.group,group);
+      list.appendChild(group);
+    }
+    const row = element('div','settings-row ' + entry.kind);
+    const label = element('span','label');
+    const hint = element('span','hint');
+    let target: HTMLElement;
+    let update = () => {};
+    if (entry.kind === 'action') {
+      const item = button('',entry.label);
+      item.addEventListener('click', () => entry.run(item));
+      target = item;
+      row.appendChild(item);
+    } else {
+      row.appendChild(label);
+      if (entry.kind === 'toggle') {
+        const toggle = button('settings-switch','');
+        toggle.setAttribute('role','switch');
+        toggle.addEventListener('click', () => { entry.set(!entry.get()); refresh(); });
+        update = () => toggle.setAttribute('aria-checked',String(entry.get()));
+        target = toggle;
+      } else if (entry.kind === 'slider') {
+        const slider = element('input','');
+        slider.type = 'range';
+        slider.min = String(entry.min); slider.max = String(entry.max); slider.step = String(entry.step ?? 1);
+        const value = element('span','value');
+        slider.addEventListener('input', () => { entry.set(Number(slider.value)); refresh(); });
+        update = () => {
+          const n = entry.get();
+          value.textContent = n + (entry.unit ?? '');
+          slider.value = String(n);
+          slider.style.setProperty('--position', 100 * (n - entry.min) / (entry.max-entry.min) + '%');
+        };
+        target = slider;
+        row.append(slider,value);
+      } else {
+        const choice = element('div','settings-choice');
+        choice.setAttribute('role','group');
+        const options = entry.options.map(option => {
+          const item = button('',option.label);
+          item.addEventListener('click', () => { entry.set(option.value); refresh(); });
+          choice.appendChild(item);
+          return item;
+        });
+        update = () => entry.options.forEach((option,i) => {
+          const selected = option.value === entry.get();
+          options[i].setAttribute('aria-pressed',String(selected));
+          options[i].tabIndex = selected ? 0 : -1;
+        });
+        target = choice;
+      }
+      if (!target.parentElement) row.appendChild(target);
+    }
+    row.appendChild(hint);
+    list.appendChild(row);
+    controls.set(entry,{
+      row,
+      focus() {
+        (target.querySelector<HTMLElement>('[aria-pressed=true]') ?? target).focus();
+      },
+      sync() {
+        const text = entry.getLabel?.() ?? entry.label;
+        label.textContent = text;
+        target.setAttribute('aria-label',text);
+        hint.textContent = entry.hint ?? '';
+        hint.hidden = !entry.hint;
+        update();
+      },
+    });
+  }
+  const resetSection = button('settings-reset','');
+  resetSection.addEventListener('click', () => { active().forEach(reset); refresh(); });
+  list.appendChild(resetSection);
+
+  function close() {
     el.classList.remove('open');
-    document.removeEventListener('keydown', onKeyDown);
-  };
-
-  closeBtn.addEventListener('click', close);
-  el.addEventListener('click', (e) => {
-    if (e.target === el) close();
+    if (previousFocus?.isConnected) previousFocus.focus();
+  }
+  function navigate(action: string) {
+    const onTab = tabs.contains(document.activeElement);
+    const entry = focusedEntry();
+    if (action === 'back') {
+      if (onTab) close(); else nav.get(section)?.focus();
+    } else if (action === 'previous' || action === 'next' || onTab && (action === 'up' || action === 'down')) {
+      const delta = action === 'previous' || action === 'up' ? -1 : 1;
+      const i = (sectionsShown.indexOf(section) + delta + sectionsShown.length) % sectionsShown.length;
+      if (sectionsShown[i]) select(sectionsShown[i], onTab ? 'tab' : 'row');
+    } else if (onTab && (action === 'activate' || action === 'right')) firstRow();
+    else if (entry) {
+      if (action === 'up' || action === 'down') {
+        const rows = active();
+        const i = rows.indexOf(entry) + (action === 'up' ? -1 : 1);
+        controls.get(rows[Math.max(0,Math.min(rows.length-1,i))])?.focus();
+      } else if (action === 'reset') { reset(entry); refresh(); }
+      else if (entry.kind === 'choice' && ['activate','right','left'].includes(action)) {
+        const i = entry.options.findIndex(option => option.value === entry.get());
+        const next = entry.options[(i + (action === 'left' ? -1 : 1) + entry.options.length) % entry.options.length];
+        entry.set(next.value); refresh(); controls.get(entry)?.focus();
+      } else if (entry.kind === 'slider' && (action === 'left' || action === 'right')) {
+        const delta = (entry.step ?? 1) * (action === 'left' ? -1 : 1);
+        entry.set(Math.min(entry.max,Math.max(entry.min,entry.get()+delta))); refresh();
+      } else if (action === 'activate' && document.activeElement instanceof HTMLElement) document.activeElement.click();
+    } else if (action === 'activate' && document.activeElement instanceof HTMLElement) document.activeElement.click();
+  }
+  el.addEventListener('focusin', () => showHelp(focusedEntry()));
+  el.addEventListener('pointerdown', () => { controllerInput = false; showHelp(focusedEntry()); });
+  el.addEventListener('settings-controller', event => {
+    padLabels = (event as CustomEvent<typeof padLabels>).detail;
+    controllerInput = true;
+    showHelp(focusedEntry());
   });
-
-  return {
-    el,
-    open,
-    refresh() { if (el.classList.contains('open')) syncAll(); },
-    close,
-    destroy: () => {
-      document.removeEventListener('keydown', onKeyDown);
-      stopDragging();
-      el.remove();
-    },
-  };
+  el.addEventListener('settings-input', event => {
+    const detail = (event as CustomEvent<{action:string; pad:boolean}>).detail;
+    controllerInput = detail.pad;
+    navigate(detail.action);
+    showHelp(focusedEntry());
+  });
+  const commands: Record<string,string> = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'activate',Escape:'back'};
+  el.addEventListener('keydown', event => {
+    const action = commands[event.key];
+    if (!action || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    controllerInput = false;
+    navigate(action);
+    showHelp(focusedEntry());
+  });
+  closeButton.addEventListener('click',close);
+  refresh();
+  return {el, refresh, close, open() {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    el.classList.add('open');
+    refresh();
+    firstRow();
+  }, destroy() { el.remove(); }};
 }

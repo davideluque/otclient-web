@@ -19,7 +19,7 @@ After an unexpected game connection loss, choose **Reconnect** to return to the 
 
 **Classic sticks** in Settings restores immediate R3 target and L3 stop. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 
-In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust with left/right, and press ✕ again to navigate. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+In menus, ✕ selects and ○ goes back. In Settings, up/down moves between rows and left/right changes a choice or slider. ✕ activates, △ resets the current value, and L1/R1 switches sections. ○ goes back to the section list, then closes Settings. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
 
 | Game menu | What you can do |
 |---|---|

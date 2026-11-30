@@ -1,0 +1,124 @@
+@font-face {
+  font-family: 'Alegreya';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/alegreya/files/alegreya-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/alegreya/files/alegreya-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/alegreya-sans/files/alegreya-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/alegreya-sans/files/alegreya-sans-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/alegreya-sans/files/alegreya-sans-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  --settings-bg:#0c0d13; --settings-panel:#171923; --settings-border:#2c2f3e;
+  --settings-focus:#262938; --settings-help:#1e2130; --settings-well:#11121a;
+  --settings-control-border:#343849; --settings-selected:#3a3d50; --settings-accent:#6cb2ff;
+  --settings-on-accent:#1b1d2a; --settings-text:#ecebe4; --settings-title:#f4f1e4;
+  --settings-muted:#b9b7ad; --settings-note:#a9a8a0;
+  --settings-heading:'Alegreya',Georgia,serif; --settings-body:'Alegreya Sans',system-ui,sans-serif;
+}
+.settings-pane {position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;display:none;
+  background:var(--settings-panel);color:var(--settings-text);font:400 17px/1.3 var(--settings-body)}
+.settings-pane.open {display:flex;flex-direction:column}
+.settings-pane *, .settings-pane *::before,.settings-pane *::after {box-sizing:border-box}
+.settings-pane [hidden] {display:none!important}
+.settings-pane button {font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+.settings-pane button:focus,.settings-pane input:focus {outline:2px solid var(--settings-accent);outline-offset:-2px}
+.settings-head {padding:14px 12px 8px 20px;display:flex;align-items:center;justify-content:space-between}
+.settings-head h1,.settings-panel h2 {margin:0;color:var(--settings-title);font:700 28px/1.15 var(--settings-heading)}
+.settings-close {width:44px;height:44px;border-radius:50%;background:var(--settings-focus)!important;font-size:23px!important}
+.settings-tabs {display:flex;overflow-x:auto;padding:6px 20px 14px;border-bottom:1px solid var(--settings-focus)}
+.settings-tabs button {flex:none;min-height:44px;padding:0 16px;border:1px solid var(--settings-control-border);border-radius:22px;color:var(--settings-muted)}
+.settings-tabs button+button {margin-left:8px}
+.settings-tabs button[aria-selected=true] {background:var(--settings-accent);border-color:var(--settings-accent);color:var(--settings-on-accent);font-weight:700}
+.settings-panel {min-height:0;flex:1;display:flex;flex-direction:column}
+.settings-panel h2,.settings-help,.settings-legend {display:none}
+.settings-list {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.settings-row {display:flex;position:relative;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--settings-focus);min-height:58px}
+.settings-row .label {min-width:0;flex:1}
+.settings-row .hint {width:100%;margin-top:7px;color:var(--settings-note);font-size:14px}
+.settings-switch {width:54px;height:32px;position:relative;flex:none;border:1px solid #4a4d60!important;background:var(--settings-well)!important;border-radius:17px}
+.settings-switch::before {content:'';position:absolute;top:50%;left:0;right:0;height:44px;transform:translateY(-50%)}
+.settings-switch::after {content:'';position:absolute;width:24px;height:24px;left:3px;top:3px;border-radius:50%;background:#8f8e86}
+.settings-switch[aria-checked=true] {background:var(--settings-accent)!important;border-color:var(--settings-accent)!important}
+.settings-switch[aria-checked=true]::after {left:auto;right:3px;background:var(--settings-on-accent)}
+.settings-choice {display:flex;background:var(--settings-well);border:1px solid var(--settings-control-border);border-radius:10px;padding:3px}
+.settings-choice button {flex:1;min-height:44px;border-radius:7px;color:var(--settings-muted);padding:0 10px}
+.settings-choice button[aria-pressed=true] {background:var(--settings-selected);color:white;font-weight:700}
+.settings-row.choice .label {flex-basis:100%;margin-bottom:8px}
+.settings-choice {width:100%}
+.settings-row.slider input {width:100%;order:2;height:44px;appearance:none;-webkit-appearance:none;background:transparent;margin:0}
+.settings-row.slider input::-webkit-slider-runnable-track {height:8px;border-radius:4px;background:linear-gradient(to right,#c9c7bb var(--position),var(--settings-well) var(--position));border:1px solid var(--settings-control-border)}
+.settings-row.slider input::-webkit-slider-thumb {-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--settings-title);margin-top:-9px}
+.settings-row .value {color:#d8d6cb;font-variant-numeric:tabular-nums}
+.settings-row.action>button {display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;min-height:44px;padding:0}
+.settings-row.action>button::after {content:'›';color:var(--settings-muted)}
+.settings-group {font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:var(--settings-note);margin:18px 20px 4px}
+.settings-reset {min-height:48px;width:calc(100% - 40px);margin:18px 20px;border:1px solid #4a4d60!important;border-radius:10px}
+@media (orientation:landscape) and (max-height:499px) {
+  .settings-sidebar {display:flex;align-items:center;border-bottom:1px solid var(--settings-focus)}
+  .settings-head {padding:6px 8px 6px 16px}.settings-head h1 {font-size:24px}.settings-close {margin-left:8px}
+  .settings-tabs {flex:1;min-width:0;border-bottom:0;padding:5px 10px}
+}
+@media (min-width:900px) and (min-height:500px) {
+  .settings-pane.open {flex-direction:row;background:var(--settings-bg);
+    padding:max(5vh,var(--game-inset-top,0px)) max(5vw,var(--game-inset-right,0px)) max(5vh,var(--game-inset-bottom,0px)) max(5vw,var(--game-inset-left,0px))}
+  .settings-sidebar {width:25%;max-width:290px;flex:none;margin-right:28px;display:flex;flex-direction:column;min-height:0}
+  .settings-head {padding:0 4px 18px 16px}
+  .settings-head h1 {font-size:40px}.settings-close {background:transparent!important;color:var(--settings-muted)!important}
+  .settings-tabs {overflow-y:auto;flex-direction:column;border:0;padding:0}
+  .settings-tabs button {text-align:left;border:2px solid transparent;border-radius:10px;min-height:52px;font-size:22px}
+  .settings-tabs button+button {margin:6px 0 0}.settings-tabs button[aria-selected=true] {background:var(--settings-focus);color:#eaf3ff}
+  .settings-panel {overflow:hidden;min-width:0;background:var(--settings-panel);border:1px solid var(--settings-border);border-radius:16px}
+  .settings-panel h2 {display:block;padding:20px 26px 12px;font-weight:500;font-size:30px;color:var(--settings-text)}
+  .settings-list {padding:0 8px}
+  .settings-row {border:2px solid transparent;border-radius:10px;min-height:62px;padding:8px 18px;font-size:22px;flex-wrap:nowrap}
+  .settings-row+.settings-row {margin-top:2px}
+  .settings-row:focus-within {border-color:var(--settings-accent);background:var(--settings-focus)}
+  .settings-row:focus-within .label {font-weight:700}.settings-row :focus {outline:0}
+  .settings-row .hint,.settings-reset {display:none}
+  .settings-row.choice .label {flex-basis:auto;margin-bottom:0}
+  .settings-choice {width:auto}.settings-choice button {font-size:18px;white-space:nowrap;min-height:36px;padding:0 14px}
+  .settings-row:focus-within .settings-choice button[aria-pressed=true] {background:var(--settings-accent);color:var(--settings-on-accent)}
+  .settings-switch {width:62px;height:34px}.settings-switch::after {height:26px;width:26px}
+  .settings-row.slider input {order:0;width:35%;margin:0 16px}
+  .settings-row .value {min-width:52px;text-align:right}
+  .settings-help,.settings-legend {display:block;flex:none;font-size:19px;border-top:1px solid var(--settings-border);padding:14px 26px}
+  .settings-help {min-height:54px;background:var(--settings-help);color:#d8d6cb}
+  .settings-legend {font-size:18px;color:var(--settings-muted)}.settings-legend span {margin-right:20px}
+  .settings-group {margin:14px 18px 4px}
+}
+
+.pad-active .settings-pane :focus {outline:2px solid var(--settings-accent)!important;outline-offset:-2px}
+.settings-tabs svg {display:none}
+.settings-legend kbd {display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;margin-right:6px;padding:0 7px;border:2px solid #6d6f80;border-radius:17px;font:700 16px var(--settings-body);color:var(--settings-text)}
+@media (min-width:900px) and (min-height:500px) {
+  .settings-tabs button {display:flex;align-items:center}
+  .settings-tabs svg {display:block;width:24px;height:24px;flex-shrink:0;margin-right:14px}
+  .pad-active .settings-pane .settings-row :focus {outline:0!important}
+}

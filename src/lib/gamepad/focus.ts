@@ -221,6 +221,11 @@ function focusFromPad(scope: HTMLElement, item: HTMLElement) {
 }
 
 export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true): void {
+  if (scope.matches('.settings-pane')) {
+    const command = action === 'activate' ? action : ['up','right','down','left'][action];
+    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:command,pad:fromPad}}));
+    return;
+  }
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);
   if (!items.length) return;
   const origin = document.activeElement === document.body ? gridOrigin.get(scope) : document.activeElement;
@@ -262,6 +267,10 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
 
 export function back(scope: HTMLElement | null): void {
   if (!scope) { document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); return; }
+  if (scope.matches('.settings-pane')) {
+    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'back',pad:true}}));
+    return;
+  }
   if (scope instanceof HTMLDialogElement && scope.open) {
     if (scope.dispatchEvent(new Event('cancel', { cancelable: true })) && scope.open) scope.close();
     return;

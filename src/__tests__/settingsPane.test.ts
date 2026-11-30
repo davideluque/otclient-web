@@ -13,7 +13,7 @@ describe('createSettingsPane', () => {
   it('clicking a switch writes through set() and re-reads get()', () => {
     let on = false;
     const pane = createSettingsPane([
-      { kind: 'toggle' as const, label: 'Auto-attack', get: () => on, set: (v: boolean) => { on = v; } },
+      { kind: 'toggle' as const, section:'Display', defaultValue:false, label: 'Auto-attack', get: () => on, set: (v: boolean) => { on = v; } },
     ]);
     // role="switch" must carry aria-checked from creation, pre-open.
     expect(sw('Auto-attack').getAttribute('aria-checked')).toBe('false');
@@ -28,7 +28,7 @@ describe('createSettingsPane', () => {
 
   it('a set() that refuses keeps the switch honest', () => {
     const pane = createSettingsPane([
-      { kind: 'toggle' as const, label: 'Stubborn', get: () => false, set: () => { /* refuses */ } },
+      { kind: 'toggle' as const, section:'Display', defaultValue:false, label: 'Stubborn', get: () => false, set: () => { /* refuses */ } },
     ]);
     pane.open();
     sw('Stubborn').click();
@@ -40,7 +40,7 @@ describe('createSettingsPane', () => {
   it('re-syncs from live state on every open (external ⚔ flips)', () => {
     let on = false;
     const pane = createSettingsPane([
-      { kind: 'toggle' as const, label: 'Auto-attack', get: () => on, set: (v: boolean) => { on = v; } },
+      { kind: 'toggle' as const, section:'Display', defaultValue:false, label: 'Auto-attack', get: () => on, set: (v: boolean) => { on = v; } },
     ]);
     pane.open();
     expect(sw('Auto-attack').getAttribute('aria-checked')).toBe('false');
@@ -52,9 +52,9 @@ describe('createSettingsPane', () => {
     pane.destroy();
   });
 
-  it('closes via ✕ and backdrop, and destroy removes the DOM', () => {
+  it('closes via ✕ and backs out from settings to the section list before closing', () => {
     const pane = createSettingsPane([
-      { kind: 'toggle', label: 'X', get: () => false, set: () => {} },
+      { kind: 'toggle', section:'Display', defaultValue:false, label: 'X', get: () => false, set: () => {} },
     ]);
     const el = document.querySelector('.settings-pane') as HTMLElement;
     pane.open();
@@ -62,11 +62,11 @@ describe('createSettingsPane', () => {
     expect(el.classList.contains('open')).toBe(false);
 
     pane.open();
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(el.classList.contains('open')).toBe(false);
-
-    pane.open();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const back = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    back();
+    expect(el.classList.contains('open')).toBe(true);
+    expect(document.activeElement?.getAttribute('role')).toBe('tab');
+    back();
     expect(el.classList.contains('open')).toBe(false);
 
     pane.destroy();
@@ -76,7 +76,7 @@ describe('createSettingsPane', () => {
 
 it('runs a settings action from its labelled row and supplies the focus return button', () => {
   let invoked: HTMLButtonElement | undefined;
-  const pane = createSettingsPane([{kind:'action',label:'Controller input tester',hint:'Inspect the pad.',
+  const pane = createSettingsPane([{kind:'action',section:'Controller',label:'Controller input tester',hint:'Inspect the pad.',
     run: button => { invoked = button; }}]);
   try {
     pane.open();

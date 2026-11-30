@@ -82,7 +82,7 @@ if (production) test('diagnostics save the TV observations on the proxy host', a
   await expect.poll(async () => {
     try {
       const report = JSON.parse(await readFile(file,'utf8'));
-      return report.fps > 0 && report.websocket.roundTripMs >= 0 && report.pads[0].buttonCount === 17
+      return report.fps > 0 && report.websocket.roundTripMs >= 0 && report.pads[0].buttonCount === 18
         && report.keys.some(e => e.code === 'ArrowDown' && e.ms >= 0)
         && report.features.moduleScript && report.features.dynamicImport && report.features.flexGap
         && typeof report.features.performanceMemory === 'boolean'

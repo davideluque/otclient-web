@@ -69,3 +69,28 @@ it('keeps pad focus off editable fields and masks the password on its focus targ
     scope.remove();
   }
 });
+
+it('opens the letters page with QWERTY rows and preserves every printable ASCII character across pages', () => {
+  const scope = document.createElement('div');
+  scope.appendChild(document.createElement('input'));
+  document.body.appendChild(scope);
+  const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  try {
+    focusAction(scope, 'activate');
+    const panel = document.querySelector<HTMLElement>('[data-pad-dialog]')!;
+    const seen = new Set<string>();
+    const collect = () => panel.querySelectorAll('button').forEach(button => seen.add(button.textContent === 'Space' ? ' ' : button.textContent!));
+    const key = (name: string) => Array.from(panel.querySelectorAll('button')).find(b => b.textContent === name)!;
+    expect(panel.querySelector('.pad-key-row:nth-child(2)')?.textContent).toBe('qwertyuiop');
+    collect();
+    key('Shift').click();
+    collect();
+    key('Symbols').click();
+    collect();
+    for (let code = 32; code <= 126; code++) expect(seen).toContain(String.fromCharCode(code));
+  } finally {
+    rects.mockRestore();
+    document.querySelector('[data-pad-dialog]')?.remove();
+    scope.remove();
+  }
+});

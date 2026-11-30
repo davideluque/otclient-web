@@ -205,6 +205,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (typeof action === 'object' && 'focus' in action) padKeys.set(arrowKeys[action.focus], performance.now());
       }
     }
+    if (ui?.classList.contains('pad-keyboard') && state.connected && state.mode === next.mode) {
+      const shortcut = (['options', 'square', 'triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
+      if (shortcut) {
+        state = next;
+        ui.querySelector<HTMLButtonElement>('[data-shortcut="' + shortcut + '"]')?.click();
+        return;
+      }
+    }
     state = next;
     for (const action of next.actions) {
       if (tester && ui === tester.el) {

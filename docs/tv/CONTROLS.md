@@ -1,6 +1,6 @@
 # Playing with a DualSense
 
-Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. The D-pad highlights account and password fields. Press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. Saving the account and saving the password are separate choices on this TV.
+Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. The D-pad highlights account and password fields. Press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Number fields open a number pad. The QWERTY keyboard has Shift and a separate Symbols page. Press □ to delete, △ for a space, Options to finish or ○ to cancel. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. Saving the account and saving the password are separate choices on this TV.
 
 | During play | What happens |
 |---|---|

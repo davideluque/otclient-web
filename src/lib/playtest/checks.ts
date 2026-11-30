@@ -139,6 +139,14 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'padkeys',
+    issue: '#511',
+    title: 'QWERTY keyboard from the sofa',
+    steps: ['In an empty text field type aB7@, then use □ to delete, △ for space and Options for Done'],
+    verdictHint: 'the rows are readable and all four characters and three shortcuts work; report missed presses',
+    tvOnly: true,
+  },
+  {
     id: 'stickturn',
     issue: '#461',
     title: 'Right stick turns',

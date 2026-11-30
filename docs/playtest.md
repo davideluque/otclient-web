@@ -52,6 +52,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `follow` | Each run of steps the server walked you without a move from the client (following or chasing): steps, glide time, and the longest and mean standing time between glides. |
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `padtile` (TV) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Report missed actions out of three and whether the outline matched the prompt. |
 | `padhold` (TV) | In the default layout, tap L3 to acquire a target and hold L3 for one second to clear it. Repeat five times. Report missed or doubled actions out of ten, then verify Classic R3 and L3. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |
 | `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. |

@@ -1,6 +1,9 @@
 import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
 import type { Direction } from '../player';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
+import { bindControllerWorld } from './worldControls';
+import { gestureLabels, type Gesture } from './gestures';
+import { glyphs } from './bindings';
 import { idle, mapFrame } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
@@ -36,6 +39,18 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let gestures = classic ? layouts.classic : layouts.standard;
   let state = idle();
   let combat: CombatBindingHandle | null = null;
+  let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
+  let hintUntil = 0;
+  let worldHint = '';
+  function interactionLabel(layer: number, binding: string) {
+    for (const name of Object.keys(gestures) as Gesture[]) {
+      if (gestures[name].press === binding) return gestureLabels[name];
+      if (gestures[name].hold === binding) return 'Hold ' + gestureLabels[name];
+    }
+    const offset = layer*6;
+    for (let i=0; i<6; i++) if (words[offset+i] === binding) return glyphs[i];
+    return '';
+  }
   let hud: ReturnType<typeof createControllerHUD> | null = null;
   let sheet: ReturnType<typeof openBindings> | null = null;
   let editor: ReturnType<typeof openBindings> | null = null;
@@ -226,12 +241,21 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
         else if (combat) closeSurfaces();
       }
+      else if (action === 'interact' && worldActions) {
+        worldHint = worldActions.use(); hintUntil = now + 1200;
+      }
+      else if (action === 'tile-options') worldActions?.options();
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.setAttacking(false);
       else if (action === 'sheet') showSheet();
       else if (action === 'phrases') openPhrases(say,fullChat);
     }
-    if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now);
+    if (combat && hud) {
+      const aim = worldActions?.update(!!snapshot && !ui);
+      const label = aim && interactionLabel(next.layer, aim.binding);
+      hud.prompt(now < hintUntil && worldHint ? worldHint : label ? label + ' · ' + aim.label : '');
+      hud.update(next.layer, words, combat.cooldownUntil, now);
+    }
   });
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
@@ -272,6 +296,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', reset);
   function leave(disconnected: boolean) {
+    worldActions?.destroy(); worldActions = null; worldHint = '';
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -282,6 +307,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+    bindWorld(...args: Parameters<typeof bindControllerWorld>) {
+      worldActions?.destroy();
+      worldActions = bindControllerWorld(...args);
+    },
     get classicSticks() { return classic; },
     changeClassic(on: boolean) {
       classic = on;

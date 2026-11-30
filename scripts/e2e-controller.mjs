@@ -543,6 +543,73 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.includes('action:next')))).toBe(false);
 });
 
+for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920,1080,111.18,58.46]]) {
+  test('controller keyboard types mixed text and fits the TV at ' + width, async ({page}) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({width,height});
+    await page.addInitScript(fakeController);
+    await page.goto('/jamera.html?tv=1&autologin=0');
+    await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
+    await tap(page,9);
+    await tap(page,13);
+    await tap(page,0);
+    const numbers = page.getByRole('dialog',{name:'Account number'});
+    await expect(numbers.locator('.pad-key-row').first()).toHaveText('123');
+    await expect(numbers.getByRole('button',{name:'Shift'})).toHaveCount(0);
+    await tap(page,1);
+    await tap(page,13);
+    await tap(page,0);
+    const keyboard = page.getByRole('dialog',{name:'Password'});
+    const key = name => keyboard.getByRole('button',{name,exact:true});
+    const choose = name => select(page,'.pad-keyboard',name);
+    const geometry = async () => {
+      const result = await keyboard.evaluate(el => {
+        const panel = el.getBoundingClientRect();
+        const keys = Array.from(el.querySelectorAll('button'), b => b.getBoundingClientRect());
+        return {width:Math.min(...keys.map(k => k.width)),height:Math.min(...keys.map(k => k.height)),
+          fits:el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1
+            && keys.every(k => k.left >= panel.left && k.right <= panel.right && k.top >= panel.top && k.bottom <= panel.bottom)};
+      });
+      // Measured on the previous production TV bundle with default text size.
+      expect(result.width).toBeGreaterThanOrEqual(oldWidth - 0.02);
+      expect(result.height).toBeGreaterThanOrEqual(oldHeight - 0.02);
+      expect(result.fits).toBe(true);
+    };
+    await geometry();
+    await page.evaluate(() => document.documentElement.dataset.tvTextSize = '3');
+    await geometry();
+    await page.evaluate(() => document.documentElement.dataset.tvTextSize = '2');
+    await expect(key('1')).toBeFocused();
+    await tap(page,14);
+    await expect(key('1')).toBeFocused();
+    await tap(page,13);
+    await expect(key('q')).toBeFocused();
+    await tap(page,13);
+    await expect(key('a')).toBeFocused();
+    await tap(page,15);
+    await expect(key('s')).toBeFocused();
+    await tap(page,13);
+    await expect(key('z')).toBeFocused();
+    await tap(page,12);
+    await expect(key('s')).toBeFocused();
+    await tap(page,14);
+
+    await tap(page,0);
+    await choose('Shift');
+    await choose('B');
+    await choose('7');
+    await choose('Symbols');
+    await geometry();
+    await choose('@');
+    await tap(page,3);
+    await expect(keyboard.locator('output')).toHaveText('•••••');
+    await tap(page,2);
+    await expect(keyboard.locator('output')).toHaveText('••••');
+    await tap(page,9);
+    await expect(keyboard).toHaveCount(0);
+    await expect(page.getByLabel('Password',{exact:true})).toHaveValue('aB7@');
+  });
+}
 test('a right-stick assignment and Classic sticks use their distinct targets', async ({page}) => {
   await fallbackSession(page);
   const menu = page.locator('.game-menu-btn');

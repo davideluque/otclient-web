@@ -3,7 +3,16 @@
 [data-pad-dialog] h2 { margin-bottom:.7rem }
 [data-pad-dialog] button { color:inherit;background:#383c42;border:1px solid #777;border-radius:5px;padding:.45em .7em;font:inherit;margin:2px }
 [data-pad-dialog] output { display:block; min-height:1.5em; overflow-wrap:anywhere }
-.pad-keys { display:grid; grid-template-columns:repeat(10,1fr) }
+[data-pad-dialog].pad-keyboard { box-sizing:border-box; width:80vw }
+.pad-key-row { display:flex; justify-content:center }
+.pad-key-row button { box-sizing:border-box; width:calc(10% - 4px) }
+.pad-key-actions { margin-top:.4em }
+.pad-key-actions button { width:auto; min-width:calc(10% - 4px) }
+.pad-key-actions [data-shortcut="triangle"] { width:27% }
+.pad-keyboard p { margin:.4em 0 0; text-align:center }
+.pad-keyboard output { white-space:nowrap; overflow-x:auto }
+.tv-layout [data-pad-dialog].pad-keyboard { width:86vw; max-height:87vh; top:45.5% }
+.tv-layout .pad-keyboard h2 { margin-bottom:.25em }
 .pad-field-target { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); pointer-events:none }
 .pad-active .pad-field-ring, .pad-active :focus { outline:3px solid #ffdc68 !important; outline-offset:-3px }
 

@@ -266,6 +266,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (typeof action === 'object' && 'paneMove' in action) padKeys.set(arrowKeys[action.paneMove], performance.now());
       }
     }
+    if (ui?.classList.contains('pad-keyboard') && state.connected && state.mode === next.mode) {
+      const shortcut = (['options', 'square', 'triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
+      if (shortcut) {
+        state = next;
+        ui.querySelector<HTMLButtonElement>('[data-shortcut="' + shortcut + '"]')?.click();
+        return;
+      }
+    }
     state = next;
     if (nativeKeyboardOpen()) {
       if (next.actions.includes('back')) { dismissNativeKeyboard(); return; }

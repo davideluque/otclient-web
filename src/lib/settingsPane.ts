@@ -33,7 +33,7 @@ export interface SettingsSlider {
   hint?: string;
 }
 
-interface SettingsAction {
+export interface SettingsAction {
   kind: 'action';
   label: string;
   hint?: string;

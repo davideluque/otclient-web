@@ -1,0 +1,208 @@
+const SIDE = 256;
+const CELLS = SIDE * SIDE;
+const UNSEEN = 255;
+
+export function chunkKey(x: number, y: number, z: number): number {
+  return (z * SIDE + (y >>> 8)) * SIDE + (x >>> 8);
+}
+
+export function encodeChunk(cells: Uint8Array): Uint8Array {
+  const runs: number[] = [];
+  for (let i = 0; i < cells.length;) {
+    const start = i++;
+    while (i < cells.length && i-start < 65535 && cells[i] === cells[start]) i++;
+    const count = i-start;
+    runs.push(count & 255,count >>> 8,cells[start]);
+  }
+  return Uint8Array.from(runs);
+}
+
+export function decodeChunk(runs: Uint8Array): Uint8Array | null {
+  if (runs.length % 3 || runs.length > CELLS*3) return null;
+  const cells = new Uint8Array(CELLS);
+  let offset = 0;
+  for (let i = 0; i < runs.length; i += 3) {
+    const length = runs[i] + runs[i+1]*256;
+    if (!length || offset+length > CELLS) return null;
+    cells.fill(runs[i+2],offset,offset+length);
+    offset += length;
+  }
+  return offset === CELLS ? cells : null;
+}
+
+type Updates = Map<number,Map<number,number>>;
+
+export class ExploredMap {
+  private chunks = new Map<number,Uint8Array>();
+  private dirty: Updates = new Map();
+
+  get(x: number,y: number,z: number): number | null {
+    if (x < 0 || y < 0 || x > 65535 || y > 65535) return null;
+    const value = this.chunks.get(chunkKey(x,y,z))?.[(y & 255)*SIDE+(x & 255)];
+    return value === undefined || value === UNSEEN ? null : value;
+  }
+
+  set(x: number,y: number,z: number,color: number): void {
+    const key = chunkKey(x,y,z), index = (y & 255)*SIDE+(x & 255);
+    let cells = this.chunks.get(key);
+    if (!cells) { cells = new Uint8Array(CELLS).fill(UNSEEN); this.chunks.set(key,cells); }
+    if (cells[index] === color) return;
+    cells[index] = color;
+    let changes = this.dirty.get(key);
+    if (!changes) { changes = new Map(); this.dirty.set(key,changes); }
+    changes.set(index,color);
+  }
+
+  load(key: number, cells: Uint8Array): void {
+    const live = this.chunks.get(key);
+    if (!live) { this.chunks.set(key,cells); return; }
+    for (let i=0; i<CELLS; i++) if (live[i] === UNSEEN) live[i] = cells[i];
+  }
+
+  retryCurrent(edits: Updates): void {
+    for (const [key,changes] of edits) {
+      const live = this.chunks.get(key);
+      if (!live) continue;
+      let dirty = this.dirty.get(key);
+      if (!dirty) { dirty = new Map(); this.dirty.set(key,dirty); }
+      for (const i of changes.keys()) dirty.set(i,live[i]);
+    }
+  }
+
+  takeChanges(): Updates {
+    const changes = this.dirty;
+    this.dirty = new Map();
+    return changes;
+  }
+
+  clear(): void { this.chunks.clear(); this.dirty.clear(); }
+}
+
+function openDatabase(): Promise<IDBDatabase | null> {
+  return new Promise(resolve => {
+    try {
+      const request = indexedDB.open('jamera-explored-map',1);
+      request.onupgradeneeded = () => request.result.createObjectStore('chunks');
+      request.onerror = () => resolve(null);
+      request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(request.result);
+      };
+    } catch { resolve(null); }
+  });
+}
+
+/** Read/modify/write each changed chunk in one IDB transaction so concurrent tabs retain each other's tiles. */
+export function bindMapStorage(world: string, map: ExploredMap) {
+  const database = openDatabase();
+  const requested = new Set<number>();
+  let generation = 0;
+
+  let epoch = 0;
+  let disabled = false;
+  const epochKey = [world,-1];
+  let serial: Promise<void> = database.then(db => new Promise<void>(resolve => {
+    if (!db) { resolve(); return; }
+    try {
+      const read = db.transaction('chunks').objectStore('chunks').get(epochKey);
+      read.onsuccess = () => { epoch = Number(read.result) || 0; resolve(); };
+      read.onerror = () => { disabled = true; resolve(); };
+    } catch { disabled = true; resolve(); }
+  }));
+
+  function reconcileEpoch(value: unknown): boolean {
+    const current = Number(value) || 0;
+    if (current === epoch) return true;
+    epoch = current;
+    generation++;
+    map.clear();
+    requested.clear();
+    return false;
+  }
+  async function load(key: number) {
+    if (disabled || requested.has(key)) return;
+    requested.add(key);
+    const version = generation;
+    await serial;
+    const db = await database;
+    if (!db || disabled || version !== generation) return;
+    try {
+      const store = db.transaction('chunks').objectStore('chunks');
+      const marker = store.get(epochKey);
+      const read = store.get([world,key]);
+      read.onsuccess = () => {
+        if (version !== generation || !reconcileEpoch(marker.result) || !(read.result instanceof Uint8Array)) return;
+        const cells = decodeChunk(read.result);
+        if (cells) map.load(key,cells);
+      };
+      read.onerror = () => requested.delete(key);
+    } catch { requested.delete(key); }
+  }
+
+  function flush() {
+    const edits = map.takeChanges();
+    if (!edits.size || disabled) return serial;
+    const version = generation;
+    serial = serial.then(async () => {
+      const db = await database;
+      if (!db || disabled || version !== generation) return;
+      await new Promise<void>(resolve => {
+        try {
+          const transaction = db.transaction('chunks','readwrite');
+          const store = transaction.objectStore('chunks');
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => {
+            if (version === generation) {
+              // Re-read each current cell so failed writes cannot supersede newer edits.
+              map.retryCurrent(edits);
+            }
+            resolve();
+          };
+          const marker = store.get(epochKey);
+          marker.onsuccess = () => {
+            if (!reconcileEpoch(marker.result) || version !== generation) return;
+            for (const [key,changes] of edits) {
+              const id = [world,key];
+              const read = store.get(id);
+              read.onsuccess = () => {
+                const saved = read.result instanceof Uint8Array ? decodeChunk(read.result) : null;
+                const cells = saved ?? new Uint8Array(CELLS).fill(UNSEEN);
+                for (const [i,color] of changes) cells[i] = color;
+                store.put(encodeChunk(cells),id);
+              };
+            }
+          };
+        } catch { if (version === generation) map.retryCurrent(edits); resolve(); }
+      });
+    });
+    return serial;
+  }
+
+  function forget() {
+    generation++;
+    map.clear();
+    requested.clear();
+    serial = serial.then(async () => {
+      const db = await database;
+      if (!db) return;
+      await new Promise<void>(resolve => {
+        try {
+          const tx = db.transaction('chunks','readwrite'), store = tx.objectStore('chunks');
+          tx.oncomplete = () => { disabled = false; resolve(); };
+          tx.onabort = () => { disabled = true; resolve(); };
+          const marker = store.get(epochKey);
+          marker.onsuccess = () => {
+            epoch = (Number(marker.result) || 0) + 1;
+            store.put(epoch,epochKey);
+            store.delete(IDBKeyRange.bound([world,0],[world,Number.MAX_SAFE_INTEGER]));
+          };
+        } catch { disabled = true; resolve(); }
+      });
+    });
+    return serial;
+  }
+
+  return {load,flush,forget,close() {
+    void flush().then(async () => { (await database)?.close(); });
+  }};
+}

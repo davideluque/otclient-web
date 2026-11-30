@@ -54,6 +54,6 @@ npm run playtest:report -- path/to/results.jsonl
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
 | `padhold` (TV) | In the default layout, tap L3 to acquire a target and hold L3 for one second to clear it. Repeat five times. Report missed or doubled actions out of ten, then verify Classic R3 and L3. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |
-| `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. |
+| `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. Relaunch without the flag once with Show metrics off and once with it on, then compare the two entries. |
 
 The checks are listed in `src/lib/playtest/checks.ts`. Edit that file to add or retire one.

@@ -15,6 +15,8 @@ test('Show metrics survives reload, while a launch override lasts one visit', as
     await expect(page.locator('.game-menu-btn')).toBeVisible();
   }
   const readout = page.locator('.game-metrics');
+  await enter('&metrics=1');
+  await expect(readout).toBeVisible();
   await enter();
   await expect(readout).toHaveCount(0);
   await page.locator('.game-menu-btn').click();

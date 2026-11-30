@@ -37,3 +37,11 @@ The remote and a USB keyboard remain available. Use the remote's **green key** f
 
 
 On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly pressed direction in the game and in menus.
+
+### Loot a corpse
+
+Face the corpse and tap Interact to open it, or hold Interact and select **Loot all** to empty it and close its window. A gold border marks the open pane and selected slot. The D-pad moves that marker. Tap ✕ to take the entire stack. Hold ✕ for **Take some…**, **Use** (eat food), **Open** (nested bags), **Look** or **Drop**. **Create** takes the contents one item at a time. A full backpack stops the transfer and the server explains why on screen.
+
+Tap ○ to leave the window open, hold ○ to close it, or use L1 + ○ inside a nested bag to go up. L1 + R3 focuses the next open pane. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Taking damage gives the two pane buttons back to combat immediately. You can turn that off in Settings under **Leave loot on damage**.
+
+With Classic sticks, L3 stops and R3 selects a monster even on the L1 spell layer. Use **Focus next pane** in the game menu or assign a different binding to it.

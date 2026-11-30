@@ -242,13 +242,67 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   let carriedFixture = false;
   let foodInCorpse = true;
   let backpackWindow: number | null = null;
+  let lootFixture = false;
+  let corpseId: number | null = null;
+  let nested = false;
+  let lootLimit = Infinity;
+  let accepted = 0;
+  const stackId = 114;
+  const contents: {id:number;count:number}[] = [];
+  function openLoot(id:number,inside=false):void {
+    nested = inside;
+    corpseId = id;
+    const items = inside ? [] : contents;
+    const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(inside ? 'Nested bag' : 'Training corpse')
+      .u8(8).u8(Number(inside)).u8(items.length);
+    for (const item of items) {
+      w.u16(item.id);
+      if (item.id === stackId) w.u8(item.count);
+    }
+    send(w);
+  }
+  function fromLoot(p:Buffer) {
+    if (!lootFixture || corpseId === null || nested || p.readUInt16LE(1) !== 0xffff || p.readUInt16LE(3) !== (0x40 | corpseId)) return;
+    const slot = p[5], item = contents[slot];
+    if (item && item.id === p.readUInt16LE(6) && p[8] === slot) return {id:corpseId,slot,item};
+  }
+  function moveLoot(p:Buffer): boolean {
+    if (p.length !== 15) return false;
+    const src = fromLoot(p);
+    if (!src || p.readUInt16LE(9) !== 0xffff || p.readUInt16LE(11) !== 3 || p[13] !== 0) return false;
+    const count = p[14];
+    if (count < 1 || count > src.item.count) return false;
+    if (accepted >= lootLimit) {
+      send(new FrameWriter().u8(0xb4).u8(0x17).str('You cannot put more objects in this container.'));
+    } else {
+      accepted++;
+      src.item.count -= count;
+      if (src.item.count) send(new FrameWriter().u8(0x71).u8(src.id).u8(src.slot).u16(src.item.id).u8(src.item.count));
+      else {
+        contents.splice(src.slot,1);
+        send(new FrameWriter().u8(0x72).u8(src.id).u8(src.slot));
+      }
+      send(new FrameWriter().u8(0xb4).u8(0x16).str('Backpack received '+count+' of '+src.item.id));
+    }
+    return true;
+  }
   function fixtureWindow(id: number, name: string, items: number[], hasParent = false): void {
     const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(name).u8(8).u8(Number(hasParent)).u8(items.length);
     for (const item of items) w.u16(item);
     send(w);
   }
   function useCarriedItem(p: Buffer): void {
-    if (!carriedFixture || p.length !== 10 || p.readUInt16LE(1) !== 0xffff) return;
+    if (p.length !== 10 || p.readUInt16LE(1) !== 0xffff) return;
+    const src = fromLoot(p);
+    if (src) {
+      if (src.item.id === bagId && p[9] === src.id) openLoot(src.id,true);
+      if (src.item.id === foodId && p[9] === 0) {
+        contents.splice(src.slot,1);
+        send(new FrameWriter().u8(0x72).u8(src.id).u8(src.slot));
+      }
+      return;
+    }
+    if (!carriedFixture) return;
     const y = p.readUInt16LE(3), slot = p[5], item = p.readUInt16LE(6), stack = p[8], index = p[9];
     if (y === 3 && slot === 0 && stack === 3 && item === bagId) {
       if (backpackWindow !== null) {
@@ -291,7 +345,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       writeMapArea(w,18,14,player.z,player.x-8,strip);
       send(w);
     } else if (x === 100 && y === 100 && id === bagId && stack === 2) {
-      fixtureWindow(p[9], 'Training corpse', [foodId,bagId]);
+      if (lootFixture) openLoot(p[9]);
+      else fixtureWindow(p[9], 'Training corpse', [foodId,bagId]);
     }
   }
 
@@ -349,6 +404,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         else useWorldItem(payload);
         break;
       case 0x78:
+        if (moveLoot(payload)) break;
         if (worldFixture && payload.length === 15 && payload[14] === 1 && payload.readUInt16LE(1) === 100 && payload.readUInt16LE(3) === 100
           && payload[5] === 7 && payload.readUInt16LE(6) === 113 && payload[8] === 2
           && payload.readUInt16LE(9) === 0xffff && payload.readUInt16LE(11) === 3 && payload[13] === 0) {
@@ -393,13 +449,32 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x80:
         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7f));
         break;
+      case 0x88:
+        if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
+        break;
       case 0x87:
+        if (lootFixture && payload[1] === corpseId) {
+          corpseId = null; send(new FrameWriter().u8(0x6f).u8(payload[1])); break;
+        }
         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
         break;
       case 0x96: { // say → echo back as creature speech
         // payload: opcode, U8 type, string text
         const len = payload[2] | (payload[3] << 8);
         let text = payload.subarray(4, 4 + len).toString('latin1');
+        if (text === 'fixture loot' || text === 'fixture loot full') {
+          lootFixture = true;
+          contents.splice(0,contents.length,{id:stackId,count:5},{id:foodId,count:1},{id:bagId,count:1});
+          lootLimit = text === 'fixture loot full' ? 1 : Infinity;
+          accepted = 0;
+          send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
+          if (!worldFixture) placeWorldFixture(false);
+          break;
+        }
+        if (text === 'fixture loot damage' && lootFixture) {
+          send(new FrameWriter().u8(0xa0).u16(75).u16(150).u16(350).u32(0).u16(1).u8(0)
+            .u16(30).u16(30).u8(0).u8(0).u8(100)); break;
+        }
         if (process.env.MOCK_PACING_FIXTURE === '1' && text === 'fixture record steps') {
           strip = true;
           recordedSteps = [];

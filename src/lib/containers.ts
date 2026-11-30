@@ -89,15 +89,22 @@ export class ContainerManager {
    * in use, reuse 0 — the server overwrites that window in place and
    * re-sends 0x6E for it.
    */
-  nextFreeId(): number {
+  nextFreeId(exclusive = false): number | null {
     this.prunePendingOpenIds();
     for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
       if (!this.containers.has(id) && !this.pendingOpenIds.has(id)) {
-        this.pendingOpenIds.set(id, Date.now() + PENDING_OPEN_TTL_MS);
+        this.pendingOpenIds.set(id, exclusive ? Infinity : Date.now() + PENDING_OPEN_TTL_MS);
         return id;
       }
     }
-    return 0;
+    if (!exclusive) {
+      // Pointer opens traditionally replace the first occupied window. Do
+      // not reuse an id while a controller request still awaits its reply.
+      for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
+        if (this.containers.has(id) && !this.pendingOpenIds.has(id)) return id;
+      }
+    }
+    return null;
   }
 
   /** Session teardown — drop all windows without notifying. */

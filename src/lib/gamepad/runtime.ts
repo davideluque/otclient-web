@@ -2,6 +2,8 @@ import { createDevice, normalize, consumeProfileReset, forgetProfile, standardPr
 import type { GameWorld } from '../GameWorld';
 import type { Direction } from '../player';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
+import { bindLootPanes } from './lootPanes';
+import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld } from './worldControls';
 import { gestureLabels, type Gesture } from './gestures';
 import { glyphs } from './bindings';
@@ -41,6 +43,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let state = idle();
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
+  let lootPanes: ReturnType<typeof bindLootPanes> | null = null;
+  const panes: PaneParticipant[] = [];
+  const activePane = () => panes.find(pane => pane.activeKey !== null);
+  let exitOnDamage = true;
+  try { exitOnDamage = localStorage.getItem('jamera.padLootExitOnDamage') !== 'off'; } catch { /* session setting */ }
   let hintUntil = 0;
   let worldHint = '';
   function interactionLabel(layer: number, binding: string) {
@@ -241,7 +248,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     lastSample = now;
     if (tester && !tester.el.isConnected) tester = null;
     if (tester && ui === tester.el) tester.update(snapshot);
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots, gestures);
+    lootPanes?.checkReach();
+    const focusedPane = activePane();
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures);
+    if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
+      next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
       lastCircle = performance.now();
       clearTimeout(backTimer);
@@ -251,6 +262,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (next.pressed.has('cross') && !state.pressed.has('cross')) padKeys.set('Enter', performance.now());
       for (const action of next.actions) {
         if (typeof action === 'object' && 'focus' in action) padKeys.set(arrowKeys[action.focus], performance.now());
+        if (typeof action === 'object' && 'paneMove' in action) padKeys.set(arrowKeys[action.paneMove], performance.now());
       }
     }
     state = next;
@@ -263,6 +275,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (typeof action === 'object') {
         if ('cast' in action) combat?.cast(action.cast);
         else if ('turn' in action) turn(action.turn);
+        else if ('paneMove' in action) { if (!recentRemote(arrowKeys[action.paneMove])) focusedPane?.move(action.paneMove); }
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
       else if (action === 'back') goBack(ui);
@@ -273,6 +286,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'interact' && worldActions) {
         worldHint = worldActions.use(); hintUntil = now + 1200;
       }
+      else if (action === 'focus-pane') {
+        if (!cyclePane(panes)) { worldHint = 'No pane is open.'; hintUntil = now + 1500; }
+      }
+      else if (action.startsWith('pane:')) focusedPane?.action(action as import('./mapping').PaneAction);
       else if (action === 'tile-options') worldActions?.options();
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.setAttacking(false);
@@ -283,8 +300,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
     }
     if (combat && hud) {
-      const prompt = worldActions?.update(!!snapshot && !ui, binding => interactionLabel(next.layer, binding));
-      hud.prompt(now < hintUntil && worldHint ? worldHint : prompt ?? '');
+      const prompt = worldActions?.update(!!snapshot && !ui && !focusedPane, binding => interactionLabel(next.layer, binding));
+      hud.prompt(now < hintUntil && worldHint ? worldHint : focusedPane && !ui ? focusedPane.legend : prompt ?? '');
       hud.update(next.layer, words, combat.cooldownUntil, now);
     }
   });
@@ -316,6 +333,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         && e.target instanceof HTMLInputElement && ['text','password','search','number'].includes(e.target.type)) return;
       const rangeOK = e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'range';
       const surface = direction >= 0 || rangeOK ? currentScope() : null;
+      if (direction >= 0 && !surface && activePane()) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        activePane()?.move(direction as 0|1|2|3);
+        return;
+      }
       if (surface) {
         e.preventDefault(); e.stopImmediatePropagation();
         if (!rangeOK || !e.repeat) focusAction(surface, rangeOK ? 'activate' : direction as 0|1|2|3, false);
@@ -327,6 +349,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', reset);
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
+    lootPanes?.destroy(); lootPanes = null; panes.length = 0;
     worldActions?.destroy(); worldActions = null; worldHint = '';
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
@@ -342,6 +365,26 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
     },
+    bindLoot(...args: [Parameters<typeof bindLootPanes>[0], Parameters<typeof bindLootPanes>[1],
+      Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>]) {
+      if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
+      lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
+        () => { for (const pane of panes) if (pane !== lootPanes) pane.leave(); },args[5]);
+      panes.push(lootPanes);
+    },
+    expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {
+      lootPanes?.expectWorld(id,position,all,itemId);
+    },
+    focusPane() {
+      if (!cyclePane(panes)) {worldHint='No pane is open.';hintUntil=performance.now()+1500;}
+    },
+    get exitLootOnDamage() { return exitOnDamage; },
+    changeExitLootOnDamage(on:boolean) {
+      exitOnDamage = on;
+      try {localStorage.setItem('jamera.padLootExitOnDamage',on ? 'on' : 'off');} catch { /* session setting */ }
+    },
+    refuseLoot(reason:string) { lootPanes?.refused(reason); },
+    health(hp:number) { lootPanes?.health(hp,exitOnDamage); },
     get classicSticks() { return classic; },
     changeClassic(on: boolean) {
       classic = on;

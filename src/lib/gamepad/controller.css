@@ -11,3 +11,7 @@
 
 .phrase-buttons { display:flex; flex-wrap:wrap }
 .phrase-buttons button { max-width:100%; overflow-wrap:anywhere }
+
+.pad-active .container-pane [data-pad-focused] { border: 2px solid #ffda62; }
+.pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }
+.pad-active .controller-world-action { max-width: min(560px, 48vw); }

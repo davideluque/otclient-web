@@ -12,6 +12,7 @@ import type { PlayerSkills } from '../net/common/types';
  * discard consumers.
  */
 export interface StatsBindingHandle {
+  readonly health: number | null;
   destroy(): void;
 }
 
@@ -30,10 +31,12 @@ export function bindStats(
   client: GameClient,
   parent: HTMLElement = document.body,
   extraMenuItems: GameMenuItem[] = [],
+  onHealth?: (health: number) => void,
 ): StatsBindingHandle {
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
 
+  let health: number | null = null;
   let hud: HudHandle | null = null;
   let pane: SkillPaneHandle | null = null;
   let paneOpen = false;
@@ -54,6 +57,8 @@ export function bindStats(
   const dispatcher = client.getDispatcher();
   dispatcher.on(op.PlayerStats, (p) => {
     const stats = protocol.player.parseStats(p);
+    health = stats.health;
+    onHealth?.(health);
     if (!hud) hud = createHud(stats, parent);
     else hud.setStats(stats);
     // The skills pane shows the character block from the same packet.
@@ -80,6 +85,7 @@ export function bindStats(
   ], parent);
 
   return {
+    get health() { return health; },
     destroy: () => {
       dispatcher.off(op.PlayerStats);
       dispatcher.off(op.PlayerSkills);

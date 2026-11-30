@@ -91,6 +91,7 @@ export function bindRenderer(
   chatManager?: ChatManager,
   prewalk?: PrewalkState,
   getTargetId?: () => number,
+  onWorldRoot?: (root: Container) => void,
 ): () => void {
   let root: Container | null = null;
   // Deepest first, with both tiles and creatures sharing each floor's
@@ -477,6 +478,7 @@ export function bindRenderer(
       root.addChild(effectsLayer);
       root.addChild(combatTexts.getContainer());
       if (bubbles) root.addChild(bubbles.getContainer());
+      onWorldRoot?.(root);
     }
 
     // ── Tile layers (expensive): hysteresis + throttle ──

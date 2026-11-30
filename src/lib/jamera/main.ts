@@ -68,11 +68,13 @@ const tvFlag = params.get('tv');
 const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
 const padMode = tvMode || params.get('gamepad') === '1';
 let controller: Controller | null = null;
+let bindPadWorld: (() => void) | null = null;
 // Scoped to the outstanding logout exchange: a refused logout (#493) must
 // not make a later, unrelated connection loss look deliberate.
 let logoutIntent: LogoutIntent | null = null;
 // Jamera closes the socket after a death; the death dialog already explains it.
 let diedThisSession = false;
+let removedThisSession = false;
 // Issue #474: a server that drops the player's creature but keeps the socket
 // open would otherwise strand the player on an empty world.
 let teardownSelfRemoval: (() => void) | null = null;
@@ -87,7 +89,7 @@ if (padMode) {
     },
     () => teardownChat?.presentation.openFull(),
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)));
-    if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
+    if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
   });
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
@@ -146,7 +148,10 @@ const login = mountLoginScreen(root, {
     assetPipeline.load();
     return assetPipeline.ready();
   },
-  onLeaveGame: () => {
+  onReconnectStart: () => controller?.dismissNetworkNotice(),
+  autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
+  allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
+  onLeaveGame: (reconnect, giveUp) => {
     playtest?.leaveGame();
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
@@ -154,7 +159,8 @@ const login = mountLoginScreen(root, {
       window.dispatchEvent(new Event('tv-world-left'));
       document.querySelector('.tv-render-error')?.remove();
     }
-    controller?.leave(!(logoutIntent?.pending ?? false) && !diedThisSession);
+    controller?.leave(!(logoutIntent?.pending ?? false) && !diedThisSession, reconnect, giveUp);
+    removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;
     diedThisSession = false;
@@ -179,6 +185,7 @@ const login = mountLoginScreen(root, {
     // The renderer too: its container and tinted-outfit textures belong
     // to the dead session (mountRenderer also bumps the epoch on the
     // next login, but freeing GPU resources shouldn't wait for one).
+    bindPadWorld = null;
     teardownRenderer?.();
     teardownRenderer = null;
     teardownInteractions?.destroy();
@@ -243,6 +250,7 @@ const login = mountLoginScreen(root, {
     const world = bindGameWorld(client);
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
+      removedThisSession = true;
       // Death and a requested logout already explain why the world ended.
       client.disconnect(diedThisSession || logoutIntent?.pending ? undefined : 'The server removed your character. Log in again to continue.');
     });
@@ -661,6 +669,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
       () => teardownCombat?.targetId ?? 0,
+      padMode && client ? root => {
+        bindPadWorld = () => {
+          if (teardownInteractions && teardownCombat) controller?.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat);
+        };
+        bindPadWorld();
+      } : undefined,
     );
     if (tvMode) window.dispatchEvent(new Event('tv-world-ready'));
     debugConsole?.info('[jamera] renderer bound to GameWorld');

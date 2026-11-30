@@ -97,7 +97,7 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
         w.u16(groundAt(left + Math.floor(i / height), strip));
         if (occlusionScene && i === playerCell + height + 2) w.u16(103); // tall object east of rat
         if (occlusionScene && i === playerCell + 4) w.u16(104); // always-on-top on wolf
-        const creature = isFullMap && z === SPAWN.z ? neighbours.get(i) : undefined;
+        const creature = isFullMap && (z === SPAWN.z || i === playerCell) ? neighbours.get(i) : undefined;
         if (creature) {
           // The player stands on the first tile (known-creature form not
           // needed — 0x61 introduces it with name + outfit).
@@ -135,15 +135,27 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
 
 // --- Login server -----------------------------------------------------
 
+const refusedLoginAttempts = new Map<number, number>();
+const refuseGame = new Set<number>();
+const queueReconnect = new Set<number>();
 const loginServer = net.createServer({ noDelay: true }, (socket) => {
-  socket.once('data', () => {
+  socket.once('data', (request: Buffer) => {
+    const account = request.length >= 23 ? request.readUInt32LE(19) : 0;
+    const remaining = refusedLoginAttempts.get(account) ?? 0;
+    if (remaining > 0) {
+      if (remaining === 1) refusedLoginAttempts.delete(account);
+      else refusedLoginAttempts.set(account, remaining - 1);
+      socket.end(new FrameWriter().u8(0x0a).str('Mock login refused.').frame());
+      return;
+    }
     const w = new FrameWriter();
     w.u8(0x14).str('1\nWelcome to the mock server.');
     w.u8(0x64);
-    w.u8(1); // one character
-    w.str('Trinity').str('Mock');
-    w.u8(127).u8(0).u8(0).u8(1); // worldIp (ignored by the client — proxy routes)
-    w.u16(GAME_PORT);
+    const names = account === 46811 ? ['First character', 'Trinity'] : ['Trinity'];
+    w.u8(names.length);
+    for (const name of names) {
+      w.str(name).str('Mock').u8(127).u8(0).u8(0).u8(1).u16(GAME_PORT);
+    }
     w.u16(30); // premium days
     socket.write(w.frame());
   });
@@ -162,6 +174,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   const player = { ...SPAWN };
   let strip = process.env.MOCK_GROUND_STRIP === '1';
   let entered = false;
+  let account = 0;
   let simulateTargetLoss = false;
   let buffered = Buffer.alloc(0);
 
@@ -254,6 +267,33 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     }
   }
 
+  let worldFixture = false;
+  function placeWorldFixture(loose: boolean): void {
+    worldFixture = true;
+    const w = new FrameWriter();
+    // Protocol76::sendAddTileItem. Client DAT flags determine their stack priority.
+    for (const [x,y,id] of [[101,100,108],[99,100,110],[100,101,111],[100,100,loose ? 113 : bagId]]) {
+      w.u8(0x6a).pos(x,y,7).u16(id);
+    }
+    send(w);
+  }
+  function useWorldItem(p: Buffer): void {
+    if (!worldFixture || p.length !== 10 || p[5] !== player.z) return;
+    const x = p.readUInt16LE(1), y = p.readUInt16LE(3), id = p.readUInt16LE(6), stack = p[8];
+    if (Math.max(Math.abs(x-player.x), Math.abs(y-player.y)) > 1) return;
+    if (x === 101 && y === 100 && id === 108 && stack === 1 ||
+      x === 100 && y === 101 && id === 111 && stack === 1) {
+      send(new FrameWriter().u8(0x6b).pos(x,y,7).u8(stack).u16(id+1));
+    } else if (x === 99 && y === 100 && id === 110 && stack === 1) {
+      player.z = 6;
+      const w = new FrameWriter().u8(0x64).pos(player.x,player.y,player.z);
+      writeMapArea(w,18,14,player.z,player.x-8,strip);
+      send(w);
+    } else if (x === 100 && y === 100 && id === bagId && stack === 2) {
+      fixtureWindow(p[9], 'Training corpse', [foodId,bagId]);
+    }
+  }
+
   // Screen catalogue fixtures run only in the production-layout smoke harness.
   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
   function layoutFixture(text: string): boolean {
@@ -277,14 +317,22 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   function handlePacket(payload: Buffer): void {
     const opcode = payload[0];
     if (!entered) {
-      const account = payload.length >= 10 ? payload.readUInt32LE(6) : 0;
+      account = payload.length >= 10 ? payload.readUInt32LE(6) : 0;
+      if (account === 46811 && payload.subarray(12, 12 + payload.readUInt16LE(10)).toString('latin1') !== 'Trinity') {
+        socket.end(new FrameWriter().u8(0x14).str('Wrong mock character.').frame());
+        return;
+      }
       // Reserved synthetic account: Protocol76::disconnectClient sends
       // U8 0x14 + reason string, then closes the socket.
+      if (refuseGame.delete(account)) {
+        socket.end(new FrameWriter().u8(0x14).str('Mock character refused.').frame());
+        return;
+      }
       if (account === REFUSED_ACCOUNT) {
         socket.end(new FrameWriter().u8(0x14).str('Mock refusal: the server is closed for maintenance.').frame());
         return;
       }
-      if ((account === 47001 || account === 47002) && !queuedAccounts.delete(account)) {
+      if (queueReconnect.delete(account) || ((account === 47001 || account === 47002) && !queuedAccounts.delete(account))) {
         queuedAccounts.add(account);
         // Protocol76::login sends the message and wait seconds, then closes the socket.
         socket.end(new FrameWriter().u8(0x16).str('Mock queue position 3.').u8(4).frame());
@@ -294,7 +342,18 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       return;
     }
     switch (opcode) {
-      case 0x82: useCarriedItem(payload); break;
+      case 0x14: socket.end(); break; // deliberate logout
+      case 0x82:
+        if (payload.length === 10 && payload.readUInt16LE(1) === 0xffff) useCarriedItem(payload);
+        else useWorldItem(payload);
+        break;
+      case 0x78:
+        if (worldFixture && payload.length === 15 && payload[14] === 1 && payload.readUInt16LE(1) === 100 && payload.readUInt16LE(3) === 100
+          && payload[5] === 7 && payload.readUInt16LE(6) === 113 && payload[8] === 2
+          && payload.readUInt16LE(9) === 0xffff && payload.readUInt16LE(11) === 3 && payload[13] === 0) {
+          send(new FrameWriter().u8(0x6c).pos(100,100,7).u8(2));
+        }
+        break;
       case 0xd2:
         send(new FrameWriter().u8(0xc8).u8(128).u8(78).u8(69).u8(58).u8(95).u8(128).u8(131));
         break;
@@ -377,6 +436,17 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           foodInCorpse = true;
           send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
           fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
+          break;
+        }
+        if (text === 'fixture world use' || text === 'fixture world pickup') {
+          placeWorldFixture(text === 'fixture world pickup');
+          break;
+        }
+        if (text === 'fixture drop session' || text === 'fixture refuse game reconnect' || text === 'fixture refuse reconnect') {
+          if (text === 'fixture refuse game reconnect') refuseGame.add(account);
+          if (text === 'fixture refuse reconnect') refusedLoginAttempts.set(account, account === 46803 ? 3 : 1);
+          if (account === 46810) queueReconnect.add(account);
+          socket.end();
           break;
         }
         if (text === 'fixture target loss') simulateTargetLoss = true;

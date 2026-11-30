@@ -145,6 +145,20 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'padtile', issue: '#462', title: 'Interact with the outlined tile',
+    steps: ['Face a door and a ladder, then stand over a corpse. Tap R3 on each, then hold R3 to read the options'],
+    verdictHint: 'report missed actions out of three and whether the outline matched the prompt',
+    tvOnly: true,
+  },
+  {
+    id: 'reconnect',
+    issue: '#468',
+    title: 'Return after a connection drop',
+    steps: ['After a connection drop or a standby disconnect, choose Reconnect with the pad'],
+    verdictHint: 'you return to the same character without typing; report the number of attempts',
+    tvOnly: true,
+  },
+  {
     id: 'padhold',
     issue: '#460',
     title: 'Controller tap and hold',

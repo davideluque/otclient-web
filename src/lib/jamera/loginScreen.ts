@@ -1,3 +1,4 @@
+import { reconnectDelay } from '../net/common/reconnect';
 import { GameClient } from '../net/common/GameClient';
 import type { GameClientState, GameClientEvents } from '../net/common/GameClient';
 import type { CharacterInfo } from '../net/common/types';
@@ -44,7 +45,11 @@ export interface MountOptions {
    * per-session UI — input, chat, HUD — instead of leaving it mounted
    * over the re-shown login screen.
    */
-  onLeaveGame?: () => void;
+  onLeaveGame?: (reconnect?: () => void, giveUp?: () => void) => void;
+  /** Distinguish an interrupted game from a handshake or an intentional exit. */
+  allowReconnect?: () => boolean;
+  autoReconnectOnVisibility?: boolean;
+  onReconnectStart?: () => void;
 
   /**
    * Awaited before entering the game world (character select). Use it to
@@ -119,12 +124,86 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   };
 
   let selectedCharacter: CharacterInfo | null = null;
+  let selectionGeneration = 0;
+  let offered = false;
+  let retrying = false;
+  let failures = 0;
+  let resumed = false;
+  // A backgrounded mobile browser can dispatch the deferred socket close just
+  // after visibilitychange. Later, unrelated foreground drops stay manual.
+  const resumeGraceMs = 1500;
+  let visibleUntil = 0;
+  let wasHidden = document.hidden;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  function forgetSelection(): void {
+    clearTimeout(retryTimer);
+    selectionGeneration++;
+    visibleUntil = 0;
+    selectedCharacter = null;
+    offered = retrying = resumed = false;
+    failures = 0;
+    ui.reconnect.hidden = ui.giveUp.hidden = true;
+  }
+  function giveUp(): void {
+    const cancelConnection = retrying;
+    forgetSelection();
+    if (cancelConnection) client.disconnect();
+  }
+  function offerReconnect(): void {
+    const delay = reconnectDelay(failures);
+    retrying = false;
+    if (delay === null) {
+      forgetSelection();
+      showError(ui, 'Reconnect attempts exhausted. Log in to try again.');
+      return;
+    }
+    offered = true;
+    ui.reconnect.hidden = ui.giveUp.hidden = false;
+    ui.reconnect.disabled = delay > 0;
+    if (delay) retryTimer = setTimeout(() => { ui.reconnect.disabled = false; }, delay);
+  }
+  function reconnect(): void {
+    if (client.getState() !== 'disconnected' || !offered || retrying || !selectedCharacter || ui.reconnect.disabled) return;
+    const parsed = parseLoginAccount(ui.accountInput.value);
+    if (!parsed.ok || !client.isCurrentAccount(parsed.account) || !ui.passwordInput.value) {
+      giveUp();
+      return;
+    }
+    visibleUntil = 0;
+    opts.onReconnectStart?.();
+    retrying = true;
+    offered = false;
+    ui.reconnect.disabled = true;
+    clearError(ui);
+    void client.login(parsed.account, ui.passwordInput.value);
+  }
+  function resume(): void {
+    if (document.hidden) {
+      wasHidden = true;
+      visibleUntil = 0;
+      return;
+    }
+    if (!wasHidden) return;
+    wasHidden = false;
+    visibleUntil = performance.now() + resumeGraceMs;
+    if (!resumed && offered && !ui.reconnect.disabled) {
+      resumed = true;
+      reconnect();
+    }
+  }
+  if (opts.autoReconnectOnVisibility) document.addEventListener('visibilitychange', resume);
+  ui.reconnect.addEventListener('click', reconnect);
+  ui.giveUp.addEventListener('click', giveUp);
+  ui.form.addEventListener('input', giveUp);
   let queueTimer: ReturnType<typeof setInterval> | undefined;
   function stopCountdown(): void {
     clearInterval(queueTimer);
     ui.cancelQueue.hidden = true;
   }
-  ui.cancelQueue.addEventListener('click', () => client.disconnect());
+  ui.cancelQueue.addEventListener('click', () => {
+    forgetSelection();
+    client.disconnect();
+  });
   events.onQueue = ({message, seconds}) => {
     const until = Date.now() + seconds * 1000;
     const tick = () => {
@@ -143,11 +222,30 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
   events.onStateChange = (state) => {
     stopCountdown();
-    if (state === 'disconnected') selectedCharacter = null;
     applyClientStateToLoginScreen(ui, state);
-    if (state === 'disconnected') disarmAutoCharacterPick();
-    if (state === 'in_game') opts.onEnterGame?.(client);
-    if (lastState === 'in_game' && state !== 'in_game') opts.onLeaveGame?.();
+    if (state === 'disconnected') {
+      selectionGeneration++;
+      disarmAutoCharacterPick();
+    }
+    if (state === 'in_game') {
+      retrying = offered = resumed = false;
+      failures = 0;
+      ui.reconnect.hidden = ui.giveUp.hidden = true;
+      opts.onEnterGame?.(client);
+    }
+    if (lastState === 'in_game' && state !== 'in_game') {
+      if (opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value) offerReconnect();
+      else forgetSelection();
+      opts.onLeaveGame?.(offered ? reconnect : undefined, giveUp);
+      if (offered && visibleUntil > performance.now() && !document.hidden) {
+        resumed = true;
+        visibleUntil = 0;
+        queueMicrotask(reconnect);
+      }
+    } else if (state === 'disconnected' && retrying) {
+      failures++;
+      offerReconnect();
+    }
     lastState = state;
   };
   events.onLoginError = (msg) => {
@@ -155,22 +253,37 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     showError(ui, msg);
   };
   events.onCharacterList = (characters, premiumDays, motd) => {
-    renderCharacterList(ui, characters, premiumDays, motd, async (char) => {
+    const generation = selectionGeneration;
+    const select = async (char: CharacterInfo) => {
       try {
         if (opts.waitForReady) {
           ui.statusEl.textContent = 'Loading game assets...';
           await opts.waitForReady();
         }
+        if (generation !== selectionGeneration) return;
         selectedCharacter = char;
         await client.selectCharacter(char);
       } catch (err) {
         // Re-enable selection after a failed attempt so the player can retry
         // without a full re-login; the next state transition re-applies the
         // state-driven disabling anyway.
+        if (generation !== selectionGeneration) return;
+        if (retrying) client.disconnect();
         showError(ui, (err as Error).message);
         setCharacterSelectionDisabled(ui, false);
       }
-    });
+    };
+    if (retrying) {
+      const same = characters.find(c => c.name === selectedCharacter?.name && c.worldName === selectedCharacter.worldName);
+      if (same) void select(same);
+      else {
+        giveUp();
+        showError(ui, 'This character is no longer available. Log in to choose another.');
+      }
+      return;
+    }
+    renderCharacterList(ui, characters, premiumDays, motd, select);
+
     // Disarm on the FIRST list response either way — an empty list must not
     // leave the auto-pilot lurking for a later manual login. (clickFirst… is
     // a no-op when there's no button, i.e. an empty character list.)
@@ -194,6 +307,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     // null shared state out from under the new session.
     if (client.getState() !== 'disconnected') return;
 
+    giveUp();
     const parsedAccount = parseLoginAccount(ui.accountInput.value);
     if (!parsedAccount.ok) {
       disarmAutoCharacterPick();
@@ -221,6 +335,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   return {
     client,
     unmount() {
+      document.removeEventListener('visibilitychange', resume);
+      forgetSelection();
       client.disconnect();
       ui.container.remove();
     },
@@ -229,6 +345,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
 interface UiHandles {
   container: HTMLElement;
+  reconnect: HTMLButtonElement;
+  giveUp: HTMLButtonElement;
   form: HTMLFormElement;
   accountInput: HTMLInputElement;
   passwordInput: HTMLInputElement;
@@ -246,6 +364,8 @@ function createLoginScreenUi(): UiHandles {
 
   return {
     container,
+    reconnect: container.querySelector('[data-role=reconnect]')!,
+    giveUp: container.querySelector('[data-role=give-up]')!,
     form: container.querySelector('form')!,
     accountInput: container.querySelector('input[name="account"]') as HTMLInputElement,
     passwordInput: container.querySelector('input[name="password"]') as HTMLInputElement,

@@ -45,7 +45,6 @@ export interface InteractionsHandle {
   useWithCreature(creatureId: number): boolean;
   /** Arm crosshair mode: the next canvas tap uses `from` on the tapped thing. */
   armUseWith(from: ThingRef): void;
-  armTileUseWith(position: WirePosition): boolean;
   /** Disarm crosshair mode without sending anything. */
   cancelUseWith(): void;
   /** Arm trade mode: the next creature tap offers `from` to that player. */
@@ -58,7 +57,6 @@ export interface TileActions {
   inReach: boolean;
   use: 'open' | 'use' | null;
   canPickUp: boolean;
-  canUseWith: boolean;
   canLook: boolean;
   creatureId: number | null;
 }
@@ -291,23 +289,6 @@ export function bindInteractions(
     return { position, thingId: thing.item.id, stackPos };
   }
 
-  function tileUseWithSource(position: WirePosition): ThingRef | null {
-    if (!isWithinReach(position)) return null;
-    const tile = world.getTile(position.x, position.y, position.z);
-    const stackPos = tile ? world.groundUseStackPos(tile) : null;
-    if (!tile || stackPos === null) return null;
-    const thing = tile.things[stackPos];
-    if (thing.kind !== 'item' || !datIndex?.get(thing.item.id)?.attrs.has(DatAttr.MultiUse)) return null;
-    return {position, thingId:thing.item.id, stackPos};
-  }
-
-  function armTileUseWith(position: WirePosition): boolean {
-    const source = tileUseWithSource(position);
-    if (!source) return false;
-    armUseWith(source);
-    return true;
-  }
-
   function pickupItem(position: WirePosition): (ThingRef & {count: number}) | null {
     if (!opts.moveableIds || !isWithinReach(position)) return null;
     const tile = world.getTile(position.x, position.y, position.z);
@@ -324,7 +305,6 @@ export function bindInteractions(
     return {
       inReach: isWithinReach(position),
       use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
-      canUseWith: tileUseWithSource(position) !== null,
       canPickUp: pickupItem(position) !== null,
       canLook: topStackThingAtTile(position) !== null,
       creatureId: topCreatureAtTile(position),
@@ -485,10 +465,6 @@ export function bindInteractions(
     const from = armedUseWith;
     cancelUseWith();
     if (!from || !target) return false;
-    if (from.position.x !== 0xffff) {
-      const current = tileUseWithSource(from.position);
-      if (!current || current.thingId !== from.thingId || current.stackPos !== from.stackPos) return false;
-    }
     return send(protocol.actions.buildUseItemWith(
       from.position, from.thingId, from.stackPos,
       target.position, target.thingId, target.stackPos,
@@ -717,7 +693,7 @@ export function bindInteractions(
 
   return {
     describeTile, useTile, lookAtTile, pickUpTile, useWithTile, useWithCreature,
-    armUseWith, armTileUseWith,
+    armUseWith,
     cancelUseWith,
     armTrade,
     cancelTrade,

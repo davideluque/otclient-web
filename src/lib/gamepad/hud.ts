@@ -23,17 +23,10 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   el.className = 'controller-hud';
   const layerName = document.createElement('strong');
   const list = document.createElement('ul');
-  const prompt = document.createElement('div');
-  prompt.className = 'controller-world-action';
-  prompt.hidden = true;
-  el.append(layerName, list, prompt);
+  el.append(layerName, list);
   const items = glyphs.map(() => list.appendChild(document.createElement('li')));
   parent.appendChild(el);
-  return { el, prompt(label: string) {
-    if (prompt.textContent === label) return;
-    prompt.textContent = label;
-    prompt.hidden = !label;
-  }, update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number) {
+  return { el, update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number) {
     if (layerName.textContent !== layers[layer]) layerName.textContent = layers[layer];
     items.forEach((item, i) => {
       const words = bindings[layer * 6 + i] || '';

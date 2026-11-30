@@ -145,6 +145,19 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'padloot', issue: '#463', title: 'Loot a corpse with the controller',
+    steps: ['Take five stacks from a corpse, then take damage while selecting a slot'],
+    verdictHint: 'report missed or duplicate takes out of five and whether combat controls returned on damage',
+    tvOnly: true,
+  },
+  {
+    id: 'walkpace',
+    issue: '#486',
+    title: 'Held walking on road and grass',
+    steps: ['On each surface, make ten short taps from rest, then hold a direction for eight seconds'],
+    verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
+  },
+  {
     id: 'padtile', issue: '#462', title: 'Interact with the outlined tile',
     steps: ['Face a door and a ladder, then stand over a corpse. Tap R3 on each, then hold R3 to read the options'],
     verdictHint: 'report missed actions out of three and whether the outline matched the prompt',

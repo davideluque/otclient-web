@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 export function fakeController() {
   const pad = {
     id: 'Test standard controller', index: 0, mapping:'standard', connected: true,
-    buttons: Array.from({length:17}, () => ({value:0, pressed:false})), axes:[0,0,0,0],
+    buttons: Array.from({length:18}, () => ({value:0, pressed:false})), axes:[0,0,0,0],
   };
   window.surfaceScans = 0;
   const query = document.querySelectorAll;
@@ -59,6 +59,22 @@ export async function press(page, index, held = true) {
     b.pressed = held; b.value = held ? 1 : 0;
     requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
   }), {index,held});
+}
+// Release on the next sampled frame, even when software rendering stalls.
+// A round trip to the test runner while down could turn a tap into a 450 ms hold.
+export async function tapStick(page, index) {
+  await page.evaluate(index => new Promise(done => {
+    const button = window.testPad.buttons[index];
+    requestAnimationFrame(() => {
+      button.pressed = true;
+      button.value = 1;
+      requestAnimationFrame(() => {
+        button.pressed = false;
+        button.value = 0;
+        requestAnimationFrame(done);
+      });
+    });
+  }), index);
 }
 export async function tap(page, index) { await press(page,index); await press(page,index,false); }
 
@@ -128,9 +144,10 @@ export async function controllerFlow(page, url, production = false, interruptedL
   const reply = word => until(() => page.evaluate(word => window.mockReplies.messages.some(m => m.endsWith(word)),word),word);
   await reply('exura');
   if (!production) assert.equal(await page.evaluate(() => window.jameraWorld.playerX > 100 && window.jameraChat.manager.speechBubbles.some(b => b.text === 'exura')),true);
-  await tap(page,11); await reply('Target 1073741825');
-  await tap(page,11); await reply('Target 1073741826');
-  await tap(page,10); await reply('Target 0');
+  await tapStick(page,10); await reply('Target 1073741825');
+  await tapStick(page,10); await reply('Target 1073741826');
+  await press(page,10);
+  try { await reply('Target 0'); } finally { await press(page,10,false); }
   const targets = await page.evaluate(() => window.mockReplies.messages.map(m => /Target (\d+)$/.exec(m)).filter(Boolean).map(match => Number(match[1])));
   assert.deepEqual(targets,[0x40000001,0x40000002,0]);
   if (!production) {

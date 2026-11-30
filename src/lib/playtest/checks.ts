@@ -146,6 +146,14 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
   },
   {
+    id: 'padhold',
+    issue: '#460',
+    title: 'Controller tap and hold',
+    steps: ['Near two monsters, tap L3 to acquire a target, then hold it for one second to clear it. Repeat five times', 'Switch to Classic sticks and test R3 target and L3 stop'],
+    verdictHint: 'each tap cycles once and holding stops without switching target; report missed or doubled actions out of ten',
+    tvOnly: true,
+  },
+  {
     id: 'stickturn',
     issue: '#461',
     title: 'Right stick turns',

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { calibrate } from '../lib/gamepad/calibration';
-import { loadProfile, normalize, saveProfile } from '../lib/gamepad/device';
+import { loadProfile, normalize, saveProfile, standardProfile } from '../lib/gamepad/device';
 
 afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
 
@@ -75,5 +75,20 @@ it('rejects duplicate controls without advancing', () => {
   const s = setup();
   s.button(0); s.button(0);
   expect(document.body.textContent).toContain('Already assigned');
-  expect(document.body.textContent).toContain('2 of 24');
+  expect(document.body.textContent).toContain('2 of 25');
+});
+
+it('reads old profiles without a touchpad and leaves the system button unbound', () => {
+  const {pad} = setup();
+  const raw = {...pad, axes:[0,0,0,0], buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
+  const {touchpad: standardTouch, ...old} = standardProfile();
+  expect(standardTouch).toEqual({button:17});
+  localStorage.setItem('jamera.pad.' + raw.id,JSON.stringify(old));
+  const saved = loadProfile(raw);
+  expect(saved?.touchpad).toBeNull();
+  raw.buttons[16].pressed = true;
+  expect(normalize(raw,standardProfile()).pressed.size).toBe(0);
+  raw.buttons[17].pressed = true;
+  expect(normalize(raw,standardProfile()).pressed).toEqual(new Set(['touchpad']));
+  expect(normalize(raw,saved!).pressed.size).toBe(0);
 });

@@ -1,14 +1,42 @@
 import { namedActions, namedAction, bindingLabel } from './actions';
+import { turnBindings, gestureLabels, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
 import { SPELLS } from '../spells';
 import { glyphs, layers } from './bindings';
 import { dialog } from './focus';
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
-export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[]) {
+export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings) {
   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
   let selected = 0;
+  let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
+  function gestureGrid() {
+    if (!gestures) return;
+    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
+    panel.button('Back to slots', grid).dataset.padBack = '';
+    const rows = document.createElement('div');
+    rows.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center';
+    panel.el.appendChild(rows);
+    for (const name of Object.keys(gestureLabels) as Gesture[]) {
+      rows.appendChild(document.createElement('strong')).textContent = gestureLabels[name];
+      for (const edge of ['press','hold'] as const) {
+        const binding = gestures[name][edge];
+        const value = turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
+        const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
+        const button = panel.button(text, () => {
+          if (readOnly) return;
+          selectedGesture = {name,edge};
+          picker();
+        }, rows);
+        button.setAttribute('aria-label',gestureLabels[name] + ' ' + text);
+        if (readOnly) button.setAttribute('aria-disabled', 'true');
+        if (!readOnly && selectedGesture?.name === name && selectedGesture.edge === edge) button.focus();
+      }
+    }
+    if (readOnly || !selectedGesture) panel.el.querySelector('button')?.focus();
+  }
   function grid() {
     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
+    selectedGesture = null;
     const rows = document.createElement('div');
     rows.style.cssText = 'display:grid;grid-template-columns:5em repeat(6,1fr);align-items:center';
     panel.el.appendChild(rows);
@@ -24,14 +52,16 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
         if (selected === index && !readOnly) b.focus();
       });
     });
+    if (gestures) panel.button('Stick and touchpad bindings', gestureGrid);
     const close = panel.button('Close', panel.close);
     close.dataset.padBack = '';
     if (readOnly) close.focus();
   }
   function picker() {
     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
-    panel.button('Back to slots', grid).dataset.padBack = '';
-    if (repeatSlots && !namedAction(words[selected])) {
+    const target = selectedGesture;
+    panel.button(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
+    if (!target && repeatSlots && !namedAction(words[selected])) {
       const repeat = panel.button('Repeat while held', () => {
         repeatSlots[selected] = !repeatSlots[selected];
         repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
@@ -42,8 +72,21 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     const list = document.createElement('div');
     list.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr)';
     panel.el.appendChild(list);
-    const assign = (word: string) => { words[selected] = word; change(); grid(); };
+    const assign = (word: string) => {
+      if (target && gestures) {
+        gestures[target.name][target.edge] = word;
+        change();
+        gestureGrid();
+      } else {
+        words[selected] = word;
+        change();
+        grid();
+      }
+    };
     panel.button('Clear slot', () => assign(''), list).focus();
+    if (target) {
+      for (const turn of turnBindings) panel.button(turn.label, () => assign(turn.id), list);
+    }
     for (const entry of namedActions) panel.button(entry.label, () => assign(entry.id), list);
     for (const spell of SPELLS) {
       const reason = spell.parameter ? ' · requires ' + spell.parameter : '';

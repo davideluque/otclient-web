@@ -110,6 +110,34 @@ describe('GameClient credential retention', () => {
     vi.unstubAllGlobals();
   });
 
+  it('cancelling a connecting login discards its eventual socket-open event', async () => {
+    const client = new GameClient('ws://proxy', {}, new GameProtocol());
+    void client.login(1, 'mock');
+    const pending = MockWebSocket.instances.at(-1)!;
+    client.disconnect();
+    pending.open();
+    await Promise.resolve();
+    expect(client.getState()).toBe('disconnected');
+    expect(pending.sent).toEqual([]);
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it('ignores a failed game socket closing after the replacement login starts', async () => {
+    const client = new GameClient('ws://proxy', {}, new GameProtocol());
+    // @ts-expect-error drive a pending character selection
+    client.state = 'character_list';
+    const selecting = client.selectCharacter({name:'Trinity', worldName:'Mock', worldIp:'127.0.0.1', worldPort:7172});
+    const old = MockWebSocket.instances.at(-1)!;
+    old.open();
+    await selecting;
+    old.onmessage?.({data: Uint8Array.of(1,0,0x1e).buffer} as MessageEvent);
+    old.onerror?.();
+    expect(client.getState()).toBe('disconnected');
+    void client.login(1, 'mock');
+    old.emitClose();
+    expect(client.getState()).toBe('logging_in');
+  });
+
   it('drops the stored password once the game login packet is sent', async () => {
     const client = new GameClient('ws://proxy', {}, new GameProtocol());
     // @ts-expect-error driving private state for the test

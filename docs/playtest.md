@@ -41,6 +41,7 @@ npm run playtest:report -- path/to/results.jsonl
 
 | Check | Recorded automatically |
 | --- | --- |
+| `walkpace` | On a phone or TV, compare ten taps and an eight-second hold on grass and road. Report extra tiles or pauses and the surface. |
 | `tap` | For each press: input (key, stick or pad), hold time, moves sent and steps confirmed. |
 | `turn` | Every 5 s while walking: confirmations that matched the prediction, replaced a queued step or were reset. |
 | `idle` | Every 10 s while you stand still: frame rate, median and 90th-percentile frame time, animated scenery count. |

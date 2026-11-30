@@ -87,6 +87,11 @@ export function flushPrewalk(pw: PrewalkState): void {
   pw.fromRoute = false;
 }
 
+export function stepDestination(from: { x: number; y: number; z: number }, dir: WalkDirection) {
+  const { dx, dy } = DIR_DELTA[dir];
+  return { x: from.x + dx, y: from.y + dy, z: from.z };
+}
+
 /**
  * Predict the step a just-sent walk packet will cause. `anchor` is the
  * server-confirmed position, used only when the chain is empty; otherwise

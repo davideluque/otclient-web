@@ -457,8 +457,15 @@ test('tester shows normalised controls and identifies the installed TV build', a
   await fallbackSession(page);
   await page.locator('.game-menu-btn').click();
   if (production) await expect(page.locator('.tv-build-stamp')).toHaveText(/Build [0-9a-f]{7,12} · \d{4}-/);
-  await page.getByRole('button',{name:'Controller input tester'}).click();
+  const menu = page.locator('.game-menu-pane');
+  await expect(menu.getByRole('button',{name:'Controller input tester'})).toHaveCount(0);
+  await expect(menu.getByRole('button',{name:'Calibrate controller'})).toHaveCount(0);
+  await expect(menu.getByRole('button',{name:'Controller spells'})).toBeVisible();
+  await expect(menu.getByRole('button',{name:'Close containers'})).toBeVisible();
+  await select(page,'.game-menu-pane','Settings');
+  await select(page,'.settings-pane','Controller input tester');
   const panel = page.getByRole('dialog',{name:'Controller input tester'});
+  await expect(panel.getByRole('button',{name:/Close/})).toBeFocused();
   await press(page,5);
   await expect(panel.locator('output')).toContainText('r1: down');
   await press(page,5,false);
@@ -472,11 +479,24 @@ test('tester shows normalised controls and identifies the installed TV build', a
   }));
   await expect(panel).toHaveCount(0);
   await press(page,1,false); await press(page,9,false);
-  await page.locator('.game-menu-btn').click();
+  await expect(page.getByRole('button',{name:'Controller input tester'})).toBeFocused();
   await page.getByRole('button',{name:'Controller input tester'}).click();
   await expect(panel).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
+  await select(page,'.settings-pane','Calibrate controller');
+  await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();
+  const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
+  const controls = [0,1,12,13,14,15,9];
+  for (const [index, button] of controls.entries()) {
+    await expect(wizard.locator('p').first()).toContainText((index+1) + ' of ');
+    await expect(wizard.locator('p').first()).toContainText('Press or fully move');
+    await tap(page,button);
+  }
+  await expect(wizard.getByRole('button',{name:'Finish'})).toBeEnabled();
+  await tap(page,0);
+  await expect(wizard).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
 });
 
 if (process.env.TV_STRESS === '1') for (const rate of [4,6]) {

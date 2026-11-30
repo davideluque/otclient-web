@@ -5,7 +5,7 @@ import { glyphs, layers } from './bindings';
 import { dialog } from './focus';
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
-export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings) {
+export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
   if (readOnly) {
     const hint = document.createElement('p');
@@ -58,7 +58,10 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
       });
     });
     if (gestures) panel.button('Stick and touchpad bindings', gestureGrid);
-    const close = panel.button('Close', panel.close);
+    const close = panel.button('Close', () => {
+      panel.close();
+      if (returnTo?.isConnected) returnTo.focus();
+    });
     close.dataset.padBack = '';
     if (readOnly) close.focus();
   }

@@ -1,27 +1,14 @@
+import { createSoundOutput } from '../jamera/soundOutput';
 import type { WirePosition } from '../net/common/types';
 import { crossfade, moodAt, watchMood, type Mood, type Zone } from './music';
 
 interface Track {file:string; credit:string}
 type Playlists = Record<Mood,Track[]>;
-const primer = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAACAgICAgICAgICAgICAgICA';
-
-export function startMusic(position:() => WirePosition, volume:() => number, world:string, credit:(text:string)=>void) {
+export function startMusic(position:() => WirePosition, volume:() => number, world:string, credit:(text:string)=>void,
+  controller = false, output = createSoundOutput(false)) {
   const base = new URL('audio/',document.baseURI);
   const abort = new AbortController();
-  const Context = window.AudioContext || (window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
-  let context:AudioContext | undefined;
-  try { if (Context) context = new Context(); } catch { /* HTML volume remains available. */ }
-  function channel() {
-    const el = new Audio();
-    let gain: GainNode | undefined;
-    if (context) {
-      gain = context.createGain();
-      context.createMediaElementSource(el).connect(gain); gain.connect(context.destination);
-    }
-    el.preload = 'none'; el.src = primer;
-    return {el,gain,level:0};
-  }
-  const channels = [channel(),channel()];
+  const {channels,context,primer} = output;
   type Channel = typeof channels[number];
   const queues = new Map<Mood,Track[]>();
   let playlists: Playlists | undefined;
@@ -43,7 +30,13 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     if (document.hidden || disposed) return;
     if (context?.state === 'suspended') void context.resume().catch(() => {});
     for (const c of channels) if (c.el.paused && (c === active || c === incoming || c.el.src === primer)) {
-      void c.el.play().catch(() => { /* Keep current music until the next gesture. */ });
+      const source = c.el.src;
+      void c.el.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotSupportedError' && c.el.src === source) {
+          c.el.dispatchEvent(new Event('error'));
+        }
+        // Autoplay denial can be retried on the next gesture.
+      });
     }
   }
   function visibility() {
@@ -55,7 +48,7 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     clearTimeout(gap); cancelFade?.(); cancelFade = null;
     const old = active;
     const c = channels.find(ch => ch !== active)!;
-    c.el.onplaying = null; c.el.onended = null; c.el.pause();
+    c.el.onplaying = null; c.el.onended = null; c.el.onerror = null; c.el.pause();
     incoming = c; mood = next;
     let queue = queues.get(next);
     if (!queue?.length) {
@@ -69,7 +62,19 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     if (!track) {incoming = null; return;}
     const url = new URL(track.file,base);
     if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {incoming = null; return;}
-    c.level = 0; refreshVolume(); c.el.src = url.href;
+    c.level = 0; refreshVolume();
+    c.el.onerror = () => {
+      if (disposed || (c !== active && c !== incoming)) return;
+      c.el.onerror = null; c.el.onplaying = null; c.el.onended = null;
+      c.el.pause();
+      if (c === incoming) incoming = null;
+      if (c === active) active = null;
+      if (!incoming) {
+        clearTimeout(gap);
+        gap = setTimeout(() => { if (mood) play(mood); },12000);
+      }
+    };
+    c.el.src = url.href;
     c.el.onplaying = () => {
       if (disposed || incoming !== c) return;
       incoming = null; active = c; c.el.onplaying = null;
@@ -111,8 +116,11 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
   const timer = setInterval(() => {
     if (document.hidden) return;
     if (playlists) watcher.update(moodAt(position(),zones));
-    const pads = navigator.getGamepads?.();
-    const down = pads && Array.from(pads).some(pad => pad?.buttons.some(button => button.pressed)) || false;
+    if (!controller) return;
+    let down = false;
+    try {
+      down = Array.from(navigator.getGamepads?.() ?? []).some(pad => pad?.buttons.some(button => button.pressed));
+    } catch { /* A browser policy may disable gamepad access. */ }
     if (down && !padDown) resume();
     padDown = down;
   },250);
@@ -123,7 +131,6 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     disposed = true; abort.abort(); clearInterval(timer); clearTimeout(gap); watcher.destroy(); cancelFade?.();
     for (const event of events) document.removeEventListener(event,resume);
     document.removeEventListener('visibilitychange',visibility);
-    for (const c of channels) { c.el.onplaying = null; c.el.onended = null; c.el.pause(); c.el.removeAttribute('src'); c.el.load(); c.gain?.disconnect(); }
-    void context?.close().catch(() => {});
+    output.destroy();
   }};
 }

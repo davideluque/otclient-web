@@ -253,7 +253,7 @@ const login = mountLoginScreen(root, {
     assetPipeline.load();
     const world = bindGameWorld(client);
     soundSettings?.destroy();
-    soundSettings = bindSoundSettings(tvMode,() => ({x:world.playerX,y:world.playerY,z:world.playerZ}), character?.worldName ?? '');
+    soundSettings = bindSoundSettings(tvMode,() => ({x:world.playerX,y:world.playerY,z:world.playerZ}), character?.worldName ?? '',() => settingsPane?.refresh(),padMode);
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
       removedThisSession = true;

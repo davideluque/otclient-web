@@ -28,15 +28,23 @@ test('music stays unloaded when off or muted across login',async({page}) => {
 });
 
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {
-  await page.route('**/audio/music.json',r=>r.fulfill({json:{worlds:{mock:'mock-zones.json'},tracks:{
-    town:[{file:'silence.mp3?mood=town',credit:'Original silent test'}],
-    dungeon:[{file:'silence.mp3?mood=dungeon',credit:'Original silent test'}],wilderness:[]}}}));
-  await page.route('**/audio/mock-zones.json',r=>r.fulfill({json:[{x1:99,x2:100,y1:99,y2:101,z1:7,z2:7,mood:'town'}]}));
   const moods = [];
+  const audioResponses = [];
+  page.on('response',response => {
+    const url = new URL(response.url());
+    if (url.pathname.includes('/audio/')) audioResponses.push([url.pathname,response.status()]);
+  });
   page.on('request',req=>{const url=new URL(req.url()); if(url.pathname.endsWith('/silence.mp3')) moods.push(url.searchParams.get('mood'));});
   await login(page,'50602',1);
   await page.keyboard.press('Shift');
-  await expect.poll(()=>moods,{timeout:12000}).toContain('town');
+  try { await expect.poll(()=>moods,{timeout:12000}).toContain('town'); }
+  catch (error) {
+    console.log('Mock music startup',audioResponses,await page.evaluate(() => ({
+      world:window.jameraWorld && [window.jameraWorld.playerX,window.jameraWorld.playerY,window.jameraWorld.playerZ],
+      visibility:document.visibilityState, startup:document.querySelector('[role=alert]')?.textContent,
+    })));
+    throw error;
+  }
   await page.keyboard.down('ArrowRight');
   try { await page.waitForFunction(()=>window.jameraWorld.playerZ === 8); }
   finally {await page.keyboard.up('ArrowRight');}

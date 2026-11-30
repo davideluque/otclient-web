@@ -1,9 +1,10 @@
 import type { WirePosition } from '../net/common/types';
 import type { SettingsEntry } from '../settingsPane';
+import { createSoundOutput } from './soundOutput';
 import type { startMusic } from '../audio/player';
 
 const key = 'jamera.audio.v1';
-export function bindSoundSettings(tv:boolean, position:() => WirePosition, world:string) {
+export function bindSoundSettings(tv:boolean, position:() => WirePosition, world:string, refresh = () => {}, controller = tv) {
   const values = {music:tv ? 12 : 0,effects:0,mute:false};
   const valid = (value:unknown):value is number => typeof value === 'number' && Number.isFinite(value) && value>=0 && value<=100;
   try {
@@ -15,22 +16,30 @@ export function bindSoundSettings(tv:boolean, position:() => WirePosition, world
   function showCredit(text:string) {
     attribution = text;
     const row = entries.find(entry => entry.label === 'Music volume');
-    if (row) row.hint = text;
+    if (row?.kind === 'slider') row.hint = text;
+    refresh();
   }
+  let pending: ReturnType<typeof createSoundOutput> | undefined;
   let generation = 0;
   let disposed = false;
-  async function update() {
+  async function update(gesture = false) {
     const epoch = ++generation;
-    if (!values.music || values.mute) { player?.destroy(); player = null; return; }
+    if (!values.music || values.mute) { player?.destroy(); player = null; pending?.destroy(); pending = undefined; return; }
     if (player) { player.refreshVolume(); return; }
     try {
+      if (gesture && !pending) pending = createSoundOutput(true);
       const {startMusic} = await import('../audio/player');
-      if (!disposed && epoch === generation) player = startMusic(position,() => values.music,world,showCredit);
-    } catch { /* The game can run without the optional media module. */ }
+      if (!disposed && epoch === generation) {
+        player = startMusic(position,() => values.music,world,showCredit,controller,pending);
+        pending = undefined;
+      }
+    } catch {
+      if (epoch === generation) { pending?.destroy(); pending = undefined; }
+    }
   }
   function save() {
     try { localStorage.setItem(key,JSON.stringify(values)); } catch { /* Session settings still apply. */ }
-    void update();
+    void update(true);
   }
   const entries:SettingsEntry[] = [
     {kind:'toggle',label:'Mute audio',get:()=>values.mute,set: v => {values.mute=v;save();}},
@@ -39,5 +48,5 @@ export function bindSoundSettings(tv:boolean, position:() => WirePosition, world
     {kind:'slider',label:'Effects volume',min:0,max:100,unit:'%',get:()=>values.effects,set:v=>{values.effects=v;save();}},
   ];
   void update();
-  return {entries, destroy() {disposed = true; generation++; player?.destroy(); player=null;}};
+  return {entries, destroy() {disposed = true; generation++; pending?.destroy(); pending=undefined; player?.destroy(); player=null;}};
 }

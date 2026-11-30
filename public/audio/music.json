@@ -20,6 +20,7 @@
     ]
   },
   "worlds": {
-    "jamera": "jamera-zones.json"
+    "jamera": "jamera-zones.json",
+    "mock": "mock-zones.json"
   }
 }

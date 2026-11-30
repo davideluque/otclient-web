@@ -15,6 +15,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   { date: '2026-11-30', text: 'Music, effects volume and mute are saved on this device. Towns, wilderness and dungeons have separate playlists, initially supplied with silent tracks.' },
+  { date: '2026-11-30', text: 'Type with a QWERTY controller keyboard, a separate symbols page and shortcuts for space, delete and Done.' },
   { date: '2026-11-30', text: 'Loot corpses and browse nested containers with the controller. Take one item, choose a stack quantity or use Loot all.' },
   { date: '2026-11-30', text: 'Open Settings → Controller to calibrate, test, reset or forget your pad. Controller spells stays in the game menu.' },
   { date: '2026-11-30', text: 'Held walking now times the next step from the ground ahead and the measured connection delay on every device.' },

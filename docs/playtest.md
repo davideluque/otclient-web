@@ -54,6 +54,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
 | `music` (TV) | With an audible licensed test track, try a pad button, then remote OK. Record which unlocks music, memory at 0 and 30 minutes, and FPS before and during a mood change. |
+| `padkeys` (TV) | Type aB7@, then use Delete, Space and Done. Report missed presses from the sofa. |
 | `padloot` (TV) | Open a corpse with the pad. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |
 | `padtile` (TV) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Report missed actions out of three and whether the outline matched the prompt. |
 | `reconnect` (TV) | After a drop, reconnect with the pad. Report the number of attempts to return to the same character. |

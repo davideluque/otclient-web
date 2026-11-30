@@ -146,6 +146,14 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
   },
   {
+    id: 'reconnect',
+    issue: '#468',
+    title: 'Return after a connection drop',
+    steps: ['After a connection drop or a standby disconnect, choose Reconnect with the pad'],
+    verdictHint: 'you return to the same character without typing; report the number of attempts',
+    tvOnly: true,
+  },
+  {
     id: 'padhold',
     issue: '#460',
     title: 'Controller tap and hold',

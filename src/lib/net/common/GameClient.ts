@@ -83,6 +83,10 @@ export class GameClient {
     }
   }
 
+  isCurrentAccount(number: number): boolean {
+    return this.accountNumber === number;
+  }
+
   getState(): GameClientState {
     return this.state;
   }
@@ -175,6 +179,7 @@ export class GameClient {
     });
 
     this.gameConn.setErrorHandler((err) => {
+      this.gameConn?.disconnect();
       this.events.onLoginError?.(err);
       this.setState('disconnected');
     });

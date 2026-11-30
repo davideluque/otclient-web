@@ -86,7 +86,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     const now = performance.now();
     if (!spell || spell.parameter || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     if (!send(protocol.chat.buildSay(spell.words))) return false;
-    deadlines.set(words, now + spell.cooldownMs);
+    deadlines.set(words, performance.now() + spell.cooldownMs);
     bar.triggerCooldown(words);
     return true;
   }

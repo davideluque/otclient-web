@@ -139,6 +139,19 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'walkpace',
+    issue: '#486',
+    title: 'Held walking on road and grass',
+    steps: ['On each surface, make ten short taps from rest, then hold a direction for eight seconds'],
+    verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
+  },
+  {
+    id: 'padtile', issue: '#462', title: 'Interact with the outlined tile',
+    steps: ['Face a door and a ladder, then stand over a corpse. Tap R3 on each, then hold R3 to read the options'],
+    verdictHint: 'report missed actions out of three and whether the outline matched the prompt',
+    tvOnly: true,
+  },
+  {
     id: 'reconnect',
     issue: '#468',
     title: 'Return after a connection drop',

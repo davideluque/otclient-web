@@ -41,6 +41,7 @@ npm run playtest:report -- path/to/results.jsonl
 
 | Check | Recorded automatically |
 | --- | --- |
+| `walkpace` | On a phone or TV, compare ten taps and an eight-second hold on grass and road. Report extra tiles or pauses and the surface. |
 | `tap` | For each press: input (key, stick or pad), hold time, moves sent and steps confirmed. |
 | `turn` | Every 5 s while walking: confirmations that matched the prediction, replaced a queued step or were reset. |
 | `idle` | Every 10 s while you stand still: frame rate, median and 90th-percentile frame time, animated scenery count. |
@@ -52,6 +53,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `follow` | Each run of steps the server walked you without a move from the client (following or chasing): steps, glide time, and the longest and mean standing time between glides. |
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `padtile` (TV) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Report missed actions out of three and whether the outline matched the prompt. |
 | `reconnect` (TV) | After a drop, reconnect with the pad. Report the number of attempts to return to the same character. |
 | `padhold` (TV) | In the default layout, tap L3 to acquire a target and hold L3 for one second to clear it. Repeat five times. Report missed or doubled actions out of ten, then verify Classic R3 and L3. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |

@@ -163,9 +163,9 @@ export async function controllerFlow(page, url, production = false, interruptedL
       await select(page,'[data-pad-dialog]',spell);
     }
     await tap(page,1);
-    await tap(page,8);
+    await press(page,4); await tap(page,8); await press(page,4,false);
     assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Controller layout"]')),true);
-    await tap(page,8);
+    await press(page,4); await tap(page,8); await press(page,4,false);
     assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Controller layout"]')),false);
   }
   for (const [index, layer] of [[4,'L1'],[6,'L2']]) {

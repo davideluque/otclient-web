@@ -126,11 +126,11 @@ export async function checkLayout(page, info, width, height) {
   await shot('keyboard-help');
   await tap(page,1);
   await expect(help).toHaveCount(0);
-  await tap(page,8);
+  await press(page,4); await tap(page,8); await press(page,4,false);
   await safe(page.getByRole('dialog',{name:'Controller layout'}));
   await shot('spell-layout');
   await page.keyboard.press('Escape');
-  await press(page,4); await tap(page,8); await press(page,4,false);
+  await tap(page,8);
   await safe(page.getByRole('dialog',{name:'Quick phrases'}));
   await shot('quick-phrases');
   await page.keyboard.press('Escape');

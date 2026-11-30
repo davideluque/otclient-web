@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-30', text: 'Create opens quick phrases, with a nearby NPC conversation first. L1 + Create shows the controller layout.' },
   { date: '2026-11-30', text: 'Type with a QWERTY controller keyboard, a separate symbols page and shortcuts for space, delete and Done.' },
   { date: '2026-11-30', text: 'Loot corpses and browse nested containers with the controller. Take one item, choose a stack quantity or use Loot all.' },
   { date: '2026-11-30', text: 'Open Settings → Controller to calibrate, test, reset or forget your pad. Controller spells stays in the game menu.' },

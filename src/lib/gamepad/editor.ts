@@ -7,6 +7,11 @@ import { dialog } from './focus';
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
 export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
+  if (readOnly) {
+    const hint = document.createElement('p');
+    hint.textContent = 'Create · Quick phrases    L1 + Create · Controller layout';
+    panel.el.appendChild(hint);
+  }
   let selected = 0;
   let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
   function gestureGrid() {

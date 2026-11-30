@@ -151,6 +151,7 @@ export class GameProtocol implements GameProtocolSpec {
       parseShield,
       // Jamera monster.h idRange(), distinct from players and NPCs.
       isMonsterId: (id) => (id >>> 28) === 4,
+      isNpcId: (id) => (id >>> 28) === 8,
       parseMove: parseCreatureMove,
       parseTurn: parseCreatureTurn,
       parseHealth: parseCreatureHealth,

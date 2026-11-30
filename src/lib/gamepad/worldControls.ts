@@ -105,7 +105,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     const showPrompt = target?.tile.sceneryPrompt && target.verb !== 'Attack' && now - lastMovement >= 300;
     if (showPrompt && target?.hint && label) return label + ' · ' + target.hint.label;
-    return playing && target?.tile.walkOnStairs && now - lastMovement >= 300 ? 'Walk onto stairs' : '';
+    if (!target?.hint && target?.tile.walkOnTransition && now - lastMovement >= 300) {
+      return 'Walk onto ' + target.tile.walkOnTransition;
+    }
+    return '';
   }
   return {use,options,update,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

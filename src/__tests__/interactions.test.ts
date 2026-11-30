@@ -7,7 +7,7 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { DatAttr } from '../lib/dat';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { Application } from 'pixi.js';
-import type { GameWorld } from '../lib/GameWorld';
+import { GameWorld } from '../lib/GameWorld';
 import type { MapTile } from '../lib/net/common/types';
 
 const app = { screen: { width: 800, height: 600 } } as Application;
@@ -86,6 +86,7 @@ describe('long-press pointer tracking', () => {
   function mount(tile?: MapTile, opts?: {
     nextContainerId?: () => number;
     floorChangeIds?: Set<number>;
+    walkOnTransitions?: ReadonlyMap<number, string>;
     useableIds?: Set<number>;
     moveableIds?: Set<number>;
     getSelfRenderPos?: () => { x: number; y: number };
@@ -104,10 +105,10 @@ describe('long-press pointer tracking', () => {
       creatures: [],
     };
     const liveApp = { canvas, screen: { width: 800, height: 600 } } as unknown as Application;
-    const liveWorld = {
+    const liveWorld = Object.assign(new GameWorld(new GameProtocol()), {
       playerX: 100, playerY: 200, playerZ: 7, playerCreatureId: 1,
       getTile: () => tile ?? defaultTile,
-    } as unknown as GameWorld;
+    });
     const sent: number[][] = [];
     const client = {
       getProtocol: () => new GameProtocol(),
@@ -133,6 +134,19 @@ describe('long-press pointer tracking', () => {
       canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId, clientX, clientY, bubbles: true }));
     return { handle, canvas, sent, touch };
   }
+
+  it('only describes named walk-on transitions, and leaves trapdoors and holes quiet', () => {
+    for (const [id, label] of [[413, 'stairs'], [431, 'ladder'], [411, undefined], [385, undefined]] as const) {
+      const tile = {x: 100, y: 200, z: 7, things:[{kind:'item', item:{id}}], items:[{id}], creatures:[]} as MapTile;
+      const {handle} = mount(tile, {
+        floorChangeIds: new Set([413, 431, 411, 385]),
+        walkOnTransitions: new Map([[413,'stairs'],[431,'ladder']]),
+      });
+      const action = handle.describeTile({x:100,y:200,z:7});
+      expect(action.walkOnTransition).toBe(label);
+      handle.destroy();
+    }
+  });
 
   it('a second finger neither cancels nor hijacks the press', () => {
     const { handle, sent, touch } = mount();

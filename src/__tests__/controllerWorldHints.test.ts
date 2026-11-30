@@ -43,9 +43,15 @@ it.each([{creatureId:42, sceneryPrompt:true, use:'open'}, {canPickUp:true}, {can
   });
 
 it('describes a walk-on staircase without offering a use action', () => {
-  const {controls, frame} = setup({walkOnStairs:true, creatureId:null});
+  const {controls, frame} = setup({walkOnTransition:'stairs', creatureId:null});
   expect(frame(300)).toBe('Walk onto stairs');
   expect(controls.use()).toBe('Nothing to use here');
+  controls.destroy();
+});
+
+it.each([{creatureId:42}, {canPickUp:true}, {canUseWith:true}])('keeps quiet about stairs under a competing interaction', tile => {
+  const {controls, frame} = setup({walkOnTransition:'stairs', ...tile});
+  expect(frame(900)).toBe('');
   controls.destroy();
 });
 

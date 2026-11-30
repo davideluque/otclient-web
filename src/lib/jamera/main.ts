@@ -652,6 +652,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // Client-chosen window id for 0x82: the first free one, so a
         // second container opens beside the first instead of over it.
         nextContainerId: (_target,exclusive) => teardownContainers ? teardownContainers.manager.nextFreeId(exclusive) : null,
+        walkOnTransitions: assetPipeline.walkOnTransitions ?? undefined,
         sceneryIds: assetPipeline.sceneryIds ?? undefined,
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,
         useableIds: assetPipeline.useableIds ?? undefined,

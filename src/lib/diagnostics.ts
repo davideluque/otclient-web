@@ -1,7 +1,7 @@
 // Only fixed descriptions and one validated opcode byte may enter this buffer.
 type Failure = 'Missing XTEA key' | 'Packet send failed' | 'Malformed packet dropped'
   | 'Game renderer failed to start' | 'Map expansion failed' | 'Asset loading failed'
-  | 'Sprite atlas build failed' | 'Game login refused';
+  | 'Sprite atlas build failed' | 'Game login refused' | 'Account login refused' | 'Connection unavailable';
 type Entry = { level: 'warn' | 'error'; message: string; time: string };
 const entries: Entry[] = [];
 let enabled = false;
@@ -63,18 +63,28 @@ export function dismissDiagnostics(): void {
 function showFailure(): void {
   if (notice) return;
   const panel = document.createElement('div');
-  panel.style.cssText = 'position:fixed;top:.5rem;left:50%;transform:translateX(-50%);z-index:150;background:#222;color:white;padding:.4em .7em;white-space:nowrap';
+  panel.setAttribute('role','dialog');
+  panel.setAttribute('aria-label','Diagnostic report');
+  const login = document.querySelector<HTMLElement>('.jamera-login:not([hidden])');
+  const loader = document.getElementById('loader');
+  const host = login ?? (loader?.getClientRects().length ? loader : null);
+  panel.style.cssText = 'background:#222;color:white;padding:.4em .7em;white-space:nowrap';
+  // During login the actions participate in the form layout. An in-game
+  // renderer failure stays below Chat, the minimap and controller controls.
+  if (!host) panel.style.cssText += ';position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1';
   const link = reportLink();
+  link.tabIndex = 0;
   link.style.color = 'white';
   const close = document.createElement('button');
   close.type = 'button';
+  close.dataset.padBack = '';
   close.textContent = 'Dismiss';
   close.setAttribute('aria-label','Dismiss diagnostics');
   close.style.marginLeft = '.75em';
   close.addEventListener('click',dismissDiagnostics);
   panel.append(link,close);
   notice = panel;
-  document.body.appendChild(panel);
+  (host ?? document.body).appendChild(panel);
 }
 
 export function enableDiagnosticsDownload(onChange?: () => void): void {

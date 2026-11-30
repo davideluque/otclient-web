@@ -142,9 +142,9 @@ const loginServer = net.createServer({ noDelay: true }, (socket) => {
   socket.once('data', (request: Buffer) => {
     const account = request.length >= 23 ? request.readUInt32LE(19) : 0;
     const remaining = refusedLoginAttempts.get(account) ?? 0;
-    if (remaining > 0) {
+    if (remaining > 0 || account === 58401) {
       if (remaining === 1) refusedLoginAttempts.delete(account);
-      else refusedLoginAttempts.set(account, remaining - 1);
+      else if (remaining > 1) refusedLoginAttempts.set(account, remaining - 1);
       socket.end(new FrameWriter().u8(0x0a).str('Mock login refused.').frame());
       return;
     }

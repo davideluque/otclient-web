@@ -1,4 +1,4 @@
-import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics } from './lib/diagnostics';
+import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from './lib/diagnostics';
 import { ParseError } from './lib/parseError';
 import { assetFilename, identifyAsset, AssetParseError, readAsset } from './lib/assetParseError';
 import { debugConsole } from './lib/debugConsole';
@@ -909,6 +909,15 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
       onChange: (on) => { dragToPanEnabled = on; },
     },
   ]);
+  const report = document.createElement('button');
+  report.type = 'button';
+  report.className = 'dev-controls-btn';
+  report.addEventListener('click', saveDiagnostics);
+  const updateReportCount = () => { report.textContent = 'Save diagnostics (' + diagnosticsCount() + ')'; };
+  updateReportCount();
+  devControls.el.querySelector('.dev-controls-panel')?.appendChild(report);
+  enableDiagnosticsDownload(updateReportCount);
+
 
   // Handle window resize / orientation change: recompute the play zoom for
   // the new screen so the visible play area stays consistent across

@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {expect,test} from '@playwright/test';
+import {fakeController, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
 for (const [width,height] of [[1280,720],[390,844]]) {
@@ -28,5 +29,42 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     ]);
     const entries = JSON.parse(await readFile(await download.path(),'utf8'));
     expect(entries).toContainEqual({level:'warn',message:'Unhandled opcode 0xfe',time:expect.any(String)});
+    await page.getByRole('button',{name:'Close settings'}).click();
+    // Simulate renderer failure after admission, while chat is still usable.
+    await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).recordFailure('Game renderer failed to start'));
+    await expect(page.getByRole('link',{name:'Save diagnostics'})).toBeVisible();
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Chat',exact:true}).click();
+    const header = page.locator('.full-chat-head');
+    await expect(header).toBeVisible();
+    expect(await header.evaluate(el => {
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    })).toBe(true);
+
   });
 }
+
+test('controller can download and dismiss an account-server refusal without exposing its message',async ({page}) => {
+  for (const [filename,body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/'+filename,r=>r.fulfill({body}));
+  }
+  await page.addInitScript(fakeController);
+  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
+  await tap(page,9);
+  await page.getByLabel('Account number').fill('58401');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await expect(page.locator('[data-role=error]')).toHaveText('Mock login refused.');
+  const link=page.getByRole('link',{name:'Save diagnostics'});
+  await expect(link).toBeVisible();
+  await tap(page,13);
+  await expect(link).toBeFocused();
+  const [download]=await Promise.all([page.waitForEvent('download'),tap(page,0)]);
+  const report=JSON.parse(await readFile(await download.path(),'utf8'));
+  expect(report).toContainEqual({level:'error',message:'Account login refused',time:expect.any(String)});
+  expect(JSON.stringify(report)).not.toContain('Mock login refused');
+  await tap(page,1);
+  await expect(link).toHaveCount(0);
+});

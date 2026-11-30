@@ -88,7 +88,8 @@ if (padMode) {
       login.client.send(login.client.getProtocol().chat.buildSay(text));
     },
     () => teardownChat?.presentation.openFull(),
-    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)));
+    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
+    () => settingsPane?.refresh());
     if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
   });
 }
@@ -259,7 +260,10 @@ const login = mountLoginScreen(root, {
     teardownCombat = bindCombat(client, world, padMode);
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
-    teardownChat = bindChat(client, document.body, { onDeathMessage: onDeath });
+    teardownChat = bindChat(client, document.body, {
+      onDeathMessage: onDeath,
+      onSmallStatus: padMode ? text => controller?.refuseLoot(text) : undefined,
+    });
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {
       const atlas = assetPipeline.atlas;
@@ -268,7 +272,7 @@ const login = mountLoginScreen(root, {
     const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true;
     teardownInventory = bindInventory(client, document.body, {
       isContainer,
-      nextContainerId: () => teardownContainers?.manager.nextFreeId() ?? 0,
+      nextContainerId: () => teardownContainers ? teardownContainers.manager.nextFreeId() : null,
       // Lazy atlas read: the bundle may still be loading when the pane
       // binds; slots re-render on every 0x78, so thumbnails appear as
       // soon as the atlas exists.
@@ -329,9 +333,25 @@ const login = mountLoginScreen(root, {
     settingsPane = createSettingsPane([
       ...tvSettings,
       ...(padMode ? [{
-        kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
-        get: () => controller?.classicSticks ?? false,
-        set: (on: boolean) => controller?.changeClassic(on),
+        kind: 'section' as const, label: 'Controller',
+        visible: () => controller?.hasDevice ?? false,
+        entries: [
+          {kind:'action' as const, label:'Calibrate controller', run:(button: HTMLButtonElement) => controller?.startCalibration(button)},
+          {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
+          {kind:'action' as const, label:'Configure spell repeat', run:(button: HTMLButtonElement) => controller?.showEditor(button)},
+          {kind:'action' as const, label:'Use standard mapping', run:() => controller?.useStandard()},
+          {kind:'action' as const, label:'Forget this controller', run:() => controller?.forgetCurrent()},
+          {
+            kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
+            get: () => controller?.classicSticks ?? false,
+            set: (on: boolean) => controller?.changeClassic(on),
+          },
+          {
+            kind:'toggle' as const, label:'Leave loot on damage', hint:'Return both spell buttons to combat when health drops.',
+            get: () => controller?.exitLootOnDamage ?? true,
+            set: (on:boolean) => controller?.changeExitLootOnDamage(on),
+          },
+        ],
       }] : []),
       ...(tvMode ? [
         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
@@ -409,9 +429,8 @@ const login = mountLoginScreen(root, {
     teardownStats = bindStats(client, document.body, [
       ...(padMode ? [
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },
+        { label:'Focus next pane',onSelect:()=>controller?.focusPane() },
         { label: 'Close containers', onSelect: () => teardownContainers?.closeAll() },
-        { label: 'Controller input tester', onSelect: () => controller?.showTester() },
-        { label: 'Calibrate controller', onSelect: () => controller?.startCalibration() },
       ] : []),
       { label: 'Inventory', onSelect: () => teardownInventory?.toggle() },
       { label: 'Chat', onSelect: () => teardownChat?.presentation.openFull() },
@@ -455,7 +474,7 @@ const login = mountLoginScreen(root, {
           // refuses, frames keep arriving and logoutIntent lapses.
         },
       },
-    ]);
+    ], padMode ? hp => controller?.health(hp) : undefined);
     controller?.stampMenu();
     playtest?.enterGame({
       world,
@@ -630,7 +649,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       ? bindInteractions(client, world, app, atlas.datIndex, {
         // Client-chosen window id for 0x82: the first free one, so a
         // second container opens beside the first instead of over it.
-        nextContainerId: () => teardownContainers?.manager.nextFreeId() ?? 0,
+        nextContainerId: (_target,exclusive) => teardownContainers ? teardownContainers.manager.nextFreeId(exclusive) : null,
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,
         useableIds: assetPipeline.useableIds ?? undefined,
         moveableIds: assetPipeline.moveableIds ?? undefined,
@@ -665,7 +684,13 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       () => teardownCombat?.targetId ?? 0,
       padMode && client ? root => {
         bindPadWorld = () => {
-          if (teardownInteractions && teardownCombat) controller?.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat);
+          if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
+          controller.bindLoot(client,teardownContainers.manager,
+            () => ({x:world.playerX,y:world.playerY,z:world.playerZ}), id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Container) === true,
+            id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from));
+          if (teardownStats?.health != null) controller.health(teardownStats.health);
+          controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
+            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId));
         };
         bindPadWorld();
       } : undefined,

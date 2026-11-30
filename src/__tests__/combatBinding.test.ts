@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindCombat } from '../lib/jamera/combatBinding';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
+import { registerWireSkips } from '../lib/net/7.6/wireSkips';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
@@ -276,22 +277,31 @@ it('refreshes the visible attack marker on selection, retarget, cancellation and
   combat.destroy();
 });
 
-it('selects before restoring chase and keeps a newer attack across the stop acknowledgement', () => {
+it.each([false, true])('rejects stale cancellation before attacking the chosen replacement (early reply %s)', early => {
   const {client, sent, dispatcher} = makeClient();
+  const cancel = () => dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
   const rat = {id: 0x40000001, x: 101, y: 100, z: 7, health: 100};
   const wolf = {...rat, id: 0x40000002, x: 102};
-  const combat = bindCombat(client, makeWorld([rat, wolf]), false, {
+  const world = makeWorld([rat, wolf]);
+  registerWireSkips(dispatcher, client.getProtocol(), () => combat.confirmStop());
+  const combat = bindCombat(client, world, false, {
     beforeTarget: () => sent.push([0xa0, 2, 0, 1]),
     deliberateTarget: () => sent.push([0xa0, 2, 1, 1]),
     stopChase: () => {},
   });
   combat.attackTarget(rat.id);
   combat.setAttacking(false);
+  if (early) cancel(); // Rat was refused before the stop reached the server.
   combat.attackTarget(wolf.id);
+  if (!early) cancel();
+  cancel(); // Stop's own reply, identical to Rat's refusal.
+  expect(sent.filter(p => p[0] === 0xa1 && p[1] === 2)).toHaveLength(0);
+  expect(sent.at(-1)).toEqual([0x97]);
+  // One available channel, then a refusal of the newly accepted Wolf in a later frame.
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xab, 1, 5, 0, 1, 0, 65).buffer));
   expect(sent.slice(-3)).toEqual([[0xa0, 2, 0, 1], [0xa1, 2, 0, 0, 64], [0xa0, 2, 1, 1]]);
-  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
   expect(combat.targetId).toBe(wolf.id);
-  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  cancel();
   expect(combat.targetId).toBe(0);
   combat.setAttacking(false);
   expect(sent.at(-1)).toEqual([0xa1, 0, 0, 0, 0]);

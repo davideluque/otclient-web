@@ -445,6 +445,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x66: walker.request('east'); break;
       case 0x67: walker.request('south'); break;
       case 0x68: walker.request('west'); break;
+      case 0x97: send(new FrameWriter().u8(0xab).u8(0)); break;
       case 0xa0:
         if (account === 58501 && payload.length === 4) chase = payload[2] === 1;
         break;

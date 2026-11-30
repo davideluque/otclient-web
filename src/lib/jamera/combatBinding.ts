@@ -22,6 +22,7 @@ import type { GameWorld } from '../GameWorld';
 export interface CombatBindingHandle {
   /** Re-read the configured spell slots (the customizer's apply hook). */
   reloadSpells(): void;
+  confirmStop(): void;
   cast(words: string): boolean;
   cooldownUntil(words: string): number;
   castSlot(index: number): void;
@@ -59,11 +60,13 @@ function slotSpells(): BarSpell[] {
 }
 
 export function bindCombat(client: GameClient, world: GameWorld, restrictTargets = false,
-  chase?: { beforeTarget(): void; deliberateTarget(): void; stopChase(): void }): CombatBindingHandle {
+  chase?: { readonly movementRevision?: number; beforeTarget(): void; deliberateTarget(): void; stopChase(): void }): CombatBindingHandle {
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
-  let pendingStopReplies = 0;
+  let stopBeforeSelection = false;
+  let awaitingChannelList = false;
+  let queuedTarget: { id: number; deliberate: boolean; movementRevision?: number } | null = null;
   const setTarget = (id: number): void => {
     if (id === currentTarget) return;
     currentTarget = id;
@@ -121,21 +124,47 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
       .find(candidate => !retryAfter.has(candidate.id))?.id ?? 0;
   }
 
-  // The Jamera server replies to Attack(0) with an untagged CancelTarget.
-  // Replies travel in request order, including when a new selection follows a stop.
-  const sendStop = (): void => {
-    if (send(protocol.actions.buildAttack(0))) pendingStopReplies++;
-  };
+  // Attack refusals and successful stops have the same untagged reply.
+  // Request the channel list only when a new selection follows a stop. Its
+  // distinct response arrives after both cancellations on the ordered stream.
+  function sendStop(): void {
+    queuedTarget = null;
+    if (send(protocol.actions.buildAttack(0))) stopBeforeSelection = true;
+  }
+  function submitTarget(id: number, deliberate: boolean): void {
+    setTarget(id);
+    if (awaitingChannelList || stopBeforeSelection) {
+      queuedTarget = { id, deliberate, movementRevision: chase?.movementRevision };
+      if (!awaitingChannelList && send(protocol.chat.buildRequestChannels())) {
+        awaitingChannelList = true;
+        stopBeforeSelection = false;
+      }
+      return;
+    }
+    chase?.beforeTarget();
+    if (send(protocol.actions.buildAttack(id)) && deliberate) chase?.deliberateTarget();
+  }
+  function confirmStop(): void {
+    if (!awaitingChannelList) return;
+    awaitingChannelList = false;
+    const queued = queuedTarget;
+    queuedTarget = null;
+    if (!queued) return;
+    const valid = battleCandidates(world, restrictTargets ? protocol.creature.isMonsterId : undefined)
+      .some(candidate => candidate.id === queued.id);
+    if (valid) submitTarget(queued.id, queued.deliberate && queued.movementRevision === chase?.movementRevision);
+    else setTarget(0);
+  }
 
   const retarget = (): void => {
     if ((!attacking && !currentTarget) || client.getState() !== 'in_game') return;
     const target = nextTarget();
     if (target !== currentTarget) {
-      setTarget(target);
-      if (target) {
-        chase?.beforeTarget();
-        send(protocol.actions.buildAttack(target));
-      } else sendStop();
+      if (target) submitTarget(target, false);
+      else {
+        setTarget(0);
+        sendStop();
+      }
     }
   };
   const timer = setInterval(retarget, RETARGET_MS);
@@ -158,10 +187,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
 
   const dispatcher = client.getDispatcher();
   dispatcher.on(protocol.serverOpcodes.CancelTarget, () => {
-    if (pendingStopReplies) {
-      pendingStopReplies--;
-      return;
-    }
+    if (awaitingChannelList || stopBeforeSelection) return;
     // The same packet reports a refusal, death, or loss of sight and carries no ID.
     // Keep the player's auto-attack preference and let the next poll reacquire.
     if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
@@ -177,9 +203,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
       setAttacking(false); // tap the engaged target again = stop
       return;
     }
-    chase?.beforeTarget();
-    setTarget(id);
-    if (send(protocol.actions.buildAttack(id))) chase?.deliberateTarget();
+    submitTarget(id, true);
   };
 
   const reloadSpells = (): void => {
@@ -196,6 +220,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
 
   return {
     reloadSpells,
+    confirmStop,
     cast,
     cooldownUntil,
     castSlot: index => bar.castSlot(index),
@@ -212,6 +237,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
       const index = candidates.findIndex((entry) => entry.id === currentTarget);
       const next = candidates[(index + 1) % candidates.length].id;
       if (next !== currentTarget) attackTarget(next);
+      else if (awaitingChannelList || stopBeforeSelection) submitTarget(next, true);
       else chase?.deliberateTarget();
     },
     destroy: () => {

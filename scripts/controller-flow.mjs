@@ -36,7 +36,10 @@ export function fakeController() {
       this.addEventListener('message', event => {
         const bytes = new Uint8Array(event.data);
         if (bytes[2] === 0x66) window.mockReplies.east++;
-        if (bytes[2] === 0xaa || bytes[2] === 0xb4) {
+        if (bytes[2] === 0xb4 && bytes.length >= 6) {
+          const length = bytes[4] | (bytes[5] << 8);
+          window.mockReplies.messages.push(String.fromCharCode.apply(null, bytes.subarray(6, 6 + length)));
+        } else if (bytes[2] === 0xaa) {
           window.mockReplies.messages.push(String.fromCharCode.apply(null, bytes));
         }
       });

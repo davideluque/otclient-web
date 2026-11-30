@@ -225,7 +225,7 @@ const login = mountLoginScreen(root, {
     // Baseline consumers for the full 7.6 wire vocabulary — without
     // these, the first unhandled opcode in a frame silently drops the
     // rest of it. GameWorld registers after and overrides per opcode.
-    registerWireSkips(client.getDispatcher(), client.getProtocol());
+    registerWireSkips(client.getDispatcher(), client.getProtocol(), () => teardownCombat?.confirmStop());
     // Death → dialog instead of a silent dump to the login form. Two
     // signals: standard 7.6 servers send ReloginWindow (0x28,
     // protocol76.cpp:2386), but Jamera's only call site is commented out
@@ -670,7 +670,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // Tap-to-walk: predict the whole 0x64 route — the server walks
         // it without per-step sends, so this is the only place the
         // prediction chain can learn it.
-        onManualRoute: () => { if (teardownCombat?.targetId) teardownCombatModes?.manualRoute(); },
+        onManualRoute: () => { if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,

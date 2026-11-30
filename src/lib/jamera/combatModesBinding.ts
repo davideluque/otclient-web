@@ -14,6 +14,7 @@ export interface CombatModesBindingHandle {
   readonly overrideEnabled: boolean;
   setOverrideEnabled(on: boolean): void;
   manualDirection(held: boolean, hasTarget: boolean): void;
+  readonly movementRevision: number;
   beforeTarget(): void;
   manualRoute(): void;
   deliberateTarget(): void;
@@ -45,6 +46,7 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
   try { overrideEnabled = localStorage.getItem('jamera.manualChaseOverride') !== 'false'; } catch { /* Session default. */ }
   let suppressed = false;
   let holdingDirection = false;
+  let movementRevision = 0;
   let restoreOnRelease = false;
 
   const isHeld = () => readHeld ? readHeld() : holdingDirection;
@@ -94,7 +96,9 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
       overrideEnabled = on;
       try { localStorage.setItem('jamera.manualChaseOverride',String(on)); } catch { /* Session only. */ }
     },
+    get movementRevision() { return movementRevision; },
     manualDirection(held,hasTarget) {
+      if (held && !holdingDirection) movementRevision++;
       holdingDirection = held;
       if (held && hasTarget && overrideEnabled && modes.state.chase) {
         if (suppressChase()) onManualOverride?.();
@@ -104,6 +108,7 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
       if (isHeld() && overrideEnabled && suppressChase()) onManualOverride?.();
     },
     manualRoute() {
+      movementRevision++;
       if (overrideEnabled && suppressChase()) onManualOverride?.();
     },
     deliberateTarget() {

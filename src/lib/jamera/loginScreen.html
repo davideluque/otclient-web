@@ -14,7 +14,7 @@
      none }` rule, so a JS `el.hidden = true` alone leaves the overlay
      visible. Force `display: none` when hidden so the canvas underneath
      becomes visible once we reach `in_game`. */
-  .jamera-login[hidden] { display: none; }
+  .jamera-login .characters[hidden], .jamera-login[hidden] { display: none; }
   .jamera-login h1 { font-size: 1.4rem; color: #9a9a9a; }
   .jamera-login form {
     display: flex; flex-direction: column; gap: 0.5rem;
@@ -59,6 +59,8 @@
   <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required />
   <button type="submit">Log in</button>
 </form>
+<button type="button" data-role="reconnect" hidden>Reconnect</button>
+<button type="button" data-role="give-up" hidden>Return to login</button>
 <div class="status" data-role="status">Idle.</div>
 <button type="button" data-role="cancel-queue" hidden>Cancel queue</button>
 <div class="error" data-role="error"></div>

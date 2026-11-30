@@ -52,6 +52,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `follow` | Each run of steps the server walked you without a move from the client (following or chasing): steps, glide time, and the longest and mean standing time between glides. |
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `reconnect` (TV) | After a drop, reconnect with the pad. Report the number of attempts to return to the same character. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |
 | `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. |
 

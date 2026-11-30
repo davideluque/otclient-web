@@ -1,7 +1,7 @@
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { controllerFlow, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
+import { controllerFlow, tapStick, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -216,8 +216,15 @@ test('sleeping controller and closed game can both be dismissed with no pad', as
   }
   async function reconnect() {
     await page.evaluate(() => { window.testPad.connected = true; });
-    await tap(page,8);
+    await tap(page,16); // Wake with an unassigned button so no game surface opens.
     await expect(disconnected).toHaveCount(0);
+    // After Enter dismisses the notice it is already absent. Verify real
+    // input from the reconnected device before simulating the next unplug.
+    const menu = page.locator('.game-menu-pane.open');
+    const wasOpen = await menu.isVisible();
+    await tap(page,9);
+    if (wasOpen) await expect(menu).toBeHidden();
+    else { await expect(menu).toBeVisible(); await tap(page,9); await expect(menu).toBeHidden(); }
   }
   await unplug();
   await page.keyboard.press('Enter');
@@ -584,16 +591,21 @@ test('TV keyboard preserves login and chat text and restores controller focus', 
   await fallbackSession(page);
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('switch',{name:'Use TV keyboard for controller text entry'}).click();
+  const preference = page.getByRole('switch',{name:'Use TV keyboard for controller text entry'});
+  await expect(preference).toHaveAttribute('aria-checked','false');
+  await preference.click();
+  await expect(preference).toHaveAttribute('aria-checked','true');
   await page.getByRole('button',{name:'Close settings'}).click();
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   const input = page.locator('.full-chat-input-row input');
   await input.focus();
-  await tap(page,15); // move from the real field to Send, then back by pad
-  await tap(page,14);
+  await expect(input).toBeFocused();
+  await tapStick(page,15); // One sampled D-pad press from the real field to Send.
+  await expect(page.locator('.full-chat-input-row button')).toBeFocused();
+  await tapStick(page,14);
   await expect(page.locator('.full-chat .pad-field-target')).toBeFocused();
-  await tap(page,0);
+  await tapStick(page,0);
   await expect(input).toBeFocused();
   await input.fill('hello from a phone');
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('keyboardStateChange',{detail:{visibility:false}})));

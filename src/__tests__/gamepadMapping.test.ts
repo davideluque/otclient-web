@@ -139,3 +139,10 @@ describe('right stick turning', () => {
     expect(frame([0, 1], 'game')).toEqual([{turn: Direction.South}]);
   });
 });
+
+it('waits for the default L3 tap to end before selecting the next monster', () => {
+  const frame = driver();
+  frame([]);
+  expect(frame(['l3'], 'game', 20).actions).toEqual([]);
+  expect(frame([], 'game', 120).actions).toEqual(['next']);
+});

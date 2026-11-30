@@ -26,14 +26,14 @@ function escapeBytes(raw: number[]): number[] {
   return escaped;
 }
 
-function buildRootData(version = 2): number[] {
+function buildRootData(version = 2, minorVersionItems = 760): number[] {
   const raw: number[] = [];
   raw.push(OtbmNode.RootV1); // node type
   pushU32(raw, version);
   pushU16(raw, 1024); // width
   pushU16(raw, 1024); // height
   pushU32(raw, 3);    // majorVersionItems
-  pushU32(raw, 760);  // minorVersionItems
+  pushU32(raw, minorVersionItems);
   return escapeBytes(raw);
 }
 
@@ -107,6 +107,7 @@ function buildOtbm(opts: {
   tileAreas?: number[];
   towns?: number[];
   version?: number;
+  minorVersionItems?: number;
 }): ArrayBuffer {
   const bytes: number[] = [];
 
@@ -115,7 +116,7 @@ function buildOtbm(opts: {
 
   // Root node
   bytes.push(NODE_START);
-  bytes.push(...buildRootData(opts.version));
+  bytes.push(...buildRootData(opts.version, opts.minorVersionItems));
 
   // Map data node with tile areas
   const mapChildren = [...(opts.tileAreas ?? []), ...(opts.towns ?? [])];
@@ -246,7 +247,7 @@ describe('parseOtbm version-zero subtype byte', () => {
     return [...raw, ...rest];
   }
 
-  function parseOneTile(version: number, childItems: number[][], inline?: number[]) {
+  function parseOneTile(version: number, childItems: number[][], inline?: number[], minorVersionItems = 3) {
     const tile = buildTileNode(0, 0, { childItems });
     if (inline) {
       // Insert inline tile-attribute bytes right after the tile header.
@@ -254,8 +255,28 @@ describe('parseOtbm version-zero subtype byte', () => {
       tile.splice(1 + head.length, 0, ...escapeBytes(inline));
     }
     const area = buildTileAreaNode(0, 0, 7, tile);
-    return parseOtbm(buildOtbm({ version, tileAreas: area }), { subTypeItemIds }).tiles[0].items;
+    return parseOtbm(buildOtbm({ version, minorVersionItems, tileAreas: area }), { subTypeItemIds }).tiles[0].items;
   }
+
+  it('reads Jamera rune charges as one byte before the next tagged attribute', () => {
+    expect(parseOneTile(0, [rawItem(2268, 12, 3, 4, 0x34, 0x12)]))
+      .toEqual([{ id: 2268, count: 3, actionId: 0x1234 }]);
+  });
+
+  it('does not use the Jamera container persistence tag as charges', () => {
+    expect(parseOneTile(0, [rawItem(PLAIN, 22, 1, 0, 0, 0)]))
+      .toEqual([{ id: PLAIN }]);
+  });
+
+  it('reads two-byte charges in version-zero maps saved with the 8.20 item database', () => {
+    expect(parseOneTile(0, [rawItem(2268, 22, 0x23, 0x01, 4, 1, 0)], undefined, 10))
+      .toEqual([{ id: 2268, count: 291, actionId: 1 }]);
+  });
+
+  it('preserves the two-byte charge attribute in later maps', () => {
+    expect(parseOneTile(2, [rawItem(2268, 22, 0x23, 0x01, 4, 1, 0)]))
+      .toEqual([{ id: 2268, count: 291, actionId: 1 }]);
+  });
 
   it('reads a splash fluid subtype written straight after the id', () => {
     expect(parseOneTile(0, [rawItem(SPLASH, 5)])).toEqual([{ id: SPLASH, count: 5 }]);

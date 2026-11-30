@@ -1,4 +1,4 @@
-import { recordFailure, enableDiagnosticsDownload } from './lib/diagnostics';
+import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics } from './lib/diagnostics';
 import { ParseError } from './lib/parseError';
 import { assetFilename, identifyAsset, AssetParseError, readAsset } from './lib/assetParseError';
 import { debugConsole } from './lib/debugConsole';
@@ -286,6 +286,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
     // fails or isn't supported. Log which one actually got selected.
     preference: 'webgpu',
   });
+  dismissDiagnostics();
   debugConsole?.log(`[render] PixiJS renderer: ${app.renderer.name}`);
 
   // Hide loader, show canvas

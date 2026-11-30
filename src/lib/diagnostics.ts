@@ -4,16 +4,23 @@ type Failure = 'Missing XTEA key' | 'Packet send failed' | 'Malformed packet dro
   | 'Sprite atlas build failed' | 'Game login refused';
 type Entry = { level: 'warn' | 'error'; message: string; time: string };
 const entries: Entry[] = [];
-let onFirstFailure: (() => void) | undefined;
+let enabled = false;
+let pendingFailure = false;
+let notice: HTMLElement | null = null;
+let changed: (() => void) | undefined;
 
 function append(level: Entry['level'], message: string): void {
   if (entries.length === 64) entries.shift();
   entries.push({ level, message, time: new Date().toISOString() });
-  if (entries.length === 1) onFirstFailure?.();
+  changed?.();
 }
 
 export function recordFailure(message: Failure): void {
   append('error', message);
+  // One dropped packet or failed map expansion can be recovered in play.
+  if (message === 'Malformed packet dropped' || message === 'Map expansion failed') return;
+  pendingFailure = true;
+  if (enabled) showFailure();
 }
 
 export function recordUnhandledOpcode(opcode: number): void {
@@ -26,20 +33,52 @@ export function diagnosticsText(): string {
   return JSON.stringify(entries, null, 2);
 }
 
-// Available even when startup failed before the game menu could be mounted.
-export function enableDiagnosticsDownload(): void {
-  const show = () => {
-    const link = document.createElement('a');
-    link.textContent = 'Save diagnostics';
-    link.download = 'otclient-diagnostics.json';
-    link.href = 'data:application/json,[]';
-    link.style.cssText = 'position:fixed;bottom:1rem;left:1rem;z-index:150;background:#222;color:white;padding:.4em .7em';
-    link.addEventListener('click', () => {
-      link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(diagnosticsText());
-    });
-    document.body.appendChild(link);
-  };
-  onFirstFailure = show;
-  if (entries.length) show();
+function reportLink(): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.textContent = 'Save diagnostics';
+  link.download = 'otclient-diagnostics.json';
+  link.href = 'data:application/json,[]';
+  link.addEventListener('click', () => {
+    link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(diagnosticsText());
+  });
+  return link;
 }
 
+export function saveDiagnostics(): void {
+  const link = reportLink();
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+export function diagnosticsCount(): number { return entries.length; }
+
+export function dismissDiagnostics(): void {
+  pendingFailure = false;
+  notice?.remove();
+  notice = null;
+}
+
+function showFailure(): void {
+  if (notice) return;
+  const panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;top:.5rem;left:50%;transform:translateX(-50%);z-index:150;background:#222;color:white;padding:.4em .7em;white-space:nowrap';
+  const link = reportLink();
+  link.style.color = 'white';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Dismiss';
+  close.setAttribute('aria-label','Dismiss diagnostics');
+  close.style.marginLeft = '.75em';
+  close.addEventListener('click',dismissDiagnostics);
+  panel.append(link,close);
+  notice = panel;
+  document.body.appendChild(panel);
+}
+
+export function enableDiagnosticsDownload(onChange?: () => void): void {
+  enabled = true;
+  changed = onChange;
+  if (pendingFailure) showFailure();
+}

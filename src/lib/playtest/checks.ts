@@ -139,6 +139,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'diaglink', issue: '#584', title: 'Diagnostics during normal play',
+    steps: ['Play for five minutes with chat and the minimap open, then save a report from Settings → Advanced'],
+    verdictHint: 'report the number of unexpected floating links and whether the report downloaded',
+    tvOnly: true,
+  },
+  {
     id: 'padloot', issue: '#463', title: 'Loot a corpse with the controller',
     steps: ['Take five stacks from a corpse, then take damage while selecting a slot'],
     verdictHint: 'report missed or duplicate takes out of five and whether combat controls returned on damage',

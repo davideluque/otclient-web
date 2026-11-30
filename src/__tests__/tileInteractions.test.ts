@@ -119,3 +119,15 @@ it('does not open a buried container when the server would use its covering item
   expect(nextContainerId).not.toHaveBeenCalled();
   api.destroy();
 });
+
+it('arms only the reachable multi-use source and checks it again before sending', () => {
+  const {api,tile,sent} = setup(2270,DatAttr.MultiUse);
+  try {
+    expect(api.describeTile(pos).canUseWith).toBe(true);
+    expect(api.armTileUseWith(far)).toBe(false);
+    expect(api.armTileUseWith(pos)).toBe(true);
+    tile.things.shift();
+    expect(api.useWithTile(pos)).toBe(false);
+    expect(sent).toEqual([]);
+  } finally { api.destroy(); }
+});

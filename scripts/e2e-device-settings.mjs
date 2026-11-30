@@ -22,6 +22,7 @@ test('Show metrics survives reload, while a launch override lasts one visit', as
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('switch',{name:'Show metrics'}).click();
+  await page.getByRole('button',{name:'Close settings'}).click();
   await expect(readout).toBeVisible();
   await enter('&metrics=0');
   await expect(readout).toHaveCount(0);

@@ -1,0 +1,107 @@
+import { Direction } from '../player';
+import type { Snapshot } from './mapping';
+
+export const GESTURE_HOLD_MS = 450;
+const stick = ['stickNorth','stickEast','stickSouth','stickWest'] as const;
+export const turnBindings = [
+  { id: 'turn:north', label: 'Face north', direction: Direction.North },
+  { id: 'turn:east', label: 'Face east', direction: Direction.East },
+  { id: 'turn:south', label: 'Face south', direction: Direction.South },
+  { id: 'turn:west', label: 'Face west', direction: Direction.West },
+] as const;
+const physical = ['l3','r3','touchpad', ...stick] as const;
+type Physical = typeof physical[number];
+export type Gesture = Physical | 'l1L3' | 'l1R3';
+export const gestureLabels: Record<Gesture,string> = {
+  l3:'L3', r3:'R3', touchpad:'Touchpad', l1L3:'L1 + L3', l1R3:'L1 + R3',
+  stickNorth:'Right stick ↑', stickEast:'Right stick →', stickSouth:'Right stick ↓', stickWest:'Right stick ←',
+};
+export interface GestureBinding { press: string; hold: string }
+export type GestureBindings = Record<Gesture,GestureBinding>;
+export function defaultGestures(classic: boolean): GestureBindings {
+  const result = {} as GestureBindings;
+  for (const key of Object.keys(gestureLabels) as Gesture[]) result[key] = {press:'',hold:''};
+  for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
+  if (classic) {
+    result.r3.press = 'action:next';
+    result.l3.press = result.l1L3.press = 'action:stop';
+    result.l1R3.press = 'action:next';
+  } else {
+    result.l3 = {press:'action:next', hold:'action:stop'};
+  }
+  return result;
+}
+
+interface Down {
+  key: Gesture;
+  since: number;
+  finished: boolean;
+}
+interface GestureFrame {
+  rightDirection: Direction | null;
+  down: Partial<Record<Physical,Down>>;
+  bindings: string[];
+}
+
+const idleGestures: GestureFrame = {rightDirection:null, down:{}, bindings:[]};
+
+function gestureKey(input: Physical, l1: boolean): Gesture {
+  if (input === 'r3' && l1) return 'l1R3';
+  if (input === 'l3' && l1) return 'l1L3';
+  return input;
+}
+
+const TURN_PUSH = .6, TURN_RELEASE = .3, TURN_BIAS = 1.25;
+/** Latching direction of the right stick: null in the dead band keeps `prev` armed, so a push fires once. */
+function stickDirection(stick: readonly [number, number], prev: Direction | null): Direction | null {
+  const [x, y] = stick, ax = Math.abs(x), ay = Math.abs(y), size = Math.max(ax, ay);
+  if (size < TURN_RELEASE) return null;
+  if (size < TURN_PUSH) return prev;
+  const dominant = ax > ay ? x > 0 ? Direction.East : Direction.West : y > 0 ? Direction.South : Direction.North;
+  // A near-diagonal keeps the direction already aimed at instead of flickering between axes.
+  const ambiguous = prev !== null && Math.max(ax, ay) < TURN_BIAS * Math.min(ax, ay);
+  return ambiguous ? prev : dominant;
+}
+/** A gesture is armed by its physical edge. Suspension or a modifier
+ * change consumes it through release, including when the game reopens. */
+export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
+  layout: GestureBindings, now: number): GestureFrame {
+  const rightDirection = stickDirection(pad.right, previous?.rightDirection ?? null);
+  if ((!previous || previous === idleGestures) && rightDirection === null &&
+    !pad.pressed.has('r3') && !pad.pressed.has('l3') && !pad.pressed.has('touchpad')) return idleGestures;
+  const down: GestureFrame['down'] = {};
+  const bindings: string[] = [];
+  const stop = layout[gestureKey('l3',pad.pressed.has('l1'))];
+  const stopEdge = pad.pressed.has('l3') && !previous?.down.l3 && stop.press === 'action:stop' && !stop.hold;
+  for (const input of physical) {
+    const active = input === 'l3' || input === 'r3' || input === 'touchpad'
+      ? pad.pressed.has(input) : rightDirection !== null && stick[rightDirection] === input;
+    const old = previous?.down[input];
+    if (!active && !old) continue;
+    const key = gestureKey(input, pad.pressed.has('l1'));
+    const choice = layout[key];
+    // The original layout gave Stop priority when both sticks clicked together.
+    const allow = enabled && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
+    if (active) {
+      if (!old) {
+        const finished = !allow || !choice.hold;
+        down[input] = {key, since:now, finished};
+        if (allow && !choice.hold && choice.press) bindings.push(choice.press);
+      } else if (old.finished) {
+        down[input] = old;
+      } else if (!enabled || old.key !== key || now - old.since >= GESTURE_HOLD_MS) {
+        down[input] = {...old, finished:true};
+        if (enabled && old.key === key && choice.hold) bindings.push(choice.hold);
+      } else {
+        down[input] = old;
+      }
+    } else if (enabled && old && !old.finished) {
+      // A release observed after a delayed frame does not establish that the
+      // button was still down at the hold deadline. Only a held sample can.
+      const press = layout[old.key].press;
+      if (press) bindings.push(press);
+    }
+  }
+  if (rightDirection === null && !Object.keys(down).length && !bindings.length) return idleGestures;
+  return {rightDirection, down, bindings};
+}

@@ -101,6 +101,11 @@ export async function select(page, selector, label) {
           const sign = button === 12 || button === 14 ? -1 : 1;
           let best = Infinity, next = i;
           rects.forEach((r,j) => {
+            const row = items[i].closest('.pad-key-row');
+            if (row) {
+              const targetRow = vertical ? (button === 12 ? row.previousElementSibling : row.nextElementSibling) : row;
+              if (items[j].parentElement !== targetRow) return;
+            }
             const dx = (r.left+r.right-rects[i].left-rects[i].right)/2;
             const dy = (r.top+r.bottom-rects[i].top-rects[i].bottom)/2;
             const forward = (vertical ? dy : dx)*sign;

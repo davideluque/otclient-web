@@ -8,6 +8,8 @@
 <style>
 body{margin:0}
 button{font:inherit;color:inherit;cursor:pointer}
+button[role="switch"]{position:relative}
+button[role="switch"]::after{content:"";position:absolute;top:50%;right:0;left:0;height:44px;transform:translateY(-50%)}
 .tab{flex-shrink:0;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid #343849;background:none;font-size:16px;color:#b9b7ad}
 .row{padding:14px 20px;border-bottom:1px solid #262938;display:flex;flex-direction:column;gap:10px}
 .line{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:17px}

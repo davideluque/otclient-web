@@ -139,6 +139,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'music', issue: '#506', title: 'Music unlock and memory',
+    steps: ['Use an audible test track, press a pad button then remote OK. Walk across a town boundary and play for thirty minutes'],
+    verdictHint: 'report the unlocking input, memory before and after thirty minutes and FPS before and during the fade',
+    tvOnly: true,
+  },
+  {
     id: 'padtile', issue: '#462', title: 'Interact with the outlined tile',
     steps: ['Face a door and a ladder, then stand over a corpse. Tap R3 on each, then hold R3 to read the options'],
     verdictHint: 'report missed actions out of three and whether the outline matched the prompt',

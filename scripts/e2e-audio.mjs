@@ -1,0 +1,44 @@
+import {expect,test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+
+async function login(page,account,tv) {
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?tv='+tv+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number').fill(account);
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
+}
+
+test('music stays unloaded when off or muted across login',async({page}) => {
+  const requests = [];
+  page.on('request',req => { if (/\/(?:src\/lib\/audio|audio)\//.test(new URL(req.url()).pathname)) requests.push(req.url()); });
+  await login(page,'1',0);
+  await page.waitForTimeout(3300);
+  expect(requests).toEqual([]);
+  await page.evaluate(() => localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:4,mute:true})));
+  await login(page,'1',1);
+  await page.waitForTimeout(3300);
+  expect(requests).toEqual([]);
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await expect(page.getByRole('switch',{name:'Mute audio'})).toHaveAttribute('aria-checked','true');
+  await expect(page.getByRole('slider',{name:'Music volume'})).toHaveValue('12');
+});
+
+test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {
+  await page.route('**/audio/music.json',r=>r.fulfill({json:{worlds:{mock:'mock-zones.json'},tracks:{
+    town:[{file:'silence.mp3?mood=town',credit:'Original silent test'}],
+    dungeon:[{file:'silence.mp3?mood=dungeon',credit:'Original silent test'}],wilderness:[]}}}));
+  await page.route('**/audio/mock-zones.json',r=>r.fulfill({json:[{x1:99,x2:100,y1:99,y2:101,z1:7,z2:7,mood:'town'}]}));
+  const moods = [];
+  page.on('request',req=>{const url=new URL(req.url()); if(url.pathname.endsWith('/silence.mp3')) moods.push(url.searchParams.get('mood'));});
+  await login(page,'50602',1);
+  await page.keyboard.press('Shift');
+  await expect.poll(()=>moods,{timeout:12000}).toContain('town');
+  await page.keyboard.down('ArrowRight');
+  try { await page.waitForFunction(()=>window.jameraWorld.playerZ === 8); }
+  finally {await page.keyboard.up('ArrowRight');}
+  await expect.poll(()=>moods,{timeout:12000}).toContain('dungeon');
+});

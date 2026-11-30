@@ -1,0 +1,25 @@
+{
+  "tracks": {
+    "town": [
+      {
+        "file": "silence.mp3?mood=town",
+        "credit": "Original silent placeholder, CC0 1.0"
+      }
+    ],
+    "wilderness": [
+      {
+        "file": "silence.mp3?mood=wilderness",
+        "credit": "Original silent placeholder, CC0 1.0"
+      }
+    ],
+    "dungeon": [
+      {
+        "file": "silence.mp3?mood=dungeon",
+        "credit": "Original silent placeholder, CC0 1.0"
+      }
+    ]
+  },
+  "worlds": {
+    "jamera": "jamera-zones.json"
+  }
+}

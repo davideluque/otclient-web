@@ -158,6 +158,7 @@ export function createSettingsPane(
       hint.className = 'hint';
       hint.textContent = entry.hint;
       text.appendChild(hint);
+      syncs.push(() => { hint.textContent = entry.hint ?? ''; });
     }
 
     if (isSlider(entry)) {

@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-30', text: 'Music, effects volume and mute are saved on this device. Towns, wilderness and dungeons have separate playlists, initially supplied with silent tracks.' },
   { date: '2026-11-30', text: 'Tap R3 to interact with a door, lever, ladder or corpse. Hold R3 for the actions on the highlighted tile.' },
   { date: '2026-11-30', text: 'Reconnect to the same character after a dropped connection. On a phone, returning to the game can retry once automatically.' },
   { date: '2026-11-30', text: 'Jamera maps now load rune charges and the item attributes that follow them correctly.' },

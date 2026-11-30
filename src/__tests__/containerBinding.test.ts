@@ -69,7 +69,7 @@ describe('bindContainers', () => {
   it('requests closure of every open container and waits for the server confirmation', () => {
     const {client,dispatcher,protocol} = makeClient();
     const sent: ArrayBuffer[] = [];
-    client.send = packet => { sent.push(packet.toArrayBuffer()); };
+    client.send = packet => { sent.push(packet.toArrayBuffer()); return true; };
     const binding = bindContainers(client);
     for (const id of [1,3]) dispatcher.dispatch(new InputPacket(openFrame(id,'Bag',[]).toArrayBuffer()));
     binding.closeAll();

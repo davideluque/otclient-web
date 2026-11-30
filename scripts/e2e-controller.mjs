@@ -387,7 +387,7 @@ test('holding an opted-in slot recasts through the shared cooldown', async ({pag
   } finally { await press(page,0,false); }
   const sent = await page.evaluate(() => window.mockExuraTimes);
   expect(sent.length).toBeGreaterThanOrEqual(2);
-  // Cast takes its clock reading just before serialization and send.
+  // Check the interval at WebSocket dispatch, including slow packet construction.
   for (let i = 1; i < sent.length; i++) expect(sent[i]-sent[i-1]).toBeGreaterThanOrEqual(999);
   const afterRelease = await echoes();
   await page.waitForTimeout(1200);

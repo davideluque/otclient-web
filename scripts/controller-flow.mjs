@@ -155,9 +155,11 @@ export async function controllerFlow(page, url, production = false, interruptedL
   await tapStick(page,10); await reply('Target 1073741825');
   await tapStick(page,10); await reply('Target 1073741826');
   await press(page,10);
-  try { await reply('Target 0'); } finally { await press(page,10,false); }
+  try {
+    await until(() => page.evaluate(() => window.mockReplies.messages.filter(m => m.endsWith('Target 0')).length === 2), 'explicit stop after switching');
+  } finally { await press(page,10,false); }
   const targets = await page.evaluate(() => window.mockReplies.messages.map(m => /Target (\d+)$/.exec(m)).filter(Boolean).map(match => Number(match[1])));
-  assert.deepEqual(targets,[0x40000001,0x40000002,0]);
+  assert.deepEqual(targets,[0x40000001,0,0x40000002,0]);
   if (!production) {
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Controller spells');

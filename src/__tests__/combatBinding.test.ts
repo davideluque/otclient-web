@@ -127,9 +127,9 @@ describe('bindCombat', () => {
     // The engaged target dies — re-acquire the nearest living one.
     creatures[1].health = 0;
     vi.advanceTimersByTime(600);
-    expect(sent).toHaveLength(2);
-    expect(sent[1][0]).toBe(0xa1);
-    expect(sent[1][1]).toBe(9);
+    expect(sent.slice(1)).toEqual([[0xa1,0,0,0,0], [0x97]]);
+    binding.confirmStop();
+    expect(sent[3]).toEqual([0xa1,9,0,0,64]);
 
     binding.destroy();
   });
@@ -141,12 +141,15 @@ describe('bindCombat', () => {
     binding.attackNextMonster();
     expect(binding.targetId).toBe(ids[3]);
     binding.attackNextMonster();
+    binding.confirmStop();
+    expect(sent.at(-1)).toEqual([0xa1,3,0,0,64]);
     expect(binding.targetId).toBe(ids[2]);
     creatures[2].z++;
     vi.advanceTimersByTime(500);
     expect(binding.targetId).toBe(0);
     binding.attackNextMonster();
-    expect(sent).toHaveLength(4);
+    binding.confirmStop();
+    expect(sent.at(-1)).toEqual([0xa1,4,0,0,64]);
     expect(binding.targetId).toBe(ids[3]);
     creatures[3].health = 0;
     vi.advanceTimersByTime(500);
@@ -274,6 +277,23 @@ it('refreshes the visible attack marker on selection, retarget, cancellation and
   vi.advanceTimersByTime(600);
   combat.setAttacking(false);
   expect(seen).toEqual([rat.id, wolf.id, 0]);
+  combat.destroy();
+});
+
+it('protects a valid Battle selection after an earlier protected player is refused', () => {
+  const {client, sent, dispatcher} = makeClient();
+  const player = {id: 0x10000003, x: 101, y: 100, z: 7, health: 100};
+  const rat = {...player, id: 0x40000001, x: 102};
+  registerWireSkips(dispatcher, client.getProtocol(), () => combat.confirmStop());
+  const combat = bindCombat(client, makeWorld([player, rat]));
+  combat.attackTarget(player.id);
+  combat.attackTarget(rat.id);
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3, 0xa3).buffer));
+  expect(sent.map(p => p[0])).toEqual([0xa1, 0xa1, 0x97]);
+  expect(sent[1]).toEqual([0xa1, 0, 0, 0, 0]);
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xab, 0).buffer));
+  expect(sent.at(-1)).toEqual([0xa1, 1, 0, 0, 64]);
+  expect(combat.targetId).toBe(rat.id);
   combat.destroy();
 });
 

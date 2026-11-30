@@ -132,6 +132,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     if (send(protocol.actions.buildAttack(0))) stopBeforeSelection = true;
   }
   function submitTarget(id: number, deliberate: boolean): void {
+    if (currentTarget && currentTarget !== id && !awaitingChannelList && !stopBeforeSelection) sendStop();
     setTarget(id);
     if (awaitingChannelList || stopBeforeSelection) {
       queuedTarget = { id, deliberate, movementRevision: chase?.movementRevision };

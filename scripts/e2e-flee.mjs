@@ -81,7 +81,7 @@ for (const input of ['controller','keyboard','touch']) {
       await expect(page.locator('.combat-modes [data-role=chase]')).toHaveAttribute('title',/off/i);
       await choose('Wolf');
       await expect.poll(()=>attacks.at(-1)).toBe(wolf);
-      expect(modes.at(-1)).toBe(1);
+      await expect.poll(()=>modes.at(-1)).toBe(1);
       if (pad) {
         await press(page,10);
         try {await expect.poll(()=>attacks.at(-1)).toBe(0);}

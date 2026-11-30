@@ -38,8 +38,8 @@ game:
 | Selected option in a row that is not focused | `#3a3d50` |
 | Accent: focus border, switch on, selected option in the focused row, selected tab | `#6cb2ff` |
 | Text on the accent | `#1b1d2a` |
-| Text | `#ecebe4` |
-| Headings | `#f4f1e4` |
+| Body text and TV section title | `#ecebe4` |
+| Settings screen title | `#f4f1e4` |
 | Section names and options that are not selected | `#b9b7ad` |
 | Hints and notes | `#a9a8a0` |
 | Button legend outline | `#6d6f80` |

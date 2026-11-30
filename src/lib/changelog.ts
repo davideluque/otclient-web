@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-30', text: 'Open Settings → Controller to calibrate, test, reset or forget your pad. Controller spells stays in the game menu.' },
   { date: '2026-11-29', text: 'Older maps saved in the original OTBM format, such as the Jamera world map, now load offline, with the right splash colours and stack counts.' },
   { date: '2026-11-29', text: 'On a controller, push the right stick to face that way without walking. It turns once per push; release or change direction to turn again.' },
   { date: '2026-11-29', text: 'Following or chasing a monster walks your character smoothly at its normal speed instead of one tile at a time with stops. Playtest mode has a follow check for it.' },

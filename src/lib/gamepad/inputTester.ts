@@ -9,13 +9,17 @@ export function describePad(pad: Snapshot | null) {
     'Right stick: ' + pad.right.map(n => n.toFixed(2)).join(', ')].join('\n');
 }
 
-export function openInputTester() {
+export function openInputTester(returnTo?: HTMLElement) {
   const panel = dialog('Controller input tester');
   const out = document.createElement('output');
   out.style.whiteSpace = 'pre-line';
   panel.el.appendChild(out);
-  panel.button('Close · Options + ○',panel.close).dataset.padBack = '';
-  return { ...panel, update(snapshot: Snapshot | null) {
+  function close() {
+    panel.close();
+    if (returnTo?.isConnected) returnTo.focus();
+  }
+  panel.button('Close · Options + ○',close).dataset.padBack = '';
+  return { ...panel, close, update(snapshot: Snapshot | null) {
     const text = describePad(snapshot);
     if (text !== out.textContent) out.textContent = text;
   }};

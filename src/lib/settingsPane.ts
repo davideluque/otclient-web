@@ -33,7 +33,19 @@ export interface SettingsSlider {
   hint?: string;
 }
 
-export type SettingsEntry = SettingsToggle | SettingsSlider;
+interface SettingsAction {
+  kind: 'action';
+  label: string;
+  hint?: string;
+  run(button: HTMLButtonElement): void;
+}
+type SettingsControl = SettingsToggle | SettingsSlider | SettingsAction;
+export type SettingsEntry = SettingsControl | {
+  kind: 'section';
+  label: string;
+  visible(): boolean;
+  entries: SettingsControl[];
+};
 
 function isSlider(entry: SettingsEntry): entry is SettingsSlider {
   return entry.kind === 'slider';
@@ -79,6 +91,8 @@ function ensureStyles(): void {
     .settings-head button:focus-visible {
       color: #fff; outline: 2px solid #888; outline-offset: 2px; border-radius: 4px;
     }
+    .settings-section { grid-column:1 / -1 }
+    .settings-section h3 { margin:.5em .75em }
     .settings-list { overflow-y: auto; padding: 4px 0 10px; }
     .settings-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -143,7 +157,7 @@ export function createSettingsPane(
   list.className = 'settings-list';
 
   const syncs: Array<() => void> = [];
-  for (const entry of entries) {
+  function addControl(entry: SettingsControl, parent: HTMLElement): void {
     const row = document.createElement('div');
     row.className = 'settings-row';
 
@@ -160,6 +174,19 @@ export function createSettingsPane(
       text.appendChild(hint);
     }
 
+    if (entry.kind === 'action') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = entry.label;
+      button.addEventListener('click', () => entry.run(button));
+      row.appendChild(button);
+      if (entry.hint) {
+        text.removeChild(label);
+        row.appendChild(text);
+      }
+      parent.appendChild(row);
+      return;
+    }
     if (isSlider(entry)) {
       const input = document.createElement('input');
       input.type = 'range';
@@ -177,12 +204,12 @@ export function createSettingsPane(
         readout(); // re-read: set() may clamp
       });
       row.append(text, input, value);
-      list.appendChild(row);
+      parent.appendChild(row);
       syncs.push(() => {
         input.value = String(entry.get());
         readout();
       });
-      continue;
+      return;
     }
 
     const toggle = entry;
@@ -199,8 +226,24 @@ export function createSettingsPane(
     });
 
     row.append(text, btn);
-    list.appendChild(row);
+    parent.appendChild(row);
     syncs.push(() => btn.setAttribute('aria-checked', String(toggle.get())));
+  }
+
+  for (const entry of entries) {
+    if (entry.kind !== 'section') {
+      addControl(entry, list);
+      continue;
+    }
+    const group = document.createElement('section');
+    group.className = 'settings-section';
+    group.setAttribute('aria-label',entry.label);
+    const heading = document.createElement('h3');
+    heading.textContent = entry.label;
+    group.appendChild(heading);
+    for (const control of entry.entries) addControl(control, group);
+    list.appendChild(group);
+    syncs.push(() => { group.hidden = !entry.visible(); });
   }
 
   card.append(head, list);

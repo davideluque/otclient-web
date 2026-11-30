@@ -320,6 +320,16 @@ const login = mountLoginScreen(root, {
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
       ...tvSettings,
+      ...(padMode ? [{
+        kind: 'section' as const, label: 'Controller',
+        visible: () => controller?.hasDevice ?? false,
+        entries: [
+          {kind:'action' as const, label:'Calibrate controller', run:(button: HTMLButtonElement) => controller?.startCalibration(button)},
+          {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
+          {kind:'action' as const, label:'Use standard mapping', run:() => controller?.useStandard()},
+          {kind:'action' as const, label:'Forget this controller', run:() => controller?.forgetCurrent()},
+        ],
+      }] : []),
       ...(tvMode ? [
         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
           hint: '1 Offensive · 2 Balanced · 3 Defensive',
@@ -397,8 +407,6 @@ const login = mountLoginScreen(root, {
       ...(padMode ? [
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },
         { label: 'Close containers', onSelect: () => teardownContainers?.closeAll() },
-        { label: 'Controller input tester', onSelect: () => controller?.showTester() },
-        { label: 'Calibrate controller', onSelect: () => controller?.startCalibration() },
       ] : []),
       { label: 'Inventory', onSelect: () => teardownInventory?.toggle() },
       { label: 'Chat', onSelect: () => teardownChat?.presentation.openFull() },

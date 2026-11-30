@@ -88,7 +88,8 @@ if (padMode) {
       login.client.send(login.client.getProtocol().chat.buildSay(text));
     },
     () => teardownChat?.presentation.openFull(),
-    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)));
+    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
+    () => settingsPane?.refresh());
     if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
   });
 }
@@ -332,13 +333,25 @@ const login = mountLoginScreen(root, {
     settingsPane = createSettingsPane([
       ...tvSettings,
       ...(padMode ? [{
-        kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
-        get: () => controller?.classicSticks ?? false,
-        set: (on: boolean) => controller?.changeClassic(on),
-      }, {
-        kind:'toggle' as const, label:'Leave loot on damage', hint:'Return both spell buttons to combat when health drops.',
-        get: () => controller?.exitLootOnDamage ?? true,
-        set: (on:boolean) => controller?.changeExitLootOnDamage(on),
+        kind: 'section' as const, label: 'Controller',
+        visible: () => controller?.hasDevice ?? false,
+        entries: [
+          {kind:'action' as const, label:'Calibrate controller', run:(button: HTMLButtonElement) => controller?.startCalibration(button)},
+          {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
+          {kind:'action' as const, label:'Configure spell repeat', run:(button: HTMLButtonElement) => controller?.showEditor(button)},
+          {kind:'action' as const, label:'Use standard mapping', run:() => controller?.useStandard()},
+          {kind:'action' as const, label:'Forget this controller', run:() => controller?.forgetCurrent()},
+          {
+            kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
+            get: () => controller?.classicSticks ?? false,
+            set: (on: boolean) => controller?.changeClassic(on),
+          },
+          {
+            kind:'toggle' as const, label:'Leave loot on damage', hint:'Return both spell buttons to combat when health drops.',
+            get: () => controller?.exitLootOnDamage ?? true,
+            set: (on:boolean) => controller?.changeExitLootOnDamage(on),
+          },
+        ],
       }] : []),
       ...(tvMode ? [
         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
@@ -418,8 +431,6 @@ const login = mountLoginScreen(root, {
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },
         { label:'Focus next pane',onSelect:()=>controller?.focusPane() },
         { label: 'Close containers', onSelect: () => teardownContainers?.closeAll() },
-        { label: 'Controller input tester', onSelect: () => controller?.showTester() },
-        { label: 'Calibrate controller', onSelect: () => controller?.startCalibration() },
       ] : []),
       { label: 'Inventory', onSelect: () => teardownInventory?.toggle() },
       { label: 'Chat', onSelect: () => teardownChat?.presentation.openFull() },

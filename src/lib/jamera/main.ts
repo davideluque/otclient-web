@@ -74,6 +74,7 @@ let controllerWorld: GameWorld | null = null;
 let logoutIntent: LogoutIntent | null = null;
 // Jamera closes the socket after a death; the death dialog already explains it.
 let diedThisSession = false;
+let removedThisSession = false;
 // Issue #474: a server that drops the player's creature but keeps the socket
 // open would otherwise strand the player on an empty world.
 let teardownSelfRemoval: (() => void) | null = null;
@@ -148,7 +149,10 @@ const login = mountLoginScreen(root, {
     assetPipeline.load();
     return assetPipeline.ready();
   },
-  onLeaveGame: () => {
+  onReconnectStart: () => controller?.dismissNetworkNotice(),
+  autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
+  allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
+  onLeaveGame: (reconnect, giveUp) => {
     playtest?.leaveGame();
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
@@ -156,7 +160,8 @@ const login = mountLoginScreen(root, {
       window.dispatchEvent(new Event('tv-world-left'));
       document.querySelector('.tv-render-error')?.remove();
     }
-    controller?.leave(!(logoutIntent?.pending ?? false) && !diedThisSession);
+    controller?.leave(!(logoutIntent?.pending ?? false) && !diedThisSession, reconnect, giveUp);
+    removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;
     diedThisSession = false;
@@ -247,6 +252,7 @@ const login = mountLoginScreen(root, {
     if (padMode) controllerWorld = world;
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
+      removedThisSession = true;
       // Death and a requested logout already explain why the world ended.
       client.disconnect(diedThisSession || logoutIntent?.pending ? undefined : 'The server removed your character. Log in again to continue.');
     });

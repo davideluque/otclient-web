@@ -144,6 +144,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'flee', issue: '#585', title: 'Walk away from a fight',
+    steps: ['Turn Chase opponent on, attack a monster and walk at least two tiles away. Repeat three times, then choose a target again'],
+    verdictHint: 'report how many of three escapes held their ground and whether selecting a target restored chase',
+    tvOnly: true,
+  },
+  {
     id: 'padkeys',
     issue: '#511',
     title: 'QWERTY keyboard from the sofa',

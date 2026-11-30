@@ -635,9 +635,9 @@ test('a right-stick assignment and Classic sticks use their distinct targets', a
   await page.getByRole('button',{name:'Close settings'}).click();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await tap(page,11);
-  await expect.poll(targets).toEqual([1073741825,1073741826]);
+  await expect.poll(targets).toEqual([1073741825,0,1073741826]);
   await tap(page,10);
-  await expect.poll(targets).toEqual([1073741825,1073741826,0]);
+  await expect.poll(targets).toEqual([1073741825,0,1073741826,0]);
   await page.setViewportSize({width:1280,height:720});
   await tap(page,8);
   await select(page,'[data-pad-dialog]','Stick and touchpad bindings');

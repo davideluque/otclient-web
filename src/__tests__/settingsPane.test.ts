@@ -73,3 +73,16 @@ describe('createSettingsPane', () => {
     expect(document.querySelector('.settings-pane')).toBeNull();
   });
 });
+
+it('runs a settings action from its labelled row and supplies the focus return button', () => {
+  let invoked: HTMLButtonElement | undefined;
+  const pane = createSettingsPane([{kind:'action',label:'Controller input tester',hint:'Inspect the pad.',
+    run: button => { invoked = button; }}]);
+  try {
+    pane.open();
+    const button = Array.from(pane.el.querySelectorAll('button')).find(b => b.textContent === 'Controller input tester')!;
+    button.click();
+    expect(invoked).toBe(button);
+    expect(button.closest('.settings-row')?.textContent).toContain('Inspect the pad.');
+  } finally { pane.destroy(); }
+});

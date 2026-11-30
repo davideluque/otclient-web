@@ -83,7 +83,8 @@ export function neighbour(rects: readonly DOMRect[], index: number, dir: Directi
       if (!vertical && row > 1 || vertical && (row < 1 || row > rowDistance + 1)) return;
       if (vertical && row < rowDistance - 1) { best = Infinity; rowDistance = row; }
     }
-    const cost = byRow && vertical ? cross : forward + cross * 3;
+    // Phrase buttons vary in width. Align their starting edges to preserve the first column.
+    const cost = byRow && vertical ? Math.abs(rect.left-origin.left) : forward + cross * 3;
     if (cost < best) { best = cost; winner = i; }
   });
   return winner;

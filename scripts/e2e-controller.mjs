@@ -1,7 +1,7 @@
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { controllerFlow, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
+import { controllerFlow, tapStick, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -414,23 +414,23 @@ test('controller NPC phrases use server speech and custom phrases survive reopen
   await tap(page,0);
   await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('hi')))).toBe(true);
   await expect(button('hi')).toBeFocused();
-  await tap(page,15);
+  await tapStick(page,15);
   await expect(button('trade')).toBeFocused();
-  await tap(page,14);
+  await tapStick(page,14);
   await expect(button('hi')).toBeFocused();
   const saved = root.locator('.phrase-buttons').last();
   expect(await saved.evaluate(el => new Set(Array.from(el.children,b => b.getBoundingClientRect().top)).size)).toBeGreaterThan(1);
-  await tap(page,13);
+  await tapStick(page,13);
   await expect(button('Saved phrase 0')).toBeFocused();
-  await tap(page,13);
+  await tapStick(page,13);
   const wrapped = await saved.evaluate(el => {
     const tops = Array.from(new Set(Array.from(el.children,b => b.getBoundingClientRect().top)));
     return document.activeElement?.getBoundingClientRect().top === tops[1];
   });
   expect(wrapped).toBe(true);
-  await tap(page,12);
+  await tapStick(page,12);
   await expect(button('Saved phrase 0')).toBeFocused();
-  await tap(page,12);
+  await tapStick(page,12);
   await expect(button('hi')).toBeFocused();
   await button('Type…').click();
   await root.getByRole('textbox').fill('mission');
@@ -439,7 +439,7 @@ test('controller NPC phrases use server speech and custom phrases survive reopen
   await button('mission').click();
   await expect(root).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('mission')))).toBe(true);
-  await tap(page,15); // east, beyond the merchant's two-tile talk radius
+  await tapStick(page,15); // east, beyond the merchant's two-tile talk radius
   await expect.poll(() => page.evaluate(() => window.mockReplies.east)).toBeGreaterThan(0);
   await tap(page,8);
   await expect(root.getByRole('heading',{level:3}).first()).toHaveText('My phrases');

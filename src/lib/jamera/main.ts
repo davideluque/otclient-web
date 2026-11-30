@@ -86,7 +86,8 @@ if (padMode) {
       login.client.send(login.client.getProtocol().chat.buildSay(text));
     },
     () => teardownChat?.presentation.openFull(),
-    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)));
+    direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
+    () => settingsPane?.refresh());
     if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
   });
 }
@@ -326,6 +327,7 @@ const login = mountLoginScreen(root, {
         entries: [
           {kind:'action' as const, label:'Calibrate controller', run:(button: HTMLButtonElement) => controller?.startCalibration(button)},
           {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
+          {kind:'action' as const, label:'Configure spell repeat', run:(button: HTMLButtonElement) => controller?.showEditor(button)},
           {kind:'action' as const, label:'Use standard mapping', run:() => controller?.useStandard()},
           {kind:'action' as const, label:'Forget this controller', run:() => controller?.forgetCurrent()},
           {

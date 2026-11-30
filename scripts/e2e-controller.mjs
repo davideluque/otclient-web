@@ -435,6 +435,7 @@ test('tester shows normalised controls and identifies the installed TV build', a
   await select(page,'.game-menu-pane','Settings');
   await select(page,'.settings-pane','Controller input tester');
   const panel = page.getByRole('dialog',{name:'Controller input tester'});
+  await expect(panel.getByRole('button',{name:/Close/})).toBeFocused();
   await press(page,5);
   await expect(panel.locator('output')).toContainText('r1: down');
   await press(page,5,false);

@@ -18,7 +18,9 @@ export function openInputTester(returnTo?: HTMLElement) {
     panel.close();
     if (returnTo?.isConnected) returnTo.focus();
   }
-  panel.button('Close · Options + ○',close).dataset.padBack = '';
+  const button = panel.button('Close · Options + ○',close);
+  button.dataset.padBack = '';
+  button.focus();
   return { ...panel, close, update(snapshot: Snapshot | null) {
     const text = describePad(snapshot);
     if (text !== out.textContent) out.textContent = text;

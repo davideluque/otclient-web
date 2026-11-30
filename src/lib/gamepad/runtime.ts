@@ -12,7 +12,7 @@ import { openBindings } from './editor';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import './controller.css';
 
-export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void) {
+export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, deviceChanged: () => void) {
   function relaunch(event: Event) {
     if (String((event as CustomEvent).detail?.resetPad) !== 'true') return;
     const url = new URL(location.href);
@@ -132,11 +132,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     saveProfile(id,'standard');
     profile = standardProfile();
     controllerPaused = retryOnPress = false;
+    reset();
   }
   function forgetCurrent() {
     if (id) forgetProfile(id);
     profile = null;
     controllerPaused = true;
+    reset();
   }
   function showRescue() {
     stopWizard();
@@ -177,9 +179,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
-  function showEditor() {
+  function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures);
+    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures, returnTo);
   }
   function showSheet() {
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
@@ -191,6 +193,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if ((pad?.id ?? null) !== id) {
       const hadPad = id !== null;
       id = pad?.id ?? null;
+      deviceChanged();
       hint.hidden = id !== null;
       stopWizard();
       profile = pad ? loadProfile(pad) : null;

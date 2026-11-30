@@ -54,6 +54,7 @@ function isSlider(entry: SettingsEntry): entry is SettingsSlider {
 export interface SettingsPaneHandle {
   readonly el: HTMLElement;
   open(): void;
+  refresh(): void;
   close(): void;
   destroy(): void;
 }
@@ -280,6 +281,7 @@ export function createSettingsPane(
   return {
     el,
     open,
+    refresh() { if (el.classList.contains('open')) syncAll(); },
     close,
     destroy: () => {
       document.removeEventListener('keydown', onKeyDown);

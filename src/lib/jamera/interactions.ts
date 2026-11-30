@@ -37,7 +37,7 @@ import { loadTapToWalk } from './interactionPreferences';
 export interface InteractionsHandle {
   describeTile(position: WirePosition): TileActions;
   /** Use a reachable container or tap-useable item; never start a walk. */
-  useTile(position: WirePosition): boolean;
+  useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
   pickUpTile(position: WirePosition): boolean;
   /** Consume an armed use-with, even when the target disappeared. */
@@ -78,7 +78,7 @@ export interface InteractionsOptions {
    * ContainerManager.nextFreeId for .dat Container items; absent (tests,
    * pre-container mounts, non-container uses) the packet uses window 0.
    */
-  nextContainerId?: (target: ThingRef) => number;
+  nextContainerId?: (target: ThingRef, exclusive: boolean) => number | null;
   /**
    * Client ids of floor-changing items (from the OTB) — stairs/holes
    * flag NotWalkable in the .dat, so without this set tap-to-walk can't
@@ -213,15 +213,19 @@ export function bindInteractions(
     return sendUseItem(topStackItemAtTile(position, accept));
   }
 
-  function sendUseItem(target: ThingRef | null): boolean {
+  function sendUseItem(target: ThingRef | null, onContainer?: (id:number,itemId:number) => void): boolean {
     if (!target) return false;
     // The byte is always sent, but only real containers should reserve an
     // id; doors/ladders/ropes may also use 0x82 and never answer with 0x6E.
-    const containerId = isContainerItem(target.thingId) ? opts.nextContainerId?.(target) ?? 0 : 0;
-    return send(protocol.actions.buildUseItem(
+    const container = isContainerItem(target.thingId);
+    const containerId = container && opts.nextContainerId ? opts.nextContainerId(target,!!onContainer) : 0;
+    if (containerId === null) return false;
+    const sent = send(protocol.actions.buildUseItem(
       target.position, target.thingId, target.stackPos,
       containerId,
     ));
+    if (sent && container) onContainer?.(containerId,target.thingId);
+    return sent;
   }
 
   // Ladders and similar "use to travel" items flag ForceUse in the .dat
@@ -331,8 +335,8 @@ export function bindInteractions(
     };
   }
 
-  function useTile(position: WirePosition): boolean {
-    return isWithinReach(position) && sendUseItem(directUseItem(position));
+  function useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean {
+    return isWithinReach(position) && sendUseItem(directUseItem(position),onContainer);
   }
 
   function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {

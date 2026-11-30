@@ -1,0 +1,215 @@
+import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
+import type { ContainerManager, OpenContainer } from '../containers';
+import type { ThingRef } from '../jamera/interactions';
+import { carriedItemUse } from '../jamera/carriedItemUse';
+import type { GameClient } from '../net/common/GameClient';
+import type { MapTileItem, WirePosition } from '../net/common/types';
+import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import type { Direction } from '../player';
+import { createContainerLoot } from './containerLoot';
+import { dialog } from './focus';
+import type { PaneAction } from './mapping';
+import { movePaneSlot } from './paneNavigation';
+
+const BACKPACK = inventorySlotPosition(PLAYER_BACKPACK_SLOT);
+const WINDOW_ACK_MS = 5000;
+const keyFor = (id: number) => 'container:' + id;
+
+export function bindLootPanes(client: GameClient, manager: ContainerManager, player: () => WirePosition,
+  isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void) {
+  const protocol = client.getProtocol();
+  const quantityOf = (item:MapTileItem) => isStackable(item.id) ? Math.max(1,item.count ?? 1) : 1;
+  const origins = new Map<number,{position:WirePosition; window:OpenContainer}>();
+  const pending = new Map<number,{position:WirePosition;loot:boolean;expires:number;previous?:OpenContainer;itemId:number}>();
+  const replacements = new Map<number,{previous:OpenContainer; itemId?:number; expires:number}>();
+  let selected: number | null = null;
+  let selectedWindow: OpenContainer | undefined;
+  let slot = 0;
+  let pressedItem: {container:OpenContainer;slot:number;item:MapTileItem | undefined} | null = null;
+  let selectedItem: MapTileItem | undefined;
+  let lastHealth: number | null = null;
+  let autoClose: number | null = null;
+  let sheet: ActionSheetHandle | null = null;
+  let quantity: ReturnType<typeof dialog> | null = null;
+  let markedWindow: HTMLElement | null = null;
+  let markedSlot: HTMLElement | null = null;
+  function send(packet: Parameters<GameClient['send']>[0]): boolean {
+    try { client.send(packet); return true; }
+    catch { notice('Action failed. Check the game connection.'); return false; }
+  }
+  function moveItem(id:number, index:number, item:MapTileItem, count:number, target:WirePosition): boolean {
+    const origin = origins.get(id);
+    if (origin && !withinReach(origin.position) || manager.get(id)?.items[index] !== item) return false;
+    return send(protocol.actions.buildMoveThing(containerSlotPosition(id,index),item.id,index,target,count));
+  }
+  function withinReach(pos:WirePosition) {
+    const self = player();
+    return self.z === pos.z && Math.max(Math.abs(self.x-pos.x),Math.abs(self.y-pos.y)) <= 1;
+  }
+  const loot = createContainerLoot(manager,(id,item) => moveItem(id,0,item,quantityOf(item),BACKPACK),
+    (id,result) => {
+      if (result === 'done' && autoClose === id) send(protocol.containers.buildClose(id));
+      autoClose = null;
+      const messages = {done:'All items taken.',refused:'Take all stopped. Check the server message.',
+        partial:'Backpack received only part of the stack.',changed:'Take all stopped because the contents changed.',
+        closed:'Container closed.',timeout:'No more items moved. Check your backpack and the server message.'};
+      notice(messages[result]);
+    });
+  function dismiss() { sheet?.close(); quantity?.close(); sheet = null; quantity = null; }
+  function paint() {
+    markedWindow?.removeAttribute('data-pad-focused'); markedSlot?.removeAttribute('data-pad-slot');
+    markedWindow = null; markedSlot = null;
+    if (selected === null) return;
+    markedWindow = document.querySelector<HTMLElement>('.container-pane [data-container-id="'+selected+'"]');
+    markedSlot = markedWindow?.querySelectorAll<HTMLElement>('.cell')[slot] ?? null;
+    markedWindow?.setAttribute('data-pad-focused','');
+    markedSlot?.setAttribute('data-pad-slot','');
+    markedSlot?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  }
+  function leave() { pressedItem = null; dismiss(); selected = null; selectedWindow = undefined; selectedItem = undefined; slot = 0; paint(); }
+  function select(id:number) {
+    if (!manager.get(id)) return;
+    beforeFocus?.();
+    dismiss();
+    pressedItem = null; selected = id; selectedWindow = manager.get(id); slot = 0; selectedItem = manager.get(id)?.items[slot];
+    paint();
+  }
+  function changed() {
+    const now = performance.now();
+    for (const [id,request] of pending) {
+      if (request.expires <= now) { pending.delete(id); continue; }
+      const opened = manager.get(id);
+      if (!opened || opened === request.previous) continue;
+      pending.delete(id);
+      if (opened.itemId !== request.itemId) continue;
+      if (!withinReach(request.position)) { send(protocol.containers.buildClose(id)); continue; }
+      origins.set(id,{position:request.position,window:opened});
+      if (request.loot) { if (loot.active === null) {autoClose = id; loot.start(id);} }
+      else select(id);
+    }
+    for (const [id,request] of replacements) {
+      const current = manager.get(id);
+      if (request.expires <= now || !current) { replacements.delete(id); continue; }
+      if (current === request.previous) continue;
+      replacements.delete(id);
+      if (request.itemId !== undefined && current.itemId !== request.itemId) continue;
+      const origin = origins.get(id);
+      if (origin && origin.window === request.previous) origin.window = current;
+      if (selected === id && selectedWindow === request.previous) select(id);
+    }
+    for (const [id,origin] of origins) if (manager.get(id) !== origin.window) origins.delete(id);
+    if (selected === null) return;
+    const container = manager.get(selected);
+    if (!container || container !== selectedWindow) { leave(); return; }
+    slot = Math.min(slot,Math.max(0,container.items.length-1));
+    const item = container.items[slot];
+    if (item !== selectedItem) dismiss();
+    selectedItem = item;
+    paint();
+  }
+  const off = manager.subscribe(changed);
+  function takeSome(id:number, index:number, item:MapTileItem) {
+    dismiss();
+    const panel = dialog('Take some');
+    quantity = panel;
+    let count = 1;
+    const value = document.createElement('output');
+    value.textContent = '1';
+    panel.el.appendChild(value);
+    const change = (delta:number) => {
+      count = Math.max(1,Math.min(quantityOf(item),count+delta)); value.textContent = String(count);
+    };
+    panel.button('Fewer',() => change(-1));
+    panel.button('More',() => change(1)).focus();
+    panel.button('Take',() => { moveItem(id,index,item,count,BACKPACK); dismiss(); });
+    panel.button('Cancel',dismiss).dataset.padBack = '';
+  }
+  function options(id:number, index:number, item:MapTileItem) {
+    dismiss();
+    const from = {position:containerSlotPosition(id,index),thingId:item.id,stackPos:index};
+    const use = carriedItemUse(client,from,isContainer(item.id),() => id);
+    const actions:ActionSheetAction[] = [{label:'Take',onSelect:() => { moveItem(id,index,item,quantityOf(item),BACKPACK); }}];
+    if (quantityOf(item) > 1) actions.push({label:'Take some…',onSelect:() => takeSome(id,index,item)});
+    actions.push({label:use.label,onSelect:() => {
+      const window = manager.get(id);
+      if (window && isContainer(item.id)) replacements.set(id,{previous:window,itemId:item.id,expires:performance.now()+WINDOW_ACK_MS});
+      use.onSelect();
+    }});
+    if (armUseWith) actions.push({label:'Use with…',onSelect:() => armUseWith(from)});
+    actions.push({label:'Look',onSelect:() => { send(protocol.actions.buildLookAt(from.position,item.id,index)); }},
+      {label:'Drop',onSelect:() => { moveItem(id,index,item,quantityOf(item),player()); }});
+    const live = actions.map(action => ({label:action.label,onSelect:() => {
+      if (loot.active !== id && manager.get(id)?.items[index] === item) action.onSelect();
+    }}));
+    sheet = showActionSheet({title:'Container item',actions:live});
+    sheet.el.querySelector('button')?.focus();
+  }
+  return {
+    get focused() { return selected !== null; },
+    get activeKey() { return selected !== null ? keyFor(selected) : null; },
+    get legend() { return 'D-pad Select · ✕ Take · Hold ✕ Actions · Create Take all · ○ Leave · Hold ○ Close' +
+      (selected !== null && manager.get(selected)?.hasParent ? ' · L1 + ○ Parent' : ''); },
+    keys:() => manager.list.map(c => keyFor(c.id)),
+    focus(key:string) { const c = manager.list.find(c => keyFor(c.id) === key); if (c) select(c.id); },
+    leave,
+    armPrimary() {
+      const container = selected === null ? undefined : manager.get(selected);
+      pressedItem = container ? {container,slot,item:container.items[slot]} : null;
+    },
+    expectWorld(id:number,position:WirePosition,all:boolean,itemId:number) {
+      if (all && manager.get(id)) { notice('Close a container and choose Loot all again.'); return; }
+      pending.set(id,{itemId,position:{...position},loot:all,expires:performance.now()+WINDOW_ACK_MS,previous:manager.get(id)});
+    },
+    checkReach() {
+      if (!origins.size) return;
+      for (const [id,origin] of origins) {
+        if (withinReach(origin.position)) continue;
+        origins.delete(id);
+        if (selected === id) leave();
+        if (autoClose === id) autoClose = null;
+        if (loot.active === id) loot.cancel();
+        send(protocol.containers.buildClose(id));
+      }
+    },
+    refused(reason:string) {
+      if (loot.active === null) return;
+      loot.refuse();
+      notice('Take all stopped. ' + reason);
+    },
+    health(hp:number, exitOnDamage:boolean) {
+      for (const [id,request] of pending) if (request.expires <= performance.now()) pending.delete(id);
+      if (exitOnDamage && lastHealth !== null && hp < lastHealth && (selected !== null || loot.active !== null || pending.size)) {
+        pending.clear();
+        autoClose = null;
+        loot.cancel();
+        leave(); notice('Took damage. Combat controls restored.');
+      }
+      lastHealth = hp;
+    },
+    move(direction:Direction) {
+      if (selected === null) return;
+      const next = movePaneSlot(slot,direction,manager.get(selected)?.items.length ?? 0,4);
+      if (next !== slot) { slot = next; selectedItem = manager.get(selected)?.items[slot]; paint(); }
+    },
+    action(action:PaneAction) {
+      if (selected === null) return;
+      const id = selected, container = manager.get(id);
+      if (!container) return;
+      if (action === 'pane:use' || action === 'pane:options') {
+        if (!pressedItem || loot.active === id) { pressedItem = null; return; }
+        const pressed = pressedItem;
+        pressedItem = null;
+        if (pressed.container !== container || pressed.slot !== slot || container.items[slot] !== pressed.item) return;
+      }
+      if (action === 'pane:leave') leave();
+      else if (action === 'pane:close') { leave(); send(protocol.containers.buildClose(id)); }
+      else if (action === 'pane:up' && container.hasParent) {
+        if (send(protocol.containers.buildUp(id))) replacements.set(id,{previous:container,expires:performance.now()+WINDOW_ACK_MS});
+      }
+      else if (action === 'pane:take-all') loot.start(id);
+      else if (container.items[slot] && action === 'pane:use') moveItem(id,slot,container.items[slot],quantityOf(container.items[slot]),BACKPACK);
+      else if (container.items[slot] && action === 'pane:options') options(id,slot,container.items[slot]);
+    },
+    destroy() { leave(); loot.destroy(); off(); pending.clear(); origins.clear(); replacements.clear(); },
+  };
+}

@@ -53,6 +53,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `follow` | Each run of steps the server walked you without a move from the client (following or chasing): steps, glide time, and the longest and mean standing time between glides. |
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `flee` (TV) | With chase on, target a monster and walk away at least two tiles. Report successful escapes out of three and whether selecting another target restores chase. |
 | `padkeys` (TV) | Type aB7@, then use Delete, Space and Done. Report missed presses from the sofa. |
 | `padloot` (TV) | Open a corpse with the pad. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |
 | `padtile` (TV) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Report missed actions out of three and whether the outline matched the prompt. |

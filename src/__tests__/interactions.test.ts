@@ -90,6 +90,7 @@ describe('long-press pointer tracking', () => {
     moveableIds?: Set<number>;
     getSelfRenderPos?: () => { x: number; y: number };
     tapToWalk?: () => boolean;
+    onManualRoute?: () => void;
     onCreatureTap?: (creatureId: number) => void;
   }) {
     const canvas = document.createElement('canvas');
@@ -155,6 +156,20 @@ describe('long-press pointer tracking', () => {
     vi.advanceTimersByTime(600); // long-press must NOT also fire
     expect(sent).toHaveLength(1);
     expect(sent[0]).toEqual([0x64, 2, 1, 1]); // count 2, east east
+    handle.destroy();
+  });
+
+  it.each(['touch', 'mouse'])('gives a %s route priority before it goes on the wire', input => {
+    const { handle, sent, touch, canvas } = mount(undefined, {
+      onManualRoute: () => sent.push([0xa0, 2, 0, 1]),
+    });
+    if (input === 'touch') {
+      touch('pointerdown', 1, 464, 300);
+      touch('pointerup', 1, 464, 300);
+    } else {
+      canvas.dispatchEvent(new MouseEvent('click', { button: 0, clientX: 464, clientY: 300, bubbles: true }));
+    }
+    expect(sent).toEqual([[0xa0, 2, 0, 1], [0x64, 2, 1, 1]]);
     handle.destroy();
   });
 

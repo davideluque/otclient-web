@@ -1,5 +1,6 @@
 import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
 import type { Direction } from '../player';
+import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
 import { idle, mapFrame } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
@@ -30,6 +31,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   document.querySelector('.jamera-login')?.appendChild(hint);
   const words = loadBindings();
   const repeatSlots = loadRepeatSlots();
+  let classic = getClassicSticks();
+  const layouts = { classic: loadGestures(true), standard: loadGestures(false) };
+  let gestures = classic ? layouts.classic : layouts.standard;
   let state = idle();
   let combat: CombatBindingHandle | null = null;
   let hud: ReturnType<typeof createControllerHUD> | null = null;
@@ -162,11 +166,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function showEditor() {
     editor?.close();
-    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); }, false, repeatSlots);
+    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures);
   }
   function showSheet() {
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
-    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots);
+    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots, gestures);
   }
   let lastSample = 0;
   const device = createDevice((pad, now, switching) => {
@@ -193,7 +197,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     lastSample = now;
     if (tester && !tester.el.isConnected) tester = null;
     if (tester && ui === tester.el) tester.update(snapshot);
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', words, now, repeatSlots, gestures);
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
       lastCircle = performance.now();
       clearTimeout(backTimer);
@@ -286,6 +290,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+    get classicSticks() { return classic; },
+    changeClassic(on: boolean) {
+      classic = on;
+      setClassicSticks(on);
+      gestures = on ? layouts.classic : layouts.standard;
+      reset();
+    },
     leave, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();

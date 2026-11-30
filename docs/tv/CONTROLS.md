@@ -7,12 +7,14 @@ Press and release any button on the paired pad. On the login screen, move the fo
 | D-pad or left stick | Walk north, east, south or west. Release to stop issuing steps. |
 | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
-| Right stick | Face north, east, south or west without walking: one turn per push. Release it, or push another way, to turn again. Fixed, not remappable. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. |
-| R3 | Target the next living monster on your floor, starting with the nearest. |
-| L3 | Stop attacking. |
+| Right stick | Face north, east, south or west without walking: one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Controller spells. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. |
+| Tap L3 / hold L3 | Release to target the next living monster, or hold for 450 ms to stop attacking. |
+| R3, L1 + R3, L1 + L3, touchpad | Assign a press or hold in **Controller spells → Stick and touchpad bindings**. Touchpad calibration is optional. |
 | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
 | Create | Show or close your spell layout. |
 | L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
+
+**Classic sticks** in Settings restores immediate R3 target and L3 stop. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 
 In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust with left/right, and press ✕ again to navigate. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
 

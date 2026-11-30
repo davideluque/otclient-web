@@ -1,4 +1,4 @@
-import { defaultGestures, gestureFrame, turnBindings, type GestureBindings } from './gestures';
+import { defaultGestures, gestureFrame, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { namedAction } from './actions';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
@@ -12,10 +12,14 @@ export interface Snapshot {
   left: readonly [number, number];
   right: readonly [number, number];
 }
-export type Mode = 'game' | 'ui';
-export type Action = 'activate' | 'back' | 'menu' | 'phrases' | 'sheet' | 'interact' | 'tile-options' | 'next' | 'stop'
+export type Mode = 'game' | 'ui' | 'pane';
+export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
+export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
+  | 'focus-pane' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction };
 export interface Mapping {
+  panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
+  leftBlocked?: boolean;
   actions: Action[];
   mode: Mode;
   connected: boolean;
@@ -47,14 +51,29 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     if (latest >= 0) dpad = latest;
     else if (prev.direction !== null && pressed.has(cardinals[prev.direction])) dpad = prev.direction;
   }
-  const direction = dpad < 0 ? directionFromKnob(...pad.left, 1, prev.direction) : dpad as Direction;
+  const left = directionFromKnob(...pad.left, 1, mode === 'pane' ? prev.held : prev.direction);
+  const direction = dpad < 0 ? mode === 'pane' ? null : left : dpad as Direction;
   const transition = !prev.connected || prev.mode !== mode;
   const blockDirection = direction !== null && (transition || prev.blockDirection);
-  const held = mode === 'game' && !blockDirection ? direction : null;
+  const leftBlocked = left !== null && (transition || !!prev.leftBlocked);
+  const held = mode === 'pane' && !leftBlocked ? left : mode === 'game' && !blockDirection ? direction : null;
   const actions: Action[] = [];
-  const allowGesture = !transition && mode === 'game' && !pressed.has('options') && !pressed.has('create');
-  const gestureState = gestureFrame(prev.gestures, pad, allowGesture, gestures, now);
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
+  const allowGesture = !transition && mode !== 'ui' && !pressed.has('options') && !pressed.has('create');
+  const gestureState = gestureFrame(prev.gestures, pad, allowGesture, gestures, now);
+  const panePress: Mapping['panePress'] = {};
+  if (mode === 'pane') {
+    for (const button of ['cross','circle'] as const) {
+      const old = prev.panePress?.[button];
+      if (!pressed.has(button) && !old) continue;
+      const key = (pressed.has('l1') ? 'l1:' : '')+button;
+      const choice = button === 'cross' ? {press:'pane:use',hold:'pane:options'} :
+        pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold:'pane:close'};
+      const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now);
+      if (result.down) panePress[button] = result.down;
+      if (result.binding) actions.push(result.binding as PaneAction);
+    }
+  }
   let repeatAt = prev.repeatAt;
   let repeatingSlots = 0;
   if (mode === 'ui') {
@@ -67,13 +86,18 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
     }
   } else if (edge('options')) actions.push('menu');
-  else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : 'sheet');
+  else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : mode === 'pane' ? 'pane:take-all' : 'sheet');
   else {
+    if (mode === 'pane' && direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {
+      actions.push({paneMove:direction});
+      repeatAt = now + (direction !== prev.direction ? 380 : 150);
+    }
     for (const binding of gestureState.bindings) {
       const turn = turnBindings.find(entry => entry.id === binding);
       actions.push(turn ? { turn: turn.direction } : namedAction(binding)?.action ?? { cast: binding });
     }
     slots.forEach((button, i) => {
+      if (mode === 'pane' && (button === 'cross' || button === 'circle')) return;
       const slot = layer * slots.length + i;
       const words = bindings[slot];
       if (!words || !pressed.has(button)) return;
@@ -91,5 +115,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const opensOverlay = actions.includes('phrases') || actions.includes('menu') || actions.includes('sheet');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions, gestures: gestureState };
+  return { panePress, leftBlocked, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
 }

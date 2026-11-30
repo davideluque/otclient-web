@@ -139,6 +139,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'padloot', issue: '#463', title: 'Loot a corpse with the controller',
+    steps: ['Take five stacks from a corpse, then take damage while selecting a slot'],
+    verdictHint: 'report missed or duplicate takes out of five and whether combat controls returned on damage',
+    tvOnly: true,
+  },
+  {
     id: 'padtile', issue: '#462', title: 'Interact with the outlined tile',
     steps: ['Face a door and a ladder, then stand over a corpse. Tap R3 on each, then hold R3 to read the options'],
     verdictHint: 'report missed actions out of three and whether the outline matched the prompt',

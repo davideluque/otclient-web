@@ -1,0 +1,147 @@
+import {test,expect} from '@playwright/test';
+import {fakeController,press,select,tap} from './controller-flow.mjs';
+import {mockAssets} from './mock-assets.mjs';
+
+const marker = '.container-pane [data-pad-slot]';
+const prompt = '.controller-world-action';
+async function neutral(page) {
+  await page.evaluate(() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+}
+async function openChat(page) {
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button',{name:'Chat',exact:true}).click();
+}
+async function ackCount(page,text,count) {
+  await openChat(page);
+  await expect(page.locator('.full-chat-messages .msg').filter({hasText:text})).toHaveCount(count);
+}
+async function sayThroughChat(page,text) {
+  await openChat(page);
+  await page.locator('.full-chat-input-row input').fill(text);
+  await page.locator('.full-chat-input-row button').click();
+  await page.locator('.full-chat-close').click();
+  await neutral(page);
+}
+async function start(page,w=1280,h=720,full=false) {
+  await page.setViewportSize({width:w,height:h});
+  await page.addInitScript(fakeController);
+  for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
+  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
+  await tap(page,9);
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.getByRole('button',{name:'Log in',exact:true}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await sayThroughChat(page,full ? 'fixture loot full' : 'fixture loot');
+  await page.waitForFunction(()=>window.jameraWorld?.getTile(100,100,7)?.items.some(item=>item.id===106));
+  await neutral(page);
+  await page.evaluate(()=> {window.testPad.axes[3] = -1;});
+  await expect(page.locator(prompt)).toHaveText('R3 · Open');
+  await page.evaluate(()=> {window.testPad.axes[3] = 0;});
+  await neutral(page);
+}
+async function short(page,index) {
+  await neutral(page);
+  await page.evaluate(index=>new Promise(done=>{
+    const b=window.testPad.buttons[index];
+    b.pressed=true; b.value=1;
+    requestAnimationFrame(()=>{b.pressed=false;b.value=0;requestAnimationFrame(done);});
+  }),index);
+}
+async function holdSheet(page,index) {
+  await press(page,index);
+  try { await expect(page.locator('.action-sheet-backdrop')).toBeVisible(); }
+  finally { await press(page,index,false); }
+  await neutral(page);
+}
+async function open(page) {
+  await short(page,11);
+  await expect(page.locator(marker)).toHaveText('5');
+  await expect(page.locator(prompt)).toContainText('Create Take all');
+}
+
+for (const [width,height] of [[1280,720],[1920,1080]]) {
+  test((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,async({page})=>{
+    await start(page,width,height);
+    await open(page);
+    for(const selector of [marker,prompt]) {
+      const r=await page.locator(selector).boundingBox();
+      expect(r.x).toBeGreaterThanOrEqual(width*.05-2); expect(r.y).toBeGreaterThanOrEqual(height*.05-2);
+      expect(r.x+r.width).toBeLessThanOrEqual(width*.95+2); expect(r.y+r.height).toBeLessThanOrEqual(height*.95+2);
+    }
+    if (width === 1920) {
+      await short(page,1);
+      await expect(page.locator(marker)).toHaveCount(0);
+      return;
+    }
+    await holdSheet(page,0);
+    await select(page,'.action-sheet-backdrop','Take some…');
+    await select(page,'[data-pad-dialog]','More');
+    await expect(page.locator('[data-pad-dialog] output')).toHaveText('2');
+    await select(page,'[data-pad-dialog]','Take');
+    await expect(page.locator(marker)).toHaveText('3');
+    await short(page,0);
+    await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
+    await holdSheet(page,0);
+    await select(page,'.action-sheet-backdrop','Use');
+    await expect(page.locator('.container-pane .cell.filled')).toHaveCount(1);
+    await ackCount(page,'Backpack received',2);
+  });
+}
+
+test('nested bags reuse their window and can return to the parent, leave or close',async({page})=>{
+    await start(page);
+    await open(page);
+    await short(page,15); await short(page,15);
+    await holdSheet(page,0);
+    await select(page,'.action-sheet-backdrop','Open');
+    await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
+    await press(page,4); await short(page,1); await press(page,4,false);
+    await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
+    await short(page,1);
+    await expect(page.locator(marker)).toHaveCount(0);
+    await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
+    await press(page,4); await short(page,11); await press(page,4,false);
+    await expect(page.locator(marker)).toHaveCount(1);
+    await press(page,1);
+    try { await expect(page.locator('.container-pane .window')).toHaveCount(0); }
+    finally { await press(page,1,false); }
+  });
+
+test('Loot all empties and closes the corpse without taking focus; a full backpack stops Take all',async({page})=>{
+  await start(page);
+  await holdSheet(page,11);
+  await expect(page.locator('.action-sheet button').first()).toHaveText('Loot all');
+  await select(page,'.action-sheet-backdrop','Loot all');
+  await expect(page.locator(prompt)).toContainText('All items taken');
+  await expect(page.locator('.container-pane .window')).toHaveCount(0);
+  await expect(page.locator(marker)).toHaveCount(0);
+  await sayThroughChat(page,'fixture loot full');
+  await open(page);
+  await short(page,8);
+  await expect(page.locator('.game-message-overlay')).toContainText('You cannot put more objects in this container.');
+  await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
+  // Leave time for a mistaken retry, then inspect actual server replies.
+  await expect(page.locator(prompt)).toContainText(/stopped|No more items/);
+  await ackCount(page,'You cannot put more objects in this container.',1);
+});
+
+test('left stick and spell work while looting, damage frees controls, and walking away closes the corpse',async({page})=>{
+  await start(page);
+  await open(page);
+  await short(page,2); // square, independent of the two pane buttons
+  const spell=(await page.locator('.controller-hud li').nth(2).getAttribute('data-words'));
+  await page.waitForFunction(spell=>window.mockReplies.messages.some(m=>m.endsWith(spell)),spell);
+  await sayThroughChat(page,'fixture loot damage');
+  await expect(page.locator(prompt)).toContainText('damage');
+  await expect(page.locator(marker)).toHaveCount(0);
+  await expect(page.locator('.container-pane .window')).toHaveCount(1);
+  await press(page,4); await short(page,11); await press(page,4,false);
+  await expect(page.locator(marker)).toHaveCount(1);
+  await page.evaluate(()=>{window.testPad.axes[0]=1;});
+  try { await page.waitForFunction(()=>window.jameraWorld.playerX>=102); }
+  finally {await page.evaluate(()=>{window.testPad.axes[0]=0;});}
+  await expect(page.locator('.container-pane .window')).toHaveCount(0);
+  await expect(page.locator(marker)).toHaveCount(0);
+});

@@ -95,6 +95,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await neutral(page);
     await shortInteract(page);
     await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
+    await expect(page.locator('.container-pane [data-pad-focused]')).toBeVisible();
+    await tap(page,1);
     expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 268435458')))).toBe(false);
     await face(page,3);
     await expect(prompt).toHaveText('R3 · Use');

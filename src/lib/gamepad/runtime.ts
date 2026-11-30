@@ -44,6 +44,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let worldHint = '';
   function interactionLabel(layer: number, binding: string) {
     for (const name of Object.keys(gestures) as Gesture[]) {
+      const l1 = (layer & 1) !== 0;
+      if (l1 && (name === 'r3' || name === 'l3') || !l1 && (name === 'l1R3' || name === 'l1L3')) continue;
       if (gestures[name].press === binding) return gestureLabels[name];
       if (gestures[name].hold === binding) return 'Hold ' + gestureLabels[name];
     }
@@ -251,9 +253,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'phrases') openPhrases(say,fullChat);
     }
     if (combat && hud) {
-      const aim = worldActions?.update(!!snapshot && !ui);
-      const label = aim && interactionLabel(next.layer, aim.binding);
-      hud.prompt(now < hintUntil && worldHint ? worldHint : label ? label + ' · ' + aim.label : '');
+      const prompt = worldActions?.update(!!snapshot && !ui, binding => interactionLabel(next.layer, binding));
+      hud.prompt(now < hintUntil && worldHint ? worldHint : prompt ?? '');
       hud.update(next.layer, words, combat.cooldownUntil, now);
     }
   });

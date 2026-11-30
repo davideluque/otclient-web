@@ -43,6 +43,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const {position,tile,monsterId} = target;
     const entries: ActionSheetAction[] = [];
     if (tile.use && tile.inReach) entries.push({label:tile.use === 'open' ? 'Open' : 'Use',onSelect:() => interactions.useTile(position)});
+    if (tile.canUseWith) entries.push({label:'Use with…',onSelect:() => interactions.armTileUseWith(position)});
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
     if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});
     if (monsterId !== null) entries.push({label:'Attack',onSelect:() => {
@@ -53,15 +54,16 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     sheet = showActionSheet({title:'Tile actions',actions:entries});
     sheet.el.querySelector('button')?.focus();
   }
-  function update(playing: boolean) {
+  function update(playing: boolean, bindingLabel: (binding: string) => string) {
     const target = playing ? aim() : null;
-    const visible = !!target?.hint;
+    const label = target?.hint ? bindingLabel(target.hint.binding) : '';
+    const visible = !!label;
     const changed = outline.visible !== visible || (visible && target &&
       (outline.x !== target.position.x*TILE_SIZE || outline.y !== target.position.y*TILE_SIZE));
     outline.visible = visible;
     if (outline.visible && target) outline.position.set(target.position.x*TILE_SIZE,target.position.y*TILE_SIZE);
     if (changed) world.onChange?.();
-    return target?.hint ?? null;
+    return target?.hint && label ? label + ' · ' + target.hint.label : '';
   }
   return {use,options,update,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); }};
 }

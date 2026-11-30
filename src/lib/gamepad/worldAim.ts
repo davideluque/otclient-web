@@ -13,7 +13,7 @@ export interface InteractionAim {
   position: WirePosition;
   tile: TileActions;
   verb: Verb | null;
-  hint: { binding:'action:interact' | 'action:tile-options'; label:Verb | 'Pick up' } | null;
+  hint: { binding:'action:interact' | 'action:tile-options'; label:Verb | 'Pick up' | 'Use with…' } | null;
   monsterId: number | null;
 }
 
@@ -30,7 +30,8 @@ export function chooseInteractionTile(self: WirePosition, direction: number,
       else if (tile.use) verb = tile.use === 'open' ? 'Open' : 'Use';
     }
     const hint: InteractionAim['hint'] = verb ? {binding:'action:interact',label:verb}
-      : tile.inReach && tile.canPickUp ? {binding:'action:tile-options',label:'Pick up'} : null;
+      : tile.inReach && tile.canPickUp ? {binding:'action:tile-options',label:'Pick up'}
+      : tile.canUseWith ? {binding:'action:tile-options',label:'Use with…'} : null;
     return { position, tile, monsterId, verb, hint };
   }
   // This client turns in four directions. After a noncardinal server facing,
@@ -38,7 +39,7 @@ export function chooseInteractionTile(self: WirePosition, direction: number,
   if (direction !== Direction.North && direction !== Direction.East &&
       direction !== Direction.South && direction !== Direction.West) return inspect(self);
   const front = inspect(facingTile(self,direction));
-  if (front.verb || front.tile.canPickUp) return front;
+  if (front.hint) return front;
   const underfoot = inspect(self);
-  return underfoot.verb || underfoot.tile.canPickUp ? underfoot : front;
+  return underfoot.hint ? underfoot : front;
 }

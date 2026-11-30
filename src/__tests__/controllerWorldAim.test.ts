@@ -3,7 +3,7 @@ import { chooseInteractionTile } from '../lib/gamepad/worldAim';
 import { Direction } from '../lib/player';
 
 const self = {x:100,y:80,z:7};
-const ground = {inReach:true,use:null,canPickUp:false,canLook:true,creatureId:null} as const;
+const ground = {inReach:true,use:null,canPickUp:false,canUseWith:false,canLook:true,creatureId:null} as const;
 const isMonster = (id: number) => id === 42;
 
 it.each([[Direction.North,100,79],[Direction.East,101,80],[Direction.South,100,81],[Direction.West,99,80]] as const)(

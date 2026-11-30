@@ -97,7 +97,7 @@ function writeMapArea(w: FrameWriter, width: number, height: number, playerZ: nu
         w.u16(groundAt(left + Math.floor(i / height), strip));
         if (occlusionScene && i === playerCell + height + 2) w.u16(103); // tall object east of rat
         if (occlusionScene && i === playerCell + 4) w.u16(104); // always-on-top on wolf
-        const creature = isFullMap && z === SPAWN.z ? neighbours.get(i) : undefined;
+        const creature = isFullMap && (z === SPAWN.z || i === playerCell) ? neighbours.get(i) : undefined;
         if (creature) {
           // The player stands on the first tile (known-creature form not
           // needed — 0x61 introduces it with name + outfit).
@@ -274,7 +274,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     } else if (x === 99 && y === 100 && id === 110 && stack === 1) {
       player.z = 6;
       const w = new FrameWriter().u8(0x64).pos(player.x,player.y,player.z);
-      writeMapArea(w,18,14,player.z);
+      writeMapArea(w,18,14,player.z,player.x-8,strip);
       send(w);
     } else if (x === 100 && y === 100 && id === bagId && stack === 2) {
       fixtureWindow(p[9], 'Training corpse', [foodId,bagId]);

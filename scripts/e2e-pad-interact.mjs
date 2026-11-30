@@ -76,6 +76,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await face(page,1);
     await expect(prompt).toHaveText('R3 · Use');
     await geometry(page,101,100);
+    await press(page,4);
+    await expect(prompt).toBeHidden();
+    await press(page,4,false);
+    await expect(prompt).toHaveText('R3 · Use');
     await shortInteract(page);
     await page.waitForFunction(() => window.jameraWorld.getTile(101,100,7).items.some(i => i.id === 109));
     await face(page,2);
@@ -96,6 +100,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(prompt).toHaveText('R3 · Use');
     await shortInteract(page);
     await page.waitForFunction(() => window.jameraWorld.playerZ === 6);
+    await page.waitForFunction(() => {
+      const world = window.jameraWorld;
+      return world.getCreature(world.playerCreatureId)?.z === 6 && world.getTile(100,100,6)?.creatures.some(c => c.id === world.playerCreatureId);
+    });
     expect(await page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,100]);
   });
 }

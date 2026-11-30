@@ -2,7 +2,7 @@ import { createDevice, normalize, consumeProfileReset, forgetProfile, standardPr
 import type { Direction } from '../player';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
 import { idle, mapFrame } from './mapping';
-import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
+import { dismissNativeKeyboard, nativeKeyboardOpen, prefersNativeKeyboard, setNativeKeyboardDefault, back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
 import { openInputTester } from './inputTester';
@@ -68,6 +68,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     remoteKeys.delete(key);
     return duplicateMs > 0 && at !== undefined && performance.now()-at <= duplicateMs;
   }
+  let fieldPress: {scope: HTMLElement; target: Element; since: number} | null = null;
   let lastCircle = -Infinity;
   let backTimer: ReturnType<typeof setTimeout> | undefined;
   let suspended = false;
@@ -110,7 +111,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; }
+  function reset() { fieldPress = null; padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration() {
     if (!id) { showRescue(); return; }
@@ -210,6 +211,18 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
     }
     state = next;
+    if (nativeKeyboardOpen()) {
+      if (next.actions.includes('back')) dismissNativeKeyboard();
+      return;
+    }
+    if (fieldPress) {
+      const press = fieldPress;
+      if (ui !== press.scope || document.activeElement !== press.target) fieldPress = null;
+      else if (!next.pressed.has('cross') || now - press.since >= 450) {
+        fieldPress = null;
+        focusAction(press.scope,'activate',true,next.pressed.has('cross'));
+      }
+    }
     for (const action of next.actions) {
       if (tester && ui === tester.el) {
         // Options + ○ in either order, including the same frame.
@@ -220,7 +233,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if ('cast' in action) combat?.cast(action.cast);
         else if ('turn' in action) turn(action.turn);
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
-      } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
+      } else if (action === 'activate' && ui && !recentRemote('Enter')) {
+        const target = document.activeElement;
+        if (tv && target?.matches('.pad-field-target')) fieldPress = {scope:ui,target,since:now};
+        else focusAction(ui, action);
+      }
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
         if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
@@ -234,6 +251,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now);
   });
   function keydown(e: KeyboardEvent) {
+    if (nativeKeyboardOpen()) {
+      if (e.keyCode === 461 || e.key === 'Escape') {
+        e.preventDefault(); e.stopImmediatePropagation(); dismissNativeKeyboard();
+      }
+      return;
+    }
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
       e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
     } else if (tv && e.keyCode === 404) {
@@ -272,6 +295,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', reset);
   function leave(disconnected: boolean) {
+    dismissNativeKeyboard();
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -282,6 +306,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+    prefersNativeKeyboard, setNativeKeyboardDefault,
     get classicSticks() { return classic; },
     changeClassic(on: boolean) {
       classic = on;

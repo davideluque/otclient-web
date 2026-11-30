@@ -139,6 +139,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'tvkeys', issue: '#503', title: 'Deliberate ThinQ keyboard entry',
+    steps: ['In login and in chat, hold ✕ on a highlighted field, type from ThinQ, then dismiss the keyboard'],
+    verdictHint: 'text arrives and focus returns without reopening; report successes out of two',
+    tvOnly: true,
+  },
+  {
     id: 'padhold',
     issue: '#460',
     title: 'Controller tap and hold',

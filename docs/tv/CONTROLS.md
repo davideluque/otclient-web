@@ -34,3 +34,5 @@ The remote and a USB keyboard remain available. Use the remote's **green key** f
 
 
 On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly pressed direction in the game and in menus.
+
+On a highlighted field, tap ✕ for the character grid or hold ✕ for the TV keyboard and ThinQ phone input. Select **TV keyboard** in the grid to carry over text. Settings → **Use TV keyboard for controller text entry** swaps the tap and hold actions. Dismiss the TV keyboard to return to the highlighted field.

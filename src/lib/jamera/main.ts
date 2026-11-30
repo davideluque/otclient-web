@@ -37,6 +37,7 @@ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import { bindInteractions, type InteractionsHandle } from './interactions';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
+import { deviceSetting, saveDeviceSetting } from '../deviceSettings';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { expectedStepMs } from '../render/motion/forward';
@@ -354,7 +355,7 @@ const login = mountLoginScreen(root, {
         label: 'Show metrics',
         hint: 'FPS, walk-step latency, repaint cost — for the lag hunt.',
         get: () => metricsOverlay !== null,
-        set: (on) => setMetricsVisible(on),
+        set: (on) => { saveDeviceSetting('showMetrics',on); setMetricsVisible(on); },
       },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
@@ -397,7 +398,8 @@ const login = mountLoginScreen(root, {
     ]);
     // ?metrics=1 arms the overlay from the URL (e.g. before reporting a
     // lag trace) — the Settings toggle does the same thing in-game.
-    if (params.get('metrics') === '1') setMetricsVisible(true);
+    const metrics = params.get('metrics');
+    setMetricsVisible(metrics === '1' || (metrics !== '0' && deviceSetting('showMetrics')));
     teardownStats = bindStats(client, document.body, [
       ...(padMode ? [
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },

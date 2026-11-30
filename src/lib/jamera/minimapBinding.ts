@@ -32,7 +32,6 @@ export function bindMinimap(
   const record = (p: WirePosition) => { pending.set((p.z*65536+p.y)*65536+p.x,p); };
   world.onMapTileChanged = record;
   for (const tile of world.knownTiles()) record(tile);
-  let lastSave = performance.now();
 
   const itemColor = (id: number): number | null => {
     const cached = colorCache.get(id);
@@ -81,7 +80,7 @@ export function bindMinimap(
     }
     pending.clear();
   }
-  function save() { capture(); void storage?.flush(); lastSave = performance.now(); }
+  function save() { capture(); void storage?.flush(); }
   function hidden() { if (document.hidden) save(); }
   document.addEventListener('visibilitychange',hidden);
   window.addEventListener('pagehide',save);
@@ -93,7 +92,9 @@ export function bindMinimap(
       }
     }
     if (visible) minimap.refresh();
-    if (performance.now()-lastSave >= 3000) save();
+    // Commit newly observed colors on the same deferred refresh that makes them visible.
+    // An immediate reload can cancel a transaction first started in pagehide.
+    void storage?.flush();
   }, REFRESH_MS);
 
   return {

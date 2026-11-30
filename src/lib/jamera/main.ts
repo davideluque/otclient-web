@@ -1,3 +1,4 @@
+import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
 import { recordFailure, enableDiagnosticsDownload } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
@@ -51,7 +52,7 @@ import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application } from 'pixi.js';
-import { resolveProxyOverride } from './proxyUrl';
+import { defaultProxyUrl, resolveProxyOverride } from './proxyUrl';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
@@ -216,7 +217,7 @@ const login = mountLoginScreen(root, {
     // login screen after a logout/kick.
     changelogPane?.close();
   },
-  onEnterGame: (client) => {
+  onEnterGame: (client,character) => {
     screenWakeLock?.destroy();
     screenWakeLock = bindScreenWakeLock();
     // Baseline consumers for the full 7.6 wire vocabulary — without
@@ -297,7 +298,9 @@ const login = mountLoginScreen(root, {
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();
-    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null);
+    const endpoint = new URL(proxyUrl ?? defaultProxyUrl());
+    const mapWorld = character ? JSON.stringify([endpoint.host,endpoint.pathname,character.worldIp,character.worldPort,character.worldName]) : undefined;
+    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body,mapWorld);
     teardownBattle?.destroy();
     teardownBattle = bindBattleList(world, () => teardownCombat);
     teardownBattle.setVisible(false); // opt-in from the menu
@@ -354,6 +357,15 @@ const login = mountLoginScreen(root, {
         label: 'Show minimap',
         get: () => teardownMinimap?.visible ?? false,
         set: (on) => teardownMinimap?.setVisible(on),
+      },
+      {
+        kind: 'action', label: 'Forget explored map',
+        run: () => {
+          const sheet = showActionSheet({title:'Forget the explored map for this world?',actions:[
+            {label:'Forget map',onSelect:() => teardownMinimap?.forget()},
+          ]});
+          sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
+        },
       },
       {
         kind: 'toggle',

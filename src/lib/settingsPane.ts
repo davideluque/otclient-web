@@ -33,7 +33,13 @@ export interface SettingsSlider {
   hint?: string;
 }
 
-export type SettingsEntry = SettingsToggle | SettingsSlider;
+export interface SettingsAction {
+  kind: 'action';
+  label: string;
+  hint?: string;
+  run(button: HTMLButtonElement): void;
+}
+export type SettingsEntry = SettingsToggle | SettingsSlider | SettingsAction;
 
 function isSlider(entry: SettingsEntry): entry is SettingsSlider {
   return entry.kind === 'slider';
@@ -160,6 +166,15 @@ export function createSettingsPane(
       text.appendChild(hint);
     }
 
+    if (entry.kind === 'action') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = entry.label;
+      button.addEventListener('click', () => entry.run(button));
+      row.appendChild(button);
+      list.appendChild(row);
+      continue;
+    }
     if (isSlider(entry)) {
       const input = document.createElement('input');
       input.type = 'range';

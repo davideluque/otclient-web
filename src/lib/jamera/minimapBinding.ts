@@ -1,19 +1,18 @@
+import { ExploredMap, bindMapStorage, chunkKey } from '../exploredMap';
+import type { WirePosition } from '../net/common/types';
 import { createMinimap, minimapIndexToRgb, type MinimapHandle } from '../minimap';
 import { DatAttr, type ThingType } from '../dat';
 import type { GameWorld } from '../GameWorld';
 
-/**
- * Live minimap: colors come from the .dat MinimapColor attribute of the
- * topmost flagged item on each known tile (the original client's
- * automap source). Repaints on a timer rather than world.onChange — the
- * renderer owns that single slot, and a 3,249-pixel ImageData repaint
- * every 400ms is negligible next to it.
+/** Capture changed tile colours in batches. The minimap paints from one-byte
+ * chunk data independently of live tiles and IndexedDB availability.
  */
 export interface MinimapBindingHandle {
   /** The component, exposed for the Settings visibility toggle. */
   readonly minimap: MinimapHandle;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
+  forget(): void;
   destroy(): void;
 }
 
@@ -23,9 +22,17 @@ export function bindMinimap(
   world: GameWorld,
   datIndex: () => Map<number, ThingType> | null,
   parent: HTMLElement = document.body,
+  worldKey?: string,
 ): MinimapBindingHandle {
   const colorCache = new Map<number, number | null>();
   let visible = true;
+  const explored = new ExploredMap();
+  const storage = worldKey ? bindMapStorage(worldKey,explored) : null;
+  const pending = new Map<number,WirePosition>();
+  const record = (p: WirePosition) => { pending.set((p.z*65536+p.y)*65536+p.x,p); };
+  world.onMapTileChanged = record;
+  for (const tile of world.knownTiles()) record(tile);
+  let lastSave = performance.now();
 
   const itemColor = (id: number): number | null => {
     const cached = colorCache.get(id);
@@ -35,7 +42,7 @@ export function bindMinimap(
     const dat = datIndex();
     if (!dat) return null;
     const attr = dat.get(id)?.attrs.get(DatAttr.MinimapColor);
-    const c = typeof attr === 'number' ? minimapIndexToRgb(attr) : null;
+    const c = typeof attr === 'number' ? (attr & 255) % 216 : null;
     colorCache.set(id, c);
     return c;
   };
@@ -49,19 +56,44 @@ export function bindMinimap(
     },
     getCenter: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
     tileColor: (x, y, z) => {
-      const tile = world.getTile(x, y, z);
-      if (!tile) return null;
-      // Topmost flagged item wins, like the original automap.
-      for (let i = tile.items.length - 1; i >= 0; i--) {
-        const c = itemColor(tile.items[i].id);
-        if (c !== null) return c;
-      }
-      return null;
+      const value = explored.get(x,y,z);
+      return value === null ? null : minimapIndexToRgb(value);
     },
   }, parent);
 
+  let lastX = -1, lastY = -1, lastZ = -1;
+  function captureViewport() {
+    for (let x=world.playerX-8; x<=world.playerX+9; x++) {
+      for (let y=world.playerY-6; y<=world.playerY+7; y++) {
+        if (x>=0 && y>=0 && x<=65535 && y<=65535) record({x,y,z:world.playerZ});
+      }
+    }
+    lastX=world.playerX; lastY=world.playerY; lastZ=world.playerZ;
+  }
+  function capture() {
+    if (!datIndex()) return;
+    if (world.playerCreatureId && (world.playerX !== lastX || world.playerY !== lastY || world.playerZ !== lastZ)) captureViewport();
+    for (const p of pending.values()) {
+      const items = world.getTile(p.x,p.y,p.z)?.items;
+      let color: number | null = null;
+      if (items) for (let i=items.length-1;i>=0 && color===null;i--) color = itemColor(items[i].id);
+      explored.set(p.x,p.y,p.z,color ?? 0);
+    }
+    pending.clear();
+  }
+  function save() { capture(); void storage?.flush(); lastSave = performance.now(); }
+  function hidden() { if (document.hidden) save(); }
+  document.addEventListener('visibilitychange',hidden);
+  window.addEventListener('pagehide',save);
   const timer = setInterval(() => {
+    capture();
+    if (storage && visible) {
+      for (const x of [world.playerX-28,world.playerX+28]) for (const y of [world.playerY-28,world.playerY+28]) {
+        if (x >= 0 && y >= 0 && x <= 65535 && y <= 65535) void storage.load(chunkKey(x,y,world.playerZ));
+      }
+    }
     if (visible) minimap.refresh();
+    if (performance.now()-lastSave >= 3000) save();
   }, REFRESH_MS);
 
   return {
@@ -71,7 +103,20 @@ export function bindMinimap(
       visible = v;
       minimap.setVisible(v);
     },
+    forget: () => {
+      pending.clear();
+      if (storage) void storage.forget();
+      else explored.clear();
+      captureViewport();
+      capture();
+      minimap.refresh();
+    },
     destroy: () => {
+      document.removeEventListener('visibilitychange',hidden);
+      window.removeEventListener('pagehide',save);
+      world.onMapTileChanged = undefined;
+      capture();
+      storage?.close();
       clearInterval(timer);
       minimap.destroy();
     },

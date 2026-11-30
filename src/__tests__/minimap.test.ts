@@ -35,7 +35,7 @@ describe('createMinimap', () => {
 
 describe('bindMinimap', () => {
   it('binds against a world + lazy datIndex and tears down its timer', () => {
-    const world = { playerX: 10, playerY: 20, playerZ: 7, getTile: () => undefined } as unknown as GameWorld;
+    const world = { playerX: 10, playerY: 20, playerZ: 7, knownTiles: () => [], getTile: () => undefined } as unknown as GameWorld;
     const ground: ThingType = { id: 1, attrs: new Map([[DatAttr.MinimapColor, 24]]) } as unknown as ThingType;
     const datIndex = new Map([[1, ground]]);
     const binding = bindMinimap(world, () => datIndex);

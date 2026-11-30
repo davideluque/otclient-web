@@ -40,3 +40,16 @@ it('displays the registry artwork and shared cooldown, then clears an empty laye
   expect(first.textContent).toContain('—');
   hud.destroy();
 });
+
+it('preserves known assignments when another version saved a retired slot action', () => {
+  const values = Array<string>(24).fill('');
+  values[5] = 'exori';
+  values[11] = 'action:retired-test-action';
+  saveBindings(values);
+  const loaded = loadBindings();
+  expect(loaded[5]).toBe('exori');
+  expect(loaded[11]).toBe('');
+  loaded[2] = 'exura';
+  saveBindings(loaded);
+  expect(loadBindings()[5]).toBe('exori');
+});

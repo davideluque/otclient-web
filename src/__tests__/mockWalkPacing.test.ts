@@ -46,3 +46,27 @@ it('rechecks a queued move when another direction executes during the scheduler 
   vi.advanceTimersByTime(1);
   expect(execute.mock.calls.map(([direction]) => direction)).toEqual(['east', 'west', 'north']);
 });
+
+it('can model a precise movement scheduler without changing the default server floor', () => {
+  const execute = vi.fn();
+  const walker = createMockWalker(execute, () => 455, { preciseDeadlines: true });
+  walker.request('east');
+  vi.advanceTimersByTime(450);
+  walker.request('north');
+  vi.advanceTimersByTime(4);
+  expect(execute).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  expect(execute.mock.calls[1]).toEqual(['north', 455]);
+  walker.destroy();
+});
+
+it.each([false,true])('stop-walk cancels only on a server with precise deadlines (%s)', preciseDeadlines => {
+  const execute = vi.fn();
+  const walker = createMockWalker(execute, () => 455, {preciseDeadlines});
+  walker.request('east');
+  walker.request('north');
+  walker.stop();
+  vi.advanceTimersByTime(455);
+  expect(execute.mock.calls.map(([direction]) => direction)).toEqual(preciseDeadlines ? ['east'] : ['east','north']);
+  walker.destroy();
+});

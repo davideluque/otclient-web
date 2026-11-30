@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-11-30', text: 'Your other controller slots keep their assignments when a saved action is unavailable in this version.' },
   { date: '2026-11-30', text: 'Reconnect to the same character after a dropped connection. On a phone, returning to the game can retry once automatically.' },
   { date: '2026-11-30', text: 'Jamera maps now load rune charges and the item attributes that follow them correctly.' },
   { date: '2026-11-30', text: 'Tap L3 to target the next monster or hold it to stop. Assign stick and touchpad presses and holds in Controller spells, or restore the previous controls with Classic sticks in Settings.' },

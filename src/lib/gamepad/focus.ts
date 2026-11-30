@@ -167,6 +167,7 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
       field.dispatchEvent(new Event('change', { bubbles: true }));
       panel.close();
     }, actions).dataset.shortcut = 'options';
+    panel.button('Cancel', () => panel.close(), actions).dataset.padBack = '';
     const keys = Array.from(grid.querySelectorAll('button'));
     (keys.find(key => key.textContent === focusLabel) ?? keys[0]).focus();
   }

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Settings on a phone, Display section</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button[role="switch"]{position:relative}
+button[role="switch"]::after{content:"";position:absolute;top:50%;right:0;left:0;height:44px;transform:translateY(-50%)}
+.tab{flex-shrink:0;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid #343849;background:none;font-size:16px;color:#b9b7ad}
+.row{padding:14px 20px;border-bottom:1px solid #262938;display:flex;flex-direction:column;gap:10px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:17px}
+.hint{font-size:14px;line-height:1.35;color:#a9a8a0}
+.seg{display:flex;padding:3px;border-radius:10px;background:#11121a;border:1px solid #343849}
+.seg button{flex:1;min-height:44px;border:0;border-radius:7px;background:none;font-size:16px;color:#b9b7ad}
+</style>
+</head>
+<body>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #171923; color: #ecebe4; font-family: 'Alegreya Sans', system-ui, sans-serif; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 8px 20px">
+<h1 style="margin: 0; font-family: 'Alegreya', Georgia, serif; font-weight: 700; font-size: 28px; color: #f4f1e4">Settings</h1>
+<button aria-label="Close settings" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: #262938; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</header>
+
+<nav aria-label="Sections" style="display: flex; gap: 8px; padding: 6px 20px 14px; overflow-x: auto; border-bottom: 1px solid #262938">
+<button class="tab">Gameplay</button>
+<button class="tab">Combat</button>
+<button class="tab" aria-current="page" style="background: #6cb2ff; border-color: #6cb2ff; color: #1b1d2a; font-weight: 700">Display</button>
+<button class="tab">Controller</button>
+<button class="tab">Sound</button>
+<button class="tab">Advanced</button>
+</nav>
+
+<main style="flex: 1; overflow-y: auto">
+<div class="row"><div class="line"><span>Minimap</span><button role="switch" aria-checked="true" aria-label="Minimap" style="width: 54px; height: 32px; padding: 3px; border: 0; border-radius: 16px; background: #6cb2ff; display: flex; justify-content: flex-end; flex-shrink: 0"><span style="width: 26px; height: 26px; border-radius: 50%; background: #1b1d2a"></span></button></div></div>
+
+<div class="row"><div class="line"><span>Health and mana bars</span></div><div class="seg"><button>Small</button><button style="background: #3a3d50; color: #fff; font-weight: 700">Medium</button><button>Large</button></div></div>
+
+<div class="row"><div class="line"><span>Day and night</span></div><div class="seg"><button style="background: #3a3d50; color: #fff; font-weight: 700">Follow the game</button><button>Fixed</button></div><div class="hint">Nights are dark and days are bright, as the server sets them.</div></div>
+
+<div class="row"><div class="line"><span>Night darkness</span><span style="font-variant-numeric: tabular-nums; color: #d8d6cb">62%</span></div><div style="height: 44px; display: flex; align-items: center; position: relative"><div style="width: 100%; height: 8px; border-radius: 4px; background: #11121a; border: 1px solid #343849"><div style="width: 62%; height: 100%; border-radius: 4px; background: #c9c7bb"></div></div><span style="position: absolute; left: calc(62% - 14px); width: 28px; height: 28px; border-radius: 50%; background: #f4f1e4; box-shadow: 0 1px 4px rgba(0,0,0,.5)"></span></div></div>
+
+<div class="row"><div class="line"><span>Keep the screen awake</span><button role="switch" aria-checked="false" aria-label="Keep the screen awake" style="width: 54px; height: 32px; padding: 3px; border: 1px solid #4a4d60; border-radius: 16px; background: #11121a; display: flex; flex-shrink: 0"><span style="width: 24px; height: 24px; border-radius: 50%; background: #8f8e86"></span></button></div><div class="hint">While the game is on screen, if the browser allows it.</div></div>
+
+<div style="padding: 18px 20px"><button style="width: 100%; min-height: 48px; border-radius: 10px; border: 1px solid #4a4d60; background: none; font-size: 16px; color: #d8d6cb">Reset Display to defaults</button></div>
+</main>
+
+<div style="padding: 10px 20px 16px; border-top: 1px solid #262938; font-size: 14px; color: #a9a8a0; text-align: center">Saved on this phone</div>
+</div>
+</body>
+</html>

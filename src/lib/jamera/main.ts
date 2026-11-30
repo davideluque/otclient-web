@@ -332,6 +332,12 @@ const login = mountLoginScreen(root, {
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
       ...tvSettings,
+      ...(tvMode ? [{
+        kind:'toggle' as const, label:'Use TV keyboard for controller text entry',
+        hint:'Off opens the grid on a press. Hold ✕ for the other keyboard.',
+        get: () => controller?.prefersNativeKeyboard() ?? false,
+        set: (on: boolean) => controller?.setNativeKeyboardDefault(on),
+      }] : []),
       ...(padMode ? [{
         kind: 'section' as const, label: 'Controller',
         visible: () => controller?.hasDevice ?? false,

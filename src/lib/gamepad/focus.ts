@@ -108,6 +108,48 @@ export function dialog(title: string) {
 // entry from real gamepad edges even on browsers that ignore scripted click.
 let adjusting: HTMLInputElement | null = null;
 const gridOrigin = new WeakMap<HTMLElement, HTMLElement>();
+let nativeDefault = false;
+try { nativeDefault = localStorage.getItem('jamera.tv.nativeTextEntry') === 'true'; } catch { /* Optional. */ }
+export function prefersNativeKeyboard(): boolean { return nativeDefault; }
+export function setNativeKeyboardDefault(on: boolean): void {
+  nativeDefault = on;
+  try { localStorage.setItem('jamera.tv.nativeTextEntry',String(on)); } catch { /* Session only. */ }
+}
+
+let finishNative: (() => void) | null = null;
+let nativeHidden = false;
+export function nativeKeyboardHidden(): boolean { return nativeHidden; }
+export function nativeKeyboardOpen(): boolean { return finishNative !== null; }
+export function dismissNativeKeyboard(): void { finishNative?.(); }
+
+function nativeTextEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
+  dismissNativeKeyboard();
+  gridOrigin.set(scope,field);
+  function cleanup() {
+    field.removeEventListener('blur',blur);
+    document.removeEventListener('keyboardStateChange',visibility);
+    finishNative = null;
+    nativeHidden = false;
+  }
+  function finish() {
+    cleanup();
+    if (scope.isConnected && field.isConnected) focusFromPad(scope,field);
+  }
+  function blur(event: Event) {
+    if ((event as FocusEvent).relatedTarget) cleanup(); // Preserve a deliberate pointer or keyboard focus change.
+    else finish();
+  }
+  function visibility(event: Event) {
+    // webOS temporarily hides the keyboard for voice and USB input. Keep the
+    // target until blur, Back, or the next deliberate pad navigation.
+    nativeHidden = (event as CustomEvent).detail?.visibility === false;
+  }
+  finishNative = finish;
+  field.addEventListener('blur',blur);
+  document.addEventListener('keyboardStateChange',visibility);
+  field.focus();
+}
+
 function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
   gridOrigin.set(scope,field);
   const panel = dialog(field.getAttribute('aria-label') || 'Enter text');
@@ -161,12 +203,17 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
       panel.button('Space', () => append(' '), actions).dataset.shortcut = 'triangle';
     }
     panel.button('Delete', () => { value = value.slice(0,-1); show(); }, actions).dataset.shortcut = 'square';
-    panel.button('Done', () => {
+    const commit = () => {
       field.value = value;
       field.dispatchEvent(new Event('input', { bubbles: true }));
       field.dispatchEvent(new Event('change', { bubbles: true }));
       panel.close();
-    }, actions).dataset.shortcut = 'options';
+    };
+    panel.button('Done',commit,actions).dataset.shortcut = 'options';
+    if (document.documentElement.classList.contains('tv-layout')) panel.button('TV keyboard', () => {
+      commit();
+      nativeTextEntry(scope,field);
+    },actions);
     panel.button('Cancel', () => panel.close(), actions).dataset.padBack = '';
     const keys = Array.from(grid.querySelectorAll('button'));
     (keys.find(key => key.textContent === focusLabel) ?? keys[0]).focus();
@@ -201,17 +248,25 @@ function focusFromPad(scope: HTMLElement, item: HTMLElement) {
   target.textContent = item instanceof HTMLInputElement && item.type === 'password'
     ? '•'.repeat(item.value.length) : item.value;
   representedField.set(target, item);
+  const hint = document.createElement('span');
+  if (document.documentElement.classList.contains('tv-layout')) {
+    hint.className = 'pad-field-hint';
+    hint.textContent = nativeDefault ? '✕ TV keyboard · Hold ✕ Grid' : '✕ Grid · Hold ✕ TV keyboard';
+    item.after(hint);
+  }
   item.after(target);
   item.classList.add('pad-field-ring');
   target.addEventListener('blur', () => {
     item.classList.remove('pad-field-ring');
     target.remove();
+    hint.remove();
   }, { once: true });
-  target.addEventListener('click', () => textEntry(scope, item));
+  const activate = () => document.documentElement.classList.contains('tv-layout') && nativeDefault ? nativeTextEntry(scope,item) : textEntry(scope,item);
+  target.addEventListener('click', activate);
   target.addEventListener('keydown', event => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      textEntry(scope, item);
+      activate();
     } else if (event.key.length === 1 || event.isComposing || event.key === 'Dead') {
       // Native text insertion goes to the focused field after keydown.
       item.focus();
@@ -220,7 +275,7 @@ function focusFromPad(scope: HTMLElement, item: HTMLElement) {
   target.focus({ preventScroll: true });
 }
 
-export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true): void {
+export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true, alternate = false): void {
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);
   if (!items.length) return;
   const origin = document.activeElement === document.body ? gridOrigin.get(scope) : document.activeElement;
@@ -228,7 +283,10 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
   const index = logicalOrigin ? items.indexOf(logicalOrigin) : -1;
   const item = items[Math.max(0,index)];
   if (action === 'activate') {
-    if (isTextField(item)) textEntry(scope,item);
+    if (isTextField(item)) {
+      if (document.documentElement.classList.contains('tv-layout') && nativeDefault !== alternate) nativeTextEntry(scope,item);
+      else textEntry(scope,item);
+    }
     else {
       item.focus();
       if (item instanceof HTMLInputElement && item.type === 'range') {

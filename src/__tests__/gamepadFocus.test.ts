@@ -70,6 +70,35 @@ it('keeps pad focus off editable fields and masks the password on its focus targ
   }
 });
 
+it('opens the real TV field deliberately from the grid and restores its pad highlight on dismissal', () => {
+  document.documentElement.classList.add('tv-layout');
+  const scope = document.createElement('section');
+  const field = document.createElement('textarea');
+  scope.appendChild(field);
+  document.body.appendChild(scope);
+  const rects = vi.spyOn(Element.prototype,'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  try {
+    focusAction(scope,'activate');
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pad-dialog] button'));
+    buttons.find(b => b.textContent === 'q')!.click();
+    const nativeKeyboard = buttons.find(b => b.textContent === 'TV keyboard');
+    expect(nativeKeyboard).toBeDefined();
+    nativeKeyboard!.click();
+    expect(field.value).toBe('q');
+    expect(document.activeElement).toBe(field);
+    document.dispatchEvent(new CustomEvent('keyboardStateChange',{detail:{visibility:false}}));
+    expect(document.activeElement).toBe(field); // Voice or USB entry can temporarily hide the keyboard.
+    field.blur();
+    expect(document.activeElement?.classList.contains('pad-field-target')).toBe(true);
+    expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+  } finally {
+    rects.mockRestore();
+    document.querySelector('[data-pad-dialog]')?.remove();
+    scope.remove();
+    document.documentElement.classList.remove('tv-layout');
+  }
+});
+
 it('opens the letters page with QWERTY rows and preserves every printable ASCII character across pages', () => {
   const scope = document.createElement('div');
   scope.appendChild(document.createElement('input'));

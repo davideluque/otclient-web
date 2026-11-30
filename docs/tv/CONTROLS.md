@@ -38,6 +38,8 @@ The remote and a USB keyboard remain available. Use the remote's **green key** f
 
 On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly pressed direction in the game and in menus.
 
+On a highlighted field, tap ✕ for the character grid or hold ✕ for the TV keyboard and ThinQ phone input. Select **TV keyboard** in the grid to carry over text. Settings → **Use TV keyboard for controller text entry** swaps the tap and hold actions. Dismiss the TV keyboard to return to the highlighted field.
+
 ### Loot a corpse
 
 Face the corpse and tap Interact to open it, or hold Interact and select **Loot all** to empty it and close its window. A gold border marks the open pane and selected slot. The D-pad moves that marker. Tap ✕ to take the entire stack. Hold ✕ for **Take some…**, **Use** (eat food), **Open** (nested bags), **Look** or **Drop**. **Create** takes the contents one item at a time. A full backpack stops the transfer and the server explains why on screen.

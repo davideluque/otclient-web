@@ -1,7 +1,7 @@
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { controllerFlow, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
+import { controllerFlow, tapStick, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -216,8 +216,15 @@ test('sleeping controller and closed game can both be dismissed with no pad', as
   }
   async function reconnect() {
     await page.evaluate(() => { window.testPad.connected = true; });
-    await tap(page,8);
+    await tap(page,16); // Wake with an unassigned button so no game surface opens.
     await expect(disconnected).toHaveCount(0);
+    // After Enter dismisses the notice it is already absent. Verify real
+    // input from the reconnected device before simulating the next unplug.
+    const menu = page.locator('.game-menu-pane.open');
+    const wasOpen = await menu.isVisible();
+    await tap(page,9);
+    if (wasOpen) await expect(menu).toBeHidden();
+    else { await expect(menu).toBeVisible(); await tap(page,9); await expect(menu).toBeHidden(); }
   }
   await unplug();
   await page.keyboard.press('Enter');
@@ -637,4 +644,69 @@ test('a right-stick assignment and Classic sticks use their distinct targets', a
   const last = page.getByRole('button',{name:'Right stick ← Hold · Empty'});
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport();
+});
+
+test('TV keyboard preserves login and chat text and restores controller focus', async ({page}) => {
+  await page.addInitScript(fakeController);
+  await page.goto('/jamera.html?tv=1&autologin=0');
+  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
+  await tap(page,9);
+  await tap(page,13);
+  const account = page.getByLabel('Account number',{exact:true});
+  await tap(page,0);
+  const grid = page.getByRole('dialog',{name:'Account number'});
+  await grid.getByRole('button',{name:'7',exact:true}).click();
+  await grid.getByRole('button',{name:'TV keyboard'}).click();
+  await expect(grid).toHaveCount(0);
+  await expect(account).toBeFocused();
+  await expect(account).toHaveValue('7');
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('keyboardStateChange',{detail:{visibility:false}})));
+  await expect(account).toBeFocused();
+  await tap(page,13);
+  await expect(page.getByRole('button',{name:'Edit Password'})).toBeFocused();
+  await page.evaluate(() => {
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    window.testPad.buttons[0].pressed = true;
+    window.testPad.buttons[0].value = 1;
+  });
+  const password = page.getByLabel('Password',{exact:true});
+  await expect(password).toBeFocused();
+  await press(page,0,false);
+  await password.blur();
+  await expect(page.getByRole('button',{name:'Edit Password'})).toBeFocused();
+
+  await fallbackSession(page);
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  const preference = page.getByRole('switch',{name:'Use TV keyboard for controller text entry'});
+  await expect(preference).toHaveAttribute('aria-checked','false');
+  await preference.click();
+  await expect(preference).toHaveAttribute('aria-checked','true');
+  await page.getByRole('button',{name:'Close settings'}).click();
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button',{name:'Chat',exact:true}).click();
+  const input = page.locator('.full-chat-input-row input');
+  await input.focus();
+  await expect(input).toBeFocused();
+  await tapStick(page,15); // One sampled D-pad press from the real field to Send.
+  await expect(page.locator('.full-chat-input-row button')).toBeFocused();
+  await tapStick(page,14);
+  await expect(page.locator('.full-chat .pad-field-target')).toBeFocused();
+  await tapStick(page,0);
+  await expect(input).toBeFocused();
+  await input.fill('hello from a phone');
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('keyboardStateChange',{detail:{visibility:false}})));
+  await expect(input).toBeFocused();
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:461,bubbles:true}));
+    window.testPad.buttons[1].pressed = true; window.testPad.buttons[1].value = 1;
+  });
+  await expect(page.locator('.full-chat .pad-field-target')).toBeFocused();
+  await press(page,1,false);
+  await expect(page.locator('.full-chat')).toBeVisible();
+  await expect(input).toHaveValue('hello from a phone');
+  await expect(page.locator('.pad-field-hint')).toContainText('Hold ✕ Grid');
+  await press(page,0);
+  await expect(page.locator('[data-pad-dialog] output')).toHaveText('hello from a phone');
+  await press(page,0,false);
 });

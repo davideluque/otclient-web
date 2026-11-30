@@ -73,6 +73,19 @@ describe('bindCombat', () => {
     expect(sent[0][0]).toBe(0x96); // Say
   });
 
+  it('gives a slow first send the full cooldown before a repeat can dispatch', () => {
+    const {client} = makeClient();
+    const combat = bindCombat(client,makeWorld([]));
+    const send = vi.spyOn(client,'send').mockImplementationOnce(() => {vi.advanceTimersByTime(8);});
+    expect(combat.cast('exura')).toBe(true);
+    vi.advanceTimersByTime(995);
+    expect(combat.cast('exura')).toBe(false);
+    vi.advanceTimersByTime(5);
+    expect(combat.cast('exura')).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    combat.destroy();
+  });
+
   it('shares a cooldown between a desktop slot and a controller cast across a bar reload', () => {
     const { client, sent } = makeClient();
     const binding = bindCombat(client, makeWorld([]));

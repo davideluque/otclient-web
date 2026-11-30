@@ -68,6 +68,7 @@ const tvFlag = params.get('tv');
 const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
 const padMode = tvMode || params.get('gamepad') === '1';
 let controller: Controller | null = null;
+let bindPadWorld: (() => void) | null = null;
 // Scoped to the outstanding logout exchange: a refused logout (#493) must
 // not make a later, unrelated connection loss look deliberate.
 let logoutIntent: LogoutIntent | null = null;
@@ -88,7 +89,7 @@ if (padMode) {
     },
     () => teardownChat?.presentation.openFull(),
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)));
-    if (teardownCombat) { controller.enter(teardownCombat); controller.stampMenu(); }
+    if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
   });
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
@@ -184,6 +185,7 @@ const login = mountLoginScreen(root, {
     // The renderer too: its container and tinted-outfit textures belong
     // to the dead session (mountRenderer also bumps the epoch on the
     // next login, but freeing GPU resources shouldn't wait for one).
+    bindPadWorld = null;
     teardownRenderer?.();
     teardownRenderer = null;
     teardownInteractions?.destroy();
@@ -661,6 +663,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
       () => teardownCombat?.targetId ?? 0,
+      padMode && client ? root => {
+        bindPadWorld = () => {
+          if (teardownInteractions && teardownCombat) controller?.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat);
+        };
+        bindPadWorld();
+      } : undefined,
     );
     if (tvMode) window.dispatchEvent(new Event('tv-world-ready'));
     debugConsole?.info('[jamera] renderer bound to GameWorld');
@@ -833,7 +841,13 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     },
     onStepSent: playtest ? (dir, now) => { playtest.stepSent(); predictStep?.(dir, now); } : predictStep,
     // Paces the first lookahead so a tap is one step (#449).
-    stepMs: () => predictedSelfStepMs(world),
+    stepMs: destination => {
+      const item = world.getTile(destination.x, destination.y, destination.z)?.items[0];
+      const ground = item && assetPipeline.atlas?.datIndex.get(item.id)?.attrs.get(DatAttr.Ground);
+      const speed = world.getCreature(world.playerCreatureId)?.speed;
+      return speed ? Math.floor(1000 * (typeof ground === 'number' && ground > 0 ? ground : 150) / speed)
+        : predictedSelfStepMs(world);
+    },
     onBlocked: playtest ? (gate) => playtest.walkBlocked(gate) : undefined,
   });
   // GameWorld snaps the facing on 0xB5; the controller flushes its

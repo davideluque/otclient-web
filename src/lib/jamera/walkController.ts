@@ -3,6 +3,7 @@ import type { GameClient } from '../net/common/GameClient';
 import { reportMetric } from './metrics';
 import { telemetry } from './telemetry';
 import type { GameWorld } from '../GameWorld';
+import { stepDestination } from '../render/motion/prewalk';
 import type { Direction } from '../player';
 
 /**
@@ -21,6 +22,11 @@ import type { Direction } from '../player';
  * would never walk (#449). The first lookahead of a press waits most of
  * a step, so a tap is one step; a timeout flushes the whole pipeline so
  * a blocked step doesn't leave a stale queued move walking the wrong way.
+ *
+ * Repeats wait for the entered tile's duration less a network allowance.
+ * Only confirmations of sends from rest estimate RTT and jitter. A server-
+ * queued move includes time waiting for the tile, so it cannot measure RTT.
+ * The same rule drives the pad, keyboard and joystick.
  *
  * Every press owes exactly one move: one released before a gate opens
  * is still sent once the gate opens (up to MAX_OWED_TAPS waiting).
@@ -47,7 +53,7 @@ export interface WalkControllerOptions {
    */
   onStepSent?: (dir: Direction, now: number) => void;
   /** The server's expected step duration (ms) for the next step. */
-  stepMs?: () => number;
+  stepMs?: (occupied: {x: number; y: number; z: number}) => number;
   /** A move was due but held back this tick, and why (playtest). */
   onBlocked?: (gate: WalkGate) => void;
 }
@@ -72,12 +78,8 @@ export interface WalkControllerHandle {
 const MAX_OUTSTANDING = 2;
 /** Minimum spacing between a send and its lookahead follow-up. */
 const PREQUEUE_AFTER_MS = 140;
-/**
- * The first lookahead of a press goes out this long before the current
- * step should end: the server's 50 ms scheduler floor, one tick and up to
- * ~75 ms one-way latency. Anything shorter than stepMs - this is a tap.
- */
-const LOOKAHEAD_LEAD_MS = 150;
+/** Initial estimate until a send from rest is confirmed. */
+const INITIAL_RTT_MS = 60;
 /** Released presses still waiting to send their move. */
 const MAX_OWED_TAPS = 2;
 /**
@@ -97,9 +99,12 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   // value at which this send's confirmation has landed.
   // queued: may be waiting in the server's single move slot (sent while
   // a step was still running) — nothing may be sent behind it.
-  let sent: Array<{ sentAt: number; expectedStep: number; deadline: number; queued: boolean }> = [];
+  let sent: Array<{ dir: Direction; sentAt: number; expectedStep: number; deadline: number; queued: boolean }> = [];
   let lastSentAt = -Infinity;
   let lastConfirmAt = -Infinity;
+  let observedSteps = opts.world.selfSteps;
+  let roundTrip: number | undefined;
+  let deviation = 0;
   // The held press and whether its own move has gone out yet.
   let press: { dir: Direction; sentAt: number | null } | null = null;
   // Released presses whose move hasn't gone out, oldest first.
@@ -117,19 +122,29 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       return;
     }
     const now = performance.now();
-    // Unknown duration: no lookahead delay, and any send after a
-    // confirmation counts as possibly queued.
-    const stepMs = opts.stepMs?.();
-
+    // Route, chase and follow steps also occupy the server tile and its queue.
+    if (world.selfSteps !== observedSteps) {
+      lastConfirmAt = now;
+      observedSteps = world.selfSteps;
+    }
+    const position = {x:world.playerX, y:world.playerY, z:world.playerZ};
     // Attribute confirmations (possibly several after a Wi-Fi batch).
     while (sent.length > 0 && world.selfSteps >= sent[0].expectedStep) {
-      reportMetric('step', now - sent[0].sentAt);
-      sent.shift();
+      const confirmed = sent.shift()!;
+      const elapsed = now - confirmed.sentAt;
+      reportMetric('step', elapsed);
+      if (!confirmed.queued && elapsed <= stepTimeoutMs) {
+        if (roundTrip === undefined) roundTrip = elapsed;
+        else {
+          deviation += (Math.abs(elapsed - roundTrip) - deviation) / 4;
+          roundTrip += (elapsed - roundTrip) / 8;
+        }
+      }
       lastConfirmAt = now;
       // The queued lookahead only starts walking now — give it a full
       // window from this confirmation, not from its (early) send time.
       if (sent.length > 0) {
-        sent[0].deadline = Math.max(sent[0].deadline, now + stepTimeoutMs);
+        sent[0].deadline = Math.max(sent[0].deadline, now + (opts.stepMs?.(position) ?? 0) + stepTimeoutMs);
       }
     }
     // The oldest send timing out means it was rejected or lost — flush
@@ -159,10 +174,16 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     }
     if (sent.length >= MAX_OUTSTANDING) return block('full');
     if (sent.some((s) => s.queued)) return block('queued');
+    const occupiedDuration = opts.stepMs?.(position);
+    const previousDestination = sent[0] ? stepDestination(position, sent[0].dir) : position;
+    const lastDuration = previousDestination === position ? occupiedDuration ?? 0 : opts.stepMs?.(previousDestination) ?? 0;
     if (!firstMove && owed.length === 0) {
       // Lookahead for the held press: never inside a tap's duration.
       if (now - lastSentAt < PREQUEUE_AFTER_MS) return block('spacing');
-      if (now - press!.sentAt! < (stepMs ?? 0) - LOOKAHEAD_LEAD_MS) return block('lookahead');
+      const lead = 100 + (roundTrip ?? INITIAL_RTT_MS) / 2 + Math.max(tickMs, 2 * deviation);
+      // Preserve the measured #449 one-step window for ordinary 300 ms taps.
+      const tapWindow = Math.min(300, lastDuration - 150);
+      if (now - lastSentAt < Math.max(lastDuration - lead, tapWindow)) return block('lookahead');
     }
 
     try {
@@ -175,14 +196,16 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       debugConsole?.warn('[jamera] walk send failed:', e instanceof Error ? e.message : e);
       return;
     }
+    const queued = sent.length > 0 || now - lastConfirmAt < (occupiedDuration ?? Infinity);
     sent.push({
+      dir,
       sentAt: now,
       // This send's step lands after every earlier outstanding one.
       expectedStep: world.selfSteps + sent.length + 1,
-      deadline: now + stepTimeoutMs,
+      deadline: now + stepTimeoutMs + (queued ? lastDuration : 0),
       // From rest it walks on arrival; otherwise the server may hold it
       // until the running step ends.
-      queued: sent.length > 0 || now - lastConfirmAt < (stepMs ?? Infinity),
+      queued,
     });
     if (owed.length > 0) owed.shift();
     else if (firstMove) press!.sentAt = now;

@@ -274,3 +274,82 @@ it.each([150, 240, 500])('retains the executed cadence for a held direction at a
     server.destroy();
   }
 });
+
+describe('terrain and measured link latency determine the follow-up window', () => {
+  it.each([
+    { stepMs: 240, rtt: 10, secondAt: 175 }, { stepMs: 240, rtt: 60, secondAt: 175 },
+    { stepMs: 500, rtt: 10, secondAt: 400 }, { stepMs: 500, rtt: 60, secondAt: 375 },
+  ])('delays the next send on $stepMs ms terrain with a $rtt ms first ACK', ({stepMs, rtt, secondAt}) => {
+    const { client, world, sent } = makeFakes();
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.North, stepMs: () => stepMs,
+      onStepSent: () => { setTimeout(() => { world.selfSteps++; }, rtt); },
+    });
+    try {
+      vi.advanceTimersByTime(secondAt - 1);
+      expect(sent).toEqual([ClientOp.MoveNorth]);
+      vi.advanceTimersByTime(1);
+      expect(sent).toEqual([ClientOp.MoveNorth, ClientOp.MoveNorth]);
+    } finally { walker.destroy(); }
+  });
+
+  it.each([false, true])('holds a 350 ms cadence under deterministic Wi-Fi jitter, precise=%s', precise => {
+    const { client, world } = makeFakes();
+    const executed: number[] = [];
+    const delays = [18, 35, 30, 42, 22, 36, 28, 24];
+    let phase = 0;
+    const networkDelay = () => delays[phase++ % delays.length];
+    const server = createMockWalker((_dir, at) => {
+      executed.push(at);
+      setTimeout(() => { world.selfSteps++; }, networkDelay());
+    }, () => 350, { preciseDeadlines: precise });
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.East, stepMs: () => 350,
+      onStepSent: () => { setTimeout(() => server.request('east'), networkDelay()); },
+    });
+    try {
+      vi.advanceTimersByTime(8000);
+      expect(executed).toHaveLength(23);
+      expect((executed.at(-1)! - executed[0]) / (executed.length - 1)).toBe(350);
+    } finally { walker.destroy(); server.destroy(); }
+  });
+});
+
+
+it('resamples speed during a hold when a slowing effect expires', () => {
+  const {client, world, sent} = makeFakes();
+  let duration = 3000;
+  const walker = createWalkController({client, world, getHeldDirection: () => Direction.East, stepMs: () => duration,
+    onStepSent: () => { setTimeout(() => { world.selfSteps++; }, 10); }});
+  try {
+    vi.advanceTimersByTime(100);
+    duration = 450;
+    vi.advanceTimersByTime(360);
+    expect(sent).toHaveLength(2);
+  } finally { walker.destroy(); }
+});
+
+it.each(['manual', 'follow'])('protects the server queue after a %s step when a slow effect starts', source => {
+  const {client, world, sent} = makeFakes();
+  let held: Direction | null = source === 'manual' ? Direction.North : null;
+  let duration = 200;
+  const walker = createWalkController({client, world, getHeldDirection: () => held, stepMs: () => duration});
+  try {
+    vi.advanceTimersByTime(25);
+    world.selfSteps++;
+    held = null;
+    vi.advanceTimersByTime(25);
+    duration = 800;
+    vi.advanceTimersByTime(200);
+    held = Direction.East;
+    vi.advanceTimersByTime(25);
+    held = null;
+    vi.advanceTimersByTime(25);
+    held = Direction.South;
+    vi.advanceTimersByTime(25);
+    expect(sent.slice(source === 'manual' ? 1 : 0)).toEqual([ClientOp.MoveEast]);
+    world.selfSteps++;
+    vi.advanceTimersByTime(25);
+    expect(sent.at(-1)).toBe(ClientOp.MoveSouth);
+  } finally { walker.destroy(); }
+});

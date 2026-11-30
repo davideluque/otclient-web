@@ -320,6 +320,11 @@ const login = mountLoginScreen(root, {
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
       ...tvSettings,
+      ...(padMode ? [{
+        kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
+        get: () => controller?.classicSticks ?? false,
+        set: (on: boolean) => controller?.changeClassic(on),
+      }] : []),
       ...(tvMode ? [
         { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
           hint: '1 Offensive · 2 Balanced · 3 Defensive',

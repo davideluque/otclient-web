@@ -4,7 +4,7 @@ import { dialog } from './focus';
 
 const labels: Record<Control, string> = {
   cross:glyphs[0], circle:glyphs[1], square:glyphs[2], triangle:glyphs[3], r1:'R1', r2:'R2',
-  l1:'L1', l2:'L2', l3:'L3', r3:'R3', options:'Options', create:'Create',
+  l1:'L1', l2:'L2', l3:'L3', r3:'R3', options:'Options', create:'Create', touchpad:'Touchpad click',
   up:'D-pad up', down:'D-pad down', left:'D-pad left', right:'D-pad right',
   'leftX+':'left stick right', 'leftX-':'left stick left', 'leftY+':'left stick down', 'leftY-':'left stick up',
   'rightX+':'right stick right', 'rightX-':'right stick left', 'rightY+':'right stick down', 'rightY-':'right stick up',

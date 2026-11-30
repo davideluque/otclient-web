@@ -14,12 +14,15 @@ function thing(sprite, attrs = [], animated = false) {
 }
 
 function dat(stress = false, lamp = false) {
-  const bytes = [...u32(0), ...u16(107), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+  const bytes = [...u32(0), ...u16(113), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100)], stress && item === 102));
   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
   bytes.push(...thing(4, lamp ? [3, 21, ...u16(7), ...u16(206)] : [3]), ...thing(5, [0, ...u16(100)]));
   bytes.push(...thing(2, [4]), ...thing(1)); // 106: bag (DAT Container), 107: food.
+  // Closed/open door, force-use ladder, lever before/after, and a loose item.
+  bytes.push(...thing(3,[3,6]), ...thing(1), ...thing(5,[2,6]),
+    ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3));
   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
   if (stress) bytes.push(...thing(2, [], true));
   return Buffer.from(bytes);
@@ -49,7 +52,8 @@ function otb() {
   const version = [...u32(3), ...u32(760), ...u32(0), ...Buffer.alloc(128)];
   const root = [0, ...u32(0), 1, ...u16(version.length), ...version];
   const ground = [1, ...u32(0), 0x10, ...u16(2), ...u16(102), 0x11, ...u16(2), ...u16(102)];
-  return Buffer.from([...u32(0), start, ...root, start, ...ground, end, end]);
+  const loose = [0, ...u32(1 << 6), 0x10, ...u16(2), ...u16(113), 0x11, ...u16(2), ...u16(113)];
+  return Buffer.from([...u32(0), start, ...root, start, ...ground, end, start, ...loose, end, end]);
 }
 
 export const mockAssets = { 'Tibia.dat': dat(), 'Tibia.spr': spr(), 'items.otb': otb() };

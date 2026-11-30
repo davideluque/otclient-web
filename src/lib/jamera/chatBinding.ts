@@ -43,6 +43,7 @@ export interface ChatBindingOptions {
    * last-write-wins, so a separate handler would silence chat.
    */
   onDeathMessage?: () => void;
+  onSmallStatus?: (text: string) => void;
 }
 
 /** 7.6 TextMessage class for advance/event lines (enums.h MSG_EVENT_ADVANCE). */
@@ -100,6 +101,7 @@ export function bindChat(
     const messageClass = p.getU8(); // styling can use it later
     const text = p.getString();
     gameMessages.show(messageClass, text);
+    if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass,text)) opts.onSmallStatus(text);
     if (messageClass === MSG_EVENT_ADVANCE && text === 'You are dead.') {
       try {
         opts.onDeathMessage?.();

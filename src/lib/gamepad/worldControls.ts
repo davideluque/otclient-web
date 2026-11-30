@@ -1,13 +1,15 @@
 import { Graphics, type Container } from 'pixi.js';
 import { TILE_SIZE } from '../../constants';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
+import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { chooseInteractionTile } from './worldAim';
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
-  isMonster: (id: number) => boolean, combat: CombatBindingHandle) {
+  isMonster: (id: number) => boolean, combat: CombatBindingHandle,
+  containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void) {
   const outline = new Graphics().rect(1,1,TILE_SIZE-2,TILE_SIZE-2).stroke({width:2,color:0xffdd66});
   outline.label = 'Controller interaction tile';
   outline.visible = false;
@@ -33,7 +35,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const target = aim();
     if (!target?.tile.inReach) return 'Out of reach';
     if (target.verb === 'Attack' && target.monsterId !== null) combat.attackTarget(target.monsterId);
-    else if (target.tile.use) interactions.useTile(target.position);
+    else if (target.tile.use) interactions.useTile(target.position,(id,itemId) => containerOpened?.(id,target.position,false,itemId));
     else return 'Nothing to use here';
     return '';
   }
@@ -42,7 +44,17 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (!target) return;
     const {position,tile,monsterId} = target;
     const entries: ActionSheetAction[] = [];
-    if (tile.use && tile.inReach) entries.push({label:tile.use === 'open' ? 'Open' : 'Use',onSelect:() => interactions.useTile(position)});
+    if (tile.use === 'open' && tile.inReach && containerOpened) {
+      const snapshot = world.getTile(position.x,position.y,position.z)?.items.slice();
+      entries.push({label:'Loot all',onSelect:() => {
+        const current = world.getTile(position.x,position.y,position.z)?.items;
+        if (snapshot && current && current.length === snapshot.length && current.every((item,i) => item === snapshot[i])) {
+          interactions.useTile(position,(id,itemId) => containerOpened(id,position,true,itemId));
+        }
+      }});
+    }
+    if (tile.use && tile.inReach) entries.push({label:tile.use === 'open' ? 'Open' : 'Use',
+      onSelect:() => interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId))});
     if (tile.canUseWith) entries.push({label:'Use with…',onSelect:() => interactions.armTileUseWith(position)});
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
     if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});

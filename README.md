@@ -53,7 +53,7 @@ For the container image, `OT_HOST` defaults to `host.docker.internal`. On Linux,
 include `--add-host=host.docker.internal:host-gateway` in `docker run`, or set
 `OT_HOST` to the OT server container/service name.
 
-The mock server paces movement at character speed 220 and grass speed 150. Set `MOCK_GROUND_STRIP=1` with the generated test assets to alternate grass and faster road columns. Generated ground IDs 100, 101 and 105 have speed 100. Other IDs use the grass speed. Use `MOCK_INSTANT_STEPS=1` for an explicit instant-confirmation fixture.
+The mock server paces movement at character speed 220 and grass speed 150. Set `MOCK_GROUND_STRIP=1` with the generated test assets to alternate grass and faster road columns. Generated ground IDs 100, 101 and 105 have speed 100. Other IDs use the grass speed. The default mock uses the historical 50 ms scheduler floor. Set `MOCK_PRECISE_WALK_DEADLINES=1` for current Jamera, where a queued move runs at its deadline and stop-walk cancels it. Use `MOCK_INSTANT_STEPS=1` for an explicit instant-confirmation fixture.
 
 ## Playing from your phone (same Wi‑Fi)
 

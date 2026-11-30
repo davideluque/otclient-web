@@ -46,7 +46,7 @@
 
    Try **L1 + Create** near an NPC. Select **hi**, compose a phrase in the grid, or select **Full chat** and scroll history with the right stick.
 
-   Open **Controller input tester** after calibration or from the menu. Inspect every button and both sticks. Hold Options and press ○ to close, or use the remote. Compare the revision and UTC build time at the foot of the game menu with diagnostics and forwarded events before reporting a discrepancy.
+   Open **Controller input tester** from Settings → Controller, or after recovery calibration. Inspect every button and both sticks. Hold Options and press ○ to close, or use the remote. Compare the revision and UTC build time at the foot of the game menu with diagnostics and forwarded events before reporting a discrepancy.
 
 10. **Resume and restart.** While in game, put the TV into standby and wake it. Expect **Checking game connection…** to clear when the host and live socket answer. Restart the host while the TV sleeps, resume, and allow twelve seconds for an idle connection. Use **Retry** to return to login. If the TV OS killed the app, the launcher probes the host again. Record which screen appeared and how long it took.
 

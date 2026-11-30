@@ -36,17 +36,17 @@ async function face(page,direction) {
   },direction);
   await page.waitForFunction(dir => window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId).direction === dir,direction);
 }
-async function shortInteract(page) {
+async function shortInteract(page,button = 11) {
   // Release after a single sampled press; overloaded software WebGL can take
   // longer than the hold threshold over tap()'s three animation frames.
-  await page.evaluate(() => new Promise(done => {
-    const r3 = window.testPad.buttons[11];
+  await page.evaluate(button => new Promise(done => {
+    const r3 = window.testPad.buttons[button];
     r3.value = 1; r3.pressed = true;
     requestAnimationFrame(() => {
       r3.value = 0; r3.pressed = false;
       requestAnimationFrame(done);
     });
-  }));
+  }),button);
 }
 async function sheet(page) {
   await press(page,11);
@@ -95,6 +95,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await neutral(page);
     await shortInteract(page);
     await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
+    await expect(page.locator('.container-pane [data-pad-focused]')).toBeVisible();
+    await neutral(page);
+    await shortInteract(page,1);
+    await expect(page.locator('.container-pane [data-pad-focused]')).toHaveCount(0);
     expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 268435458')))).toBe(false);
     await face(page,3);
     await expect(prompt).toHaveText('R3 · Use');

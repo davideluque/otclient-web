@@ -50,7 +50,7 @@ jobs:
             /usr/local/bin/test-node scripts/chromium79-smoke.mjs "/legacy/${chrome#"$PUPPETEER_2_DIR/"}" \
             'http://127.0.0.1:8180/jamera.html?tv=1&metrics=1&proxy=ws://127.0.0.1:8090' 2>&1 | tee test-results/chromium79/browser.log
         shell: bash
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: chromium79-evidence
@@ -71,7 +71,7 @@ jobs:
       - run: npm run test:e2e -- -g 'TV layout and focus'
         env:
           TV_SMOKE: '1'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: desktop-chromium-tv-layout

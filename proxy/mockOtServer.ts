@@ -219,7 +219,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     const id = groundAt(player.x, strip);
     const groundSpeed = id === 100 || id === 101 || id === 105 ? 100 : 150;
     return Math.floor(1000 * groundSpeed / PLAYER_SPEED);
-  });
+  }, { preciseDeadlines: process.env.MOCK_PRECISE_WALK_DEADLINES === '1' });
   socket.once('close', walker.destroy);
 
   // Private to this game connection. The fixture changes its UI only after
@@ -312,6 +312,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         send(w);
         break;
       }
+      case 0x69: walker.stop(); break;
       case 0x65: walker.request('north'); break;
       case 0x66: walker.request('east'); break;
       case 0x67: walker.request('south'); break;

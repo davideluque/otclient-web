@@ -139,6 +139,13 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'walkpace',
+    issue: '#486',
+    title: 'Held walking on road and grass',
+    steps: ['On each surface, make ten short taps from rest, then hold a direction for eight seconds'],
+    verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
+  },
+  {
     id: 'stickturn',
     issue: '#461',
     title: 'Right stick turns',

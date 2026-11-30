@@ -822,7 +822,13 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     },
     onStepSent: playtest ? (dir, now) => { playtest.stepSent(); predictStep?.(dir, now); } : predictStep,
     // Paces the first lookahead so a tap is one step (#449).
-    stepMs: () => predictedSelfStepMs(world),
+    stepMs: destination => {
+      const item = world.getTile(destination.x, destination.y, destination.z)?.items[0];
+      const ground = item && assetPipeline.atlas?.datIndex.get(item.id)?.attrs.get(DatAttr.Ground);
+      const speed = world.getCreature(world.playerCreatureId)?.speed;
+      return speed ? Math.floor(1000 * (typeof ground === 'number' && ground > 0 ? ground : 150) / speed)
+        : predictedSelfStepMs(world);
+    },
     onBlocked: playtest ? (gate) => playtest.walkBlocked(gate) : undefined,
   });
   // GameWorld snaps the facing on 0xB5; the controller flushes its

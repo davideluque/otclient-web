@@ -147,6 +147,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'padloot', issue: '#463', title: 'Loot a corpse with the controller',
+    steps: ['Take five stacks from a corpse, then take damage while selecting a slot'],
+    verdictHint: 'report missed or duplicate takes out of five and whether combat controls returned on damage',
+    tvOnly: true,
+  },
+  {
     id: 'walkpace',
     issue: '#486',
     title: 'Held walking on road and grass',

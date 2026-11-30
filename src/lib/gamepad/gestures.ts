@@ -22,6 +22,7 @@ export function defaultGestures(classic: boolean): GestureBindings {
   const result = {} as GestureBindings;
   for (const key of Object.keys(gestureLabels) as Gesture[]) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
+  result.l1R3.press = 'action:focus-pane';
   if (classic) {
     result.r3.press = 'action:next';
     result.l3.press = result.l1L3.press = 'action:stop';
@@ -33,14 +34,14 @@ export function defaultGestures(classic: boolean): GestureBindings {
   return result;
 }
 
-interface Down {
-  key: Gesture;
+export interface GestureDown<K extends string = Gesture> {
+  key: K;
   since: number;
   finished: boolean;
 }
 interface GestureFrame {
   rightDirection: Direction | null;
-  down: Partial<Record<Physical,Down>>;
+  down: Partial<Record<Physical,GestureDown>>;
   bindings: string[];
 }
 
@@ -63,6 +64,19 @@ function stickDirection(stick: readonly [number, number], prev: Direction | null
   const ambiguous = prev !== null && Math.max(ax, ay) < TURN_BIAS * Math.min(ax, ay);
   return ambiguous ? prev : dominant;
 }
+export function pollGesture<K extends string>(old: GestureDown<K> | undefined, key: K, active: boolean,
+  enabled: boolean, choice: GestureBinding, now: number): {down?:GestureDown<K>; binding?:string} {
+  if (!active) return enabled && old && !old.finished && old.key === key ? {binding:choice.press} : {};
+  if (!old) return {
+    down:{key,since:now,finished:!enabled || !choice.hold},
+    binding:enabled && !choice.hold ? choice.press : '',
+  };
+  if (old.finished) return {down:old};
+  if (!enabled || old.key !== key) return {down:{...old,finished:true}};
+  if (now-old.since >= GESTURE_HOLD_MS) return {down:{...old,finished:true},binding:choice.hold};
+  return {down:old};
+}
+
 /** A gesture is armed by its physical edge. Suspension or a modifier
  * change consumes it through release, including when the game reopens. */
 export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,

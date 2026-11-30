@@ -215,6 +215,12 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.chat = {
+      // Protocol76::sendCancel uses MSG_STATUS_SMALL (const76.h).
+      isMoveRefusal: (messageClass, text) => messageClass === 0x17 && [
+        'You cannot put more objects in this container.', 'This object is too heavy.',
+        'There is not enough room.', 'You cannot move this object.', 'You cannot pickup this object.',
+        'Too far away.', 'Destination is out of reach.', 'There is no way.', 'This is impossible.',
+      ].includes(text),
       parseSpeak: parseCreatureSpeak,
       parseChannelOpen,
       parseChannelClose,

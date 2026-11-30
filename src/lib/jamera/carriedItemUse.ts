@@ -8,14 +8,16 @@ export function carriedItemUse(
   client: GameClient,
   from: ThingRef,
   container: boolean,
-  windowId: () => number,
+  windowId: () => number | null,
 ): ActionSheetAction {
   return {
     label: container ? 'Open' : 'Use',
     onSelect: () => {
       try {
+        const id = container ? windowId() : 0;
+        if (id === null) return;
         client.send(client.getProtocol().actions.buildUseItem(
-          from.position, from.thingId, from.stackPos, container ? windowId() : 0,
+          from.position, from.thingId, from.stackPos, id,
         ));
       } catch {
         debugConsole?.warn('[jamera] carried item use failed');

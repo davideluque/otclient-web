@@ -167,6 +167,16 @@ describe('ContainerManager', () => {
     expect(manager.nextFreeId()).toBe(7);
   });
 
+  it('does not replace a window for controller loot or reuse a pending controller reservation', () => {
+    const manager = new ContainerManager();
+    for (let id = 0; id < 16; id++) expect(manager.nextFreeId(true)).toBe(id);
+    expect(manager.nextFreeId(true)).toBeNull();
+    expect(manager.nextFreeId()).toBeNull();
+    manager.open({containerId:1,containerItemId:BAG_ID,name:'Bag',capacity:8,hasParent:false,items:[]});
+    expect(manager.nextFreeId()).toBe(1);
+    expect(manager.nextFreeId(true)).toBeNull();
+  });
+
   it('reserves ids handed to pending opens until the server answers', () => {
     const manager = new ContainerManager();
     expect(manager.nextFreeId()).toBe(0);

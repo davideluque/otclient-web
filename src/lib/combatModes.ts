@@ -14,7 +14,7 @@ export interface CombatModesState {
 
 export interface CombatModesOptions {
   initial?: Partial<CombatModesState>;
-  onChange(state: CombatModesState): void;
+  onChange(state: CombatModesState, changed: keyof CombatModesState): void;
 }
 
 export interface CombatModesHandle {
@@ -99,22 +99,22 @@ export function createCombatModes(opts: CombatModesOptions, parent: HTMLElement 
     secureBtn.classList.toggle('on', state.secure);
   };
 
-  const commit = (): void => {
+  const commit = (changed: keyof CombatModesState): void => {
     render();
-    opts.onChange({ ...state });
+    opts.onChange({ ...state }, changed);
   };
 
   fightBtn.addEventListener('click', () => {
     state.fightMode = state.fightMode === 3 ? 1 : ((state.fightMode + 1) as 1 | 2 | 3);
-    commit();
+    commit('fightMode');
   });
   chaseBtn.addEventListener('click', () => {
     state.chase = !state.chase;
-    commit();
+    commit('chase');
   });
   secureBtn.addEventListener('click', () => {
     state.secure = !state.secure;
-    commit();
+    commit('secure');
   });
 
   render();

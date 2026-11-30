@@ -14,6 +14,8 @@ export interface CombatModesBindingHandle {
   readonly overrideEnabled: boolean;
   setOverrideEnabled(on: boolean): void;
   manualDirection(held: boolean, hasTarget: boolean): void;
+  beforeTarget(): void;
+  manualRoute(): void;
   deliberateTarget(): void;
   stopChase(): void;
   destroy(): void;
@@ -29,7 +31,7 @@ function load(): Partial<CombatModesState> {
   }
 }
 
-export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void): CombatModesBindingHandle {
+export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void, readHeld?: () => boolean): CombatModesBindingHandle {
   const send = (state: CombatModesState): void => {
     try {
       client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure));
@@ -45,17 +47,24 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
   let holdingDirection = false;
   let restoreOnRelease = false;
 
+  const isHeld = () => readHeld ? readHeld() : holdingDirection;
+
   function commit(state: CombatModesState, choseChase: boolean) {
+    const savedChase = state.chase || (!choseChase && suppressed);
     if (choseChase) {
-      suppressed = false;
+      suppressed = state.chase && overrideEnabled && isHeld();
       restoreOnRelease = false;
+      modes.setState({ chase: savedChase && !suppressed });
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({...state,chase:suppressed || state.chase}));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, chase: savedChase }));
     } catch { /* Session settings remain usable. */ }
-    send(state);
+    send(modes.state);
   }
-  const modes = createCombatModes({initial:load(),onChange:state=>commit(state,state.chase)},parent);
+  const modes = createCombatModes({
+    initial: load(),
+    onChange: (state, changed) => commit(state, changed === 'chase'),
+  }, parent);
   send(modes.state);
 
   function suppressChase(): boolean {
@@ -91,8 +100,14 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
         if (suppressChase()) onManualOverride?.();
       } else if (!held && restoreOnRelease) restoreChase();
     },
+    beforeTarget() {
+      if (isHeld() && overrideEnabled && suppressChase()) onManualOverride?.();
+    },
+    manualRoute() {
+      if (overrideEnabled && suppressChase()) onManualOverride?.();
+    },
     deliberateTarget() {
-      if (holdingDirection && overrideEnabled) {
+      if (isHeld() && overrideEnabled) {
         suppressChase();
         restoreOnRelease = suppressed;
       } else restoreChase();

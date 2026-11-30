@@ -275,3 +275,25 @@ it('refreshes the visible attack marker on selection, retarget, cancellation and
   expect(seen).toEqual([rat.id, wolf.id, 0]);
   combat.destroy();
 });
+
+it('selects before restoring chase and keeps a newer attack across the stop acknowledgement', () => {
+  const {client, sent, dispatcher} = makeClient();
+  const rat = {id: 0x40000001, x: 101, y: 100, z: 7, health: 100};
+  const wolf = {...rat, id: 0x40000002, x: 102};
+  const combat = bindCombat(client, makeWorld([rat, wolf]), false, {
+    beforeTarget: () => sent.push([0xa0, 2, 0, 1]),
+    deliberateTarget: () => sent.push([0xa0, 2, 1, 1]),
+    stopChase: () => {},
+  });
+  combat.attackTarget(rat.id);
+  combat.setAttacking(false);
+  combat.attackTarget(wolf.id);
+  expect(sent.slice(-3)).toEqual([[0xa0, 2, 0, 1], [0xa1, 2, 0, 0, 64], [0xa0, 2, 1, 1]]);
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  expect(combat.targetId).toBe(wolf.id);
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  expect(combat.targetId).toBe(0);
+  combat.setAttacking(false);
+  expect(sent.at(-1)).toEqual([0xa1, 0, 0, 0, 0]);
+  combat.destroy();
+});

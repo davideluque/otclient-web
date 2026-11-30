@@ -261,7 +261,7 @@ const login = mountLoginScreen(root, {
     teardownCombatModes = bindCombatModes(client, document.body, () => {
       teardownChat?.showGameMessage(0x11,'Chase paused while you walk.');
       settingsPane?.refresh();
-    });
+    }, () => readManualDirection() !== null);
     teardownCombat = bindCombat(client, world, padMode, teardownCombatModes);
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
@@ -670,6 +670,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // Tap-to-walk: predict the whole 0x64 route — the server walks
         // it without per-step sends, so this is the only place the
         // prediction chain can learn it.
+        onManualRoute: () => { if (teardownCombat?.targetId) teardownCombatModes?.manualRoute(); },
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,
@@ -863,11 +864,12 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     // update pass sees the live chain and keeps itself armed.
     world.onChange?.();
   };
+  readManualDirection = () => joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
   const walker = createWalkController({
     client,
     world,
     getHeldDirection: () => {
-      const dir = joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
+      const dir = readManualDirection();
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
@@ -901,6 +903,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     joystick.destroy();
     keyboard.destroy();
     stopShortcuts();
+    readManualDirection = () => null;
     teardownMovement = null;
   };
 }
@@ -925,6 +928,7 @@ let teardownShop: ShopBindingHandle | null = null;
 let teardownInteractions: InteractionsHandle | null = null;
 
 // Per-session combat controls (spell circles + auto-attack).
+let readManualDirection: () => Direction | null = () => null;
 let teardownCombat: CombatBindingHandle | null = null;
 let settingsPane: SettingsPaneHandle | null = null;
 let screenWakeLock: ScreenWakeLockHandle | null = null;

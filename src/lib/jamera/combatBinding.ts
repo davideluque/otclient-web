@@ -59,10 +59,11 @@ function slotSpells(): BarSpell[] {
 }
 
 export function bindCombat(client: GameClient, world: GameWorld, restrictTargets = false,
-  chase?: { deliberateTarget(): void; stopChase(): void }): CombatBindingHandle {
+  chase?: { beforeTarget(): void; deliberateTarget(): void; stopChase(): void }): CombatBindingHandle {
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
+  let pendingStopReplies = 0;
   const setTarget = (id: number): void => {
     if (id === currentTarget) return;
     currentTarget = id;
@@ -120,27 +121,36 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
       .find(candidate => !retryAfter.has(candidate.id))?.id ?? 0;
   }
 
+  // The Jamera server replies to Attack(0) with an untagged CancelTarget.
+  // Replies travel in request order, including when a new selection follows a stop.
+  const sendStop = (): void => {
+    if (send(protocol.actions.buildAttack(0))) pendingStopReplies++;
+  };
+
   const retarget = (): void => {
     if ((!attacking && !currentTarget) || client.getState() !== 'in_game') return;
     const target = nextTarget();
     if (target !== currentTarget) {
       setTarget(target);
-      send(protocol.actions.buildAttack(target));
+      if (target) {
+        chase?.beforeTarget();
+        send(protocol.actions.buildAttack(target));
+      } else sendStop();
     }
   };
   const timer = setInterval(retarget, RETARGET_MS);
 
   // One state function shared by every control surface (the ⚔ circle
   // and the menu's Settings toggle) so they can't drift apart.
-  const setAttacking = (on: boolean): void => {
+  const setAttacking = (on: boolean, explicitStop = true): void => {
     if (!on) chase?.stopChase();
-    if (on === attacking && (on || !currentTarget)) return;
+    if (on && attacking) return;
     attacking = on;
     attackBtn.textContent = attacking ? '✋' : '⚔';
     attackBtn.style.borderColor = attacking ? '#d9534f' : '#555';
-    if (!attacking && currentTarget !== 0) {
+    if (!attacking) {
+      if (explicitStop || currentTarget) sendStop();
       setTarget(0);
-      send(protocol.actions.buildAttack(0)); // stop
     } else {
       retarget();
     }
@@ -148,6 +158,10 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
 
   const dispatcher = client.getDispatcher();
   dispatcher.on(protocol.serverOpcodes.CancelTarget, () => {
+    if (pendingStopReplies) {
+      pendingStopReplies--;
+      return;
+    }
     // The same packet reports a refusal, death, or loss of sight and carries no ID.
     // Keep the player's auto-attack preference and let the next poll reacquire.
     if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
@@ -163,9 +177,9 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
       setAttacking(false); // tap the engaged target again = stop
       return;
     }
-    chase?.deliberateTarget();
+    chase?.beforeTarget();
     setTarget(id);
-    send(protocol.actions.buildAttack(id));
+    if (send(protocol.actions.buildAttack(id))) chase?.deliberateTarget();
   };
 
   const reloadSpells = (): void => {
@@ -192,7 +206,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     attackNextMonster() {
       const candidates = battleCandidates(world, protocol.creature.isMonsterId);
       if (!candidates.length) {
-        setAttacking(false);
+        setAttacking(false, false);
         return;
       }
       const index = candidates.findIndex((entry) => entry.id === currentTarget);

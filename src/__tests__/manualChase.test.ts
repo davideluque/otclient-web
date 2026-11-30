@@ -31,3 +31,30 @@ it('manual input suppresses chase on the wire and preserves the preference throu
     expect(packets.at(-1)?.[2]).toBe(1);
   } finally { modes.destroy(); localStorage.clear(); }
 });
+
+it('reads the current input before automatic targeting and both explicit chase controls', () => {
+  localStorage.clear();
+  const protocol = new GameProtocol();
+  const packets: number[][] = [];
+  const client = {
+    getProtocol: () => protocol,
+    send: (p: {toUint8Array(): Uint8Array}) => packets.push([...p.toUint8Array()]),
+  } as unknown as GameClient;
+  let holding = false;
+  const modes = bindCombatModes(client, document.body, undefined, () => holding);
+  try {
+    modes.update({ chase: true });
+    holding = true; // Stick changed this frame, before the movement timer.
+    modes.beforeTarget();
+    expect(packets.at(-1)?.[2]).toBe(0);
+    modes.deliberateTarget();
+    modes.update({ chase: true });
+    modes.modes.el.querySelector<HTMLButtonElement>('[data-role=chase]')!.click();
+    expect(packets.slice(2).every(p => p[2] === 0)).toBe(true);
+    expect(JSON.parse(localStorage.getItem('jamera.combatModes')!).chase).toBe(true);
+    holding = false;
+    modes.manualDirection(false, true);
+    modes.deliberateTarget();
+    expect(packets.at(-1)?.[2]).toBe(1);
+  } finally { modes.destroy(); localStorage.clear(); }
+});

@@ -458,7 +458,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         const reply = new FrameWriter().u8(0xb4).u8(0x11).str('Target ' + id);
         // First monster dies. The other stays visible but refuses the attack.
         if (simulateTargetLoss && id === 0x40000001) reply.u8(0x8c).u32(id).u8(0);
-        if (simulateTargetLoss) reply.u8(0xa3);
+        if (simulateTargetLoss || id === 0) reply.u8(0xa3);
         send(reply);
         break;
       }

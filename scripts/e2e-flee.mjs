@@ -66,6 +66,7 @@ for (const input of ['controller','keyboard','touch']) {
         await expect.poll(()=>wire).toContain('east');
         expect(wire.indexOf('chase 0')).toBeGreaterThanOrEqual(0);
         expect(wire.indexOf('chase 0')).toBeLessThan(wire.indexOf('east'));
+        if (pad) await expect(page.locator('.game-message-overlay').getByText('Chase paused while you walk.', {exact:true})).toBeVisible();
         await page.waitForFunction(()=>window.jameraWorld.playerX>=102);
       } finally {
         if(pad) await page.evaluate(()=>{window.testPad.axes[0]=0;});

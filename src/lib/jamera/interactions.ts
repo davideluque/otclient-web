@@ -96,6 +96,8 @@ export interface InteractionsOptions {
   moveableIds?: Set<number>;
   /** Live preference adapter. Defaults to the persisted mobile setting. */
   tapToWalk?: () => boolean;
+  /** Give a valid player-requested route priority over server chase. */
+  onManualRoute?: () => void;
   /** Select/attack a tapped non-player creature through the combat binding. */
   onCreatureTap?: (creatureId: number) => void;
   /**
@@ -380,6 +382,7 @@ export function bindInteractions(
     );
     const route = findWalkRoute(world, datIndex, pos.x, pos.y, opts.floorChangeIds);
     if (!route || route.length === 0) return;
+    opts.onManualRoute?.();
     send(protocol.movement.buildAutoWalk(route));
     opts.onRouteSent?.(route);
   }

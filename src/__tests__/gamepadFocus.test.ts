@@ -87,6 +87,8 @@ it('opens the real TV field deliberately from the grid and restores its pad high
     expect(field.value).toBe('q');
     expect(document.activeElement).toBe(field);
     document.dispatchEvent(new CustomEvent('keyboardStateChange',{detail:{visibility:false}}));
+    expect(document.activeElement).toBe(field); // Voice or USB entry can temporarily hide the keyboard.
+    field.blur();
     expect(document.activeElement?.classList.contains('pad-field-target')).toBe(true);
     expect(document.querySelector('[data-pad-dialog]')).toBeNull();
   } finally {

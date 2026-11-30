@@ -2,7 +2,7 @@ import { createDevice, normalize, consumeProfileReset, forgetProfile, standardPr
 import type { Direction } from '../player';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
 import { idle, mapFrame } from './mapping';
-import { dismissNativeKeyboard, nativeKeyboardOpen, prefersNativeKeyboard, setNativeKeyboardDefault, back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
+import { dismissNativeKeyboard, nativeKeyboardHidden, nativeKeyboardOpen, prefersNativeKeyboard, setNativeKeyboardDefault, back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
 import { openInputTester } from './inputTester';
@@ -69,6 +69,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return duplicateMs > 0 && at !== undefined && performance.now()-at <= duplicateMs;
   }
   let fieldPress: {scope: HTMLElement; target: Element; since: number} | null = null;
+  let remoteFieldTimer: ReturnType<typeof setTimeout> | undefined;
   let lastCircle = -Infinity;
   let backTimer: ReturnType<typeof setTimeout> | undefined;
   let suspended = false;
@@ -111,7 +112,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { fieldPress = null; padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; }
+  function reset() { clearTimeout(remoteFieldTimer); fieldPress = null; padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration() {
     if (!id) { showRescue(); return; }
@@ -212,8 +213,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     state = next;
     if (nativeKeyboardOpen()) {
-      if (next.actions.includes('back')) dismissNativeKeyboard();
-      return;
+      if (next.actions.includes('back')) { dismissNativeKeyboard(); return; }
+      if (!nativeKeyboardHidden() || !next.actions.some(a => typeof a === 'object' && 'focus' in a)) return;
+      dismissNativeKeyboard();
     }
     if (fieldPress) {
       const press = fieldPress;
@@ -235,7 +237,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) {
         const target = document.activeElement;
-        if (tv && target?.matches('.pad-field-target')) fieldPress = {scope:ui,target,since:now};
+        if (tv && target?.matches('.pad-field-target')) {
+          clearTimeout(remoteFieldTimer);
+          fieldPress = {scope:ui,target,since:now};
+        }
         else focusAction(ui, action);
       }
       else if (action === 'back') goBack(ui);
@@ -251,10 +256,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (combat && hud) hud.update(next.layer, words, combat.cooldownUntil, now);
   });
   function keydown(e: KeyboardEvent) {
-    if (nativeKeyboardOpen()) {
-      if (e.keyCode === 461 || e.key === 'Escape') {
-        e.preventDefault(); e.stopImmediatePropagation(); dismissNativeKeyboard();
-      }
+    if (nativeKeyboardOpen() && e.keyCode !== 461) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); dismissNativeKeyboard(); }
       return;
     }
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
@@ -266,12 +269,27 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat && performance.now()-lastCircle > 200) {
         clearTimeout(backTimer);
-        backTimer = setTimeout(() => goBack(currentScope()), id !== null ? 100 : 0);
+        const native = nativeKeyboardOpen();
+        backTimer = setTimeout(() => {
+          if (native) dismissNativeKeyboard();
+          else goBack(currentScope());
+        }, id !== null ? 100 : 0);
       }
     } else if (tv) {
       const recent = padKeys.get(e.key);
       if (duplicateMs > 0 && profile && !wizard && recent !== undefined && performance.now()-recent <= duplicateMs) {
         e.preventDefault(); e.stopImmediatePropagation();
+        return;
+      }
+      if (e.key === 'Enter' && profile && duplicateMs > 0 && e.target instanceof HTMLElement && e.target.matches('.pad-field-target')) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const target = e.target;
+        if (!e.repeat && !fieldPress) {
+          clearTimeout(remoteFieldTimer);
+          remoteFieldTimer = setTimeout(() => {
+            if (document.activeElement === target && !fieldPress) target.click();
+          },duplicateMs);
+        }
         return;
       }
       const direction = arrowKeys.indexOf(e.key);

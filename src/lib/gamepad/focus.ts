@@ -117,6 +117,8 @@ export function setNativeKeyboardDefault(on: boolean): void {
 }
 
 let finishNative: (() => void) | null = null;
+let nativeHidden = false;
+export function nativeKeyboardHidden(): boolean { return nativeHidden; }
 export function nativeKeyboardOpen(): boolean { return finishNative !== null; }
 export function dismissNativeKeyboard(): void { finishNative?.(); }
 
@@ -127,6 +129,7 @@ function nativeTextEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextA
     field.removeEventListener('blur',blur);
     document.removeEventListener('keyboardStateChange',visibility);
     finishNative = null;
+    nativeHidden = false;
   }
   function finish() {
     cleanup();
@@ -137,7 +140,9 @@ function nativeTextEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextA
     else finish();
   }
   function visibility(event: Event) {
-    if ((event as CustomEvent).detail?.visibility === false) finish();
+    // webOS temporarily hides the keyboard for voice and USB input. Keep the
+    // target until blur, Back, or the next deliberate pad navigation.
+    nativeHidden = (event as CustomEvent).detail?.visibility === false;
   }
   finishNative = finish;
   field.addEventListener('blur',blur);

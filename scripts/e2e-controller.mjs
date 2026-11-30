@@ -567,10 +567,14 @@ test('TV keyboard preserves login and chat text and restores controller focus', 
   await expect(account).toBeFocused();
   await expect(account).toHaveValue('7');
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('keyboardStateChange',{detail:{visibility:false}})));
-  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
+  await expect(account).toBeFocused();
   await tap(page,13);
   await expect(page.getByRole('button',{name:'Edit Password'})).toBeFocused();
-  await press(page,0);
+  await page.evaluate(() => {
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    window.testPad.buttons[0].pressed = true;
+    window.testPad.buttons[0].value = 1;
+  });
   const password = page.getByLabel('Password',{exact:true});
   await expect(password).toBeFocused();
   await press(page,0,false);
@@ -586,11 +590,21 @@ test('TV keyboard preserves login and chat text and restores controller focus', 
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   const input = page.locator('.full-chat-input-row input');
   await input.focus();
+  await tap(page,15); // move from the real field to Send, then back by pad
+  await tap(page,14);
+  await expect(page.locator('.full-chat .pad-field-target')).toBeFocused();
   await tap(page,0);
   await expect(input).toBeFocused();
   await input.fill('hello from a phone');
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('keyboardStateChange',{detail:{visibility:false}})));
+  await expect(input).toBeFocused();
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:461,bubbles:true}));
+    window.testPad.buttons[1].pressed = true; window.testPad.buttons[1].value = 1;
+  });
   await expect(page.locator('.full-chat .pad-field-target')).toBeFocused();
+  await press(page,1,false);
+  await expect(page.locator('.full-chat')).toBeVisible();
   await expect(input).toHaveValue('hello from a phone');
   await expect(page.locator('.pad-field-hint')).toContainText('Hold ✕ Grid');
   await press(page,0);

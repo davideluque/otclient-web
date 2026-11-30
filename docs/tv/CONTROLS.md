@@ -2,6 +2,8 @@
 
 Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. The D-pad highlights account and password fields. Press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. Saving the account and saving the password are separate choices on this TV.
 
+After an unexpected game connection loss, choose **Reconnect** to return to the same character, or **Retry** to go back to login. Manual retries wait one then two seconds after failures.
+
 | During play | What happens |
 |---|---|
 | D-pad or left stick | Walk north, east, south or west. Release to stop issuing steps. |

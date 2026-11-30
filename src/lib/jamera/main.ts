@@ -257,7 +257,12 @@ const login = mountLoginScreen(root, {
     });
     bindMovementInput(client, world);
     teardownCombat?.destroy();
-    teardownCombat = bindCombat(client, world, padMode);
+    teardownCombatModes?.destroy();
+    teardownCombatModes = bindCombatModes(client, document.body, () => {
+      teardownChat?.showGameMessage(0x11,'Chase paused while you walk.');
+      settingsPane?.refresh();
+    });
+    teardownCombat = bindCombat(client, world, padMode, teardownCombatModes);
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
     teardownChat = bindChat(client, document.body, {
@@ -311,8 +316,7 @@ const login = mountLoginScreen(root, {
     teardownVip = bindVip(client);
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas);
-    teardownCombatModes?.destroy();
-    teardownCombatModes = bindCombatModes(client);
+
     teardownStatus?.destroy();
     teardownStatus = bindStatus(client);
     teardownTextWindows?.destroy();
@@ -364,9 +368,12 @@ const login = mountLoginScreen(root, {
           get: () => teardownCombatModes?.modes.state.secure ?? true,
           set: (on: boolean) => teardownCombatModes?.update({secure:on}) },
       ] : []),
+      {kind:'toggle',label:'Pause chase when walking',
+        get:()=>teardownCombatModes?.overrideEnabled ?? true,
+        set:on=>teardownCombatModes?.setOverrideEnabled(on)},
       {
         kind: 'toggle',
-        label: 'Auto-attack',
+        label: 'Keep attacking the nearest monster',
         hint: 'Same switch as the ⚔ circle on the combat bar.',
         get: () => teardownCombat?.attacking ?? false,
         set: (on) => teardownCombat?.setAttacking(on),
@@ -861,6 +868,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world,
     getHeldDirection: () => {
       const dir = joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
+      teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
     },

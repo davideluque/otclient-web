@@ -32,8 +32,8 @@ export interface CombatBindingHandle {
   /** Programmatic engage/disengage — the Settings toggle's entry point. */
   setAttacking(on: boolean): void;
   /**
-   * Attack a specific creature (battle list tap): engages auto-attack
-   * with this exact target; the sticky logic keeps it until it dies.
+   * Attack a specific creature (battle list tap), independently of automatic targeting.
+   * Keep the chosen target until it dies or leaves sight.
    * The same id again disengages (classic battle-list toggle).
    */
   attackTarget(id: number): void;
@@ -58,7 +58,8 @@ function slotSpells(): BarSpell[] {
   });
 }
 
-export function bindCombat(client: GameClient, world: GameWorld, restrictTargets = false): CombatBindingHandle {
+export function bindCombat(client: GameClient, world: GameWorld, restrictTargets = false,
+  chase?: { deliberateTarget(): void; stopChase(): void }): CombatBindingHandle {
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
@@ -103,13 +104,14 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   attackBtn.style.borderColor = '#555';
   bar.el.prepend(attackBtn);
 
-  function nearestCreatureId(): number {
+  function nextTarget(): number {
     // Sticky: keep the engaged target while it's still a valid kill
     // (alive, same floor) — only re-acquire when it drops out.
     if (currentTarget !== 0) {
       const current = world.getAllCreatures().find((c) => c.id === currentTarget);
       if (current && current.z === world.playerZ && current.health > 0 && world.canSee(current)) return currentTarget;
     }
+    if (!attacking) return 0;
     const now = performance.now();
     for (const [id, deadline] of retryAfter) {
       if (deadline <= now) retryAfter.delete(id);
@@ -119,8 +121,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   }
 
   const retarget = (): void => {
-    if (!attacking || client.getState() !== 'in_game') return;
-    const target = nearestCreatureId();
+    if ((!attacking && !currentTarget) || client.getState() !== 'in_game') return;
+    const target = nextTarget();
     if (target !== currentTarget) {
       setTarget(target);
       send(protocol.actions.buildAttack(target));
@@ -131,7 +133,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   // One state function shared by every control surface (the ⚔ circle
   // and the menu's Settings toggle) so they can't drift apart.
   const setAttacking = (on: boolean): void => {
-    if (on === attacking) return;
+    if (!on) chase?.stopChase();
+    if (on === attacking && (on || !currentTarget)) return;
     attacking = on;
     attackBtn.textContent = attacking ? '✋' : '⚔';
     attackBtn.style.borderColor = attacking ? '#d9534f' : '#555';
@@ -156,13 +159,11 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   const attackTarget = (id: number): void => {
     const include = restrictTargets ? protocol.creature.isMonsterId : undefined;
     if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return;
-    if (attacking && currentTarget === id) {
+    if (currentTarget === id) {
       setAttacking(false); // tap the engaged target again = stop
       return;
     }
-    attacking = true;
-    attackBtn.textContent = '✋';
-    attackBtn.style.borderColor = '#d9534f';
+    chase?.deliberateTarget();
     setTarget(id);
     send(protocol.actions.buildAttack(id));
   };
@@ -185,7 +186,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     cooldownUntil,
     castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
-    get targetId() { return attacking ? currentTarget : 0; },
+    get targetId() { return currentTarget; },
     setAttacking,
     attackTarget,
     attackNextMonster() {
@@ -197,11 +198,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
       const index = candidates.findIndex((entry) => entry.id === currentTarget);
       const next = candidates[(index + 1) % candidates.length].id;
       if (next !== currentTarget) attackTarget(next);
+      else chase?.deliberateTarget();
     },
     destroy: () => {
       dispatcher.off(protocol.serverOpcodes.CancelTarget);
       clearInterval(timer);
-      if (attacking && currentTarget !== 0) send(protocol.actions.buildAttack(0));
+      if (currentTarget !== 0) send(protocol.actions.buildAttack(0));
       bar.destroy();
     },
   };

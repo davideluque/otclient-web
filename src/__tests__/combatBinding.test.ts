@@ -132,7 +132,7 @@ describe('bindCombat', () => {
 
     binding.destroy();
   });
-  it('cycles monsters by distance and keeps replacement targets monster-only', () => {
+  it('cycles monsters by distance and waits for another choice when the target disappears', () => {
     const { client, sent } = makeClient();
     const ids = [0x10000002, 0x80000001, 0x40000003, 0x40000004];
     const creatures = ids.map((id, i) => ({ id, x: [100, 100, 103, 102][i], y: 100, z: 7, health: 100 }));
@@ -143,14 +143,33 @@ describe('bindCombat', () => {
     expect(binding.targetId).toBe(ids[2]);
     creatures[2].z++;
     vi.advanceTimersByTime(500);
-    expect(binding.targetId).toBe(ids[3]);
+    expect(binding.targetId).toBe(0);
     binding.attackNextMonster();
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(4);
+    expect(binding.targetId).toBe(ids[3]);
     creatures[3].health = 0;
     vi.advanceTimersByTime(500);
     expect(binding.targetId).toBe(0);
     binding.destroy();
   });
+  it('attacks only the selected monster after Target next unless automatic targeting was enabled', () => {
+    const {client,sent} = makeClient();
+    const first = {id:0x40000001,x:101,y:100,z:7,health:100};
+    const second = {...first,id:0x40000002,x:102};
+    const binding = bindCombat(client,makeWorld([first,second]));
+    try {
+      binding.attackNextMonster();
+      expect(binding.targetId).toBe(first.id);
+      first.health = 0;
+      vi.advanceTimersByTime(600);
+      expect(sent.filter(packet=>packet[0]===0xa1 && packet[1]===2)).toHaveLength(0);
+      expect(binding.targetId).toBe(0);
+      expect(binding.attacking).toBe(false);
+      binding.setAttacking(true);
+      expect(binding.targetId).toBe(second.id);
+    } finally { binding.destroy(); }
+  });
+
   it('disarms unrestricted auto-attack when a monster search is empty', () => {
     const { client, sent } = makeClient();
     const creatures = [{ id: 0x10000002, x: 101, y: 100, z: 7, health: 0 }];
@@ -253,6 +272,6 @@ it('refreshes the visible attack marker on selection, retarget, cancellation and
   dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
   vi.advanceTimersByTime(600);
   combat.setAttacking(false);
-  expect(seen).toEqual([rat.id, wolf.id, 0, rat.id, 0]);
+  expect(seen).toEqual([rat.id, wolf.id, 0]);
   combat.destroy();
 });

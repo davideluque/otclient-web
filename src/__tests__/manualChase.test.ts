@@ -1,0 +1,33 @@
+// @vitest-environment happy-dom
+import {expect, it} from 'vitest';
+import {bindCombatModes} from '../lib/jamera/combatModesBinding';
+import type {GameClient} from '../lib/net/common/GameClient';
+import {GameProtocol} from '../lib/net/7.6/GameProtocol';
+
+it('manual input suppresses chase on the wire and preserves the preference through other mode changes', () => {
+  localStorage.clear();
+  const protocol = new GameProtocol();
+  const packets: number[][] = [];
+  const client = {
+    getProtocol:()=>protocol,
+    send:(p:{toUint8Array():Uint8Array})=>packets.push([...p.toUint8Array()]),
+  } as unknown as GameClient;
+  const modes = bindCombatModes(client);
+  try {
+    modes.update({chase:true});
+    modes.manualDirection(true,true);
+    modes.manualDirection(true,true);
+    expect(packets.map(p=>p[2])).toEqual([0,1,0]);
+    expect(modes.modes.state.chase).toBe(false);
+    modes.update({fightMode:3});
+    expect(JSON.parse(localStorage.getItem('jamera.combatModes')!).chase).toBe(true);
+    modes.deliberateTarget();
+    expect(packets.at(-1)?.[2]).toBe(0);
+    modes.manualDirection(false,true);
+    expect(packets.at(-1)?.[2]).toBe(1);
+    modes.stopChase();
+    expect(packets.at(-1)?.[2]).toBe(0);
+    modes.deliberateTarget();
+    expect(packets.at(-1)?.[2]).toBe(1);
+  } finally { modes.destroy(); localStorage.clear(); }
+});

@@ -114,7 +114,10 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
   const secret = field instanceof HTMLInputElement && field.type === 'password';
   const output = document.createElement('output');
   let value = field.value;
-  const show = () => { output.textContent = secret ? '•'.repeat(value.length) : value; };
+  const show = () => {
+    output.textContent = secret ? '•'.repeat(value.length) : value;
+    output.scrollLeft = output.scrollWidth;
+  };
   show();
   panel.el.appendChild(output);
   const grid = document.createElement('div');
@@ -122,27 +125,57 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
   panel.el.appendChild(grid);
   const numeric = field instanceof HTMLInputElement && field.type === 'number';
   let shifted = false;
-  const draw = () => {
-    grid.replaceChildren();
-    const letters = shifted ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' : 'abcdefghijklmnopqrstuvwxyz';
-    for (const char of numeric ? '1234567890' : '1234567890' + letters + ' !"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~') {
-      panel.button(char === ' ' ? 'Space' : char, () => {
-        if (field.maxLength >= 0 && value.length >= field.maxLength) return;
-        value += char; show();
-      }, grid);
-    }
+  let symbols = false;
+  panel.el.classList.add('pad-keyboard');
+  const append = (char: string) => {
+    if (field.maxLength >= 0 && value.length >= field.maxLength) return;
+    value += char;
+    show();
   };
+  const makeRow = () => {
+    const row = document.createElement('div');
+    row.className = 'pad-key-row';
+    grid.appendChild(row);
+    return row;
+  };
+  function draw(focusLabel?: string): void {
+    grid.textContent = '';
+    const rows = numeric ? ['123', '456', '789', '0'] : symbols
+      ? ['!"#$%&\'()*', '+,-./:;<=>', '?@[\\]^_`', '{|}~']
+      : ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', '.,-_@!?'];
+    for (const chars of rows) {
+      const row = makeRow();
+      for (const char of shifted && !symbols ? chars.toUpperCase() : chars) {
+        panel.button(char, () => append(char), row);
+      }
+    }
+    const actions = makeRow();
+    actions.classList.add('pad-key-actions');
+    if (!numeric) {
+      if (!symbols) {
+        const shift = panel.button('Shift', () => { shifted = !shifted; draw('Shift'); }, actions);
+        shift.setAttribute('aria-pressed', String(shifted));
+      }
+      const toggle = symbols ? 'Letters' : 'Symbols';
+      panel.button(toggle, () => { symbols = !symbols; draw(symbols ? 'Letters' : 'Symbols'); }, actions);
+      panel.button('Space', () => append(' '), actions).dataset.shortcut = 'triangle';
+    }
+    panel.button('Delete', () => { value = value.slice(0,-1); show(); }, actions).dataset.shortcut = 'square';
+    panel.button('Done', () => {
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      panel.close();
+    }, actions).dataset.shortcut = 'options';
+    panel.button('Cancel', () => panel.close(), actions).dataset.padBack = '';
+    const keys = Array.from(grid.querySelectorAll('button'));
+    (keys.find(key => key.textContent === focusLabel) ?? keys[0]).focus();
+  }
   draw();
-  if (!numeric) panel.button('Shift', () => { shifted = !shifted; draw(); });
-  panel.button('Delete', () => { value = value.slice(0,-1); show(); });
-  panel.button('Done', () => {
-    field.value = value;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-    panel.close();
-  });
-  panel.button('Cancel', panel.close).dataset.padBack = '';
-  grid.querySelector('button')?.focus();
+  const hint = document.createElement('p');
+  hint.textContent = numeric ? '□ Delete · Options Done · ○ Cancel' : '□ Delete · △ Space · Options Done · ○ Cancel';
+  panel.el.appendChild(hint);
+
 }
 
 function isTextField(item: HTMLElement): item is HTMLInputElement | HTMLTextAreaElement {
@@ -210,6 +243,17 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     item.dispatchEvent(new Event('input', { bubbles: true }));
   } else {
     adjusting = null;
+    const row = item.closest('.pad-key-row');
+    if (row && index >= 0) {
+      const horizontal = action === Direction.East || action === Direction.West;
+      const adjacent = action === Direction.North ? row.previousElementSibling : row.nextElementSibling;
+      const candidates = horizontal ? items.filter(key => key.parentElement === row)
+        : items.filter(key => key === item || key.parentElement === adjacent);
+      const next = neighbour(candidates.map(key => key.getBoundingClientRect()), candidates.indexOf(item), action);
+      candidates[next].focus();
+      candidates[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
     const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action);
     if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
     items[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -224,6 +268,7 @@ export function back(scope: HTMLElement | null): void {
   }
   const close = scope.querySelector<HTMLButtonElement>('[data-pad-back],button[aria-label^="Close" i],.action-sheet .cancel,.death-dialog .continue,.trade-actions button:not(.accept)');
   if (close) { close.click(); return; }
+  if (scope.matches('.pad-keyboard')) { scope.remove(); return; }
   if (scope.matches('.game-menu-pane')) { document.querySelector<HTMLElement>('.game-menu-backdrop')?.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', code:'Escape', bubbles:true }));
 }

@@ -80,6 +80,15 @@ const quiet = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8
 const loud = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
 const fail = (text) => { say('✗', text); process.exit(1); };
 
+/** Launch options passed through to `tv.mjs launch`. */
+export const LAUNCH_FLAGS = ['--playtest', '--metrics', '--reset-pad', '--diagnostics', '--logs'];
+
+/** The flags to open the TV app with, or null when `--no-launch` asks not to. */
+export function launchPlan(argv) {
+  if (argv.includes('--no-launch')) return null;
+  return argv.filter((arg) => LAUNCH_FLAGS.includes(arg));
+}
+
 function reachable(host, port, ms = 1500) {
   return new Promise((done) => {
     const socket = connect({ host, port: Number(port) });
@@ -173,9 +182,28 @@ async function main() {
     } catch { /* firewall tool unavailable */ }
   }
 
+  // Open OTClient on the TV once the host answers. Closing first makes the TV
+  // load the fresh build and launch options. A TV that is off only warns.
+  const flags = launchPlan(process.argv.slice(2));
+  const openApp = async () => {
+    if (!flags) return;
+    let up = false;
+    for (let i = 0; i < 30 && !(up = await reachable(env.HOST_IP, ports[0])); i++) await new Promise((r) => setTimeout(r, 1000));
+    if (!up) { say('!', 'The TV host did not answer, so OTClient was not opened on the TV.'); return; }
+    const run = (args) => new Promise((done) => {
+      const child = spawn(process.execPath, args, { stdio: 'ignore', env });
+      child.on('error', () => done(false));
+      child.on('exit', (code) => done(code === 0));
+    });
+    await run(['scripts/tv.mjs', 'close']);
+    if (await run(['scripts/tv.mjs', 'launch', ...flags])) say('📺', `Opened OTClient on the TV${flags.length ? ' with ' + flags.join(' ') : ''}.`);
+    else say('!', 'Could not open OTClient on the TV. Check that it is on and Developer Mode is active, then run npm run tv:launch.');
+  };
+
   // 6. Serve until Ctrl-C. Check again: the host may have started or stopped meanwhile.
   if (checkHost()) {
-    say('✓', 'The TV host is already running and now serves this build. Reopen OTClient on the TV.');
+    say('✓', 'The TV host is already running and now serves this build.');
+    await openApp();
     return;
   }
   // One idempotent cleanup for every way out: Ctrl-C or another signal (even
@@ -212,10 +240,11 @@ async function main() {
       stop(1);
     }
   }
-  say('▶', 'Starting the TV host. Open OTClient on the TV. Press Ctrl-C to stop.');
+  say('▶', 'Starting the TV host. Press Ctrl-C to stop.');
   server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
   server.on('error', (error) => { say('✗', `Could not start the TV host: ${error.message}`); stop(1); });
   server.on('exit', (code) => stop(code ?? 0));
+  void openApp();
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

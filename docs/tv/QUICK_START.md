@@ -31,7 +31,8 @@ This does steps 1 to 3 below and is safe to run again at any time:
 - Runs `npm ci` only when `package-lock.json` changed, then builds the TV version.
 - Starts the game server with `docker compose up -d` in `OT_COMPOSE_DIR` (set it in `.env.tv.local`) when the server is not answering, and asks you to start Docker Desktop if Docker is not running.
 - Warns when the macOS firewall would block the TV, or with `TV_FIREWALL_TOGGLE=1` allows Node only while the host runs (see above).
-- Starts the TV host and keeps running until Ctrl-C. If the host is already running, it only rebuilds; reopen OTClient on the TV to load the new build.
+- Starts the TV host and keeps running until Ctrl-C. If the host is already running, it only rebuilds.
+- Opens OTClient on the TV once the host answers, restarting it if it was open so it loads the new build. Launch options pass through, e.g. `npm run tv:play -- --playtest --metrics`; `--no-launch` skips this. If the TV is off or Developer Mode has expired, it warns and keeps serving.
 
 ## Step by step
 

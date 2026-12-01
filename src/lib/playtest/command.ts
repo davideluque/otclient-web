@@ -29,12 +29,13 @@ export function parsePlaytestCommand(text: string, bare = false): PlaytestComman
   const match = rest.match(/^(\S+)(?:\s+(\S+))?(?:\s+([\s\S]*))?$/);
   if (!match) return { kind: 'usage' };
   const id = match[1].toLowerCase();
-  if (!findCheck(id)) return { kind: 'unknown-check', id: id.slice(0, 24) };
+  const check = findCheck(id);
+  if (!check) return { kind: 'unknown-check', id: id.slice(0, 24) };
   const verdict = match[2]?.toLowerCase();
   if (verdict !== 'ok' && verdict !== 'bad') return { kind: 'usage' };
   // Control characters would make the JSONL awkward to read; the note is
   // the player's own words, so keep everything else.
   // eslint-disable-next-line no-control-regex
   const note = (match[3] ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, NOTE_MAX);
-  return { kind: 'verdict', check: id, ok: verdict === 'ok', note };
+  return { kind: 'verdict', check: check.id, ok: verdict === 'ok', note };
 }

@@ -57,7 +57,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `padkeys` (TV) | Type aB7@, then use Delete, Space and Done. Report missed presses from the sofa. |
 | `padloot` (TV) | Open a corpse with the pad. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |
 | `settings-look` (TV) | From the sofa, change a choice and slider in Display, use L1/R1 and reset with △. Count clipped rows, lost focus and unreadable labels. |
-| `padtile` (TV) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Report missed actions out of three and whether the outline matched the prompt. |
+| `interact` (TV, formerly `padtile`) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Count missed actions out of three, text prompts while walking and flashes after each press. Expect zero walking prompts and one flash per use. |
 | `reconnect` (TV) | After a drop, reconnect with the pad. Report the number of attempts to return to the same character. |
 | `padhold` (TV) | In the default layout, tap L3 to acquire a target and hold L3 for one second to clear it. Repeat five times. Report missed or doubled actions out of ten, then verify Classic R3 and L3. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |

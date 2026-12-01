@@ -103,7 +103,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   }
   function refresh() {
     const previousEntry = focusedEntry();
-    const focusedTab = tabs.contains(document.activeElement);
+    const focusedTab = tabs.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     sectionsShown = sections.filter(name => entries.some(entry => entry.section === name && visible(entry)));
     if (!sectionsShown.includes(section)) section = sectionsShown.includes('Display') ? 'Display' : sectionsShown[0] ?? 'Display';
     title.textContent = section;
@@ -122,7 +122,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     resetSection.hidden = !shown.some(entry => entry.kind !== 'action');
     resetSection.textContent = 'Reset ' + section + ' to defaults';
     if (previousEntry && !shown.includes(previousEntry)) firstRow();
-    else if (focusedTab && document.activeElement?.closest('[hidden]')) nav.get(section)?.focus();
+    else if (focusedTab?.hidden) nav.get(section)?.focus();
     showHelp(focusedEntry());
   }
   function focusedEntry() {
@@ -279,6 +279,10 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   }
   el.addEventListener('focusin', () => showHelp(focusedEntry()));
   el.addEventListener('pointerdown', () => { controllerInput = false; showHelp(focusedEntry()); });
+  el.addEventListener('click', () => {
+    // A click on a label or empty panel can move focus to body, outside the modal.
+    if (el.classList.contains('open') && document.activeElement === document.body) firstRow();
+  });
   el.addEventListener('settings-controller', event => {
     padLabels = (event as CustomEvent<typeof padLabels>).detail;
     controllerInput = true;
@@ -320,6 +324,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   refresh();
   return {el, refresh, close, open() {
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    controllerInput = false;
     el.classList.add('open');
     refresh();
     firstRow();

@@ -172,9 +172,9 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
   },
   {
-    id: 'padtile', issue: '#462', title: 'Interact with the outlined tile',
+    id: 'interact', issue: '#583', title: 'Check the controller interaction prompt',
     steps: ['Face a door and a ladder, then stand over a corpse. Tap R3 on each, then hold R3 to read the options'],
-    verdictHint: 'report missed actions out of three and whether the outline matched the prompt',
+    verdictHint: 'report missed actions out of three, prompts during walking and flashes per successful press',
     tvOnly: true,
   },
   {
@@ -212,7 +212,7 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
 ];
 
 export function findCheck(id: string): PlaytestCheck | undefined {
-  return PLAYTEST_CHECKS.find((c) => c.id === id);
+  return PLAYTEST_CHECKS.find((c) => c.id === (id === 'padtile' ? 'interact' : id));
 }
 
 export function checksFor(tv: boolean): PlaytestCheck[] {

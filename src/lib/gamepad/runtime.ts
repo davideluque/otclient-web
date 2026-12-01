@@ -36,6 +36,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   document.querySelector('.jamera-login')?.appendChild(hint);
   const words = loadBindings();
   const repeatSlots = loadRepeatSlots();
+  let highlightTile = false;
+  try { highlightTile = localStorage.getItem('jamera.controller.highlightTile') === 'true'; } catch { /* Device storage may be unavailable. */ }
   let classic = getClassicSticks();
   const layouts = { classic: loadGestures(true), standard: loadGestures(false) };
   let gestures = classic ? layouts.classic : layouts.standard;
@@ -306,7 +308,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'phrases') openPhrases(say,fullChat);
     }
     if (combat && hud) {
-      const prompt = worldActions?.update(!!snapshot && !ui && !focusedPane, binding => interactionLabel(next.layer, binding));
+      const prompt = worldActions?.update(!!snapshot && !ui && !focusedPane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
       hud.prompt(now < hintUntil && worldHint ? worldHint : focusedPane && !ui ? focusedPane.legend : prompt ?? '');
       hud.update(next.layer, words, combat.cooldownUntil, now);
     }
@@ -366,6 +368,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (disconnected) networkNotice(reconnect, giveUp);
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
+    get highlightTile() { return highlightTile; },
+    setHighlightTile(on: boolean) {
+      highlightTile = on;
+      try { localStorage.setItem('jamera.controller.highlightTile', String(on)); } catch { /* Applied for this session. */ }
+    },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();

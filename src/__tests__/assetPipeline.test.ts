@@ -8,6 +8,8 @@ const ATLAS = {
   layout: new Map(),
 } as unknown as SpriteAtlas;
 const WIRE_DATA = {
+  walkOnTransitions: new Map([[413, 'stairs']]),
+  sceneryIds: new Set([4]),
   floorChangeIds: new Set([1]),
   useableIds: new Set([2]),
   moveableIds: new Set([3]),

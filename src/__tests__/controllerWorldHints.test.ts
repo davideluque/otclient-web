@@ -1,0 +1,71 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest';
+import { Container } from 'pixi.js';
+import { bindControllerWorld } from '../lib/gamepad/worldControls';
+import type { GameWorld } from '../lib/GameWorld';
+import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
+import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
+
+afterEach(() => vi.restoreAllMocks());
+
+function setup(tile: Partial<TileActions>, moving = () => false) {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const root = new Container();
+  const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
+    getCreature: () => ({direction: 1}), onChange: vi.fn() } as unknown as GameWorld;
+  const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
+  const controls = bindControllerWorld(root, world, interactions, id => id === 42,
+    {attackTarget: vi.fn()} as unknown as CombatBindingHandle, undefined, moving);
+  function frame(now: number, held = false, highlight = false) {
+    clock.mockReturnValue(now);
+    return controls.update(true, () => 'R3', held, highlight, now);
+  }
+  return {controls, frame, root};
+}
+
+it('waits 300 ms after the last rendered motion frame, including a glide after releasing input', () => {
+  let moving = true;
+  const {controls, frame} = setup({sceneryPrompt: true, use:'open', creatureId:null}, () => moving);
+  expect(frame(50, true)).toBe('');
+  expect(frame(600)).toBe('');
+  moving = false;
+  expect(frame(899)).toBe('');
+  expect(frame(900)).toBe('R3 · Open');
+  expect(frame(901, true)).toBe('');
+  controls.destroy();
+});
+
+it.each([{creatureId:42, sceneryPrompt:true, use:'open'}, {canPickUp:true}, {canUseWith:true}])(
+  'keeps the settled prompt silent for a monster or loose item', tile => {
+    const {controls, frame} = setup(tile as Partial<TileActions>);
+    expect(frame(1000)).toBe('');
+    controls.destroy();
+  });
+
+it('describes a walk-on staircase without offering a use action', () => {
+  const {controls, frame} = setup({walkOnTransition:'stairs', creatureId:null});
+  expect(frame(300)).toBe('Walk onto stairs');
+  expect(controls.use()).toBe('Nothing to use here');
+  controls.destroy();
+});
+
+it.each([{creatureId:42}, {canPickUp:true}, {canUseWith:true}])('keeps quiet about stairs under a competing interaction', tile => {
+  const {controls, frame} = setup({walkOnTransition:'stairs', ...tile});
+  expect(frame(900)).toBe('');
+  controls.destroy();
+});
+
+it('restarts each action flash even with the continuous outline turned on', () => {
+  const {controls, frame, root} = setup({sceneryPrompt:true, use:'use', creatureId:null});
+  frame(400, false, true);
+  controls.use();
+  const pulse = root.getChildByLabel('Controller interaction flash')!;
+  frame(500, false, true);
+  expect(pulse.alpha).toBeLessThan(1);
+  controls.use();
+  expect(pulse.alpha).toBe(1);
+  frame(680, false, true);
+  expect(pulse.visible).toBe(false);
+  expect(root.getChildByLabel('Controller interaction tile')?.visible).toBe(true);
+  controls.destroy();
+});

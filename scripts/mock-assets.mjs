@@ -21,7 +21,7 @@ function dat(stress = false, lamp = false) {
   bytes.push(...thing(4, lamp ? [3, 21, ...u16(7), ...u16(206)] : [3]), ...thing(5, [0, ...u16(100)]));
   bytes.push(...thing(2, [4]), ...thing(1)); // 106: bag (DAT Container), 107: food.
   // Closed/open door, force-use ladder, lever before/after, and a loose item.
-  bytes.push(...thing(3,[3,6]), ...thing(1), ...thing(5,[2,6]),
+  bytes.push(...thing(3,[3,6]), ...thing(1), ...thing(5,[2,6,29,...u16(1100)]),
     ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3));
   bytes.push(...thing(1,[5])); // 114: stackable loot.
   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
@@ -54,7 +54,10 @@ function otb() {
   const root = [0, ...u32(0), 1, ...u16(version.length), ...version];
   const ground = [1, ...u32(0), 0x10, ...u16(2), ...u16(102), 0x11, ...u16(2), ...u16(102)];
   const loose = [0, ...u32(1 << 6), 0x10, ...u16(2), ...u16(113), 0x11, ...u16(2), ...u16(113)];
-  return Buffer.from([...u32(0), start, ...root, start, ...ground, end, start, ...loose, end, end]);
+  const door = [13, ...u32(1), 0x10, ...u16(2), ...u16(1210), 0x11, ...u16(2), ...u16(108)];
+  const ladder = [0, ...u32(0), 0x10, ...u16(2), ...u16(1386), 0x11, ...u16(2), ...u16(110)];
+  return Buffer.from([...u32(0), start, ...root, start, ...ground, end, start, ...loose, end,
+    start, ...door, end, start, ...ladder, end, end]);
 }
 
 export const mockAssets = { 'Tibia.dat': dat(), 'Tibia.spr': spr(), 'items.otb': otb() };

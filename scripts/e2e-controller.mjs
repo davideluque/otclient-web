@@ -1,7 +1,7 @@
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { controllerFlow, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
+import { controllerFlow, fakeController, press, select, tap, tapStick, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -342,13 +342,17 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await expect(page.locator('.combat-modes')).toBeHidden();
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await tap(page,4); // L1: Display → Combat, staying in the settings.
+  await tapStick(page,4); // L1: Display → Combat, staying in the settings.
   const stance = page.getByRole('group',{name:'Fight stance'});
   await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
-  await tap(page,15);
+  await tapStick(page,15);
   await expect(stance.getByRole('button',{name:'Defensive'})).toHaveAttribute('aria-pressed','true');
-  await tap(page,13); await tap(page,0);
-  await tap(page,13); await tap(page,0);
+  await tapStick(page,13);
+  await expect(page.getByRole('switch',{name:'Chase opponent'})).toBeFocused();
+  await tapStick(page,0);
+  await tapStick(page,13);
+  await expect(page.getByRole('switch',{name:'Secure mode'})).toBeFocused();
+  await tapStick(page,0);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
   expect(saved.fightMode).toBe(3); expect(saved.chase).toBe(true); expect(saved.secure).toBe(false);
   await expect(page.getByRole('switch',{name:'Secure mode'})).toBeVisible();

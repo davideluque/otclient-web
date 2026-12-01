@@ -42,5 +42,20 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) {
     await expect(settings.getByRole('slider',{name:'Night darkness'})).toBeVisible();
     expect(fonts.length).toBeGreaterThan(0);
     expect(new Set(fonts)).toEqual(new Set([new URL(page.url()).origin]));
+    if (tv) {
+      await settings.getByRole('tab',{name:'Controller',exact:true}).click();
+      await page.evaluate(()=>{window.testPad.connected=false;});
+      const recover=page.getByRole('button',{name:'Continue without controller'});
+      await expect(recover).toBeFocused();
+      await recover.click();
+      await expect(settings.getByRole('tab',{name:'Display'})).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(minimap).toBeFocused();
+    } else {
+      await settings.getByText('Minimap',{exact:true}).click();
+      expect(await settings.evaluate(el=>el.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(settings.getByRole('tab',{name:'Display'})).toBeFocused();
+    }
   });
 }

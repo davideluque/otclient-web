@@ -22,7 +22,7 @@ export interface SettingsChoice extends Entry {
   get(): number; set(value:number): void;
 }
 interface SettingsAction extends Entry {
-  kind: 'action'; run(button:HTMLButtonElement): void;
+  kind: 'action'; getValue?: () => string; run(button:HTMLButtonElement): void;
 }
 export type SettingsEntry = SettingsToggle | SettingsSlider | SettingsChoice | SettingsAction;
 export interface SettingsPaneHandle {
@@ -181,6 +181,14 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     let update = () => {};
     if (entry.kind === 'action') {
       const item = button('',entry.label);
+      if (entry.getValue) {
+        const value = element('span','settings-action-value');
+        value.id = 'settings-action-value-' + controls.size;
+        item.setAttribute('aria-describedby',value.id);
+        item.appendChild(value);
+        const getValue = entry.getValue;
+        update = () => { value.textContent = getValue(); };
+      }
       item.addEventListener('click', () => entry.run(item));
       row.addEventListener('click', event => { if (!item.contains(event.target as Node)) item.click(); });
       target = item;

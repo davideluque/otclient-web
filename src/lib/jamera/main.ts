@@ -1,5 +1,5 @@
 import type { Controller } from '../gamepad/runtime';
-import { recordFailure, enableDiagnosticsDownload } from '../diagnostics';
+import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
@@ -56,7 +56,8 @@ import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
 
-enableDiagnosticsDownload();
+let settingsPane: SettingsPaneHandle | null = null;
+enableDiagnosticsDownload(() => settingsPane?.refresh());
 
 const root = document.getElementById('jamera-root');
 if (!root) {
@@ -153,6 +154,10 @@ const login = mountLoginScreen(root, {
   autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onLeaveGame: (reconnect, giveUp) => {
+    if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
+      // The login screen has just become visible. Keep its recovery actions together.
+      recordFailure('Connection unavailable');
+    }
     playtest?.leaveGame();
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
@@ -220,6 +225,7 @@ const login = mountLoginScreen(root, {
     changelogPane?.close();
   },
   onEnterGame: (client) => {
+    dismissDiagnostics();
     screenWakeLock?.destroy();
     screenWakeLock = bindScreenWakeLock();
     // Baseline consumers for the full 7.6 wire vocabulary — without
@@ -388,6 +394,14 @@ const login = mountLoginScreen(root, {
         hint: 'Shows frame rate and walking delay on screen.',
         get: () => metricsOverlay !== null,
         set: (on) => setMetricsVisible(on),
+      },
+      {
+        kind:'action', section:'Advanced', label:'Save diagnostics',
+        getValue:() => {
+          const count = diagnosticsCount();
+          return count + (count === 1 ? ' recorded entry' : ' recorded entries');
+        },
+        run:saveDiagnostics,
       },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
@@ -935,7 +949,6 @@ let teardownInteractions: InteractionsHandle | null = null;
 // Per-session combat controls (spell circles + auto-attack).
 let readManualDirection: () => Direction | null = () => null;
 let teardownCombat: CombatBindingHandle | null = null;
-let settingsPane: SettingsPaneHandle | null = null;
 let screenWakeLock: ScreenWakeLockHandle | null = null;
 let teardownMinimap: MinimapBindingHandle | null = null;
 let teardownBattle: BattleBindingHandle | null = null;

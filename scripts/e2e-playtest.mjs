@@ -33,14 +33,16 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   await page.getByLabel('Account number').fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
+  const character = page.getByRole('button', {name:/Trinity/});
+  await character.click({trial:true});
   const reminder = page.locator('.game-message-overlay .message').filter({hasText:'Playtest mode: open the Playtest tab'});
   // Observe the actual visible reminder during admission. World rendering may finish after it expires.
   await Promise.all([
     expect(reminder).toBeVisible(),
-    page.getByRole('button', { name: /Trinity/ }).click(),
+    character.click(),
   ]);
   await page.clock.fastForward(5000);
-  await expect(reminder).toHaveCount(0);
+  expect(await reminder.count()).toBe(0);
   await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
 
   await page.locator('.game-menu-btn').click();

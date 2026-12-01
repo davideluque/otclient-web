@@ -9,20 +9,11 @@ import { chooseInteractionTile } from './worldAim';
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
-  containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void,
-  selfMoving: (now: number) => boolean = () => false) {
+  containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void) {
   const outline = new Graphics().rect(1,1,TILE_SIZE-2,TILE_SIZE-2).stroke({width:2,color:0xffdd66});
   outline.label = 'Controller interaction tile';
   outline.visible = false;
   root.addChild(outline);
-  const pulse = new Graphics().rect(2,2,TILE_SIZE-4,TILE_SIZE-4).fill({color:0xffdd66,alpha:0.35});
-  pulse.label = 'Controller interaction flash';
-  pulse.visible = false;
-  root.addChild(pulse);
-  let flash: WirePosition | null = null;
-  let flashUntil = 0;
-  let lastMovement = performance.now();
-  let lastSteps = world.selfSteps;
   let sheet: ActionSheetHandle | null = null;
   let lastTileRevision = -1;
   let lastCreatureRevision = -1;
@@ -44,15 +35,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const target = aim();
     if (!target?.tile.inReach) return 'Out of reach';
     if (target.verb === 'Attack' && target.monsterId !== null) combat.attackTarget(target.monsterId);
-    else if (target.tile.use) {
-      if (!interactions.useTile(target.position,(id,itemId) => containerOpened?.(id,target.position,false,itemId))) return '';
-    } else return 'Nothing to use here';
-    flash = target.position;
-    flashUntil = performance.now() + 180;
-    pulse.position.set(flash.x * TILE_SIZE, flash.y * TILE_SIZE);
-    pulse.visible = true;
-    pulse.alpha = 1;
-    world.onChange?.();
+    else if (target.tile.use) interactions.useTile(target.position,(id,itemId) => containerOpened?.(id,target.position,false,itemId));
+    else return 'Nothing to use here';
     return '';
   }
   function options() {
@@ -82,33 +66,16 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     sheet = showActionSheet({title:'Tile actions',actions:entries});
     sheet.el.querySelector('button')?.focus();
   }
-  function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, highlight: boolean, now: number) {
-    if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
-    lastSteps = world.selfSteps;
+  function update(playing: boolean, bindingLabel: (binding: string) => string) {
     const target = playing ? aim() : null;
     const label = target?.hint ? bindingLabel(target.hint.binding) : '';
-    if (flash) {
-      // Fade only during explicit use. A second press restarts the pulse.
-      const remaining = world.playerZ === flash.z ? Math.max(0, flashUntil - now) : 0;
-      pulse.alpha = Math.min(1, remaining / 180);
-      pulse.visible = remaining > 0;
-      if (!remaining) flash = null;
-      world.onChange?.();
-    }
-    const marked = highlight && label && target ? target.position : null;
-    const changed = outline.visible !== !!marked || (marked &&
-      (outline.x !== marked.x * TILE_SIZE || outline.y !== marked.y * TILE_SIZE));
-    if (changed) {
-      outline.visible = !!marked;
-      if (marked) outline.position.set(marked.x * TILE_SIZE, marked.y * TILE_SIZE);
-      world.onChange?.();
-    }
-    const showPrompt = target?.tile.sceneryPrompt && target.verb !== 'Attack' && now - lastMovement >= 300;
-    if (showPrompt && target?.hint && label) return label + ' · ' + target.hint.label;
-    if (!target?.hint && target?.tile.walkOnTransition && now - lastMovement >= 300) {
-      return 'Walk onto ' + target.tile.walkOnTransition;
-    }
-    return '';
+    const visible = !!label;
+    const changed = outline.visible !== visible || (visible && target &&
+      (outline.x !== target.position.x*TILE_SIZE || outline.y !== target.position.y*TILE_SIZE));
+    outline.visible = visible;
+    if (outline.visible && target) outline.position.set(target.position.x*TILE_SIZE,target.position.y*TILE_SIZE);
+    if (changed) world.onChange?.();
+    return target?.hint && label ? label + ' · ' + target.hint.label : '';
   }
-  return {use,options,update,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {use,options,update,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); }};
 }

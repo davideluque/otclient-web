@@ -11,7 +11,7 @@ After an unexpected game connection loss, choose **Reconnect** to return to the 
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
 | Right stick | Face north, east, south or west without walking: one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Controller spells. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. |
 | Tap L3 / hold L3 | Release to target the next living monster, or hold for 450 ms to stop attacking. |
-| R3 | Tap to use or open the tile in front, or attack its monster. The tile flashes once. After a short pause, doors, ladders, levers and containers show a text prompt. Settings → Controller can turn on a continuous outline. Hold for the available tile actions. The tile in front takes priority over an object underfoot. |
+| R3 | Tap to use or open the outlined tile or attack its monster. Hold for the available tile actions. The tile in front takes priority over an object underfoot. |
 | L1 + R3, L1 + L3, touchpad | Assign a press or hold in **Controller spells → Stick and touchpad bindings**. Touchpad calibration is optional. |
 | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
 | Create | Show or close your spell layout. |

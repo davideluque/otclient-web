@@ -20,25 +20,32 @@ for (const highlight of [false,true]) test((highlight ? 'opt-in: ' : 'default: '
     const start = world.selfSteps;
     const original = world.onChange;
     const root = window.jameraPixi.stage.children[0];
-    const result = {steps:0, frames:0, controllerRepaints:0, markedFrames:0, walkingPrompts:0};
+    const result = {frames:0, controllerRepaints:0, markedFrames:0, walkingPrompts:0};
     let frameId;
+    let releasePoll = null;
     function observeFrame() {
       result.frames++;
       if (root.getChildByLabel('Controller interaction tile')?.visible) result.markedFrames++;
       const hint = document.querySelector('.controller-world-action');
       if (hint && !hint.hidden && hint.textContent) result.walkingPrompts++;
+      if (releasePoll !== null && window.padPolls > releasePoll) {
+        world.onChange = original;
+        // A queued south step can still land after release (681 ms on the mock's grass).
+        setTimeout(() => resolve({steps:world.selfSteps - start, ...result}), 800);
+        return;
+      }
       frameId = requestAnimationFrame(observeFrame);
     }
     world.onChange = () => {
       if (new Error().stack.includes('/gamepad/worldControls')) result.controllerRepaints++;
       original();
       // A server can confirm two steps between presentations. Release on the eighth confirmation.
-      result.steps = world.selfSteps - start;
-      if (result.steps >= 8) {
+      if (releasePoll === null && world.selfSteps - start >= 8) {
         window.testPad.axes[1] = 0;
-        world.onChange = original;
+        releasePoll = window.padPolls;
+        // Sample the eighth tile after the pad processes neutral, before later idle hints.
         cancelAnimationFrame(frameId);
-        resolve(result);
+        frameId = requestAnimationFrame(observeFrame);
       }
     };
     frameId = requestAnimationFrame(observeFrame);

@@ -73,6 +73,19 @@ async function start(page,w=1280,h=720,full=false) {
   await expect(page.locator(prompt)).toHaveText('R3 · Open');
   await page.evaluate(()=> {window.testPad.axes[3] = 0;});
   await neutral(page);
+  await page.evaluate(() => {
+    const pane = document.querySelector('.container-pane');
+    window.lootFocusChanges = [];
+    let focused = false;
+    // Record the same DOM update that paints or removes the selected stack.
+    new MutationObserver(() => {
+      const selected = !!pane.querySelector('[data-pad-slot]');
+      if (selected === focused) return;
+      focused = selected;
+      window.lootFocusChanges.push({selected, guide:document.querySelector('.controller-world-action').textContent,
+        polls:window.padPolls, time:performance.now(), container:pane.querySelector('[data-pad-focused]')?.getAttribute('data-container-id')});
+    }).observe(pane,{subtree:true,attributes:true,childList:true,attributeFilter:['data-pad-slot']});
+  });
 }
 async function short(page,index) {
   await neutral(page);
@@ -96,17 +109,29 @@ async function open(page) {
 
 test.afterEach(async ({page},info) => {
   if (info.status === info.expectedStatus || page.isClosed()) return;
-  const state = await page.evaluate(() => ({
-    turn:window.lootTurnGuide,
-    transitions:window.lootFocusChanges,
-    polls:window.padPolls,
-    time:performance.now(),
-    facing:window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId)?.direction,
-    guide:document.querySelector('.controller-world-action')?.textContent,
-    activeContainer:document.querySelector('[data-pad-focused]')?.getAttribute('data-container-id'),
-    modal:[...document.querySelectorAll('[role=dialog],dialog[open],.game-menu-pane.open,.full-chat.open')]
-      .filter(el=>el.getClientRects().length).map(el=>el.className),
-  }));
+  const state = await page.evaluate(() => {
+    // Identify each visible root by a fixed selector, with specific surfaces ahead of generic dialog roles.
+    const kinds = [
+      ['action-sheet','.action-sheet-backdrop'], ['settings','.settings-pane.open'], ['full-chat','.full-chat.open'],
+      ['game-menu','.game-menu-pane.open'], ['controller-dialog','[data-pad-dialog]'], ['dialog','dialog[open],[role="dialog"]'],
+    ];
+    const modal = [];
+    for (const el of document.querySelectorAll(kinds.map(([,selector])=>selector).join(','))) {
+      if (el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden') {
+        modal.push(kinds.find(([,selector])=>el.matches(selector))[0]);
+      }
+    }
+    return {
+      turn:window.lootTurnGuide,
+      transitions:window.lootFocusChanges,
+      polls:window.padPolls,
+      time:performance.now(),
+      facing:window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId)?.direction,
+      guide:document.querySelector('.controller-world-action')?.textContent,
+      activeContainer:document.querySelector('[data-pad-focused]')?.getAttribute('data-container-id'),
+      modal,
+    };
+  });
   // The CI reporter prints attachment paths. Keep one bounded line of mock state in its log.
   const number = value => Number.isFinite(value) ? Math.round(value) : null;
   function guide(label) {
@@ -123,10 +148,18 @@ test.afterEach(async ({page},info) => {
   }
   const transitions = state.transitions || [];
   const lastSlot = transitions[transitions.length - 1];
+  const selectedSlot = transitions.reduce((found,slot)=>slot.selected ? slot : found, null);
+  const containerId = value => {
+    if (value == null || value === '') return null;
+    const id = Number(value);
+    return Number.isInteger(id) && id >= 0 && id <= 255 ? id : null;
+  };
   console.error('controller-loot-state ' + JSON.stringify({
     before:frame(state.turn?.before), confirmed:frame(state.turn?.confirmed), last:frame(state),
     slotChanges:transitions.length, selected:lastSlot ? !!lastSlot.selected : null, slotGuide:lastSlot ? guide(lastSlot.guide) : null,
-    container:state.activeContainer == null ? null : number(Number(state.activeContainer)), modals:state.modal.length,
+    selectedSlot:selectedSlot ? {ms:number(selectedSlot.time), polls:number(selectedSlot.polls),
+      container:containerId(selectedSlot.container), guide:guide(selectedSlot.guide)} : null,
+    container:containerId(state.activeContainer), modals:state.modal.length, modalKinds:[...new Set(state.modal)],
   }));
   const path = info.outputPath('controller-loot-state.json');
   await writeFile(path, JSON.stringify(state, null, 2));
@@ -136,21 +169,6 @@ test.afterEach(async ({page},info) => {
 for (const [width,height] of [[1280,720],[1920,1080]]) {
   test((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,async({page})=>{
     await start(page,width,height);
-    if (width === 1920) {
-      // Capture the same DOM update that paints or removes the selected stack.
-      // A later gamepad frame must not be required to correct the visible controls.
-      await page.evaluate(() => {
-        window.lootFocusChanges = [];
-        let focused = false;
-        new MutationObserver(() => {
-          const selected = !!document.querySelector('.container-pane [data-pad-slot]');
-          if (selected === focused) return;
-          focused = selected;
-          window.lootFocusChanges.push({selected, guide:document.querySelector('.controller-world-action').textContent,
-            polls:window.padPolls,time:performance.now(),container:document.querySelector('[data-pad-focused]')?.getAttribute('data-container-id')});
-        }).observe(document.body,{subtree:true,attributes:true,childList:true,attributeFilter:['data-pad-slot']});
-      });
-    }
     await open(page);
     for(const selector of [marker,prompt]) {
       const r=await page.locator(selector).boundingBox();
@@ -162,7 +180,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       await expect(page.locator(marker)).toHaveCount(0);
       const changes = await page.evaluate(()=>window.lootFocusChanges);
       expect(changes).toHaveLength(2);
-      expect(changes[0]).toMatchObject({selected:true,guide:expect.stringContaining('Create Take all')});
+      expect(changes[0]).toMatchObject({selected:true,container:'0',polls:expect.any(Number),time:expect.any(Number),
+        guide:expect.stringContaining('Create Take all')});
       expect(changes[1].selected).toBe(false);
       expect(changes[1].guide).not.toContain('Create Take all');
       await page.evaluate(()=>window.dropMockSession());

@@ -15,6 +15,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   { date: '2026-12-02', text: 'Releasing the movement stick or D-pad between screen updates stops the controller from repeating the last direction.' },
+  { date: '2026-12-02', text: 'Save a diagnostic report from Settings → Advanced. Failed starts offer a dismissible download link.' },
   { date: '2026-12-02', text: 'Controller interaction hints appear after you stop near a door, ladder, lever or container. R3 briefly marks the tile you used. For a continuous outline, turn on Highlight the tile I can interact with in Settings → Controller.' },
   { date: '2026-12-02', text: 'The controller guide changes as soon as a corpse slot is selected or released.' },
   { date: '2026-12-02', text: 'Hold ✕ as soon as a corpse opens to see its item actions. An already held button still waits for release.' },

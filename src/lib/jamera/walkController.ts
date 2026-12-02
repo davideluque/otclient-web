@@ -40,6 +40,8 @@ export interface WalkControllerOptions {
   world: GameWorld;
   /** Currently held direction across all input devices, or null. */
   getHeldDirection: () => Direction | null;
+  /** Recheck a held input just before sending its next move between input frames. */
+  canRepeat?: (dir: Direction) => boolean;
   /**
    * How long to wait for the oldest outstanding step before assuming it
    * was rejected (blocked tile, CancelWalk) and flushing the pipeline.
@@ -184,6 +186,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       // Preserve the measured #449 one-step window for ordinary 300 ms taps.
       const tapWindow = Math.min(300, lastDuration - 150);
       if (now - lastSentAt < Math.max(lastDuration - lead, tapWindow)) return block('lookahead');
+      if (opts.canRepeat && !opts.canRepeat(dir)) return;
     }
 
     try {

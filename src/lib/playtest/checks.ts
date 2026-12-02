@@ -156,6 +156,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'music', issue: '#506', title: 'Music unlock and memory',
+    steps: ['Use an audible test track, press a pad button then remote OK. Walk across a town boundary and play for thirty minutes'],
+    verdictHint: 'report the unlocking input, memory before and after thirty minutes and FPS before and during the fade',
+    tvOnly: true,
+  },
+  {
     id: 'padkeys',
     issue: '#511',
     title: 'QWERTY keyboard from the sofa',

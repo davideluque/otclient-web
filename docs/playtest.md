@@ -55,6 +55,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
 | `diaglink` (TV) | Play five minutes with chat and minimap open. Count unexpected diagnostics links, then save a report in Settings → Advanced. |
 | `flee` (TV) | With chase on, target a monster and walk away at least two tiles. Report successful escapes out of three and whether selecting another target restores chase. |
+| `music` (TV) | With an audible licensed test track, try a pad button, then remote OK. Record which unlocks music, memory at 0 and 30 minutes, and FPS before and during a mood change. |
 | `padkeys` (TV) | Type aB7@, then use Delete, Space and Done. Report missed presses from the sofa. |
 | `settings-look` (TV) | From the sofa, change a choice and slider in Display, use L1/R1 and reset with △. Count clipped rows, lost focus and unreadable labels. |
 | `padloot` (TV) | Open a corpse with the pad and immediately hold ✕ when its first slot is marked. Report whether Actions opened on that first hold. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |

@@ -320,8 +320,10 @@ test('pad navigation keeps editable fields unfocused and pointer entry stays nat
   await expect(account).toHaveValue('123');
 });
 
-// Capture action and assertion durations without adding a screencast to the software-rendered walkthrough.
 const battleWalkthrough = test.extend({
+  // Create the world at the first TV resolution before checking its overscan.
+  viewport: {width:1280, height:720},
+  // A screencast competes with the two full-size software-rendered captures.
   trace: {mode:'retain-on-failure', screenshots:false, snapshots:false, sources:false},
 });
 battleWalkthrough('TV battle list clears the minimap and combat modes are available in Settings', async ({page}, info) => {

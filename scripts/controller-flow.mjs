@@ -16,6 +16,7 @@ export function fakeController() {
   window.padPolls = 0;
   Object.defineProperty(navigator, 'getGamepads', {configurable:true, value: function () {
     window.padPolls++;
+    if (window.observeWalkthroughPad) window.observeWalkthroughPad(pad);
     return [pad.connected ? pad : null];
   }});
   // The repeat test arms a timestamp probe after world entry. Keep only times for its fixed spell.
@@ -65,7 +66,7 @@ export async function press(page, index, held = true) {
 }
 // Release on the next sampled frame, even when software rendering stalls.
 // A round trip to the test runner while down could turn a tap into a 450 ms hold.
-export async function tapStick(page, index) {
+export async function tap(page, index) {
   await page.evaluate(index => new Promise(done => {
     const button = window.testPad.buttons[index];
     requestAnimationFrame(() => {
@@ -79,7 +80,7 @@ export async function tapStick(page, index) {
     });
   }), index);
 }
-export async function tap(page, index) { await press(page,index); await press(page,index,false); }
+export const tapStick = tap;
 
 // Drive focus using actual D-pad presses. The browser supplies geometry;
 // the test never calls focus(), click(), fill(), or dispatches a key.
@@ -88,7 +89,7 @@ export async function select(page, selector, label) {
     const decision = await page.evaluate(({selector,label}) => {
       const root = document.querySelector(selector);
       if (!root) return 'wait';
-      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled')).filter(e => e.getClientRects().length);
+      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled,a[tabindex="0"]')).filter(e => e.getClientRects().length);
       const dest = items.find(e => (e.getAttribute('aria-label') || e.textContent).trim() === label || e.textContent.trim().startsWith(label + '  ·'));
       if (!dest) return 'wait';
       const current = items.indexOf(document.activeElement && document.activeElement.classList.contains('pad-field-target')

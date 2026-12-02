@@ -1,3 +1,4 @@
+import { walkthrough } from './controller-walkthrough.mjs';
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
@@ -426,8 +427,10 @@ test('controller NPC phrases use server speech and custom phrases survive reopen
   await expect(page.locator('.full-chat')).toBeVisible();
 });
 
-test('tester shows normalised controls and identifies the installed TV build', async ({page}) => {
+walkthrough('tester shows normalised controls and identifies the installed TV build', {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
+  checkpoint('Login and world HUD');
   await fallbackSession(page);
+  checkpoint('Navigate to the controller input tester');
   await page.locator('.game-menu-btn').click();
   if (production) await expect(page.locator('.tv-build-stamp')).toHaveText(/Build [0-9a-f]{7,12} · \d{4}-/);
   const menu = page.locator('.game-menu-pane');
@@ -444,6 +447,7 @@ test('tester shows normalised controls and identifies the installed TV build', a
   }
   await tap(page,0);
   const panel = page.getByRole('dialog',{name:'Controller input tester'});
+  checkpoint('Check R1, dismiss the tester and reopen it');
   await expect(panel.getByRole('button',{name:/Close/})).toBeFocused();
   await press(page,5);
   await expect(panel.locator('output')).toContainText('r1: down');
@@ -461,6 +465,7 @@ test('tester shows normalised controls and identifies the installed TV build', a
   await expect(testButtons).toBeFocused();
   await testButtons.click();
   await expect(panel).toBeVisible();
+  checkpoint('Dismiss the tester and navigate to calibration');
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await tap(page,12);
@@ -469,6 +474,7 @@ test('tester shows normalised controls and identifies the installed TV build', a
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();
   const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
   const controls = [0,1,12,13,14,15,9];
+  checkpoint('Calibrate the controller profile and return focus');
   for (const [index, button] of controls.entries()) {
     await expect(wizard.locator('p').first()).toContainText((index+1) + ' of ');
     await expect(wizard.locator('p').first()).toContainText('Press or fully move');

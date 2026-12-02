@@ -8,14 +8,14 @@ import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 
 afterEach(() => vi.restoreAllMocks());
 
-function setup(tile: Partial<TileActions>, moving = () => false) {
+function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = vi.fn(() => true)) {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const root = new Container();
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
     getCreature: () => ({direction: 1}), onChange: vi.fn() } as unknown as GameWorld;
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
-    {attackTarget: vi.fn()} as unknown as CombatBindingHandle, undefined, moving);
+    {attackTarget} as unknown as CombatBindingHandle, undefined, moving);
   function frame(now: number, held = false, highlight = false) {
     clock.mockReturnValue(now);
     return controls.update(true, () => 'R3', held, highlight, now);
@@ -67,5 +67,14 @@ it('restarts each action flash even with the continuous outline turned on', () =
   frame(680, false, true);
   expect(pulse.visible).toBe(false);
   expect(root.getChildByLabel('Controller interaction tile')?.visible).toBe(true);
+  controls.destroy();
+});
+
+it.each([false, true])('flashes a monster tile only when combat accepts the action (%s)', accepted => {
+  const attack = vi.fn(() => accepted);
+  const {controls, root} = setup({creatureId:42}, undefined, attack);
+  controls.use();
+  expect(attack).toHaveBeenCalledWith(42);
+  expect(root.getChildByLabel('Controller interaction flash')?.visible).toBe(accepted);
   controls.destroy();
 });

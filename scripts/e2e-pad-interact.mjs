@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { walkthrough } from './controller-walkthrough.mjs';
 import { fakeController, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
-async function enter(page,width,height,fixture) {
+async function enter(page,width,height,fixture,checkpoint) {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
@@ -13,6 +14,7 @@ async function enter(page,width,height,fixture) {
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
+  checkpoint?.('Open chat and await the world fixture');
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill(fixture);
@@ -99,8 +101,10 @@ for (const [width, height] of [[1280,720], [390,844]]) {
 }
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
-  test('controller uses the facing tile and underfoot corpse at ' + width, async ({page}) => {
-    await enter(page,width,height,'fixture world use');
+  walkthrough('controller uses the facing tile and underfoot corpse at ' + width, {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
+    checkpoint('Login and select the character');
+    await enter(page,width,height,'fixture world use',checkpoint);
+    checkpoint('Face the door and enable the interaction outline');
     const prompt = page.locator('.controller-world-action');
     await face(page,1);
     await expect(prompt).toHaveText('R3 · Use');
@@ -117,17 +121,22 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(prompt).toBeHidden();
     await press(page,4,false);
     await expect(prompt).toHaveText('R3 · Use');
+    checkpoint('Use the door and await the changed tile');
     await shortInteract(page);
     await page.waitForFunction(() => window.jameraWorld.getTile(101,100,7).items.some(i => i.id === 109));
+    checkpoint('Face and use the lever and await the changed tile');
     await face(page,2);
     await expect(prompt).toHaveText('R3 · Use');
     await shortInteract(page);
     await page.waitForFunction(() => window.jameraWorld.getTile(100,101,7).items.some(i => i.id === 112));
+    checkpoint('Face north and await the underfoot prompt');
     await face(page,0); // Another player is north. The corpse underfoot wins.
     await expect(prompt).toHaveText('R3 · Open');
+    checkpoint('Hold R3 and check the tile actions');
     const actions = await sheet(page);
     await expect(actions.getByRole('button',{name:'Attack'})).toHaveCount(0);
     await expect(actions.getByRole('button',{name:'Open',exact:true})).toBeVisible();
+    checkpoint('Dismiss tile actions and open and leave the corpse');
     await tap(page,1);
     await expect(actions).toHaveCount(0);
     await neutral(page);
@@ -138,6 +147,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await shortInteract(page,1);
     await expect(page.locator('.container-pane [data-pad-focused]')).toHaveCount(0);
     expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 268435458')))).toBe(false);
+    checkpoint('Face and use the stairs and await the floor change');
     await face(page,3);
     await expect(prompt).toHaveText('R3 · Use');
     await shortInteract(page);
@@ -160,6 +170,15 @@ test('controller picks up an available ground item from tile actions', async ({p
   await expect(actions.getByRole('button',{name:'Pick up'})).toBeVisible();
   await expect(actions.getByRole('button',{name:'Use',exact:true})).toHaveCount(0);
   await expect(actions.getByRole('button',{name:'Attack',exact:true})).toHaveCount(0);
+  await expect(actions.getByRole('button',{name:'Look',exact:true})).toBeFocused();
+  // Emulate a busy test runner that receives a browser reply after the D-pad repeat delay.
+  const delayedDriver = { async evaluate(fn, value) {
+    const result = await page.evaluate(fn, value);
+    await new Promise(resolve => setTimeout(resolve, 500));
+    return result;
+  } };
+  await tap(delayedDriver,13);
+  await expect(actions.getByRole('button',{name:'Pick up',exact:true})).toBeFocused();
   await select(page,'.action-sheet-backdrop','Pick up');
   await page.waitForFunction(() => !window.jameraWorld.getTile(100,100,7).items.some(i => i.id === 113));
 });

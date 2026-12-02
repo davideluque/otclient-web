@@ -285,8 +285,11 @@ describe('GameWorld tile operations', () => {
     expect(tile?.items.map((i) => i.id)).toEqual([PLAIN_ID, PLAIN_ID + 50, STACKABLE_ID]);
   });
 
-  it('0x6B with the 0x63 marker turns a creature', () => {
+  it.each([true, false])('0x6B turns a creature and only notifies the controller for self (self=%s)', self => {
     const w = world();
+    w.playerCreatureId = self ? 777 : 888;
+    const observedDirections: number[] = [];
+    w.onSelfTurn = () => observedDirections.push(w.getCreature(777)!.direction);
     const d = dispatcherFor(w);
     // @ts-expect-error driving private state for the test
     w.creatures.set(777, { id: 777, name: 'Rat', x: 100, y: 200, z: 7, direction: 0, health: 80, speed: 180, outfit: { lookType: 21, head: 0, body: 0, legs: 0, feet: 0 } });
@@ -301,6 +304,7 @@ describe('GameWorld tile operations', () => {
     d.dispatch(new InputPacket(out.toArrayBuffer()));
 
     expect(w.getCreature(777)?.direction).toBe(3);
+    expect(observedDirections).toEqual(self ? [3] : []);
   });
 
   it('0x6B transforms an item in place', () => {

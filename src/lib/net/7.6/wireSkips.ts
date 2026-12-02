@@ -15,7 +15,7 @@ import type { PacketDispatcher } from '../common/PacketDispatcher';
 import type { GameProtocol } from '../common/types';
 import type { InputPacket } from '../common/InputPacket';
 
-export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GameProtocol): void {
+export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GameProtocol, onChannelsRead?: () => void): void {
   const serverOp = protocol.serverOpcodes;
   const parseItem = (p: InputPacket): void => { protocol.map.parseItem(p); };
   const readString = (p: InputPacket): void => { p.getString(); };
@@ -109,6 +109,7 @@ export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GamePr
   dispatcher.on(serverOp.ChannelsDialog, (p) => {
     const count = p.getU8();
     for (let i = 0; i < count; i++) { p.skip(2); p.getString(); }
+    onChannelsRead?.();
   });
   dispatcher.on(serverOp.ChannelOpen, (p) => { p.skip(2); p.getString(); });
   dispatcher.on(serverOp.PrivateChannelOpen, readString);

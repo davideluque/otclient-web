@@ -139,6 +139,18 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'diaglink', issue: '#584', title: 'Diagnostics during normal play',
+    steps: ['Play for five minutes with chat and the minimap open, then save a report from Settings → Advanced'],
+    verdictHint: 'report the number of unexpected floating links and whether the report downloaded',
+    tvOnly: true,
+  },
+  {
+    id: 'flee', issue: '#585', title: 'Walk away from a fight',
+    steps: ['Turn Chase opponent on, attack a monster and walk at least two tiles away. Repeat three times, then choose a target again'],
+    verdictHint: 'report how many of three escapes held their ground and whether selecting a target restored chase',
+    tvOnly: true,
+  },
+  {
     id: 'padkeys',
     issue: '#511',
     title: 'QWERTY keyboard from the sofa',
@@ -148,8 +160,8 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   },
   {
     id: 'padloot', issue: '#463', title: 'Loot a corpse with the controller',
-    steps: ['Take five stacks from a corpse, then take damage while selecting a slot'],
-    verdictHint: 'report missed or duplicate takes out of five and whether combat controls returned on damage',
+    steps: ['Hold ✕ as soon as the first stack is marked, then take five stacks and take damage while selecting a slot'],
+    verdictHint: 'report whether the first hold opened Actions, missed or duplicate takes out of five, and whether damage restored combat controls',
     tvOnly: true,
   },
   {
@@ -160,9 +172,9 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
   },
   {
-    id: 'padtile', issue: '#462', title: 'Interact with the outlined tile',
+    id: 'interact', issue: '#583', title: 'Check the controller interaction prompt',
     steps: ['Face a door and a ladder, then stand over a corpse. Tap R3 on each, then hold R3 to read the options'],
-    verdictHint: 'report missed actions out of three and whether the outline matched the prompt',
+    verdictHint: 'report missed actions out of three, prompts during walking and flashes per successful press',
     tvOnly: true,
   },
   {
@@ -200,7 +212,7 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
 ];
 
 export function findCheck(id: string): PlaytestCheck | undefined {
-  return PLAYTEST_CHECKS.find((c) => c.id === id);
+  return PLAYTEST_CHECKS.find((c) => c.id === (id === 'padtile' ? 'interact' : id));
 }
 
 export function checksFor(tv: boolean): PlaytestCheck[] {

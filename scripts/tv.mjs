@@ -98,6 +98,7 @@ switch (command) {
   case 'install': await install(); break;
   case 'inspect': await run('ares-inspect', ['-d', device, '--app', id, '--open']); break;
   case 'launch': await launch(); break;
+  case 'close': await run('ares-launch', ['-d', device, '--close', id]); break;
   case 'serve': await serve(); break;
   case 'deploy':
     origin();

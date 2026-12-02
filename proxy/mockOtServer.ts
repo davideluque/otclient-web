@@ -142,9 +142,9 @@ const loginServer = net.createServer({ noDelay: true }, (socket) => {
   socket.once('data', (request: Buffer) => {
     const account = request.length >= 23 ? request.readUInt32LE(19) : 0;
     const remaining = refusedLoginAttempts.get(account) ?? 0;
-    if (remaining > 0) {
+    if (remaining > 0 || account === 58401) {
       if (remaining === 1) refusedLoginAttempts.delete(account);
-      else refusedLoginAttempts.set(account, remaining - 1);
+      else if (remaining > 1) refusedLoginAttempts.set(account, remaining - 1);
       socket.end(new FrameWriter().u8(0x0a).str('Mock login refused.').frame());
       return;
     }
@@ -234,6 +234,19 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     return Math.floor(1000 * groundSpeed / PLAYER_SPEED);
   }, { preciseDeadlines: process.env.MOCK_PRECISE_WALK_DEADLINES === '1' });
   socket.once('close', walker.destroy);
+  let chase = false;
+  let chaseTarget = 0;
+  let chaseTimer: ReturnType<typeof setInterval> | undefined;
+  function followTarget(): void {
+    if (!chase || !chaseTarget) return;
+    const targetY = SPAWN.y + (chaseTarget === 0x40000001 ? 2 : 4);
+    if (player.x > SPAWN.x) walker.request('west');
+    else if (player.x < SPAWN.x) walker.request('east');
+    else if (targetY - player.y > 1) walker.request('south');
+    else if (player.y - targetY > 1) walker.request('north');
+  }
+  socket.once('close', () => clearInterval(chaseTimer));
+
 
   // Private to this game connection. The fixture changes its UI only after
   // receiving a use packet with the carried thing's actual virtual address.
@@ -432,13 +445,21 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x66: walker.request('east'); break;
       case 0x67: walker.request('south'); break;
       case 0x68: walker.request('west'); break;
+      case 0x97: send(new FrameWriter().u8(0xab).u8(0)); break;
+      case 0xa0:
+        if (account === 58501 && payload.length === 4) chase = payload[2] === 1;
+        break;
       case 0xa1: {
         if (payload.length !== 5) break;
         const id = payload.readUInt32LE(1);
+        if (account === 58501) {
+          chaseTarget = id;
+          if (!chaseTimer) chaseTimer = setInterval(followTarget,250);
+        }
         const reply = new FrameWriter().u8(0xb4).u8(0x11).str('Target ' + id);
         // First monster dies. The other stays visible but refuses the attack.
         if (simulateTargetLoss && id === 0x40000001) reply.u8(0x8c).u32(id).u8(0);
-        if (simulateTargetLoss) reply.u8(0xa3);
+        if (simulateTargetLoss || id === 0) reply.u8(0xa3);
         send(reply);
         break;
       }
@@ -461,6 +482,9 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         // payload: opcode, U8 type, string text
         const len = payload[2] | (payload[3] << 8);
         let text = payload.subarray(4, 4 + len).toString('latin1');
+        if (text === 'fixture diagnostics warning') {
+          send(new FrameWriter().u8(0xfe)); break;
+        }
         if (text === 'fixture loot' || text === 'fixture loot full') {
           lootFixture = true;
           contents.splice(0,contents.length,{id:stackId,count:5},{id:foodId,count:1},{id:bagId,count:1});

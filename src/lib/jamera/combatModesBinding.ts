@@ -11,6 +11,14 @@ import type { GameClient } from '../net/common/GameClient';
 export interface CombatModesBindingHandle {
   update(next: Partial<CombatModesState>): void;
   readonly modes: CombatModesHandle;
+  readonly overrideEnabled: boolean;
+  setOverrideEnabled(on: boolean): void;
+  manualDirection(held: boolean, hasTarget: boolean): void;
+  readonly movementRevision: number;
+  beforeTarget(): void;
+  manualRoute(): void;
+  deliberateTarget(): void;
+  stopChase(): void;
   destroy(): void;
 }
 
@@ -24,7 +32,7 @@ function load(): Partial<CombatModesState> {
   }
 }
 
-export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body): CombatModesBindingHandle {
+export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void, readHeld?: () => boolean): CombatModesBindingHandle {
   const send = (state: CombatModesState): void => {
     try {
       client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure));
@@ -34,20 +42,89 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
     }
   };
 
-  const commit = (state: CombatModesState) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch { /* storage full/blocked — modes still work for the session */ }
-    send(state);
-  };
-  const modes = createCombatModes({ initial: load(), onChange: commit }, parent);
+  let overrideEnabled = true;
+  try { overrideEnabled = localStorage.getItem('jamera.manualChaseOverride') !== 'false'; } catch { /* Session default. */ }
+  let suppressed = false;
+  let holdingDirection = false;
+  let movementRevision = 0;
+  let restoreOnRelease = false;
 
-  // Sync the server with the restored state at bind time (login).
+  const isHeld = () => readHeld ? readHeld() : holdingDirection;
+
+  function sampleDirection(held: boolean): void {
+    if (overrideEnabled && held && !holdingDirection) movementRevision++;
+    holdingDirection = held;
+  }
+
+  function commit(state: CombatModesState, choseChase: boolean) {
+    const savedChase = state.chase || (!choseChase && suppressed);
+    if (choseChase) {
+      suppressed = state.chase && overrideEnabled && isHeld();
+      restoreOnRelease = false;
+      modes.setState({ chase: savedChase && !suppressed });
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, chase: savedChase }));
+    } catch { /* Session settings remain usable. */ }
+    send(modes.state);
+  }
+  const modes = createCombatModes({
+    initial: load(),
+    onChange: (state, changed) => commit(state, changed === 'chase'),
+  }, parent);
   send(modes.state);
+
+  function suppressChase(): boolean {
+    restoreOnRelease = false;
+    if (!modes.state.chase) return false;
+    suppressed = true;
+    modes.setState({chase:false});
+    send(modes.state);
+    return true;
+  }
+  function restoreChase(): void {
+    restoreOnRelease = false;
+    if (!suppressed) return;
+    suppressed = false;
+    modes.setState({chase:true});
+    send(modes.state);
+  }
 
   return {
     modes,
-    update(next) { modes.setState(next); commit(modes.state); },
+    update(next) {
+      modes.setState(next);
+      commit(modes.state,next.chase !== undefined);
+    },
+    get overrideEnabled() { return overrideEnabled; },
+    setOverrideEnabled(on) {
+      overrideEnabled = on;
+      try { localStorage.setItem('jamera.manualChaseOverride',String(on)); } catch { /* Session only. */ }
+    },
+    get movementRevision() {
+      sampleDirection(isHeld());
+      return movementRevision;
+    },
+    manualDirection(held,hasTarget) {
+      sampleDirection(held);
+      if (held && hasTarget && overrideEnabled && modes.state.chase) {
+        if (suppressChase()) onManualOverride?.();
+      } else if (!held && restoreOnRelease) restoreChase();
+    },
+    beforeTarget() {
+      if (isHeld() && overrideEnabled && suppressChase()) onManualOverride?.();
+    },
+    manualRoute() {
+      if (overrideEnabled) movementRevision++;
+      if (overrideEnabled && suppressChase()) onManualOverride?.();
+    },
+    deliberateTarget() {
+      if (isHeld() && overrideEnabled) {
+        suppressChase();
+        restoreOnRelease = suppressed;
+      } else restoreChase();
+    },
+    stopChase: suppressChase,
     destroy: () => modes.destroy(),
   };
 }

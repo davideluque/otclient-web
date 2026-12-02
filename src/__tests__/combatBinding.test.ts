@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindCombat } from '../lib/jamera/combatBinding';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
+import { registerWireSkips } from '../lib/net/7.6/wireSkips';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
@@ -36,6 +37,19 @@ afterEach(() => {
 });
 
 describe('bindCombat', () => {
+  it('rejects a defeated monster still on the map and accepts a living neighbour', () => {
+    const {client, sent} = makeClient();
+    const rat = {id:0x40000001, x:101, y:100, z:7, health:0};
+    const wolf = {...rat, id:0x40000002, health:100};
+    const combat = bindCombat(client, makeWorld([rat, wolf]), true);
+    expect(combat.attackTarget(rat.id)).toBe(false);
+    expect(sent).toHaveLength(0);
+    expect(combat.attackTarget(wolf.id)).toBe(true);
+    expect(combat.targetId).toBe(wolf.id);
+    expect(sent[0][0]).toBe(0xa1);
+    combat.destroy();
+  });
+
   it('refuses a bare argument spell without sending or starting its cooldown', () => {
     const { client, sent } = makeClient();
     const combat = bindCombat(client, makeWorld([]));
@@ -126,13 +140,13 @@ describe('bindCombat', () => {
     // The engaged target dies — re-acquire the nearest living one.
     creatures[1].health = 0;
     vi.advanceTimersByTime(600);
-    expect(sent).toHaveLength(2);
-    expect(sent[1][0]).toBe(0xa1);
-    expect(sent[1][1]).toBe(9);
+    expect(sent.slice(1)).toEqual([[0xa1,0,0,0,0], [0x97]]);
+    binding.confirmStop();
+    expect(sent[3]).toEqual([0xa1,9,0,0,64]);
 
     binding.destroy();
   });
-  it('cycles monsters by distance and keeps replacement targets monster-only', () => {
+  it('cycles monsters by distance and waits for another choice when the target disappears', () => {
     const { client, sent } = makeClient();
     const ids = [0x10000002, 0x80000001, 0x40000003, 0x40000004];
     const creatures = ids.map((id, i) => ({ id, x: [100, 100, 103, 102][i], y: 100, z: 7, health: 100 }));
@@ -140,17 +154,39 @@ describe('bindCombat', () => {
     binding.attackNextMonster();
     expect(binding.targetId).toBe(ids[3]);
     binding.attackNextMonster();
+    binding.confirmStop();
+    expect(sent.at(-1)).toEqual([0xa1,3,0,0,64]);
     expect(binding.targetId).toBe(ids[2]);
     creatures[2].z++;
     vi.advanceTimersByTime(500);
-    expect(binding.targetId).toBe(ids[3]);
+    expect(binding.targetId).toBe(0);
     binding.attackNextMonster();
-    expect(sent).toHaveLength(3);
+    binding.confirmStop();
+    expect(sent.at(-1)).toEqual([0xa1,4,0,0,64]);
+    expect(binding.targetId).toBe(ids[3]);
     creatures[3].health = 0;
     vi.advanceTimersByTime(500);
     expect(binding.targetId).toBe(0);
     binding.destroy();
   });
+  it('attacks only the selected monster after Target next unless automatic targeting was enabled', () => {
+    const {client,sent} = makeClient();
+    const first = {id:0x40000001,x:101,y:100,z:7,health:100};
+    const second = {...first,id:0x40000002,x:102};
+    const binding = bindCombat(client,makeWorld([first,second]));
+    try {
+      binding.attackNextMonster();
+      expect(binding.targetId).toBe(first.id);
+      first.health = 0;
+      vi.advanceTimersByTime(600);
+      expect(sent.filter(packet=>packet[0]===0xa1 && packet[1]===2)).toHaveLength(0);
+      expect(binding.targetId).toBe(0);
+      expect(binding.attacking).toBe(false);
+      binding.setAttacking(true);
+      expect(binding.targetId).toBe(second.id);
+    } finally { binding.destroy(); }
+  });
+
   it('disarms unrestricted auto-attack when a monster search is empty', () => {
     const { client, sent } = makeClient();
     const creatures = [{ id: 0x10000002, x: 101, y: 100, z: 7, health: 0 }];
@@ -253,6 +289,54 @@ it('refreshes the visible attack marker on selection, retarget, cancellation and
   dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
   vi.advanceTimersByTime(600);
   combat.setAttacking(false);
-  expect(seen).toEqual([rat.id, wolf.id, 0, rat.id, 0]);
+  expect(seen).toEqual([rat.id, wolf.id, 0]);
+  combat.destroy();
+});
+
+it('protects a valid Battle selection after an earlier protected player is refused', () => {
+  const {client, sent, dispatcher} = makeClient();
+  const player = {id: 0x10000003, x: 101, y: 100, z: 7, health: 100};
+  const rat = {...player, id: 0x40000001, x: 102};
+  registerWireSkips(dispatcher, client.getProtocol(), () => combat.confirmStop());
+  const combat = bindCombat(client, makeWorld([player, rat]));
+  combat.attackTarget(player.id);
+  combat.attackTarget(rat.id);
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3, 0xa3).buffer));
+  expect(sent.map(p => p[0])).toEqual([0xa1, 0xa1, 0x97]);
+  expect(sent[1]).toEqual([0xa1, 0, 0, 0, 0]);
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xab, 0).buffer));
+  expect(sent.at(-1)).toEqual([0xa1, 1, 0, 0, 64]);
+  expect(combat.targetId).toBe(rat.id);
+  combat.destroy();
+});
+
+it.each([false, true])('rejects stale cancellation before attacking the chosen replacement (early reply %s)', early => {
+  const {client, sent, dispatcher} = makeClient();
+  const cancel = () => dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+  const rat = {id: 0x40000001, x: 101, y: 100, z: 7, health: 100};
+  const wolf = {...rat, id: 0x40000002, x: 102};
+  const world = makeWorld([rat, wolf]);
+  registerWireSkips(dispatcher, client.getProtocol(), () => combat.confirmStop());
+  const combat = bindCombat(client, world, false, {
+    beforeTarget: () => sent.push([0xa0, 2, 0, 1]),
+    deliberateTarget: () => sent.push([0xa0, 2, 1, 1]),
+    stopChase: () => {},
+  });
+  combat.attackTarget(rat.id);
+  combat.setAttacking(false);
+  if (early) cancel(); // Rat was refused before the stop reached the server.
+  combat.attackTarget(wolf.id);
+  if (!early) cancel();
+  cancel(); // Stop's own reply, identical to Rat's refusal.
+  expect(sent.filter(p => p[0] === 0xa1 && p[1] === 2)).toHaveLength(0);
+  expect(sent.at(-1)).toEqual([0x97]);
+  // One available channel, then a refusal of the newly accepted Wolf in a later frame.
+  dispatcher.dispatch(new InputPacket(Uint8Array.of(0xab, 1, 5, 0, 1, 0, 65).buffer));
+  expect(sent.slice(-3)).toEqual([[0xa0, 2, 0, 1], [0xa1, 2, 0, 0, 64], [0xa0, 2, 1, 1]]);
+  expect(combat.targetId).toBe(wolf.id);
+  cancel();
+  expect(combat.targetId).toBe(0);
+  combat.setAttacking(false);
+  expect(sent.at(-1)).toEqual([0xa1, 0, 0, 0, 0]);
   combat.destroy();
 });

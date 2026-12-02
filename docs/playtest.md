@@ -9,7 +9,7 @@ It is off by default. Without the flag nothing is recorded, and no timers or lis
 1. Restart the proxy so it has the `/playtest` endpoint. It prints `Playtest sink: POST /playtest → <absolute path>` when it starts.
 2. Open the game with `playtest=1`:
    - Desktop or phone: `http://<host>:5173/jamera.html?proxy=ws://<host>:8090&playtest=1`
-   - LG TV: `npm run tv:launch -- --playtest` (works with `--metrics` too). `npm run tv:play` only serves the build, so launch with this command after it is running.
+   - LG TV: `npm run tv:play -- --playtest` (works with `--metrics` too) builds, serves and opens the app in playtest mode. To change launch options, run `npm run tv:play -- --playtest` again: it closes the app first, because relaunching an open app keeps its old page and options.
 3. Log in. The Default tab stays selected; open the Playtest tab for one line per check, for example:
 
    `[tap] Stand still. Tap a direction once, ten times, standing still between taps. Expect: each tap moves exactly one tile. When done type: /pt tap ok  (or /pt tap bad <what you saw>)`
@@ -53,9 +53,11 @@ npm run playtest:report -- path/to/results.jsonl
 | `follow` | Each run of steps the server walked you without a move from the client (following or chasing): steps, glide time, and the longest and mean standing time between glides. |
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
 | `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `diaglink` (TV) | Play five minutes with chat and minimap open. Count unexpected diagnostics links, then save a report in Settings → Advanced. |
+| `flee` (TV) | With chase on, target a monster and walk away at least two tiles. Report successful escapes out of three and whether selecting another target restores chase. |
 | `padkeys` (TV) | Type aB7@, then use Delete, Space and Done. Report missed presses from the sofa. |
-| `padloot` (TV) | Open a corpse with the pad. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |
-| `padtile` (TV) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Report missed actions out of three and whether the outline matched the prompt. |
+| `padloot` (TV) | Open a corpse with the pad and immediately hold ✕ when its first slot is marked. Report whether Actions opened on that first hold. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |
+| `interact` (TV, formerly `padtile`) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Count missed actions out of three, text prompts while walking and flashes after each press. Expect zero walking prompts and one flash per use. |
 | `reconnect` (TV) | After a drop, reconnect with the pad. Report the number of attempts to return to the same character. |
 | `padhold` (TV) | In the default layout, tap L3 to acquire a target and hold L3 for one second to clear it. Repeat five times. Report missed or doubled actions out of ten, then verify Classic R3 and L3. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |

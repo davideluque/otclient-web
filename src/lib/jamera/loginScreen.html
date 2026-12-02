@@ -10,6 +10,11 @@
     font-family: system-ui, sans-serif; font-size: 0.9rem;
     padding: 1rem;
   }
+  /* Auto margins center short forms and let tall character lists scroll from the top. */
+  .jamera-login.has-report { justify-content: flex-start; overflow-y: auto; }
+  .jamera-login.has-report > :first-child { margin-top: auto; }
+  .jamera-login.has-report > :last-child { margin-bottom: auto; }
+  .jamera-login.has-report > * { flex-shrink: 0; }
   /* The `display: flex` above overrides the user-agent `[hidden] { display:
      none }` rule, so a JS `el.hidden = true` alone leaves the overlay
      visible. Force `display: none` when hidden so the canvas underneath

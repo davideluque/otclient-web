@@ -3,11 +3,22 @@ import { defineConfig } from '@playwright/test';
 
 const root = resolve(import.meta.dirname, '..');
 const mockPorts = { OT_LOGIN_PORT: '17171', OT_GAME_PORT: '17172' };
+const walkthroughTag = /@controller-walkthrough/;
 
 export default defineConfig({
   testDir: '.',
   timeout: 60_000,
   testMatch: process.env.TV_SMOKE === '1' ? 'e2e-controller.mjs' : 'e2e-*.mjs',
+  projects: process.env.TV_SMOKE === '1' ? undefined : [
+    {
+      name: 'browser',
+      grepInvert: walkthroughTag,
+      // Playwright runs a teardown project even when an earlier scenario fails.
+      // Full CI gives the software renderer to each long walkthrough in turn.
+      teardown: process.env.E2E_FULL_BROWSER_GATE === '1' ? 'controller walkthroughs' : undefined,
+    },
+    {name: 'controller walkthroughs', grep: walkthroughTag, workers: 1},
+  ],
   outputDir: '../test-results',
   use: {
     baseURL: 'http://127.0.0.1:15180',

@@ -16,6 +16,7 @@ export function fakeController() {
   window.padPolls = 0;
   Object.defineProperty(navigator, 'getGamepads', {configurable:true, value: function () {
     window.padPolls++;
+    if (window.observeWalkthroughPad) window.observeWalkthroughPad(pad);
     return [pad.connected ? pad : null];
   }});
   // The repeat test arms a timestamp probe after world entry. Keep only times for its fixed spell.

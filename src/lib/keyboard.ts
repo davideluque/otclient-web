@@ -32,6 +32,8 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
 export interface KeyboardHandle {
   /** The currently held movement direction, or null. */
   readonly heldDirection: Direction | null;
+  /** Read the effective key for a walk poll, accounting for its physical press. */
+  sampleHeldDirection(): Direction | null;
   /** Remove all listeners. */
   destroy(): void;
 }
@@ -42,6 +44,8 @@ export interface KeyboardOptions {
   bindings?: Record<string, KeyAction>;
   /** Fires after the held movement direction changes, including release or blur. */
   onDirectionChange?: () => void;
+  /** A physical direction is about to disappear before a walk poll sampled it. */
+  onMissedPress?: (dir: Direction, startedAt: number) => void;
   /** Fires once for a Ctrl-arrow turn. */
   onTurn?: (direction: Direction) => void;
   /** Fires on toggle actions (e.g. night mode). */
@@ -63,22 +67,27 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // when multiple are held — matches how most games handle WASD.
   const heldKeys = new Set<string>();
   let heldDirection: Direction | null = null;
+  let unsampledSince: number | null = null;
 
   // Ordered stack of pressed movement keys — most recent at end.
   const moveStack: string[] = [];
 
-  function setDirection(dir: Direction | null) {
+  function setDirection(dir: Direction | null, keyDown = false) {
     if (dir === heldDirection) return;
+    if (heldDirection !== null && unsampledSince !== null) opts.onMissedPress?.(heldDirection, unsampledSince);
     heldDirection = dir;
+    // Releasing the newest key can uncover an older, still-held key. A
+    // subsequent poll can resume it, but the release itself is no new press.
+    unsampledSince = keyDown && opts.onMissedPress ? performance.now() : null;
     opts.onDirectionChange?.();
   }
 
-  function recalcDirection() {
+  function recalcDirection(keyDown = false) {
     // Walk the stack from most recent → oldest. First match wins.
     for (let i = moveStack.length - 1; i >= 0; i--) {
       const action = bindings[moveStack[i]];
       if (action?.type === 'move') {
-        setDirection(action.dir);
+        setDirection(action.dir, keyDown);
         return;
       }
     }
@@ -103,7 +112,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
         heldKeys.add(e.code);
         moveStack.push(e.code);
       }
-      recalcDirection();
+      recalcDirection(true);
       e.preventDefault();
     } else if (action.type === 'toggle') {
       // Ignore key repeat — toggles should fire once per press.
@@ -125,6 +134,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   function onBlur() {
     heldKeys.clear();
     moveStack.length = 0;
+    unsampledSince = null;
     setDirection(null);
   }
 
@@ -134,6 +144,10 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   return {
     get heldDirection() { return heldDirection; },
+    sampleHeldDirection() {
+      unsampledSince = null;
+      return heldDirection;
+    },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

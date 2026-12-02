@@ -857,7 +857,14 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   joystickQuery.addEventListener('change', applyJoystickVisibility);
 
   const keyboard = createKeyboard({
-    onDirectionChange: () => walker.sampleInput(),
+    onMissedPress: (dir, startedAt) => {
+      if (joystickDir !== null || readManualDirection() !== dir) return;
+      playtest?.sampleHeld(dir, 'key', startedAt);
+      walker.sampleInput();
+    },
+    onDirectionChange: () => {
+      if (keyboard.heldDirection === null && readManualDirection() === null) walker.sampleInput();
+    },
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
   });
   const stopShortcuts = bindDesktopShortcuts(i => teardownCombat?.castSlot(i),
@@ -881,15 +888,16 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     // update pass sees the live chain and keeps itself armed.
     world.onChange?.();
   };
-  readManualDirection = () => {
+  readManualDirection = (sampleKeyboard = false) => {
     if (settingsPane?.el.classList.contains('open')) return null;
-    return joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
+    return joystickDir ?? (sampleKeyboard ? keyboard.sampleHeldDirection() : keyboard.heldDirection)
+      ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
   };
   const walker = createWalkController({
     client,
     world,
     getHeldDirection: () => {
-      const dir = readManualDirection();
+      const dir = readManualDirection(true);
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
@@ -948,7 +956,7 @@ let teardownShop: ShopBindingHandle | null = null;
 let teardownInteractions: InteractionsHandle | null = null;
 
 // Per-session combat controls (spell circles + auto-attack).
-let readManualDirection: () => Direction | null = () => null;
+let readManualDirection: (sampleKeyboard?: boolean) => Direction | null = () => null;
 let teardownCombat: CombatBindingHandle | null = null;
 let screenWakeLock: ScreenWakeLockHandle | null = null;
 let teardownMinimap: MinimapBindingHandle | null = null;

@@ -56,7 +56,7 @@ export interface Playtest {
   enterGame(ctx: PlaytestGameContext): void;
   leaveGame(): void;
   /** Every walk-controller tick: the held direction and which input holds it. */
-  sampleHeld(dir: number | null, source: string): void;
+  sampleHeld(dir: number | null, source: string, at?: number): void;
   /** A walk packet left the client. */
   stepSent(): void;
   /** The walk controller held a due move back (fixed gate label). */
@@ -285,7 +285,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     recorder,
     enterGame,
     leaveGame,
-    sampleHeld: (dir, source) => game?.tap.sample(dir, source, performance.now()),
+    sampleHeld: (dir, source, at = performance.now()) => game?.tap.sample(dir, source, at),
     stepSent: () => { game?.tap.sent(); game?.follow.end(performance.now(), true); },
     walkBlocked: (gate) => game?.tap.blocked(gate),
     handleChat,

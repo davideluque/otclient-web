@@ -31,8 +31,8 @@ import type { Direction } from '../player';
  * Every press owes exactly one move: one released before a gate opens
  * is still sent once the gate opens (up to MAX_OWED_TAPS waiting).
  *
- * The controller samples the combined input on its timer and when the
- * keyboard changes direction, so a press and release between ticks count.
+ * The controller polls the combined input on its timer. A keyboard press
+ * ending before its first poll gets one sample while it is still held.
  */
 export interface WalkControllerOptions {
   client: GameClient;

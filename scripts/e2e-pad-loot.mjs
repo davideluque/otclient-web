@@ -26,7 +26,7 @@ async function start(page,w=1280,h=720,full=false) {
   await page.setViewportSize({width:w,height:h});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
-  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/jamera.html?' + (w === 390 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
   await page.getByLabel('Account number').fill('1');
@@ -182,3 +182,46 @@ test('left stick and spell work while looting, damage frees controls, and walkin
   await expect(page.locator('.container-pane .window')).toHaveCount(0);
   await expect(page.locator(marker)).toHaveCount(0);
 });
+
+// Deliver the regular mock container reply between controller samples. Both histories
+// reach the same selected stack; only the timing of the player's Cross press differs.
+for (const [width,height,heldAtFocus] of [[1280,720,false],[390,844,false],[1280,720,true]]) {
+  test('first corpse hold at '+width+(heldAtFocus ? ' carried across focus' : ' after focus'), async ({page},info) => {
+    let queueReply = false;
+    const queued = [];
+    let deliver;
+    await page.routeWebSocket('**/game', ws => {
+      const server = ws.connectToServer();
+      deliver = data => ws.send(data);
+      server.onMessage(data => { if (queueReply) queued.push(data); else ws.send(data); });
+    });
+    await page.clock.install();
+    await start(page,width,height);
+    queueReply = true;
+    await short(page,11);
+    await expect.poll(() => queued.length).toBeGreaterThan(0);
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()+100)));
+    const cross = down => page.evaluate(down => {
+      const button = window.testPad.buttons[0];
+      button.pressed = down;
+      button.value = down ? 1 : 0;
+    },down);
+    if (heldAtFocus) await cross(true);
+    queueReply = false;
+    queued.forEach(deliver);
+    await expect(page.locator(marker)).toHaveText('5');
+    if (!heldAtFocus) await cross(true);
+    await page.clock.runFor(50);
+    await page.clock.fastForward(600);
+    const sheet = page.locator('.action-sheet');
+    if (heldAtFocus) {
+      await expect(sheet).toHaveCount(0);
+      await cross(false);
+      await page.clock.runFor(50);
+      await expect(page.locator(marker)).toHaveText('5');
+      return;
+    }
+    await page.screenshot({path:info.outputPath('first-hold-'+width+'x'+height+'.png')});
+    await expect(sheet.getByRole('button',{name:'Take some…'})).toBeVisible();
+  });
+}

@@ -6,7 +6,7 @@ import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld } from './worldControls';
 import { gestureLabels, type Gesture } from './gestures';
 import { glyphs } from './bindings';
-import { idle, mapFrame } from './mapping';
+import { idle, mapFrame, transferPaneFocus } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
@@ -356,6 +356,18 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', reset);
+  function beforeLootFocus() {
+    for (const pane of panes) if (pane !== lootPanes) pane.leave();
+    if (!state.connected || !profile || document.hidden || suspended || topSurface()) return;
+    // The server can focus a corpse between gamepad frames. Consume buttons already
+    // down at that boundary, so the first press after the slot appears is a fresh edge.
+    const pad = device.readSelected();
+    if (!pad) return;
+    const snapshot = normalize(pad,profile);
+    const now = performance.now();
+    state = state.mode === 'pane' ? transferPaneFocus(state,snapshot,now)
+      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures);
+  }
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
     worldActions?.destroy(); worldActions = null; worldHint = '';
@@ -377,8 +389,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>]) {
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
-        () => { for (const pane of panes) if (pane !== lootPanes) pane.leave(); },args[5],
-        () => showPrompt(activePane(), currentScope(), performance.now()));
+        beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()));
       panes.push(lootPanes);
     },
     expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {

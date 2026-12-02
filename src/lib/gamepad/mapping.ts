@@ -39,6 +39,24 @@ export function idle(): Mapping {
     held: null, blockDirection: false, repeatAt: 0, repeatingSlots: 0, retryCastAt: 0, layer: 0 };
 }
 
+const paneButtons = ['cross','circle'] as const;
+
+// Only the two item buttons switch owners between open panes. Walking,
+// targeting and held spells continue using their existing mapping state.
+export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number): Mapping {
+  const pressed = new Set(prev.pressed);
+  const panePress: Mapping['panePress'] = {};
+  for (const button of paneButtons) {
+    if (snapshot.pressed.has(button)) {
+      pressed.add(button);
+      panePress[button] = {key:button, since:now, finished:true};
+    } else {
+      pressed.delete(button);
+    }
+  }
+  return {...prev, pressed, panePress};
+}
+
 const defaults = defaultGestures(false);
 export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults): Mapping {
   if (!pad) return idle();
@@ -55,7 +73,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const direction = dpad < 0 ? mode === 'pane' ? null : left : dpad as Direction;
   const transition = !prev.connected || prev.mode !== mode;
   const blockDirection = direction !== null && (transition || prev.blockDirection);
-  const leftBlocked = left !== null && (transition || !!prev.leftBlocked);
+  const walkingIntoPane = mode === 'pane' && prev.mode === 'game' && prev.held !== null &&
+    !cardinals.some(button => prev.pressed.has(button));
+  const leftBlocked = left !== null && !walkingIntoPane && (transition || !!prev.leftBlocked);
   const held = mode === 'pane' && !leftBlocked ? left : mode === 'game' && !blockDirection ? direction : null;
   const actions: Action[] = [];
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
@@ -63,7 +83,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const gestureState = gestureFrame(prev.gestures, pad, allowGesture, gestures, now);
   const panePress: Mapping['panePress'] = {};
   if (mode === 'pane') {
-    for (const button of ['cross','circle'] as const) {
+    for (const button of paneButtons) {
       const old = prev.panePress?.[button];
       if (!pressed.has(button) && !old) continue;
       const key = (pressed.has('l1') ? 'l1:' : '')+button;

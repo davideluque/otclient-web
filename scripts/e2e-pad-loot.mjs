@@ -26,7 +26,7 @@ async function start(page,w=1280,h=720,full=false) {
   await page.setViewportSize({width:w,height:h});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
-  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/jamera.html?' + (w === 390 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
   await page.getByLabel('Account number').fill('1');
@@ -37,6 +37,8 @@ async function start(page,w=1280,h=720,full=false) {
   await page.waitForFunction(()=>window.jameraWorld?.getTile(100,100,7)?.items.some(item=>item.id===106));
   await neutral(page);
   await page.evaluate(()=> {window.testPad.axes[3] = -1;});
+  // First establish the server-confirmed turn. Before this packet, south's Use is correct.
+  await expect.poll(()=>page.evaluate(()=>window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId).direction)).toBe(0);
   await expect(page.locator(prompt)).toHaveText('R3 · Open');
   await page.evaluate(()=> {window.testPad.axes[3] = 0;});
   await neutral(page);
@@ -61,9 +63,39 @@ async function open(page) {
   await expect(page.locator(prompt)).toContainText('Create Take all');
 }
 
+test.afterEach(async ({page},info) => {
+  if (info.status === info.expectedStatus || page.isClosed()) return;
+  const state = await page.evaluate(() => ({
+    transitions:window.lootFocusChanges,
+    polls:window.padPolls,
+    time:performance.now(),
+    facing:window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId)?.direction,
+    guide:document.querySelector('.controller-world-action')?.textContent,
+    activeContainer:document.querySelector('[data-pad-focused]')?.getAttribute('data-container-id'),
+    modal:[...document.querySelectorAll('[role=dialog],dialog[open],.game-menu-pane.open,.full-chat.open')]
+      .filter(el=>el.getClientRects().length).map(el=>el.className),
+  }));
+  await info.attach('controller-loot-state',{body:JSON.stringify(state,null,2),contentType:'application/json'});
+});
+
 for (const [width,height] of [[1280,720],[1920,1080]]) {
   test((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,async({page})=>{
     await start(page,width,height);
+    if (width === 1920) {
+      // Capture the same DOM update that paints or removes the selected stack.
+      // A later gamepad frame must not be required to correct the visible controls.
+      await page.evaluate(() => {
+        window.lootFocusChanges = [];
+        let focused = false;
+        new MutationObserver(() => {
+          const selected = !!document.querySelector('.container-pane [data-pad-slot]');
+          if (selected === focused) return;
+          focused = selected;
+          window.lootFocusChanges.push({selected, guide:document.querySelector('.controller-world-action').textContent,
+            polls:window.padPolls,time:performance.now(),container:document.querySelector('[data-pad-focused]')?.getAttribute('data-container-id')});
+        }).observe(document.body,{subtree:true,attributes:true,childList:true,attributeFilter:['data-pad-slot']});
+      });
+    }
     await open(page);
     for(const selector of [marker,prompt]) {
       const r=await page.locator(selector).boundingBox();
@@ -73,6 +105,11 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     if (width === 1920) {
       await short(page,1);
       await expect(page.locator(marker)).toHaveCount(0);
+      const changes = await page.evaluate(()=>window.lootFocusChanges);
+      expect(changes).toHaveLength(2);
+      expect(changes[0]).toMatchObject({selected:true,guide:expect.stringContaining('Create Take all')});
+      expect(changes[1].selected).toBe(false);
+      expect(changes[1].guide).not.toContain('Create Take all');
       return;
     }
     await holdSheet(page,0);
@@ -145,3 +182,46 @@ test('left stick and spell work while looting, damage frees controls, and walkin
   await expect(page.locator('.container-pane .window')).toHaveCount(0);
   await expect(page.locator(marker)).toHaveCount(0);
 });
+
+// Deliver the regular mock container reply between controller samples. Both histories
+// reach the same selected stack; only the timing of the player's Cross press differs.
+for (const [width,height,heldAtFocus] of [[1280,720,false],[390,844,false],[1280,720,true]]) {
+  test('first corpse hold at '+width+(heldAtFocus ? ' carried across focus' : ' after focus'), async ({page},info) => {
+    let queueReply = false;
+    const queued = [];
+    let deliver;
+    await page.routeWebSocket('**/game', ws => {
+      const server = ws.connectToServer();
+      deliver = data => ws.send(data);
+      server.onMessage(data => { if (queueReply) queued.push(data); else ws.send(data); });
+    });
+    await page.clock.install();
+    await start(page,width,height);
+    queueReply = true;
+    await short(page,11);
+    await expect.poll(() => queued.length).toBeGreaterThan(0);
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()+100)));
+    const cross = down => page.evaluate(down => {
+      const button = window.testPad.buttons[0];
+      button.pressed = down;
+      button.value = down ? 1 : 0;
+    },down);
+    if (heldAtFocus) await cross(true);
+    queueReply = false;
+    queued.forEach(deliver);
+    await expect(page.locator(marker)).toHaveText('5');
+    if (!heldAtFocus) await cross(true);
+    await page.clock.runFor(50);
+    await page.clock.fastForward(600);
+    const sheet = page.locator('.action-sheet');
+    if (heldAtFocus) {
+      await expect(sheet).toHaveCount(0);
+      await cross(false);
+      await page.clock.runFor(50);
+      await expect(page.locator(marker)).toHaveText('5');
+      return;
+    }
+    await page.screenshot({path:info.outputPath('first-hold-'+width+'x'+height+'.png')});
+    await expect(sheet.getByRole('button',{name:'Take some…'})).toBeVisible();
+  });
+}

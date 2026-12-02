@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {walkthrough} from './controller-walkthrough.mjs';
 import {fakeController,press,select,tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
@@ -22,7 +23,7 @@ async function sayThroughChat(page,text) {
   await page.locator('.full-chat-close').click();
   await neutral(page);
 }
-async function start(page,w=1280,h=720,full=false) {
+async function start(page,w=1280,h=720,full=false,checkpoint) {
   await page.setViewportSize({width:w,height:h});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
@@ -33,8 +34,10 @@ async function start(page,w=1280,h=720,full=false) {
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in',exact:true}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
+  checkpoint?.('Open chat and await the loot fixture');
   await sayThroughChat(page,full ? 'fixture loot full' : 'fixture loot');
   await page.waitForFunction(()=>window.jameraWorld?.getTile(100,100,7)?.items.some(item=>item.id===106));
+  checkpoint?.('Turn north and await the confirmed direction and prompt');
   await neutral(page);
   await page.evaluate(()=> {window.testPad.axes[3] = -1;});
   // First establish the server-confirmed turn. Before this packet, south's Use is correct.
@@ -79,8 +82,10 @@ test.afterEach(async ({page},info) => {
 });
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
-  test((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,async({page})=>{
-    await start(page,width,height);
+  walkthrough((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,async({page,checkpoint})=>{
+    checkpoint('Login and select the character');
+    await start(page,width,height,false,checkpoint);
+    checkpoint('Open the corpse and check its focus geometry');
     if (width === 1920) {
       // Capture the same DOM update that paints or removes the selected stack.
       // A later gamepad frame must not be required to correct the visible controls.
@@ -112,17 +117,20 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       expect(changes[1].guide).not.toContain('Create Take all');
       return;
     }
+    checkpoint('Hold Cross and navigate the stack amount dialog');
     await holdSheet(page,0);
     await select(page,'.action-sheet-backdrop','Take some…');
     await select(page,'[data-pad-dialog]','More');
     await expect(page.locator('[data-pad-dialog] output')).toHaveText('2');
     await select(page,'[data-pad-dialog]','Take');
     await expect(page.locator(marker)).toHaveText('3');
+    checkpoint('Take the remaining stack and use the food');
     await short(page,0);
     await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
     await holdSheet(page,0);
     await select(page,'.action-sheet-backdrop','Use');
     await expect(page.locator('.container-pane .cell.filled')).toHaveCount(1);
+    checkpoint('Check server acknowledgements in chat');
     await ackCount(page,'Backpack received',2);
   });
 }

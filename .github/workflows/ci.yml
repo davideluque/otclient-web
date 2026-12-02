@@ -28,6 +28,15 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:e2e
+      - name: Retain failing controller walkthroughs
+        if: failure() && hashFiles('test-results/*/controller-walkthrough.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: controller-walkthroughs
+          path: |
+            test-results/*/controller-walkthrough.json
+            test-results/*/trace.zip
+            test-results/*/test-failed-*.png
 
   security:
     runs-on: ubuntu-latest

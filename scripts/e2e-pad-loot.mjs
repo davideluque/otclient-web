@@ -107,6 +107,27 @@ test.afterEach(async ({page},info) => {
     modal:[...document.querySelectorAll('[role=dialog],dialog[open],.game-menu-pane.open,.full-chat.open')]
       .filter(el=>el.getClientRects().length).map(el=>el.className),
   }));
+  // The CI reporter prints attachment paths. Keep one bounded line of mock state in its log.
+  const number = value => Number.isFinite(value) ? Math.round(value) : null;
+  function guide(label) {
+    if (!label) return 'hidden';
+    if (label === 'R3 · Use') return 'use';
+    if (label === 'R3 · Open') return 'open';
+    return label.includes('Create Take all') ? 'loot' : 'other';
+  }
+  function frame(sample) {
+    if (!sample) return null;
+    const items = 'underfoot' in sample
+      ? {north:number(sample.north), underfoot:number(sample.underfoot), south:number(sample.south)} : null;
+    return {ms:number(sample.time), polls:number(sample.polls), facing:number(sample.facing), guide:guide(sample.guide), items};
+  }
+  const transitions = state.transitions || [];
+  const lastSlot = transitions[transitions.length - 1];
+  console.error('controller-loot-state ' + JSON.stringify({
+    before:frame(state.turn?.before), confirmed:frame(state.turn?.confirmed), last:frame(state),
+    slotChanges:transitions.length, selected:lastSlot ? !!lastSlot.selected : null, slotGuide:lastSlot ? guide(lastSlot.guide) : null,
+    container:state.activeContainer == null ? null : number(Number(state.activeContainer)), modals:state.modal.length,
+  }));
   const path = info.outputPath('controller-loot-state.json');
   await writeFile(path, JSON.stringify(state, null, 2));
   await info.attach('controller-loot-state', {path, contentType:'application/json'});

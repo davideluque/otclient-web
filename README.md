@@ -154,3 +154,7 @@ MIT
 A daily audit of the lockfile on `main` opens or updates a tracking issue when it fails. Check the linked run for the affected package and dependency chain, or a registry error. Reproduce with `npm ci` and `npm run audit:ci`. Use `npm explain <package>` to find the direct dependency, then test the smallest patched upgrade.
 
 If no patched release exists, record the upstream advisory, affected usage and any available mitigation in the issue. Investigate removing or replacing the vulnerable dependency. Keep the issue open until the audit passes. The required pull-request check continues to enforce the same high-severity threshold.
+
+### Music tracks
+
+Put a redistributable MP3 in `public/audio/` and list its file, creator, source and licence in `music.json` under town, wilderness or dungeon. The bundled eight-second silent track was generated for this project and is dedicated to the public domain under CC0 1.0. Jamera zones use inclusive surface rectangles centered on temple coordinates from the server map at revision 4a0be91630928d4512e061491c7d62890719c5ac. The 24-tile radius is an editable approximation. Floors below ground take precedence. In Settings → Sound, turn Music off or set Music volume to 0% to stop streaming. Music starts at 12% on a TV and is off on phones until enabled.

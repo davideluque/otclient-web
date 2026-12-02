@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- plain ESM helper script without type declarations
-import { firewallWarning, hostState, isTVHost, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
+import { firewallWarning, hostState, isTVHost, launchPlan, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
 
 describe('tv:play decisions', () => {
   it('pulls only on a clean main', () => {
@@ -99,5 +99,11 @@ describe('tv:play decisions', () => {
     // tv:play allows Node itself when toggling, so only block-all still matters.
     expect(firewallWarning(on, open, blocked, true)).toBeNull();
     expect(firewallWarning(on, blockAll, blocked, true)).toContain('Block all incoming connections');
+  });
+
+  it('opens the TV app with the launch options it was given', () => {
+    expect(launchPlan([])).toEqual([]);
+    expect(launchPlan(['--no-update', '--playtest', '--metrics'])).toEqual(['--playtest', '--metrics']);
+    expect(launchPlan(['--playtest', '--no-launch'])).toBeNull();
   });
 });

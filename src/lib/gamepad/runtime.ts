@@ -127,7 +127,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return scope;
   }
   function goBack(surface: HTMLElement | null) {
-    if (surface?.matches('.jamera-login')) cancelCharacterSelect();
+    const report = document.activeElement?.closest<HTMLElement>('[data-diagnostic-report]');
+    if (report && surface?.contains(report)) report.querySelector<HTMLButtonElement>('[data-pad-back]')?.click();
+    else if (surface?.matches('.jamera-login')) cancelCharacterSelect();
     else back(surface);
   }
   // Options toggles the game menu: from any depth it closes every open surface.

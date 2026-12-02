@@ -88,7 +88,7 @@ export async function select(page, selector, label) {
     const decision = await page.evaluate(({selector,label}) => {
       const root = document.querySelector(selector);
       if (!root) return 'wait';
-      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled')).filter(e => e.getClientRects().length);
+      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled,a[tabindex="0"]')).filter(e => e.getClientRects().length);
       const dest = items.find(e => (e.getAttribute('aria-label') || e.textContent).trim() === label || e.textContent.trim().startsWith(label + '  ·'));
       if (!dest) return 'wait';
       const current = items.indexOf(document.activeElement && document.activeElement.classList.contains('pad-field-target')

@@ -121,10 +121,12 @@ export class GameClient {
       // Login sockets normally close after delivering the list. Only an
       // earlier close strands the form waiting for a reply that cannot arrive.
       if (this.state !== 'logging_in') return;
+      recordFailure('Connection unavailable');
       this.events.onLoginError?.('Login connection closed. Please retry.');
       this.setState('disconnected');
     });
     this.loginConn.setErrorHandler((err) => {
+      if (this.state === 'logging_in') recordFailure('Connection unavailable');
       this.events.onLoginError?.(err);
       this.setState('disconnected');
     });
@@ -134,6 +136,7 @@ export class GameClient {
       const loginPacket = this.protocol.login.buildLoginRequest(accountNumber, password);
       this.loginConn.send(loginPacket);
     } catch {
+      if (this.state === 'logging_in' || this.state === 'entering_game') recordFailure('Connection unavailable');
       this.setState('disconnected');
     }
   }
@@ -174,14 +177,18 @@ export class GameClient {
     });
 
     this.gameConn.setCloseHandler(() => {
+      const admissionFailed = this.state === 'entering_game';
       this.setState('disconnected');
+      if (admissionFailed) recordFailure('Connection unavailable');
       this.events.onDisconnect?.();
     });
 
     this.gameConn.setErrorHandler((err) => {
+      const admissionFailed = this.state === 'entering_game';
       this.gameConn?.disconnect();
       this.events.onLoginError?.(err);
       this.setState('disconnected');
+      if (admissionFailed) recordFailure('Connection unavailable');
     });
 
     try {
@@ -204,6 +211,7 @@ export class GameClient {
         this.gameConn.setXteaKey(this.xteaKey);
       }
     } catch {
+      if (this.state === 'logging_in' || this.state === 'entering_game') recordFailure('Connection unavailable');
       this.setState('disconnected');
     }
   }
@@ -277,6 +285,7 @@ export class GameClient {
     const response = this.protocol.login.parseLoginResponse(packet);
 
     if (this.protocol.login.isLoginError(response)) {
+      recordFailure('Account login refused');
       this.events.onLoginError?.(response.message);
       this.setState('disconnected');
       return;

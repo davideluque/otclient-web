@@ -61,6 +61,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return '';
   }
   let hud: ReturnType<typeof createControllerHUD> | null = null;
+  function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number, worldPrompt = '') {
+    hud?.prompt(now < hintUntil && worldHint ? worldHint : pane && !ui ? pane.legend : worldPrompt);
+  }
   let sheet: ReturnType<typeof openBindings> | null = null;
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
@@ -304,8 +307,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'phrases') openPhrases(say,fullChat);
     }
     if (combat && hud) {
-      const prompt = worldActions?.update(!!snapshot && !ui && !focusedPane, binding => interactionLabel(next.layer, binding));
-      hud.prompt(now < hintUntil && worldHint ? worldHint : focusedPane && !ui ? focusedPane.legend : prompt ?? '');
+      const pane = activePane(); // A press above can leave or enter a pane this frame.
+      const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding));
+      showPrompt(pane, ui, now, prompt);
       hud.update(next.layer, words, combat.cooldownUntil, now);
     }
   });
@@ -381,7 +385,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>]) {
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
-        beforeLootFocus,args[5]);
+        beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()));
       panes.push(lootPanes);
     },
     expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {

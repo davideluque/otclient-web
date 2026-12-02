@@ -30,6 +30,9 @@ test('a game-server refusal returns to the login form with its reason', async ({
   expect(JSON.parse(text)).toContainEqual({ level: 'error', message: 'Game login refused', time: expect.any(String) });
   expect(text).not.toContain('maintenance');
 
+  await page.getByRole('button',{name:'Dismiss diagnostics'}).click();
+  await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+
   // A fresh login with an admitted account enters the world.
   await page.getByLabel('Account number').fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');

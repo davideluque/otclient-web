@@ -54,9 +54,10 @@ export function createDevControls(toggles: DevToggle[]): DevControlsHandle {
   root.appendChild(panel);
 
   let expanded = false;
-  collapseBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
+  collapseBtn.setAttribute('aria-expanded', 'false');
+  collapseBtn.addEventListener('click', () => {
     expanded = !expanded;
+    collapseBtn.setAttribute('aria-expanded', String(expanded));
     panel.style.display = expanded ? 'block' : 'none';
     collapseBtn.textContent = expanded ? 'Dev ▾' : 'Dev';
   });

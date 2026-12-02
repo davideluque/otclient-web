@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createKeyboard } from '../lib/keyboard';
 import { createWalkController } from '../lib/jamera/walkController';
+import { createFullChatView } from '../lib/chat/FullChatView';
+import { ChatManager } from '../lib/chat/ChatManager';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { ClientOp } from '../lib/net/7.6/opcodes';
 import type { GameClient } from '../lib/net/common/GameClient';
@@ -28,7 +30,9 @@ function fixture(stepMs = 240, tickMs = 25) {
   } as unknown as GameClient;
   const keyboard = createKeyboard({
     onMissedPress: () => walker.sampleInput(),
-    onDirectionChange: () => {
+    onTurn: direction => client.send(protocol.movement.buildTurn(direction)),
+    onDirectionChange: cancelled => {
+      if (cancelled) { walker.discardInput(); return; }
       if (keyboard.heldDirection === null) walker.sampleInput();
     },
   });
@@ -51,6 +55,53 @@ it.each([150, 240])('sends one step for a 160 ms keyboard tap on %i ms ground', 
   key('keyup', 'ArrowRight');
   vi.advanceTimersByTime(800);
   expect(sent.map(p => p.opcode)).toEqual([ClientOp.MoveEast]);
+});
+
+function fullChat() {
+  const chat = createFullChatView(new ChatManager(), protocol, () => {}, document.body, {});
+  // jsdom does not lay out the native chat view. Mirror its display:none/open rule.
+  vi.spyOn(chat.el, 'getClientRects').mockImplementation(() =>
+    (chat.el.classList.contains('open') ? [new DOMRect(0, 0, 800, 600)] : []) as unknown as DOMRectList);
+  return chat;
+}
+
+it('keeps walking and Ctrl-arrow turns out of open Chat, including its focused Send button', () => {
+  const sent = fixture(240, 250);
+  const chat = fullChat();
+  try {
+    chat.open();
+    const send = chat.el.querySelector<HTMLButtonElement>('.full-chat-input-row button')!;
+    send.focus();
+    key('keydown', 'ArrowRight', send);
+    vi.advanceTimersByTime(100);
+    key('keyup', 'ArrowRight', send);
+    send.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', ctrlKey: true, bubbles: true }));
+    key('keydown', 'ArrowLeft', document.body);
+    chat.close();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft', repeat: true }));
+    vi.advanceTimersByTime(500);
+    key('keyup', 'ArrowLeft');
+    expect(sent).toEqual([]);
+    key('keydown', 'ArrowRight');
+    vi.advanceTimersByTime(100);
+    key('keyup', 'ArrowRight');
+    expect(sent.map(p => p.opcode)).toEqual([ClientOp.MoveEast]);
+  } finally { chat.destroy(); }
+});
+
+it('discards an unsampled world press when Chat takes focus before keyup', () => {
+  const sent = fixture(240, 250);
+  const chat = fullChat();
+  try {
+    key('keydown', 'ArrowRight');
+    vi.advanceTimersByTime(10);
+    chat.open();
+    chat.el.querySelector<HTMLButtonElement>('.full-chat-input-row button')!.focus();
+    chat.close();
+    key('keyup', 'ArrowRight');
+    vi.advanceTimersByTime(500);
+    expect(sent).toEqual([]);
+  } finally { chat.destroy(); }
 });
 
 it('keeps the normal first-send and repeat times for a sustained keyboard hold', () => {

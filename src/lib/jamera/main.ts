@@ -862,7 +862,12 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       playtest?.sampleHeld(dir, 'key', startedAt);
       walker.sampleInput();
     },
-    onDirectionChange: () => {
+    onDirectionChange: cancelled => {
+      if (cancelled && joystickDir === null) {
+        walker.discardInput();
+        playtest?.sampleHeld(null, 'key');
+        return;
+      }
       if (keyboard.heldDirection === null && readManualDirection() === null) walker.sampleInput();
     },
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),

@@ -63,6 +63,8 @@ export type WalkGate = 'queued' | 'full' | 'spacing' | 'lookahead' | 'suppressed
 export interface WalkControllerHandle {
   /** Sample a movement input change using the same pacing and queue as a timer tick. */
   sampleInput(): void;
+  /** Drop unsent manual input when a modal or another window takes focus. */
+  discardInput(): void;
   destroy(): void;
   /**
    * The server cancelled the walk (0xB5): flush the pipeline now instead
@@ -219,6 +221,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
 
   return {
     sampleInput: tick,
+    discardInput() { press = null; owed = []; },
     destroy: () => clearInterval(timer),
     cancel: (dir?: Direction | null) => {
       telemetry('walk-cancel', { outstanding: sent.length });

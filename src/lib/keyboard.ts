@@ -1,4 +1,5 @@
 import { Direction } from './player';
+import { observeSurfaces, topSurface } from './gamepad/focus';
 
 // --- Key bindings ---
 
@@ -43,7 +44,7 @@ export interface KeyboardOptions {
    *  override specific keys while keeping the rest. */
   bindings?: Record<string, KeyAction>;
   /** Fires after the held movement direction changes, including release or blur. */
-  onDirectionChange?: () => void;
+  onDirectionChange?: (cancelled: boolean) => void;
   /** A physical direction is about to disappear before a walk poll sampled it. */
   onMissedPress?: (dir: Direction, startedAt: number) => void;
   /** Fires once for a Ctrl-arrow turn. */
@@ -68,6 +69,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   const heldKeys = new Set<string>();
   let heldDirection: Direction | null = null;
   let unsampledSince: number | null = null;
+  let surfaces: MutationObserver | undefined;
 
   // Ordered stack of pressed movement keys — most recent at end.
   const moveStack: string[] = [];
@@ -76,10 +78,16 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     if (dir === heldDirection) return;
     if (heldDirection !== null && unsampledSince !== null) opts.onMissedPress?.(heldDirection, unsampledSince);
     heldDirection = dir;
+    if (dir === null) {
+      surfaces?.disconnect();
+      surfaces = undefined;
+    } else {
+      surfaces ??= observeSurfaces(checkFocus);
+    }
     // Releasing the newest key can uncover an older, still-held key. A
     // subsequent poll can resume it, but the release itself is no new press.
     unsampledSince = keyDown && opts.onMissedPress ? performance.now() : null;
-    opts.onDirectionChange?.();
+    opts.onDirectionChange?.(false);
   }
 
   function recalcDirection(keyDown = false) {
@@ -95,11 +103,9 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    // Ignore keys when an input/textarea is focused (e.g. chat).
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-
     const action = bindings[e.code];
     if (!action) return;
+    if (e.defaultPrevented || uiOwnsKey(e.target)) return;
 
     if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow')) {
       e.preventDefault();
@@ -109,6 +115,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     }
     if (action.type === 'move') {
       if (!heldKeys.has(e.code)) {
+        // A key pressed in a dialog or before a blur stays there until release.
+        if (e.repeat) return;
         heldKeys.add(e.code);
         moveStack.push(e.code);
       }
@@ -123,24 +131,39 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   function onKeyUp(e: KeyboardEvent) {
     if (!heldKeys.has(e.code)) return;
+    if (uiOwnsKey(e.target)) { onBlur(); return; }
     heldKeys.delete(e.code);
     const idx = moveStack.indexOf(e.code);
     if (idx !== -1) moveStack.splice(idx, 1);
     recalcDirection();
   }
 
-  // Clear all held keys when the window loses focus — prevents stuck
-  // directions when alt-tabbing or switching apps.
+  function uiOwnsKey(target: EventTarget | null): boolean {
+    return document.hidden || (target instanceof HTMLElement
+      && (target.isContentEditable || !!target.closest('input,textarea,select,.quick-chat.open'))) || !!topSurface();
+  }
+
+  // A held press belongs to the world where it began. Losing focus or
+  // opening a dialog cancels it, including a press still waiting for a poll.
   function onBlur() {
     heldKeys.clear();
     moveStack.length = 0;
     unsampledSince = null;
-    setDirection(null);
+    surfaces?.disconnect();
+    surfaces = undefined;
+    if (heldDirection === null) return;
+    heldDirection = null;
+    opts.onDirectionChange?.(true);
   }
 
+  function checkFocus() {
+    if (heldDirection !== null && uiOwnsKey(document.activeElement)) onBlur();
+  }
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
+  document.addEventListener('focusin', checkFocus);
+  document.addEventListener('visibilitychange', checkFocus);
 
   return {
     get heldDirection() { return heldDirection; },
@@ -149,9 +172,12 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
       return heldDirection;
     },
     destroy() {
+      surfaces?.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('focusin', checkFocus);
+      document.removeEventListener('visibilitychange', checkFocus);
     },
   };
 }

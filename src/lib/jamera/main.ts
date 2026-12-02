@@ -878,6 +878,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
     },
+    // Joystick and keyboard directions update on input events. The pad is mapped once per frame.
+    canRepeat: dir => joystickDir !== null || keyboard.heldDirection !== null || !!controller?.stillHolding(dir),
     onStepSent: playtest ? (dir, now) => { playtest.stepSent(); predictStep?.(dir, now); } : predictStep,
     // Paces the first lookahead so a tap is one step (#449).
     stepMs: destination => {

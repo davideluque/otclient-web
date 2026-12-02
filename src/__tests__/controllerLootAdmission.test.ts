@@ -84,6 +84,21 @@ it('lets a left stick already walking east continue as the server opens the firs
   expect(control.heldDirection).toBeNull();
 });
 
+it('rechecks the walking stick between pane frames without consuming spell presses or D-pad navigation', () => {
+  const {control,combat,open,tick,button,pad} = fixture();
+  open(1); tick(32);
+  pad.axes[0] = 1; tick(48);
+  button(2,true); // Square still belongs to the spell bar in a pane.
+  expect(control.stillHolding(Direction.East)).toBe(true);
+  pad.axes[0] = 0; button(15,true); // The pane owns D-pad right.
+  expect(control.stillHolding(Direction.East)).toBe(false);
+  expect(control.stillHolding(Direction.East)).toBe(false);
+  expect(combat.cast).not.toHaveBeenCalled();
+  tick(64);
+  expect(combat.cast).toHaveBeenCalledTimes(1);
+  expect(control.heldDirection).toBeNull();
+});
+
 it('consumes Cross already down when focus transfers to another corpse, without stopping a held walk', () => {
   const {control,open,tick,button,pad,sent} = fixture();
   open(1); tick(32);
@@ -113,11 +128,14 @@ it.each([false,true])('consumes Create pressed before the pane transfer, with L1
 });
 
 it.each([false,true])('accepts fresh Create after release at the pane transfer, with L1 %s', l1Down => {
-  const {open,tick,button,sent} = fixture();
+  const {control,open,tick,button,pad,sent} = fixture();
   open(1,[]); tick(32);
+  pad.axes[0] = 1; tick(40);
   button(8,true); tick(48); // Take all on an empty corpse completes immediately.
   button(8,false); open(2);
-  button(4,l1Down); button(8,true); tick(64);
+  button(4,l1Down); button(8,true);
+  expect(control.stillHolding(Direction.East)).toBe(!l1Down); // L1 + Create opens an overlay.
+  tick(64);
   expect(sent).toEqual(l1Down ? [] : [stackMove(2,0,5)]);
   expect(!!document.querySelector('[aria-label="Quick phrases"]')).toBe(l1Down);
 });

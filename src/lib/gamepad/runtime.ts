@@ -382,6 +382,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (disconnected) networkNotice(reconnect, giveUp);
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
+    stillHolding(dir: Direction) {
+      if (state.held !== dir || !profile) return false;
+      const pad = device.readSelected();
+      if (!pad) return false;
+      // Check the physical direction without consuming button edges before the next gamepad frame.
+      return mapFrame(state, normalize(pad,profile), state.mode, words, performance.now(), repeatSlots, gestures).held === dir;
+    },
     get highlightTile() { return highlightTile; },
     setHighlightTile(on: boolean) {
       highlightTile = on;

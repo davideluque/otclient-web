@@ -24,6 +24,23 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('createWalkController (one-step lookahead)', () => {
+  it('sends the first sampled press and rejects stale repeats between controller frames', () => {
+    const { client, world, sent } = makeFakes();
+    let physical: Direction | null = Direction.South;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.South,
+      canRepeat: dir => physical === dir,
+    });
+    try {
+      physical = null; // The frame saw the press; the stick was released before the walk timer read it.
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.MoveSouth]);
+      world.selfSteps++;
+      vi.advanceTimersByTime(400); // Several eligible walk ticks, still on the same gamepad frame.
+      expect(sent).toEqual([ClientOp.MoveSouth]);
+    } finally { walker.destroy(); }
+  });
+
   it('banks exactly one lookahead move and never a third', () => {
     const { client, world, sent } = makeFakes();
     let held: Direction | null = Direction.East;

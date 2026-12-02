@@ -1,6 +1,7 @@
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './startup-test.mjs';
 import { controllerFlow, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 

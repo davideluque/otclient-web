@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './startup-test.mjs';
 import { fakeController } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 import { spawnMap } from '../src/__tests__/fixtures/spawnMap.ts';

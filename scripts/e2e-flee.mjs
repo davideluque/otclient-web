@@ -1,4 +1,5 @@
-import {expect,test} from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './startup-test.mjs';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, press, tap, tapStick} from './controller-flow.mjs';
 

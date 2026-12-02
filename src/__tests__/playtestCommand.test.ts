@@ -30,6 +30,10 @@ describe('/pt parser', () => {
     expect(tabbed?.kind === 'verdict' && tabbed.note).toBe('a b');
   });
 
+  it('accepts the owner’s hyphenated Settings check', () => {
+    expect(parsePlaytestCommand('/pt settings-look ok')).toEqual({kind:'verdict',check:'settings-look',ok:true,note:''});
+  });
+
   it('flags unknown checks and malformed verdicts', () => {
     expect(parsePlaytestCommand('/pt nope ok')).toEqual({ kind: 'unknown-check', id: 'nope' });
     expect(parsePlaytestCommand('/pt tap')).toEqual({ kind: 'usage' });
@@ -48,7 +52,7 @@ describe('playtest checks registry', () => {
     const ids = PLAYTEST_CHECKS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const check of PLAYTEST_CHECKS) {
-      expect(check.id).toMatch(/^[a-z]{2,12}$/);
+      expect(check.id).toMatch(/^(?:[a-z]{2,12}|settings-look)$/);
       for (const step of check.steps) expect(step).not.toMatch(/\.$/); // checkLine adds the full stops
       expect(check.issue).toMatch(/^#\d+( #\d+)*$/);
       expect(check.title.length).toBeGreaterThan(3);

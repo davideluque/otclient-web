@@ -1,9 +1,9 @@
 import './tv.css';
-import type { SettingsSlider } from '../settingsPane';
+import type { SettingsChoice } from '../settingsPane';
 import { HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize, type HudSize } from '../hudSize';
 const HUD_DEFAULT: HudSize = 2;
 
-export function configureTV(): SettingsSlider[] {
+export function configureTV(): SettingsChoice[] {
   const root = document.documentElement;
   const key = 'jamera.tv.textSize';
   let size = 2;
@@ -24,17 +24,18 @@ export function configureTV(): SettingsSlider[] {
   };
   resize();
   window.addEventListener('resize', resize);
+  const options = ['Small','Medium','Large'].map((label,i)=>({label,value:i+1}));
   return [{
-    kind: 'slider', label: 'TV text size', hint: '1 Small · 2 Medium · 3 Large',
-    min: 1, max: 3, step: 1, get: () => size,
+    kind:'choice', section:'Display', label:'Text size', defaultValue:2,
+    options, get: () => size,
     set(value) {
       size = value;
       root.dataset.tvTextSize = String(size);
       try { localStorage.setItem(key,String(size)); } catch { /* Session only. */ }
     },
   }, {
-    kind: 'slider', label: 'HUD size', hint: '1 Small · 2 Medium · 3 Large (health and mana bars)',
-    min: 1, max: 3, step: 1, get: () => hudSize,
+    kind:'choice', section:'Display', label:'Health and mana bars', defaultValue:HUD_DEFAULT,
+    options, get: () => hudSize,
     set(value) {
       hudSize = parseHudSize(String(value));
       applyHud();

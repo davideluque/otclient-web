@@ -1,0 +1,64 @@
+import { expect, test } from '@playwright/test';
+import { mockAssets } from './mock-assets.mjs';
+
+for (const touch of [false, true]) {
+  test.describe(touch ? 'phone' : 'desktop', () => {
+    test.use({viewport: touch ? {width:390, height:844} : {width:1280, height:720},
+      hasTouch:touch, isMobile:touch});
+
+    test('a Battle press survives a visible health update', async ({page, context}) => {
+      const rat = 0x40000001;
+      const attacks = [];
+      let sendHealth;
+      await page.routeWebSocket('**/game', route => {
+        const server = route.connectToServer();
+        route.onMessage(message => {
+          if (Buffer.isBuffer(message) && message.length === 7 && message[2] === 0xa1)
+            attacks.push(message.readUInt32LE(3));
+          server.send(message);
+        });
+        // A normal creature-health message makes the next Battle refresh observable.
+        sendHealth = () => route.send(Buffer.from([6, 0, 0x8c, 1, 0, 0, 0x40, 73]));
+      });
+      for (const [file, body] of Object.entries(mockAssets))
+        await page.route('**/assets/760/' + file, route => route.fulfill({body}));
+      await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+      await page.getByLabel('Account number').fill('58501');
+      await page.getByLabel('Password', {exact:true}).fill('mock');
+      await page.getByRole('button', {name:'Log in'}).click();
+      await page.getByRole('button', {name:/Trinity/}).click();
+      await expect(page.locator('.hud')).toBeVisible();
+      if (!await page.locator('.battle-list').isVisible()) {
+        await page.locator('.game-menu-btn').click();
+        await page.getByRole('button', {name:'Battle', exact:true}).click();
+      }
+      const row = page.locator('.battle-list .entry').filter({hasText:'Rat'});
+      await expect(row).toBeVisible();
+      const point = await row.locator('.name').evaluate(name => {
+        const box = name.getBoundingClientRect();
+        // This part of the name is exposed even when the minimap overlaps its left side.
+        return {x:box.right - 4, y:box.y + box.height / 2};
+      });
+      await expect.poll(() => page.evaluate(({x,y}) =>
+        document.elementFromPoint(x,y)?.closest('.entry')?.getAttribute('data-id'), point)).toBe(String(rat));
+      const cdp = touch ? await context.newCDPSession(page) : null;
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+      else {
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down();
+      }
+      try {
+        sendHealth();
+        await expect(row.locator('.fill')).toHaveAttribute('style', /width: 73%/);
+      } finally {
+        if (cdp) await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+        else await page.mouse.up();
+      }
+      await expect.poll(() => attacks).toEqual([rat]);
+      await expect(row).toHaveClass(/targeted/);
+      if (touch) await page.touchscreen.tap(point.x, point.y);
+      else await page.mouse.click(point.x, point.y);
+      await expect.poll(() => attacks).toEqual([rat, 0]);
+    });
+  });
+}

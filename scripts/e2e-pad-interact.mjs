@@ -110,6 +110,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(prompt).toHaveText('R3 · Use');
     await page.locator('.game-menu-btn').click();
     await page.getByRole('button',{name:'Settings',exact:true}).click();
+    await page.getByRole('tab',{name:'Controller',exact:true}).click();
     const highlight = page.getByRole('switch',{name:'Highlight the tile I can interact with'});
     await expect(highlight).toHaveAttribute('aria-checked','false');
     await highlight.click();

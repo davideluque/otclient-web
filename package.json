@@ -49,6 +49,8 @@
     "wrangler": "^4.168.0"
   },
   "dependencies": {
+    "@fontsource/alegreya": "^5.3.0",
+    "@fontsource/alegreya-sans": "^5.3.0",
     "pixi.js": "^8.23.0",
     "ws": "^8.23.0"
   },

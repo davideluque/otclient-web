@@ -21,7 +21,8 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     await page.locator('.full-chat-close').click();
     await page.locator('.game-menu-btn').click();
     await page.getByRole('button',{name:'Settings',exact:true}).click();
-    const advanced = page.locator('.settings-section').filter({has:page.getByRole('heading',{name:'Advanced'})});
+    await page.getByRole('tab',{name:'Advanced',exact:true}).click();
+    const advanced = page.getByRole('tabpanel',{name:'Advanced'});
     await expect(advanced).toContainText(/[1-9][0-9]* recorded entr/);
     await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
     const [download] = await Promise.all([

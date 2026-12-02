@@ -90,3 +90,28 @@ describe('bindInventory', () => {
     expect(document.querySelector('.inventory-pane')).toBeNull();
   });
 });
+
+it('reports authoritative equipment replacements and removals until unsubscribed or destroyed', () => {
+  const {client,dispatcher} = makeClient();
+  const binding = bindInventory(client);
+  const counts: (number|undefined)[] = [];
+  const off = binding.subscribeItems(() => counts.push(binding.items.get(10)?.count));
+  function equip(wireSlot:number, count:number) {
+    const p = new OutputPacket();
+    p.addU8(0x78); p.addU8(wireSlot); p.addU16(ARROWS_ID); p.addU8(count);
+    dispatcher.dispatch(new InputPacket(p.toArrayBuffer()));
+  }
+  const clear = new OutputPacket();
+  clear.addU8(0x79); clear.addU8(10);
+  equip(255,9);
+  expect(binding.items.size).toBe(0);
+  equip(10,8); equip(10,3);
+  expect(binding.items.get(10)).toEqual({id:ARROWS_ID,count:3});
+  dispatcher.dispatch(new InputPacket(clear.toArrayBuffer()));
+  off(); equip(10,2);
+  expect(counts).toEqual([8,3,undefined]);
+  binding.destroy();
+  expect(binding.items.size).toBe(0);
+  equip(10,1);
+  expect(binding.items.size).toBe(0);
+});

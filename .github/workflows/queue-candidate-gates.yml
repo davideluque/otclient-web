@@ -1,4 +1,4 @@
-name: Queue candidate gates (one development browser worker)
+name: Queue candidate gates
 on:
   push:
     branches: [validation/queue-20261202]
@@ -11,9 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [development]
+        suite: [development, production-tv]
         candidate:
-          - {issue: "607", sha: "b6fdb8a755eac02d2b0cdff89d3c858427d1e384"}
+          - {issue: "608", sha: "9f4cbd97286867618ce3addee28699ede4111e87"}
+          - {issue: "604", sha: "262e966fe70af7651ee29fa9d6e51b35d791b8de"}
+          - {issue: "603", sha: "96f04919b6ca6908e6537d51e8859e12393d3720"}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +39,7 @@ jobs:
         run: npm test
       - run: npx playwright install --with-deps --only-shell chromium
       - if: matrix.suite == 'development'
-        run: npm run test:e2e -- --workers=1
+        run: npm run test:e2e
       - if: matrix.suite == 'production-tv'
         run: npm run tv:smoke
       - if: failure()

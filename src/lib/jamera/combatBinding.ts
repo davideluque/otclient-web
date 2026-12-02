@@ -35,9 +35,9 @@ export interface CombatBindingHandle {
   /**
    * Attack a specific creature (battle list tap), independently of automatic targeting.
    * Keep the chosen target until it dies or leaves sight.
-   * The same id again disengages (classic battle-list toggle).
+   * The same id again disengages. Returns false if the creature is no longer eligible.
    */
-  attackTarget(id: number): void;
+  attackTarget(id: number): boolean;
   attackNextMonster(): void;
   destroy(): void;
 }
@@ -197,14 +197,15 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
 
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
-  const attackTarget = (id: number): void => {
+  const attackTarget = (id: number): boolean => {
     const include = restrictTargets ? protocol.creature.isMonsterId : undefined;
-    if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return;
+    if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return false;
     if (currentTarget === id) {
       setAttacking(false); // tap the engaged target again = stop
-      return;
+    } else {
+      submitTarget(id, true);
     }
-    submitTarget(id, true);
+    return true;
   };
 
   const reloadSpells = (): void => {

@@ -13,9 +13,11 @@ jobs:
       matrix:
         suite: [development, production-tv]
         candidate:
-          - {issue: "621", sha: "0c9e1e4b3d1227c22f1b86943b2c1ea5ae9a7536"}
-          - {issue: "588", sha: "ffd99c4957f56fc2c330e28b4f716cb334b1d9c3"}
-          - {issue: "598", sha: "f5bf124539dd31aa1f6f32ba854095bad20e1c97"}
+          - {issue: "621", sha: "18643d41455ab7e3acf8eed7a5cd8b99dc764adb"}
+          - {issue: "611", sha: "64fbdec56ee8b17fa2ef0c0a0b021ffa031ba9d0"}
+          - {issue: "614", sha: "0984b062c8a51d862d1c5d282b8f600f9730b5be"}
+          - {issue: "601", sha: "aa0fd1cd9e3d031390212deed7cf5ce6f93d6e93"}
+          - {issue: "617", sha: "2c77d5951c9d366f6879267299f4a78b32a7dead"}
     steps:
       - uses: actions/checkout@v7
         with:

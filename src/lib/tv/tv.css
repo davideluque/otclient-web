@@ -13,7 +13,7 @@ html.tv-layout {font-size:calc(14px + .55vw);
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
 .tv-layout .combat-modes {display:none!important}
-.tv-layout .battle-list {top:calc(212px + var(--hud-grow) + var(--game-inset-top))}
+.tv-layout .battle-list {--minimap-clearance:0px;top:calc(212px + var(--hud-grow) + var(--game-inset-top))}
 .tv-layout .controller-hud {font-size:1.05rem}
 
 html.tv-layout[data-tv-text-size="1"] {font-size:calc(12px + .5vw)}

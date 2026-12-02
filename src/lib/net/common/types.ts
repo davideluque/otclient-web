@@ -534,6 +534,7 @@ export interface MovementProtocol {
 }
 
 export interface ChatProtocol {
+  buildRequestChannels(): OutputPacket;
   /** Small server status messages include action refusals. */
   isMoveRefusal(messageClass: number, text: string): boolean;
   parseSpeak(packet: InputPacket): ChatMessage;

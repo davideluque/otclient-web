@@ -36,7 +36,10 @@ export function fakeController() {
       this.addEventListener('message', event => {
         const bytes = new Uint8Array(event.data);
         if (bytes[2] === 0x66) window.mockReplies.east++;
-        if (bytes[2] === 0xaa || bytes[2] === 0xb4) {
+        if (bytes[2] === 0xb4 && bytes.length >= 6) {
+          const length = bytes[4] | (bytes[5] << 8);
+          window.mockReplies.messages.push(String.fromCharCode.apply(null, bytes.subarray(6, 6 + length)));
+        } else if (bytes[2] === 0xaa) {
           window.mockReplies.messages.push(String.fromCharCode.apply(null, bytes));
         }
       });
@@ -62,7 +65,7 @@ export async function press(page, index, held = true) {
 }
 // Release on the next sampled frame, even when software rendering stalls.
 // A round trip to the test runner while down could turn a tap into a 450 ms hold.
-export async function tapStick(page, index) {
+export async function tap(page, index) {
   await page.evaluate(index => new Promise(done => {
     const button = window.testPad.buttons[index];
     requestAnimationFrame(() => {
@@ -76,7 +79,7 @@ export async function tapStick(page, index) {
     });
   }), index);
 }
-export async function tap(page, index) { await press(page,index); await press(page,index,false); }
+export const tapStick = tap;
 
 // Drive focus using actual D-pad presses. The browser supplies geometry;
 // the test never calls focus(), click(), fill(), or dispatches a key.
@@ -152,9 +155,11 @@ export async function controllerFlow(page, url, production = false, interruptedL
   await tapStick(page,10); await reply('Target 1073741825');
   await tapStick(page,10); await reply('Target 1073741826');
   await press(page,10);
-  try { await reply('Target 0'); } finally { await press(page,10,false); }
+  try {
+    await until(() => page.evaluate(() => window.mockReplies.messages.filter(m => m.endsWith('Target 0')).length === 2), 'explicit stop after switching');
+  } finally { await press(page,10,false); }
   const targets = await page.evaluate(() => window.mockReplies.messages.map(m => /Target (\d+)$/.exec(m)).filter(Boolean).map(match => Number(match[1])));
-  assert.deepEqual(targets,[0x40000001,0x40000002,0]);
+  assert.deepEqual(targets,[0x40000001,0,0x40000002,0]);
   if (!production) {
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Controller spells');

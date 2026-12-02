@@ -43,8 +43,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function use(): string {
     const target = aim();
     if (!target?.tile.inReach) return 'Out of reach';
-    if (target.verb === 'Attack' && target.monsterId !== null) combat.attackTarget(target.monsterId);
-    else if (target.tile.use) {
+    if (target.verb === 'Attack' && target.monsterId !== null) {
+      if (!combat.attackTarget(target.monsterId)) return '';
+    } else if (target.tile.use) {
       if (!interactions.useTile(target.position,(id,itemId) => containerOpened?.(id,target.position,false,itemId))) return '';
     } else return 'Nothing to use here';
     flash = target.position;

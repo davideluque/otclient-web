@@ -160,8 +160,8 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   },
   {
     id: 'padloot', issue: '#463', title: 'Loot a corpse with the controller',
-    steps: ['Take five stacks from a corpse, then take damage while selecting a slot'],
-    verdictHint: 'report missed or duplicate takes out of five and whether combat controls returned on damage',
+    steps: ['Hold ✕ as soon as the first stack is marked, then take five stacks and take damage while selecting a slot'],
+    verdictHint: 'report whether the first hold opened Actions, missed or duplicate takes out of five, and whether damage restored combat controls',
     tvOnly: true,
   },
   {

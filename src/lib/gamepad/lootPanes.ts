@@ -74,8 +74,8 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   function select(id:number) {
     if (!manager.get(id)) return;
-    beforeFocus?.();
     dismiss();
+    beforeFocus?.();
     pressedItem = null; selected = id; selectedWindow = manager.get(id); slot = 0; selectedItem = manager.get(id)?.items[slot];
     paint();
     focusChanged?.();

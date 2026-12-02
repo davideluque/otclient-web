@@ -20,27 +20,33 @@ for (const highlight of [false,true]) test((highlight ? 'opt-in: ' : 'default: '
     const start = world.selfSteps;
     const original = world.onChange;
     const root = window.jameraPixi.stage.children[0];
-    const result = {steps:0, controllerRepaints:0, markedFrames:0, walkingPrompts:0};
-    world.onChange = () => {
-      if (new Error().stack.includes('/gamepad/worldControls')) result.controllerRepaints++;
-      original();
-    };
-    window.testPad.axes[1] = 1; // Pass the Rat and Wolf two and four tiles south.
-    function frame() {
-      result.steps = world.selfSteps - start;
+    const result = {steps:0, frames:0, controllerRepaints:0, markedFrames:0, walkingPrompts:0};
+    let frameId;
+    function observeFrame() {
+      result.frames++;
       if (root.getChildByLabel('Controller interaction tile')?.visible) result.markedFrames++;
       const hint = document.querySelector('.controller-world-action');
       if (hint && !hint.hidden && hint.textContent) result.walkingPrompts++;
+      frameId = requestAnimationFrame(observeFrame);
+    }
+    world.onChange = () => {
+      if (new Error().stack.includes('/gamepad/worldControls')) result.controllerRepaints++;
+      original();
+      // A server can confirm two steps between presentations. Release on the eighth confirmation.
+      result.steps = world.selfSteps - start;
       if (result.steps >= 8) {
         window.testPad.axes[1] = 0;
         world.onChange = original;
+        cancelAnimationFrame(frameId);
         resolve(result);
-      } else requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+      }
+    };
+    frameId = requestAnimationFrame(observeFrame);
+    window.testPad.axes[1] = 1; // Pass the Rat and Wolf two and four tiles south.
   }));
   console.log('Controller interaction walk', JSON.stringify(counts));
   expect(counts.steps).toBe(8);
+  expect(counts.frames).toBeGreaterThan(0);
   expect(counts.walkingPrompts).toBe(0);
   if (highlight) {
     expect(counts.controllerRepaints).toBeGreaterThan(0);

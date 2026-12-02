@@ -40,21 +40,23 @@ export function idle(): Mapping {
 }
 
 const paneButtons = ['cross','circle'] as const;
+const cardinals = ['up', 'right', 'down', 'left'] as const;
+const paneControls = [...paneButtons, 'create', ...cardinals] as const;
 
-// Only the two item buttons switch owners between open panes. Walking,
-// targeting and held spells continue using their existing mapping state.
+// The selected pane owns item gestures, Take all and slot navigation. Sample
+// these at transfer while walking, targeting and spells continue across panes.
 export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number): Mapping {
   const pressed = new Set(prev.pressed);
   const panePress: Mapping['panePress'] = {};
-  for (const button of paneButtons) {
-    if (snapshot.pressed.has(button)) {
-      pressed.add(button);
-      panePress[button] = {key:button, since:now, finished:true};
-    } else {
-      pressed.delete(button);
-    }
+  for (const button of paneControls) {
+    if (snapshot.pressed.has(button)) pressed.add(button);
+    else pressed.delete(button);
   }
-  return {...prev, pressed, panePress};
+  for (const button of paneButtons) {
+    if (pressed.has(button)) panePress[button] = {key:button, since:now, finished:true};
+  }
+  const blockDirection = cardinals.some(button => pressed.has(button));
+  return {...prev, pressed, panePress, direction:null, blockDirection, repeatAt:0};
 }
 
 const defaults = defaultGestures(false);
@@ -62,7 +64,6 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
-  const cardinals = ['up', 'right', 'down', 'left'] as const;
   let dpad = cardinals.findIndex(b => pressed.has(b));
   if (pad.hatDiagonal) {
     const latest = cardinals.findIndex(b => pressed.has(b) && !prev.pressed.has(b));

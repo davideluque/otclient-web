@@ -56,6 +56,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `diaglink` (TV) | Play five minutes with chat and minimap open. Count unexpected diagnostics links, then save a report in Settings → Advanced. |
 | `flee` (TV) | With chase on, target a monster and walk away at least two tiles. Report successful escapes out of three and whether selecting another target restores chase. |
 | `padkeys` (TV) | Type aB7@, then use Delete, Space and Done. Report missed presses from the sofa. |
+| `settings-look` (TV) | From the sofa, change a choice and slider in Display, use L1/R1 and reset with △. Count clipped rows, lost focus and unreadable labels. |
 | `padloot` (TV) | Open a corpse with the pad and immediately hold ✕ when its first slot is marked. Report whether Actions opened on that first hold. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |
 | `interact` (TV, formerly `padtile`) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Count missed actions out of three, text prompts while walking and flashes after each press. Expect zero walking prompts and one flash per use. |
 | `reconnect` (TV) | After a drop, reconnect with the pad. Report the number of attempts to return to the same character. |

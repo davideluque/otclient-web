@@ -6,7 +6,7 @@ import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld } from './worldControls';
 import { gestureLabels, type Gesture } from './gestures';
 import { glyphs } from './bindings';
-import { idle, mapFrame } from './mapping';
+import { idle, mapFrame, transferPaneFocus } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
@@ -354,11 +354,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   document.addEventListener('visibilitychange', reset);
   function beforeLootFocus() {
     for (const pane of panes) if (pane !== lootPanes) pane.leave();
-    if (!state.connected || state.mode !== 'game' || !profile || document.hidden || suspended || currentScope()) return;
+    if (!state.connected || !profile || document.hidden || suspended || topSurface()) return;
     // The server can focus a corpse between gamepad frames. Consume buttons already
     // down at that boundary, so the first press after the slot appears is a fresh edge.
     const pad = device.readSelected();
-    if (pad) state = mapFrame(state, normalize(pad,profile), 'pane', words, performance.now(), repeatSlots, gestures);
+    if (!pad) return;
+    const snapshot = normalize(pad,profile);
+    const now = performance.now();
+    state = state.mode === 'pane' ? transferPaneFocus(state,snapshot,now)
+      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures);
   }
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;

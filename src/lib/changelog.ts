@@ -14,7 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { date: '2026-11-30', text: 'Settings now remembers Show metrics on this device. An explicit metrics launch flag takes precedence for that launch.' },
+  { date: '2026-12-02', text: 'Settings now remembers Show metrics on this device. An explicit metrics launch flag takes precedence for that launch.' },
   { date: '2026-12-02', text: 'Settings now fills the screen. Choose a section to change its settings, with labelled choices and blue focus indicators on TV and phone.' },
   { date: '2026-12-02', text: 'Save a diagnostic report from Settings → Advanced. Failed starts offer a dismissible download link.' },
   { date: '2026-12-02', text: 'Controller interaction hints appear after you stop near a door, ladder, lever or container. R3 briefly marks the tile you used. For a continuous outline, turn on Highlight the tile I can interact with in Settings → Controller.' },

@@ -320,42 +320,64 @@ test('pad navigation keeps editable fields unfocused and pointer entry stays nat
   await expect(account).toHaveValue('123');
 });
 
-test('TV battle list clears the minimap and combat modes are available in Settings', async ({page}, info) => {
+// Capture action and assertion durations without adding a screencast to the software-rendered walkthrough.
+const battleWalkthrough = test.extend({
+  trace: {mode:'retain-on-failure', screenshots:false, snapshots:false, sources:false},
+});
+battleWalkthrough('TV battle list clears the minimap and combat modes are available in Settings', async ({page}, info) => {
   test.setTimeout(90000);
-  await fallbackSession(page);
-  await page.locator('.game-menu-btn').click();
-  await page.getByRole('button',{name:'Battle',exact:true}).click();
+  await test.step('Log into the mock world and claim the controller', () => fallbackSession(page));
+  await test.step('Open Battle', async () => {
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Battle',exact:true}).click();
+  });
   for (const [width,height] of [[1280,720],[1920,1080]]) {
-    await page.setViewportSize({width,height});
-    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--game-inset-top')))
-      .toBe(Math.round(height*.05) + 'px');
-    const battle = await page.locator('.battle-list').boundingBox();
-    const minimap = await page.locator('.minimap').boundingBox();
-    expect(battle.y).toBeGreaterThan(minimap.y + minimap.height);
-    expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(21);
-    await expect(page.locator('.controller-hud li')).toHaveText([
-      '✕ exura','○ exura vita','□ utevo lux','△ exana pox','R1 utamo vita','R2 utani hur',
-    ]);
-    await page.screenshot({path:info.outputPath('battle-' + width + '.png')});
+    await test.step(`Check Battle, minimap and spell HUD at ${width}×${height}`, async () => {
+      await page.setViewportSize({width,height});
+      await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--game-inset-top')))
+        .toBe(Math.round(height*.05) + 'px');
+      const battle = await page.locator('.battle-list').boundingBox();
+      const minimap = await page.locator('.minimap').boundingBox();
+      expect(battle.y).toBeGreaterThan(minimap.y + minimap.height);
+      expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(21);
+      await expect(page.locator('.controller-hud li')).toHaveText([
+        '✕ exura','○ exura vita','□ utevo lux','△ exana pox','R1 utamo vita','R2 utani hur',
+      ]);
+    });
+    await test.step(`Capture Battle at ${width}×${height}`, async () => {
+      await page.screenshot({path:info.outputPath('battle-' + width + '.png')});
+    });
   }
-  await page.setViewportSize({width:1280,height:720});
-  await expect(page.locator('.combat-modes')).toBeHidden();
-  await page.locator('.game-menu-btn').click();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await tapStick(page,4); // L1: Display → Combat, staying in the settings.
+  await test.step('Open Settings at 1280×720', async () => {
+    await page.setViewportSize({width:1280,height:720});
+    await expect(page.locator('.combat-modes')).toBeHidden();
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+  });
   const stance = page.getByRole('group',{name:'Fight stance'});
-  await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
-  await tapStick(page,15);
-  await expect(stance.getByRole('button',{name:'Defensive'})).toHaveAttribute('aria-pressed','true');
-  await tapStick(page,13);
-  await expect(page.getByRole('switch',{name:'Chase opponent'})).toBeFocused();
-  await tapStick(page,0);
-  await tapStick(page,13);
-  await expect(page.getByRole('switch',{name:'Secure mode'})).toBeFocused();
-  await tapStick(page,0);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
-  expect(saved.fightMode).toBe(3); expect(saved.chase).toBe(true); expect(saved.secure).toBe(false);
-  await expect(page.getByRole('switch',{name:'Secure mode'})).toBeVisible();
+  await test.step('Open Combat with L1', async () => {
+    await tapStick(page,4);
+    await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
+  });
+  await test.step('Select Defensive stance', async () => {
+    await tapStick(page,15);
+    await expect(stance.getByRole('button',{name:'Defensive'})).toHaveAttribute('aria-pressed','true');
+  });
+  await test.step('Enable Chase opponent', async () => {
+    await tapStick(page,13);
+    await expect(page.getByRole('switch',{name:'Chase opponent'})).toBeFocused();
+    await tapStick(page,0);
+  });
+  await test.step('Disable Secure mode', async () => {
+    await tapStick(page,13);
+    await expect(page.getByRole('switch',{name:'Secure mode'})).toBeFocused();
+    await tapStick(page,0);
+  });
+  await test.step('Verify saved combat modes', async () => {
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
+    expect(saved.fightMode).toBe(3); expect(saved.chase).toBe(true); expect(saved.secure).toBe(false);
+    await expect(page.getByRole('switch',{name:'Secure mode'})).toBeVisible();
+  });
 });
 
 test('remote can leave login fields while enumerated pads are idle', async ({page}) => {

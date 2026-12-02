@@ -37,6 +37,19 @@ afterEach(() => {
 });
 
 describe('bindCombat', () => {
+  it('rejects a defeated monster still on the map and accepts a living neighbour', () => {
+    const {client, sent} = makeClient();
+    const rat = {id:0x40000001, x:101, y:100, z:7, health:0};
+    const wolf = {...rat, id:0x40000002, health:100};
+    const combat = bindCombat(client, makeWorld([rat, wolf]), true);
+    expect(combat.attackTarget(rat.id)).toBe(false);
+    expect(sent).toHaveLength(0);
+    expect(combat.attackTarget(wolf.id)).toBe(true);
+    expect(combat.targetId).toBe(wolf.id);
+    expect(sent[0][0]).toBe(0xa1);
+    combat.destroy();
+  });
+
   it('refuses a bare argument spell without sending or starting its cooldown', () => {
     const { client, sent } = makeClient();
     const combat = bindCombat(client, makeWorld([]));

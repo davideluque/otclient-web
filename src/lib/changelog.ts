@@ -15,6 +15,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   { date: '2026-12-02', text: 'On phones and desktop, select a creature from Battle while the minimap stays open beside it.' },
+  { date: '2026-12-02', text: 'Controller interaction hints appear after you stop near a door, ladder, lever or container. R3 briefly marks the tile you used. For a continuous outline, turn on Highlight the tile I can interact with in Settings → Controller.' },
   { date: '2026-12-02', text: 'The controller guide changes as soon as a corpse slot is selected or released.' },
   { date: '2026-12-02', text: 'Hold ✕ as soon as a corpse opens to see its item actions. An already held button still waits for release.' },
   { date: '2026-11-30', text: 'Walk away to pause chase. Choosing a monster attacks that monster only. Use Keep attacking the nearest monster to continue automatically.' },
@@ -22,7 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   { date: '2026-11-30', text: 'Loot corpses and browse nested containers with the controller. Take one item, choose a stack quantity or use Loot all.' },
   { date: '2026-11-30', text: 'Open Settings → Controller to calibrate, test, reset or forget your pad. Controller spells stays in the game menu.' },
   { date: '2026-11-30', text: 'Held walking now times the next step from the ground ahead and the measured connection delay on every device.' },
-  { date: '2026-11-30', text: 'Tap R3 to interact with a door, lever, ladder or corpse. Hold R3 for the actions on the highlighted tile.' },
+  { date: '2026-11-30', text: 'Tap R3 to interact with a door, lever, ladder or corpse. Hold R3 for all actions on the tile in front or underfoot.' },
   { date: '2026-11-30', text: 'Reconnect to the same character after a dropped connection. On a phone, returning to the game can retry once automatically.' },
   { date: '2026-11-30', text: 'Jamera maps now load rune charges and the item attributes that follow them correctly.' },
   { date: '2026-11-30', text: 'Tap L3 to target the next monster or hold it to stop. Assign stick and touchpad presses and holds in Controller spells, or restore the previous controls with Classic sticks in Settings.' },

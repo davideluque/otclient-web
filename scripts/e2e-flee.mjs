@@ -36,11 +36,6 @@ for (const input of ['controller','keyboard','touch']) {
       await page.locator('.game-menu-btn').click();
       await page.getByRole('button',{name:'Settings',exact:true}).click();
       if (pad || phone) await page.screenshot({path:info.outputPath('combat-settings-'+input+'.png')});
-      // Desktop and phone currently place the minimap over the Battle list.
-      if (!pad) {
-        const minimap=page.getByRole('switch',{name:'Show minimap'});
-        if (await minimap.getAttribute('aria-checked')==='true') await minimap.click();
-      }
       await page.getByRole('button',{name:'Close settings'}).click();
       async function choose(name) {
         if (pad) {await tapStick(page,10);return;}
@@ -49,6 +44,7 @@ for (const input of ['controller','keyboard','touch']) {
           await page.locator('.game-menu-btn').click();
           await page.getByRole('button',{name:'Battle',exact:true}).click();
         }
+        await expect(page.locator('.minimap')).toBeVisible();
         const target=battle.getByText(name,{exact:true});
         if(phone) await target.tap(); else await target.click();
       }

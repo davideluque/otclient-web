@@ -16,6 +16,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   { date: '2026-11-30', text: 'Save a diagnostic report from Settings → Advanced. Failed starts offer a dismissible download link.' },
   { date: '2026-11-30', text: 'Controller interaction hints appear after you stop near a door, ladder, lever or container. R3 briefly marks the tile you used. For a continuous outline, turn on Highlight the tile I can interact with in Settings → Controller.' },
+  { date: '2026-12-01', text: 'The controller guide changes as soon as a corpse slot is selected or released.' },
   { date: '2026-11-30', text: 'Walk away to pause chase. Choosing a monster attacks that monster only. Use Keep attacking the nearest monster to continue automatically.' },
   { date: '2026-11-30', text: 'Type with a QWERTY controller keyboard, a separate symbols page and shortcuts for space, delete and Done.' },
   { date: '2026-11-30', text: 'Loot corpses and browse nested containers with the controller. Take one item, choose a stack quantity or use Loot all.' },

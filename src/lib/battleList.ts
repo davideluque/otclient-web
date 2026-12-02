@@ -75,6 +75,8 @@ function ensureStyles(): void {
     .battle-list .entry .name {
       display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
+    /* A skull or shield can disappear while a pointer is held on the row. */
+    .battle-list .entry .markers { pointer-events: none; }
     .battle-list .entry .bar {
       height: 4px; border-radius: 2px; background: rgba(0,0,0,0.6);
       overflow: hidden; margin-top: 2px;

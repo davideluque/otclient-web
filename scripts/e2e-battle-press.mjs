@@ -62,3 +62,32 @@ for (const touch of [false, true]) {
     });
   });
 }
+
+test('a changing skull marker keeps the press on the same Battle creature', async ({page}) => {
+  await page.setViewportSize({width:920, height:700});
+  await page.route('**/battle-press-fixture.html', route => route.fulfill({
+    contentType:'text/html', body:'<!doctype html><body></body>',
+  }));
+  await page.goto('/battle-press-fixture.html');
+  await page.evaluate(async () => {
+    const {createBattleList} = await import('/src/lib/battleList.ts');
+    window.battleSelections = [];
+    const list = createBattleList({onSelect:id => window.battleSelections.push(id)});
+    const rat = {id:7, name:'Rat', healthPercent:100, targeted:false};
+    list.setEntries([{...rat, skull:'Red'}]);
+    window.clearBattleSkull = () => list.setEntries([rat]);
+  });
+  const marker = page.locator('.battle-list .markers');
+  await expect(marker).toContainText('Red');
+  const box = await marker.boundingBox();
+  const point = {x:Math.round(box.x + box.width / 2), y:Math.round(box.y + box.height / 2)};
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.evaluate(() => window.clearBattleSkull());
+  await expect(marker).toHaveCount(0);
+  // Only test a release that still lands on the original creature.
+  expect(await page.evaluate(({x,y}) =>
+    document.elementFromPoint(x,y)?.closest('.entry')?.getAttribute('data-id'), point)).toBe('7');
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.battleSelections)).toEqual([7]);
+});

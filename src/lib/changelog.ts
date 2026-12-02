@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-02', text: 'Short arrow-key and WASD taps move one tile even when the game is slow to update.' },
   { date: '2026-12-02', text: 'Settings now fills the screen. Choose a section to change its settings, with labelled choices and blue focus indicators on TV and phone.' },
   { date: '2026-12-02', text: 'Save a diagnostic report from Settings → Advanced. Failed starts offer a dismissible download link.' },
   { date: '2026-12-02', text: 'Turning in place updates the controller action hint as soon as the server confirms the new direction.' },

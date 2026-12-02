@@ -857,6 +857,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   joystickQuery.addEventListener('change', applyJoystickVisibility);
 
   const keyboard = createKeyboard({
+    onDirectionChange: () => walker.sampleInput(),
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
   });
   const stopShortcuts = bindDesktopShortcuts(i => teardownCombat?.castSlot(i),

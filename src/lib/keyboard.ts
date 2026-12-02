@@ -40,6 +40,8 @@ export interface KeyboardOptions {
   /** Custom bindings. Merged on top of defaults — pass a partial map to
    *  override specific keys while keeping the rest. */
   bindings?: Record<string, KeyAction>;
+  /** Fires after the held movement direction changes, including release or blur. */
+  onDirectionChange?: () => void;
   /** Fires once for a Ctrl-arrow turn. */
   onTurn?: (direction: Direction) => void;
   /** Fires on toggle actions (e.g. night mode). */
@@ -65,16 +67,22 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // Ordered stack of pressed movement keys — most recent at end.
   const moveStack: string[] = [];
 
+  function setDirection(dir: Direction | null) {
+    if (dir === heldDirection) return;
+    heldDirection = dir;
+    opts.onDirectionChange?.();
+  }
+
   function recalcDirection() {
     // Walk the stack from most recent → oldest. First match wins.
     for (let i = moveStack.length - 1; i >= 0; i--) {
       const action = bindings[moveStack[i]];
       if (action?.type === 'move') {
-        heldDirection = action.dir;
+        setDirection(action.dir);
         return;
       }
     }
-    heldDirection = null;
+    setDirection(null);
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -117,7 +125,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   function onBlur() {
     heldKeys.clear();
     moveStack.length = 0;
-    heldDirection = null;
+    setDirection(null);
   }
 
   window.addEventListener('keydown', onKeyDown);

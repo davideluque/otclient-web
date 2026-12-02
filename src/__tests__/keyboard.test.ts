@@ -36,6 +36,34 @@ describe('createKeyboard', () => {
     expect(kb.heldDirection).toBeNull();
   });
 
+  it('reports movement changes immediately, including release and blur', () => {
+    const edges: Array<Direction | null> = [];
+    kb = createKeyboard({ onDirectionChange: () => edges.push(kb.heldDirection) });
+    press('ArrowRight');
+    press('ArrowRight'); // key repeat
+    press('KeyD'); // another physical key for east
+    release('ArrowRight');
+    release('KeyD');
+    press('ArrowUp');
+    window.dispatchEvent(new Event('blur'));
+    release('ArrowUp');
+    expect(edges).toEqual([Direction.East, null, Direction.North, null]);
+  });
+
+  it('keeps movement keys in a focused chat input', () => {
+    const edges: Array<Direction | null> = [];
+    kb = createKeyboard({ onDirectionChange: () => edges.push(kb.heldDirection) });
+    const input = document.body.appendChild(document.createElement('input'));
+    try {
+      input.focus();
+      input.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }));
+      expect(edges).toEqual([]);
+      expect(kb.heldDirection).toBeNull();
+    } finally {
+      input.remove();
+    }
+  });
+
   it('WASD keys set heldDirection (physical key position)', () => {
     kb = createKeyboard();
     press('KeyA');

@@ -31,9 +31,8 @@ import type { Direction } from '../player';
  * Every press owes exactly one move: one released before a gate opens
  * is still sent once the gate opens (up to MAX_OWED_TAPS waiting).
  *
- * Input is pulled, not pushed: `getHeldDirection` is sampled every tick,
- * which composes the joystick and keyboard with plain `??` at the call
- * site and avoids juggling two event streams.
+ * The controller samples the combined input on its timer and when the
+ * keyboard changes direction, so a press and release between ticks count.
  */
 export interface WalkControllerOptions {
   client: GameClient;
@@ -62,6 +61,8 @@ export interface WalkControllerOptions {
 export type WalkGate = 'queued' | 'full' | 'spacing' | 'lookahead' | 'suppressed';
 
 export interface WalkControllerHandle {
+  /** Sample a movement input change using the same pacing and queue as a timer tick. */
+  sampleInput(): void;
   destroy(): void;
   /**
    * The server cancelled the walk (0xB5): flush the pipeline now instead
@@ -217,6 +218,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   const timer = setInterval(tick, tickMs);
 
   return {
+    sampleInput: tick,
     destroy: () => clearInterval(timer),
     cancel: (dir?: Direction | null) => {
       telemetry('walk-cancel', { outstanding: sent.length });

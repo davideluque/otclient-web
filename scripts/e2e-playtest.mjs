@@ -19,8 +19,13 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   const started = Date.now();
   await page.clock.install();
   const sent = [];
+  let eastReplies = 0;
   await page.routeWebSocket('**/game', (socket) => {
     const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (Buffer.isBuffer(message) && message[2] === 0x66) eastReplies++;
+      socket.send(message);
+    });
     socket.onMessage((message) => {
       sent.push(Buffer.isBuffer(message) ? message : Buffer.from(String(message)));
       server.send(message);
@@ -30,6 +35,15 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
     await page.route('**/assets/760/' + name, (route) => route.fulfill({ body }));
   }
   await page.goto('/jamera.html?autologin=0&telemetry=0&playtest=1&proxy=ws://127.0.0.1:18090');
+  // Defer periodic game work during the measured tap. Browser time and the
+  // real socket keep running while both keyboard events reach the game.
+  await page.evaluate(() => {
+    const schedule = window.setInterval.bind(window);
+    window.setInterval = (callback, delay, ...args) => {
+      if (typeof callback !== 'function') return schedule(callback, delay, ...args);
+      return schedule(() => { if (!window.delayPlaytestPolls) callback.apply(window, args); }, delay);
+    };
+  });
   await page.getByLabel('Account number').fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -59,11 +73,27 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   await page.locator('.full-chat-close').click();
 
   // One short arrow-key tap from rest.
-  const x0 = await page.evaluate(() => window.jameraWorld.playerX);
+  const tap = await page.evaluateHandle(() => {
+    window.delayPlaytestPolls = true;
+    const trace = { x: window.jameraWorld.playerX, focus: document.activeElement?.tagName, keys: [] };
+    for (const type of ['keydown', 'keyup']) {
+      window.addEventListener(type, e => {
+        trace.keys.push({ type, code: e.code, target: e.target.tagName, prevented: e.defaultPrevented });
+      }, { once: true });
+    }
+    return trace;
+  });
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(100);
   await page.keyboard.up('ArrowRight');
-  await expect.poll(() => page.evaluate(() => window.jameraWorld.playerX)).toBe(x0 + 1);
+  await page.evaluate(() => { window.delayPlaytestPolls = false; });
+  const { x, focus, keys } = await tap.jsonValue();
+  await expect.poll(async () => ({
+    x: await page.evaluate(() => window.jameraWorld.playerX),
+    eastRequests: sent.filter(m => m.length === 3 && m[2] === 0x66).length,
+    eastReplies,
+  }), { message: `Post-verdict tap from ${focus} with ${JSON.stringify(keys)}` })
+    .toEqual({ x: x + 1, eastRequests: 1, eastReplies: 1 });
 
   // The verdict flushes immediately; the tap after its settle window and the next batch.
   await expect.poll(async () => (await resultsSince(started)).filter((e) => e.kind === 'verdict').map((e) => [e.check, e.data.ok]),

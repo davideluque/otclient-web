@@ -129,9 +129,11 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
   let previous: {id:string; index:number} | null = null;
   let raf = 0;
   let running = true;
+  function readPads(): (Gamepad | null)[] {
+    try { return read(); } catch { return []; }
+  }
   const tick = (now: number) => {
-    let pads: (Gamepad | null)[] = [];
-    try { pads = read(); } catch { /* API denied by the browser. */ }
+    const pads = readPads();
     frame++;
     let selected: Gamepad | null = null;
     let latest = 0;
@@ -162,7 +164,14 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
     if (running) raf = request(tick);
   };
   raf = request(tick);
-  return { destroy() { running = false; cancel(raf); } };
+  return {
+    readSelected() {
+      if (!running || !previous) return null;
+      const pad = readPads()[previous.index];
+      return pad?.connected && pad.id === previous.id ? pad : null;
+    },
+    destroy() { running = false; cancel(raf); },
+  };
 }
 
 /** Capture the largest axis displacement, including hats resting outside [-1, 1]. */

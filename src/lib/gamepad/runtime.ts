@@ -352,6 +352,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', reset);
+  function beforeLootFocus() {
+    for (const pane of panes) if (pane !== lootPanes) pane.leave();
+    if (!state.connected || state.mode !== 'game' || !profile || document.hidden || suspended || currentScope()) return;
+    // The server can focus a corpse between gamepad frames. Consume buttons already
+    // down at that boundary, so the first press after the slot appears is a fresh edge.
+    const pad = device.readSelected();
+    if (pad) state = mapFrame(state, normalize(pad,profile), 'pane', words, performance.now(), repeatSlots, gestures);
+  }
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
     worldActions?.destroy(); worldActions = null; worldHint = '';
@@ -373,7 +381,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>]) {
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
-        () => { for (const pane of panes) if (pane !== lootPanes) pane.leave(); },args[5]);
+        beforeLootFocus,args[5]);
       panes.push(lootPanes);
     },
     expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {

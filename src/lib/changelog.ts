@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-02', text: 'Your other controller slots keep their assignments when a saved action is unavailable in this version.' },
   { date: '2026-11-30', text: 'Walk away to pause chase. Choosing a monster attacks that monster only. Use Keep attacking the nearest monster to continue automatically.' },
   { date: '2026-11-30', text: 'Type with a QWERTY controller keyboard, a separate symbols page and shortcuts for space, delete and Done.' },
   { date: '2026-11-30', text: 'Loot corpses and browse nested containers with the controller. Take one item, choose a stack quantity or use Loot all.' },

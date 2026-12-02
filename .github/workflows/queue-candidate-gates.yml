@@ -1,0 +1,52 @@
+name: Queue candidate gates
+on:
+  push:
+    branches: [validation/queue-20261202]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: '${{ matrix.candidate.issue }} / ${{ matrix.suite }}'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [development, production-tv]
+        candidate:
+          - {issue: "607", sha: "b6fdb8a755eac02d2b0cdff89d3c858427d1e384"}
+          - {issue: "604", sha: "b9d18032da3fb2034a05ed5f20cac629c647276c"}
+          - {issue: "603", sha: "ffdeeb58b1e56f9a7adfa89109e316364665881f"}
+          - {issue: "588", sha: "53e36d091dfbf21e68a368df56616fbd2e0ff35a"}
+          - {issue: "598", sha: "200974dacc6a4714d085d414c6f0a5ec4c70bf4f"}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: '${{ matrix.candidate.sha }}'
+          persist-credentials: false
+      - run: git rev-parse HEAD && git rev-parse HEAD^{tree}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - if: matrix.suite == 'development'
+        run: npm run audit:ci
+      - if: matrix.suite == 'development'
+        run: npm run lint
+      - if: matrix.suite == 'development'
+        run: npm run build
+      - if: matrix.suite == 'development'
+        run: npm run typecheck:proxy
+      - if: matrix.suite == 'development'
+        run: npm test
+      - run: npx playwright install --with-deps --only-shell chromium
+      - if: matrix.suite == 'development'
+        run: npm run test:e2e
+      - if: matrix.suite == 'production-tv'
+        run: npm run tv:smoke
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'failure-${{ matrix.candidate.issue }}-${{ matrix.suite }}'
+          path: test-results/
+          retention-days: 3

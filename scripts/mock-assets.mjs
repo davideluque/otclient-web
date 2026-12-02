@@ -13,9 +13,9 @@ function thing(sprite, attrs = [], animated = false) {
   return [...attrs, 0xff, 1, 1, 1, 1, 1, 1, animated ? 2 : 1, ...u16(sprite), ...(animated ? u16(2) : [])];
 }
 
-function dat(stress = false, lamp = false) {
+function dat(stress = false, lamp = false, automap = false) {
   const bytes = [...u32(0), ...u16(114), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
-  for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100)], stress && item === 102));
+  for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100), ...(automap ? [28,...u16(51)] : [])], stress && item === 102));
   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
   bytes.push(...thing(4, lamp ? [3, 21, ...u16(7), ...u16(206)] : [3]), ...thing(5, [0, ...u16(100)]));
@@ -66,3 +66,5 @@ export const stressAssets = { ...mockAssets, 'Tibia.dat': dat(true) };
 
 // The always-on-top object in the occlusion scene doubles as a warm lamp.
 export const nightAssets = { ...mockAssets, 'Tibia.dat': dat(false, true) };
+
+export const automapAssets = { ...mockAssets, 'Tibia.dat': dat(false,false,true) };

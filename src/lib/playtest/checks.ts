@@ -156,6 +156,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'mapstore', issue: '#509', title: 'Remember explored map',
+    steps: ['Walk beyond the login area, close the TV app, reopen it and inspect the same area on the minimap'],
+    verdictHint: 'previously explored colours return; report successful restores out of two launches',
+    tvOnly: true,
+  },
+  {
     id: 'padkeys',
     issue: '#511',
     title: 'QWERTY keyboard from the sofa',

@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import { readMockFrames } from './mock-frames.mjs';
 
 async function enterGroundStrip(page) {
   for (const [name, body] of Object.entries(mockAssets)) {
@@ -67,24 +68,9 @@ test('the mock limits a real keyboard hold to the speed of the occupied ground',
   }
 });
 
-// The proxy forwards TCP chunks. Only a complete OT frame whose first
-// payload byte is a map step acknowledges movement in this mock scenario.
-function readFrameOpcodes(onOpcode) {
-  let pending = Buffer.alloc(0);
-  return chunk => {
-    pending = Buffer.concat([pending, chunk]);
-    while (pending.length >= 2) {
-      const length = pending.readUInt16LE(0);
-      if (pending.length < length + 2) break;
-      if (length) onOpcode(pending[2]);
-      pending = pending.subarray(length + 2);
-    }
-  };
-}
-
 test('the pace probe recognises split and coalesced frames without counting payload bytes', () => {
   const opcodes = [];
-  const read = readFrameOpcodes(opcode => opcodes.push(opcode));
+  const read = readMockFrames(frame => opcodes.push(frame[0]));
   read(Buffer.from([3]));
   read(Buffer.from([0, 0xaa, 0x66]));
   expect(opcodes).toEqual([]);
@@ -108,8 +94,8 @@ test('the mock executes an already queued request at each grass and road deadlin
       if (server.readyState === WebSocket.CONNECTING) server.once('open', () => server.send(packet));
       else if (server.readyState === WebSocket.OPEN) server.send(packet);
     });
-    const read = readFrameOpcodes(opcode => {
-      if (!east || opcode !== 0x66) return;
+    const read = readMockFrames(frame => {
+      if (!east || frame[0] !== 0x66) return;
       executed++;
       if (executed < 4) server.send(east);
     });

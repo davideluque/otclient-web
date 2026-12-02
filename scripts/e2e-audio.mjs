@@ -1,5 +1,8 @@
-import {expect,test} from '@playwright/test';
+import {expect, test as base} from '@playwright/test';
+import {observeMockMusic} from './audio-diagnostics.mjs';
 import {mockAssets} from './mock-assets.mjs';
+
+const test = base.extend({requestedMoods: async ({page}, use, info) => observeMockMusic(page, use, info)});
 
 async function login(page,account,tv) {
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file,r => r.fulfill({body}));
@@ -34,26 +37,12 @@ test('music stays unloaded when off or muted across login',async({page}) => {
   expect(requests).toEqual([]);
 });
 
-test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {
-  const moods = [];
-  const audioResponses = [];
-  page.on('response',response => {
-    const url = new URL(response.url());
-    if (url.pathname.includes('/audio/')) audioResponses.push([url.pathname,response.status()]);
-  });
-  page.on('request',req=>{const url=new URL(req.url()); if(url.pathname.endsWith('/silence.mp3')) moods.push(url.searchParams.get('mood'));});
+test('walking from the mock town into the cave changes the requested streamed track',async({page,requestedMoods}) => {
   await login(page,'50602',1);
   await page.keyboard.press('Shift');
-  try { await expect.poll(()=>moods,{timeout:12000}).toContain('town'); }
-  catch (error) {
-    console.log('Mock music startup',audioResponses,await page.evaluate(() => ({
-      world:window.jameraWorld && [window.jameraWorld.playerX,window.jameraWorld.playerY,window.jameraWorld.playerZ],
-      visibility:document.visibilityState, startup:document.querySelector('[role=alert]')?.textContent,
-    })));
-    throw error;
-  }
+  await expect.poll(()=>requestedMoods,{timeout:12000}).toContain('town');
   await page.keyboard.down('ArrowRight');
   try { await page.waitForFunction(()=>window.jameraWorld.playerZ === 8); }
   finally {await page.keyboard.up('ArrowRight');}
-  await expect.poll(()=>moods,{timeout:12000}).toContain('dungeon');
+  await expect.poll(()=>requestedMoods,{timeout:12000}).toContain('dungeon');
 });

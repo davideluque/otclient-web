@@ -1,3 +1,4 @@
+import {writeFile} from 'node:fs/promises';
 import {test,expect} from '@playwright/test';
 import {fakeController,press,select,tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
@@ -36,9 +37,39 @@ async function start(page,w=1280,h=720,full=false) {
   await sayThroughChat(page,full ? 'fixture loot full' : 'fixture loot');
   await page.waitForFunction(()=>window.jameraWorld?.getTile(100,100,7)?.items.some(item=>item.id===106));
   await neutral(page);
+  if (w === 1920) {
+    await expect(page.locator(prompt)).toHaveText('R3 · Use');
+    await page.evaluate(() => {
+      const world = window.jameraWorld;
+      function sample() {
+        const {playerX:x, playerY:y, playerZ:z} = world;
+        const useItem = dy => {
+          const tile = world.getTile(x,y+dy,z);
+          const stack = tile && world.groundUseStackPos(tile);
+          return stack != null ? tile.things[stack].item?.id : null;
+        };
+        return {facing:world.getCreature(world.playerCreatureId).direction, polls:window.padPolls,
+          time:performance.now(), guide:document.querySelector('.controller-world-action').textContent,
+          north:useItem(-1), underfoot:useItem(0), south:useItem(1)};
+      }
+      window.lootTurnGuide = {before:sample()};
+      const paint = world.onChange;
+      world.onChange = () => {
+        paint();
+        if (world.getCreature(world.playerCreatureId).direction !== 0) return;
+        world.onChange = paint;
+        // Observe the completed turn packet before another controller sample can run.
+        queueMicrotask(() => { window.lootTurnGuide.confirmed = sample(); });
+      };
+    });
+  }
   await page.evaluate(()=> {window.testPad.axes[3] = -1;});
   // First establish the server-confirmed turn. Before this packet, south's Use is correct.
   await expect.poll(()=>page.evaluate(()=>window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId).direction)).toBe(0);
+  if (w === 1920) {
+    const turn = await page.evaluate(()=>window.lootTurnGuide.confirmed);
+    expect(turn).toMatchObject({facing:0, north:null, underfoot:106, guide:'R3 · Open'});
+  }
   await expect(page.locator(prompt)).toHaveText('R3 · Open');
   await page.evaluate(()=> {window.testPad.axes[3] = 0;});
   await neutral(page);
@@ -66,6 +97,7 @@ async function open(page) {
 test.afterEach(async ({page},info) => {
   if (info.status === info.expectedStatus || page.isClosed()) return;
   const state = await page.evaluate(() => ({
+    turn:window.lootTurnGuide,
     transitions:window.lootFocusChanges,
     polls:window.padPolls,
     time:performance.now(),
@@ -75,7 +107,9 @@ test.afterEach(async ({page},info) => {
     modal:[...document.querySelectorAll('[role=dialog],dialog[open],.game-menu-pane.open,.full-chat.open')]
       .filter(el=>el.getClientRects().length).map(el=>el.className),
   }));
-  await info.attach('controller-loot-state',{body:JSON.stringify(state,null,2),contentType:'application/json'});
+  const path = info.outputPath('controller-loot-state.json');
+  await writeFile(path, JSON.stringify(state, null, 2));
+  await info.attach('controller-loot-state', {path, contentType:'application/json'});
 });
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
@@ -110,6 +144,9 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       expect(changes[0]).toMatchObject({selected:true,guide:expect.stringContaining('Create Take all')});
       expect(changes[1].selected).toBe(false);
       expect(changes[1].guide).not.toContain('Create Take all');
+      await page.evaluate(()=>window.dropMockSession());
+      await expect(page.locator('.controller-hud')).toHaveCount(0);
+      expect(await page.evaluate(()=>window.jameraWorld.onSelfTurn === null)).toBe(true);
       return;
     }
     await holdSheet(page,0);

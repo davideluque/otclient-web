@@ -115,6 +115,9 @@ export class GameWorld {
    */
   selfSteps = 0;
 
+  /** The server has applied a turn to the local player. */
+  onSelfTurn: (() => void) | null = null;
+
   /** Callback when map or creatures change. */
   onChange: (() => void) | null = null;
   /**
@@ -602,6 +605,7 @@ export class GameWorld {
       const tile = this.getTile(pos.x, pos.y, pos.z);
       const tc = tile?.creatures.find((c) => c.id === turn.creatureId);
       if (tc) tc.direction = turn.direction;
+      if (wc && turn.creatureId === this.playerCreatureId) this.onSelfTurn?.();
       this.onChange?.();
       return;
     }

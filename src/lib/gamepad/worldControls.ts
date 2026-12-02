@@ -82,7 +82,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     sheet = showActionSheet({title:'Tile actions',actions:entries});
     sheet.el.querySelector('button')?.focus();
   }
-  function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, highlight: boolean, now: number) {
+  function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, highlight: boolean, now: number, repaint = true) {
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
     lastSteps = world.selfSteps;
     const target = playing ? aim() : null;
@@ -93,7 +93,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       pulse.alpha = Math.min(1, remaining / 180);
       pulse.visible = remaining > 0;
       if (!remaining) flash = null;
-      world.onChange?.();
+      if (repaint) world.onChange?.();
     }
     const marked = highlight && label && target ? target.position : null;
     const changed = outline.visible !== !!marked || (marked &&
@@ -101,7 +101,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (changed) {
       outline.visible = !!marked;
       if (marked) outline.position.set(marked.x * TILE_SIZE, marked.y * TILE_SIZE);
-      world.onChange?.();
+      if (repaint) world.onChange?.();
     }
     const showPrompt = target?.tile.sceneryPrompt && target.verb !== 'Attack' && now - lastMovement >= 300;
     if (showPrompt && target?.hint && label) return label + ' · ' + target.hint.label;

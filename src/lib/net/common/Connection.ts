@@ -95,10 +95,10 @@ export class Connection {
   /**
    * Send a packet with 2-byte length prefix. Optionally XTEA-encrypts the payload.
    */
-  send(packet: OutputPacket, encrypt = false): void {
+  send(packet: OutputPacket, encrypt = false): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       recordFailure('Packet send failed');
-      return;
+      return false;
     }
 
     let payload = packet.toUint8Array();
@@ -107,7 +107,7 @@ export class Connection {
       if (!this.xteaKey) {
         recordFailure('Missing XTEA key');
         debugConsole?.error('Cannot encrypt: no XTEA key set');
-        return;
+        return false;
       }
       payload = xteaEncrypt(payload, this.xteaKey);
     }
@@ -120,6 +120,7 @@ export class Connection {
 
     try {
       this.ws.send(frame.buffer);
+      return true;
     } catch (error) {
       recordFailure('Packet send failed');
       throw error;

@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import { readFrameOpcodes } from './mock-frames.mjs';
 
 async function enterGroundStrip(page) {
   for (const [name, body] of Object.entries(mockAssets)) {
@@ -66,21 +67,6 @@ test('the mock limits a real keyboard hold to the speed of the occupied ground',
     expect(steps[i].at - previous.at).toBeGreaterThanOrEqual(occupiedStepMs(previous.x) - 1);
   }
 });
-
-// The proxy forwards TCP chunks. Only a complete OT frame whose first
-// payload byte is a map step acknowledges movement in this mock scenario.
-function readFrameOpcodes(onOpcode) {
-  let pending = Buffer.alloc(0);
-  return chunk => {
-    pending = Buffer.concat([pending, chunk]);
-    while (pending.length >= 2) {
-      const length = pending.readUInt16LE(0);
-      if (pending.length < length + 2) break;
-      if (length) onOpcode(pending[2]);
-      pending = pending.subarray(length + 2);
-    }
-  };
-}
 
 test('the pace probe recognises split and coalesced frames without counting payload bytes', () => {
   const opcodes = [];

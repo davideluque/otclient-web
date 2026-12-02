@@ -1,7 +1,7 @@
 import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { controllerFlow, fakeController, press, select, tap, verifyHatRoll } from './controller-flow.mjs';
+import { controllerFlow, fakeController, press, select, tap, tapStick, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -342,14 +342,17 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await expect(page.locator('.combat-modes')).toBeHidden();
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await select(page,'.settings-pane','Fight stance');
-  // Hold to the upper endpoint regardless of the headless renderer's frame rate.
-  await press(page,15);
-  try { await expect(page.getByRole('slider',{name:'Fight stance'})).toHaveValue('3'); }
-  finally { await press(page,15,false); }
-  await tap(page,0); // Leave slider adjustment mode before moving to another column.
-  await select(page,'.settings-pane','Chase opponent');
-  await select(page,'.settings-pane','Secure mode');
+  await tapStick(page,4); // L1: Display → Combat, staying in the settings.
+  const stance = page.getByRole('group',{name:'Fight stance'});
+  await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
+  await tapStick(page,15);
+  await expect(stance.getByRole('button',{name:'Defensive'})).toHaveAttribute('aria-pressed','true');
+  await tapStick(page,13);
+  await expect(page.getByRole('switch',{name:'Chase opponent'})).toBeFocused();
+  await tapStick(page,0);
+  await tapStick(page,13);
+  await expect(page.getByRole('switch',{name:'Secure mode'})).toBeFocused();
+  await tapStick(page,0);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
   expect(saved.fightMode).toBe(3); expect(saved.chase).toBe(true); expect(saved.secure).toBe(false);
   await expect(page.getByRole('switch',{name:'Secure mode'})).toBeVisible();
@@ -433,7 +436,13 @@ test('tester shows normalised controls and identifies the installed TV build', a
   await expect(menu.getByRole('button',{name:'Controller spells'})).toBeVisible();
   await expect(menu.getByRole('button',{name:'Close containers'})).toBeVisible();
   await select(page,'.game-menu-pane','Settings');
-  await select(page,'.settings-pane','Controller input tester');
+  await tap(page,5); // R1: Display → Controller.
+  const testButtons = page.getByRole('button',{name:'Test the buttons'});
+  while (!await testButtons.evaluate(el => el === document.activeElement)) {
+    await tap(page,13);
+    if (await page.getByRole('button',{name:'Forget this controller'}).evaluate(el => el === document.activeElement)) throw Error('Controller tester row was passed');
+  }
+  await tap(page,0);
   const panel = page.getByRole('dialog',{name:'Controller input tester'});
   await expect(panel.getByRole('button',{name:/Close/})).toBeFocused();
   await press(page,5);
@@ -449,12 +458,14 @@ test('tester shows normalised controls and identifies the installed TV build', a
   }));
   await expect(panel).toHaveCount(0);
   await press(page,1,false); await press(page,9,false);
-  await expect(page.getByRole('button',{name:'Controller input tester'})).toBeFocused();
-  await page.getByRole('button',{name:'Controller input tester'}).click();
+  await expect(testButtons).toBeFocused();
+  await testButtons.click();
   await expect(panel).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  await select(page,'.settings-pane','Calibrate controller');
+  await tap(page,12);
+  await expect(page.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
+  await tap(page,0);
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();
   const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
   const controls = [0,1,12,13,14,15,9];
@@ -623,6 +634,7 @@ test('a right-stick assignment and Classic sticks use their distinct targets', a
   await page.evaluate(() => { window.testPad.axes[2] = 0; });
   await menu.click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('tab',{name:'Controller',exact:true}).click();
   await page.getByRole('switch',{name:'Classic sticks'}).click();
   await page.getByRole('button',{name:'Close settings'}).click();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

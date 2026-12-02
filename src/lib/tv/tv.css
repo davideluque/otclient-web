@@ -7,8 +7,8 @@ html.tv-layout {font-size:calc(14px + .55vw);
 .tv-layout .jamera-login input,.tv-layout .jamera-login button {font-size:1rem;margin:.18rem 0}
 .tv-layout .jamera-login label {font-size:.85rem}
 .tv-layout .game-menu-pane {width:17rem}
-.tv-layout .game-menu-pane button,.tv-layout .settings-pane button {font-size:1rem}
-.tv-layout .settings-card,.tv-layout .changelog-card,.tv-layout .spell-customizer .card {max-height:85vh}
+.tv-layout .game-menu-pane button {font-size:1rem}
+.tv-layout .changelog-card,.tv-layout .spell-customizer .card {max-height:85vh}
 .tv-layout .game-metrics {font-size:.8rem!important}
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
@@ -22,11 +22,6 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-button-guide {position:fixed;bottom:5vh;left:50%;transform:translateX(-50%);z-index:142;
   color:#fbf6e7;background:#24242a;padding:.3rem 1rem;border:1px solid #85816e;border-radius:.3rem;
   font:1rem/1.3 system-ui,sans-serif;white-space:nowrap;pointer-events:none}
-.tv-layout .settings-card {width:76vw;max-height:77vh}
-.tv-layout .settings-list {display:grid;grid-template-columns:1fr 1fr}
-.tv-layout .settings-row {padding:.55rem .75rem}
-.tv-layout .settings-row .label {font-size:1rem}
-.tv-layout .settings-row .hint {font-size:.8rem}
 .tv-layout .chat-glance-stack {max-width:32vw}
 .tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:42vw}
 .tv-layout .jamera-login label {font-size:1rem;line-height:1.4}

@@ -120,17 +120,17 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       scope = topSurface();
       dirty = false;
       if (guide) {
-        guide.hidden = !scope;
+        guide.hidden = !scope || scope.matches('.settings-pane');
         document.documentElement.classList.toggle('tv-modal-open', !!scope);
       }
     }
     return scope;
   }
-  function goBack(surface: HTMLElement | null) {
+  function goBack(surface: HTMLElement | null, fromPad = true) {
     const report = document.activeElement?.closest<HTMLElement>('[data-diagnostic-report]');
     if (report && surface?.contains(report)) report.querySelector<HTMLButtonElement>('[data-pad-back]')?.click();
     else if (surface?.matches('.jamera-login')) cancelCharacterSelect();
-    else back(surface);
+    else back(surface, fromPad);
   }
   // Options toggles the game menu: from any depth it closes every open surface.
   // A surface may step back inside itself (the spell picker returns to its slot
@@ -192,11 +192,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     without.dataset.padBack = '';
     (id ? calibrateButton : without).focus();
   }
+  let noticeReturn: HTMLElement | null = null;
   function closePadNotice() {
     disconnectedPad?.close(); disconnectedPad = null; reset();
+    if (noticeReturn?.isConnected && noticeReturn.getClientRects().length) noticeReturn.focus();
+    noticeReturn = null;
   }
   function padNotice() {
     closePadNotice();
+    noticeReturn = document.activeElement instanceof HTMLElement && document.activeElement.closest('.settings-pane.open')
+      ? document.activeElement : null;
     disconnectedPad = dialog('Controller disconnected. Reconnect and press a button.');
     const button = disconnectedPad.button('Continue without controller', closePadNotice);
     button.dataset.padBack = '';
@@ -249,6 +254,19 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     worldActions?.destroy();
     worldActions = null;
   }
+  function settingsLegend(scope: HTMLElement | null) {
+    if (!scope?.matches('.settings-pane') || !profile) return;
+    const glyphs = ['✕','○','□','△','L1','R1','L2','R2','Create','Options','L3','R3','↑','↓','←','→'];
+    function label(key: 'cross'|'circle'|'l1'|'r1'|'triangle') {
+      const source = profile?.[key];
+      if (!source) return '—';
+      if ('axis' in source) return 'Axis ' + (source.axis+1);
+      return glyphs[source.button] ?? 'Button ' + (source.button+1);
+    }
+    scope.dispatchEvent(new CustomEvent('settings-controller',{detail:{
+      activate:label('cross'),back:label('circle'),previous:label('l1'),next:label('r1'),reset:label('triangle'),
+    }}));
+  }
   let lastSample = 0;
   const device = createDevice((pad, now, switching) => {
     if (document.hidden || suspended) { if (state.connected) reset(); return; }
@@ -292,6 +310,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (typeof action === 'object' && 'paneMove' in action) padKeys.set(arrowKeys[action.paneMove], performance.now());
       }
     }
+    if (ui?.matches('.settings-pane') && state.connected && state.mode === next.mode) {
+      const shortcut = (['l1','r1','triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
+      if (shortcut) {
+        state = next;
+        settingsLegend(ui);
+        const action = {l1:'previous',r1:'next',triangle:'reset'}[shortcut];
+        ui.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
+        return;
+      }
+    }
     if (ui?.classList.contains('pad-keyboard') && state.connected && state.mode === next.mode) {
       const shortcut = (['options', 'square', 'triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
       if (shortcut) {
@@ -331,6 +359,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'sheet') showSheet();
       else if (action === 'phrases') openPhrases(say,fullChat);
     }
+    if (next.actions.length) settingsLegend(document.querySelector<HTMLElement>('.settings-pane.open'));
     if (combat && hud) {
       updateWorldPrompt(now, ui);
       hud.update(next.layer, words, combat.cooldownUntil, now);
@@ -338,7 +367,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   });
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
-      e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
+      e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope(), false);
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) showRescue();
@@ -346,7 +375,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat && performance.now()-lastCircle > 200) {
         clearTimeout(backTimer);
-        backTimer = setTimeout(() => goBack(currentScope()), id !== null ? 100 : 0);
+        backTimer = setTimeout(() => goBack(currentScope(), false), id !== null ? 100 : 0);
       }
     } else if (tv) {
       const recent = padKeys.get(e.key);

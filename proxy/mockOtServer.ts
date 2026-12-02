@@ -460,7 +460,13 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         // First monster dies. The other stays visible but refuses the attack.
         if (simulateTargetLoss && id === 0x40000001) reply.u8(0x8c).u32(id).u8(0);
         if (simulateTargetLoss || id === 0) reply.u8(0xa3);
-        send(reply);
+        if (account === 62101 && id === 0) {
+          const notice = new FrameWriter().u8(0xb4).u8(0x11).str('Battle updated').frame();
+          const clear = reply.frame();
+          // A TCP read can contain an entire notice followed by part of the target reply.
+          socket.write(Buffer.concat([notice, clear.subarray(0, 4)]));
+          setTimeout(() => { if (!socket.destroyed) socket.write(clear.subarray(4)); }, 20);
+        } else send(reply);
         break;
       }
       case 0x7c:

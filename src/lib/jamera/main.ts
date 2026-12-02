@@ -340,6 +340,8 @@ const login = mountLoginScreen(root, {
         kind: 'section' as const, label: 'Controller',
         visible: () => controller?.hasDevice ?? false,
         entries: [
+          {kind:'toggle' as const, label:'Highlight the tile I can interact with',
+            get: () => controller?.highlightTile ?? false, set: (on: boolean) => controller?.setHighlightTile(on)},
           {kind:'action' as const, label:'Calibrate controller', run:(button: HTMLButtonElement) => controller?.startCalibration(button)},
           {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
           {kind:'action' as const, label:'Configure spell repeat', run:(button: HTMLButtonElement) => controller?.showEditor(button)},
@@ -657,6 +659,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // Client-chosen window id for 0x82: the first free one, so a
         // second container opens beside the first instead of over it.
         nextContainerId: (_target,exclusive) => teardownContainers ? teardownContainers.manager.nextFreeId(exclusive) : null,
+        walkOnTransitions: assetPipeline.walkOnTransitions ?? undefined,
+        sceneryIds: assetPipeline.sceneryIds ?? undefined,
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,
         useableIds: assetPipeline.useableIds ?? undefined,
         moveableIds: assetPipeline.moveableIds ?? undefined,
@@ -690,7 +694,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
       () => teardownCombat?.targetId ?? 0,
-      padMode && client ? root => {
+      padMode && client ? (root, selfMoving) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
           controller.bindLoot(client,teardownContainers.manager,
@@ -698,7 +702,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from));
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
-            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId));
+            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving);
         };
         bindPadWorld();
       } : undefined,

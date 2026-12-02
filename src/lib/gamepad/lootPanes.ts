@@ -16,7 +16,7 @@ const WINDOW_ACK_MS = 5000;
 const keyFor = (id: number) => 'container:' + id;
 
 export function bindLootPanes(client: GameClient, manager: ContainerManager, player: () => WirePosition,
-  isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void) {
+  isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void, focusChanged?: () => void) {
   const protocol = client.getProtocol();
   const quantityOf = (item:MapTileItem) => isStackable(item.id) ? Math.max(1,item.count ?? 1) : 1;
   const origins = new Map<number,{position:WirePosition; window:OpenContainer}>();
@@ -66,13 +66,19 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     markedSlot?.setAttribute('data-pad-slot','');
     markedSlot?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
-  function leave() { pressedItem = null; dismiss(); selected = null; selectedWindow = undefined; selectedItem = undefined; slot = 0; paint(); }
+  function leave() {
+    const hadFocus = selected !== null;
+    pressedItem = null; dismiss(); selected = null; selectedWindow = undefined; selectedItem = undefined; slot = 0;
+    paint();
+    if (hadFocus) focusChanged?.();
+  }
   function select(id:number) {
     if (!manager.get(id)) return;
-    beforeFocus?.();
     dismiss();
+    beforeFocus?.();
     pressedItem = null; selected = id; selectedWindow = manager.get(id); slot = 0; selectedItem = manager.get(id)?.items[slot];
     paint();
+    focusChanged?.();
   }
   function changed() {
     const now = performance.now();

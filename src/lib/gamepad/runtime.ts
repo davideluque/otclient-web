@@ -1,5 +1,6 @@
 import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
 import type { Direction } from '../player';
+import type { GameWorld } from '../GameWorld';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
 import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
@@ -44,6 +45,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let state = idle();
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
+  let boundWorld: GameWorld | null = null;
   let lootPanes: ReturnType<typeof bindLootPanes> | null = null;
   const panes: PaneParticipant[] = [];
   const activePane = () => panes.find(pane => pane.activeKey !== null);
@@ -233,6 +235,25 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
     else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots, gestures);
   }
+  function updateWorldPrompt(now: number, ui: HTMLElement | null, repaint = true) {
+    const pane = activePane();
+    const playing = state.connected && !ui && !pane;
+    const prompt = worldActions?.update(playing, binding => interactionLabel(state.layer, binding),
+      state.held !== null, highlightTile, now, repaint);
+    showPrompt(pane, ui, now, prompt);
+  }
+  function refreshOnTurn() {
+    if (combat && state.mode === 'game' && !document.hidden && !suspended && !currentScope() && !activePane()) {
+      // The world has reconciled the turn with any active predicted step.
+      updateWorldPrompt(performance.now(), null, false);
+    }
+  }
+  function unbindWorld() {
+    if (boundWorld?.onSelfTurn === refreshOnTurn) boundWorld.onSelfTurn = null;
+    boundWorld = null;
+    worldActions?.destroy();
+    worldActions = null;
+  }
   function settingsLegend(scope: HTMLElement | null) {
     if (!scope?.matches('.settings-pane') || !profile) return;
     const glyphs = ['✕','○','□','△','L1','R1','L2','R2','Create','Options','L3','R3','↑','↓','←','→'];
@@ -340,9 +361,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     if (next.actions.length) settingsLegend(document.querySelector<HTMLElement>('.settings-pane.open'));
     if (combat && hud) {
-      const pane = activePane(); // A press above can leave or enter a pane this frame.
-      const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
-      showPrompt(pane, ui, now, prompt);
+      updateWorldPrompt(now, ui);
       hud.update(next.layer, words, combat.cooldownUntil, now);
     }
   });
@@ -403,7 +422,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
-    worldActions?.destroy(); worldActions = null; worldHint = '';
+    unbindWorld(); worldHint = '';
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -420,8 +439,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
-      worldActions?.destroy();
+      unbindWorld();
       worldActions = bindControllerWorld(...args);
+      boundWorld = args[1];
+      boundWorld.onSelfTurn = refreshOnTurn;
     },
     bindLoot(...args: [Parameters<typeof bindLootPanes>[0], Parameters<typeof bindLootPanes>[1],
       Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>]) {

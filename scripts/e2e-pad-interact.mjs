@@ -182,3 +182,67 @@ test('controller picks up an available ground item from tile actions', async ({p
   await select(page,'.action-sheet-backdrop','Pick up');
   await page.waitForFunction(() => !window.jameraWorld.getTile(100,100,7).items.some(i => i.id === 113));
 });
+
+for (const released of [false, true]) {
+  test('a late turn during a '+(released ? 'released south glide' : 'held south step')+' keeps R3 on the lever', async ({page}) => {
+    let northReply, southReply, deliver, used;
+    await page.routeWebSocket('**/game', socket => {
+      const server = socket.connectToServer();
+      deliver = message => socket.send(message);
+      server.onMessage(message => {
+        if (message[2] === 0x6b && message[9] === 0x63) northReply = message;
+        else if (message[2] === 0x67) southReply = message;
+        else socket.send(message);
+      });
+      socket.onMessage(message => {
+        if (message[2] === 0x82) {
+          used = [message.readUInt16LE(3),message.readUInt16LE(5),message[7],message.readUInt16LE(8)];
+        }
+        server.send(message);
+      });
+    });
+    await page.clock.install({time:new Date('2030-01-01T00:00:00Z')});
+    await page.addInitScript(()=>localStorage.setItem('jamera.controller.highlightTile','true'));
+    await enter(page,900,600,'fixture world use');
+    await expect(page.locator('.controller-world-action')).toHaveText('R3 · Use');
+    await page.clock.pauseAt(new Date('2030-01-01T01:00:00Z'));
+    await page.evaluate(() => {
+      const world = window.jameraWorld;
+      const paint = world.onChange;
+      world.onChange = () => {
+        const north = world.getCreature(world.playerCreatureId).direction === 0;
+        paint();
+        if (!north) return;
+        // The real turn and its renderer update complete before the next pad sample.
+        queueMicrotask(() => {
+          const outline = window.jameraPixi.stage.children[0].getChildByLabel('Controller interaction tile');
+          window.lateTurn = {facing:world.getCreature(world.playerCreatureId).direction,
+            marked:[outline.visible,outline.x/32,outline.y/32],
+            guide:document.querySelector('.controller-world-action').textContent};
+        });
+      };
+      window.testPad.axes[3] = -1;
+    });
+    await page.clock.runFor(32);
+    await expect.poll(()=>!!northReply).toBe(true);
+    await page.evaluate(()=>{window.testPad.axes[3]=0; window.testPad.axes[1]=1;});
+    await page.clock.runFor(80);
+    await expect.poll(()=>!!southReply).toBe(true);
+    if (released) {
+      await page.evaluate(()=>{window.testPad.axes[1]=0;});
+      await page.clock.runFor(32);
+    }
+    deliver(northReply);
+    await expect.poll(()=>page.evaluate(()=>!!window.lateTurn)).toBe(true);
+    const turn = await page.evaluate(()=>window.lateTurn);
+    await page.evaluate(()=>{const r3=window.testPad.buttons[11]; r3.pressed=true; r3.value=1;});
+    await page.clock.runFor(16);
+    await page.evaluate(()=>{const r3=window.testPad.buttons[11]; r3.pressed=false; r3.value=0;});
+    await page.clock.runFor(16);
+    await expect.poll(()=>used).toEqual([100,101,7,111]);
+    expect(turn).toEqual({facing:2, marked:[true,100,101], guide:''});
+    await page.evaluate(()=>{window.testPad.axes[1]=0;});
+    deliver(southReply);
+    await expect.poll(()=>page.evaluate(()=>[window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,101]);
+  });
+}

@@ -605,8 +605,9 @@ export class GameWorld {
       const tile = this.getTile(pos.x, pos.y, pos.z);
       const tc = tile?.creatures.find((c) => c.id === turn.creatureId);
       if (tc) tc.direction = turn.direction;
-      if (wc && turn.creatureId === this.playerCreatureId) this.onSelfTurn?.();
+      // A predicted step can restore its facing during the renderer's world update.
       this.onChange?.();
+      if (wc && turn.creatureId === this.playerCreatureId) this.onSelfTurn?.();
       return;
     }
     const item = this.protocol.map.parseItem(packet);

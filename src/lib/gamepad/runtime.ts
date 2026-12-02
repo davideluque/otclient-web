@@ -239,7 +239,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function refreshOnTurn() {
     if (combat && state.mode === 'game' && !document.hidden && !suspended && !currentScope() && !activePane()) {
-      // The world renders the confirmed turn when this callback returns.
+      // The world has reconciled the turn with any active predicted step.
       updateWorldPrompt(performance.now(), null, false);
     }
   }

@@ -16,9 +16,9 @@ function setup(tile: Partial<TileActions>, moving = () => false) {
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
     {attackTarget: vi.fn()} as unknown as CombatBindingHandle, undefined, moving);
-  function frame(now: number, held = false, highlight = false) {
+  function frame(now: number, held = false, highlight = false, repaint = true) {
     clock.mockReturnValue(now);
-    return controls.update(true, () => 'R3', held, highlight, now);
+    return controls.update(true, () => 'R3', held, highlight, now, repaint);
   }
   return {controls, frame, root};
 }
@@ -64,6 +64,10 @@ it('restarts each action flash even with the continuous outline turned on', () =
   expect(pulse.alpha).toBeLessThan(1);
   controls.use();
   expect(pulse.alpha).toBe(1);
+  // A turn received between pad frames still uses the explicit press's 180 ms deadline.
+  frame(650, false, true, false);
+  expect(pulse.visible).toBe(true);
+  expect(pulse.alpha).toBeCloseTo(30/180);
   frame(680, false, true);
   expect(pulse.visible).toBe(false);
   expect(root.getChildByLabel('Controller interaction tile')?.visible).toBe(true);

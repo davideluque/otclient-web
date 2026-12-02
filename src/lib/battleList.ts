@@ -108,41 +108,67 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
 
   let visible = true;
 
+  function createRow(id: number) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'entry';
+    button.dataset['id'] = String(id);
+    const name = document.createElement('span');
+    name.className = 'name';
+    const markers = document.createElement('span');
+    markers.className = 'markers';
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const fill = document.createElement('div');
+    fill.className = 'fill';
+    bar.appendChild(fill);
+    button.append(name, bar);
+    button.addEventListener('click', () => {
+      if (button.parentElement === entriesEl) opts.onSelect(id);
+    });
+    return {button, name, markers, bar, fill};
+  }
+
+  const rows = new Map<number, ReturnType<typeof createRow>>();
+  const empty = document.createElement('div');
+  empty.className = 'empty';
+  empty.textContent = 'No creatures';
+
   const setEntries = (entries: BattleEntry[]): void => {
-    entriesEl.replaceChildren();
-    if (entries.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.textContent = 'No creatures';
-      entriesEl.appendChild(empty);
+    const visibleIds = new Set(entries.map(entry => entry.id));
+    for (const [id, row] of rows) {
+      if (!visibleIds.has(id)) {
+        row.button.remove();
+        rows.delete(id);
+      }
+    }
+    if (!entries.length) {
+      if (!empty.parentElement) entriesEl.appendChild(empty);
       return;
     }
-    for (const entry of entries) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'entry' + (entry.targeted ? ' targeted' : '');
-      btn.dataset['id'] = String(entry.id);
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = entry.name || '???';
-      const bar = document.createElement('div');
-      bar.className = 'bar';
-      const fill = document.createElement('div');
-      fill.className = 'fill';
+    empty.remove();
+    entries.forEach((entry, index) => {
+      let row = rows.get(entry.id);
+      if (!row) {
+        row = createRow(entry.id);
+        rows.set(entry.id, row);
+      }
+      const {button, name, markers, bar, fill} = row;
+      const label = entry.name || '???';
+      if (name.textContent !== label) name.textContent = label;
+      button.classList.toggle('targeted', entry.targeted);
+      const markerLabel = creatureMarkerLabel(entry);
+      if (markerLabel) {
+        if (markers.textContent !== markerLabel) markers.textContent = markerLabel;
+        if (!markers.parentElement) button.insertBefore(markers, bar);
+      } else {
+        markers.remove();
+      }
       fill.style.width = `${Math.max(0, Math.min(100, entry.healthPercent))}%`;
       fill.style.background = healthColor(entry.healthPercent);
-      bar.appendChild(fill);
-      btn.appendChild(name);
-      if (entry.skull || entry.shield) {
-        const markers = document.createElement('span');
-        markers.className = 'markers';
-        markers.textContent = creatureMarkerLabel(entry);
-        btn.appendChild(markers);
-      }
-      btn.appendChild(bar);
-      btn.addEventListener('click', () => opts.onSelect(entry.id));
-      entriesEl.appendChild(btn);
-    }
+      const current = entriesEl.children.item(index);
+      if (current !== button) entriesEl.insertBefore(button, current);
+    });
   };
 
   setEntries([]);

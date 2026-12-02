@@ -25,6 +25,32 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
+  it('keeps the pressed row and its child when health, markers, and sorting refresh', () => {
+    const onSelect = vi.fn();
+    const list = createBattleList({onSelect});
+    const rat = {id:7, name:'Rat', healthPercent:100, targeted:false};
+    const wolf = {id:9, name:'Wolf', healthPercent:100, targeted:false};
+    list.setEntries([rat, wolf]);
+    const button = list.el.querySelector<HTMLButtonElement>('[data-id="7"]')!;
+    const name = button.querySelector('.name');
+    list.setEntries([wolf, {...rat, healthPercent:40, targeted:true, skull:'Red'}]);
+    expect(list.el.querySelectorAll('.entry')[1]).toBe(button);
+    expect(button.querySelector('.name')).toBe(name);
+    expect(button.querySelector<HTMLElement>('.fill')?.style.width).toBe('40%');
+    expect(button.querySelector('.markers')?.textContent).toContain('Red');
+    expect(button.classList.contains('targeted')).toBe(true);
+    list.setEntries([rat]);
+    expect(button.querySelector('.markers')?.textContent ?? '').toBe('');
+    button.click();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(7);
+    list.setEntries([]);
+    expect(button.isConnected).toBe(false);
+    button.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(list.el.querySelector('.empty')?.textContent).toBe('No creatures');
+    list.destroy();
+  });
+
   it('health colors follow the nameplate bands', () => {
     expect(healthColor(100)).toBe('#00bc00');
     expect(healthColor(50)).toBe('#a1a100');

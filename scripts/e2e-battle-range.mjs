@@ -2,6 +2,34 @@ import { expect, test } from '@playwright/test';
 import { fakeController, press, tap, tapStick } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
+test('the controller probe waits for complete frames and keeps each game socket separate', async ({page}) => {
+  await page.evaluate(() => {
+    window.WebSocket = class extends EventTarget {};
+  });
+  await page.evaluate(fakeController);
+  const samples = await page.evaluate(() => {
+    const first = new WebSocket('ws://localhost/game');
+    const second = new WebSocket('ws://localhost/game');
+    function deliver(socket, bytes) {
+      socket.dispatchEvent(new MessageEvent('message', {data:Uint8Array.from(bytes).buffer}));
+    }
+    function sample() {
+      return {east:window.mockReplies.east, messages:window.mockReplies.messages.slice()};
+    }
+    // A one-byte header, a body split after its text length, then a second complete frame.
+    deliver(first, [6]);
+    deliver(first, [0, 0xb4, 0x11, 2, 0, 79]);
+    const partial = sample();
+    deliver(second, [1, 0, 0x66]);
+    const independent = sample();
+    deliver(first, [75, 1, 0, 0x66]);
+    return [partial, independent, sample()];
+  });
+  expect(samples).toEqual([
+    {east:0, messages:[]}, {east:1, messages:[]}, {east:2, messages:['OK']},
+  ]);
+});
+
 test('walking out of sight removes monsters from the open Battle list', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);

@@ -462,10 +462,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (simulateTargetLoss || id === 0) reply.u8(0xa3);
         if (account === 62101 && id === 0) {
           const notice = new FrameWriter().u8(0xb4).u8(0x11).str('Battle updated').frame();
-          const clear = reply.frame();
-          // A TCP read can contain an entire notice followed by part of the target reply.
-          socket.write(Buffer.concat([notice, clear.subarray(0, 4)]));
-          setTimeout(() => { if (!socket.destroyed) socket.write(clear.subarray(4)); }, 20);
+          // Two complete replies can reach the proxy in the same TCP read.
+          socket.write(Buffer.concat([notice, reply.frame()]));
         } else send(reply);
         break;
       }

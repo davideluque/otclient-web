@@ -82,7 +82,7 @@ test.afterEach(async ({page},info) => {
 });
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
-  walkthrough((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,async({page,checkpoint})=>{
+  walkthrough((width===1920 ? 'controller corpse focus geometry at ' : 'controller corpse item, stack, food and nested bag at ')+width,{tag:'@controller-walkthrough'},async({page,checkpoint})=>{
     checkpoint('Login and select the character');
     await start(page,width,height,false,checkpoint);
     checkpoint('Open the corpse and check its focus geometry');

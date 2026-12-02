@@ -424,7 +424,7 @@ test('controller NPC phrases use server speech and custom phrases survive reopen
   await expect(page.locator('.full-chat')).toBeVisible();
 });
 
-walkthrough('tester shows normalised controls and identifies the installed TV build', async ({page,checkpoint}) => {
+walkthrough('tester shows normalised controls and identifies the installed TV build', {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
   checkpoint('Login and world HUD');
   await fallbackSession(page);
   checkpoint('Navigate to the controller input tester');

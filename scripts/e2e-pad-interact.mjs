@@ -101,7 +101,7 @@ for (const [width, height] of [[1280,720], [390,844]]) {
 }
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
-  walkthrough('controller uses the facing tile and underfoot corpse at ' + width, async ({page,checkpoint}) => {
+  walkthrough('controller uses the facing tile and underfoot corpse at ' + width, {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
     checkpoint('Login and select the character');
     await enter(page,width,height,'fixture world use',checkpoint);
     checkpoint('Face the door and enable the interaction outline');

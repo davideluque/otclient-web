@@ -28,6 +28,8 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:e2e
+        env:
+          E2E_FULL_BROWSER_GATE: '1'
       - name: Collect failing controller walkthroughs
         id: collect_walkthroughs
         if: failure() && hashFiles('test-results/*/controller-walkthrough.json') != ''

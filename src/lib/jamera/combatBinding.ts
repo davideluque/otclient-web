@@ -76,8 +76,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
 
   const send = (packet: { toUint8Array(): Uint8Array }): boolean => {
     try {
-      client.send(packet as Parameters<GameClient['send']>[0]);
-      return true;
+      return client.send(packet as Parameters<GameClient['send']>[0]);
     } catch (e) {
       debugConsole?.warn('[jamera] combat send failed:', e instanceof Error ? e.message : e);
       return false;
@@ -91,7 +90,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     const now = performance.now();
     if (!spell || spell.parameter || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     if (!send(protocol.chat.buildSay(spell.words))) return false;
-    deadlines.set(words, now + spell.cooldownMs);
+    deadlines.set(words, performance.now() + spell.cooldownMs);
     bar.triggerCooldown(words);
     return true;
   }

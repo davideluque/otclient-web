@@ -65,7 +65,7 @@ export async function press(page, index, held = true) {
 }
 // Release on the next sampled frame, even when software rendering stalls.
 // A round trip to the test runner while down could turn a tap into a 450 ms hold.
-export async function tapStick(page, index) {
+export async function tap(page, index) {
   await page.evaluate(index => new Promise(done => {
     const button = window.testPad.buttons[index];
     requestAnimationFrame(() => {
@@ -79,7 +79,7 @@ export async function tapStick(page, index) {
     });
   }), index);
 }
-export async function tap(page, index) { await press(page,index); await press(page,index,false); }
+export const tapStick = tap;
 
 // Drive focus using actual D-pad presses. The browser supplies geometry;
 // the test never calls focus(), click(), fill(), or dispatches a key.

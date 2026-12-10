@@ -361,7 +361,7 @@ export class GameWorld {
    * character); snap to it so the client doesn't stay mid-turn.
    */
   private handleCancelWalk(packet: InputPacket): void {
-    const direction = packet.getU8();
+    const { direction } = this.protocol.player.parseCancelWalk(packet);
     const wc = this.creatures.get(this.playerCreatureId);
     if (wc) wc.direction = direction;
     const tile = this.getTile(this.playerX, this.playerY, this.playerZ);
@@ -423,7 +423,7 @@ export class GameWorld {
 
   /** 0x82 — ambient light: the server's day/night cycle. */
   private handleWorldLight(packet: InputPacket): void {
-    this.worldLight = { level: packet.getU8(), color: packet.getU8() };
+    this.worldLight = this.protocol.map.parseWorldLight(packet);
     this.onChange?.();
   }
 
@@ -541,15 +541,13 @@ export class GameWorld {
    */
   private handleTileUpdate(packet: InputPacket): void {
     const pos = this.protocol.map.parsePosition(packet);
-    if ((packet.peekU16() & 0xff00) === 0xff00) {
-      packet.getU16();
+    const tile = this.protocol.map.parseTileReplace(packet, pos);
+    if (!tile) {
       this.tiles.delete(TileMap.key(pos.x, pos.y, pos.z));
       this.bumpTileRevision(pos.z);
       this.onChange?.();
       return;
     }
-    const tile: MapTile = { x: pos.x, y: pos.y, z: pos.z, things: [], items: [], creatures: [] };
-    this.protocol.map.parseTileSlot(packet, tile);
     this.setTile(tile);
     this.onChange?.();
   }
@@ -567,12 +565,9 @@ export class GameWorld {
       this.tiles.set(TileMap.key(pos.x, pos.y, pos.z), tile);
     }
 
-    const peek = packet.peekU16();
-    if (peek === 0x61 || peek === 0x62) {
-      packet.getU16(); // consume the known/unknown creature marker
-      // 0x61 is the UNKNOWN long form in 7.6 (verified against the
-      // server's AddCreature), 0x62 the known short form.
-      const creature = this.protocol.map.parseCreature(packet, peek === 0x61);
+    const thing = this.protocol.map.parseTileAdd(packet);
+    if (thing.kind === 'creature') {
+      const creature = thing.creature;
       this.insertCreature(tile, creature);
       this.creatureRevision++;
       this.rememberCreatureAt(creature, pos);
@@ -580,7 +575,7 @@ export class GameWorld {
       // Insert by the server's stack priority (top items by topOrder,
       // down items at the front of the down section) so later wire
       // stack positions resolve against the same order the server used.
-      this.insertItem(tile, this.protocol.map.parseItem(packet));
+      this.insertItem(tile, thing.item);
     }
     this.bumpTileRevision(pos.z);
     this.onChange?.();
@@ -592,10 +587,9 @@ export class GameWorld {
    */
   private handleTileTransformThing(packet: InputPacket): void {
     const pos = this.protocol.map.parsePosition(packet);
-    const stackPos = packet.getU8();
-    if (packet.peekU16() === 0x63) {
-      packet.getU16();
-      const turn = this.protocol.creature.parseTurn(packet);
+    const { stackPos, change } = this.protocol.map.parseTileTransform(packet);
+    if (change.kind === 'turn') {
+      const turn = change;
       const wc = this.creatures.get(turn.creatureId);
       if (wc) wc.direction = turn.direction;
       this.creatureRevision++;
@@ -605,7 +599,7 @@ export class GameWorld {
       this.onChange?.();
       return;
     }
-    const item = this.protocol.map.parseItem(packet);
+    const item = change.item;
     const tile = this.getTile(pos.x, pos.y, pos.z);
     if (tile) {
       const target = tile.things[stackPos];
@@ -679,9 +673,7 @@ export class GameWorld {
   }
 
   private handleSelfAppear(packet: InputPacket): void {
-    this.playerCreatureId = packet.getU32();
-    // Skip draw speed and canReportBugs
-    packet.skip(2 + 1);
+    this.playerCreatureId = this.protocol.player.parseSelfAppear(packet).creatureId;
   }
 
   private forgetOutOfViewCreatures(): void {

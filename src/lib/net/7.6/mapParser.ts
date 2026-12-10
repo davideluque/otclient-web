@@ -1,6 +1,7 @@
 import { skullAt, shieldAt } from './creatureMarkers';
+import { parseCreatureTurn } from './creatureParser';
 import { InputPacket } from '../common/InputPacket';
-import type { MapTile, MapTileItem, MapCreature, WirePosition } from '../common/types';
+import type { MapTile, MapTileItem, MapCreature, MapThing, TileTransform, WorldLight, WirePosition } from '../common/types';
 import { itemHasCountByte } from '../common/itemFlags';
 
 /**
@@ -21,6 +22,46 @@ const SKIP_COUNT_MASK = 0x00ff;
  */
 const CREATURE_KNOWN = 0x0062;
 const CREATURE_UNKNOWN = 0x0061;
+
+/** Creature-turn marker inside a 0x6B tile-transform (Tibia 7.6). */
+const TRANSFORM_TURN = 0x0063;
+
+/** 0x6A payload: a creature (0x61/0x62 marker) or an item. */
+export function parseTileAdd(packet: InputPacket): MapThing {
+  const peek = packet.peekU16();
+  if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
+    packet.getU16(); // consume the known/unknown creature marker
+    return { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) };
+  }
+  return { kind: 'item', item: parseItem(packet) };
+}
+
+/** 0x6B payload: stack position, then an item or a 0x63 creature turn. */
+export function parseTileTransform(packet: InputPacket): { stackPos: number; change: TileTransform } {
+  const stackPos = packet.getU8();
+  if (packet.peekU16() === TRANSFORM_TURN) {
+    packet.getU16();
+    const { creatureId, direction } = parseCreatureTurn(packet);
+    return { stackPos, change: { kind: 'turn', creatureId, direction } };
+  }
+  return { stackPos, change: { kind: 'item', item: parseItem(packet) } };
+}
+
+/** 0x69 payload: a full tile, or null for the 0xFF-high-byte empty marker. */
+export function parseTileReplace(packet: InputPacket, pos: WirePosition): MapTile | null {
+  if ((packet.peekU16() & SKIP_MARKER_HIGH) === SKIP_MARKER_HIGH) {
+    packet.getU16();
+    return null;
+  }
+  const tile: MapTile = { x: pos.x, y: pos.y, z: pos.z, things: [], items: [], creatures: [] };
+  parseTileSlot(packet, tile);
+  return tile;
+}
+
+/** 0x82 payload: light level + color bytes. */
+export function parseWorldLight(packet: InputPacket): WorldLight {
+  return { level: packet.getU8(), color: packet.getU8() };
+}
 
 /** The projected map window in Jamera Protocol76::canSee(int, int, int). */
 export function isPositionVisible(viewer: WirePosition, position: WirePosition): boolean {

@@ -162,6 +162,19 @@ describe('plateCenterX', () => {
     expect(plateCenterX(at(0), atlas)).toBe(tileCentre);
   });
 
+  it('follows the item displacement for an item-look creature (lookType 0 + lookTypeEx)', () => {
+    const itemAtlas = {
+      ...atlas,
+      datIndex: new Map<number, unknown>([[1959, thing({ x: 8, y: 8 })], [1740, thing()]]),
+    } as unknown as SpriteAtlas;
+    const look = (lookTypeEx: number) => ({
+      ...creature(1, 'Mimic', 50, 60, 8), outfit: { lookType: 0, lookTypeEx, head: 0, body: 0, legs: 0, feet: 0 },
+    });
+    expect(plateCenterX(look(1959), itemAtlas)).toBe(tileCentre - 8);
+    expect(plateCenterX(look(1740), itemAtlas)).toBe(tileCentre);
+    expect(plateCenterX(look(4242), itemAtlas)).toBe(tileCentre);
+  });
+
   it('drawCreatures puts the plate over the displaced body, not the tile', () => {
     const world = worldWith([at(128), { ...at(135), id: 2, x: 52 }]);
     const nameplates = new Map<number, NameplateHandle>();

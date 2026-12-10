@@ -131,15 +131,25 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   // A refresh can move another row under a held pointer. Remember which
   // creature the pointer went down on and select that one on release.
   let pressedId: number | null = null;
+  let pressX = 0;
+  let pressY = 0;
+  // A pointer that travels further than this is a drag, not a tap.
+  const DRAG_CANCEL_PX = 12;
   const entryId = (target: EventTarget | null): number | null => {
     const entry = target instanceof Element ? target.closest<HTMLElement>('.entry') : null;
     return entry && entry.parentElement === entriesEl ? Number(entry.dataset['id']) : null;
   };
-  entriesEl.addEventListener('pointerdown', (e) => { pressedId = entryId(e.target); });
+  entriesEl.addEventListener('pointerdown', (e) => {
+    pressedId = entryId(e.target);
+    pressX = e.clientX;
+    pressY = e.clientY;
+  });
   entriesEl.addEventListener('pointercancel', () => { pressedId = null; });
   entriesEl.addEventListener('click', (e) => {
     // Keyboard and scripted clicks (detail 0) have no preceding press.
-    const id = e.detail > 0 && pressedId !== null ? pressedId : entryId(e.target);
+    const pressed = e.detail > 0 && pressedId !== null;
+    const dragged = pressed && Math.hypot(e.clientX - pressX, e.clientY - pressY) > DRAG_CANCEL_PX;
+    const id = dragged ? null : pressed ? pressedId : entryId(e.target);
     pressedId = null;
     if (id !== null && rows.has(id)) opts.onSelect(id);
   });

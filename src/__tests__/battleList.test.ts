@@ -83,6 +83,28 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
+  it('a drag that leaves the pressed row selects nothing', () => {
+    const onSelect = vi.fn();
+    const list = createBattleList({onSelect});
+    list.setEntries([
+      {id:7, name:'Rat', healthPercent:100, targeted:false},
+      {id:9, name:'Wolf', healthPercent:100, targeted:false},
+    ]);
+    const rowFor = (id: number) => list.el.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!;
+    const at = (type: string, id: number, clientY: number, detail = 0) =>
+      rowFor(id).dispatchEvent(new MouseEvent(type, {bubbles: true, clientX: 20, clientY, detail}));
+
+    at('pointerdown', 7, 10);
+    at('click', 9, 40, 1);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Small finger jitter is still a tap on the pressed creature.
+    at('pointerdown', 7, 10);
+    at('click', 7, 14, 1);
+    expect(onSelect).toHaveBeenLastCalledWith(7);
+    list.destroy();
+  });
+
   it('health colors follow the nameplate bands', () => {
     expect(healthColor(100)).toBe('#00bc00');
     expect(healthColor(50)).toBe('#a1a100');

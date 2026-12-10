@@ -172,6 +172,23 @@ for (const [entry, damaged, expectedLabel] of [
   });
 }
 
+for (const [label, failures, expectLogin] of [['one dropped module request', 1, true], ['a persistent module outage', Infinity, false]]) {
+  test('startup recovers from ' + label + ' by reloading at most once', async ({ page }) => {
+    let failed = 0;
+    let documents = 0;
+    page.on('request', request => { if (request.isNavigationRequest() && request.url().includes('/jamera.html')) documents++; });
+    await page.route('**/src/lib/render/region.ts*', route => failed++ < failures ? route.abort('connectionreset') : route.continue());
+    await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    const account = page.getByLabel('Account number');
+    if (expectLogin) await expect(account).toBeVisible();
+    else await expect.poll(() => documents, { message: 'one reload, then give up' }).toBe(2);
+    // Give a would-be reload loop time to show itself.
+    await page.waitForTimeout(1500);
+    expect(documents).toBe(2);
+    expect(await account.isVisible()).toBe(expectLogin);
+  });
+}
+
 test('tile and creature occlusion in the rendered mock world', async ({ page }, testInfo) => {
   for (const [filename, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + filename, route => route.fulfill({ body }));

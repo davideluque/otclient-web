@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-10', text: 'If a network blip drops part of the game while it loads, the page now reloads itself once instead of staying blank.' },
   { date: '2026-12-10', text: 'Skull and party-shield icons now appear next to a creature\'s health bar, and creatures that look like an item (such as a chest) are drawn with that item.' },
   { date: '2026-12-10', text: 'In the Playtest tab, plain text such as hi is spoken to the game; only lines starting with a check id or /pt are recorded. The tab explains this once.' },
   { date: '2026-12-10', text: 'Repeated spells now wait their full cooldown after the previous cast is sent.' },

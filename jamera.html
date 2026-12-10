@@ -3,6 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <script>
+      // One transient network failure (a phone switching networks, a dropped Wi-Fi packet) on any
+      // module request fails the whole module graph for this document, and the browser never refetches
+      // it. Reload once so the player gets the game instead of a dead page; the timestamp guard keeps a
+      // real outage or a bad deploy from looping.
+      window.addEventListener('error', function (e) {
+        if (!(e.target instanceof HTMLScriptElement) || e.target.type !== 'module') return;
+        try {
+          var last = Number(sessionStorage.getItem('startup-reload') || 0);
+          if (Date.now() - last < 60000) return;
+          sessionStorage.setItem('startup-reload', String(Date.now()));
+        } catch (_) { return; }
+        location.reload();
+      }, true);
+    </script>
+    <script>
       // Classic startup handler runs before the module graph, including on a failed import.
       (function () {
         var params = new URLSearchParams(location.search);

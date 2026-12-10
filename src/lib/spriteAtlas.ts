@@ -1,6 +1,7 @@
 import { readAsset } from './assetParseError';
 import type { Texture } from 'pixi.js';
 import { parseDat, type DatFile, type ThingType } from './dat';
+import { resolveVersionNumber } from './clientVersion';
 import { parseSpr, releaseSprBuffer } from './spr';
 import {
   buildAtlasPages,
@@ -60,7 +61,7 @@ function buildThingIndex(things: ThingType[]): Map<number, ThingType> {
 }
 
 export function buildSpriteAtlas(datBuffer: ArrayBuffer, sprBuffer: ArrayBuffer): SpriteAtlas {
-  const dat = readAsset(datBuffer, 'Tibia.dat', parseDat);
+  const dat = readAsset(datBuffer, 'Tibia.dat', (b) => parseDat(b, resolveVersionNumber()));
   const spr = readAsset(sprBuffer, 'Tibia.spr', parseSpr);
   const referencedSpriteIds = collectReferencedSpriteIds(dat);
   const atlasPages = readAsset(sprBuffer, 'Tibia.spr', () => buildAtlasPages(spr, referencedSpriteIds));

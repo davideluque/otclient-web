@@ -38,7 +38,7 @@ import {
 import { createFileLoader } from './lib/fileLoader';
 import { tryAutoload } from './lib/assetAutoload';
 import { putCached } from './lib/assetCache';
-import { resolveVersion } from './lib/clientVersion';
+import { resolveVersion, resolveVersionNumber } from './lib/clientVersion';
 import { showStorageNotice } from './lib/storageNotice';
 import { RenderTexture } from 'pixi.js';
 import type { DatFile } from './lib/dat';
@@ -193,7 +193,7 @@ fileInput.addEventListener('change', () => {
 // --- App startup ---
 
 async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boolean) => void) {
-  const dat: DatFile = readAsset(loaded.dat, 'Tibia.dat', parseDat);
+  const dat: DatFile = readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, resolveVersionNumber()));
   setStatus('Parsed .dat...');
 
   const spr: SprFile = readAsset(loaded.spr, 'Tibia.spr', parseSpr);

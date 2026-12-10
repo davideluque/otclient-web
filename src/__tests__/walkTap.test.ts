@@ -5,6 +5,7 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { GameWorld } from '../lib/GameWorld';
 import { Direction } from '../lib/player';
+import type { WalkDirection } from '../lib/net/common/types';
 import { beginStep, confirmSelfMoves, createPrewalk, setConfirmStepObserver, settlePrewalk } from '../lib/render/motion/prewalk';
 import { createTapTracker } from '../lib/playtest/instruments';
 
@@ -45,7 +46,7 @@ function play(presses: Press[], stepMs: number, oneWay: number) {
     return presses.find((p) => t >= p.at && t < p.at + p.hold)?.dir ?? null;
   };
   let sends = 0;
-  const dirs: Direction[] = [];
+  const dirs: WalkDirection[] = [];
   const walker = createWalkController({
     client, world, stepMs: () => stepMs,
     getHeldDirection: () => { const d = held(); tracker.sample(d, 'pad', performance.now()); return d; },

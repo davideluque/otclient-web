@@ -70,3 +70,21 @@ it.each([false,true])('stop-walk cancels only on a server with precise deadlines
   expect(execute.mock.calls.map(([direction]) => direction)).toEqual(preciseDeadlines ? ['east'] : ['east','north']);
   walker.destroy();
 });
+
+it('charges a diagonal twice the tile and delays one requested mid-step by 1.5x the remainder', () => {
+  {
+    const steps: Array<[string, number]> = [];
+    const walker = createMockWalker((dir, at) => steps.push([dir, at]), () => 400, { preciseDeadlines: true });
+    walker.request('northeast');
+    vi.advanceTimersByTime(600); // 200 ms of the 800 ms diagonal remain
+    walker.request('east');
+    vi.advanceTimersByTime(200);
+    walker.request('southeast'); // a straight 400 ms step just started
+    vi.advanceTimersByTime(1000);
+    const t0 = steps[0][1];
+    expect(steps.map(([dir, at]) => [dir, Math.round(at - t0)])).toEqual([
+      ['northeast', 0], ['east', 800], ['southeast', 1400],
+    ]);
+    walker.destroy();
+  }
+});

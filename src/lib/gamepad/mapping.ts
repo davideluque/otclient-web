@@ -2,6 +2,7 @@ import { defaultGestures, gestureFrame, turnBindings, type GestureBindings, type
 import { namedAction } from './actions';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
+import type { WalkDirection } from '../net/common/types';
 
 export const slots = ['cross', 'circle', 'square', 'triangle', 'r1', 'r2'] as const;
 export const buttons = [...slots, 'l1', 'l2', 'options', 'create', 'l3', 'r3', 'up', 'right', 'down', 'left', 'touchpad'] as const;
@@ -25,7 +26,14 @@ export interface Mapping {
   connected: boolean;
   pressed: ReadonlySet<Button>;
   direction: Direction | null;
-  held: Direction | null;
+  /** The walk to send: a cardinal, or a diagonal while the right stick steers. */
+  held: WalkDirection | null;
+  /** The straight walk the D-pad or left stick holds, before steering. */
+  walk?: Direction | null;
+  /** The side the right stick is bending the walk to. */
+  steer?: Direction | null;
+  /** The right stick steered or was pushed while walking: no turns until it is let go. */
+  stickConsumed?: boolean;
   blockDirection: boolean;
   repeatAt: number;
   /** Bits for the six slots armed by a fresh press on this layer. */
@@ -59,6 +67,41 @@ export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number
   return {...prev, pressed, panePress, direction:null, blockDirection, repeatAt:0};
 }
 
+/**
+ * Right-stick steering (#504). Only the push sideways to the walk counts:
+ * past STEER_PUSH it bends the walk to that diagonal wherever the stick is
+ * on the other axis, and it lets go below STEER_RELEASE.
+ */
+export const STEER_PUSH = .5, STEER_RELEASE = 1 / 3;
+const DIAGONALS: Record<string, WalkDirection> = {
+  [`${Direction.North}${Direction.East}`]: 4, [`${Direction.South}${Direction.East}`]: 5,
+  [`${Direction.South}${Direction.West}`]: 6, [`${Direction.North}${Direction.West}`]: 7,
+};
+/** The diagonal between a walk and a perpendicular side, e.g. north + east = north-east. */
+export function diagonalOf(walk: Direction, side: Direction): WalkDirection | null {
+  const vertical = walk % 2 === 0 ? walk : side, horizontal = walk % 2 === 0 ? side : walk;
+  return DIAGONALS[`${vertical}${horizontal}`] ?? null;
+}
+/** The side the right stick steers a walk to, or null for straight. */
+export function steerSide(walk: Direction, right: readonly [number, number], prev: Direction | null): Direction | null {
+  const across = walk % 2 === 0 ? right[0] : right[1];
+  const side: Direction = walk % 2 === 0 ? across > 0 ? Direction.East : Direction.West
+    : across > 0 ? Direction.South : Direction.North;
+  const push = Math.abs(across);
+  if (push >= STEER_PUSH) return side;
+  return prev === side && push >= STEER_RELEASE ? side : null;
+}
+/**
+ * Steering takes the right stick only while every stick gesture still
+ * turns (or is unbound): a player who bound the stick to something else
+ * keeps that binding while walking.
+ */
+export function stickSteers(layout: GestureBindings): boolean {
+  return (['stickNorth','stickEast','stickSouth','stickWest'] as const).every(key =>
+    !layout[key].hold && (!layout[key].press || turnBindings.some(turn => turn.id === layout[key].press)));
+}
+const STICK_REST = .3;
+
 const defaults = defaultGestures(false);
 export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults): Mapping {
   if (!pad) return idle();
@@ -70,18 +113,28 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     if (latest >= 0) dpad = latest;
     else if (prev.direction !== null && pressed.has(cardinals[prev.direction])) dpad = prev.direction;
   }
-  const left = directionFromKnob(...pad.left, 1, mode === 'pane' ? prev.held : prev.direction);
+  const left = directionFromKnob(...pad.left, 1, mode === 'pane' ? prev.walk ?? null : prev.direction);
   const direction = dpad < 0 ? mode === 'pane' ? null : left : dpad as Direction;
   const transition = !prev.connected || prev.mode !== mode;
   const blockDirection = direction !== null && (transition || prev.blockDirection);
   const walkingIntoPane = mode === 'pane' && prev.mode === 'game' && prev.held !== null &&
     !cardinals.some(button => prev.pressed.has(button));
   const leftBlocked = left !== null && !walkingIntoPane && (transition || !!prev.leftBlocked);
-  const held = mode === 'pane' && !leftBlocked ? left : mode === 'game' && !blockDirection ? direction : null;
+  const walk = mode === 'pane' && !leftBlocked ? left : mode === 'game' && !blockDirection ? direction : null;
+  // While walking, the right stick bends the walk instead of turning. A
+  // push made while walking turns nothing until the stick is let go.
+  const steers = walk !== null && stickSteers(gestures);
+  const stickAtRest = Math.max(Math.abs(pad.right[0]), Math.abs(pad.right[1])) < STICK_REST;
+  const stickConsumed = !stickAtRest && (steers || (!!prev.stickConsumed && stickSteers(gestures)));
+  const prevSteer = prev.steer !== undefined && prev.steer !== null && walk !== null && (prev.steer + walk) % 2 === 1
+    ? prev.steer : null;
+  const steer = steers ? steerSide(walk, pad.right, prevSteer) : null;
+  const held: WalkDirection | null = walk !== null && steer !== null ? diagonalOf(walk, steer) : walk;
   const actions: Action[] = [];
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
   const allowGesture = !transition && mode !== 'ui' && !pressed.has('options') && !pressed.has('create');
-  const gestureState = gestureFrame(prev.gestures, pad, allowGesture, gestures, now);
+  const gesturePad = stickConsumed ? {...pad, right: [0, 0] as const} : pad;
+  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now);
   const panePress: Mapping['panePress'] = {};
   if (mode === 'pane') {
     for (const button of paneButtons) {
@@ -136,5 +189,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const opensOverlay = actions.includes('phrases') || actions.includes('menu') || actions.includes('sheet');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { panePress, leftBlocked, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
+  return { panePress, leftBlocked, walk, steer, stickConsumed, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
 }

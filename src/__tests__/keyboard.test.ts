@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { createKeyboard } from '../lib/keyboard';
+import { createKeyboard, Diagonal } from '../lib/keyboard';
 import { Direction } from '../lib/player';
 import type { KeyboardHandle } from '../lib/keyboard';
 
@@ -34,6 +34,34 @@ describe('createKeyboard', () => {
     expect(kb.heldDirection).toBe(Direction.North);
     release('ArrowUp');
     expect(kb.heldDirection).toBeNull();
+  });
+
+  it('numpad corners walk diagonally, by physical key whatever Num Lock says', () => {
+    kb = createKeyboard();
+    const corners: Array<[string, number]> = [
+      ['Numpad9', Diagonal.NorthEast], ['Numpad3', Diagonal.SouthEast],
+      ['Numpad1', Diagonal.SouthWest], ['Numpad7', Diagonal.NorthWest],
+    ];
+    for (const [code, dir] of corners) {
+      press(code);
+      expect(kb.heldDirection).toBe(dir);
+      release(code);
+      expect(kb.heldDirection).toBeNull();
+    }
+    // Num Lock off: the key reads Home, the code is still the numpad key.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Numpad7', key: 'Home' }));
+    expect(kb.heldDirection).toBe(Diagonal.NorthWest);
+    release('Numpad7');
+  });
+
+  it('numpad 8/6/2/4 walk straight and the stand-alone Home key stays free', () => {
+    kb = createKeyboard();
+    press('Numpad8');
+    expect(kb.heldDirection).toBe(Direction.North);
+    release('Numpad8');
+    press('Home');
+    expect(kb.heldDirection).toBeNull();
+    release('Home');
   });
 
   it('WASD keys set heldDirection (physical key position)', () => {

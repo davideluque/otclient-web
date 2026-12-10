@@ -1,4 +1,8 @@
 import { Direction } from './player';
+import type { WalkDirection } from './net/common/types';
+
+/** Wire walk directions for the four diagonals (see WalkDirection). */
+export const Diagonal = { NorthEast: 4, SouthEast: 5, SouthWest: 6, NorthWest: 7 } as const;
 
 // --- Key bindings ---
 
@@ -8,7 +12,7 @@ import { Direction } from './player';
  * WASD works on AZERTY (where the physical keys are ZQSD) and isn't
  * affected by Shift/CapsLock.
  */
-export type KeyAction = { type: 'move'; dir: Direction } | { type: 'toggle'; id: string };
+export type KeyAction = { type: 'move'; dir: WalkDirection } | { type: 'toggle'; id: string };
 
 const DEFAULT_BINDINGS: Record<string, KeyAction> = {
   // Arrow keys
@@ -23,6 +27,19 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
   KeyS: { type: 'move', dir: Direction.South },
   KeyA: { type: 'move', dir: Direction.West },
 
+  // Numpad corners walk diagonally, as in the original client. `code`
+  // names the physical key, so they also work with Num Lock off (when the
+  // keys read Home / Page Up / End / Page Down). The stand-alone Home and
+  // Page keys stay unbound: they scroll panes and the changelog.
+  Numpad8: { type: 'move', dir: Direction.North },
+  Numpad6: { type: 'move', dir: Direction.East },
+  Numpad2: { type: 'move', dir: Direction.South },
+  Numpad4: { type: 'move', dir: Direction.West },
+  Numpad9: { type: 'move', dir: Diagonal.NorthEast },
+  Numpad3: { type: 'move', dir: Diagonal.SouthEast },
+  Numpad1: { type: 'move', dir: Diagonal.SouthWest },
+  Numpad7: { type: 'move', dir: Diagonal.NorthWest },
+
   // Toggles
   KeyN: { type: 'toggle', id: 'night' },
 };
@@ -30,8 +47,8 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
 // --- Keyboard input handler ---
 
 export interface KeyboardHandle {
-  /** The currently held movement direction, or null. */
-  readonly heldDirection: Direction | null;
+  /** The currently held movement direction (diagonals included), or null. */
+  readonly heldDirection: WalkDirection | null;
   /** Remove all listeners. */
   destroy(): void;
 }
@@ -60,7 +77,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // Track which movement keys are currently pressed. Last-pressed wins
   // when multiple are held — matches how most games handle WASD.
   const heldKeys = new Set<string>();
-  let heldDirection: Direction | null = null;
+  let heldDirection: WalkDirection | null = null;
 
   // Ordered stack of pressed movement keys — most recent at end.
   const moveStack: string[] = [];
@@ -84,10 +101,10 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     const action = bindings[e.code];
     if (!action) return;
 
-    if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow')) {
+    if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow') && action.dir < 4) {
       e.preventDefault();
       onKeyUp(e);
-      if (!e.repeat) opts.onTurn(action.dir);
+      if (!e.repeat) opts.onTurn(action.dir as Direction);
       return;
     }
     if (action.type === 'move') {

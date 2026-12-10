@@ -4,7 +4,7 @@ import { reportMetric } from './metrics';
 import { telemetry } from './telemetry';
 import type { GameWorld } from '../GameWorld';
 import { stepDestination } from '../render/motion/prewalk';
-import type { Direction } from '../player';
+import type { WalkDirection } from '../net/common/types';
 
 /**
  * Server-confirmed stepping with ONE-STEP LOOKAHEAD. The server queues
@@ -28,6 +28,16 @@ import type { Direction } from '../player';
  * queued move includes time waiting for the tile, so it cannot measure RTT.
  * The same rule drives the pad, keyboard and joystick.
  *
+ * Diagonals (numpad corners, right-stick steering) cost what the server
+ * charges (creature.cpp): the step occupies its tile for twice the
+ * ground time (lastStepCost = 2), and one requested while a step is
+ * still running waits 1.5× the remainder (getWalkDelay). The lookahead
+ * after a diagonal waits out the doubled step, so its long step never
+ * banks a second move by accident, and a diagonal itself is never banked
+ * early: it is sent to arrive as the running step ends. An unsent diagonal is always owed,
+ * even when the input returns straight to its walking direction: a
+ * diagonal is only ever deliberate, so a flick is one diagonal step.
+ *
  * Every press owes exactly one move: one released before a gate opens
  * is still sent once the gate opens (up to MAX_OWED_TAPS waiting).
  *
@@ -39,9 +49,9 @@ export interface WalkControllerOptions {
   client: GameClient;
   world: GameWorld;
   /** Currently held direction across all input devices, or null. */
-  getHeldDirection: () => Direction | null;
+  getHeldDirection: () => WalkDirection | null;
   /** Recheck a held input just before sending its next move between input frames. */
-  canRepeat?: (dir: Direction) => boolean;
+  canRepeat?: (dir: WalkDirection) => boolean;
   /**
    * How long to wait for the oldest outstanding step before assuming it
    * was rejected (blocked tile, CancelWalk) and flushing the pipeline.
@@ -53,8 +63,8 @@ export interface WalkControllerOptions {
    * Fires right after a walk packet leaves, with the send timestamp —
    * the pre-walk prediction starts its glide here, not at confirmation.
    */
-  onStepSent?: (dir: Direction, now: number) => void;
-  /** The server's expected step duration (ms) for the next step. */
+  onStepSent?: (dir: WalkDirection, now: number) => void;
+  /** The server's expected straight step duration (ms) on a tile; diagonals double it here. */
   stepMs?: (occupied: {x: number; y: number; z: number}) => number;
   /** A move was due but held back this tick, and why (playtest). */
   onBlocked?: (gate: WalkGate) => void;
@@ -73,7 +83,7 @@ export interface WalkControllerHandle {
    * direction, which can be a newer lookahead the player already turned
    * to (and must not be stalled).
    */
-  cancel(dir?: Direction | null): void;
+  cancel(dir?: WalkDirection | null): void;
 }
 
 /** Executing + one server-queued lookahead. Never more. */
@@ -82,6 +92,11 @@ const MAX_OUTSTANDING = 2;
 const PREQUEUE_AFTER_MS = 140;
 /** Initial estimate until a send from rest is confirmed. */
 const INITIAL_RTT_MS = 60;
+/** Server step cost of a diagonal (creature.cpp lastStepCost). */
+const DIAGONAL_STEP_COST = 2;
+/** Server delay factor for a diagonal requested mid-step (Creature::getWalkDelay). */
+const DIAGONAL_WAIT_FACTOR = 1.5;
+const isDiagonal = (dir: WalkDirection): boolean => dir >= 4;
 /** Released presses still waiting to send their move. */
 const MAX_OWED_TAPS = 2;
 /**
@@ -101,19 +116,21 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   // value at which this send's confirmation has landed.
   // queued: may be waiting in the server's single move slot (sent while
   // a step was still running) — nothing may be sent behind it.
-  let sent: Array<{ dir: Direction; sentAt: number; expectedStep: number; deadline: number; queued: boolean }> = [];
+  let sent: Array<{ dir: WalkDirection; sentAt: number; expectedStep: number; deadline: number; queued: boolean }> = [];
   let lastSentAt = -Infinity;
   let lastConfirmAt = -Infinity;
   let observedSteps = opts.world.selfSteps;
   let roundTrip: number | undefined;
   let deviation = 0;
   // The held press and whether its own move has gone out yet.
-  let press: { dir: Direction; sentAt: number | null } | null = null;
+  let press: { dir: WalkDirection; sentAt: number | null } | null = null;
   // Released presses whose move hasn't gone out, oldest first.
-  let owed: Direction[] = [];
-  let lastSentDir: Direction | null = null;
+  let owed: WalkDirection[] = [];
+  let lastSentDir: WalkDirection | null = null;
   let suppressUntil = 0;
-  let suppressedDir: Direction | null = null;
+  let suppressedDir: WalkDirection | null = null;
+  // The tile self stands on was entered diagonally, so it is held twice as long.
+  let occupiedDiagonal = false;
 
   const tick = (): void => {
     const { client, world } = opts;
@@ -128,6 +145,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     if (world.selfSteps !== observedSteps) {
       lastConfirmAt = now;
       observedSteps = world.selfSteps;
+      occupiedDiagonal = false;
     }
     const position = {x:world.playerX, y:world.playerY, z:world.playerZ};
     // Attribute confirmations (possibly several after a Wi-Fi batch).
@@ -143,10 +161,12 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
         }
       }
       lastConfirmAt = now;
+      occupiedDiagonal = isDiagonal(confirmed.dir);
       // The queued lookahead only starts walking now — give it a full
       // window from this confirmation, not from its (early) send time.
       if (sent.length > 0) {
-        sent[0].deadline = Math.max(sent[0].deadline, now + (opts.stepMs?.(position) ?? 0) + stepTimeoutMs);
+        const occupied = (opts.stepMs?.(position) ?? 0) * (occupiedDiagonal ? DIAGONAL_STEP_COST : 1);
+        sent[0].deadline = Math.max(sent[0].deadline, now + occupied + stepTimeoutMs);
       }
     }
     // The oldest send timing out means it was rejected or lost — flush
@@ -162,7 +182,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     // rolled through on the way to another is not a tap).
     const held = opts.getHeldDirection();
     if (held !== press?.dir) {
-      if (press && press.sentAt === null && held === null) owed = [...owed, press.dir].slice(-MAX_OWED_TAPS);
+      if (press && press.sentAt === null && (held === null || isDiagonal(press.dir))) {
+        owed = [...owed, press.dir].slice(-MAX_OWED_TAPS);
+      }
       press = held === null ? null : { dir: held, sentAt: null };
     }
     // Owed taps go first, in order; then the held press's own move.
@@ -176,10 +198,23 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     }
     if (sent.length >= MAX_OUTSTANDING) return block('full');
     if (sent.some((s) => s.queued)) return block('queued');
-    const occupiedDuration = opts.stepMs?.(position);
-    const previousDestination = sent[0] ? stepDestination(position, sent[0].dir) : position;
-    const lastDuration = previousDestination === position ? occupiedDuration ?? 0 : opts.stepMs?.(previousDestination) ?? 0;
-    if (!firstMove && owed.length === 0) {
+    const occupiedTile = opts.stepMs?.(position);
+    const occupiedDuration = occupiedTile === undefined ? undefined
+      : occupiedTile * (occupiedDiagonal ? DIAGONAL_STEP_COST : 1);
+    const lastDuration = sent[0]
+      ? (opts.stepMs?.(stepDestination(position, sent[0].dir)) ?? 0) * (isDiagonal(sent[0].dir) ? DIAGONAL_STEP_COST : 1)
+      : occupiedDuration ?? 0;
+    if (isDiagonal(dir)) {
+      // A diagonal reaching the server mid-step waits 1.5× the remainder,
+      // and each early arrival pushes every later step back. So it is never
+      // banked behind an unconfirmed move: it leaves to arrive as the
+      // running step ends (that step began about half a round trip before
+      // its confirmation landed here).
+      if (sent.length > 0) return block('lookahead');
+      const rtt = roundTrip ?? INITIAL_RTT_MS;
+      if (now - lastConfirmAt < (occupiedDuration ?? 0) - rtt - tickMs) return block('lookahead');
+      if (!firstMove && owed.length === 0 && opts.canRepeat && !opts.canRepeat(dir)) return;
+    } else if (!firstMove && owed.length === 0) {
       // Lookahead for the held press: never inside a tap's duration.
       if (now - lastSentAt < PREQUEUE_AFTER_MS) return block('spacing');
       const lead = 100 + (roundTrip ?? INITIAL_RTT_MS) / 2 + Math.max(tickMs, 2 * deviation);
@@ -205,7 +240,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       sentAt: now,
       // This send's step lands after every earlier outstanding one.
       expectedStep: world.selfSteps + sent.length + 1,
-      deadline: now + stepTimeoutMs + (queued ? lastDuration : 0),
+      deadline: now + stepTimeoutMs + (queued ? lastDuration * (isDiagonal(dir) ? DIAGONAL_WAIT_FACTOR : 1) : 0),
       // From rest it walks on arrival; otherwise the server may hold it
       // until the running step ends.
       queued,
@@ -221,7 +256,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
 
   return {
     destroy: () => clearInterval(timer),
-    cancel: (dir?: Direction | null) => {
+    cancel: (dir?: WalkDirection | null) => {
       telemetry('walk-cancel', { outstanding: sent.length });
       sent = [];
       owed = [];

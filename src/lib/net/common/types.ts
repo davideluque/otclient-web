@@ -424,8 +424,9 @@ export interface CreatureProtocol {
 
 /**
  * Walk direction used by movement packets. The four cardinal values remain
- * compatible with lib/player's facing Direction; diagonals are route-only
- * because 7.6 creature sprites still face east/west during a diagonal step.
+ * compatible with lib/player's facing Direction; 4–7 are NE, SE, SW, NW.
+ * Diagonals are walk-only, never a facing: creature sprites still face
+ * east/west during a diagonal step.
  */
 export type WalkDirection = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 

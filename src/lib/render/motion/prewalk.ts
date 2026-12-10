@@ -40,6 +40,9 @@ export const PREWALK_CONFIRM_GRACE_MS = 800;
  */
 export const PREWALK_CATCHUP_MS = 120;
 
+/** Server delay factor for a diagonal requested mid-step (Creature::getWalkDelay). */
+const DIAGONAL_WAIT_FACTOR = 1.5;
+
 // Wire walk directions (0x64 route bytes and 0x65–0x68 moves share the
 // encoding): 0–3 cardinals N/E/S/W, 4–7 diagonals NE/SE/SW/NW.
 const DIR_DELTA: Record<WalkDirection, { dx: number; dy: number }> = {
@@ -125,13 +128,16 @@ export function beginStep(
   const fromY = last ? last.toY : anchor.y;
   const z = last ? last.z : anchor.z;
   const { dx, dy } = DIR_DELTA[dir];
+  // A diagonal requested mid-step waits 1.5× the step's remainder on the
+  // server (Creature::getWalkDelay); a straight one waits it out exactly.
+  const remaining = last ? Math.max(0, last.startAt + last.stepMs - now) : 0;
   pw.steps.push({
     fromX,
     fromY,
     toX: fromX + dx,
     toY: fromY + dy,
     z,
-    startAt: last ? Math.max(now, last.startAt + last.stepMs) : now,
+    startAt: now + remaining * (dx !== 0 && dy !== 0 ? DIAGONAL_WAIT_FACTOR : 1),
     stepMs,
     confirmed: false,
   });

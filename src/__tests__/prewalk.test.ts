@@ -452,3 +452,17 @@ describe('a confirmation one tile off the prediction (#450)', () => {
     expect(pw.steps).toHaveLength(0);
   });
 });
+
+describe('manual diagonal prediction (#504)', () => {
+  it('a diagonal sent mid-step starts after 1.5x the remainder, a straight one after the remainder', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 1000, 400);
+    beginStep(pw, ANCHOR, 4 as WalkDirection, 1200, 800);
+    expect(pw.steps[1]).toMatchObject({ fromX: 101, fromY: 200, toX: 102, toY: 199, startAt: 1500, stepMs: 800 });
+
+    const straight = createPrewalk();
+    beginStep(straight, ANCHOR, Direction.East, 1000, 400);
+    beginStep(straight, ANCHOR, Direction.North, 1200, 400);
+    expect(straight.steps[1].startAt).toBe(1400);
+  });
+});

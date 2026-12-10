@@ -1,5 +1,6 @@
 import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
 import type { Direction } from '../player';
+import type { WalkDirection } from '../net/common/types';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
 import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
@@ -282,7 +283,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       clearTimeout(backTimer);
     }
     if (tv && next.connected && state.connected && next.mode === state.mode) {
-      if (next.held !== null && next.held !== state.held) padKeys.set(arrowKeys[next.held], performance.now());
+      if (next.held !== null && next.held < 4 && next.held !== state.held) padKeys.set(arrowKeys[next.held], performance.now());
       if (next.pressed.has('cross') && !state.pressed.has('cross')) padKeys.set('Enter', performance.now());
       for (const action of next.actions) {
         if (typeof action === 'object' && 'focus' in action) padKeys.set(arrowKeys[action.focus], performance.now());
@@ -413,7 +414,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (disconnected) networkNotice(reconnect, giveUp);
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
-    stillHolding(dir: Direction) {
+    stillHolding(dir: WalkDirection) {
       if (state.held !== dir || !profile) return false;
       const pad = device.readSelected();
       if (!pad) return false;

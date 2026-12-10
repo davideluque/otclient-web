@@ -22,7 +22,8 @@ import { readFileSync } from 'node:fs';
 import * as net from 'node:net';
 import { createMockWalker, type MockDirection } from './mockWalkPacing';
 import {
-  FrameWriter, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, writeMapArea, type CreatureWriter,
+  FrameWriter, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, moveOpcodes, writeMapArea, writeStepSlices,
+  type CreatureWriter,
 } from './mockWorld';
 
 const CLIENT_VERSION = 860;
@@ -283,16 +284,14 @@ function gameSession(socket: net.Socket): void {
   }
 
   function executeMove(direction: MockDirection): void {
-    const [dx, dy, opcode] = directions[direction];
+    const [dx, dy] = directions[direction];
     const from = { ...player };
     player.x += dx;
     player.y += dy;
-    // sendMoveCreature for self (:5470-5512): 0x6D, then the new edge.
+    // sendMoveCreature for self (:5470-5512): 0x6D, then the new edges.
     const w = new FrameWriter();
     w.u8(0x6d).pos(from.x, from.y, from.z).u8(1).pos(player.x, player.y, player.z);
-    w.u8(opcode);
-    const left = dx === 1 ? player.x + 9 : player.x - 8;
-    writeMap(w, dx !== 0 ? 1 : 18, dx !== 0 ? 14 : 1, player.z, left);
+    writeStepSlices(w, from.x, player.x, dx, dy, (out, width, height, left) => writeMap(out, width, height, player.z, left));
     send(w);
   }
   // sendCreatureShield (:3538) for both of us after every party change.
@@ -388,10 +387,10 @@ function gameSession(socket: net.Socket): void {
     const opcode = reader.u8();
     switch (opcode) {
       case 0x14: socket.end(); break; // logout
-      case 0x65: walker.request('north'); break;
-      case 0x66: walker.request('east'); break;
-      case 0x67: walker.request('south'); break;
-      case 0x68: walker.request('west'); break;
+      case 0x65: case 0x66: case 0x67: case 0x68:
+      case 0x6a: case 0x6b: case 0x6c: case 0x6d:
+        walker.request(moveOpcodes[payload[0] as keyof typeof moveOpcodes]);
+        break;
       case 0x97: send(new FrameWriter().u8(0xab).u8(0)); break; // empty channel list
       case 0x96: { // parseSay :2998
         const speakClass = reader.u8();

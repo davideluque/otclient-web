@@ -38,7 +38,7 @@ export function bindDesktopShortcuts(cast: (slot: number) => void, chat: () => v
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or WASD   Walk\nCtrl + arrow   Turn in place\nF1–F3   Cast spell slots 1–3\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nF1–F3   Cast spell slots 1–3\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.textContent = 'Close';
       done.onclick = close;

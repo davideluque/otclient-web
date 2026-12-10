@@ -5,6 +5,7 @@ import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
 import type { GameClient } from '../net/common/GameClient';
 import { OutputPacket } from '../net/common/OutputPacket';
+import type { WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
@@ -872,10 +873,10 @@ function selfStepMsFrom(
  * prewalkContinuation skips a route's unconfirmed tail, which beginStep
  * is about to drop (Codex review, #305).
  */
-function predictedSelfStepMs(world: GameWorld): number {
+function predictedSelfStepMs(world: GameWorld, diagonal = false): number {
   const from = prewalkContinuation(selfPrewalk)
     ?? { x: world.playerX, y: world.playerY, z: world.playerZ };
-  return selfStepMsFrom(world, from, false);
+  return selfStepMsFrom(world, from, diagonal);
 }
 
 function bindMovementInput(client: GameClient, world: GameWorld): void {
@@ -900,13 +901,13 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   // glides from the send instant instead of standing out the
   // confirmation round-trip (the level-1 step-pause-step stutter).
   // In playout mode the hook stays unset — no chain is ever seeded.
-  const predictStep = selfMotionMode !== 'prewalk' ? undefined : (dir: Direction, now: number): void => {
+  const predictStep = selfMotionMode !== 'prewalk' ? undefined : (dir: WalkDirection, now: number): void => {
     beginStep(
       selfPrewalk,
       { x: world.playerX, y: world.playerY, z: world.playerZ },
       dir,
       now,
-      predictedSelfStepMs(world),
+      predictedSelfStepMs(world, dir >= 4),
     );
     // Wake the renderer: starting from idle there is no armed rAF loop
     // and no world change until the confirmation — exactly the round
@@ -946,7 +947,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   // the wall. The prediction chain flushes with it — its head step is
   // the one the server just rejected.
   world.onCancelWalk = (dir) => {
-    walker.cancel(dir as Direction);
+    walker.cancel(dir as WalkDirection);
     flushPrewalk(selfPrewalk);
   };
 
@@ -983,7 +984,7 @@ let teardownShop: ShopBindingHandle | null = null;
 let teardownInteractions: InteractionsHandle | null = null;
 
 // Per-session combat controls (spell circles + auto-attack).
-let readManualDirection: () => Direction | null = () => null;
+let readManualDirection: () => WalkDirection | null = () => null;
 let teardownCombat: CombatBindingHandle | null = null;
 let screenWakeLock: ScreenWakeLockHandle | null = null;
 let teardownMinimap: MinimapBindingHandle | null = null;

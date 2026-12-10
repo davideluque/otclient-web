@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
 import { mountController } from '../lib/gamepad/runtime';
 import { loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
@@ -9,9 +9,14 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { OutputPacket } from '../lib/net/common/OutputPacket';
 import { Direction } from '../lib/player';
+import { createWalkController } from '../lib/jamera/walkController';
+import { ClientOp } from '../lib/net/7.6/opcodes';
+import type { GameWorld } from '../lib/GameWorld';
 
 let controller: ReturnType<typeof mountController> | undefined;
+beforeEach(() => vi.useFakeTimers({toFake:['setTimeout','setInterval','clearTimeout','clearInterval']}));
 afterEach(() => {
+  vi.useRealTimers();
   controller?.destroy();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
@@ -97,6 +102,31 @@ it('rechecks the walking stick between pane frames without consuming spell press
   tick(64);
   expect(combat.cast).toHaveBeenCalledTimes(1);
   expect(control.heldDirection).toBeNull();
+});
+
+it('sends no repeated move when a closed modal hands D-pad right to the corpse pane before a frame', () => {
+  const {control,open,tick,button,pad,sent} = fixture();
+  const world = {playerX:100,playerY:100,playerZ:7,selfSteps:0} as GameWorld;
+  const walker = createWalkController({client:{getState:() => 'in_game',getProtocol:() => new GameProtocol(),
+    send:(packet:OutputPacket) => sent.push(packet.toUint8Array())} as unknown as GameClient, world,
+    getHeldDirection:() => control.heldDirection, canRepeat:dir => control.stillHolding(dir)});
+  let clock = 32;
+  vi.spyOn(performance,'now').mockImplementation(() => clock);
+  const advance = (ms:number) => { for (let spent = 0; spent < ms; spent += 25) { clock += 25; vi.advanceTimersByTime(25); } };
+  const moves = () => sent.filter(packet => packet[0] === ClientOp.MoveEast).length;
+  try {
+    pad.axes[0] = 1; tick(32);
+    advance(50);
+    expect(moves()).toBe(1);
+    world.selfSteps++;
+    // A modal covers the corpse as it opens, so no frame caches the pane.
+    const sheet = showActionSheet({title:'Tile actions',actions:[{label:'Close',onSelect:() => {}}]});
+    open(1);
+    sheet.close();
+    pad.axes[0] = 0; button(15,true); // The pane is active now, but the cached frame mode is still gameplay.
+    advance(400);
+    expect(moves()).toBe(1);
+  } finally { walker.destroy(); }
 });
 
 it('consumes Cross already down when focus transfers to another corpse, without stopping a held walk', () => {

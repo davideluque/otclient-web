@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-10', text: 'After a menu closes over a newly opened corpse, releasing the movement stick and pressing the D-pad no longer takes one more step.' },
   { date: '2026-12-10', text: 'Selecting a creature in Battle still works when its health changes during your press.' },
   { date: '2026-12-10', text: 'Tapping a creature in Battle selects the one you touched, even if the list reorders before you lift your finger.' },
   { date: '2026-12-10', text: 'On phones and desktop, select a creature from Battle while the minimap stays open beside it.' },

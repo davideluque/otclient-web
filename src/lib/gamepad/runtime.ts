@@ -389,7 +389,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const pad = device.readSelected();
       if (!pad) return false;
       // Check the physical direction without consuming button edges before the next gamepad frame.
-      return mapFrame(state, normalize(pad,profile), state.mode, words, performance.now(), repeatSlots, gestures).held === dir;
+      // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
+      const mode = currentScope() || !combat ? 'ui' : activePane() ? 'pane' : 'game';
+      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures).held === dir;
     },
     get highlightTile() { return highlightTile; },
     setHighlightTile(on: boolean) {

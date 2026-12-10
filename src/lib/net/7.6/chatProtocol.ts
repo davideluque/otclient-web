@@ -1,7 +1,7 @@
 import { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
 import { MessageType } from '../common/types';
-import type { ChatChannelInfo, ChatMessage } from '../common/types';
+import type { ChatChannelInfo, ChatMessage, TextMessageEvent } from '../common/types';
 
 // --- Incoming packet parsers ---
 
@@ -127,4 +127,11 @@ export function buildYellPacket(text: string): OutputPacket {
   out.addU8(MessageType.Yell);
   out.addString(text);
   return out;
+}
+
+/** 0xB4 — U8 message class, then the text. */
+export function parseTextMessage(packet: InputPacket): TextMessageEvent {
+  const messageClass = packet.getU8();
+  const text = packet.getString();
+  return { messageClass, text };
 }

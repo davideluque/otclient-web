@@ -17,6 +17,10 @@ import type {
   ContainersProtocol,
   ShopProtocol,
   EffectsProtocol,
+  VipProtocol,
+  TextWindowProtocol,
+  InventoryProtocol,
+  TradeProtocol,
 } from '../common/types';
 import {
   buildLoginPacket,
@@ -30,8 +34,12 @@ import { buildInvitePacket, buildJoinPacket, buildRevokeInvitationPacket, buildP
 import { parseSkull, parseShield } from './creatureMarkers';
 import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
 import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
-import { parsePlayerStats, parsePlayerSkills } from './playerProtocol';
-import { groundUseStack, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUseItemOnCreaturePacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket, buildFollowPacket, buildRotateItemPacket, buildCancelMovePacket } from './actionsProtocol';
+import { parsePlayerStats, parsePlayerSkills, parsePlayerIcons } from './playerProtocol';
+import { parseVipState, parseVipLogin, parseVipLogout } from './vipProtocol';
+import { parseTextWindow, parseHouseWindow } from './textWindowProtocol';
+import { parseInventorySet, parseInventoryClear } from './inventoryProtocol';
+import { parseTradeOffer } from './tradeProtocol';
+import { groundUseStack, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket, buildUseItemOnCreaturePacket, buildFollowPacket, buildRotateItemPacket, buildCancelMovePacket } from './actionsProtocol';
 import {
   parseContainerOpen,
   parseContainerClose,
@@ -59,6 +67,7 @@ import {
 import {
   buildRequestChannels,
   parseCreatureSpeak,
+  parseTextMessage,
   parseChannelOpen,
   parseChannelClose,
   buildSayPacket,
@@ -110,6 +119,10 @@ export class GameProtocol implements GameProtocolSpec {
   readonly containers: ContainersProtocol;
   readonly shop: ShopProtocol;
   readonly effects: EffectsProtocol;
+  readonly vip: VipProtocol;
+  readonly textWindows: TextWindowProtocol;
+  readonly inventory: InventoryProtocol;
+  readonly trade: TradeProtocol;
   readonly outfits = { request: buildOutfitRequest, set: buildSetOutfit, parseWindow: parseOutfitWindow };
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
@@ -179,7 +192,13 @@ export class GameProtocol implements GameProtocolSpec {
     this.player = {
       parseStats: parsePlayerStats,
       parseSkills: parsePlayerSkills,
+      parseIcons: parsePlayerIcons,
     };
+
+    this.vip = { parseState: parseVipState, parseLogin: parseVipLogin, parseLogout: parseVipLogout };
+    this.textWindows = { parseTextWindow, parseHouseWindow };
+    this.inventory = { parseSet: parseInventorySet, parseClear: parseInventoryClear };
+    this.trade = { parseOffer: parseTradeOffer };
 
     this.actions = {
       buildLookAt: buildLookAtPacket,
@@ -246,6 +265,7 @@ export class GameProtocol implements GameProtocolSpec {
         'Too far away.', 'Destination is out of reach.', 'There is no way.', 'This is impossible.',
       ].includes(text),
       parseSpeak: parseCreatureSpeak,
+      parseTextMessage,
       parseChannelOpen,
       parseChannelClose,
       buildSay: buildSayPacket,

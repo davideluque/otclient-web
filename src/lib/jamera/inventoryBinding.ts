@@ -129,12 +129,11 @@ export function bindInventory(
   };
 
   dispatcher.on(op.InventorySet, (p) => {
-    const slot = p.getU8();
-    const item = protocol.map.parseItem(p);
+    const { slot, item } = protocol.inventory.parseSet(p);
     updateSlot(slot, item.id, item.count);
   });
   dispatcher.on(op.InventoryClear, (p) => {
-    updateSlot(p.getU8(), null);
+    updateSlot(protocol.inventory.parseClear(p).slot, null);
   });
 
   return {

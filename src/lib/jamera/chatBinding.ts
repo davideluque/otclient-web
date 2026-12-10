@@ -98,8 +98,7 @@ export function bindChat(
     manager.removeChannel(protocol.chat.parseChannelClose(p));
   });
   dispatcher.on(op.TextMessage, (p) => {
-    const messageClass = p.getU8(); // styling can use it later
-    const text = p.getString();
+    const { messageClass, text } = protocol.chat.parseTextMessage(p);
     gameMessages.show(messageClass, text);
     if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass,text)) opts.onSmallStatus(text);
     if (messageClass === MSG_EVENT_ADVANCE && text === 'You are dead.') {

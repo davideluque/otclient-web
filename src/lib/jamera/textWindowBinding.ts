@@ -30,11 +30,7 @@ export function bindTextWindows(
   };
 
   dispatcher.on(op.TextWindow, (packet) => {
-    const windowId = packet.getU32();
-    const itemId = packet.getU16();
-    const maxLength = packet.getU16();
-    const text = packet.getString();
-    const writer = packet.getString();
+    const { windowId, itemId, maxLength, text, writer } = protocol.textWindows.parseTextWindow(packet);
     const writable = opts.isWritable?.(itemId) ?? false;
     pane.show({
       title: writable ? 'Edit text' : 'Written text',
@@ -47,11 +43,10 @@ export function bindTextWindows(
     });
   });
   dispatcher.on(op.HouseWindow, (packet) => {
-    const listId = packet.getU8();
-    const windowId = packet.getU32();
+    const { listId, windowId, text } = protocol.textWindows.parseHouseWindow(packet);
     pane.show({
       title: 'Edit house list',
-      text: packet.getString(),
+      text,
       onSave: (next) => send(protocol.actions.buildUpdateHouseWindow(listId, windowId, next)),
     });
   });

@@ -42,3 +42,8 @@ export function parsePlayerSkills(packet: InputPacket): PlayerSkills {
     fishing: pair(),
   };
 }
+
+/** 0xA2 — condition icon bitmask, a single U8 in 7.6. */
+export function parsePlayerIcons(packet: InputPacket): number {
+  return packet.getU8();
+}

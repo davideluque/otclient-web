@@ -25,6 +25,86 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
+  it('keeps the pressed row and its child when health, markers, and sorting refresh', () => {
+    const onSelect = vi.fn();
+    const list = createBattleList({onSelect});
+    const rat = {id:7, name:'Rat', healthPercent:100, targeted:false};
+    const wolf = {id:9, name:'Wolf', healthPercent:100, targeted:false};
+    list.setEntries([rat, wolf]);
+    const button = list.el.querySelector<HTMLButtonElement>('[data-id="7"]')!;
+    const name = button.querySelector('.name');
+    list.setEntries([wolf, {...rat, healthPercent:40, targeted:true, skull:'Red'}]);
+    expect(list.el.querySelectorAll('.entry')[1]).toBe(button);
+    expect(button.querySelector('.name')).toBe(name);
+    expect(button.querySelector<HTMLElement>('.fill')?.style.width).toBe('40%');
+    expect(button.querySelector('.markers')?.textContent).toContain('Red');
+    expect(button.classList.contains('targeted')).toBe(true);
+    list.setEntries([rat]);
+    expect(button.querySelector('.markers')?.textContent ?? '').toBe('');
+    button.click();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(7);
+    list.setEntries([]);
+    expect(button.isConnected).toBe(false);
+    button.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(list.el.querySelector('.empty')?.textContent).toBe('No creatures');
+    list.destroy();
+  });
+
+  it('selects the creature pressed, not the row that moves under the pointer (#624)', () => {
+    const onSelect = vi.fn();
+    const list = createBattleList({onSelect});
+    const rat = {id:7, name:'Rat', healthPercent:100, targeted:false};
+    const wolf = {id:9, name:'Wolf', healthPercent:100, targeted:false};
+    const rowFor = (id: number) => list.el.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!;
+    const press = (id: number) => rowFor(id).dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    const release = (target: Element) => target.dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}));
+
+    list.setEntries([rat, wolf]);
+    press(7);
+    list.setEntries([wolf, rat]);
+    release(rowFor(9));
+    expect(onSelect).toHaveBeenLastCalledWith(7);
+
+    press(9);
+    list.setEntries([rat, wolf]);
+    release(rowFor(7));
+    expect(onSelect).toHaveBeenLastCalledWith(9);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+
+    press(7);
+    list.setEntries([wolf]);
+    release(rowFor(9));
+    expect(onSelect).toHaveBeenCalledTimes(2);
+
+    // A later keyboard activation has no stale press to override it.
+    rowFor(9).click();
+    expect(onSelect).toHaveBeenLastCalledWith(9);
+    list.destroy();
+  });
+
+  it('a drag that leaves the pressed row selects nothing', () => {
+    const onSelect = vi.fn();
+    const list = createBattleList({onSelect});
+    list.setEntries([
+      {id:7, name:'Rat', healthPercent:100, targeted:false},
+      {id:9, name:'Wolf', healthPercent:100, targeted:false},
+    ]);
+    const rowFor = (id: number) => list.el.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!;
+    const at = (type: string, id: number, clientY: number, detail = 0) =>
+      rowFor(id).dispatchEvent(new MouseEvent(type, {bubbles: true, clientX: 20, clientY, detail}));
+
+    at('pointerdown', 7, 10);
+    at('click', 9, 40, 1);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Small finger jitter is still a tap on the pressed creature.
+    at('pointerdown', 7, 10);
+    at('click', 7, 14, 1);
+    expect(onSelect).toHaveBeenLastCalledWith(7);
+    list.destroy();
+  });
+
   it('health colors follow the nameplate bands', () => {
     expect(healthColor(100)).toBe('#00bc00');
     expect(healthColor(50)).toBe('#a1a100');

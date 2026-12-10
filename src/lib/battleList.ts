@@ -75,6 +75,8 @@ function ensureStyles(): void {
     .battle-list .entry .name {
       display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
+    /* A skull or shield can disappear while a pointer is held on the row. */
+    .battle-list .entry .markers { pointer-events: none; }
     .battle-list .entry .bar {
       height: 4px; border-radius: 2px; background: rgba(0,0,0,0.6);
       overflow: hidden; margin-top: 2px;
@@ -108,41 +110,90 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
 
   let visible = true;
 
+  function createRow(id: number) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'entry';
+    button.dataset['id'] = String(id);
+    const name = document.createElement('span');
+    name.className = 'name';
+    const markers = document.createElement('span');
+    markers.className = 'markers';
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const fill = document.createElement('div');
+    fill.className = 'fill';
+    bar.appendChild(fill);
+    button.append(name, bar);
+    return {button, name, markers, bar, fill};
+  }
+
+  // A refresh can move another row under a held pointer. Remember which
+  // creature the pointer went down on and select that one on release.
+  let pressedId: number | null = null;
+  let pressX = 0;
+  let pressY = 0;
+  // A pointer that travels further than this is a drag, not a tap.
+  const DRAG_CANCEL_PX = 12;
+  const entryId = (target: EventTarget | null): number | null => {
+    const entry = target instanceof Element ? target.closest<HTMLElement>('.entry') : null;
+    return entry && entry.parentElement === entriesEl ? Number(entry.dataset['id']) : null;
+  };
+  entriesEl.addEventListener('pointerdown', (e) => {
+    pressedId = entryId(e.target);
+    pressX = e.clientX;
+    pressY = e.clientY;
+  });
+  entriesEl.addEventListener('pointercancel', () => { pressedId = null; });
+  entriesEl.addEventListener('click', (e) => {
+    // Keyboard and scripted clicks (detail 0) have no preceding press.
+    const pressed = e.detail > 0 && pressedId !== null;
+    const dragged = pressed && Math.hypot(e.clientX - pressX, e.clientY - pressY) > DRAG_CANCEL_PX;
+    const id = dragged ? null : pressed ? pressedId : entryId(e.target);
+    pressedId = null;
+    if (id !== null && rows.has(id)) opts.onSelect(id);
+  });
+
+  const rows = new Map<number, ReturnType<typeof createRow>>();
+  const empty = document.createElement('div');
+  empty.className = 'empty';
+  empty.textContent = 'No creatures';
+
   const setEntries = (entries: BattleEntry[]): void => {
-    entriesEl.replaceChildren();
-    if (entries.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.textContent = 'No creatures';
-      entriesEl.appendChild(empty);
+    const visibleIds = new Set(entries.map(entry => entry.id));
+    for (const [id, row] of rows) {
+      if (!visibleIds.has(id)) {
+        row.button.remove();
+        rows.delete(id);
+      }
+    }
+    if (!entries.length) {
+      if (!empty.parentElement) entriesEl.appendChild(empty);
       return;
     }
-    for (const entry of entries) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'entry' + (entry.targeted ? ' targeted' : '');
-      btn.dataset['id'] = String(entry.id);
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = entry.name || '???';
-      const bar = document.createElement('div');
-      bar.className = 'bar';
-      const fill = document.createElement('div');
-      fill.className = 'fill';
+    empty.remove();
+    entries.forEach((entry, index) => {
+      let row = rows.get(entry.id);
+      if (!row) {
+        row = createRow(entry.id);
+        rows.set(entry.id, row);
+      }
+      const {button, name, markers, bar, fill} = row;
+      const label = entry.name || '???';
+      if (name.textContent !== label) name.textContent = label;
+      button.classList.toggle('targeted', entry.targeted);
+      const markerLabel = creatureMarkerLabel(entry);
+      if (markerLabel) {
+        if (markers.textContent !== markerLabel) markers.textContent = markerLabel;
+        if (!markers.parentElement) button.insertBefore(markers, bar);
+      } else {
+        markers.remove();
+      }
       fill.style.width = `${Math.max(0, Math.min(100, entry.healthPercent))}%`;
       fill.style.background = healthColor(entry.healthPercent);
-      bar.appendChild(fill);
-      btn.appendChild(name);
-      if (entry.skull || entry.shield) {
-        const markers = document.createElement('span');
-        markers.className = 'markers';
-        markers.textContent = creatureMarkerLabel(entry);
-        btn.appendChild(markers);
-      }
-      btn.appendChild(bar);
-      btn.addEventListener('click', () => opts.onSelect(entry.id));
-      entriesEl.appendChild(btn);
-    }
+      const current = entriesEl.children.item(index);
+      if (current !== button) entriesEl.insertBefore(button, current);
+    });
   };
 
   setEntries([]);

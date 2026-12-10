@@ -8,6 +8,7 @@ import { OutputPacket } from './OutputPacket';
 import type {
   GameProtocol,
   CharacterInfo,
+  GameChallenge,
   LoginQueue,
   LoginResponse,
 } from './types';
@@ -170,9 +171,19 @@ export class GameClient {
     // second selectCharacter call (rapid retry, future programmatic
     // re-select) would orphan the previous WebSocket.
     this.gameConn?.disconnect();
-    this.gameConn = new Connection(this.proxyUrl, this.protocol.config.framing);
+    const gameConn = new Connection(this.proxyUrl, this.protocol.config.framing);
+    this.gameConn = gameConn;
 
-    this.gameConn.setPacketHandler((packet) => {
+    // Versions with a login challenge (8.x) speak first on the game socket:
+    // the game login can only be built once that frame has been read.
+    const expectsChallenge = this.protocol.config.gameChallenge === true;
+    let awaitingChallenge = expectsChallenge;
+    gameConn.setPacketHandler((packet) => {
+      if (awaitingChallenge) {
+        awaitingChallenge = false;
+        this.answerGameChallenge(gameConn, character, packet);
+        return;
+      }
       if (this.state === 'entering_game' && !this.admitFirstGameFrame(packet)) return;
       this.dispatcher.dispatch(packet);
     });
@@ -193,27 +204,65 @@ export class GameClient {
     });
 
     try {
-      await this.gameConn.connect('/game');
-      // The key must exist before the login packet is built: encrypting
-      // versions carry it inside that packet's RSA block, and every frame
-      // after it (both directions) is XTEA-encrypted.
-      const xteaKey = this.newSessionKey();
-      const gamePacket = this.protocol.login.buildGameLogin(
-        this.account,
-        character.name,
-        this.password,
-        xteaKey,
-      );
-      this.gameConn.send(gamePacket);
-      if (xteaKey) this.gameConn.startEncryption(xteaKey);
-      // The password has served its purpose (login request + game login
-      // packet); every later flow that needs it starts with a fresh
-      // login(). Don't retain credentials in memory for the whole session.
-      this.password = '';
+      await gameConn.connect('/game');
+      // With a challenge, the packet handler sends the login once it arrives.
+      if (!expectsChallenge) {
+        this.sendGameLogin(gameConn, character);
+      }
     } catch {
       if (this.state === 'logging_in' || this.state === 'entering_game') recordFailure('Connection unavailable');
       this.setState('disconnected');
     }
+  }
+
+  /**
+   * Answer the game server's login challenge (its first frame) with the
+   * game login. Anything else in that slot means the server is not speaking
+   * the expected protocol: give up rather than guess.
+   */
+  private answerGameChallenge(gameConn: Connection, character: CharacterInfo, packet: InputPacket): void {
+    if (this.gameConn !== gameConn || this.state !== 'entering_game') return;
+    let challenge: GameChallenge | null;
+    try {
+      challenge = this.protocol.login.readGameChallenge?.(packet) ?? null;
+    } catch {
+      challenge = null; // a truncated frame is no challenge either
+    }
+    if (!challenge) {
+      recordFailure('Game login refused');
+      gameConn.disconnect();
+      this.events.onLoginError?.('The game server did not send a login challenge.');
+      this.setState('disconnected');
+      return;
+    }
+    try {
+      this.sendGameLogin(gameConn, character, challenge);
+    } catch {
+      recordFailure('Connection unavailable');
+      gameConn.disconnect();
+      this.setState('disconnected');
+    }
+  }
+
+  /** Build and send the game-login packet, then switch the socket to its session key. */
+  private sendGameLogin(gameConn: Connection, character: CharacterInfo, challenge?: GameChallenge): void {
+    // The key must exist before the login packet is built: encrypting
+    // versions carry it inside that packet's RSA block, and every frame
+    // after it (both directions) is XTEA-encrypted.
+    const xteaKey = this.newSessionKey();
+    const gamePacket = this.protocol.login.buildGameLogin(
+      this.account,
+      character.name,
+      this.password,
+      xteaKey,
+      challenge,
+    );
+    gameConn.send(gamePacket);
+    if (xteaKey) gameConn.startEncryption(xteaKey);
+    // The password has served its purpose (login request + game login
+    // packet); every later flow that needs it starts with a fresh
+    // login(). Don't retain credentials in memory for the whole session.
+    this.password = '';
   }
 
   /**

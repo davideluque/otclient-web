@@ -43,7 +43,12 @@ describe('nameplate skull and shield icons', () => {
     expect(after).not.toBe(before);
   });
 
-  it('has no icons without markers', () => {
+  it('draws the 8.x black skull', () => {
+    const plate = createNameplate('Rat', 100, { skull: 'Black' });
+    expect(labels(plate.container)).toContain('skull-icon');
+  });
+
+    it('has no icons without markers', () => {
     expect(labels(createNameplate('Rat', 100).container)).not.toContain('skull-icon');
   });
 });

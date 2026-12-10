@@ -599,6 +599,29 @@ export class GameWorld {
       this.onChange?.();
       return;
     }
+    if (change.kind === 'creature') {
+      // 8.x re-describes a creature in place (e.g. a refreshed guild
+      // emblem): swap the stack entry, keeping server order.
+      const creature = change.creature;
+      let tile = this.getTile(pos.x, pos.y, pos.z);
+      if (!tile) {
+        tile = { x: pos.x, y: pos.y, z: pos.z, things: [], items: [], creatures: [] };
+        this.tiles.set(TileMap.key(pos.x, pos.y, pos.z), tile);
+      }
+      const target = tile.things[stackPos];
+      if (target && target.kind === 'creature') {
+        tile.things[stackPos] = { kind: 'creature', creature };
+        GameWorld.syncTileViews(tile);
+      } else {
+        this.removeCreatureFromTile(tile, creature.id);
+        this.insertCreature(tile, creature);
+      }
+      this.rememberCreatureAt(creature, pos);
+      this.creatureRevision++;
+      this.bumpTileRevision(pos.z);
+      this.onChange?.();
+      return;
+    }
     const item = change.item;
     const tile = this.getTile(pos.x, pos.y, pos.z);
     if (tile) {

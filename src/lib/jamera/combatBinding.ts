@@ -194,7 +194,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   };
 
   const dispatcher = client.getDispatcher();
-  dispatcher.on(protocol.serverOpcodes.CancelTarget, () => {
+  dispatcher.on(protocol.serverOpcodes.CancelTarget, (p) => {
+    protocol.player.parseCancelTarget?.(p);
     if (awaitingChannelList || stopBeforeSelection) return;
     // The same packet reports a refusal, death, or loss of sight and carries no ID.
     // Keep the player's auto-attack preference and let the next poll reacquire.

@@ -11,6 +11,8 @@ export const ClientOp = {
   OpenChannel: 0x98,
   CloseChannel: 0x99,
   OpenPrivateChannel: 0x9a,
+  // parseEnableSharedPartyExperience :3242 (dispatched at :1968)
+  EnableSharedPartyExperience: 0xa8,
   RequestQuestLog: 0xf0,
   RequestQuestLine: 0xf1,
 } as const;

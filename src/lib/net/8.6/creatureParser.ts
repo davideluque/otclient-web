@@ -49,14 +49,33 @@ export function readOutfit(packet: InputPacket): Outfit860 {
 
 // Skulls_t (const.h:652-660).
 const skulls = [undefined, 'Yellow', 'Green', 'White', 'Red', 'Black'] as const;
-// PartyShields_t (const.h:662-675). The shared-experience variants keep the
-// member/leader role; the client does not draw the experience state yet.
-const shields = [
-  undefined, 'Inviting you', 'Invited', 'Member', 'Leader',
-  'Member', 'Leader', 'Member', 'Leader', 'Member', 'Leader',
-] as const;
+// PartyShields_t (const.h:662-675). Codes 5-10 keep the member/leader role
+// and add the shared-experience state Player::getPartyShield (player.cpp:7134)
+// picks: *_SHAREDEXP when it works, *_NOSHAREDEXP when it is on but not
+// working, *_NOSHAREDEXP_BLINK when that member is one reason it is not.
+type PartyShield = Pick<CreatureMarkers, 'shield' | 'sharedExp'>;
+const shields: readonly PartyShield[] = [
+  {},
+  { shield: 'Inviting you' },
+  { shield: 'Invited' },
+  { shield: 'Member' },
+  { shield: 'Leader' },
+  { shield: 'Member', sharedExp: 'Active' },
+  { shield: 'Leader', sharedExp: 'Active' },
+  { shield: 'Member', sharedExp: 'Ineligible' },
+  { shield: 'Leader', sharedExp: 'Ineligible' },
+  { shield: 'Member', sharedExp: 'Inactive' },
+  { shield: 'Leader', sharedExp: 'Inactive' },
+];
 export const skullAt = (code: number): CreatureMarkers['skull'] => skulls[code];
-export const shieldAt = (code: number): CreatureMarkers['shield'] => shields[code];
+/**
+ * Both keys are always present so a marker update (Object.assign) clears a
+ * stale shared-experience state when the shield drops back to a plain one.
+ */
+export function partyShieldAt(code: number): { shield: CreatureMarkers['shield']; sharedExp: CreatureMarkers['sharedExp'] } {
+  const { shield, sharedExp } = shields[code] ?? {};
+  return { shield, sharedExp };
+}
 
 /** 0x90 sendCreatureSkull (:3561): `U32 id, U8 skull`. */
 export function parseSkull(packet: InputPacket): CreatureMarkerUpdate {
@@ -65,7 +84,7 @@ export function parseSkull(packet: InputPacket): CreatureMarkerUpdate {
 
 /** 0x91 sendCreatureShield (:3538): `U32 id, U8 shield`. */
 export function parseShield(packet: InputPacket): CreatureMarkerUpdate {
-  return { creatureId: packet.getU32(), markers: { shield: shieldAt(packet.getU8()) } };
+  return { creatureId: packet.getU32(), markers: partyShieldAt(packet.getU8()) };
 }
 
 /**
@@ -100,7 +119,7 @@ export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature 
   const lightColor = packet.getU8();
   const speed = packet.getU16();
   const skull = skullAt(packet.getU8());
-  const shield = shieldAt(packet.getU8());
+  const { shield, sharedExp } = partyShieldAt(packet.getU8());
   if (isNew) packet.getU8(); // guild emblem; not drawn yet
   const walkthrough = packet.getU8() === 0;
 
@@ -110,6 +129,7 @@ export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature 
     ...(forgottenId && { forgottenId }),
     skull,
     shield,
+    ...(sharedExp && { sharedExp }),
     health,
     direction,
     outfit,

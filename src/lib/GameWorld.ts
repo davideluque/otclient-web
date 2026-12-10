@@ -529,6 +529,7 @@ export class GameWorld {
       speed: creature.speed,
       skull: creature.skull,
       shield: creature.shield,
+      sharedExp: creature.sharedExp,
       outfit: creature.outfit,
       lightLevel: creature.lightLevel,
       lightColor: creature.lightColor,

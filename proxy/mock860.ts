@@ -33,6 +33,37 @@ const REFUSED_ACCOUNT = 'refused';
 
 type Key = [number, number, number, number];
 
+/** The mock world's other player ('Other player'), the only party partner. */
+const OTHER_ID = 0x10000002;
+/** MESSAGE_INFO_DESCR (const.h:338), Party::setSharedExperience's class. */
+const MESSAGE_INFO_DESCR = 25;
+
+/**
+ * Just enough of party.cpp to light shields the way Player::getPartyShield
+ * (player.cpp:7134) reports them to us. Codes are PartyShields_t
+ * (const.h:662-675); a lone leader with shared experience on gets
+ * SHIELD_YELLOW_NOSHAREDEXP, as SHAREDEXP_EMPTYPARTY leaves it disabled.
+ */
+interface MockParty {
+  self: 'none' | 'leader' | 'member';
+  other: 'none' | 'invited' | 'inviting' | 'member' | 'leader';
+  shared: boolean;
+}
+
+function partyShields(party: MockParty): [self: number, other: number] {
+  const working = party.shared && (party.other === 'member' || party.other === 'leader');
+  const role = (leader: boolean): number => {
+    if (!party.shared) return leader ? 4 : 3;
+    if (working) return leader ? 6 : 5;
+    return leader ? 10 : 9;
+  };
+  const self = party.self === 'none' ? 0 : role(party.self === 'leader');
+  const other = party.other === 'invited' ? 2
+    : party.other === 'inviting' ? 1
+      : party.other === 'none' ? 0 : role(party.other === 'leader');
+  return [self, other];
+}
+
 // The client must encrypt with this key's modulus (VITE_RSA_MODULUS). Keys
 // are never committed: Playwright generates one per run, a hand-started mock
 // generates its own and logs the modulus.
@@ -218,6 +249,7 @@ function gameSession(socket: net.Socket): void {
   const challenge = { timestamp: Math.floor(Date.now() / 1000) >>> 0, random: crypto.randomInt(256) };
   let key: Key | null = null;
   let statementId = 0;
+  const party: MockParty = { self: 'none', other: 'none', shared: false };
 
   const send = (w: FrameWriter): void => {
     if (key) socket.write(encryptedFrame(w.payload(), key));
@@ -263,6 +295,58 @@ function gameSession(socket: net.Socket): void {
     writeMap(w, dx !== 0 ? 1 : 18, dx !== 0 ? 14 : 1, player.z, left);
     send(w);
   }
+  // sendCreatureShield (:3538) for both of us after every party change.
+  function sendShields(w = new FrameWriter()): void {
+    const [self, other] = partyShields(party);
+    send(w.u8(0x91).u32(PLAYER_ID).u8(self).u8(0x91).u32(OTHER_ID).u8(other));
+  }
+
+  /** Party opcodes 0xA3-0xA8 (parsePacketOnDispatcher :1948-1970). */
+  function handleParty(opcode: number, reader: Reader): void {
+    if (opcode === 0xa7) { // playerLeaveParty: everyone left, so the party disbands
+      Object.assign(party, { self: 'none', other: 'none', shared: false });
+      return sendShields();
+    }
+    if (opcode === 0xa8) { // parseEnableSharedPartyExperience :3242 — U8, 1 = on
+      if (reader.left !== 1 || party.self !== 'leader') return;
+      const on = reader.u8() === 1;
+      if (on === party.shared) return;
+      party.shared = on;
+      const message = !on ? 'Shared Experience has been deactivated.'
+        : party.other === 'member' ? 'Shared Experience is now active.'
+          : 'Shared Experience has been activated, but you are alone in your party.';
+      return sendShields(new FrameWriter().u8(0xb4).u8(MESSAGE_INFO_DESCR).str(message));
+    }
+    if (reader.left !== 4 || reader.u32() !== OTHER_ID) return;
+    if (opcode === 0xa3 && party.self !== 'member' && party.other === 'none') {
+      party.self = 'leader'; // inviting founds the party (Game::playerInviteToParty)
+      party.other = 'invited';
+    } else if (opcode === 0xa4 && party.other === 'inviting') {
+      Object.assign(party, { self: 'member', other: 'leader', shared: false });
+    } else if (opcode === 0xa5 && party.other === 'invited') {
+      // The last invitation revoked from a memberless party disbands it.
+      Object.assign(party, { self: 'none', other: 'none', shared: false });
+    } else if (opcode === 0xa6 && party.self === 'leader' && party.other === 'member') {
+      Object.assign(party, { self: 'member', other: 'leader' });
+    } else {
+      return;
+    }
+    sendShields();
+  }
+
+  /** Chat fixtures standing in for the other player's party clicks. */
+  function partyFixture(text: string): boolean {
+    if (text === 'fixture party invitation' && party.self === 'none' && party.other === 'none') {
+      party.other = 'inviting';
+    } else if (text === 'fixture party accept' && party.other === 'invited') {
+      party.other = 'member';
+    } else {
+      return false;
+    }
+    sendShields();
+    return true;
+  }
+
   const walker = createMockWalker(executeMove, () =>
     Math.floor(1000 * (groundAt(player.x, false) === 101 ? 100 : 150) / PLAYER_SPEED));
   socket.once('close', walker.destroy);
@@ -301,7 +385,8 @@ function gameSession(socket: net.Socket): void {
 
   function handlePacket(payload: Buffer): void {
     const reader = new Reader(payload);
-    switch (reader.u8()) {
+    const opcode = reader.u8();
+    switch (opcode) {
       case 0x14: socket.end(); break; // logout
       case 0x65: walker.request('north'); break;
       case 0x66: walker.request('east'); break;
@@ -312,6 +397,7 @@ function gameSession(socket: net.Socket): void {
         const speakClass = reader.u8();
         if (speakClass !== 1) break; // only plain say is echoed
         const text = reader.str();
+        if (partyFixture(text)) break;
         // sendCreatureSay :4317 — plain clients get statement id 0 there; a
         // non-zero id here proves the reader skips the field rather than
         // misreading it.
@@ -319,6 +405,9 @@ function gameSession(socket: net.Socket): void {
           .pos(player.x, player.y, player.z).str(text));
         break;
       }
+      case 0xa3: case 0xa4: case 0xa5: case 0xa6: case 0xa7: case 0xa8:
+        handleParty(opcode, reader);
+        break;
       default: break;
     }
   }

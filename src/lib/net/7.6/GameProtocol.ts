@@ -11,6 +11,7 @@ import type {
   MovementProtocol,
   PlayerProtocol,
   ActionsProtocol,
+  PartyProtocol,
   ContainersProtocol,
   ShopProtocol,
   EffectsProtocol,
@@ -23,6 +24,7 @@ import {
   isLoginError,
   readGameLoginRefusal,
 } from './loginProtocol';
+import { buildInvitePacket, buildJoinPacket, buildRevokeInvitationPacket, buildPassLeadershipPacket, buildLeavePacket } from './partyProtocol';
 import { parseSkull, parseShield } from './creatureMarkers';
 import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
 import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
@@ -102,6 +104,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly movement: MovementProtocol;
   readonly player: PlayerProtocol;
   readonly actions: ActionsProtocol;
+  readonly party: PartyProtocol;
   readonly containers: ContainersProtocol;
   readonly shop: ShopProtocol;
   readonly effects: EffectsProtocol;
@@ -152,6 +155,7 @@ export class GameProtocol implements GameProtocolSpec {
       parseShield,
       // Jamera monster.h idRange(), distinct from players and NPCs.
       isMonsterId: (id) => (id >>> 28) === 4,
+      isPlayerId: (id) => (id >>> 28) === 1,
       parseMove: parseCreatureMove,
       parseTurn: parseCreatureTurn,
       parseHealth: parseCreatureHealth,
@@ -188,6 +192,14 @@ export class GameProtocol implements GameProtocolSpec {
       buildLookInTrade: buildLookInTradePacket,
       buildAcceptTrade: buildAcceptTradePacket,
       buildCloseTrade: buildCloseTradePacket,
+    };
+
+    this.party = {
+      buildInvite: buildInvitePacket,
+      buildJoin: buildJoinPacket,
+      buildRevokeInvitation: buildRevokeInvitationPacket,
+      buildPassLeadership: buildPassLeadershipPacket,
+      buildLeave: buildLeavePacket,
     };
 
     this.containers = {

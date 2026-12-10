@@ -449,6 +449,18 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0xa0:
         if (account === 58501 && payload.length === 4) chase = payload[2] === 1;
         break;
+      // Party opcodes 0xA3-0xA7: just enough server behaviour to light the
+      // shields the way Player::getPartyShield does (other player id 0x10000002).
+      case 0xa3: case 0xa4: case 0xa5: case 0xa6: {
+        if (payload.length !== 5 || payload.readUInt32LE(1) !== 0x10000002) break;
+        const other = opcode === 0xa3 ? 2 : opcode === 0xa4 ? 4 : opcode === 0xa6 ? 4 : 0;
+        const self = opcode === 0xa4 ? 3 : 0;
+        send(new FrameWriter().u8(0x91).u32(0x10000002).u8(other).u8(0x91).u32(PLAYER_ID).u8(self));
+        break;
+      }
+      case 0xa7:
+        send(new FrameWriter().u8(0x91).u32(0x10000002).u8(0).u8(0x91).u32(PLAYER_ID).u8(0));
+        break;
       case 0xa1: {
         if (payload.length !== 5) break;
         const id = payload.readUInt32LE(1);
@@ -533,6 +545,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           const marked = text === 'fixture markers on';
           send(new FrameWriter().u8(0x90).u32(0x10000002).u8(marked ? 4 : 0)
             .u8(0x91).u32(0x10000002).u8(marked ? 4 : 0));
+          break;
+        }
+        if (text === 'fixture party invitation') {
+          send(new FrameWriter().u8(0x91).u32(0x10000002).u8(1));
           break;
         }
         if (text === 'fixture carried items') {

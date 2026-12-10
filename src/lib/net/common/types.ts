@@ -293,6 +293,8 @@ export interface CreatureProtocol {
   parseSkull(packet: InputPacket): CreatureMarkerUpdate;
   parseShield(packet: InputPacket): CreatureMarkerUpdate;
   isMonsterId(id: number): boolean;
+  /** True for another human player's id (not a monster or NPC). */
+  isPlayerId(id: number): boolean;
   parseMove(packet: InputPacket): CreatureMoveEvent;
   parseTurn(packet: InputPacket): CreatureTurnEvent;
   parseHealth(packet: InputPacket): CreatureHealthEvent;
@@ -313,6 +315,18 @@ export interface WirePosition {
   x: number;
   y: number;
   z: number;
+}
+
+/**
+ * Party management. Every builder takes the other player's creature id;
+ * `buildJoin` takes the id of the player who invited you (the leader).
+ */
+export interface PartyProtocol {
+  buildInvite(playerId: number): OutputPacket;
+  buildJoin(leaderId: number): OutputPacket;
+  buildRevokeInvitation(playerId: number): OutputPacket;
+  buildPassLeadership(playerId: number): OutputPacket;
+  buildLeave(): OutputPacket;
 }
 
 export interface ActionsProtocol {
@@ -679,6 +693,7 @@ export interface GameProtocol {
   readonly movement: MovementProtocol;
   readonly player: PlayerProtocol;
   readonly actions: ActionsProtocol;
+  readonly party: PartyProtocol;
   readonly containers: ContainersProtocol;
   readonly shop: ShopProtocol;
   readonly effects: EffectsProtocol;

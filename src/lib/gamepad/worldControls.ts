@@ -5,12 +5,13 @@ import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
+import { partyActionsFor, leavePartyAction, partySheetActions, type PartyHost } from '../partyActions';
 import { chooseInteractionTile } from './worldAim';
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
   containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void,
-  selfMoving: (now: number) => boolean = () => false) {
+  selfMoving: (now: number) => boolean = () => false, party?: PartyHost) {
   const outline = new Graphics().rect(1,1,TILE_SIZE-2,TILE_SIZE-2).stroke({width:2,color:0xffdd66});
   outline.label = 'Controller interaction tile';
   outline.visible = false;
@@ -78,6 +79,14 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (monsterId !== null) entries.push({label:'Attack',onSelect:() => {
       if (interactions.describeTile(position).creatureId === monsterId && isMonster(monsterId)) combat.attackTarget(monsterId);
     }});
+    if (party) {
+      const creature = tile.creatureId === null ? undefined : world.getCreature(tile.creatureId);
+      const selfShield = party.selfShield();
+      if (creature && creature.id !== world.playerCreatureId) {
+        entries.push(...partySheetActions(party, partyActionsFor(creature, selfShield, party.isPlayerId(creature.id))));
+      }
+      entries.push(...partySheetActions(party, leavePartyAction(selfShield)));
+    }
     if (!entries.length) return;
     sheet?.close();
     sheet = showActionSheet({title:'Tile actions',actions:entries});

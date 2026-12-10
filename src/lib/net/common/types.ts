@@ -1,6 +1,8 @@
 import type { InputPacket } from './InputPacket';
 import type { OutputPacket } from './OutputPacket';
 import type { PacketDispatcher } from './PacketDispatcher';
+import type { FrameMode } from './frameCodec';
+import type { XteaKey } from './xtea';
 
 // ─── Shape types (data shapes exchanged with callers) ──────────────────────
 
@@ -208,13 +210,23 @@ export interface ProtocolConfig {
   /** Value sent in the login packet's client-version field. May differ from version (e.g. jamera expects 761). */
   clientVersion: number;
   /**
-   * Whether the login packet's credential block is RSA-encrypted.
-   * Tracked as intent; the canonical 7.6 builder ships plaintext for now —
-   * a real RSA gate will land alongside an implementation in a later PR.
+   * Whether the login packets' credential block is RSA-encrypted (7.7+).
+   * The version's login builders apply it with `rsaEncrypt` from
+   * common/rsa.ts. OT 7.6 has no RSA, so its protocol rejects `true`.
    */
   useRSA: boolean;
-  /** Whether game packets are XTEA-encrypted. Enforced by GameClient. OT 7.6 has no XTEA. */
-  useXTEA: boolean;
+  /**
+   * Public modulus for `useRSA`. Defaults to OTSERV_RSA_MODULUS, the
+   * well-known OpenTibia key; servers with a rotated key override it.
+   */
+  rsaModulus?: bigint;
+  /**
+   * Transport framing for both login and game sockets (see frameCodec.ts).
+   * `plain` is OT 7.6. `xtea-checksum` (8.3+) adds an Adler-32 to every
+   * frame and, once GameClient has sent the packet carrying the XTEA key,
+   * encrypts every later frame in both directions.
+   */
+  framing: FrameMode;
   /**
    * U32 signatures for Tibia.dat / Tibia.spr / Tibia.pic that 7.6 servers
    * may validate against the client's claimed asset versions. Defaults to
@@ -243,8 +255,19 @@ export interface LoginProtocol {
   readonly accountKind: AccountKind;
   /** Consume a game-login queue response, leaving other packets untouched. */
   readQueue?(packet: InputPacket): LoginQueue | null;
-  buildLoginRequest(account: string, password: string): OutputPacket;
-  buildGameLogin(account: string, characterName: string, password: string): OutputPacket;
+  /**
+   * `xteaKey` is the session key the socket switches to right after this
+   * packet is sent; it is set exactly when `config.framing` encrypts, and a
+   * version that encrypts must carry it inside the packet (in the RSA block).
+   */
+  buildLoginRequest(account: string, password: string, xteaKey?: XteaKey): OutputPacket;
+  /** `xteaKey`: as for buildLoginRequest. */
+  buildGameLogin(
+    account: string,
+    characterName: string,
+    password: string,
+    xteaKey?: XteaKey,
+  ): OutputPacket;
   parseLoginResponse(packet: InputPacket): LoginResponse | LoginError;
   isLoginError(response: LoginResponse | LoginError): response is LoginError;
   /**

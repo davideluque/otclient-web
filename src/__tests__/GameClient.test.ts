@@ -5,6 +5,9 @@ import { Connection } from '../lib/net/common/Connection';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { InputPacket } from '../lib/net/common/InputPacket';
+import { createFrameCodec, type FrameBytes } from '../lib/net/common/frameCodec';
+import type { XteaKey } from '../lib/net/common/xtea';
+import type { GameProtocol as GameProtocolSpec } from '../lib/net/common/types';
 
 class MockWebSocket {
   static readonly CONNECTING = 0;
@@ -97,6 +100,201 @@ describe('Connection.connect', () => {
 
     expect(first.sent).toHaveLength(0);
     expect(second.sent).toHaveLength(1);
+  });
+});
+
+describe('Connection 7.6 framing is byte-identical to the pre-codec wire', () => {
+  beforeEach(() => {
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The framing Connection.send used before FrameCodec existed (encrypt = false). */
+  function legacyFrame(payload: Uint8Array): Uint8Array {
+    const frame = new Uint8Array(2 + payload.length);
+    new DataView(frame.buffer).setUint16(0, payload.length, true);
+    frame.set(payload, 2);
+    return frame;
+  }
+
+  async function openConnection(protocol = new GameProtocol()) {
+    const conn = new Connection('ws://proxy', protocol.config.framing);
+    const connecting = conn.connect('/game');
+    const socket = MockWebSocket.instances.at(-1)!;
+    socket.open();
+    await connecting;
+    return { conn, socket };
+  }
+
+  it('sends the 7.6 game-login packet exactly as before', async () => {
+    const protocol = new GameProtocol({ clientVersion: 761 });
+    const { conn, socket } = await openConnection(protocol);
+    const packet = protocol.login.buildGameLogin('123456', 'Trinity', 'secret');
+
+    conn.send(packet);
+
+    const sent = new Uint8Array(socket.sent[0] as ArrayBuffer);
+    expect(sent).toEqual(legacyFrame(packet.toUint8Array()));
+    // Pinned bytes, independent of any helper: opcode 0x0A, OS 2,
+    // version 761, isGM 0, account, name, password.
+    expect(Array.from(sent)).toEqual([
+      0x1b, 0x00, // length 27
+      0x0a, 0x02, 0x00, 0xf9, 0x02, 0x00,
+      0x40, 0xe2, 0x01, 0x00,
+      0x07, 0x00, ...Array.from('Trinity', (c) => c.charCodeAt(0)),
+      0x06, 0x00, ...Array.from('secret', (c) => c.charCodeAt(0)),
+    ]);
+  });
+
+  it('delivers incoming 8-byte-multiple frames verbatim', async () => {
+    const { conn, socket } = await openConnection();
+    const seen: number[][] = [];
+    conn.setPacketHandler((p) => {
+      const bytes: number[] = [];
+      while (p.bytesLeft > 0) bytes.push(p.getU8());
+      seen.push(bytes);
+    });
+    const payload = [0x0a, 1, 2, 3, 4, 5, 6, 7];
+    socket.onmessage?.({ data: Uint8Array.of(8, 0, ...payload).buffer } as MessageEvent);
+    expect(seen).toEqual([payload]);
+  });
+});
+
+describe('GameClient xtea-checksum session', () => {
+  const character = { name: 'Trinity', worldName: 'Jamera', worldIp: '127.0.0.1', worldPort: 7172 };
+
+  beforeEach(() => {
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /**
+   * The 7.6 protocol with only the transport switched to xtea-checksum,
+   * recording the key each login builder was handed. The 7.6 GameProtocol
+   * itself refuses this framing, so the config is swapped on a copy.
+   */
+  function encryptingProtocol() {
+    const base = new GameProtocol();
+    const keys: { login?: XteaKey; game?: XteaKey } = {};
+    const protocol: GameProtocolSpec = {
+      ...base,
+      registerWireSkips: () => {},
+      config: { ...base.config, framing: 'xtea-checksum' },
+      login: {
+        ...base.login,
+        buildLoginRequest: (account, password, xteaKey) => {
+          keys.login = xteaKey;
+          return base.login.buildLoginRequest(account, password);
+        },
+        buildGameLogin: (account, name, password, xteaKey) => {
+          keys.game = xteaKey;
+          return base.login.buildGameLogin(account, name, password);
+        },
+      },
+    };
+    return { base, protocol, keys };
+  }
+
+  function decodeSent(socket: MockWebSocket, index: number, key?: XteaKey): Uint8Array {
+    const frame = new Uint8Array(socket.sent[index] as ArrayBuffer);
+    const codec = createFrameCodec('xtea-checksum');
+    if (key) codec.startEncryption(key);
+    return codec.decode(frame.slice(2) as FrameBytes);
+  }
+
+  it('hands the game-login builder its key, sends that packet unencrypted, then encrypts', async () => {
+    const { base, protocol, keys } = encryptingProtocol();
+    const client = new GameClient('ws://proxy', {}, protocol);
+    // @ts-expect-error driving private state for the test
+    client.state = 'character_list';
+    // @ts-expect-error seeding the retained credential for the test
+    client.password = 'secret';
+    // @ts-expect-error seeding the retained account for the test
+    client.account = '42';
+    const selecting = client.selectCharacter(character);
+    const socket = MockWebSocket.instances.at(-1)!;
+    socket.open();
+    await selecting;
+
+    expect(keys.game).toHaveLength(4);
+    // Login packet: checksummed but plaintext (the key travels inside it).
+    expect(decodeSent(socket, 0)).toEqual(base.login.buildGameLogin('42', 'Trinity', 'secret').toUint8Array());
+
+    // Every later frame is encrypted with that same key.
+    client.getDispatcher().dispatch(new InputPacket(Uint8Array.of(base.serverOpcodes.Ping).buffer));
+    expect(decodeSent(socket, 1, keys.game)).toEqual(Uint8Array.of(base.clientOpcodes.Ping));
+    // On the wire it is one XTEA block (U16 inner length + opcode + padding).
+    expect(decodeSent(socket, 1)).toHaveLength(8);
+
+    // Incoming frames are decrypted with it too.
+    const server = createFrameCodec('xtea-checksum');
+    server.startEncryption(keys.game!);
+    const handled = vi.fn((p: InputPacket) => p.skip(p.bytesLeft));
+    client.getDispatcher().on(0x0a, handled);
+    socket.onmessage?.({ data: server.encode(Uint8Array.of(0x0a, 1, 2, 3)).buffer } as MessageEvent);
+    expect(handled).toHaveBeenCalledTimes(1);
+    expect(client.getState()).toBe('in_game');
+  });
+
+  it('drops an incoming frame whose checksum fails', async () => {
+    const { protocol, keys } = encryptingProtocol();
+    const client = new GameClient('ws://proxy', {}, protocol);
+    // @ts-expect-error driving private state for the test
+    client.state = 'character_list';
+    // @ts-expect-error seeding the retained account for the test
+    client.account = '42';
+    const selecting = client.selectCharacter(character);
+    const socket = MockWebSocket.instances.at(-1)!;
+    socket.open();
+    await selecting;
+
+    const server = createFrameCodec('xtea-checksum');
+    server.startEncryption(keys.game!);
+    const bad = server.encode(Uint8Array.of(0x0a, 1, 2, 3));
+    bad[2] ^= 0xff; // first checksum byte
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    socket.onmessage?.({ data: bad.buffer } as MessageEvent);
+    warn.mockRestore();
+
+    expect(client.getState()).toBe('entering_game');
+    expect(JSON.parse(diagnosticsText()).at(-1)).toMatchObject({ message: 'Corrupt frame dropped' });
+  });
+
+  it('hands the login-request builder a key and encrypts the login socket after it', async () => {
+    const { protocol, keys } = encryptingProtocol();
+    const client = new GameClient('ws://proxy', {}, protocol);
+    const logging = client.login('7', 'pw');
+    const socket = MockWebSocket.instances.at(-1)!;
+    socket.open();
+    await logging;
+
+    expect(keys.login).toHaveLength(4);
+    expect(decodeSent(socket, 0)[0]).toBe(0x01);
+    // @ts-expect-error reading private state for the test
+    expect(client.loginConn.codec.encrypted).toBe(true);
+  });
+
+  it('passes no key to 7.6 builders and keeps the socket plain', async () => {
+    const base = new GameProtocol();
+    const buildGameLogin = vi.spyOn(base.login, 'buildGameLogin');
+    const client = new GameClient('ws://proxy', {}, base);
+    // @ts-expect-error driving private state for the test
+    client.state = 'character_list';
+    const selecting = client.selectCharacter(character);
+    MockWebSocket.instances.at(-1)!.open();
+    await selecting;
+
+    expect(buildGameLogin.mock.calls[0][3]).toBeUndefined();
+    // @ts-expect-error reading private state for the test
+    expect(client.gameConn.codec.encrypted).toBe(false);
   });
 });
 
@@ -230,11 +428,11 @@ describe('GameClient auto-pong', () => {
     client.getDispatcher().dispatch(pingFromServer);
 
     expect(send).toHaveBeenCalledTimes(1);
-    const [packet, encrypt] = send.mock.calls[0];
+    // Encryption is the connection's codec state, not a per-send flag.
+    expect(send.mock.calls[0]).toHaveLength(1);
+    const [packet] = send.mock.calls[0];
     expect(packet).toBeInstanceOf(OutputPacket);
     expect((packet as OutputPacket).toUint8Array()[0]).toBe(protocol.clientOpcodes.Ping);
-    // 7.6 has no XTEA so encrypt should be false.
-    expect(encrypt).toBe(false);
   });
 
   it('no-ops if gameConn is not set yet (Ping arrives before selectCharacter completes)', () => {

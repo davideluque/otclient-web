@@ -2,7 +2,7 @@ import { recordFailure } from '../../diagnostics';
 import { debugConsole } from '../../debugConsole';
 import { InputPacket } from './InputPacket';
 import { OutputPacket } from './OutputPacket';
-import { xteaEncrypt, xteaDecrypt } from './xtea';
+import { createFrameCodec, FrameError, type FrameBytes, type FrameCodec, type FrameMode } from './frameCodec';
 import { ParseError } from '../../parseError';
 import type { XteaKey } from './xtea';
 
@@ -10,11 +10,14 @@ export type PacketHandler = (packet: InputPacket) => void;
 
 /**
  * WebSocket connection to the OT server via the TCP proxy.
- * Handles packet framing (2-byte length prefix) and optional XTEA encryption.
+ * Splits the stream on the 2-byte length prefix and hands each frame to a
+ * FrameCodec chosen by the protocol's `framing` mode. Every connect() starts
+ * a fresh codec, so encryption state never carries over to a new socket.
  */
 export class Connection {
   private ws: WebSocket | null = null;
-  private xteaKey: XteaKey | null = null;
+  private readonly frameMode: FrameMode;
+  private codec: FrameCodec;
   private onPacket: PacketHandler | null = null;
   private onClose: (() => void) | null = null;
   private onError: ((err: string) => void) | null = null;
@@ -22,8 +25,10 @@ export class Connection {
 
   private proxyUrl: string;
 
-  constructor(proxyUrl: string) {
+  constructor(proxyUrl: string, frameMode: FrameMode = 'plain') {
     this.proxyUrl = proxyUrl;
+    this.frameMode = frameMode;
+    this.codec = createFrameCodec(frameMode);
   }
 
   setPacketHandler(handler: PacketHandler): void {
@@ -38,14 +43,20 @@ export class Connection {
     this.onError = handler;
   }
 
-  setXteaKey(key: XteaKey): void {
-    this.xteaKey = key;
+  /**
+   * Encrypt every later frame on this socket, both directions. Callers flip
+   * this by connection state — right after sending the packet that carried
+   * the key — never by guessing from incoming frame sizes.
+   */
+  startEncryption(key: XteaKey): void {
+    this.codec.startEncryption(key);
   }
 
   connect(path: string): Promise<void> {
     // Reconnects must retire the previous socket first. Otherwise a late
     // close/message from the stale socket can mutate this shared Connection.
     this.disconnect();
+    this.codec = createFrameCodec(this.frameMode);
 
     return new Promise((resolve, reject) => {
       const url = `${this.proxyUrl}${path}`;
@@ -92,33 +103,15 @@ export class Connection {
     this.receiveBuffer = new Uint8Array(0);
   }
 
-  /**
-   * Send a packet with 2-byte length prefix. Optionally XTEA-encrypts the payload.
-   */
-  send(packet: OutputPacket, encrypt = false): boolean {
+  /** Send one packet, framed (and encrypted, once started) by the codec. Returns false when it could not be sent. */
+  send(packet: OutputPacket): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       recordFailure('Packet send failed');
       return false;
     }
 
-    let payload = packet.toUint8Array();
-
-    if (encrypt) {
-      if (!this.xteaKey) {
-        recordFailure('Missing XTEA key');
-        debugConsole?.error('Cannot encrypt: no XTEA key set');
-        return false;
-      }
-      payload = xteaEncrypt(payload, this.xteaKey);
-    }
-
-    // 2-byte length prefix (little-endian)
-    const frame = new Uint8Array(2 + payload.length);
-    const view = new DataView(frame.buffer);
-    view.setUint16(0, payload.length, true);
-    frame.set(payload, 2);
-
     try {
+      const frame = this.codec.encode(packet.toUint8Array());
       this.ws.send(frame.buffer);
       return true;
     } catch (error) {
@@ -148,13 +141,20 @@ export class Connection {
 
       if (offset + 2 + packetLen > this.receiveBuffer.length) break; // incomplete
 
-      // Extract packet data
-      const packetData = this.receiveBuffer.slice(offset + 2, offset + 2 + packetLen);
+      const body = this.receiveBuffer.slice(offset + 2, offset + 2 + packetLen);
       offset += 2 + packetLen;
 
-      // Decrypt if key is set (must be multiple of 8 for XTEA block cipher)
-      if (this.xteaKey && packetData.length >= 8 && packetData.length % 8 === 0) {
-        xteaDecrypt(packetData, this.xteaKey);
+      // A frame that fails its checksum or decrypts to a bad inner length
+      // is dropped; the length prefix still bounds it, so later frames in
+      // the buffer stay well-defined.
+      let packetData: FrameBytes;
+      try {
+        packetData = this.codec.decode(body);
+      } catch (e) {
+        if (!(e instanceof FrameError)) throw e;
+        recordFailure('Corrupt frame dropped');
+        debugConsole?.warn('[net] dropped corrupt frame:', e.message);
+        continue;
       }
 
       // Dispatch to handler. A malformed packet (handler reading past

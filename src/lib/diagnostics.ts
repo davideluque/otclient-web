@@ -1,5 +1,5 @@
 // Only fixed descriptions and one validated opcode byte may enter this buffer.
-type Failure = 'Missing XTEA key' | 'Packet send failed' | 'Malformed packet dropped'
+type Failure = 'Packet send failed' | 'Malformed packet dropped' | 'Corrupt frame dropped'
   | 'Game renderer failed to start' | 'Map expansion failed' | 'Asset loading failed'
   | 'Sprite atlas build failed' | 'Game login refused' | 'Account login refused' | 'Connection unavailable';
 type Entry = { level: 'warn' | 'error'; message: string; time: string };

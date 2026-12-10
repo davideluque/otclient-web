@@ -25,7 +25,7 @@ function makeClient() {
     getProtocol: () => protocol,
     getDispatcher: () => dispatcher,
     getState: () => 'in_game',
-    send: (p: { toUint8Array(): Uint8Array }) => sent.push([...p.toUint8Array()]),
+    send: (p: { toUint8Array(): Uint8Array }) => { sent.push([...p.toUint8Array()]); return true; },
   } as unknown as GameClient;
   return { client, sent, dispatcher };
 }
@@ -71,6 +71,29 @@ describe('bindCombat', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0][0]).toBe(0x96); // Say
+  });
+
+  it('can retry immediately when the transport drops a cast during socket teardown', () => {
+    const {client} = makeClient();
+    const combat = bindCombat(client,makeWorld([]));
+    vi.spyOn(client,'send').mockImplementationOnce(() => false);
+    expect(combat.cast('exura')).toBe(false);
+    expect(combat.cooldownUntil('exura')).toBe(0);
+    expect(combat.cast('exura')).toBe(true);
+    combat.destroy();
+  });
+
+  it('gives a slow first send the full cooldown before a repeat can dispatch', () => {
+    const {client} = makeClient();
+    const combat = bindCombat(client,makeWorld([]));
+    const send = vi.spyOn(client,'send').mockImplementationOnce(() => {vi.advanceTimersByTime(8); return true;});
+    expect(combat.cast('exura')).toBe(true);
+    vi.advanceTimersByTime(995);
+    expect(combat.cast('exura')).toBe(false);
+    vi.advanceTimersByTime(5);
+    expect(combat.cast('exura')).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    combat.destroy();
   });
 
   it('shares a cooldown between a desktop slot and a controller cast across a bar reload', () => {

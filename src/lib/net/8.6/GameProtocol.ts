@@ -1,0 +1,250 @@
+import type { PacketDispatcher } from '../common/PacketDispatcher';
+import { OTSERV_RSA_MODULUS } from '../common/rsa';
+import type {
+  GameProtocol as GameProtocolSpec,
+  LoginProtocol,
+  MapProtocol,
+  CreatureProtocol,
+  ChatProtocol,
+  ServerOpcodes,
+  ClientOpcodes,
+  ProtocolConfig,
+  MovementProtocol,
+  PlayerProtocol,
+  ActionsProtocol,
+  ContainersProtocol,
+  EffectsProtocol,
+  VipProtocol,
+  TextWindowProtocol,
+  InventoryProtocol,
+  TradeProtocol,
+  PartyProtocol,
+} from '../common/types';
+// Layouts 8.60 shares with 7.6 are reused, not copied.
+import { parseLoginResponse, isLoginError, readGameLoginRefusal } from '../7.6/loginProtocol';
+import { isPositionVisible, parsePosition, parseItem, parseWorldLight } from '../7.6/mapParser';
+import {
+  parseCreatureMove,
+  parseCreatureTurn,
+  parseCreatureHealth,
+  parseCreatureLight,
+  parseCreatureSpeed,
+} from '../7.6/creatureParser';
+import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from '../7.6/movementProtocol';
+import { parsePlayerSkills, parseSelfAppear, parseCancelWalk } from '../7.6/playerProtocol';
+import { parseVipState, parseVipLogin, parseVipLogout } from '../7.6/vipProtocol';
+import { parseHouseWindow } from '../7.6/textWindowProtocol';
+import { parseInventorySet, parseInventoryClear } from '../7.6/inventoryProtocol';
+import { parseTradeOffer } from '../7.6/tradeProtocol';
+import {
+  groundUseStack, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket,
+  buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket,
+  buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket,
+  buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket,
+  buildFollowPacket, buildRotateItemPacket, buildCancelMovePacket, buildUseItemOnCreaturePacket,
+} from '../7.6/actionsProtocol';
+import {
+  buildInvitePacket, buildJoinPacket, buildRevokeInvitationPacket, buildPassLeadershipPacket, buildLeavePacket,
+} from '../7.6/partyProtocol';
+import {
+  parseContainerClose, parseContainerAddItem, parseContainerUpdateItem, parseContainerRemoveItem,
+  buildCloseContainerPacket, buildUpContainerPacket,
+} from '../7.6/containersProtocol';
+import { parseChannelOpen, parseChannelClose } from '../7.6/chatProtocol';
+import { parseAnimatedText, parseCreatureSquare } from '../7.6/effectsProtocol';
+// 8.60-specific.
+import { buildLoginPacket, buildGameLoginPacket, readGameChallenge, readQueue } from './loginProtocol';
+import { parseCreature, parseCreatureOutfit, parseSkull, parseShield } from './creatureParser';
+import {
+  parseMapDescription, parseTileSlot, parseFloorStream, parseTileAdd, parseTileTransform, parseTileReplace,
+} from './mapParser';
+import { parsePlayerStats, parsePlayerIcons, parseCancelTarget } from './playerProtocol';
+import { parseContainerOpen } from './containersProtocol';
+import { parseTextWindow } from './textWindowProtocol';
+import { parseMagicEffect, parseDistanceShot } from './effectsProtocol';
+import { buildOutfitRequest, buildSetOutfit, parseOutfitWindow } from './outfitProtocol';
+import {
+  parseCreatureSpeak, parseTextMessage, isMoveRefusal, buildRequestChannels, buildSayPacket,
+  buildChannelMessagePacket, buildPrivateMessagePacket, buildWhisperPacket, buildYellPacket,
+} from './chatProtocol';
+import { registerWireSkips } from './wireSkips';
+import { ServerOp, ClientOp } from './opcodes';
+
+/**
+ * Tibia 8.60 against TFS 1.8 Downgrade 8.60: RSA login blocks, XTEA +
+ * Adler-32 framing on both sockets, and the game server's login challenge.
+ * The server only accepts client version 860 (definitions.h:12-14).
+ */
+export const DEFAULT_86_CONFIG: ProtocolConfig = {
+  version: 860,
+  clientVersion: 860,
+  useRSA: true,
+  framing: 'xtea-checksum',
+  gameChallenge: true,
+};
+
+export class GameProtocol implements GameProtocolSpec {
+  readonly config: ProtocolConfig;
+  readonly login: LoginProtocol;
+  readonly map: MapProtocol;
+  readonly creature: CreatureProtocol;
+  readonly chat: ChatProtocol;
+  readonly movement: MovementProtocol;
+  readonly player: PlayerProtocol;
+  readonly actions: ActionsProtocol;
+  readonly containers: ContainersProtocol;
+  readonly effects: EffectsProtocol;
+  readonly vip: VipProtocol;
+  readonly textWindows: TextWindowProtocol;
+  readonly inventory: InventoryProtocol;
+  readonly trade: TradeProtocol;
+  readonly party: PartyProtocol;
+  readonly outfits = { request: buildOutfitRequest, set: buildSetOutfit, parseWindow: parseOutfitWindow };
+  readonly serverOpcodes: ServerOpcodes = ServerOp;
+  readonly clientOpcodes: ClientOpcodes = ClientOp;
+
+  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void {
+    registerWireSkips(dispatcher, this, onChannelsRead);
+  }
+
+  constructor(config: Partial<ProtocolConfig> = {}) {
+    this.config = { ...DEFAULT_86_CONFIG, ...config };
+    if (!this.config.useRSA || this.config.framing !== 'xtea-checksum' || !this.config.gameChallenge) {
+      throw new Error(
+        'GameProtocol 8.6: needs useRSA, xtea-checksum framing and the game challenge; the server accepts nothing else.',
+      );
+    }
+
+    const { clientVersion, datSignature, sprSignature, picSignature } = this.config;
+    const modulus = this.config.rsaModulus ?? OTSERV_RSA_MODULUS;
+    const signatures = { dat: datSignature ?? 0, spr: sprSignature ?? 0, pic: picSignature ?? 0 };
+    this.login = {
+      accountKind: 'name',
+      buildLoginRequest: (account, password, xteaKey) =>
+        buildLoginPacket(account, password, xteaKey, clientVersion, modulus, signatures),
+      buildGameLogin: (account, characterName, password, xteaKey, challenge) =>
+        buildGameLoginPacket(account, characterName, password, xteaKey, challenge, clientVersion, modulus),
+      readGameChallenge,
+      readQueue,
+      parseLoginResponse,
+      isLoginError,
+      readGameLoginRefusal,
+    };
+
+    this.map = {
+      isPositionVisible,
+      parsePosition,
+      parseDescription: parseMapDescription,
+      parseItem,
+      parseTileSlot,
+      parseCreature,
+      parseFloorStream,
+      parseTileAdd,
+      parseTileTransform,
+      parseTileReplace,
+      parseWorldLight,
+    };
+
+    this.creature = {
+      parseSkull,
+      parseShield,
+      // Monster::monsterAutoID starts at 0x40000000, players at 0x10000000
+      // and NPCs at 0x80000000 (monster.cpp:83, player.cpp:297, npc.cpp:26).
+      isMonsterId: (id) => (id >>> 28) >= 4 && (id >>> 28) < 8,
+      // Player::playerAutoID counts up from 0x10000000 (player.h:199), below
+      // the monster range.
+      isPlayerId: (id) => (id >>> 28) >= 1 && (id >>> 28) < 4,
+      parseMove: parseCreatureMove,
+      parseTurn: parseCreatureTurn,
+      parseHealth: parseCreatureHealth,
+      parseLight: parseCreatureLight,
+      parseSpeed: parseCreatureSpeed,
+      parseOutfit: parseCreatureOutfit,
+    };
+
+    this.movement = {
+      buildMove: buildMovePacket,
+      buildTurn: buildTurnPacket,
+      // parseAutoWalk :2541 — same direction bytes as 7.6, no trailing bytes.
+      buildAutoWalk: buildAutoWalkPacket,
+    };
+
+    this.player = {
+      parseStats: parsePlayerStats,
+      parseSkills: parsePlayerSkills,
+      parseIcons: parsePlayerIcons,
+      parseSelfAppear,
+      parseCancelWalk,
+      parseCancelTarget,
+    };
+
+    this.vip = { parseState: parseVipState, parseLogin: parseVipLogin, parseLogout: parseVipLogout };
+    this.textWindows = { parseTextWindow, parseHouseWindow };
+    this.inventory = { parseSet: parseInventorySet, parseClear: parseInventoryClear };
+    this.trade = { parseOffer: parseTradeOffer };
+
+    // Client→server layouts match 7.6 (parsePacketOnDispatcher :1735-2124);
+    // attack's and follow's extra sequence U32 is read only from Mehah
+    // clients (:3062, :3073). UseWithCreature 0x84 :2761, RotateItem 0x85
+    // :3155, Follow 0xA2 :3070, CancelMove 0xBE :1984 (no payload).
+    this.actions = {
+      buildLookAt: buildLookAtPacket,
+      buildUseItem: buildUseItemPacket,
+      groundUseStack,
+      buildUseItemWith: buildUseItemWithPacket,
+      buildUpdateTextWindow: buildUpdateTextWindowPacket,
+      buildUpdateHouseWindow: buildUpdateHouseWindowPacket,
+      buildLogout: buildLogoutPacket,
+      buildFightModes: buildFightModesPacket,
+      buildAddVip: buildAddVipPacket,
+      buildRemoveVip: buildRemoveVipPacket,
+      buildAttack: buildAttackPacket,
+      buildMoveThing: buildMoveThingPacket,
+      buildRequestTrade: buildRequestTradePacket,
+      buildLookInTrade: buildLookInTradePacket,
+      buildAcceptTrade: buildAcceptTradePacket,
+      buildCloseTrade: buildCloseTradePacket,
+      buildFollow: buildFollowPacket,
+      buildRotateItem: buildRotateItemPacket,
+      buildCancelMove: buildCancelMovePacket,
+      buildUseItemOnCreature: buildUseItemOnCreaturePacket,
+    };
+
+    // Same opcodes and U32-id payloads as 7.6: parseInviteToParty 0xA3
+    // :3218, parseJoinParty 0xA4 :3224, parseRevokePartyInvite 0xA5 :3230,
+    // parsePassPartyLeadership 0xA6 :3236; leave 0xA7 has no payload (:1964).
+    this.party = {
+      buildInvite: buildInvitePacket,
+      buildJoin: buildJoinPacket,
+      buildRevokeInvitation: buildRevokeInvitationPacket,
+      buildPassLeadership: buildPassLeadershipPacket,
+      buildLeave: buildLeavePacket,
+    };
+
+    this.containers = {
+      parseOpen: parseContainerOpen,
+      parseClose: parseContainerClose,
+      parseAddItem: parseContainerAddItem,
+      parseUpdateItem: parseContainerUpdateItem,
+      parseRemoveItem: parseContainerRemoveItem,
+      buildClose: buildCloseContainerPacket,
+      buildUp: buildUpContainerPacket,
+    };
+
+    this.effects = { parseMagicEffect, parseAnimatedText, parseDistanceShot, parseCreatureSquare };
+
+    this.chat = {
+      buildRequestChannels,
+      isMoveRefusal,
+      parseSpeak: parseCreatureSpeak,
+      parseTextMessage,
+      parseChannelOpen,
+      parseChannelClose,
+      buildSay: buildSayPacket,
+      buildChannelMessage: buildChannelMessagePacket,
+      buildPrivateMessage: buildPrivateMessagePacket,
+      buildWhisper: buildWhisperPacket,
+      buildYell: buildYellPacket,
+    };
+  }
+}

@@ -11,6 +11,7 @@
 import type { AccountKind, GameProtocol, ProtocolConfig } from './common/types';
 import { GameProtocol as Protocol76 } from './7.6/GameProtocol';
 import { JameraGameProtocol } from './7.6/jamera/JameraGameProtocol';
+import { GameProtocol as Protocol86 } from './8.6/GameProtocol';
 
 export interface ProtocolProfile {
   /** Profile key, e.g. '760'. */
@@ -30,10 +31,10 @@ export interface ProtocolProfile {
 }
 
 /**
- * Canonical OT 7.6 (wire 760) and Jamera's 7.6 variant (wire 761). Both use
- * the 7.6 asset set.
+ * Canonical OT 7.6 (wire 760) and Jamera's 7.6 variant (wire 761), both on
+ * the 7.6 asset set; Tibia 8.60 (wire 860, TFS 1.8 Downgrade 8.60) on its own.
  */
-const PROFILES_76: Readonly<Record<string, {
+const PROFILES: Readonly<Record<string, {
   wireVersion: number;
   assetsDir: string;
   accountKind: AccountKind;
@@ -42,16 +43,18 @@ const PROFILES_76: Readonly<Record<string, {
   '760': { wireVersion: 760, assetsDir: 'assets/760', accountKind: 'number', create: Protocol76 },
   // Jamera = canonical 7.6 + server extensions (NPC shop, login queue).
   '761': { wireVersion: 761, assetsDir: 'assets/760', accountKind: 'number', create: JameraGameProtocol },
+  // RSA + XTEA/Adler-32 framing + game-login challenge; account names.
+  '860': { wireVersion: 860, assetsDir: 'assets/860', accountKind: 'name', create: Protocol86 },
 };
 
 /** Profile used by the Jamera login screen (7.6 wire, clientVersion 761). */
 export const JAMERA_PROFILE_VERSION = '761';
 
 export function resolveProtocolProfile(version: string): ProtocolProfile {
-  const entry = Object.hasOwn(PROFILES_76, version) ? PROFILES_76[version] : undefined;
+  const entry = Object.hasOwn(PROFILES, version) ? PROFILES[version] : undefined;
   if (entry === undefined) {
     throw new Error(
-      `Unsupported client version '${version}'. Supported: ${Object.keys(PROFILES_76).join(', ')}.`,
+      `Unsupported client version '${version}'. Supported: ${Object.keys(PROFILES).join(', ')}.`,
     );
   }
   const { wireVersion, assetsDir, accountKind, create: Impl } = entry;

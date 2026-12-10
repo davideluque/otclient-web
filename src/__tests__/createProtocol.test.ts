@@ -22,6 +22,21 @@ describe('resolveProtocolProfile', () => {
     expect(protocol.config.version).toBe(760);
   });
 
+  it('resolves 860 to the 8.6 protocol with name accounts and encrypted framing', () => {
+    const profile = resolveProtocolProfile('860');
+    expect(profile.assetsDir).toBe('assets/860');
+    expect(profile.wireVersion).toBe(860);
+    expect(profile.accountKind).toBe('name');
+    const protocol = profile.createGameProtocol();
+    expect(protocol.login.accountKind).toBe('name');
+    expect(protocol.config).toMatchObject({
+      version: 860, clientVersion: 860, useRSA: true, framing: 'xtea-checksum', gameChallenge: true,
+    });
+    expect(protocol.shop).toBeUndefined();
+    expect(protocol.serverOpcodes.ShopOpen).toBeUndefined();
+    expect(protocol.login.readGameChallenge).toBeTypeOf('function');
+  });
+
   it('lets a clientVersion override win over the profile default', () => {
     const protocol = resolveProtocolProfile('761').createGameProtocol({ clientVersion: 760 });
     expect(protocol.config.clientVersion).toBe(760);
@@ -65,7 +80,7 @@ describe('resolveProtocolProfile', () => {
   });
 
   it('throws a clear error for unknown versions', () => {
-    expect(() => resolveProtocolProfile('860')).toThrow(/Unsupported client version '860'/);
+    expect(() => resolveProtocolProfile('1098')).toThrow(/Unsupported client version '1098'/);
     expect(() => resolveProtocolProfile('toString')).toThrow(/Unsupported/);
   });
 });

@@ -55,6 +55,18 @@ include `--add-host=host.docker.internal:host-gateway` in `docker run`, or set
 
 The mock server paces movement at character speed 220 and grass speed 150. Set `MOCK_GROUND_STRIP=1` with the generated test assets to alternate grass and faster road columns. Generated ground IDs 100, 101 and 105 have speed 100. Other IDs use the grass speed. The default mock uses the historical 50 ms scheduler floor. Set `MOCK_PRECISE_WALK_DEADLINES=1` for current Jamera, where a queued move runs at its deadline and stop-walk cancels it. Use `MOCK_INSTANT_STEPS=1` for an explicit instant-confirmation fixture.
 
+`MOCK_PROTOCOL=860` switches the mock to the Tibia 8.60 wire format (RSA login with account names, XTEA + Adler-32 frames, the game-login challenge). It decrypts logins with the private JWK in `MOCK_RSA_KEY_FILE`; without one it generates a key at startup and logs its modulus. No key is committed. To try it in the browser:
+
+```bash
+MOCK_PROTOCOL=860 npx tsx proxy/mockOtServer.ts
+# copy the logged modulus
+VITE_RSA_MODULUS=0x... npm run dev
+# open /jamera.html?version=860 (or add &rsaModulus=0x... instead of the env var)
+# and log in with any account name
+```
+
+The login screen uses the Jamera profile (761) unless `VITE_CLIENT_VERSION` names another known profile (`760`, `761`, `860`). Dev servers also take `?version=` (and `?rsaModulus=`). An 8.60 build needs its own `public/assets/860/` (Tibia.dat, Tibia.spr, items.otb and a manifest); none ships with the repository. Without them, entering the game shows a missing-assets error.
+
 ## Playing from your phone (same Wi‑Fi)
 
 In dev the client points its bridge at `:8090` of **whatever host loaded the

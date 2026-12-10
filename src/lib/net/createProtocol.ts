@@ -50,8 +50,40 @@ const PROFILES: Readonly<Record<string, {
 /** Profile used by the Jamera login screen (7.6 wire, clientVersion 761). */
 export const JAMERA_PROFILE_VERSION = '761';
 
+/** True for a profile key resolveProtocolProfile accepts. */
+export function isKnownProfileVersion(version: string): boolean {
+  return Object.hasOwn(PROFILES, version);
+}
+
+/**
+ * Pick the login screen's protocol profile: a known `urlVersion`
+ * (`?version=`, honoured only where the caller allows it, e.g. dev builds),
+ * else a known `envVersion` (VITE_CLIENT_VERSION), else the Jamera profile.
+ * Unknown values are ignored rather than thrown: a stale bookmark or a typo
+ * must still reach a working login form.
+ */
+export function selectProfileVersion(urlVersion: string | null | undefined, envVersion: string | undefined): string {
+  for (const candidate of [urlVersion, envVersion]) {
+    const version = candidate?.trim();
+    if (version && isKnownProfileVersion(version)) return version;
+  }
+  return JAMERA_PROFILE_VERSION;
+}
+
+/**
+ * Parse an RSA public modulus given as decimal or `0x` hex (e.g. from
+ * VITE_RSA_MODULUS). Returns undefined for anything that is not a positive
+ * 1024-bit integer, the only block size the 8.x login packets use.
+ */
+export function parseRsaModulus(raw: string | null | undefined): bigint | undefined {
+  const text = raw?.trim();
+  if (!text || !/^(?:\d+|0x[0-9a-f]+)$/i.test(text)) return undefined;
+  const modulus = BigInt(text);
+  return modulus >> 1023n === 1n ? modulus : undefined;
+}
+
 export function resolveProtocolProfile(version: string): ProtocolProfile {
-  const entry = Object.hasOwn(PROFILES, version) ? PROFILES[version] : undefined;
+  const entry = isKnownProfileVersion(version) ? PROFILES[version] : undefined;
   if (entry === undefined) {
     throw new Error(
       `Unsupported client version '${version}'. Supported: ${Object.keys(PROFILES).join(', ')}.`,

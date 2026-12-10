@@ -1,8 +1,13 @@
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { mockRsaKey } from './mock-rsa-key.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const mockPorts = { OT_LOGIN_PORT: '17171', OT_GAME_PORT: '17172' };
+// The 8.60 mock and its own proxy (ws://127.0.0.1:28090), for e2e-login-860.mjs.
+const mock860Ports = { OT_LOGIN_PORT: '27171', OT_GAME_PORT: '27172' };
+// Per-run RSA key: the 8.60 mock reads the private half, Vite gets the modulus.
+const rsaKey = mockRsaKey();
 const walkthroughTag = /@controller-walkthrough/;
 
 export default defineConfig({
@@ -34,6 +39,19 @@ export default defineConfig({
       port: 17172,
     },
     {
+      command: 'npm exec -- tsx proxy/mockOtServer.ts',
+      cwd: root,
+      env: { ...mock860Ports, MOCK_PROTOCOL: '860', MOCK_RSA_KEY_FILE: rsaKey.file },
+      port: 27172,
+    },
+    {
+      command: 'npm run proxy',
+      cwd: root,
+      env: { ...mock860Ports, WS_ALLOWED_ORIGINS: 'http://127.0.0.1:15180', OT_HOST: '127.0.0.1', WS_PORT: '28090',
+        TELEMETRY_FILE: resolve(root, 'test-results/telemetry-860.jsonl') },
+      port: 28090,
+    },
+    {
       command: 'npm run proxy',
       cwd: root,
       env: { ...mockPorts, TV_DIAGNOSTICS: '1', WS_ALLOWED_ORIGINS: 'http://127.0.0.1:15180',
@@ -46,6 +64,7 @@ export default defineConfig({
         ? 'npm exec -- vite preview --config vite.tv.config.ts --host 127.0.0.1 --port 15180 --strictPort'
         : 'npm run dev -- --host 127.0.0.1 --port 15180 --strictPort',
       cwd: root,
+      env: { VITE_RSA_MODULUS: rsaKey.modulus },
       url: 'http://127.0.0.1:15180/jamera.html',
     },
   ],

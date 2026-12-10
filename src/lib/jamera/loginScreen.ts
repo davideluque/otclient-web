@@ -35,6 +35,15 @@ export interface MountOptions {
   clientVersion?: number;
 
   /**
+   * Protocol profile key (see net/createProtocol.ts). Defaults to the Jamera
+   * profile; main.ts picks it from VITE_CLIENT_VERSION or a dev `?version=`.
+   */
+  profileVersion?: string;
+
+  /** RSA public modulus for profiles that encrypt the login (8.x); defaults to the OTServ key. */
+  rsaModulus?: bigint;
+
+  /**
    * Invoked once the player has been admitted into the game world (state
    * transitions to `in_game`). Receives the live GameClient so follow-up
    * code can register packet handlers, send chat, etc.
@@ -88,12 +97,13 @@ export function parseLoginAccount(raw: string, kind: AccountKind = 'number'): Lo
 
 export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): MountedScreen {
   const proxyUrl = opts.proxyUrl ?? defaultProxyUrl();
-  const profile = resolveProtocolProfile(JAMERA_PROFILE_VERSION);
-  const protocol = profile.createGameProtocol(
-    opts.clientVersion === undefined ? {} : { clientVersion: opts.clientVersion },
-  );
+  const profile = resolveProtocolProfile(opts.profileVersion ?? JAMERA_PROFILE_VERSION);
+  const protocol = profile.createGameProtocol({
+    ...(opts.clientVersion !== undefined && { clientVersion: opts.clientVersion }),
+    ...(opts.rsaModulus !== undefined && { rsaModulus: opts.rsaModulus }),
+  });
 
-  const ui = createLoginScreenUi();
+  const ui = createLoginScreenUi(profile.accountKind);
   root.appendChild(ui.container);
 
   // Handlers close over `client`, but `client` takes `events` at
@@ -345,17 +355,29 @@ interface UiHandles {
   characterListEl: HTMLElement;
 }
 
-function createLoginScreenUi(): UiHandles {
+function createLoginScreenUi(accountKind: AccountKind): UiHandles {
   const container = document.createElement('div');
   container.className = 'jamera-login';
   container.innerHTML = templateHtml;
+  const accountInput = container.querySelector('input[name="account"]') as HTMLInputElement;
+  if (accountKind === 'name') {
+    // Account names need a text keyboard on phones, without auto-capitalisation
+    // or autocorrect rewriting what the server compares byte for byte.
+    accountInput.type = 'text';
+    accountInput.inputMode = 'text';
+    accountInput.autocapitalize = 'none';
+    accountInput.spellcheck = false;
+    accountInput.setAttribute('autocorrect', 'off');
+    accountInput.placeholder = 'Account name';
+    accountInput.setAttribute('aria-label', 'Account name');
+  }
 
   return {
     container,
     reconnect: container.querySelector('[data-role=reconnect]')!,
     giveUp: container.querySelector('[data-role=give-up]')!,
     form: container.querySelector('form')!,
-    accountInput: container.querySelector('input[name="account"]') as HTMLInputElement,
+    accountInput,
     passwordInput: container.querySelector('input[name="password"]') as HTMLInputElement,
     cancelQueue: container.querySelector('[data-role="cancel-queue"]')!,
     loginButton: container.querySelector('button[type="submit"]') as HTMLButtonElement,

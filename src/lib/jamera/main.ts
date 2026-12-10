@@ -51,6 +51,7 @@ import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application } from 'pixi.js';
 import { resolveProxyOverride } from './proxyUrl';
+import { parseRsaModulus, resolveProtocolProfile, selectProfileVersion } from '../net/createProtocol';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
@@ -127,6 +128,14 @@ if (tvMode && params.get('tvlogs') === '1' && proxyUrl) {
   void import('../tv/logs').then(({ startTVLogs }) => startTVLogs(proxyUrl));
 }
 const clientVersion = parseClientVersion(params.get('clientVersion'));
+// Protocol profile: VITE_CLIENT_VERSION picks it per build; dev servers also
+// take ?version= for testing. Unknown values fall back to the Jamera profile.
+const profileVersion = selectProfileVersion(
+  import.meta.env.DEV ? params.get('version') : null,
+  import.meta.env.VITE_CLIENT_VERSION as string | undefined,
+);
+const rsaModulus = (import.meta.env.DEV ? parseRsaModulus(params.get('rsaModulus')) : undefined)
+  ?? parseRsaModulus(import.meta.env.VITE_RSA_MODULUS as string | undefined);
 const rendererPreference = params.get('renderer') === 'webgpu' ? 'webgpu' : 'webgl';
 // Self-movement algorithm A/B switch (see motion/selfMotion.ts):
 // ?selfmotion=playout falls back to the pre-prediction playout buffer.
@@ -158,6 +167,8 @@ const playtest = startPlaytest(params, { proxyUrl, tv: tvMode, gamepad: padMode 
 const login = mountLoginScreen(root, {
   proxyUrl,
   clientVersion,
+  profileVersion,
+  rsaModulus,
   autoLogin,
   // Gate game entry on the asset bundle: the first map packet lands
   // milliseconds after game login and needs the .dat-derived wire flags.
@@ -753,7 +764,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
  * sets, sprite atlas). Assets don't change between re-logins, so the
  * expensive sprite-decode + GPU upload only runs once per tab.
  */
-const assetPipeline = createAssetPipeline();
+const assetPipeline = createAssetPipeline({ assetsDir: resolveProtocolProfile(profileVersion).assetsDir });
 
 /**
  * Keep-alive + end-to-end send() smoke test. Tibia 7.6 servers expect

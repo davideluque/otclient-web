@@ -152,6 +152,21 @@ describe('tryAutoload', () => {
     expect(startApp.mock.calls[0][0]).not.toHaveProperty('otbm');
   });
 
+  it('reads a selection from an explicit profile asset directory', async () => {
+    const seen: string[] = [];
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      seen.push(String(input));
+      return Promise.resolve(notFound());
+    }) as typeof fetch;
+
+    const ok = await tryAutoloadFiles(['dat'] as const, {
+      onStatus: vi.fn(), addFileToList: vi.fn(), startApp: vi.fn(),
+    }, 'assets/860');
+
+    expect(ok).toBe(false);
+    expect(seen).toEqual([`${import.meta.env.BASE_URL}assets/860/manifest.json`]);
+  });
+
   it('returns false on partial folder — listed file 404s after manifest succeeds', async () => {
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (url.endsWith('manifest.json')) return Promise.resolve(jsonResponse(VALID_MANIFEST));

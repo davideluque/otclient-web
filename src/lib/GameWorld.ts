@@ -731,9 +731,12 @@ export class GameWorld {
   }
 
   /**
-   * The server never sends CreatureMove for the player's own steps — the
+   * Jamera never sends CreatureMove for the player's own steps — the
    * 0x65–0x68 row updates ARE the confirmation. Relocate the player's
    * creature (registry + tile lists) whenever the player position moves.
+   * TFS 8.60 does send 0x6D before the row (sendMoveCreature): that has
+   * already moved the creature, so the tile relocation here finds nothing
+   * on the old tile and only the registry is refreshed.
    */
   private syncSelfCreature(oldX: number, oldY: number, oldZ: number): void {
     const self = this.creatures.get(this.playerCreatureId);

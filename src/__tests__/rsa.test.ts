@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
-  OTSERV_RSA_MODULUS,
+  otservRsaModulus,
   RSA_BLOCK_SIZE,
-  RSA_PUBLIC_EXPONENT,
+  rsaPublicExponent,
   bigIntToBytes,
   bytesToBigInt,
   modPow,
@@ -68,9 +68,33 @@ describe('rsa', () => {
   });
 
   it('ships the 1024-bit OpenTibia public key with e = 65537', () => {
-    expect(RSA_PUBLIC_EXPONENT).toBe(65537n);
-    expect(OTSERV_RSA_MODULUS.toString(2)).toHaveLength(1024);
-    expect(OTSERV_RSA_MODULUS.toString(16).slice(0, 16)).toBe('9b646903b45b07ac');
+    expect(rsaPublicExponent()).toBe(65537n);
+    expect(otservRsaModulus().toString(2)).toHaveLength(1024);
+    expect(otservRsaModulus().toString(16).slice(0, 16)).toBe('9b646903b45b07ac');
     expect(rsaEncrypt(loginBlock())).toHaveLength(RSA_BLOCK_SIZE);
+  });
+});
+
+describe('7.6 profiles without BigInt', () => {
+  it('load and build login packets without calling BigInt', async () => {
+    // 7.6 never uses RSA, so nothing on its path may call BigInt, not even at
+    // module load: createProtocol imports the 8.6 protocol and this module.
+    const realBigInt = globalThis.BigInt;
+    vi.resetModules();
+    vi.stubGlobal('BigInt', () => {
+      throw new Error('BigInt called on a 7.6 path');
+    });
+    try {
+      const { resolveProtocolProfile, parseRsaModulus } = await import('../lib/net/createProtocol');
+      expect(parseRsaModulus(undefined)).toBeUndefined();
+      for (const version of ['760', '761']) {
+        const protocol = resolveProtocolProfile(version).createGameProtocol();
+        expect(protocol.login.buildLoginRequest('1', 'pw').length).toBeGreaterThan(0);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+    expect(globalThis.BigInt).toBe(realBigInt);
   });
 });

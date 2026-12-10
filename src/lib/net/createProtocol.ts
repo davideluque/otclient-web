@@ -79,7 +79,7 @@ export function parseRsaModulus(raw: string | null | undefined): bigint | undefi
   const text = raw?.trim();
   if (!text || !/^(?:\d+|0x[0-9a-f]+)$/i.test(text)) return undefined;
   const modulus = BigInt(text);
-  return modulus >> 1023n === 1n ? modulus : undefined;
+  return modulus >> BigInt(1023) === BigInt(1) ? modulus : undefined;
 }
 
 export function resolveProtocolProfile(version: string): ProtocolProfile {

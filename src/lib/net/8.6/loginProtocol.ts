@@ -1,6 +1,6 @@
 import { OutputPacket } from '../common/OutputPacket';
 import type { InputPacket } from '../common/InputPacket';
-import { OTSERV_RSA_MODULUS, RSA_BLOCK_SIZE, rsaEncrypt } from '../common/rsa';
+import { otservRsaModulus, RSA_BLOCK_SIZE, rsaEncrypt } from '../common/rsa';
 import type { XteaKey } from '../common/xtea';
 import type { GameChallenge, LoginQueue } from '../common/types';
 import { ClientOp, ServerOp } from './opcodes';
@@ -67,7 +67,7 @@ export function buildLoginPacket(
   password: string,
   xteaKey: XteaKey | undefined,
   clientVersion: number,
-  modulus: bigint = OTSERV_RSA_MODULUS,
+  modulus: bigint = otservRsaModulus(),
   signatures: ClientSignatures = NO_SIGNATURES,
 ): OutputPacket {
   const key = requireKey(xteaKey);
@@ -100,7 +100,7 @@ export function buildGameLoginPacket(
   xteaKey: XteaKey | undefined,
   challenge: GameChallenge | undefined,
   clientVersion: number,
-  modulus: bigint = OTSERV_RSA_MODULUS,
+  modulus: bigint = otservRsaModulus(),
 ): OutputPacket {
   const key = requireKey(xteaKey);
   if (!challenge) throw new Error('8.60 game login must echo the server challenge; none was read.');

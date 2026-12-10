@@ -246,7 +246,7 @@ export interface ProtocolConfig {
    */
   useRSA: boolean;
   /**
-   * Public modulus for `useRSA`. Defaults to OTSERV_RSA_MODULUS, the
+   * Public modulus for `useRSA`. Defaults to otservRsaModulus(), the
    * well-known OpenTibia key; servers with a rotated key override it.
    */
   rsaModulus?: bigint;

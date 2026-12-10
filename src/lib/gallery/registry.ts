@@ -37,7 +37,7 @@ import { CHANGELOG } from '../changelog';
 import { ChatManager } from '../chat/ChatManager';
 import { createChatUI } from '../chat/ChatUI';
 import { createFullChatView } from '../chat/FullChatView';
-import { GameProtocol } from '../net/7.6/GameProtocol';
+import { resolveProtocolProfile } from '../net/createProtocol';
 import { MessageType, ChannelId } from '../net/common/types';
 
 export interface GalleryCtx {
@@ -544,7 +544,7 @@ export const ENTRIES: GalleryEntry[] = [
       + 'as text.',
     mount({ knobs, log }) {
       const manager = new ChatManager();
-      const protocol = new GameProtocol();
+      const protocol = resolveProtocolProfile('760').createGameProtocol();
       const ui = createChatUI(manager, protocol, (packet) => {
         const bytes = packet.toUint8Array();
         log(`sent packet: 0x${bytes[0].toString(16).padStart(2, '0')} (${bytes.length} bytes)`);
@@ -586,7 +586,7 @@ export const ENTRIES: GalleryEntry[] = [
       + 'compact overlay; both re-render via ChatManager.subscribe.',
     mount({ knobs, log }) {
       const manager = new ChatManager();
-      const protocol = new GameProtocol();
+      const protocol = resolveProtocolProfile('760').createGameProtocol();
       const view = createFullChatView(manager, protocol, (packet) => {
         const bytes = packet.toUint8Array();
         log(`sent packet: 0x${bytes[0].toString(16).padStart(2, '0')} (${bytes.length} bytes)`);

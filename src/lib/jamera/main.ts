@@ -5,7 +5,6 @@ import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
 import type { GameClient } from '../net/common/GameClient';
 import { OutputPacket } from '../net/common/OutputPacket';
-import { ClientOp } from '../net/7.6/opcodes';
 import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
@@ -15,7 +14,6 @@ import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverla
 import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
-import { registerWireSkips } from '../net/7.6/wireSkips';
 import { createWalkController } from './walkController';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { showDeathDialog } from '../deathDialog';
@@ -250,7 +248,7 @@ const login = mountLoginScreen(root, {
     // Baseline consumers for the full 7.6 wire vocabulary — without
     // these, the first unhandled opcode in a frame silently drops the
     // rest of it. GameWorld registers after and overrides per opcode.
-    registerWireSkips(client.getDispatcher(), client.getProtocol(), () => teardownCombat?.confirmStop());
+    client.getProtocol().registerWireSkips(client.getDispatcher(), () => teardownCombat?.confirmStop());
     // Death → dialog instead of a silent dump to the login form. Two
     // signals: standard 7.6 servers send ReloginWindow (0x28,
     // protocol76.cpp:2386), but Jamera's only call site is commented out
@@ -792,7 +790,7 @@ function startPingLoop(client: GameClient): void {
     }
     try {
       const packet = new OutputPacket();
-      packet.addU8(ClientOp.Ping);
+      packet.addU8(client.getProtocol().clientOpcodes.Ping);
       client.send(packet);
     } catch (err) {
       debugConsole?.warn('[jamera] ping failed:', (err as Error).message);

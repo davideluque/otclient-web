@@ -1,3 +1,5 @@
+import type { PacketDispatcher } from '../common/PacketDispatcher';
+import { registerWireSkips } from './wireSkips';
 import { buildOutfitRequest, buildSetOutfit, parseOutfitWindow } from './outfitProtocol';
 import type {
   GameProtocol as GameProtocolSpec,
@@ -111,6 +113,10 @@ export class GameProtocol implements GameProtocolSpec {
   readonly outfits = { request: buildOutfitRequest, set: buildSetOutfit, parseWindow: parseOutfitWindow };
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
+
+  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void {
+    registerWireSkips(dispatcher, this, onChannelsRead);
+  }
 
   constructor(config: Partial<ProtocolConfig> = {}) {
     this.config = { ...DEFAULT_76_CONFIG, ...config };

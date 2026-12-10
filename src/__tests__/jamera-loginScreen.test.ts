@@ -5,8 +5,8 @@ import { GameClient } from '../lib/net/common/GameClient';
 
 describe('parseLoginAccount', () => {
   it('accepts positive U32 account numbers', () => {
-    expect(parseLoginAccount('1')).toEqual({ ok: true, account: 1 });
-    expect(parseLoginAccount('4294967295')).toEqual({ ok: true, account: 4294967295 });
+    expect(parseLoginAccount('1')).toEqual({ ok: true, account: '1' });
+    expect(parseLoginAccount('4294967295')).toEqual({ ok: true, account: '4294967295' });
   });
 
   it('rejects values that cannot round-trip through the login packet account field', () => {
@@ -15,6 +15,23 @@ describe('parseLoginAccount', () => {
       expect(parsed.ok).toBe(false);
       if (!parsed.ok) expect(parsed.message).toContain('4294967295');
     }
+  });
+});
+
+describe('parseLoginAccount for name-kind accounts', () => {
+  it('accepts letters and trims', () => {
+    expect(parseLoginAccount(' Gurz ', 'name')).toEqual({ ok: true, account: 'Gurz' });
+    expect(parseLoginAccount('some_account-1', 'name')).toEqual({ ok: true, account: 'some_account-1' });
+  });
+
+  it('rejects empty, control and overlong names', () => {
+    for (const raw of ['', '   ', 'a\nb', 'x'.repeat(33), 'bad/name']) {
+      expect(parseLoginAccount(raw, 'name').ok).toBe(false);
+    }
+  });
+
+  it('still rejects letters for number-kind accounts', () => {
+    expect(parseLoginAccount('Gurz').ok).toBe(false);
   });
 });
 
@@ -183,7 +200,7 @@ describe('mountLoginScreen autoLogin', () => {
   it('submits the credentials on mount and picks the first character once', async () => {
     const mounted = mountLoginScreen(root, { autoLogin: { account: 1, password: '1' } });
     await Promise.resolve();
-    expect(loginSpy).toHaveBeenCalledWith(1, '1');
+    expect(loginSpy).toHaveBeenCalledWith('1', '1');
 
     // @ts-expect-error reaching into private events
     mounted.client.events.onCharacterList?.(CHARS, 0, 'Welcome.');

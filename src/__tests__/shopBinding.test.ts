@@ -1,13 +1,21 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { bindShop } from '../lib/jamera/shopBinding';
+import { bindShop as bindShopMaybe } from '../lib/jamera/shopBinding';
 import { ShopManager } from '../lib/shop';
-import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { JameraGameProtocol as GameProtocol } from '../lib/net/7.6/jamera/JameraGameProtocol';
+import { GameProtocol as Protocol76 } from '../lib/net/7.6/GameProtocol';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { registerWireSkips } from '../lib/net/7.6/wireSkips';
+import type { GameProtocol as GameProtocolSpec } from '../lib/net/common/types';
 import type { GameClient } from '../lib/net/common/GameClient';
+
+function bindShop(...args: Parameters<typeof bindShopMaybe>) {
+  const binding = bindShopMaybe(...args);
+  if (!binding) throw new Error('expected the Jamera protocol to provide a shop');
+  return binding;
+}
 
 function makeClient() {
   const protocol = new GameProtocol();
@@ -50,6 +58,20 @@ function packetBytes(packet: unknown): number[] {
 }
 
 describe('bindShop', () => {
+  it('binds nothing on the canonical 7.6 protocol, which has no shop', () => {
+    const protocol = new Protocol76();
+    const dispatcher = new PacketDispatcher();
+    const client = { getProtocol: () => protocol, getDispatcher: () => dispatcher, send: vi.fn() } as unknown as GameClient;
+    registerWireSkips(dispatcher, protocol);
+    expect(bindShopMaybe(client)).toBeNull();
+    expect((protocol as GameProtocolSpec).shop).toBeUndefined();
+    expect(protocol.serverOpcodes.ShopOpen).toBeUndefined();
+    expect(protocol.serverOpcodes.LoginQueue).toBeUndefined();
+    expect(protocol.login.readQueue).toBeUndefined();
+    expect('ShopBuy' in protocol.clientOpcodes).toBe(false);
+  });
+
+
   it('overrides the wireSkips and mirrors open/goods/close', () => {
     const { client, dispatcher } = makeClient();
     registerWireSkips(dispatcher, client.getProtocol());

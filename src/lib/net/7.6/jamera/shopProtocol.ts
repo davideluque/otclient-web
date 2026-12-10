@@ -1,10 +1,10 @@
-import type { InputPacket } from '../common/InputPacket';
-import { OutputPacket } from '../common/OutputPacket';
-import type { ShopGoodsEvent, ShopItem, ShopOpenEvent } from '../common/types';
-import { ClientOp } from './opcodes';
+import type { InputPacket } from '../../common/InputPacket';
+import { OutputPacket } from '../../common/OutputPacket';
+import type { ShopGoodsEvent, ShopItem, ShopOpenEvent } from '../../common/types';
+import { JameraClientOp as ClientOp } from './opcodes';
 
 /**
- * 7.6 NPC shop window packets (jamera extension, opcodes 0x7A-0x7C).
+ * 7.6 NPC shop window packets (Jamera extension, opcodes 0x7A-0x7C; not part of canonical 7.6).
  * Layouts verified against the server contract (docs/protocol/npc-shop.md,
  * Protocol76::sendShopWindow / sendShopGoods / parseShop* in protocol76.cpp):
  *   ShopOpen  0x7A: npcName + U16 count + count × (U16 serverId,

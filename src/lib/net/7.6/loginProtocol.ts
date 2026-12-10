@@ -3,16 +3,21 @@ import { InputPacket } from '../common/InputPacket';
 import type { CharacterInfo, LoginResponse, LoginError } from '../common/types';
 import { ServerOp } from './opcodes';
 
-import type { LoginQueue } from '../common/types';
-
-/** Jamera Protocol76::login sends the queue on the game socket, then closes it. */
-export function readQueue(packet: InputPacket): LoginQueue | null {
-  if (packet.peekU8() !== ServerOp.LoginQueue) return null;
-  packet.skip(1);
-  return { message: packet.getString(), seconds: packet.getU8() };
-}
-
 const CLIENT_OS = 2; // Windows
+const MAX_U32 = 0xffffffff;
+
+/**
+ * 7.6 identifies accounts by a U32. The version-agnostic login surface passes
+ * accounts as strings, so reject anything that is not a plain decimal U32
+ * rather than letting OutputPacket truncate or wrap it.
+ */
+export function accountToU32(account: string): number {
+  const value = /^\d+$/.test(account) ? Number(account) : NaN;
+  if (!Number.isSafeInteger(value) || value > MAX_U32) {
+    throw new Error('7.6 account must be a decimal number between 0 and 4294967295.');
+  }
+  return value;
+}
 const DEFAULT_CLIENT_VERSION = 760;
 
 /**
@@ -45,7 +50,7 @@ const NO_SIGNATURES: ClientSignatures = { dat: 0, spr: 0, pic: 0 };
  * anyone on the path.
  */
 export function buildLoginPacket(
-  accountNumber: number,
+  account: string,
   password: string,
   clientVersion: number = DEFAULT_CLIENT_VERSION,
   signatures: ClientSignatures = NO_SIGNATURES,
@@ -63,7 +68,7 @@ export function buildLoginPacket(
   out.addU32(signatures.pic);
 
   // Account number and password
-  out.addU32(accountNumber);
+  out.addU32(accountToU32(account));
   out.addString(password);
 
   return out;
@@ -77,7 +82,7 @@ export function buildLoginPacket(
  * server interprets — most servers ignore it for non-GM accounts. No XTEA.
  */
 export function buildGameLoginPacket(
-  accountNumber: number,
+  account: string,
   characterName: string,
   password: string,
   clientVersion: number = DEFAULT_CLIENT_VERSION,
@@ -92,7 +97,7 @@ export function buildGameLoginPacket(
   out.addU8(isSetGM ? 1 : 0);
 
   // Character credentials
-  out.addU32(accountNumber);
+  out.addU32(accountToU32(account));
   out.addString(characterName);
   out.addString(password);
 

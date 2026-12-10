@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GameProtocol } from '../../lib/net/7.6/GameProtocol';
+import { JameraGameProtocol as GameProtocol } from '../../lib/net/7.6/jamera/JameraGameProtocol';
 import { PacketDispatcher } from '../../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../../lib/net/common/InputPacket';
 import { OutputPacket } from '../../lib/net/common/OutputPacket';
-import { registerWireSkips } from '../../lib/net/7.6/wireSkips';
 import { setItemWireFlags, resetItemWireFlags, itemHasCountByte } from '../../lib/net/common/itemFlags';
 import { parseItem } from '../../lib/net/7.6/mapParser';
 import { GameWorld } from '../../lib/GameWorld';
@@ -128,7 +127,7 @@ describe('registerWireSkips frame integrity', () => {
 
   it.each(cases)('consumes $name exactly', ({ opcode, write }) => {
     const dispatcher = new PacketDispatcher();
-    registerWireSkips(dispatcher, protocol);
+    protocol.registerWireSkips(dispatcher);
     let sentinelReached = false;
     dispatcher.on(SENTINEL, () => { sentinelReached = true; });
 
@@ -146,7 +145,7 @@ describe('registerWireSkips frame integrity', () => {
     // registerWireSkips (last-write-wins). Opcode-only payload: the
     // trailing opcode in the same frame must still dispatch.
     const dispatcher = new PacketDispatcher();
-    registerWireSkips(dispatcher, protocol);
+    protocol.registerWireSkips(dispatcher);
     let deathSignaled = false;
     dispatcher.on(op.ReloginWindow, () => { deathSignaled = true; });
     let sentinelReached = false;
@@ -616,7 +615,7 @@ describe('GameWorld CancelWalk (0xB5)', () => {
   it('overrides the wire skip: snaps the player facing and notifies onCancelWalk', () => {
     const w = seededWorld();
     const d = new PacketDispatcher();
-    registerWireSkips(d, protocol); // production order — skips first
+    protocol.registerWireSkips(d); // production order — skips first
     w.registerHandlers(d);
     const cancels: number[] = [];
     w.onCancelWalk = (dir) => cancels.push(dir);

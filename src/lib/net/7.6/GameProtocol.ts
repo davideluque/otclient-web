@@ -15,7 +15,6 @@ import type {
   ActionsProtocol,
   PartyProtocol,
   ContainersProtocol,
-  ShopProtocol,
   EffectsProtocol,
   VipProtocol,
   TextWindowProtocol,
@@ -26,7 +25,6 @@ import {
   buildLoginPacket,
   buildGameLoginPacket,
   parseLoginResponse,
-  readQueue,
   isLoginError,
   readGameLoginRefusal,
 } from './loginProtocol';
@@ -49,13 +47,6 @@ import {
   buildCloseContainerPacket,
   buildUpContainerPacket,
 } from './containersProtocol';
-import {
-  parseShopOpen,
-  parseShopGoods,
-  buildShopBuyPacket,
-  buildShopSellPacket,
-  buildShopClosePacket,
-} from './shopProtocol';
 import {
   parseCreatureMove,
   parseCreatureTurn,
@@ -117,7 +108,6 @@ export class GameProtocol implements GameProtocolSpec {
   readonly actions: ActionsProtocol;
   readonly party: PartyProtocol;
   readonly containers: ContainersProtocol;
-  readonly shop: ShopProtocol;
   readonly effects: EffectsProtocol;
   readonly vip: VipProtocol;
   readonly textWindows: TextWindowProtocol;
@@ -149,13 +139,13 @@ export class GameProtocol implements GameProtocolSpec {
       pic: picSignature ?? 0,
     };
     this.login = {
-      buildLoginRequest: (accountNumber, password) =>
-        buildLoginPacket(accountNumber, password, clientVersion, signatures),
-      buildGameLogin: (accountNumber, characterName, password) =>
-        buildGameLoginPacket(accountNumber, characterName, password, clientVersion),
+      accountKind: 'number',
+      buildLoginRequest: (account, password) =>
+        buildLoginPacket(account, password, clientVersion, signatures),
+      buildGameLogin: (account, characterName, password) =>
+        buildGameLoginPacket(account, characterName, password, clientVersion),
       parseLoginResponse,
-      readQueue,
-      isLoginError,
+          isLoginError,
       readGameLoginRefusal,
     };
 
@@ -239,14 +229,6 @@ export class GameProtocol implements GameProtocolSpec {
       parseRemoveItem: parseContainerRemoveItem,
       buildClose: buildCloseContainerPacket,
       buildUp: buildUpContainerPacket,
-    };
-
-    this.shop = {
-      parseOpen: parseShopOpen,
-      parseGoods: parseShopGoods,
-      buildBuy: buildShopBuyPacket,
-      buildSell: buildShopSellPacket,
-      buildClose: buildShopClosePacket,
     };
 
     this.effects = {

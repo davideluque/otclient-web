@@ -11,7 +11,7 @@ import { OutputPacket } from '../../lib/net/common/OutputPacket';
 
 describe('buildLoginPacket', () => {
   it('produces canonical 7.6 login packet structure with 3 file signatures', () => {
-    const pkt = buildLoginPacket(123456, 'testpass', 760, { dat: 0x11, spr: 0x22, pic: 0x33 });
+    const pkt = buildLoginPacket('123456', 'testpass', 760, { dat: 0x11, spr: 0x22, pic: 0x33 });
     const inp = new InputPacket(pkt.toArrayBuffer());
 
     expect(inp.getU8()).toBe(0x01); // opcode
@@ -29,7 +29,7 @@ describe('buildLoginPacket', () => {
   });
 
   it('defaults file signatures to zero when omitted', () => {
-    const pkt = buildLoginPacket(1, 'pw');
+    const pkt = buildLoginPacket('1', 'pw');
     const inp = new InputPacket(pkt.toArrayBuffer());
     inp.skip(5); // opcode + OS + version
     expect(inp.getU32()).toBe(0);
@@ -40,7 +40,7 @@ describe('buildLoginPacket', () => {
 
 describe('buildGameLoginPacket', () => {
   it('produces canonical 7.6 game login packet with isSetGM byte', () => {
-    const pkt = buildGameLoginPacket(123456, 'Player', 'pass', 760);
+    const pkt = buildGameLoginPacket('123456', 'Player', 'pass', 760);
     const inp = new InputPacket(pkt.toArrayBuffer());
 
     expect(inp.getU8()).toBe(0x0a); // opcode
@@ -57,7 +57,7 @@ describe('buildGameLoginPacket', () => {
   });
 
   it('sets isSetGM byte to 1 when requested', () => {
-    const pkt = buildGameLoginPacket(1, 'GM Bruno', 'pw', 760, true);
+    const pkt = buildGameLoginPacket('1', 'GM Bruno', 'pw', 760, true);
     const inp = new InputPacket(pkt.toArrayBuffer());
     inp.skip(5); // opcode + OS + version
     expect(inp.getU8()).toBe(1);
@@ -159,5 +159,33 @@ describe('readGameLoginRefusal', () => {
 
   it('returns null for an empty frame', () => {
     expect(readGameLoginRefusal(new InputPacket(new ArrayBuffer(0)))).toBeNull();
+  });
+});
+
+describe('7.6 account as string', () => {
+  it('encodes login request bytes exactly as the numeric account did', () => {
+    const bytes = Array.from(buildLoginPacket('123456', 'pw', 761, { dat: 1, spr: 2, pic: 3 }).toUint8Array());
+    expect(bytes).toEqual([
+      0x01, 2, 0, 0xf9, 0x02, // opcode, OS 2, version 761
+      1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, // signatures
+      0x40, 0xe2, 0x01, 0x00, // account 123456 as U32 LE
+      2, 0, 0x70, 0x77, // "pw"
+    ]);
+  });
+
+  it('encodes game login bytes exactly as the numeric account did', () => {
+    const bytes = Array.from(buildGameLoginPacket('4294967295', 'Al', 'pw', 761).toUint8Array());
+    expect(bytes).toEqual([
+      0x0a, 2, 0, 0xf9, 0x02, 0, // opcode, OS, version, isSetGM
+      0xff, 0xff, 0xff, 0xff,
+      2, 0, 0x41, 0x6c,
+      2, 0, 0x70, 0x77,
+    ]);
+  });
+
+  it('rejects accounts that are not a decimal U32', () => {
+    for (const bad of ['', 'abc', '-1', '1.5', '4294967296', '1e3', ' 7']) {
+      expect(() => buildLoginPacket(bad, 'pw')).toThrow(/account/);
+    }
   });
 });

@@ -32,10 +32,13 @@ export function bindShop(
   client: GameClient,
   parent?: HTMLElement,
   opts: ShopBindingOptions = {},
-): ShopBindingHandle {
+): ShopBindingHandle | null {
   const protocol = client.getProtocol();
+  const shop = protocol.shop;
+  // Canonical protocols have no NPC shop window; nothing to bind.
+  const { ShopOpen, ShopGoods, ShopClose } = protocol.serverOpcodes;
+  if (!shop || ShopOpen === undefined || ShopGoods === undefined || ShopClose === undefined) return null;
   const dispatcher = client.getDispatcher();
-  const op = protocol.serverOpcodes;
   const manager = new ShopManager();
 
   let pane: ShopPaneHandle | null = null;
@@ -57,7 +60,7 @@ export function bindShop(
     pane = createShopPane(parent, {
       renderThumb: opts.renderThumb,
       onClose: () => {
-        send(protocol.shop.buildClose());
+        send(shop.buildClose());
         // The server clears the session silently (no 0x7C echo) — drop
         // the window locally.
         manager.close();
@@ -71,8 +74,8 @@ export function bindShop(
         const actions: ActionSheetAction[] = amounts.map((amount) => ({
           label: `${side === 'buy' ? 'Buy' : 'Sell'} ${amount} — ${unitPrice * amount} gp`,
           onSelect: () => send(side === 'buy'
-            ? protocol.shop.buildBuy(item.serverId, item.subType, amount)
-            : protocol.shop.buildSell(item.serverId, item.subType, amount)),
+            ? shop.buildBuy(item.serverId, item.subType, amount)
+            : shop.buildSell(item.serverId, item.subType, amount)),
         }));
         closeSheet();
         sheet = showActionSheet({ title: item.name, actions, parent });
@@ -86,22 +89,22 @@ export function bindShop(
     });
   }
 
-  dispatcher.on(op.ShopOpen, (p) => {
-    manager.open(protocol.shop.parseOpen(p));
+  dispatcher.on(ShopOpen, (p) => {
+    manager.open(shop.parseOpen(p));
   });
-  dispatcher.on(op.ShopGoods, (p) => {
-    manager.setGoods(protocol.shop.parseGoods(p));
+  dispatcher.on(ShopGoods, (p) => {
+    manager.setGoods(shop.parseGoods(p));
   });
-  dispatcher.on(op.ShopClose, () => {
+  dispatcher.on(ShopClose, () => {
     manager.close();
   });
 
   return {
     manager,
     destroy: () => {
-      dispatcher.off(op.ShopOpen);
-      dispatcher.off(op.ShopGoods);
-      dispatcher.off(op.ShopClose);
+      dispatcher.off(ShopOpen);
+      dispatcher.off(ShopGoods);
+      dispatcher.off(ShopClose);
       unsubscribe?.();
       closeSheet();
       pane?.destroy();

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { GameProtocol } from '../../lib/net/7.6/GameProtocol';
-import { InputPacket } from '../../lib/net/common/InputPacket';
+import { JameraGameProtocol as GameProtocol } from '../../../lib/net/7.6/jamera/JameraGameProtocol';
+import { InputPacket } from '../../../lib/net/common/InputPacket';
 
 it('recognises only the game-login queue response and consumes the string and U8 wait', () => {
   const { login } = new GameProtocol();

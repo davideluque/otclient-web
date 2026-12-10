@@ -43,7 +43,7 @@ export class GameClient {
   private events: GameClientEvents;
   private dispatcher: PacketDispatcher;
   private protocol: GameProtocol;
-  private accountNumber = 0;
+  private account = '';
   private password = '';
 
   constructor(proxyUrl: string, events: GameClientEvents, protocol: GameProtocol) {
@@ -83,8 +83,8 @@ export class GameClient {
     }
   }
 
-  isCurrentAccount(number: number): boolean {
-    return this.accountNumber === number;
+  isCurrentAccount(account: string): boolean {
+    return this.account === account;
   }
 
   getState(): GameClientState {
@@ -108,8 +108,8 @@ export class GameClient {
   /**
    * Step 1: Connect to login server and request character list.
    */
-  async login(accountNumber: number, password: string): Promise<void> {
-    this.accountNumber = accountNumber;
+  async login(account: string, password: string): Promise<void> {
+    this.account = account;
     this.password = password;
     this.setState('logging_in');
 
@@ -133,7 +133,7 @@ export class GameClient {
 
     try {
       await this.loginConn.connect('/login');
-      const loginPacket = this.protocol.login.buildLoginRequest(accountNumber, password);
+      const loginPacket = this.protocol.login.buildLoginRequest(account, password);
       this.loginConn.send(loginPacket);
     } catch {
       if (this.state === 'logging_in' || this.state === 'entering_game') recordFailure('Connection unavailable');
@@ -194,7 +194,7 @@ export class GameClient {
     try {
       await this.gameConn.connect('/game');
       const gamePacket = this.protocol.login.buildGameLogin(
-        this.accountNumber,
+        this.account,
         character.name,
         this.password,
       );
@@ -222,7 +222,7 @@ export class GameClient {
    * mounted. Returns true when the frame should be dispatched as game data.
    */
   private admitFirstGameFrame(packet: InputPacket): boolean {
-    const queue = this.protocol.login.readQueue(packet);
+    const queue = this.protocol.login.readQueue?.(packet) ?? null;
     if (queue) {
       // Detaches the close handler, so the server's own close after the
       // queue frame cannot overwrite 'queued' with 'disconnected'.

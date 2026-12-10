@@ -3,7 +3,7 @@ import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import {
   JAMERA_PROFILE_VERSION, isKnownProfileVersion, parseRsaModulus, resolveProtocolProfile, selectProfileVersion,
 } from '../lib/net/createProtocol';
-import { OTSERV_RSA_MODULUS } from '../lib/net/common/rsa';
+import { otservRsaModulus } from '../lib/net/common/rsa';
 
 describe('resolveProtocolProfile', () => {
   it('resolves 760 to canonical 7.6 wire and its asset dir', () => {
@@ -111,8 +111,8 @@ describe('selectProfileVersion', () => {
 
 describe('parseRsaModulus', () => {
   it('accepts a 1024-bit modulus in decimal or 0x hex', () => {
-    expect(parseRsaModulus(OTSERV_RSA_MODULUS.toString())).toBe(OTSERV_RSA_MODULUS);
-    expect(parseRsaModulus('0x' + OTSERV_RSA_MODULUS.toString(16))).toBe(OTSERV_RSA_MODULUS);
+    expect(parseRsaModulus(otservRsaModulus().toString())).toBe(otservRsaModulus());
+    expect(parseRsaModulus('0x' + otservRsaModulus().toString(16))).toBe(otservRsaModulus());
   });
 
   it('rejects missing, malformed and wrong-size values', () => {
@@ -121,6 +121,6 @@ describe('parseRsaModulus', () => {
     expect(parseRsaModulus('12abc')).toBeUndefined();
     expect(parseRsaModulus('-5')).toBeUndefined();
     expect(parseRsaModulus('65537')).toBeUndefined();
-    expect(parseRsaModulus((OTSERV_RSA_MODULUS << 1n).toString())).toBeUndefined();
+    expect(parseRsaModulus((otservRsaModulus() << 1n).toString())).toBeUndefined();
   });
 });

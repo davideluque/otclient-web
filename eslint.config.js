@@ -19,4 +19,15 @@ export default tseslint.config(
       }],
     },
   },
+  {
+    // The TV bundle must parse as ES2019 (scripts/tv-bundle.mjs), which has no
+    // BigInt literal syntax; vite's chrome79 target does not lower it.
+    files: ['src/lib/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'Literal[bigint]',
+        message: 'Write BigInt(n), not a BigInt literal: the TV bundle must parse as ES2019.',
+      }],
+    },
+  },
 );

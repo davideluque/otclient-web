@@ -1,5 +1,5 @@
 import type { PacketDispatcher } from '../common/PacketDispatcher';
-import { OTSERV_RSA_MODULUS } from '../common/rsa';
+import { otservRsaModulus } from '../common/rsa';
 import type {
   GameProtocol as GameProtocolSpec,
   LoginProtocol,
@@ -117,7 +117,7 @@ export class GameProtocol implements GameProtocolSpec {
     }
 
     const { clientVersion, datSignature, sprSignature, picSignature } = this.config;
-    const modulus = this.config.rsaModulus ?? OTSERV_RSA_MODULUS;
+    const modulus = this.config.rsaModulus ?? otservRsaModulus();
     const signatures = { dat: datSignature ?? 0, spr: sprSignature ?? 0, pic: picSignature ?? 0 };
     this.login = {
       accountKind: 'name',

@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-10', text: 'Repeated spells now wait their full cooldown after the previous cast is sent.' },
   { date: '2026-11-30', text: 'Repeated spells now wait their full cooldown after the previous cast is sent.' },
   { date: '2026-12-10', text: 'Your other controller slots keep their assignments when a saved action is unavailable in this version.' },
   { date: '2026-12-10', text: 'Settings now fills the screen. Choose a section to change its settings, with labelled choices and blue focus indicators on TV and phone.' },

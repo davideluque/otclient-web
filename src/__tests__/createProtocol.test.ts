@@ -12,7 +12,7 @@ describe('resolveProtocolProfile', () => {
 
   it('resolves 761 to the Jamera wire version on the 7.6 protocol', () => {
     const profile = resolveProtocolProfile('761');
-    expect(profile.assetsDir).toBe('assets/761');
+    expect(profile.assetsDir).toBe('assets/760');
     expect(profile.wireVersion).toBe(761);
     const protocol = profile.createGameProtocol();
     expect(protocol.config.clientVersion).toBe(761);

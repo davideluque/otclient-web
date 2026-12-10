@@ -31,6 +31,8 @@ export interface InventoryBindingOptions extends InventoryPaneOptions {
   armUseWith?: (from: ThingRef) => void;
   /** Arms a trade offer; the next world creature tap chooses the partner. */
   armTrade?: (from: ThingRef) => void;
+  /** Whether the .dat marks an item id Rotatable; absent (tests) hides Rotate. */
+  isRotatable?: (itemId: number) => boolean;
 }
 
 export function bindInventory(
@@ -38,7 +40,7 @@ export function bindInventory(
   parent: HTMLElement = document.body,
   opts: InventoryBindingOptions = {},
 ): InventoryBindingHandle {
-  const { armUseWith, armTrade, isContainer, nextContainerId = () => 0, ...paneOpts } = opts;
+  const { armUseWith, armTrade, isRotatable, isContainer, nextContainerId = () => 0, ...paneOpts } = opts;
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
   const dispatcher = client.getDispatcher();
@@ -103,6 +105,18 @@ export function bindInventory(
             actions.push({
               label: 'Trade with…',
               onSelect: () => armTrade(from),
+            });
+          }
+          if (isRotatable?.(itemId)) {
+            actions.push({
+              label: 'Rotate',
+              onSelect: () => {
+                try {
+                  client.send(protocol.actions.buildRotateItem(from.position, itemId, wireSlot));
+                } catch (e) {
+                  debugConsole?.warn('[jamera] rotate send failed:', e instanceof Error ? e.message : e);
+                }
+              },
             });
           }
           selectedSlot = wireSlot;

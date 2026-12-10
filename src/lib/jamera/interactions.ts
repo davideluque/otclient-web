@@ -40,6 +40,8 @@ export interface InteractionsHandle {
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
   pickUpTile(position: WirePosition): boolean;
+  /** 0x85 — rotate the tile's top item; only when the .dat marks it Rotatable. */
+  rotateTile(position: WirePosition): boolean;
   /** Consume an armed use-with, even when the target disappeared. */
   useWithTile(position: WirePosition): boolean;
   useWithCreature(creatureId: number): boolean;
@@ -70,6 +72,8 @@ export interface TileActions {
   canPickUp: boolean;
   canUseWith: boolean;
   canLook: boolean;
+  /** The top item is Rotatable in the .dat (absent = false). */
+  canRotate?: boolean;
   creatureId: number | null;
 }
 
@@ -218,6 +222,16 @@ export function bindInteractions(
     }
   }
 
+  function rotatableTopItem(position: WirePosition): ThingRef | null {
+    const target = topStackItemAtTile(position);
+    return target && datIndex?.get(target.thingId)?.attrs.has(DatAttr.Rotatable) ? target : null;
+  }
+
+  function rotateTile(position: WirePosition): boolean {
+    const target = rotatableTopItem(position);
+    return !!target && send(protocol.actions.buildRotateItem(target.position, target.thingId, target.stackPos));
+  }
+
   function lookAtTile(position: WirePosition): boolean {
     const target = topStackThingAtTile(position);
     return !!target && send(protocol.actions.buildLookAt(target.position, target.thingId, target.stackPos));
@@ -358,6 +372,7 @@ export function bindInteractions(
       canUseWith: tileUseWithSource(position) !== null,
       canPickUp: pickupItem(position) !== null,
       canLook: topStackThingAtTile(position) !== null,
+      canRotate: rotatableTopItem(position) !== null,
       creatureId: topCreatureAtTile(position),
     };
   }
@@ -762,7 +777,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useTile, lookAtTile, pickUpTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useTile, lookAtTile, pickUpTile, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     armUseWith, armTileUseWith,
     cancelUseWith,

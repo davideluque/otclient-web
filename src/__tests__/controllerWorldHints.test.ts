@@ -98,3 +98,15 @@ it('hides Follow when no creature stands on the aimed tile', () => {
   document.body.replaceChildren();
   controls.destroy();
 });
+
+it('offers Rotate only when the aimed tile reports a rotatable item', () => {
+  const {controls} = setup({creatureId:null, canRotate:true});
+  controls.options();
+  expect(sheetLabels()).toContain('Rotate');
+  document.body.replaceChildren();
+  const plain = setup({creatureId:null, canLook:true});
+  plain.controls.options();
+  expect(sheetLabels()).not.toContain('Rotate');
+  controls.destroy();
+  plain.controls.destroy();
+});

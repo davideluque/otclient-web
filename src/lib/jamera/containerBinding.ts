@@ -31,6 +31,8 @@ export interface ContainerBindingOptions {
   armUseWith?: (from: ThingRef) => void;
   /** Arms a trade offer; the next world creature tap chooses the partner. */
   armTrade?: (from: ThingRef) => void;
+  /** Whether the .dat marks an item id Rotatable; absent (tests) hides Rotate. */
+  isRotatable?: (itemId: number) => boolean;
 }
 
 /**
@@ -105,6 +107,12 @@ export function bindContainers(
           actions.push({
             label: 'Trade with…',
             onSelect: () => opts.armTrade?.({ position: from, thingId: item.id, stackPos: slot }),
+          });
+        }
+        if (opts.isRotatable?.(item.id)) {
+          actions.push({
+            label: 'Rotate',
+            onSelect: () => send(protocol.actions.buildRotateItem(from, item.id, slot)),
           });
         }
         const playerPosition = opts.playerPosition;

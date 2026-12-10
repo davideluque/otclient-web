@@ -264,4 +264,44 @@ describe('action-sheet arming', () => {
       position: inventorySlotPosition(10), thingId: BAG_ID, stackPos: 10,
     }]);
   });
+
+  it('item sheets offer Rotate only when the dat marks the item Rotatable, sending 0x85', () => {
+    const sent: number[][] = [];
+    const { client, dispatcher } = makeClient();
+    (client as unknown as { send: (p: { toUint8Array(): Uint8Array }) => void }).send = (p) => sent.push([...p.toUint8Array()]);
+    bindInventory(client, document.body, { isRotatable: (id) => id === BAG_ID });
+    const set = (slot: number, id: number) => {
+      const p = new OutputPacket();
+      p.addU8(0x78);
+      p.addU8(slot);
+      p.addU16(id);
+      dispatcher.dispatch(new InputPacket(p.toArrayBuffer()));
+    };
+    set(10, 1987);
+    document.querySelector<HTMLElement>('.inventory-pane .slot.filled')!.click();
+    expect(sheetButton('Rotate')).toBeUndefined();
+    document.body.querySelector('.action-sheet .cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    set(10, BAG_ID);
+    document.querySelector<HTMLElement>('.inventory-pane .slot.filled')!.click();
+    sheetButton('Rotate')!.click();
+    expect(sent).toEqual([[0x85, 0xff, 0xff, 0x0a, 0x00, 0x00, 0x25, 0x0b, 10]]);
+  });
+
+  it('container sheets hide Rotate without a provider and send 0x85 with the slot position', () => {
+    const sent: number[][] = [];
+    const { client, dispatcher } = makeClient();
+    (client as unknown as { send: (p: { toUint8Array(): Uint8Array }) => void }).send = (p) => sent.push([...p.toUint8Array()]);
+    bindContainers(client, document.body, { isRotatable: (id) => id === BAG_ID });
+    const open = new OutputPacket();
+    open.addU8(0x6e); open.addU8(3); open.addU16(BAG_ID); open.addString('Bag');
+    open.addU8(6); open.addU8(0); open.addU8(1); open.addU16(BAG_ID);
+    dispatcher.dispatch(new InputPacket(open.toArrayBuffer()));
+    document.querySelectorAll<HTMLElement>('.container-pane .cell.filled')[0].click();
+    sheetButton('Rotate')!.click();
+    expect(sent).toHaveLength(1);
+    expect(sent[0][0]).toBe(0x85);
+    expect(sent[0].slice(1, 6)).toEqual([0xff, 0xff, 0x43, 0x00, 0x00]); // container 3, slot 0
+    expect(sent[0].slice(6)).toEqual([0x25, 0x0b, 0]);
+  });
 });

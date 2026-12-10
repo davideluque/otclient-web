@@ -75,6 +75,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       onSelect:() => interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId))});
     if (tile.canUseWith) entries.push({label:'Use with…',onSelect:() => interactions.armTileUseWith(position)});
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
+    if (tile.canRotate) entries.push({label:'Rotate',onSelect:() => interactions.rotateTile(position)});
     if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});
     if (monsterId !== null) entries.push({label:'Attack',onSelect:() => {
       if (interactions.describeTile(position).creatureId === monsterId && isMonster(monsterId)) combat.attackTarget(monsterId);

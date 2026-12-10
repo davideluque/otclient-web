@@ -42,11 +42,12 @@ export function bindBattleList(
   const list = createBattleList({
     onContext: party ? (id) => {
       const creature = world.getCreature(id);
-      if (!creature) return;
+      if (!creature) return false;
       const actions = partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id)));
-      if (!actions.length) return;
+      if (!actions.length) return false;
       sheet?.close();
       sheet = showActionSheet({ title: creature.name || 'Player', actions });
+      return true;
     } : undefined,
     onLeaveParty: party ? () => {
       party.send(party.party.buildLeave());

@@ -19,7 +19,8 @@ export interface BattleEntry extends CreatureMarkers {
 export interface BattleListOptions {
   onSelect(id: number): void;
   /** Right-click or touch long-press on a row (the party actions menu). */
-  onContext?(id: number): void;
+  /** Context actions for a row; returns true when something was shown. */
+  onContext?(id: number): boolean;
   /** The "Leave party" button, shown while setInParty(true). */
   onLeaveParty?: () => void;
   /** Called when the header \u2715 is tapped — the owner flips its open state. */
@@ -185,8 +186,8 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       cancelLongPress();
       pressTimer = setTimeout(() => {
         pressTimer = null;
-        longPressed = true;
-        opts.onContext?.(id);
+        // Only a long-press that opened actions replaces the tap.
+        longPressed = opts.onContext?.(id) === true;
       }, LONG_PRESS_MS);
     });
     for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) entriesEl.addEventListener(type, cancelLongPress);

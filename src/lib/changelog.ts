@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-10', text: 'Walk diagonally on purpose: on a controller, push the right stick to one side while walking to bend the walk (a flick is one diagonal step); on a keyboard, use numpad 7, 9, 1 and 3. A diagonal step takes as long as two straight ones, as on the server.' },
   { date: '2026-12-10', text: 'The name and health bar of a creature that looks like an item now sit over the item, matching how it is drawn.' },
   { date: '2026-12-10', text: 'If a network blip drops part of the game while it loads, the page now reloads itself once instead of staying blank.' },
   { date: '2026-12-10', text: 'Skull and party-shield icons now appear next to a creature\'s health bar, and creatures that look like an item (such as a chest) are drawn with that item.' },

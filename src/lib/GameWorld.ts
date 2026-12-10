@@ -191,6 +191,16 @@ export class GameWorld {
   private snapSelfSync = false;
 
   /**
+   * Where self stood before a north/south slice, until the frame ends. A
+   * diagonal step arrives as a row slice and then a column slice in one
+   * frame (sendMoveCreature), so a column slice in the same frame
+   * finishes that step instead of counting as another one.
+   */
+  private diagonalOrigin: TilePosition | null = null;
+  private cancelDiagonalFrame: (() => void) | null = null;
+  private dispatcher: PacketDispatcher | null = null;
+
+  /**
    * A floor-change frame contains temporary perspective corrections before
    * the trailing movement slices reach the real destination. Rendering any
    * intermediate position feeds bogus tiles into the movement playout buffer.
@@ -324,6 +334,7 @@ export class GameWorld {
   }
 
   registerHandlers(dispatcher: PacketDispatcher): void {
+    this.dispatcher = dispatcher;
     const op = this.protocol.serverOpcodes;
     dispatcher.on(op.MapDescription, (p) => this.handleMapDescription(p));
     dispatcher.on(op.MoveNorth, (p) => this.handlePlayerMove(p, 'north'));
@@ -739,16 +750,19 @@ export class GameWorld {
    * already moved the creature, so the tile relocation here finds nothing
    * on the old tile and only the registry is refreshed.
    */
-  private syncSelfCreature(oldX: number, oldY: number, oldZ: number): void {
+  private syncSelfCreature(oldX: number, oldY: number, oldZ: number, stepOrigin?: TilePosition): void {
     const self = this.creatures.get(this.playerCreatureId);
     if (!self) return;
     if (
-      !this.snapSelfSync
+      !stepOrigin
+      && !this.snapSelfSync
       && (this.playerX !== oldX || this.playerY !== oldY || this.playerZ !== oldZ)
     ) {
       this.selfSteps++;
     }
-    const facing = directionFromStepDelta(this.playerX - oldX, this.playerY - oldY, self.direction);
+    // The second slice of a diagonal glides and faces from the step's start.
+    const from = stepOrigin ?? { x: oldX, y: oldY, z: oldZ };
+    const facing = directionFromStepDelta(this.playerX - from.x, this.playerY - from.y, self.direction);
     const fromTile = this.getTile(oldX, oldY, oldZ);
     const toTile = this.getTile(this.playerX, this.playerY, this.playerZ);
     if (fromTile && toTile) {
@@ -765,11 +779,11 @@ export class GameWorld {
     // floor — floor changes (including their same-z resync slices, see
     // snapSelfSync) and teleports must snap, not glide.
     const isStep = !this.snapSelfSync && isAdjacentStep(
-      { x: oldX, y: oldY, z: oldZ },
+      from,
       { x: this.playerX, y: this.playerY, z: this.playerZ },
     );
-    self.fromX = isStep ? oldX : undefined;
-    self.fromY = isStep ? oldY : undefined;
+    self.fromX = isStep ? from.x : undefined;
+    self.fromY = isStep ? from.y : undefined;
     self.x = this.playerX;
     self.y = this.playerY;
     self.z = this.playerZ;
@@ -792,7 +806,19 @@ export class GameWorld {
       this.playerZ,
     );
     for (const tile of tiles) this.setTile(tile);
-    this.syncSelfCreature(previousPosition.x, previousPosition.y, previousPosition.z);
+    const vertical = direction === 'north' || direction === 'south';
+    const stepOrigin = !vertical && this.diagonalOrigin ? this.diagonalOrigin : undefined;
+    this.diagonalOrigin = null;
+    this.cancelDiagonalFrame?.();
+    this.cancelDiagonalFrame = null;
+    this.syncSelfCreature(previousPosition.x, previousPosition.y, previousPosition.z, stepOrigin);
+    if (vertical && !this.snapSelfSync && this.dispatcher) {
+      this.diagonalOrigin = previousPosition;
+      this.cancelDiagonalFrame = this.dispatcher.nextFrame(() => {
+        this.diagonalOrigin = null;
+        this.cancelDiagonalFrame = null;
+      });
+    }
     if (!this.snapSelfSync) {
       this.forgetOutOfViewCreatures();
       this.onChange?.();

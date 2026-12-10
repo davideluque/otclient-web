@@ -678,7 +678,9 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
     // wall: the knob stays "live" but no movement happens.
     // Joystick or keyboard: while a direction is held and we're not
     // already walking, kick off a one-tile step. Joystick takes priority.
-    const heldDir = joystickDir ?? keyboard.heldDirection;
+    // This map viewer steps in four directions only; numpad diagonals are for the game.
+    const keyDir = keyboard.heldDirection;
+    const heldDir = joystickDir ?? (keyDir !== null && keyDir < 4 ? keyDir as Direction : null);
     if (heldDir !== null && !floorChangeInProgress && (!walkState || !walkState.active)) {
       const step = stepInDirection(player.x, player.y, heldDir);
       if (isTileWalkable(step.x, step.y, renderZ, tileMap, datIndex)) {

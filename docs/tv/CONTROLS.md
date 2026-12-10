@@ -7,9 +7,10 @@ After an unexpected game connection loss, choose **Reconnect** to return to the 
 | During play | What happens |
 |---|---|
 | D-pad or left stick | Walk north, east, south or west. Release to stop issuing steps. |
+| Walk + right stick sideways | Walk diagonally: while walking, push the right stick to one side to bend the walk that way (walking up with the stick pushed right goes north-east). Past half its travel it steers; it lets go below a third. A flick gives one diagonal step, holding it keeps walking diagonally, letting go returns to straight from the next step. A diagonal costs two steps of time, as on the server. If any right-stick direction is assigned to something other than turning, the stick keeps that assignment and does not steer. |
 | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
-| Right stick | Face north, east, south or west without walking: one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Controller spells. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. |
+| Right stick | Standing still, face north, east, south or west: one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Controller spells. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. |
 | Tap L3 / hold L3 | Release to target the next living monster, or hold for 450 ms to stop attacking. |
 | R3 | Tap to use or open the tile in front, or attack its monster. The tile flashes once. After a short pause, doors, ladders, levers and containers show a text prompt. Settings → Controller can turn on a continuous outline. Hold for the available tile actions. The tile in front takes priority over an object underfoot. |
 | L1 + R3, L1 + L3, touchpad | Assign a press or hold in **Controller spells → Stick and touchpad bindings**. Touchpad calibration is optional. |

@@ -10,8 +10,32 @@ export const GROUND_ID = parseInt(process.env['MOCK_GROUND_ID'] ?? '102', 10);
 export const PLAYER_SPEED = 220;
 export const groundAt = (x: number, strip: boolean) => strip && x % 2 === 0 ? 101 : GROUND_ID;
 export const directions = {
-  north: [0, -1, 0x65], east: [1, 0, 0x66], south: [0, 1, 0x67], west: [-1, 0, 0x68],
+  north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0],
+  northeast: [1, -1], southeast: [1, 1], southwest: [-1, 1], northwest: [-1, -1],
 } as const;
+
+/** Client move opcodes 0x65–0x68 and diagonals 0x6A–0x6D (protocol76.cpp parsePacket). */
+export const moveOpcodes = {
+  0x65: 'north', 0x66: 'east', 0x67: 'south', 0x68: 'west',
+  0x6a: 'northeast', 0x6b: 'southeast', 0x6c: 'southwest', 0x6d: 'northwest',
+} as const;
+
+/**
+ * The map slices a self step sends (Protocol76::sendMoveCreature): the
+ * north/south row at the old x first, then the east/west column at the
+ * new y. A diagonal sends both in one frame.
+ */
+export function writeStepSlices(w: FrameWriter, oldX: number, newX: number, dx: number, dy: number,
+  writeSlice: (w: FrameWriter, width: number, height: number, left: number) => void): void {
+  if (dy) {
+    w.u8(dy < 0 ? 0x65 : 0x67);
+    writeSlice(w, 18, 1, oldX - 8);
+  }
+  if (dx) {
+    w.u8(dx > 0 ? 0x66 : 0x68);
+    writeSlice(w, 1, 14, dx > 0 ? newX + 9 : newX - 8);
+  }
+}
 
 export const PLAYER_ID = 0x10000001;
 export const SPAWN = { x: 100, y: 100, z: 7 };

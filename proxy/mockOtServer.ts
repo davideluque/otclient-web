@@ -22,7 +22,8 @@
 import * as net from 'node:net';
 import { createMockWalker, type MockDirection } from './mockWalkPacing';
 import {
-  FrameWriter, GROUND_ID, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, lanes, stress, writeMapArea,
+  FrameWriter, GROUND_ID, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, lanes, moveOpcodes, stress, writeMapArea,
+  writeStepSlices,
 } from './mockWorld';
 import { startMock860 } from './mock860';
 
@@ -111,14 +112,14 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
 
   let recordedSteps: Array<{ x: number; at: number }> | undefined;
   function executeMove(direction: MockDirection, at: number): void {
-    const [dx, dy, opcode] = directions[direction];
+    const [dx, dy] = directions[direction];
+    const oldX = player.x;
     player.x += dx;
     player.y += dy;
     const w = new FrameWriter();
-    w.u8(opcode);
-    // The new edge slice: a column for east/west, a row for north/south.
-    const left = dx === 1 ? player.x + 9 : player.x - 8;
-    writeMapArea(w, dx !== 0 ? 1 : 18, dx !== 0 ? 14 : 1, player.z, left, strip);
+    // The new edge slices: a row for north/south, a column for east/west.
+    writeStepSlices(w, oldX, player.x, dx, dy,
+      (out, width, height, left) => writeMapArea(out, width, height, player.z, left, strip));
     if (recordedSteps && recordedSteps.length < 16) recordedSteps.push({ x: player.x, at: Math.round(at) });
     send(w);
   }
@@ -337,10 +338,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         break;
       }
       case 0x69: walker.stop(); break;
-      case 0x65: walker.request('north'); break;
-      case 0x66: walker.request('east'); break;
-      case 0x67: walker.request('south'); break;
-      case 0x68: walker.request('west'); break;
+      case 0x65: case 0x66: case 0x67: case 0x68:
+      case 0x6a: case 0x6b: case 0x6c: case 0x6d:
+        walker.request(moveOpcodes[opcode]);
+        break;
       case 0x97: send(new FrameWriter().u8(0xab).u8(0)); break;
       case 0xa0:
         if (account === 58501 && payload.length === 4) chase = payload[2] === 1;

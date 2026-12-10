@@ -5,6 +5,7 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { GameWorld } from '../lib/GameWorld';
 import { Direction } from '../lib/player';
+import type { WalkDirection } from '../lib/net/common/types';
 import { ClientOp } from '../lib/net/7.6/opcodes';
 
 function makeFakes() {
@@ -98,7 +99,7 @@ describe('createWalkController (one-step lookahead)', () => {
 
   it('reports every send through onStepSent with its timestamp', () => {
     const { client, world, sent } = makeFakes();
-    const reported: Array<{ dir: Direction; now: number }> = [];
+    const reported: Array<{ dir: WalkDirection; now: number }> = [];
     const walker = createWalkController({
       client, world, getHeldDirection: () => Direction.East, tickMs: 25,
       onStepSent: (dir, now) => reported.push({ dir, now }),
@@ -369,4 +370,82 @@ it.each(['manual', 'follow'])('protects the server queue after a %s step when a 
     vi.advanceTimersByTime(25);
     expect(sent.at(-1)).toBe(ClientOp.MoveSouth);
   } finally { walker.destroy(); }
+});
+
+describe('manual diagonal steps (#504)', () => {
+  const NE = 4 as WalkDirection;
+  const names = ['north', 'east', 'south', 'west', 'northeast', 'southeast', 'southwest', 'northwest'] as const;
+
+  it('sends the diagonal opcode and waits out the doubled step before the lookahead', () => {
+    const { client, world, sent } = makeFakes();
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => NE, stepMs: () => 300,
+      onStepSent: () => { setTimeout(() => { world.selfSteps++; }, 30); },
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.MoveNorthEast]);
+      // A straight 300 ms step would bank the lookahead by ~175 ms; a
+      // diagonal holds its tile for 600 ms, so the follow-up waits.
+      vi.advanceTimersByTime(400);
+      expect(sent).toEqual([ClientOp.MoveNorthEast]);
+      vi.advanceTimersByTime(200);
+      expect(sent).toEqual([ClientOp.MoveNorthEast, ClientOp.MoveNorthEast]);
+    } finally { walker.destroy(); }
+  });
+
+  it('a released diagonal tap is one step and nothing follows', () => {
+    const { client, world, sent } = makeFakes();
+    let held: WalkDirection | null = NE;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, stepMs: () => 300,
+      onStepSent: () => { setTimeout(() => { world.selfSteps++; }, 30); },
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      held = null;
+      vi.advanceTimersByTime(2000);
+      expect(sent).toEqual([ClientOp.MoveNorthEast]);
+    } finally { walker.destroy(); }
+  });
+
+  it('a flick back to the straight walk still takes its one diagonal step', () => {
+    const { client, world, sent } = makeFakes();
+    let held: WalkDirection | null = Direction.North;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, stepMs: () => 300,
+      onStepSent: () => { setTimeout(() => { world.selfSteps++; }, 30); },
+    });
+    try {
+      vi.advanceTimersByTime(200); // first north out, lookahead banked
+      expect(sent).toEqual([ClientOp.MoveNorth, ClientOp.MoveNorth]);
+      held = NE; // the right stick flicks while both moves are still outstanding
+      vi.advanceTimersByTime(25);
+      held = Direction.North;
+      vi.advanceTimersByTime(1500);
+      expect(sent.slice(0, 3)).toEqual([ClientOp.MoveNorth, ClientOp.MoveNorth, ClientOp.MoveNorthEast]);
+      expect(sent.slice(3).every((op) => op === ClientOp.MoveNorth)).toBe(true);
+    } finally { walker.destroy(); }
+  });
+
+  it('holds a diagonal walk at the server pace of two step times per tile', () => {
+    const { client, world } = makeFakes();
+    const executed: number[] = [];
+    const server = createMockWalker((_dir, at) => {
+      executed.push(at);
+      setTimeout(() => { world.selfSteps++; }, 30);
+    }, () => 300);
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => NE, stepMs: () => 300,
+      onStepSent: (dir) => { setTimeout(() => server.request(names[dir]), 30); },
+    });
+    try {
+      vi.advanceTimersByTime(6000);
+      const gaps = executed.slice(1).map((at, i) => at - executed[i]);
+      expect(gaps.length).toBeGreaterThanOrEqual(8);
+      // Never faster than the server allows, and no stall beyond a tick.
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(600);
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(600 + 50);
+    } finally { walker.destroy(); server.destroy(); }
+  });
 });

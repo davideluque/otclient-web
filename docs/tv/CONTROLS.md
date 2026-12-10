@@ -19,18 +19,18 @@ After an unexpected game connection loss, choose **Reconnect** to return to the 
 
 **Classic sticks** in Settings restores immediate R3 target and L3 stop. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 
-In menus, ✕ selects and ○ goes back. On a Settings slider, press ✕, adjust with left/right, and press ✕ again to navigate. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+In menus, ✕ selects and ○ goes back. In Settings, up/down moves between rows and left/right changes a choice or slider. ✕ activates, △ resets the current value, and L1/R1 switches sections. ○ goes back to the section list, then closes Settings. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
 
 | Game menu | What you can do |
 |---|---|
 | Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, or clear the slot. Combat actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
-| Settings → Controller → Controller input tester | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Automatic or recovery calibration opens this screen after saving. Calibration started in Settings returns to the same Settings row. |
+| Settings → Controller → Test the buttons | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Automatic or recovery calibration opens this screen after saving. Calibration started in Settings returns to the same Settings row. |
 | Settings → Controller → Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
 | Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Managing carried items and choosing a use-with destination require a pointer. |
 | Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
-| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. Follow game day and night sets night darkness. Turn it off to choose fixed brightness. |
+| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. |
 | Log out | Leave the current game. |
 
 The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).

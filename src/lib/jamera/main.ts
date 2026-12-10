@@ -10,7 +10,7 @@ import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
-import { createSettingsPane, type SettingsPaneHandle, type SettingsSlider } from '../settingsPane';
+import { createSettingsPane, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
@@ -114,7 +114,7 @@ if (padMode) {
   });
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
-let tvSettings: SettingsSlider[] = [];
+let tvSettings: SettingsChoice[] = [];
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
   void import('../tv/setup').then(({ configureTV, rememberField }) => {
@@ -361,98 +361,89 @@ const login = mountLoginScreen(root, {
     // current session even across re-logins.
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
-      ...tvSettings,
-      {kind:'section',label:'Advanced',visible:()=>true,entries:[
-        {kind:'action',label:'Save diagnostics',get hint() {
-          const count = diagnosticsCount();
-          return count + (count === 1 ? ' recorded entry' : ' recorded entries');
-        },run:saveDiagnostics},
-      ]},
-      ...(padMode ? [{
-        kind: 'section' as const, label: 'Controller',
-        visible: () => controller?.hasDevice ?? false,
-        entries: [
-          {kind:'toggle' as const, label:'Highlight the tile I can interact with',
-            get: () => controller?.highlightTile ?? false, set: (on: boolean) => controller?.setHighlightTile(on)},
-          {kind:'action' as const, label:'Calibrate controller', run:(button: HTMLButtonElement) => controller?.startCalibration(button)},
-          {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
-          {kind:'action' as const, label:'Configure spell repeat', run:(button: HTMLButtonElement) => controller?.showEditor(button)},
-          {kind:'action' as const, label:'Use standard mapping', run:() => controller?.useStandard()},
-          {kind:'action' as const, label:'Forget this controller', run:() => controller?.forgetCurrent()},
-          {
-            kind:'toggle' as const, label:'Classic sticks', hint:'R3 targets the next monster and L3 stops attacking.',
-            get: () => controller?.classicSticks ?? false,
-            set: (on: boolean) => controller?.changeClassic(on),
-          },
-          {
-            kind:'toggle' as const, label:'Leave loot on damage', hint:'Return both spell buttons to combat when health drops.',
-            get: () => controller?.exitLootOnDamage ?? true,
-            set: (on:boolean) => controller?.changeExitLootOnDamage(on),
-          },
-        ],
-      }] : []),
+      ...(padMode ? [
+        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Classic sticks',
+          visible: () => !!controller?.hasDevice, hint:'R3 targets the next monster and L3 stops attacking.',
+          get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
+        {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Leave loot on damage',
+          visible: () => !!controller?.hasDevice, hint:'Return both spell buttons to combat when health drops.',
+          get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
+        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Highlight the tile I can interact with',
+          visible:()=>!!controller?.hasDevice, get:()=>controller?.highlightTile ?? false,
+          set:(on:boolean)=>controller?.setHighlightTile(on)},
+        ...[
+          {label:'Calibrate controller',run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
+          {label:'Test the buttons',run:(button:HTMLButtonElement)=>controller?.showTester(button)},
+          {label:'Spells that repeat while held',run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
+          {label:'Use standard mapping',run:()=>controller?.useStandard()},
+          {label:'Forget this controller',run:()=>controller?.forgetCurrent()},
+        ].map(action => ({...action,kind:'action' as const,section:'Controller' as const,group:'Set up',
+          visible:()=>!!controller?.hasDevice})),
+      ] : []),
       ...(tvMode ? [
-        { kind: 'slider' as const, label: 'Fight stance', min: 1, max: 3, step: 1, unit: '',
-          hint: '1 Offensive · 2 Balanced · 3 Defensive',
+        { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance',
+          options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, label: 'Chase opponent', get: () => teardownCombatModes?.modes.state.chase ?? false,
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
-        { kind: 'toggle' as const, label: 'Secure mode', hint: 'Prevent attacks on other players.',
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', hint: 'Prevent attacks on other players.',
           get: () => teardownCombatModes?.modes.state.secure ?? true,
           set: (on: boolean) => teardownCombatModes?.update({secure:on}) },
       ] : []),
-      {kind:'toggle',label:'Pause chase when walking',
+      {kind:'toggle', section:'Combat', defaultValue:true, label:'Pause chase when walking',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
       {
         kind: 'toggle',
-        label: 'Keep attacking the nearest monster',
+        section: 'Combat', defaultValue: false, label: 'Keep attacking the nearest monster',
         hint: 'Same switch as the ⚔ circle on the combat bar.',
         get: () => teardownCombat?.attacking ?? false,
         set: (on) => teardownCombat?.setAttacking(on),
       },
       {
         kind: 'toggle',
-        label: 'Show minimap',
+        section: 'Display' as const, defaultValue:true, label: 'Minimap',
         get: () => teardownMinimap?.visible ?? false,
         set: (on) => teardownMinimap?.setVisible(on),
       },
+      ...tvSettings.slice().reverse(),
       {
         kind: 'toggle',
-        label: 'Show metrics',
-        hint: 'FPS, walk-step latency, repaint cost — for the lag hunt.',
+        section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',
+        hint: 'Shows frame rate and walking delay on screen.',
         get: () => metricsOverlay !== null,
         set: (on) => setMetricsVisible(on),
       },
+      {
+        kind:'action', section:'Advanced', label:'Save diagnostics',
+        getValue:() => {
+          const count = diagnosticsCount();
+          return count + (count === 1 ? ' recorded entry' : ' recorded entries');
+        },
+        run:saveDiagnostics,
+      },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
-        label: 'Tap to walk',
+        section: 'Gameplay' as const, defaultValue:true, label: 'Tap to walk',
         hint: 'Off: move with the joystick; taps still open and use objects.',
         get: () => loadTapToWalk(),
         set: (on: boolean) => saveTapToWalk(on),
-      },
-      {
-        kind: 'toggle' as const,
-        label: 'Keep screen awake',
-        hint: 'Prevents sleep while the game is visible when the browser allows it.',
-        get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
-        set: (on: boolean) => screenWakeLock?.setEnabled(on),
       }]),
       {
-        kind: 'toggle',
-        label: 'Follow game day and night',
-        hint: 'Turn off for a fixed light level.',
-        get: () => loadLightMode() === 'follow',
+        kind: 'choice', section: 'Display', defaultValue:1, label:'Day and night',
+        options:[{value:1,label:'Follow the game'},{value:0,label:'Fixed'}],
+        hint:'Nights are dark and days are bright, as the server sets them.',
+        get: () => loadLightMode() === 'follow' ? 1 : 0,
         set: (follow) => {
-          saveLightMode(follow ? 'follow' : 'fixed');
+          saveLightMode(follow === 1 ? 'follow' : 'fixed');
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },
       {
         kind: 'slider',
-        label: 'Light level',
-        hint: 'With Follow on, higher values give darker nights. With Follow off, higher values brighten the world.',
+        section: 'Display' as const, defaultValue:100, label: 'Night darkness',
+        getLabel: () => loadLightMode() === 'follow' ? 'Night darkness' : 'Brightness',
         min: 0,
         max: 100,
         step: 5,
@@ -463,6 +454,15 @@ const login = mountLoginScreen(root, {
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },
+      ...(tvMode ? [] : [
+      {
+        kind: 'toggle' as const,
+        section: 'Display' as const, defaultValue:true, label: 'Keep the screen awake',
+        hint: 'Prevents sleep while the game is visible when the browser allows it.',
+        get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
+        set: (on: boolean) => screenWakeLock?.setEnabled(on),
+      }
+      ]),
     ]);
     // ?metrics=1 arms the overlay from the URL (e.g. before reporting a
     // lag trace) — the Settings toggle does the same thing in-game.
@@ -900,7 +900,10 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     // update pass sees the live chain and keeps itself armed.
     world.onChange?.();
   };
-  readManualDirection = () => joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
+  readManualDirection = () => {
+    if (settingsPane?.el.classList.contains('open')) return null;
+    return joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
+  };
   const walker = createWalkController({
     client,
     world,

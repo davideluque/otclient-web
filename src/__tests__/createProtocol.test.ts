@@ -8,6 +8,8 @@ describe('resolveProtocolProfile', () => {
     expect(profile.version).toBe('760');
     expect(profile.assetsDir).toBe('assets/760');
     expect(profile.wireVersion).toBe(760);
+    expect(profile.accountKind).toBe('number');
+    expect(profile.createGameProtocol().login.accountKind).toBe('number');
     expect(profile.createGameProtocol().config.clientVersion).toBe(760);
   });
 

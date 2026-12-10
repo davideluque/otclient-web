@@ -222,11 +222,18 @@ export interface LoginQueue {
   seconds: number;
 }
 
+/**
+ * What identifies an account at login: a numeric id ('number', 7.6 era) or a
+ * name ('name', later versions). The wire encoding is up to the protocol.
+ */
+export type AccountKind = 'number' | 'name';
+
 export interface LoginProtocol {
+  readonly accountKind: AccountKind;
   /** Consume a game-login queue response, leaving other packets untouched. */
   readQueue?(packet: InputPacket): LoginQueue | null;
-  buildLoginRequest(accountNumber: number, password: string): OutputPacket;
-  buildGameLogin(accountNumber: number, characterName: string, password: string): OutputPacket;
+  buildLoginRequest(account: string, password: string): OutputPacket;
+  buildGameLogin(account: string, characterName: string, password: string): OutputPacket;
   parseLoginResponse(packet: InputPacket): LoginResponse | LoginError;
   isLoginError(response: LoginResponse | LoginError): response is LoginError;
   /**

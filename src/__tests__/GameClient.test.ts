@@ -112,7 +112,7 @@ describe('GameClient credential retention', () => {
 
   it('cancelling a connecting login discards its eventual socket-open event', async () => {
     const client = new GameClient('ws://proxy', {}, new GameProtocol());
-    void client.login(1, 'mock');
+    void client.login('1', 'mock');
     const pending = MockWebSocket.instances.at(-1)!;
     client.disconnect();
     pending.open();
@@ -133,7 +133,7 @@ describe('GameClient credential retention', () => {
     old.onmessage?.({data: Uint8Array.of(1,0,0x1e).buffer} as MessageEvent);
     old.onerror?.();
     expect(client.getState()).toBe('disconnected');
-    void client.login(1, 'mock');
+    void client.login('1', 'mock');
     old.emitClose();
     expect(client.getState()).toBe('logging_in');
   });
@@ -142,6 +142,8 @@ describe('GameClient credential retention', () => {
     const client = new GameClient('ws://proxy', {}, new GameProtocol());
     // @ts-expect-error driving private state for the test
     client.state = 'character_list';
+    // @ts-expect-error seeding the account login() would have stored
+    client.account = '1';
     // @ts-expect-error seeding the credentials login() would have stored
     client.password = 'hunter2';
 
@@ -161,7 +163,7 @@ describe('GameClient credential retention', () => {
   it('allows login retry if the socket closes before the list, and keeps a received list', async () => {
     const onLoginError = vi.fn();
     const client = new GameClient('ws://proxy', {onLoginError}, new GameProtocol());
-    const attempt = client.login(1, 'mock');
+    const attempt = client.login('1', 'mock');
     const socket = MockWebSocket.instances.at(-1)!;
     socket.open();
     await attempt;
@@ -170,7 +172,7 @@ describe('GameClient credential retention', () => {
     expect(onLoginError).toHaveBeenCalledOnce();
     expect(JSON.parse(diagnosticsText()).at(-1)?.message).toBe('Connection unavailable');
 
-    const retry = client.login(1, 'mock');
+    const retry = client.login('1', 'mock');
     const second = MockWebSocket.instances.at(-1)!;
     second.open();
     await retry;
@@ -341,6 +343,8 @@ describe('GameClient game-login admission', () => {
     const client = new GameClient('ws://proxy', events, new GameProtocol());
     // @ts-expect-error driving private state for the test
     client.state = 'character_list';
+    // @ts-expect-error seeding the account login() would have stored
+    client.account = '1';
     const selecting = client.selectCharacter(character);
     const socket = MockWebSocket.instances.at(-1)!;
     socket.open();
@@ -371,7 +375,7 @@ describe('GameClient game-login admission', () => {
     socket.emitClose();
     expect(onDisconnect).not.toHaveBeenCalled();
 
-    const retry = client.login(1, 'mock');
+    const retry = client.login('1', 'mock');
     MockWebSocket.instances.at(-1)!.open();
     await retry;
     expect(client.getState()).toBe('logging_in');

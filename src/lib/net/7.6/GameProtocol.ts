@@ -139,10 +139,11 @@ export class GameProtocol implements GameProtocolSpec {
       pic: picSignature ?? 0,
     };
     this.login = {
-      buildLoginRequest: (accountNumber, password) =>
-        buildLoginPacket(accountNumber, password, clientVersion, signatures),
-      buildGameLogin: (accountNumber, characterName, password) =>
-        buildGameLoginPacket(accountNumber, characterName, password, clientVersion),
+      accountKind: 'number',
+      buildLoginRequest: (account, password) =>
+        buildLoginPacket(account, password, clientVersion, signatures),
+      buildGameLogin: (account, characterName, password) =>
+        buildGameLoginPacket(account, characterName, password, clientVersion),
       parseLoginResponse,
           isLoginError,
       readGameLoginRefusal,

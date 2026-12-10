@@ -2,6 +2,8 @@ import { reconnectDelay } from '../net/common/reconnect';
 import { GameClient } from '../net/common/GameClient';
 import type { GameClientState, GameClientEvents } from '../net/common/GameClient';
 import type { CharacterInfo } from '../net/common/types';
+import { parseAccount, type ParsedAccount } from '../net/common/account';
+import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
 import { defaultProxyUrl } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
@@ -77,25 +79,11 @@ export interface MountedScreen {
   unmount(): void;
 }
 
-const MAX_U32_ACCOUNT = 0xffffffff;
+export type LoginAccount = ParsedAccount;
 
-type LoginAccount =
-  | { ok: true; account: number }
-  | { ok: false; message: string };
-
-// The wire format serialises the account as a U32. Anything that's not a
-// positive integer in [1, 2^32-1] silently truncates (fractions, values
-// > 2^32) or wraps when serialised, landing the user on a different account
-// than they typed with no obvious error — so validate at the form boundary.
-export function parseLoginAccount(raw: string): LoginAccount {
-  const account = Number(raw);
-  if (!Number.isInteger(account) || account <= 0 || account > MAX_U32_ACCOUNT) {
-    return {
-      ok: false,
-      message: `Account must be a positive integer between 1 and ${MAX_U32_ACCOUNT}.`,
-    };
-  }
-  return { ok: true, account };
+/** Validate the account field for a numeric-account protocol (7.6 / Jamera). */
+export function parseLoginAccount(raw: string, kind: AccountKind = 'number'): LoginAccount {
+  return parseAccount(kind, raw);
 }
 
 export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): MountedScreen {
@@ -164,7 +152,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   }
   function reconnect(): void {
     if (client.getState() !== 'disconnected' || !offered || retrying || !selectedCharacter || ui.reconnect.disabled) return;
-    const parsed = parseLoginAccount(ui.accountInput.value);
+    const parsed = parseLoginAccount(ui.accountInput.value, profile.accountKind);
     if (!parsed.ok || !client.isCurrentAccount(parsed.account) || !ui.passwordInput.value) {
       giveUp();
       return;
@@ -308,7 +296,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (client.getState() !== 'disconnected') return;
 
     giveUp();
-    const parsedAccount = parseLoginAccount(ui.accountInput.value);
+    const parsedAccount = parseLoginAccount(ui.accountInput.value, profile.accountKind);
     if (!parsedAccount.ok) {
       disarmAutoCharacterPick();
       showError(ui, parsedAccount.message);

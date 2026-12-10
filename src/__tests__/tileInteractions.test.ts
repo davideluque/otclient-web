@@ -74,6 +74,22 @@ describe('tile interaction entry points', () => {
     api.destroy();
   });
 
+  it('applies an armed use-with to a Battle list monster with 0x84, players via the tile path', () => {
+    const {api,sent,protocol} = setup(2000, DatAttr.Stackable);
+    expect(api.useWithArmed).toBe(false);
+    api.armUseWith(from);
+    expect(api.useWithArmed).toBe(true);
+    expect(api.useWithBattleTarget(creature.id)).toBe(true);
+    expect(api.useWithArmed).toBe(false);
+    expect(sent.at(-1)).toEqual([...protocol.actions.buildUseItemOnCreature(from.position,from.thingId,from.stackPos,creature.id).toUint8Array()]);
+    expect(sent.at(-1)![0]).toBe(0x84);
+    api.armUseWith(from);
+    expect(api.useWithBattleTarget(999)).toBe(false);
+    expect(api.useWithArmed).toBe(false);
+    expect(sent).toHaveLength(1);
+    api.destroy();
+  });
+
   it('will not pick up through the top down item or reach past an immovable one', () => {
     const {api,sent,tile} = setup(2000, DatAttr.Stackable);
     const block = {id:2001};

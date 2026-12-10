@@ -76,6 +76,27 @@ export function buildUseItemWithPacket(
   return out;
 }
 
+/**
+ * UseItemOnCreature (the "battle window" use) — 0x84, from the server's
+ * parseBattleWindow (protocol76.cpp:1194): source pos + spriteId +
+ * stackpos, then the u32 creature id. The server refuses players
+ * (RET_DIRECTPLAYERSHOOT) and anything beyond 7x5 tiles.
+ */
+export function buildUseItemOnCreaturePacket(
+  from: WirePosition,
+  spriteId: number,
+  fromStackPos: number,
+  creatureId: number,
+): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.UseItemOnCreature);
+  out.addPosition(from.x, from.y, from.z);
+  out.addU16(spriteId);
+  out.addU8(fromStackPos);
+  out.addU32(creatureId);
+  return out;
+}
+
 /** Game::internalGetThing(STACKPOS_USEITEM) may prefer a scripted order-2
  * object, else the first down item or last top item. The server's script
  * registry is unavailable here. Offer a source only when both paths agree. */

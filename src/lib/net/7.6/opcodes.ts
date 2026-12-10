@@ -47,6 +47,7 @@ export const ClientOp = {
   ShopClose: 0x7c,
   UseItem: 0x82,
   UseItemWith: 0x83,
+  UseItemOnCreature: 0x84,
   RequestTrade: 0x7d,
   LookInTrade: 0x7e,
   AcceptTrade: 0x7f,

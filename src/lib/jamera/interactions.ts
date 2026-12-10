@@ -43,6 +43,14 @@ export interface InteractionsHandle {
   /** Consume an armed use-with, even when the target disappeared. */
   useWithTile(position: WirePosition): boolean;
   useWithCreature(creatureId: number): boolean;
+  /** True while crosshair use-with is waiting for a target. */
+  readonly useWithArmed: boolean;
+  /**
+   * Battle list choice while use-with is armed: apply the item to that
+   * creature (0x84 for monsters, the tile path for players, which the
+   * server refuses on 0x84). Always disarms; callers check useWithArmed first.
+   */
+  useWithBattleTarget(creatureId: number): boolean;
   /** Arm crosshair mode: the next canvas tap uses `from` on the tapped thing. */
   armUseWith(from: ThingRef): void;
   armTileUseWith(position: WirePosition): boolean;
@@ -523,6 +531,19 @@ export function bindInteractions(
     return consumeUseWith(topStackThingAtTile(position));
   }
 
+  function useWithBattleTarget(creatureId: number): boolean {
+    // Players are refused by the server's battle-window use; reuse the tile path.
+    if ((creatureId & 0xf0000000) === 0x10000000) return useWithCreature(creatureId);
+    const from = armedUseWith;
+    cancelUseWith();
+    if (!from || !world.getCreature(creatureId)) return false;
+    if (from.position.x !== 0xffff) {
+      const current = tileUseWithSource(from.position);
+      if (!current || current.thingId !== from.thingId || current.stackPos !== from.stackPos) return false;
+    }
+    return send(protocol.actions.buildUseItemOnCreature(from.position, from.thingId, from.stackPos, creatureId));
+  }
+
   function useWithCreature(creatureId: number): boolean {
     const creature = world.getCreature(creatureId);
     if (!creature) return consumeUseWith(null);
@@ -740,7 +761,8 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useTile, lookAtTile, pickUpTile, useWithTile, useWithCreature,
+    describeTile, useTile, lookAtTile, pickUpTile, useWithTile, useWithCreature, useWithBattleTarget,
+    get useWithArmed() { return armedUseWith !== null; },
     armUseWith, armTileUseWith,
     cancelUseWith,
     armTrade,

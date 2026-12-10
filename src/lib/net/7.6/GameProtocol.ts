@@ -29,7 +29,7 @@ import { parseSkull, parseShield } from './creatureMarkers';
 import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
 import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
 import { parsePlayerStats, parsePlayerSkills } from './playerProtocol';
-import { groundUseStack, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket } from './actionsProtocol';
+import { groundUseStack, buildLookAtPacket, buildUseItemPacket, buildUseItemWithPacket, buildUseItemOnCreaturePacket, buildUpdateTextWindowPacket, buildUpdateHouseWindowPacket, buildLogoutPacket, buildAttackPacket, buildFightModesPacket, buildAddVipPacket, buildRemoveVipPacket, buildMoveThingPacket, buildRequestTradePacket, buildLookInTradePacket, buildAcceptTradePacket, buildCloseTradePacket } from './actionsProtocol';
 import {
   parseContainerOpen,
   parseContainerClose,
@@ -180,6 +180,7 @@ export class GameProtocol implements GameProtocolSpec {
       buildUseItem: buildUseItemPacket,
       groundUseStack,
       buildUseItemWith: buildUseItemWithPacket,
+      buildUseItemOnCreature: buildUseItemOnCreaturePacket,
       buildUpdateTextWindow: buildUpdateTextWindowPacket,
       buildUpdateHouseWindow: buildUpdateHouseWindowPacket,
       buildLogout: buildLogoutPacket,

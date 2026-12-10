@@ -141,6 +141,29 @@ describe('bindBattleList', () => {
   });
 });
 
+describe('battle list with use-with armed', () => {
+  it('applies the armed item to the tapped row instead of attacking', () => {
+    const creatures = [{ id: 3, name: 'Rat', x: 101, y: 100, z: 7, health: 50 }];
+    const world = Object.assign(new GameWorld(new GameProtocol()), {
+      playerCreatureId: 1, playerX: 100, playerY: 100, playerZ: 7,
+      getAllCreatures: () => creatures,
+    });
+    const attackTarget = vi.fn();
+    const combat = { attackTarget, targetId: 0 } as unknown as CombatBindingHandle;
+    const use = { useWithArmed: true, useWithBattleTarget: vi.fn() };
+    const binding = bindBattleList(world, () => combat, () => use);
+    const row = document.querySelector('.battle-list .entry') as HTMLButtonElement;
+    row.click();
+    expect(use.useWithBattleTarget).toHaveBeenCalledWith(3);
+    expect(attackTarget).not.toHaveBeenCalled();
+    use.useWithArmed = false;
+    row.click();
+    expect(attackTarget).toHaveBeenCalledWith(3);
+    expect(use.useWithBattleTarget).toHaveBeenCalledTimes(1);
+    binding.destroy();
+  });
+});
+
 describe('close button', () => {
   it('renders a ✕ that fires onClose', () => {
     let closed = 0;
@@ -193,7 +216,7 @@ describe('party actions in the battle list', () => {
       party: protocol.party, isPlayerId: protocol.creature.isPlayerId, selfShield: () => selfShield,
       send: (p: { toUint8Array(): Uint8Array }) => { sent.push([...p.toUint8Array()]); return true; },
     };
-    const binding = bindBattleList(world, () => null, document.body, host);
+    const binding = bindBattleList(world, () => null, () => null, document.body, host);
     return { binding, sent };
   };
   const row = (name: string) => [...document.querySelectorAll('.battle-list .entry')]

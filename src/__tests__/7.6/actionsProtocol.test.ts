@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLookAtPacket, buildLogoutPacket, buildMoveThingPacket, buildUseItemPacket, buildUseItemWithPacket } from '../../lib/net/7.6/actionsProtocol';
+import { buildLookAtPacket, buildLogoutPacket, buildMoveThingPacket, buildUseItemPacket, buildUseItemWithPacket, buildUseItemOnCreaturePacket } from '../../lib/net/7.6/actionsProtocol';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../../lib/net/common/virtualPosition';
 
 describe('actions packets', () => {
@@ -32,6 +32,19 @@ describe('buildUseItemWithPacket', () => {
       0x64, 0x00, 0xc8, 0x00, 0x07, // to: map tile
       0xc3, 0x07, // toSpriteId 1987
       0x00, // toStackpos
+    ]);
+  });
+});
+
+describe('buildUseItemOnCreaturePacket', () => {
+  it('is 0x84 + source triple + u32 creature id (parseBattleWindow)', () => {
+    const b = buildUseItemOnCreaturePacket(containerSlotPosition(2, 1), 3031, 1, 0x40000123).toUint8Array();
+    expect([...b]).toEqual([
+      0x84,
+      0xff, 0xff, 0x42, 0x00, 0x01,
+      0xd7, 0x0b,
+      0x01,
+      0x23, 0x01, 0x00, 0x40,
     ]);
   });
 });

@@ -336,7 +336,7 @@ const login = mountLoginScreen(root, {
     teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
-    teardownBattle = bindBattleList(world, () => teardownCombat, document.body, partyHost);
+    teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost);
     teardownBattle.setVisible(false); // opt-in from the menu
     teardownVip?.destroy();
     teardownVip = bindVip(client);

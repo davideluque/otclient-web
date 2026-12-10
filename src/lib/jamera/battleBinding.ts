@@ -3,6 +3,7 @@ import type { GameWorld } from '../GameWorld';
 import type { CombatBindingHandle } from './combatBinding';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import { inParty, partyActionsFor, partySheetActions, type PartyHost } from '../partyActions';
+import type { InteractionsHandle } from './interactions';
 
 /**
  * Live battle list: visible creatures on the player's floor, sorted by
@@ -35,6 +36,7 @@ export function battleCandidates(world: GameWorld, include?: (id: number) => boo
 export function bindBattleList(
   world: GameWorld,
   combat: () => CombatBindingHandle | null,
+  interactions: () => Pick<InteractionsHandle, 'useWithArmed' | 'useWithBattleTarget'> | null = () => null,
   parent: HTMLElement = document.body,
   party?: PartyHost,
 ): BattleBindingHandle {
@@ -52,7 +54,12 @@ export function bindBattleList(
     onLeaveParty: party ? () => {
       party.send(party.party.buildLeave());
     } : undefined,
-    onSelect: (id) => combat()?.attackTarget(id),
+    // With a rune/use-with item armed, the row is the target, not an attack.
+    onSelect: (id) => {
+      const use = interactions();
+      if (use?.useWithArmed) use.useWithBattleTarget(id);
+      else combat()?.attackTarget(id);
+    },
     // The menu toggle reads `visible` back, so ✕ stays in sync for free.
     onClose: () => list.setVisible(false),
   }, parent);

@@ -883,7 +883,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
   });
   const stopShortcuts = bindDesktopShortcuts(i => teardownCombat?.castSlot(i),
-    () => teardownChat?.presentation.openQuick(true));
+    () => teardownChat?.presentation.openQuick(true),
+    () => teardownCombat?.stopAll());
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the

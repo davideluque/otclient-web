@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { shortcutFor } from '../lib/jamera/desktopShortcuts';
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 
 describe('desktop shortcuts', () => {
   it('uses physical codes and keeps modified keys, repeats and text editing available', () => {
@@ -8,5 +9,28 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('F1',true,false,false)).toBeNull();
     expect(shortcutFor('Enter',false,true,false)).toBeNull();
     expect(shortcutFor('F10',false,false,true)).toBeNull();
+  });
+
+  it('maps a bare Escape to stop and leaves modified or repeating Escape alone', () => {
+    expect(shortcutFor('Escape',false,false,false)).toBe('stop');
+    expect(shortcutFor('Escape',true,false,false)).toBeNull();
+    expect(shortcutFor('Escape',false,true,false)).toBeNull();
+    expect(shortcutFor('Escape',false,false,true)).toBeNull();
+  });
+});
+
+describe('Escape stop binding', () => {
+  it('fires stop on the game screen but not while an action sheet is open', () => {
+    const stop = vi.fn();
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop);
+    window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}));
+    expect(stop).toHaveBeenCalledTimes(1);
+    const sheet = document.createElement('div');
+    sheet.className = 'action-sheet-backdrop';
+    document.body.appendChild(sheet);
+    window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}));
+    expect(stop).toHaveBeenCalledTimes(1);
+    sheet.remove();
+    off();
   });
 });

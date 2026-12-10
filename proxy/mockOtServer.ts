@@ -479,6 +479,13 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         } else send(reply);
         break;
       }
+      case 0xbe: // cancel move: drop attack/follow target and stop walking
+        chaseTarget = 0;
+        walker.stop();
+        // Same acknowledgement the mock gives Attack(0): the server's
+        // playerCancelAttackAndFollow clears the target and sends 0xA3.
+        send(new FrameWriter().u8(0xb4).u8(0x11).str('Target 0').u8(0xa3));
+        break;
       case 0x7c:
         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7c));
         break;

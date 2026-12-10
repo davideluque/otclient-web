@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   { date: '2026-12-10', text: 'On phones and desktop, select a creature from Battle while the minimap stays open beside it.' },
   { date: '2026-12-10', text: 'Manage parties like in Tibia: right-click or long-press another player in the Battle list to invite, join, revoke an invitation or pass leadership, and use Leave party in Battle. On a controller, hold R3 facing a player for the same actions.' },
   { date: '2026-12-10', text: 'Pick a rune, then tap a monster in the Battle list to use it on that monster instead of attacking.' },
+  { date: '2026-12-10', text: 'Press Esc on desktop, or the controller Stop button, to stop attacking, following and walking at once.' },
   { date: '2026-12-10', text: 'Rotate chairs and other turnable items from the item menu (backpack, equipment) and the controller tile actions.' },
   { date: '2026-12-10', text: 'Controller tile actions can now Follow any creature on the tile (the character walks after it and stops attacking).' },
   { date: '2026-12-02', text: 'Save a diagnostic report from Settings → Advanced. Failed starts offer a dismissible download link.' },

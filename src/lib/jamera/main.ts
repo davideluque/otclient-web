@@ -294,7 +294,7 @@ const login = mountLoginScreen(root, {
     teardownCombat?.destroy();
     teardownCombatModes?.destroy();
     teardownCombatModes = bindCombatModes(client, document.body, () => {
-      teardownChat?.showGameMessage(0x11,'Chase paused while you walk.');
+      teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
     }, () => readManualDirection() !== null);
     teardownCombat = bindCombat(client, world, padMode, teardownCombatModes);

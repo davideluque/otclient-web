@@ -1,5 +1,4 @@
 import type { ChatMessage } from '../net/common/types';
-import { MessageType } from '../net/common/types';
 
 /** Build a message row with textContent only — sender/text are untrusted. */
 export function buildMessageRow(msg: ChatMessage, className = 'msg'): HTMLElement {
@@ -24,9 +23,9 @@ export function makeSpan(className: string, text: string): HTMLSpanElement {
 /** Private messages and NPC/monster replies stay prominent in glance mode. */
 export function isPersistentGlanceMessage(msg: ChatMessage): boolean {
   return (
-    msg.messageType === MessageType.PrivateFrom
-    || msg.messageType === MessageType.PrivateRed
-    || msg.messageType === MessageType.MonsterSay
-    || msg.messageType === MessageType.MonsterYell
+    msg.messageType === 'privateFrom'
+    || msg.messageType === 'privateRed'
+    || msg.messageType === 'monsterSay'
+    || msg.messageType === 'monsterYell'
   );
 }

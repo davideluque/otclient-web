@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { parseCommand } from '../lib/chat/ChatUI';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
-import { MessageType, ChannelId } from '../lib/net/common/types';
+import { MessageType, ChannelId } from '../lib/net/7.6/chatProtocol';
+import { DEFAULT_CHANNEL_ID } from '../lib/chat/ChatManager';
 
 const protocol = new GameProtocol();
 
@@ -12,37 +13,37 @@ function firstMessageType(packet: ReturnType<typeof protocol.chat.buildSay>): nu
 
 describe('parseCommand', () => {
   it('/w Name msg → private message to Name', () => {
-    const packet = parseCommand('/w Alice hello', ChannelId.Default, protocol);
+    const packet = parseCommand('/w Alice hello', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.PrivateTo);
   });
 
   it('/w with no message → null (no-op)', () => {
-    expect(parseCommand('/w Alice', ChannelId.Default, protocol)).toBeNull();
+    expect(parseCommand('/w Alice', DEFAULT_CHANNEL_ID, protocol)).toBeNull();
   });
 
   it('/whisper Name msg → private message to Name (not local whisper)', () => {
     // Regression guard: previously `/whisper Alice hi` was sent as local
     // whisper text "Alice hi", leaking the intended-private message.
-    const packet = parseCommand('/whisper Alice hi', ChannelId.Default, protocol);
+    const packet = parseCommand('/whisper Alice hi', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.PrivateTo);
   });
 
   it('/whisper msg (single word) → local whisper speech', () => {
-    const packet = parseCommand('/whisper psst', ChannelId.Default, protocol);
+    const packet = parseCommand('/whisper psst', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.Whisper);
   });
 
   it('/yell msg → yell speech', () => {
-    const packet = parseCommand('/yell HELP', ChannelId.Default, protocol);
+    const packet = parseCommand('/yell HELP', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.Yell);
   });
 
   it('plain text in Default channel → Say', () => {
-    const packet = parseCommand('hello there', ChannelId.Default, protocol);
+    const packet = parseCommand('hello there', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.Say);
   });
@@ -56,13 +57,13 @@ describe('parseCommand', () => {
   it('/w with extra whitespace still routes to private message', () => {
     // Regression guard: parser must collapse variable whitespace between
     // the prefix and the recipient name, or PMs silently drop / misroute.
-    const packet = parseCommand('/w    Alice   hello there', ChannelId.Default, protocol);
+    const packet = parseCommand('/w    Alice   hello there', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.PrivateTo);
   });
 
   it('/whisper with extra whitespace still routes to private message', () => {
-    const packet = parseCommand('/whisper   Bob   secret', ChannelId.Default, protocol);
+    const packet = parseCommand('/whisper   Bob   secret', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.PrivateTo);
   });
@@ -72,28 +73,28 @@ describe('parseCommand', () => {
   it('/wAlice secret (missing space after /w) returns null instead of leaking', () => {
     // Real privacy regression candidate: this looks like a typo'd PM and
     // would otherwise be sent to public Say.
-    expect(parseCommand('/wAlice secret', ChannelId.Default, protocol)).toBeNull();
+    expect(parseCommand('/wAlice secret', DEFAULT_CHANNEL_ID, protocol)).toBeNull();
   });
 
   it('/w (no trailing space) returns null', () => {
-    expect(parseCommand('/w', ChannelId.Default, protocol)).toBeNull();
+    expect(parseCommand('/w', DEFAULT_CHANNEL_ID, protocol)).toBeNull();
   });
 
   it('/whisper (no trailing space) returns null', () => {
-    expect(parseCommand('/whisper', ChannelId.Default, protocol)).toBeNull();
+    expect(parseCommand('/whisper', DEFAULT_CHANNEL_ID, protocol)).toBeNull();
   });
 
   it('/pm Bob secret (unknown command) returns null instead of leaking', () => {
-    expect(parseCommand('/pm Bob secret', ChannelId.Default, protocol)).toBeNull();
+    expect(parseCommand('/pm Bob secret', DEFAULT_CHANNEL_ID, protocol)).toBeNull();
   });
 
   it('/unknownCommand returns null', () => {
-    expect(parseCommand('/zzz hello', ChannelId.Default, protocol)).toBeNull();
+    expect(parseCommand('/zzz hello', DEFAULT_CHANNEL_ID, protocol)).toBeNull();
   });
 
   it('plain text containing / mid-string still sends to default', () => {
     // Regression guard: only LEADING `/` is treated as command syntax.
-    const packet = parseCommand('hello/world', ChannelId.Default, protocol);
+    const packet = parseCommand('hello/world', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.Say);
   });
@@ -104,19 +105,19 @@ describe('parseCommand', () => {
     // Codex Rescue regression: callers that don't pre-trim could otherwise
     // bypass the slash-command guards entirely, exposing intended-private
     // text via the default Say branch.
-    const packet = parseCommand('  /w Alice secret', ChannelId.Default, protocol);
+    const packet = parseCommand('  /w Alice secret', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.PrivateTo);
   });
 
   it('"\\n/w Alice hi" (leading newline) still routes to private', () => {
-    const packet = parseCommand('\n/w Alice secret', ChannelId.Default, protocol);
+    const packet = parseCommand('\n/w Alice secret', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.PrivateTo);
   });
 
   it('"\\t/whisper Bob hi" (leading tab) still routes to private', () => {
-    const packet = parseCommand('\t/whisper Bob secret', ChannelId.Default, protocol);
+    const packet = parseCommand('\t/whisper Bob secret', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.PrivateTo);
   });
@@ -125,7 +126,7 @@ describe('parseCommand', () => {
     // NBSP (U+00A0) is Unicode whitespace; trimStart handles it per spec.
     // After trim the input becomes "/pm Bob secret" which is an unknown
     // slash command → null, not leaked to public.
-    expect(parseCommand(' /pm Bob secret', ChannelId.Default, protocol)).toBeNull();
+    expect(parseCommand(' /pm Bob secret', DEFAULT_CHANNEL_ID, protocol)).toBeNull();
   });
 
   // ─── Documented quirk: single-word /whisper ────────────────────────────
@@ -135,7 +136,7 @@ describe('parseCommand', () => {
     // spoken locally instead of going nowhere. Behaviour matches the doc
     // comment above parseCommand; this test guards against silent change.
     // If we ever want to flip the default to "null", update both.
-    const packet = parseCommand('/whisper Bob', ChannelId.Default, protocol);
+    const packet = parseCommand('/whisper Bob', DEFAULT_CHANNEL_ID, protocol);
     expect(packet).not.toBeNull();
     expect(firstMessageType(packet!)).toBe(MessageType.Whisper);
   });

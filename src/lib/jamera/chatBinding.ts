@@ -3,7 +3,7 @@ import { ChatManager } from '../chat/ChatManager';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
 import type { NpcChatContext } from '../chat/npcContext';
 import type { GameClient } from '../net/common/GameClient';
-import { MessageType } from '../net/common/types';
+import type { TextMessageKind } from '../net/common/types';
 import { createGameMessageOverlay } from './gameMessageOverlay';
 import { loadSpellSlots, spellByWords } from '../spells';
 
@@ -29,14 +29,14 @@ export interface ChatBindingHandle {
   /** Activate NPC quick-reply chips in quick-chat mode. */
   setNpcContext(ctx: NpcChatContext | null): void;
   /** Show a short line in the on-screen game-message overlay. */
-  showGameMessage(messageClass: number, text: string): void;
+  showGameMessage(messageClass: TextMessageKind, text: string): void;
   destroy(): void;
 }
 
 export interface ChatBindingOptions {
   /**
-   * Fired when the server's death announcement lands — a 0xB4 of class
-   * MSG_EVENT_ADVANCE with the exact text "You are dead." (game.cpp:3941).
+   * Fired when the server's death announcement lands — a 0xB4 of kind
+   * `eventAdvance` (7.6 MSG_EVENT_ADVANCE) with the exact text "You are dead." (game.cpp:3941).
    * Jamera signals death this way because its ReloginWindow (0x28) call
    * site is commented out server-side (player.cpp:3398). Hooked here
    * instead of a second 0xB4 dispatcher handler: PacketDispatcher.on is
@@ -46,9 +46,6 @@ export interface ChatBindingOptions {
   onSmallStatus?: (text: string) => void;
 }
 
-/** 7.6 TextMessage class for advance/event lines (enums.h MSG_EVENT_ADVANCE). */
-const MSG_EVENT_ADVANCE = 0x13;
-
 const EMERGENCY_SPELL_LIMIT = 3;
 
 export function bindChat(
@@ -57,7 +54,7 @@ export function bindChat(
   opts: ChatBindingOptions = {},
 ): ChatBindingHandle {
   const protocol = client.getProtocol();
-  const manager = new ChatManager();
+  const manager = new ChatManager(protocol.chat.publicChannels);
   const gameMessages = createGameMessageOverlay(parent);
 
   const send = (packet: Parameters<GameClient['send']>[0]): void => {
@@ -100,8 +97,8 @@ export function bindChat(
   dispatcher.on(op.TextMessage, (p) => {
     const { messageClass, text } = protocol.chat.parseTextMessage(p);
     gameMessages.show(messageClass, text);
-    if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass,text)) opts.onSmallStatus(text);
-    if (messageClass === MSG_EVENT_ADVANCE && text === 'You are dead.') {
+    if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass, text)) opts.onSmallStatus(text);
+    if (messageClass === 'eventAdvance' && text === 'You are dead.') {
       try {
         opts.onDeathMessage?.();
       } catch (e) {
@@ -110,7 +107,7 @@ export function bindChat(
     }
     manager.handleMessage({
       senderName: 'Server',
-      messageType: MessageType.Say,
+      messageType: 'say',
       text,
       timestamp: Date.now(),
     });

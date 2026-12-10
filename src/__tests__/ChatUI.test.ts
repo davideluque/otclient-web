@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChatManager } from '../lib/chat/ChatManager';
 import { createChatUI } from '../lib/chat/ChatUI';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
-import { MessageType } from '../lib/net/common/types';
 
 function mountUi(manager: ChatManager): ReturnType<typeof createChatUI> {
   const ui = createChatUI(manager, new GameProtocol(), vi.fn());
@@ -22,7 +21,7 @@ describe('createChatUI message rendering', () => {
     manager.handleMessage({
       senderName: '<img src=x onerror="document.title=\'pwned\'">',
       text: '<b>bold</b><script>document.title="pwned"</script>',
-      messageType: MessageType.Say,
+      messageType: 'say',
       timestamp: 0,
     });
 
@@ -38,17 +37,16 @@ describe('createChatUI message rendering', () => {
 describe('ChatManager.subscribe (the chat API)', () => {
   it('notifies every subscriber per message and unsubscribes cleanly', async () => {
     const { ChatManager } = await import('../lib/chat/ChatManager');
-    const { MessageType } = await import('../lib/net/common/types');
     const manager = new ChatManager();
     const seen: string[] = [];
     const unsubA = manager.subscribe((m) => seen.push(`A:${m.text}`));
     manager.subscribe((m) => seen.push(`B:${m.text}`));
 
-    manager.handleMessage({ senderName: 'x', messageType: MessageType.Say, text: 'one', timestamp: 1 });
+    manager.handleMessage({ senderName: 'x', messageType: 'say', text: 'one', timestamp: 1 });
     expect(seen).toEqual(['A:one', 'B:one']);
 
     unsubA();
-    manager.handleMessage({ senderName: 'x', messageType: MessageType.Say, text: 'two', timestamp: 2 });
+    manager.handleMessage({ senderName: 'x', messageType: 'say', text: 'two', timestamp: 2 });
     expect(seen).toEqual(['A:one', 'B:one', 'B:two']);
   });
 });

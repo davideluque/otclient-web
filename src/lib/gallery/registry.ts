@@ -38,7 +38,6 @@ import { ChatManager } from '../chat/ChatManager';
 import { createChatUI } from '../chat/ChatUI';
 import { createFullChatView } from '../chat/FullChatView';
 import { resolveProtocolProfile } from '../net/createProtocol';
-import { MessageType, ChannelId } from '../net/common/types';
 
 export interface GalleryCtx {
   /** Inline area inside the gallery card (fixed-position components ignore it). */
@@ -543,8 +542,8 @@ export const ENTRIES: GalleryEntry[] = [
       + 'opcode bytes. The XSS knob proves hostile sender names render '
       + 'as text.',
     mount({ knobs, log }) {
-      const manager = new ChatManager();
       const protocol = resolveProtocolProfile('760').createGameProtocol();
+      const manager = new ChatManager(protocol.chat.publicChannels);
       const ui = createChatUI(manager, protocol, (packet) => {
         const bytes = packet.toUint8Array();
         log(`sent packet: 0x${bytes[0].toString(16).padStart(2, '0')} (${bytes.length} bytes)`);
@@ -555,21 +554,21 @@ export const ENTRIES: GalleryEntry[] = [
       knobs.button('Reopen chat', () => { ui.el.style.display = 'flex'; });
       let n = 0;
       knobs.button('Incoming say', () => manager.handleMessage({
-        senderName: 'Trinity', messageType: MessageType.Say,
+        senderName: 'Trinity', messageType: 'say',
         text: `hello from the gallery #${++n}`, timestamp: Date.now(),
       }));
       knobs.button('Incoming Game Chat msg', () => manager.handleMessage({
-        senderName: 'Loot Goblin', messageType: MessageType.Channel,
-        channelId: ChannelId.GameChat, text: 'channel message', timestamp: Date.now(),
+        senderName: 'Loot Goblin', messageType: 'channel',
+        channelId: protocol.chat.publicChannels[0].id, text: 'channel message', timestamp: Date.now(),
       }));
       knobs.button('Hostile sender name (XSS check)', () => manager.handleMessage({
-        senderName: '<img src=x onerror=alert(1)>', messageType: MessageType.Say,
+        senderName: '<img src=x onerror=alert(1)>', messageType: 'say',
         text: '<b>not bold</b>', timestamp: Date.now(),
       }));
       knobs.button('Spam 50 messages', () => {
         for (let i = 0; i < 50; i++) {
           manager.handleMessage({
-            senderName: 'Spammer', messageType: MessageType.Say,
+            senderName: 'Spammer', messageType: 'say',
             text: `spam ${i}`, timestamp: Date.now(),
           });
         }
@@ -585,8 +584,8 @@ export const ENTRIES: GalleryEntry[] = [
       + 'the ChatManager API. Shares history and channels with the '
       + 'compact overlay; both re-render via ChatManager.subscribe.',
     mount({ knobs, log }) {
-      const manager = new ChatManager();
       const protocol = resolveProtocolProfile('760').createGameProtocol();
+      const manager = new ChatManager(protocol.chat.publicChannels);
       const view = createFullChatView(manager, protocol, (packet) => {
         const bytes = packet.toUint8Array();
         log(`sent packet: 0x${bytes[0].toString(16).padStart(2, '0')} (${bytes.length} bytes)`);
@@ -595,7 +594,7 @@ export const ENTRIES: GalleryEntry[] = [
       knobs.button('Open', () => view.open());
       knobs.button('Close', () => view.close());
       knobs.button('Incoming say', () => manager.handleMessage({
-        senderName: 'Trinity', messageType: MessageType.Say,
+        senderName: 'Trinity', messageType: 'say',
         text: `full view message #${++n}`, timestamp: Date.now(),
       }));
       return () => view.destroy();

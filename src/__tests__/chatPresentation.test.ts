@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatManager } from '../lib/chat/ChatManager';
 import { createChatPresentation } from '../lib/chat/ChatPresentation';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
-import { ChannelId, MessageType } from '../lib/net/common/types';
+import { ChannelId, PUBLIC_CHANNELS } from '../lib/net/7.6/chatProtocol';
 import { keyboardOverlapHeight, isLandscapeLayout, readVisualViewport } from '../lib/chat/viewportChat';
 import { resolveNpcReplies, DEFAULT_NPC_REPLIES } from '../lib/chat/npcContext';
 
 afterEach(() => document.body.replaceChildren());
 
-function mountPresentation(manager = new ChatManager()) {
+function mountPresentation(manager = new ChatManager(PUBLIC_CHANNELS)) {
   const sent: unknown[] = [];
   const presentation = createChatPresentation({
     chatManager: manager,
@@ -58,7 +58,7 @@ describe('createChatPresentation', () => {
   it('tracks unread in glance and clears on openQuick', () => {
     const { presentation, manager } = mountPresentation();
     manager.handleMessage({
-      senderName: 'A', messageType: MessageType.Say, text: 'hi', timestamp: 1,
+      senderName: 'A', messageType: 'say', text: 'hi', timestamp: 1,
     });
     expect(manager.unreadCount).toBe(1);
     expect(document.querySelector('.chat-open-btn')!.classList.contains('has-unread')).toBe(true);
@@ -72,7 +72,7 @@ describe('createChatPresentation', () => {
     const { presentation, manager } = mountPresentation();
     manager.setActiveChannel(5);
     manager.handleMessage({
-      senderName: 'Bob', messageType: MessageType.Channel, channelId: 5,
+      senderName: 'Bob', messageType: 'channel', channelId: 5,
       text: 'shared', timestamp: 1,
     });
 
@@ -133,7 +133,7 @@ describe('createChatPresentation', () => {
     const { presentation, manager } = mountPresentation();
     manager.handleMessage({
       senderName: '<img src=x onerror=alert(1)>',
-      messageType: MessageType.Say,
+      messageType: 'say',
       text: '<b>x</b>',
       timestamp: 1,
     });
@@ -147,7 +147,7 @@ describe('createChatPresentation', () => {
     const { presentation, manager } = mountPresentation();
     for (let i = 0; i < 30; i++) {
       manager.handleMessage({
-        senderName: 'A', messageType: MessageType.Say, text: `line ${i}`, timestamp: i,
+        senderName: 'A', messageType: 'say', text: `line ${i}`, timestamp: i,
       });
     }
     presentation.openQuick();
@@ -165,7 +165,7 @@ describe('createChatPresentation', () => {
     });
 
     manager.handleMessage({
-      senderName: 'B', messageType: MessageType.Say, text: 'new while reading', timestamp: 99,
+      senderName: 'B', messageType: 'say', text: 'new while reading', timestamp: 99,
     });
     expect(messagesEl.textContent).toContain('new while reading');
     expect(scrollTop).toBe(200);
@@ -175,7 +175,7 @@ describe('createChatPresentation', () => {
   it('typing in the quick input does not rebuild the message list', () => {
     const { presentation, manager } = mountPresentation();
     manager.handleMessage({
-      senderName: 'A', messageType: MessageType.Say, text: 'hello', timestamp: 1,
+      senderName: 'A', messageType: 'say', text: 'hello', timestamp: 1,
     });
     presentation.openQuick();
 
@@ -234,16 +234,16 @@ describe('npcContext', () => {
 
 describe('ChatManager presentation state', () => {
   let manager: ChatManager;
-  beforeEach(() => { manager = new ChatManager(); });
+  beforeEach(() => { manager = new ChatManager(PUBLIC_CHANNELS); });
 
   it('bumps unread only in glance mode', () => {
     manager.handleMessage({
-      senderName: 'x', messageType: MessageType.Say, text: 'a', timestamp: 1,
+      senderName: 'x', messageType: 'say', text: 'a', timestamp: 1,
     });
     expect(manager.unreadCount).toBe(1);
     manager.setPresentationMode('quick');
     manager.handleMessage({
-      senderName: 'x', messageType: MessageType.Say, text: 'b', timestamp: 2,
+      senderName: 'x', messageType: 'say', text: 'b', timestamp: 2,
     });
     expect(manager.unreadCount).toBe(0);
   });

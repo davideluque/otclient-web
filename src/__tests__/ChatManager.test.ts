@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ChatManager, type SpeechBubble } from '../lib/chat/ChatManager';
+import { ChatManager, DEFAULT_CHANNEL_ID, type SpeechBubble } from '../lib/chat/ChatManager';
 import { composeSpeech } from '../lib/chat/SpeechBubbleRenderer';
-import { MessageType, ChannelId, type ChatMessage } from '../lib/net/common/types';
+import type { ChatMessage, SpeakKind } from '../lib/net/common/types';
+import { ChannelId, PUBLIC_CHANNELS } from '../lib/net/7.6/chatProtocol';
 
 function makeMsg(overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {
     senderName: 'Player',
-    messageType: MessageType.Say,
+    messageType: 'say',
     text: 'Hello',
     timestamp: Date.now(),
     ...overrides,
@@ -17,28 +18,28 @@ describe('ChatManager', () => {
   let chat: ChatManager;
 
   beforeEach(() => {
-    chat = new ChatManager();
+    chat = new ChatManager(PUBLIC_CHANNELS);
   });
 
   it('starts with default channels', () => {
     const channels = chat.channelList;
     expect(channels.length).toBeGreaterThanOrEqual(4);
-    expect(chat.getChannel(ChannelId.Default)).toBeDefined();
+    expect(chat.getChannel(DEFAULT_CHANNEL_ID)).toBeDefined();
     expect(chat.getChannel(ChannelId.Trade)).toBeDefined();
   });
 
   it('starts with Default as active channel', () => {
-    expect(chat.activeChannelId).toBe(ChannelId.Default);
+    expect(chat.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
   });
 
   it('routes Say messages to Default channel', () => {
-    chat.handleMessage(makeMsg({ messageType: MessageType.Say, position: { x: 0, y: 0, z: 7 } }));
-    expect(chat.getChannel(ChannelId.Default)!.messages).toHaveLength(1);
+    chat.handleMessage(makeMsg({ messageType: 'say', position: { x: 0, y: 0, z: 7 } }));
+    expect(chat.getChannel(DEFAULT_CHANNEL_ID)!.messages).toHaveLength(1);
   });
 
   it('routes Channel messages to the specified channel', () => {
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Channel,
+      messageType: 'channel',
       channelId: ChannelId.Trade,
       text: 'Selling sword',
     }));
@@ -54,7 +55,7 @@ describe('ChatManager', () => {
 
   it('ignores switching to non-existent channel', () => {
     chat.setActiveChannel(9999);
-    expect(chat.activeChannelId).toBe(ChannelId.Default);
+    expect(chat.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
   });
 
   it('adds and removes channels', () => {
@@ -82,7 +83,7 @@ describe('ChatManager', () => {
 
   it('preserves channel messages even when channel metadata has not arrived yet', () => {
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Channel,
+      messageType: 'channel',
       channelId: 100,
       text: 'Server channel text',
     }));
@@ -99,12 +100,12 @@ describe('ChatManager', () => {
     chat.addChannel(100, 'Custom');
     chat.setActiveChannel(100);
     chat.removeChannel(100);
-    expect(chat.activeChannelId).toBe(ChannelId.Default);
+    expect(chat.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
   });
 
   it('creates speech bubbles for Say messages with position', () => {
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say,
+      messageType: 'say',
       position: { x: 100, y: 200, z: 7 },
       text: 'Hi there!',
     }));
@@ -115,7 +116,7 @@ describe('ChatManager', () => {
 
   it('does not create speech bubbles for Channel messages', () => {
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Channel,
+      messageType: 'channel',
       channelId: ChannelId.Trade,
     }));
     expect(chat.speechBubbles).toHaveLength(0);
@@ -124,13 +125,13 @@ describe('ChatManager', () => {
   it('stacks repeated speech from the same speaker into one bubble', () => {
     const t = Date.now();
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say,
+      messageType: 'say',
       position: { x: 100, y: 200, z: 7 },
       text: 'exura',
       timestamp: t,
     }));
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say,
+      messageType: 'say',
       position: { x: 100, y: 201, z: 7 },
       text: 'exura vita',
       timestamp: t + 500,
@@ -143,7 +144,7 @@ describe('ChatManager', () => {
     // A different speaker gets their own bubble.
     chat.handleMessage(makeMsg({
       senderName: 'Other',
-      messageType: MessageType.Say,
+      messageType: 'say',
       position: { x: 101, y: 200, z: 7 },
       text: 'hi',
       timestamp: t + 600,
@@ -154,23 +155,23 @@ describe('ChatManager', () => {
   it('drops an immediate duplicate spell echo but keeps a later genuine cast', () => {
     const t = Date.now();
     const spell = {
-      senderName: 'Player', messageType: MessageType.Say, text: 'exura',
+      senderName: 'Player', messageType: 'say' as const, text: 'exura',
       position: { x: 100, y: 200, z: 7 },
     };
     chat.handleMessage(makeMsg({ ...spell, timestamp: t }));
     chat.handleMessage(makeMsg({ ...spell, timestamp: t + 20 }));
-    expect(chat.getChannel(ChannelId.Default)?.messages).toHaveLength(1);
+    expect(chat.getChannel(DEFAULT_CHANNEL_ID)?.messages).toHaveLength(1);
     expect(chat.speechBubbles[0].text).toBe('exura');
 
     chat.handleMessage(makeMsg({ ...spell, timestamp: t + 2000 }));
-    expect(chat.getChannel(ChannelId.Default)?.messages).toHaveLength(2);
+    expect(chat.getChannel(DEFAULT_CHANNEL_ID)?.messages).toHaveLength(2);
     expect(chat.speechBubbles[0].text).toBe('exura\nexura');
   });
 
   it('drops a duplicate spell echo even when another creature speaks between it', () => {
     const t = Date.now();
     const spell = {
-      senderName: 'Player', messageType: MessageType.Say, text: 'exura',
+      senderName: 'Player', messageType: 'say' as const, text: 'exura',
       position: { x: 100, y: 200, z: 7 },
     };
     chat.handleMessage(makeMsg({ ...spell, timestamp: t }));
@@ -180,7 +181,7 @@ describe('ChatManager', () => {
     }));
     chat.handleMessage(makeMsg({ ...spell, timestamp: t + 20 }));
 
-    expect(chat.getChannel(ChannelId.Default)?.messages.map((message) => message.text))
+    expect(chat.getChannel(DEFAULT_CHANNEL_ID)?.messages.map((message) => message.text))
       .toEqual(['exura', 'Grrr']);
     expect(chat.speechBubbles.find((bubble) => bubble.senderName === 'Player')?.text).toBe('exura');
   });
@@ -189,7 +190,7 @@ describe('ChatManager', () => {
     const t = Date.now();
     for (let i = 0; i < 14; i++) {
       chat.handleMessage(makeMsg({
-        messageType: MessageType.Say,
+        messageType: 'say',
         position: { x: 0, y: 0, z: 7 },
         text: `line${i}`,
         timestamp: t + i,
@@ -204,11 +205,11 @@ describe('ChatManager', () => {
     // A long text then a quick "hi" must not cut the long one short.
     chat.cleanupBubbles(t + 100000);
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say, position: { x: 0, y: 0, z: 7 },
+      messageType: 'say', position: { x: 0, y: 0, z: 7 },
       text: 'x'.repeat(100), timestamp: t, // expires t + 6000
     }));
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say, position: { x: 0, y: 0, z: 7 },
+      messageType: 'say', position: { x: 0, y: 0, z: 7 },
       text: 'hi', timestamp: t + 100, // own duration would end at t + 3100
     }));
     expect(chat.speechBubbles[0].expiresAt).toBe(t + 6000);
@@ -219,19 +220,19 @@ describe('ChatManager', () => {
     const short = 'hi'; // floor: 3000ms
     const long = 'x'.repeat(100); // 100 × 60ms = 6000ms
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say, position: { x: 0, y: 0, z: 7 }, text: short, timestamp: t,
+      messageType: 'say', position: { x: 0, y: 0, z: 7 }, text: short, timestamp: t,
     }));
     expect(chat.speechBubbles[0].expiresAt).toBe(t + 3000);
     chat.cleanupBubbles(t + 10000);
 
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say, position: { x: 0, y: 0, z: 7 }, text: long, timestamp: t,
+      messageType: 'say', position: { x: 0, y: 0, z: 7 }, text: long, timestamp: t,
     }));
     expect(chat.speechBubbles[0].expiresAt).toBe(t + 6000);
     chat.cleanupBubbles(t + 10000);
 
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Yell, position: { x: 0, y: 0, z: 7 }, text: short, timestamp: t,
+      messageType: 'yell', position: { x: 0, y: 0, z: 7 }, text: short, timestamp: t,
     }));
     expect(chat.speechBubbles[0].expiresAt).toBe(t + 6000);
   });
@@ -239,7 +240,7 @@ describe('ChatManager', () => {
   it('cleans up expired speech bubbles', () => {
     const now = Date.now();
     chat.handleMessage(makeMsg({
-      messageType: MessageType.Say,
+      messageType: 'say',
       position: { x: 0, y: 0, z: 7 },
     }));
     expect(chat.speechBubbles).toHaveLength(1);
@@ -253,33 +254,33 @@ describe('ChatManager', () => {
     for (let i = 0; i < 250; i++) {
       chat.handleMessage(makeMsg({ text: `msg ${i}` }));
     }
-    expect(chat.getChannel(ChannelId.Default)!.messages.length).toBeLessThanOrEqual(200);
+    expect(chat.getChannel(DEFAULT_CHANNEL_ID)!.messages.length).toBeLessThanOrEqual(200);
   });
 });
 
 describe('composeSpeech (classic on-screen format)', () => {
-  function bubble(messageType: number, text = 'exura'): SpeechBubble {
+  function bubble(messageType: SpeakKind, text = 'exura'): SpeechBubble {
     return { senderName: 'Gurz', text, messageType, x: 0, y: 0, z: 7, expiresAt: 0 };
   }
 
   it('players speak yellow with the says:/whispers:/yells: prefix', () => {
-    expect(composeSpeech(bubble(MessageType.Say)))
+    expect(composeSpeech(bubble('say')))
       .toEqual({ text: 'Gurz says:\nexura', monster: false });
-    expect(composeSpeech(bubble(MessageType.Whisper)))
+    expect(composeSpeech(bubble('whisper')))
       .toEqual({ text: 'Gurz whispers:\nexura', monster: false });
-    expect(composeSpeech(bubble(MessageType.Yell)))
+    expect(composeSpeech(bubble('yell')))
       .toEqual({ text: 'Gurz yells:\nexura', monster: false });
   });
 
   it('monsters get bare orange text, no prefix', () => {
-    expect(composeSpeech(bubble(MessageType.MonsterSay, 'Grrr')))
+    expect(composeSpeech(bubble('monsterSay', 'Grrr')))
       .toEqual({ text: 'Grrr', monster: true });
-    expect(composeSpeech(bubble(MessageType.MonsterYell, 'GRAAR')))
+    expect(composeSpeech(bubble('monsterYell', 'GRAAR')))
       .toEqual({ text: 'GRAAR', monster: true });
   });
 
   it('stacked lines stay under one prefix', () => {
-    expect(composeSpeech(bubble(MessageType.Say, 'exura\nexura vita')))
+    expect(composeSpeech(bubble('say', 'exura\nexura vita')))
       .toEqual({ text: 'Gurz says:\nexura\nexura vita', monster: false });
   });
 });

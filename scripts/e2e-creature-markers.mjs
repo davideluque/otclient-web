@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
-test('creature markers appear and clear in Battle and on the map', async ({page}, testInfo) => {
+test('creature markers appear and clear in Battle text and as map icons', async ({page}, testInfo) => {
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({body}));
   }
@@ -27,7 +27,18 @@ test('creature markers appear and clear in Battle and on the map', async ({page}
     visibleText(window.jameraPixi.stage);
     return labels;
   });
+  const mapIcons = () => page.evaluate(() => {
+    const found = [];
+    function walk(node) {
+      if (!node.visible || !node.renderable) return;
+      if (node.label === 'skull-icon' || node.label === 'shield-icon') found.push(node.label);
+      node.children?.forEach(walk);
+    }
+    walk(window.jameraPixi.stage);
+    return found.sort();
+  });
   await expect.poll(mapName).toEqual(['Other player']);
+  await expect.poll(mapIcons).toEqual([]);
   for (const enabled of [true, false]) {
     await page.locator('.game-menu-btn').click();
     await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
@@ -36,11 +47,13 @@ test('creature markers appear and clear in Battle and on the map', async ({page}
     await page.locator('.full-chat-close').click();
     if (enabled) {
       await expect(player.locator('.markers')).toHaveText('☠ Red ⛨ Leader');
-      await expect.poll(mapName).toEqual(['Other player ☠ Red ⛨ Leader']);
+      await expect.poll(mapName).toEqual(['Other player']);
+      await expect.poll(mapIcons).toEqual(['shield-icon', 'skull-icon']);
       await page.screenshot({ path: testInfo.outputPath('marked-player.png') });
     } else {
       await expect(player.locator('.markers')).toHaveCount(0);
       await expect.poll(mapName).toEqual(['Other player']);
+      await expect.poll(mapIcons).toEqual([]);
     }
   }
 });

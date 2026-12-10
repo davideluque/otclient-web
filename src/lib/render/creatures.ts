@@ -1,10 +1,12 @@
-import { creatureMarkerLabel } from '../creatureLabel';
 import { Container, Graphics } from 'pixi.js';
-import { readPixelDisplacement, renderPlayer, type TintedTextureCache } from '../tileRenderer';
+import {
+  readPixelDisplacement, renderPlayer, renderTile, tileTextureLookup, type AnimatedSprite, type TintedTextureCache,
+} from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
 import { createNameplate, type NameplateHandle } from './nameplate';
 import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { Direction } from '../player';
+import type { ResolvedTile } from '../tileMap';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from './region';
@@ -85,14 +87,15 @@ export function drawCreatures(
       // an unseen plate is destroyed below and rebuilt on return.
       if (c.z !== world.playerZ) continue;
       seen.add(c.id);
-      const markers = creatureMarkerLabel(c);
-      const label = markers ? c.name + ' ' + markers : c.name;
+      // Skull / party-shield state is drawn as icons beside the bar; the
+      // battle list keeps the textual form.
+      const markers = { skull: c.skull, shield: c.shield };
       let plate = nameplates.get(c.id);
       if (!plate) {
-        plate = createNameplate(label, c.health);
+        plate = createNameplate(c.name, c.health, markers);
         nameplates.set(c.id, plate);
       } else {
-        plate.update(label, c.health);
+        plate.update(c.name, c.health, markers);
       }
       plate.container.x = plateCenterX(c, atlas);
       plate.container.y = c.y * TILE_SIZE - 14;
@@ -159,7 +162,8 @@ function renderCreature(
   tintedCache: TintedTextureCache,
   animationPhase: number,
 ): Container | null {
-  if (!c.outfit || c.outfit.lookType === 0) return null; // invisible / item-look: not drawn yet
+  if (!c.outfit) return null;
+  if (c.outfit.lookType === 0) return c.outfit.lookTypeEx ? renderItemLook(c, atlas) : null; // else invisible
   return renderPlayer(
     {
       x: c.x,
@@ -184,4 +188,19 @@ function renderCreature(
     atlas.layout,
     tintedCache,
   );
+}
+
+/**
+ * A creature whose outfit is lookType 0 + an item client id (e.g. a
+ * "mimic" chest or a monster dressed as a rock) is drawn as that item's
+ * first animation frame on the creature's tile.
+ */
+function renderItemLook(c: WorldCreature, atlas: SpriteAtlas): Container | null {
+  const container = new Container();
+  const ignored: AnimatedSprite[] = [];
+  renderTile(
+    { x: c.x, y: c.y, z: c.z, flags: 0, items: [{ clientId: c.outfit.lookTypeEx! }] } satisfies ResolvedTile,
+    container, ignored, atlas.datIndex, tileTextureLookup(atlas.atlasTextures, atlas.layout),
+  );
+  return container.children.length > 0 ? container : null;
 }

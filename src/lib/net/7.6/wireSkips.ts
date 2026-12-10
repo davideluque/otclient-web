@@ -25,8 +25,6 @@ export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GamePr
   // GM permission block (32 bytes) sent right after LoginInfo for GM
   // accounts. We don't render a GM UI.
   dispatcher.on(serverOp.GMActions, skipBytes(32));
-  // Login queue: message string + U8 retry seconds.
-  dispatcher.on(serverOp.LoginQueue, (p) => { p.getString(); p.skip(1); });
   // Death → relogin prompt. Opcode only.
   dispatcher.on(serverOp.ReloginWindow, consumeOpcodeOnly);
 
@@ -47,20 +45,6 @@ export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GamePr
   // Inventory — an inventory UI will replace these.
   dispatcher.on(serverOp.InventorySet, (p) => { p.skip(1); parseItem(p); });
   dispatcher.on(serverOp.InventoryClear, skipBytes(1));
-
-  // NPC shop window (0x7A-0x7C) — the shop binding replaces these.
-  dispatcher.on(serverOp.ShopOpen, (p) => {
-    p.getString(); // npc name
-    const count = p.getU16();
-    // U16 serverId, U16 clientSpriteId, U8 subType, name, U32 buy, U32 sell
-    for (let i = 0; i < count; i++) { p.skip(5); p.getString(); p.skip(8); }
-  });
-  dispatcher.on(serverOp.ShopGoods, (p) => {
-    p.skip(4); // money
-    const count = p.getU8();
-    p.skip(count * 4); // U16 serverId + U16 owned count each
-  });
-  dispatcher.on(serverOp.ShopClose, consumeOpcodeOnly);
 
   // Trade windows.
   const trade = (p: InputPacket): void => {

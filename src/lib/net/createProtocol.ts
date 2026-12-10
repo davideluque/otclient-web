@@ -10,6 +10,7 @@
 
 import type { GameProtocol, ProtocolConfig } from './common/types';
 import { GameProtocol as Protocol76 } from './7.6/GameProtocol';
+import { JameraGameProtocol } from './7.6/jamera/JameraGameProtocol';
 
 export interface ProtocolProfile {
   /** Profile key, e.g. '760'. */
@@ -30,9 +31,14 @@ export interface ProtocolProfile {
  * Canonical OT 7.6 (wire 760) and Jamera's 7.6 variant (wire 761). Both use
  * the 7.6 asset set.
  */
-const PROFILES_76: Readonly<Record<string, { wireVersion: number; assetsDir: string }>> = {
-  '760': { wireVersion: 760, assetsDir: 'assets/760' },
-  '761': { wireVersion: 761, assetsDir: 'assets/760' },
+const PROFILES_76: Readonly<Record<string, {
+  wireVersion: number;
+  assetsDir: string;
+  create: new (config: Partial<ProtocolConfig>) => GameProtocol;
+}>> = {
+  '760': { wireVersion: 760, assetsDir: 'assets/760', create: Protocol76 },
+  // Jamera = canonical 7.6 + server extensions (NPC shop, login queue).
+  '761': { wireVersion: 761, assetsDir: 'assets/760', create: JameraGameProtocol },
 };
 
 /** Profile used by the Jamera login screen (7.6 wire, clientVersion 761). */
@@ -45,11 +51,11 @@ export function resolveProtocolProfile(version: string): ProtocolProfile {
       `Unsupported client version '${version}'. Supported: ${Object.keys(PROFILES_76).join(', ')}.`,
     );
   }
-  const { wireVersion, assetsDir } = entry;
+  const { wireVersion, assetsDir, create: Impl } = entry;
   return {
     version,
     assetsDir,
     wireVersion,
-    createGameProtocol: (config = {}) => new Protocol76({ clientVersion: wireVersion, ...config }),
+    createGameProtocol: (config = {}) => new Impl({ clientVersion: wireVersion, ...config }),
   };
 }

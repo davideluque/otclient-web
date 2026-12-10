@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { resolveProtocolProfile } from '../lib/net/createProtocol';
 
 describe('resolveProtocolProfile', () => {
@@ -28,6 +29,37 @@ describe('resolveProtocolProfile', () => {
     const protocol = resolveProtocolProfile('760').createGameProtocol();
     expect(protocol.clientOpcodes.Ping).toBe(0x1e);
     expect(typeof protocol.registerWireSkips).toBe('function');
+  });
+
+  describe('Jamera overlay', () => {
+    const registeredOpcodes = (version: string): Set<number> => {
+      const protocol = resolveProtocolProfile(version).createGameProtocol();
+      const dispatcher = new PacketDispatcher();
+      const seen = new Set<number>();
+      const on = dispatcher.on.bind(dispatcher);
+      dispatcher.on = (opcode, handler) => { seen.add(opcode); on(opcode, handler); };
+      protocol.registerWireSkips(dispatcher);
+      return seen;
+    };
+
+    it('canonical 760 has no shop, shop opcodes, login queue or their wire skips', () => {
+      const protocol = resolveProtocolProfile('760').createGameProtocol();
+      expect(protocol.shop).toBeUndefined();
+      expect(protocol.serverOpcodes.ShopOpen).toBeUndefined();
+      expect(protocol.login.readQueue).toBeUndefined();
+      const seen = registeredOpcodes('760');
+      for (const op of [0x7a, 0x7b, 0x7c, 0x16]) expect(seen.has(op)).toBe(false);
+    });
+
+    it('761 has the shop, its opcodes, the login queue and their wire skips', () => {
+      const protocol = resolveProtocolProfile('761').createGameProtocol();
+      expect(protocol.shop).toBeDefined();
+      expect([protocol.serverOpcodes.ShopOpen, protocol.serverOpcodes.ShopGoods, protocol.serverOpcodes.ShopClose])
+        .toEqual([0x7a, 0x7b, 0x7c]);
+      expect(protocol.login.readQueue).toBeDefined();
+      const seen = registeredOpcodes('761');
+      for (const op of [0x7a, 0x7b, 0x7c, 0x16]) expect(seen.has(op)).toBe(true);
+    });
   });
 
   it('throws a clear error for unknown versions', () => {

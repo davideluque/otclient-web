@@ -41,10 +41,6 @@ export const ClientOp = {
   // Actions
   ThrowItem: 0x78,
 
-  // NPC shop window (jamera extension, docs/protocol/npc-shop.md)
-  ShopBuy: 0x7a,
-  ShopSell: 0x7b,
-  ShopClose: 0x7c,
   UseItem: 0x82,
   UseItemWith: 0x83,
   UseItemOnCreature: 0x84,
@@ -84,7 +80,6 @@ export const ServerOp = {
   GMActions: 0x0b,
   // Protocol76::disconnectClient during game login: reason string, then close.
   GameLoginRefusal: 0x14,
-  LoginQueue: 0x16,
   Ping: 0x1e,
   ReloginWindow: 0x28,
 
@@ -120,9 +115,6 @@ export const ServerOp = {
   ContainerAddItem: 0x70,
   ContainerUpdateItem: 0x71,
   ContainerRemoveItem: 0x72,
-  ShopOpen: 0x7a,
-  ShopGoods: 0x7b,
-  ShopClose: 0x7c,
   TradeRequest: 0x7d,
   TradeRequestAck: 0x7e,
   TradeClose: 0x7f,

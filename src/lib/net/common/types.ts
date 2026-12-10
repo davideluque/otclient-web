@@ -224,7 +224,7 @@ export interface LoginQueue {
 
 export interface LoginProtocol {
   /** Consume a game-login queue response, leaving other packets untouched. */
-  readQueue(packet: InputPacket): LoginQueue | null;
+  readQueue?(packet: InputPacket): LoginQueue | null;
   buildLoginRequest(accountNumber: number, password: string): OutputPacket;
   buildGameLogin(accountNumber: number, characterName: string, password: string): OutputPacket;
   parseLoginResponse(packet: InputPacket): LoginResponse | LoginError;
@@ -646,7 +646,8 @@ export interface ServerOpcodes {
   readonly LoginCharacterList: number;
   readonly SelfAppear: number;
   readonly GMActions: number;
-  readonly LoginQueue: number;
+  /** Login queue frame on the game socket; absent on protocols without one. */
+  readonly LoginQueue?: number;
   readonly Ping: number;
   readonly ReloginWindow: number;
   readonly MapDescription: number;
@@ -674,9 +675,9 @@ export interface ServerOpcodes {
   readonly ContainerAddItem: number;
   readonly ContainerUpdateItem: number;
   readonly ContainerRemoveItem: number;
-  readonly ShopOpen: number;
-  readonly ShopGoods: number;
-  readonly ShopClose: number;
+  readonly ShopOpen?: number;
+  readonly ShopGoods?: number;
+  readonly ShopClose?: number;
   readonly TradeRequest: number;
   readonly TradeRequestAck: number;
   readonly TradeClose: number;
@@ -772,7 +773,8 @@ export interface GameProtocol {
   readonly actions: ActionsProtocol;
   readonly party: PartyProtocol;
   readonly containers: ContainersProtocol;
-  readonly shop: ShopProtocol;
+  /** NPC shop window; only server-custom extensions provide one (e.g. Jamera). */
+  readonly shop?: ShopProtocol;
   readonly effects: EffectsProtocol;
   readonly vip: VipProtocol;
   readonly textWindows: TextWindowProtocol;

@@ -3,15 +3,6 @@ import { InputPacket } from '../common/InputPacket';
 import type { CharacterInfo, LoginResponse, LoginError } from '../common/types';
 import { ServerOp } from './opcodes';
 
-import type { LoginQueue } from '../common/types';
-
-/** Jamera Protocol76::login sends the queue on the game socket, then closes it. */
-export function readQueue(packet: InputPacket): LoginQueue | null {
-  if (packet.peekU8() !== ServerOp.LoginQueue) return null;
-  packet.skip(1);
-  return { message: packet.getString(), seconds: packet.getU8() };
-}
-
 const CLIENT_OS = 2; // Windows
 const DEFAULT_CLIENT_VERSION = 760;
 

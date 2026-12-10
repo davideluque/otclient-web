@@ -222,7 +222,7 @@ export class GameClient {
    * mounted. Returns true when the frame should be dispatched as game data.
    */
   private admitFirstGameFrame(packet: InputPacket): boolean {
-    const queue = this.protocol.login.readQueue(packet);
+    const queue = this.protocol.login.readQueue?.(packet) ?? null;
     if (queue) {
       // Detaches the close handler, so the server's own close after the
       // queue frame cannot overwrite 'queued' with 'disconnected'.

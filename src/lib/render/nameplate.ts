@@ -1,5 +1,6 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { healthBand, font } from '../ui/tokens';
+import type { CreatureMarkers } from '../net/common/types';
 
 /**
  * Classic-Tibia nameplate above a creature: a 27×4 health bar (1px black
@@ -23,9 +24,61 @@ function colorForPercent(percent: number): number {
   return healthBand.darkerRed;
 }
 
+const ICON_SIZE = 7;
+const ICON_GAP = 1;
+
+// 'X' = icon colour, 'o' = dark detail, '.' = transparent. Procedural, so no sprite assets.
+const SKULL_BITMAP = [
+  '.XXXXX.',
+  'XXXXXXX',
+  'XooXooX',
+  'XXXXXXX',
+  '.XXXXX.',
+  '..XoX..',
+  '..XXX..',
+];
+const SHIELD_BITMAP = [
+  'XXXXXXX',
+  'XoooooX',
+  'XoXXXoX',
+  'XoXXXoX',
+  'XoXXXoX',
+  '.XoooX.',
+  '..XoX..',
+];
+
+const SKULL_COLORS: Record<NonNullable<CreatureMarkers['skull']>, number> = {
+  Yellow: 0xffe600,
+  Green: 0x20d020,
+  White: 0xffffff,
+  Red: 0xff2020,
+};
+// Jamera const76.h: 1 white-yellow (inviting you), 2 white-blue (invited), 3 blue (member), 4 yellow (leader).
+const SHIELD_COLORS: Record<NonNullable<CreatureMarkers['shield']>, number> = {
+  'Inviting you': 0xffe680,
+  Invited: 0xc8d8ff,
+  Member: 0x3a7bff,
+  Leader: 0xffd800,
+};
+
+function drawIcon(label: string, bitmap: readonly string[], color: number, x: number): Graphics {
+  const icon = new Graphics();
+  icon.label = label;
+  bitmap.forEach((row, py) => {
+    for (let px = 0; px < row.length; px++) {
+      const cell = row[px];
+      if (cell === '.') continue;
+      icon.rect(px, py, 1, 1).fill(cell === 'X' ? color : 0x000000);
+    }
+  });
+  icon.x = x;
+  icon.y = BAR_HEIGHT / 2 - ICON_SIZE / 2;
+  return icon;
+}
+
 export interface NameplateHandle {
   readonly container: Container;
-  update(name: string, healthPercent: number): void;
+  update(name: string, healthPercent: number, markers?: CreatureMarkers): void;
   destroy(): void;
 }
 
@@ -33,7 +86,9 @@ export interface NameplateHandle {
  * The container's local origin is the bar's top-center: position it with
  * `container.x = tileCenterX; container.y = aboveHeadY`.
  */
-export function createNameplate(name: string, healthPercent: number): NameplateHandle {
+export function createNameplate(
+  name: string, healthPercent: number, markers: CreatureMarkers = {},
+): NameplateHandle {
   const container = new Container();
 
   const bar = new Graphics();
@@ -53,8 +108,29 @@ export function createNameplate(name: string, healthPercent: number): NameplateH
 
   let lastName = '';
   let lastPercent = -1;
+  let skullIcon: Graphics | null = null;
+  let shieldIcon: Graphics | null = null;
+  let lastSkull: CreatureMarkers['skull'];
+  let lastShield: CreatureMarkers['shield'];
 
-  function update(nextName: string, percent: number): void {
+  /** Skull sits left of the bar, party shield right of it, like the classic client. */
+  function syncIcons({ skull, shield }: CreatureMarkers): void {
+    if (skull !== lastSkull) {
+      skullIcon?.destroy();
+      skullIcon = skull ? drawIcon('skull-icon', SKULL_BITMAP, SKULL_COLORS[skull], -BAR_WIDTH / 2 - ICON_GAP - ICON_SIZE) : null;
+      if (skullIcon) container.addChild(skullIcon);
+      lastSkull = skull;
+    }
+    if (shield !== lastShield) {
+      shieldIcon?.destroy();
+      shieldIcon = shield ? drawIcon('shield-icon', SHIELD_BITMAP, SHIELD_COLORS[shield], BAR_WIDTH / 2 + ICON_GAP) : null;
+      if (shieldIcon) container.addChild(shieldIcon);
+      lastShield = shield;
+    }
+  }
+
+  function update(nextName: string, percent: number, nextMarkers: CreatureMarkers = {}): void {
+    syncIcons(nextMarkers);
     const clamped = Math.max(0, Math.min(100, percent));
 
     if (nextName !== lastName) {
@@ -80,7 +156,7 @@ export function createNameplate(name: string, healthPercent: number): NameplateH
     }
   }
 
-  update(name, healthPercent);
+  update(name, healthPercent, markers);
 
   return {
     container,

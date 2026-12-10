@@ -63,13 +63,14 @@ export function parseCreatureOutfit(packet: InputPacket): CreatureOutfitEvent {
   // later read in the frame.
   const lookType = packet.getU8();
   let head = 0, body = 0, legs = 0, feet = 0;
+  let lookTypeEx: number | undefined;
   if (lookType !== 0) {
     head = packet.getU8();
     body = packet.getU8();
     legs = packet.getU8();
     feet = packet.getU8();
   } else {
-    packet.getU16(); // lookTypeEx item id — not rendered yet
+    lookTypeEx = packet.getU16();
   }
-  return { type: 'outfit', creatureId, lookType, head, body, legs, feet };
+  return { type: 'outfit', creatureId, lookType, head, body, legs, feet, ...(lookTypeEx && { lookTypeEx }) };
 }

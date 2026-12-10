@@ -146,6 +146,27 @@ describe('parseMapDescription', () => {
     expect(creature.speed).toBe(220);
   });
 
+  it('keeps the item id of a creature that looks like an item (lookType 0)', () => {
+    const out = new OutputPacket();
+    out.addU16(100); // ground item
+    out.addU16(0x0061);
+    out.addU32(0);
+    out.addU32(777);
+    out.addString('Chest');
+    out.addU8(100);      // health
+    out.addU8(2);        // direction
+    out.addU8(0);        // lookType 0 = looks like an item...
+    out.addU16(1234);    // ...followed by its item client id
+    out.addU8(0); out.addU8(0); // light
+    out.addU16(100);     // speed
+    out.addU8(0); out.addU8(0); // skull + shield
+    pushSkipMarker(out, 0);
+    fillEmptyFloors(out, 7);
+
+    const tiles = parseMapDescription(new InputPacket(out.toArrayBuffer()), 10, 10, 10, 10, 7);
+    expect(tiles[0].creatures[0].outfit).toMatchObject({ lookType: 0, lookTypeEx: 1234 });
+  });
+
   it('handles a single skip marker spanning multiple empty tiles within a floor', () => {
     // 4 tiles on z=7, all empty. One skip marker with count=3 covers the
     // current slot + 3 more. Then 7 empty floors.

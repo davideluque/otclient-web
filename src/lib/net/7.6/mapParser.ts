@@ -194,13 +194,14 @@ export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature 
   // followed by the item's U16 client ID instead of the four colors.
   const lookType = packet.getU8();
   let head = 0, body = 0, legs = 0, feet = 0;
+  let lookTypeEx: number | undefined;
   if (lookType !== 0) {
     head = packet.getU8();
     body = packet.getU8();
     legs = packet.getU8();
     feet = packet.getU8();
   } else {
-    packet.getU16(); // lookTypeEx item id — not rendered yet
+    lookTypeEx = packet.getU16();
   }
 
   // Light
@@ -222,7 +223,7 @@ export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature 
     shield,
     health,
     direction,
-    outfit: { lookType, head, body, legs, feet },
+    outfit: { lookType, head, body, legs, feet, ...(lookTypeEx && { lookTypeEx }) },
     lightLevel,
     lightColor,
     speed,

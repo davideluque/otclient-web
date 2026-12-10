@@ -50,7 +50,7 @@
   },
   "dependencies": {
     "pixi.js": "^8.23.0",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "overrides": {
     "esbuild": "0.28.1",

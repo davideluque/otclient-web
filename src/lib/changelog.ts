@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-10', text: 'Your other controller slots keep their assignments when a saved action is unavailable in this version.' },
   { date: '2026-12-10', text: 'Settings now fills the screen. Choose a section to change its settings, with labelled choices and blue focus indicators on TV and phone.' },
   { date: '2026-12-10', text: 'Releasing the movement stick or D-pad between screen updates stops the controller from repeating the last direction.' },
   { date: '2026-12-10', text: 'After a menu closes over a newly opened corpse, releasing the movement stick and pressing the D-pad no longer takes one more step.' },

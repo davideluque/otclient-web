@@ -10,8 +10,9 @@ const castable = (word: string): string => spellByWords(word)?.parameter ? '' : 
 export function loadBindings(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (Array.isArray(value) && value.length === layers.length * slots.length
-      && value.every((word) => word === '' || typeof word === 'string' && (spellByWords(word) || namedAction(word)))) return value.map(castable);
+    if (Array.isArray(value) && value.length === layers.length * slots.length) {
+      return value.map(word => typeof word === 'string' && (spellByWords(word) || namedAction(word)) ? castable(word) : '');
+    }
   } catch { /* Use the current touch slots on first use or invalid data. */ }
   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(castable);
 }

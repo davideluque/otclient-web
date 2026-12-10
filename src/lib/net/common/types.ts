@@ -47,6 +47,8 @@ export interface MapCreature extends CreatureMarkers {
     body: number;
     legs: number;
     feet: number;
+    /** Item client id for creatures that look like an item (lookType 0). */
+    lookTypeEx?: number;
   };
   lightLevel: number;
   lightColor: number;
@@ -121,6 +123,8 @@ export interface CreatureOutfitEvent {
   body: number;
   legs: number;
   feet: number;
+  /** Item client id when lookType is 0 (creature looks like an item). */
+  lookTypeEx?: number;
 }
 
 export type CreatureEvent =

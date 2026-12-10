@@ -661,7 +661,10 @@ export class GameWorld {
     const ev = this.protocol.creature.parseOutfit(packet);
     const wc = this.creatures.get(ev.creatureId);
     if (wc) {
-      wc.outfit = { lookType: ev.lookType, head: ev.head, body: ev.body, legs: ev.legs, feet: ev.feet };
+      wc.outfit = {
+        lookType: ev.lookType, head: ev.head, body: ev.body, legs: ev.legs, feet: ev.feet,
+        ...(ev.lookTypeEx && { lookTypeEx: ev.lookTypeEx }),
+      };
       this.creatureRevision++;
     }
     this.onChange?.();

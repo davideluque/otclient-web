@@ -54,7 +54,12 @@ for (const input of ['controller','keyboard','touch']) {
       await choose('Rat');
       await expect.poll(()=>attacks).toContain(rat);
       const cdp=phone ? await context.newCDPSession(page) : null;
-      if(pad) await page.evaluate(()=>{window.testPad.axes[0]=1;});
+      // The pad is sampled on animation frames. Wait for frames after the stick moves, so the
+      // east wait below measures the walk and not how long a starved runner takes to paint.
+      if(pad) await page.evaluate(()=>{
+        window.testPad.axes[0]=1;
+        return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      });
       else if(cdp) {
         const rect=await page.locator('.joystick').boundingBox();
         const point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};

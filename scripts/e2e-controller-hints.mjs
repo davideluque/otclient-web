@@ -20,27 +20,37 @@ for (const highlight of [false,true]) test((highlight ? 'opt-in: ' : 'default: '
     const start = world.selfSteps;
     const original = world.onChange;
     const root = window.jameraPixi.stage.children[0];
-    const result = {steps:0, controllerRepaints:0, markedFrames:0, walkingPrompts:0};
+    const result = {steps:0, frames:0, controllerRepaints:0, markedFrames:0, walkingPrompts:0};
+    let finished = false;
+    // The route ends on the eighth server confirmation, not on whichever frame notices it.
+    // A software-rendered frame can outlast a step and see two confirmations at once.
+    function finish() {
+      if (finished) return;
+      finished = true;
+      window.testPad.axes[1] = 0;
+      world.onChange = original;
+      resolve(result);
+    }
     world.onChange = () => {
       if (new Error().stack.includes('/gamepad/worldControls')) result.controllerRepaints++;
       original();
+      result.steps = world.selfSteps - start;
+      if (result.steps >= 8) finish();
     };
     window.testPad.axes[1] = 1; // Pass the Rat and Wolf two and four tiles south.
     function frame() {
-      result.steps = world.selfSteps - start;
+      if (finished) return;
+      result.frames++;
       if (root.getChildByLabel('Controller interaction tile')?.visible) result.markedFrames++;
       const hint = document.querySelector('.controller-world-action');
       if (hint && !hint.hidden && hint.textContent) result.walkingPrompts++;
-      if (result.steps >= 8) {
-        window.testPad.axes[1] = 0;
-        world.onChange = original;
-        resolve(result);
-      } else requestAnimationFrame(frame);
+      requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
   }));
   console.log('Controller interaction walk', JSON.stringify(counts));
   expect(counts.steps).toBe(8);
+  expect(counts.frames).toBeGreaterThan(0); // The quiet checks below must have looked at the route.
   expect(counts.walkingPrompts).toBe(0);
   if (highlight) {
     expect(counts.controllerRepaints).toBeGreaterThan(0);

@@ -126,11 +126,18 @@ export function drawCreatures(
  * like its sprite (renderPlayer draws at tile − displacement). 7.6 player
  * outfits declare (8, 8) while others declare none, so a plate fixed on
  * the tile centre sat 8 px right of the body for those outfits only.
+ * Item looks follow the item's displacement the same way.
  */
 export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
-  const thing = c.outfit && c.outfit.lookType !== 0
-    ? atlas.creatureIndex?.get(c.outfit.lookType)
-    : undefined;
+  // An item-look creature (lookType 0 + lookTypeEx, e.g. a mimic chest) is
+  // drawn by renderTile, which also subtracts the item's dat displacement.
+  const thing = !c.outfit
+    ? undefined
+    : c.outfit.lookType !== 0
+      ? atlas.creatureIndex?.get(c.outfit.lookType)
+      : c.outfit.lookTypeEx
+        ? atlas.datIndex?.get(c.outfit.lookTypeEx)
+        : undefined;
   return (c.x + 0.5) * TILE_SIZE - (thing ? readPixelDisplacement(thing).x : 0);
 }
 

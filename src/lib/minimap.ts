@@ -78,8 +78,9 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   canvas.height = side;
   // Render 1px per tile, upscale via CSS (pixelated) — the ImageData
   // stays tiny regardless of the on-screen size.
-  canvas.style.width = `${side * scale / 2}px`;
-  canvas.style.height = `${side * scale / 2}px`;
+  const size = side * scale / 2;
+  canvas.style.width = `${size}px`;
+  canvas.style.height = `${size}px`;
   el.appendChild(canvas);
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -114,12 +115,23 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
     ctx.putImageData(image, 0, 0);
   };
 
+  function setVisible(visible: boolean) {
+    el.style.display = visible ? 'block' : 'none';
+    // Reserve the canvas, its two border pixels, and an 8px gap for the adjacent HUD pane.
+    if (visible) parent.style.setProperty('--minimap-clearance', (size + 2 + 8) + 'px');
+    else parent.style.removeProperty('--minimap-clearance');
+  }
+
   refresh();
+  setVisible(true);
 
   return {
     el,
     refresh,
-    setVisible: (visible) => { el.style.display = visible ? 'block' : 'none'; },
-    destroy: () => el.remove(),
+    setVisible,
+    destroy: () => {
+      parent.style.removeProperty('--minimap-clearance');
+      el.remove();
+    },
   };
 }

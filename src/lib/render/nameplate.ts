@@ -47,6 +47,18 @@ const SHIELD_BITMAP = [
   '..XoX..',
 ];
 
+// 8.x shared-experience shields: the same shield with its centre in the
+// state colour ('*'), so role (yellow/blue rim) and sharing read together.
+const SHARED_SHIELD_BITMAP = [
+  'XXXXXXX',
+  'XoooooX',
+  'Xo***oX',
+  'Xo***oX',
+  'Xo***oX',
+  '.XoooX.',
+  '..XoX..',
+];
+
 const SKULL_COLORS: Record<NonNullable<CreatureMarkers['skull']>, number> = {
   Yellow: 0xffe600,
   Green: 0x20d020,
@@ -62,8 +74,16 @@ const SHIELD_COLORS: Record<NonNullable<CreatureMarkers['shield']>, number> = {
   Member: 0x3a7bff,
   Leader: 0xffd800,
 };
+// Green while experience is shared; red when on but not working.
+const SHARED_EXP_COLORS: Record<NonNullable<CreatureMarkers['sharedExp']>, number> = {
+  Active: 0x30e030,
+  Inactive: 0xe03030,
+  Ineligible: 0xe03030,
+};
+/** The real client blinks the shield of a member who keeps sharing off. */
+const SHIELD_BLINK_MS = 500;
 
-function drawIcon(label: string, bitmap: readonly string[], color: number, x: number): Graphics {
+function drawIcon(label: string, bitmap: readonly string[], color: number, x: number, accent = color): Graphics {
   const icon = new Graphics();
   // Dark detail would vanish on a near-black icon (the black skull).
   const detail = color === SKULL_COLORS.Black ? 0xffffff : 0x000000;
@@ -72,7 +92,7 @@ function drawIcon(label: string, bitmap: readonly string[], color: number, x: nu
     for (let px = 0; px < row.length; px++) {
       const cell = row[px];
       if (cell === '.') continue;
-      icon.rect(px, py, 1, 1).fill(cell === 'X' ? color : detail);
+      icon.rect(px, py, 1, 1).fill(cell === 'X' ? color : cell === '*' ? accent : detail);
     }
   });
   icon.x = x;
@@ -116,20 +136,37 @@ export function createNameplate(
   let shieldIcon: Graphics | null = null;
   let lastSkull: CreatureMarkers['skull'];
   let lastShield: CreatureMarkers['shield'];
+  let lastSharedExp: CreatureMarkers['sharedExp'];
+  let blinkTimer: ReturnType<typeof setInterval> | undefined;
+
+  function stopBlink(): void {
+    if (blinkTimer !== undefined) clearInterval(blinkTimer);
+    blinkTimer = undefined;
+  }
 
   /** Skull sits left of the bar, party shield right of it, like the classic client. */
-  function syncIcons({ skull, shield }: CreatureMarkers): void {
+  function syncIcons({ skull, shield, sharedExp }: CreatureMarkers): void {
     if (skull !== lastSkull) {
       skullIcon?.destroy();
       skullIcon = skull ? drawIcon('skull-icon', SKULL_BITMAP, SKULL_COLORS[skull], -BAR_WIDTH / 2 - ICON_GAP - ICON_SIZE) : null;
       if (skullIcon) container.addChild(skullIcon);
       lastSkull = skull;
     }
-    if (shield !== lastShield) {
+    if (shield !== lastShield || sharedExp !== lastSharedExp) {
+      stopBlink();
       shieldIcon?.destroy();
-      shieldIcon = shield ? drawIcon('shield-icon', SHIELD_BITMAP, SHIELD_COLORS[shield], BAR_WIDTH / 2 + ICON_GAP) : null;
-      if (shieldIcon) container.addChild(shieldIcon);
+      shieldIcon = null;
+      if (shield) {
+        const x = BAR_WIDTH / 2 + ICON_GAP;
+        const icon = sharedExp
+          ? drawIcon('shield-icon', SHARED_SHIELD_BITMAP, SHIELD_COLORS[shield], x, SHARED_EXP_COLORS[sharedExp])
+          : drawIcon('shield-icon', SHIELD_BITMAP, SHIELD_COLORS[shield], x);
+        container.addChild(icon);
+        shieldIcon = icon;
+        if (sharedExp === 'Ineligible') blinkTimer = setInterval(() => { icon.visible = !icon.visible; }, SHIELD_BLINK_MS);
+      }
       lastShield = shield;
+      lastSharedExp = sharedExp;
     }
   }
 
@@ -165,6 +202,9 @@ export function createNameplate(
   return {
     container,
     update,
-    destroy: () => container.destroy({ children: true }),
+    destroy: () => {
+      stopBlink();
+      container.destroy({ children: true });
+    },
   };
 }

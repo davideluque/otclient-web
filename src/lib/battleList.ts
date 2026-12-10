@@ -23,6 +23,8 @@ export interface BattleListOptions {
   onContext?(id: number): boolean;
   /** The "Leave party" button, shown while setInParty(true). */
   onLeaveParty?: () => void;
+  /** The shared-experience switch, shown while setSharedExpLabel(label). */
+  onToggleSharedExp?: () => void;
   /** Called when the header \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -31,6 +33,8 @@ export interface BattleListHandle {
   readonly el: HTMLElement;
   setEntries(entries: BattleEntry[]): void;
   setInParty(inParty: boolean): void;
+  /** Label for the shared-experience switch; null hides it. */
+  setSharedExpLabel(label: string | null): void;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
   destroy(): void;
@@ -61,7 +65,7 @@ function ensureStyles(): void {
       border-radius: 10px; padding: 6px; z-index: 30;
       font-family: system-ui, sans-serif; font-size: 0.72rem; color: #ddd;
     }
-    .battle-list .leave-party {
+    .battle-list .leave-party, .battle-list .shared-exp {
       background: none; border: 1px solid #555; border-radius: 6px; color: #ddd;
       font-size: 0.7rem; padding: 3px 6px; margin-bottom: 3px; cursor: pointer;
     }
@@ -121,7 +125,12 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   leaveBtn.textContent = 'Leave party';
   leaveBtn.style.display = 'none';
   leaveBtn.addEventListener('click', () => opts.onLeaveParty?.());
-  el.append(dragHandle, leaveBtn, entriesEl);
+  const sharedExpBtn = document.createElement('button');
+  sharedExpBtn.type = 'button';
+  sharedExpBtn.className = 'shared-exp';
+  sharedExpBtn.style.display = 'none';
+  sharedExpBtn.addEventListener('click', () => opts.onToggleSharedExp?.());
+  el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl);
   parent.appendChild(el);
   const stopDragging = makeDraggable(el, dragHandle);
 
@@ -252,6 +261,10 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     el,
     setEntries,
     setInParty: (inParty) => { leaveBtn.style.display = inParty ? '' : 'none'; },
+    setSharedExpLabel: (label) => {
+      if (label !== null && sharedExpBtn.textContent !== label) sharedExpBtn.textContent = label;
+      sharedExpBtn.style.display = label === null ? 'none' : '';
+    },
     get visible() { return visible; },
     setVisible: (v) => {
       visible = v;

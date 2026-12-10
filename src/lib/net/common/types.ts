@@ -32,6 +32,14 @@ export interface CreatureMarkers {
   /** 'Black' exists from 8.x on (TFS Skulls_t SKULL_BLACK). */
   skull?: 'Yellow' | 'Green' | 'White' | 'Red' | 'Black';
   shield?: 'Inviting you' | 'Invited' | 'Member' | 'Leader';
+  /**
+   * Shared-experience state on a party shield; 8.x only (TFS PartyShields_t
+   * *_SHAREDEXP / *_NOSHAREDEXP[_BLINK]). Absent while the leader has it off.
+   * 'Active': experience is being shared. 'Inactive': the leader turned it
+   * on but it is not working. 'Ineligible': inactive, and this member is
+   * one reason why (the real client blinks that shield).
+   */
+  sharedExp?: 'Active' | 'Inactive' | 'Ineligible';
 }
 
 export interface CreatureMarkerUpdate {
@@ -432,6 +440,11 @@ export interface PartyProtocol {
   buildRevokeInvitation(playerId: number): OutputPacket;
   buildPassLeadership(playerId: number): OutputPacket;
   buildLeave(): OutputPacket;
+  /**
+   * Leader-only shared-experience switch. Optional: protocols without it
+   * (7.6) leave it undefined and the UI offers no toggle.
+   */
+  buildSetSharedExperience?(enabled: boolean): OutputPacket;
 }
 
 export interface ActionsProtocol {

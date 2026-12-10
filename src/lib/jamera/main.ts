@@ -75,6 +75,7 @@ function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
     party: protocol.party,
     isPlayerId: protocol.creature.isPlayerId,
     selfShield: () => world.getCreature(world.playerCreatureId)?.shield,
+    selfSharedExp: () => world.getCreature(world.playerCreatureId)?.sharedExp,
     send: (packet) => {
       try {
         client.send(packet as Parameters<GameClient['send']>[0]);

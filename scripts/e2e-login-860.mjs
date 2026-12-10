@@ -96,3 +96,70 @@ test('8.60: a refused account name shows the server message', async ({ page }) =
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByText('Account name or password is not correct.')).toBeVisible();
 });
+
+test('8.60: invite, share experience as leader, and leave from the Battle list', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (/Unhandled opcode|dropped (corrupt frame|malformed packet)/i.test(message.text())) errors.push(message.text());
+  });
+  await page.route('**/assets/860/*', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    if (name === 'manifest.json') {
+      return route.fulfill({ json: { files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb' } } });
+    }
+    const body = mockAssets[name];
+    return body ? route.fulfill({ contentType: 'application/octet-stream', body }) : route.fulfill({ status: 404 });
+  });
+  await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
+  await page.getByLabel('Account name').fill('mockaccount');
+  await page.getByLabel('Password', { exact: true }).fill('secret');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: /Trinity/ }).click();
+  await page.waitForFunction(() => window.jameraWorld?.tileRevision > 0);
+
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button', { name: 'Battle', exact: true }).click();
+  const player = page.locator('.battle-list button.entry').filter({ hasText: 'Other player' });
+  await expect(player).toBeVisible();
+  const markers = player.locator('.markers');
+  const sharedExp = page.locator('.battle-list .shared-exp');
+  const leave = page.locator('.battle-list .leave-party');
+  const say = async (text) => {
+    await page.keyboard.press('Enter');
+    const chat = page.getByRole('dialog', { name: 'Quick chat' });
+    await chat.getByRole('textbox', { name: 'Chat message' }).fill(text);
+    await chat.getByRole('button', { name: 'Send message' }).click();
+    await page.keyboard.press('Escape');
+  };
+  const selfSharedExp = () => page.evaluate(() => {
+    const w = window.jameraWorld;
+    const self = w.getCreature(w.playerCreatureId);
+    return [self.shield, self.sharedExp ?? null];
+  });
+
+  await expect(sharedExp).toBeHidden();
+  await player.click({ button: 'right' });
+  await page.locator('.action-sheet button', { hasText: 'Invite to party' }).click();
+  await expect(markers).toHaveText('⛨ Invited');
+  // Inviting founds the party with us as leader: the 8.60 switch appears.
+  await expect(sharedExp).toHaveText('Enable shared experience');
+
+  await say('fixture party accept');
+  await expect(markers).toHaveText('⛨ Member');
+  await sharedExp.click();
+  await expect(markers).toHaveText('⛨ Member (shared exp)');
+  await expect(sharedExp).toHaveText('Disable shared experience');
+  expect(await selfSharedExp()).toEqual(['Leader', 'Active']);
+
+  await sharedExp.click();
+  await expect(markers).toHaveText('⛨ Member');
+  await expect(sharedExp).toHaveText('Enable shared experience');
+  expect(await selfSharedExp()).toEqual(['Leader', null]);
+
+  await leave.click();
+  await expect(markers).toHaveCount(0);
+  await expect(leave).toBeHidden();
+  await expect(sharedExp).toBeHidden();
+  expect(errors).toEqual([]);
+});

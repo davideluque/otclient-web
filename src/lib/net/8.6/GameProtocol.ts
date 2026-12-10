@@ -54,6 +54,7 @@ import { parseChannelOpen, parseChannelClose } from '../7.6/chatProtocol';
 import { parseAnimatedText, parseCreatureSquare } from '../7.6/effectsProtocol';
 // 8.60-specific.
 import { buildLoginPacket, buildGameLoginPacket, readGameChallenge, readQueue } from './loginProtocol';
+import { buildSetSharedExperiencePacket } from './partyProtocol';
 import { parseCreature, parseCreatureOutfit, parseSkull, parseShield } from './creatureParser';
 import {
   parseMapDescription, parseTileSlot, parseFloorStream, parseTileAdd, parseTileTransform, parseTileReplace,
@@ -213,12 +214,14 @@ export class GameProtocol implements GameProtocolSpec {
     // Same opcodes and U32-id payloads as 7.6: parseInviteToParty 0xA3
     // :3218, parseJoinParty 0xA4 :3224, parseRevokePartyInvite 0xA5 :3230,
     // parsePassPartyLeadership 0xA6 :3236; leave 0xA7 has no payload (:1964).
+    // 0xA8 shared experience is new in 8.x (partyProtocol.ts).
     this.party = {
       buildInvite: buildInvitePacket,
       buildJoin: buildJoinPacket,
       buildRevokeInvitation: buildRevokeInvitationPacket,
       buildPassLeadership: buildPassLeadershipPacket,
       buildLeave: buildLeavePacket,
+      buildSetSharedExperience: buildSetSharedExperiencePacket,
     };
 
     this.containers = {

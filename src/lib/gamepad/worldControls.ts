@@ -5,7 +5,7 @@ import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
-import { partyActionsFor, leavePartyAction, partySheetActions, type PartyHost } from '../partyActions';
+import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { chooseInteractionTile } from './worldAim';
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
@@ -86,7 +86,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       if (creature && creature.id !== world.playerCreatureId) {
         entries.push(...partySheetActions(party, partyActionsFor(creature, selfShield, party.isPlayerId(creature.id))));
       }
-      entries.push(...partySheetActions(party, leavePartyAction(selfShield)));
+      entries.push(...partySheetActions(party, selfPartyActions(party)));
     }
     if (tile.creatureId !== null) {
       const creatureId = tile.creatureId;

@@ -2,7 +2,7 @@ import { createBattleList, type BattleListHandle } from '../battleList';
 import type { GameWorld } from '../GameWorld';
 import type { CombatBindingHandle } from './combatBinding';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
-import { inParty, partyActionsFor, partySheetActions, type PartyHost } from '../partyActions';
+import { buildPartyPacket, inParty, partyActionsFor, partySheetActions, sharedExpAction, type PartyHost } from '../partyActions';
 import type { InteractionsHandle } from './interactions';
 
 /**
@@ -27,7 +27,7 @@ export function battleCandidates(world: GameWorld, include?: (id: number) => boo
     .filter((c) => c.id !== world.playerCreatureId && c.z === world.playerZ && c.health > 0 && world.canSee(c)
       && (!include || include(c.id)))
     .map((c) => ({
-      id: c.id, name: c.name, healthPercent: c.health, skull: c.skull, shield: c.shield,
+      id: c.id, name: c.name, healthPercent: c.health, skull: c.skull, shield: c.shield, sharedExp: c.sharedExp,
       dist: Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY)),
     }))
     .sort((a, b) => a.dist - b.dist);
@@ -54,6 +54,10 @@ export function bindBattleList(
     onLeaveParty: party ? () => {
       party.send(party.party.buildLeave());
     } : undefined,
+    onToggleSharedExp: party ? () => {
+      const [toggle] = sharedExpAction(party.party, party.selfShield(), party.selfSharedExp?.());
+      if (toggle) party.send(buildPartyPacket(party.party, toggle));
+    } : undefined,
     // With a rune/use-with item armed, the row is the target, not an attack.
     onSelect: (id) => {
       const use = interactions();
@@ -69,7 +73,11 @@ export function bindBattleList(
     const entries = battleCandidates(world).slice(0, 25)
       .map((entry) => ({ ...entry, targeted: entry.id === targetId }));
     list.setEntries(entries);
-    if (party) list.setInParty(inParty(party.selfShield()));
+    if (party) {
+      const selfShield = party.selfShield();
+      list.setInParty(inParty(selfShield));
+      list.setSharedExpLabel(sharedExpAction(party.party, selfShield, party.selfSharedExp?.())[0]?.label ?? null);
+    }
   };
 
   refresh();

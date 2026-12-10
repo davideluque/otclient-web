@@ -89,7 +89,7 @@ export function drawCreatures(
       seen.add(c.id);
       // Skull / party-shield state is drawn as icons beside the bar; the
       // battle list keeps the textual form.
-      const markers = { skull: c.skull, shield: c.shield };
+      const markers = { skull: c.skull, shield: c.shield, sharedExp: c.sharedExp };
       let plate = nameplates.get(c.id);
       if (!plate) {
         plate = createNameplate(c.name, c.health, markers);

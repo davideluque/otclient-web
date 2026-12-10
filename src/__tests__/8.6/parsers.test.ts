@@ -26,7 +26,7 @@ describe('8.6 creature block (AddCreature protocolgame.cpp:7035-7146)', () => {
     expect(protocol.map.parseCreature(p, true)).toEqual({
       id: 0x10000001, forgottenId: 0x40000009, name: 'Trinity', health: 75, direction: 1,
       outfit: { lookType: 131, head: 1, body: 2, legs: 3, feet: 4, addons: 3, mount: 368 },
-      lightLevel: 7, lightColor: 215, speed: 440, skull: 'Black', shield: 'Leader', walkthrough: true,
+      lightLevel: 7, lightColor: 215, speed: 440, skull: 'Black', shield: 'Leader', sharedExp: 'Active', walkthrough: true,
     });
     done(p);
   });
@@ -66,7 +66,7 @@ describe('8.6 creature updates', () => {
     expect(protocol.creature.parseSkull(packet((o) => { o.addU32(5); o.addU8(4); })))
       .toEqual({ creatureId: 5, markers: { skull: 'Red' } });
     expect(protocol.creature.parseShield(packet((o) => { o.addU32(5); o.addU8(9); })))
-      .toEqual({ creatureId: 5, markers: { shield: 'Member' } });
+      .toEqual({ creatureId: 5, markers: { shield: 'Member', sharedExp: 'Inactive' } });
   });
 
   it('0x8C health, 0x8D light, 0x8F speed keep the 7.6 layouts (:4642, :7286, :4419)', () => {

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { fakeController, press, tap } from './controller-flow.mjs';
+import { fakeController, press, tap, tapStick } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 export async function checkLayout(page, info, width, height) {
@@ -61,33 +61,23 @@ export async function checkLayout(page, info, width, height) {
   }
   async function checkHudSizes() {
     await menu('Settings');
-    const slider = page.getByRole('slider',{name:'HUD size'});
-    await slider.focus();
-    await expect(slider).toHaveValue('2');
-    await page.keyboard.press('Escape');
+    const sizes = page.getByRole('group',{name:'Health and mana bars'});
+    await expect(sizes.getByRole('button',{name:'Medium'})).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'Close settings'}).click();
     const heights = {};
-    for (const [size,keys] of [[2,[]],[3,['ArrowRight']],[1,['ArrowLeft','ArrowLeft']]]) {
-      if (keys.length) {
-        await menu('Settings');
-        await slider.focus();
-        await page.keyboard.press('Enter');
-        for (const k of keys) await page.keyboard.press(k);
-        await expect(slider).toHaveValue(String(size));
-        await page.keyboard.press('Enter');
-        await page.keyboard.press('Escape');
-      }
+    for (const [size,label] of [[2,'Medium'],[3,'Large'],[1,'Small']]) {
+      await menu('Settings');
+      await sizes.getByRole('button',{name:label}).click();
+      await expect(sizes.getByRole('button',{name:label})).toHaveAttribute('aria-pressed','true');
+      await page.getByRole('button',{name:'Close settings'}).click();
       heights[size] = await measureHud(size);
     }
     expect(heights[1]).toBeLessThan(heights[2]);
     expect(heights[2]).toBeLessThan(heights[3]);
     expect(await page.evaluate(() => localStorage.getItem('jamera.tv.hudSize'))).toBe('1');
-    // Back to medium for the rest of the walkthrough.
     await menu('Settings');
-    await slider.focus();
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('Escape');
+    await sizes.getByRole('button',{name:'Medium'}).click();
+    await page.getByRole('button',{name:'Close settings'}).click();
   }
   await page.goto('/jamera.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await safe(page.locator('.tv-button-guide'));
@@ -142,30 +132,52 @@ export async function checkLayout(page, info, width, height) {
   await page.locator('.game-menu-btn').click();
   await shot('menu');
   await page.locator('.game-menu-pane').getByText('Settings',{exact:true}).click();
-  await safe(page.locator('.settings-card'));
+  await safe(page.locator('.settings-panel'));
   await expect(page.locator('.game-metrics')).toBeHidden();
   await expect(page.getByText('Tap to walk',{exact:true})).toHaveCount(0);
-  const slider = page.getByRole('slider',{name:'TV text size'});
-  await slider.focus();
-  await safe(slider);
-  await page.keyboard.press('Enter');
+  const textSize = page.getByRole('group',{name:'Text size'});
+  await textSize.getByRole('button',{name:'Medium'}).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(slider).toHaveValue('3');
-  await safe(page.locator('.settings-card'));
+  await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
+  // #626: a controller reset moves focus to the default option, so Space cannot re-select Large.
+  await tap(page,3);
+  const medium = textSize.getByRole('button',{name:'Medium'});
+  await expect(medium).toHaveAttribute('aria-pressed','true');
+  await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','false');
+  await expect(medium).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(medium).toHaveAttribute('aria-pressed','true');
+  await expect(medium).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
+  await safe(page.locator('.settings-panel'));
   await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await safe(page.locator(':focus'));
   await shot('settings');
+  const slider = page.getByRole('slider',{name:'Night darkness'});
+  await slider.focus();
+  // Release after one sampled frame. Slow software rendering can otherwise trigger D-pad repeat.
+  await tapStick(page,14);
+  await expect(slider).toHaveValue('95');
+  await tap(page,3);
+  await expect(slider).toHaveValue('100');
+  await tap(page,4);
+  await expect(page.getByRole('tab',{name:'Combat'})).toHaveAttribute('aria-selected','true');
+  await tap(page,5);
+  await expect(page.getByRole('tab',{name:'Display'})).toHaveAttribute('aria-selected','true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab',{name:'Display'})).toBeFocused();
   await page.keyboard.press('Escape');
   for (const [label,selector,passive] of [
     ['Skills','.skill-pane',true],['Inventory','.inventory-pane',true],['Battle','.battle-list',true],
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],['Hotkeys','.spell-customizer'],
-    ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Controller input tester','[data-pad-dialog]'],
+    ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test the buttons','[data-pad-dialog]'],
   ]) {
-    const settingsTool = label === 'Calibrate controller' || label === 'Controller input tester';
+    const settingsTool = label === 'Calibrate controller' || label === 'Test the buttons';
     if (settingsTool) {
       await menu('Settings');
+      await page.getByRole('tab',{name:'Controller',exact:true}).click();
       await page.getByRole('button',{name:label,exact:true}).click();
     } else await menu(label);
     await expect(page.locator(selector)).toBeVisible();
@@ -182,7 +194,7 @@ export async function checkLayout(page, info, width, height) {
     }
     if (passive) await menu(label);
     else await page.keyboard.press('Escape');
-    if (settingsTool) await page.keyboard.press('Escape');
+    if (settingsTool) await page.getByRole('button',{name:'Close settings'}).click();
   }
   async function fixture(name) {
     await menu('Chat');

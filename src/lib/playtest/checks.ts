@@ -139,6 +139,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'diaglink', issue: '#584', title: 'Diagnostics during normal play',
+    steps: ['Play for five minutes with chat and the minimap open, then save a report from Settings → Advanced'],
+    verdictHint: 'report the number of unexpected floating links and whether the report downloaded',
+    tvOnly: true,
+  },
+  {
     id: 'flee', issue: '#585', title: 'Walk away from a fight',
     steps: ['Turn Chase opponent on, attack a monster and walk at least two tiles away. Repeat three times, then choose a target again'],
     verdictHint: 'report how many of three escapes held their ground and whether selecting a target restored chase',

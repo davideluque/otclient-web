@@ -10,7 +10,7 @@ import { itemHasCountByte } from '../common/itemFlags';
  * empty tile slots to skip *after* the slot the marker is attached to.
  * Every tile slot — empty or non-empty — ends with one of these.
  */
-const SKIP_MARKER_HIGH = 0xff00;
+export const SKIP_MARKER_HIGH = 0xff00;
 const SKIP_COUNT_MASK = 0x00ff;
 
 /**
@@ -20,11 +20,11 @@ const SKIP_COUNT_MASK = 0x00ff;
  * the reverse of what later protocol docs suggest, so don't "fix" this
  * from memory.
  */
-const CREATURE_KNOWN = 0x0062;
-const CREATURE_UNKNOWN = 0x0061;
+export const CREATURE_KNOWN = 0x0062;
+export const CREATURE_UNKNOWN = 0x0061;
 
 /** Creature-turn marker inside a 0x6B tile-transform (Tibia 7.6). */
-const TRANSFORM_TURN = 0x0063;
+export const TRANSFORM_TURN = 0x0063;
 
 /** 0x6A payload: a creature (0x61/0x62 marker) or an item. */
 export function parseTileAdd(packet: InputPacket): MapThing {
@@ -47,16 +47,6 @@ export function parseTileTransform(packet: InputPacket): { stackPos: number; cha
   return { stackPos, change: { kind: 'item', item: parseItem(packet) } };
 }
 
-/** 0x69 payload: a full tile, or null for the 0xFF-high-byte empty marker. */
-export function parseTileReplace(packet: InputPacket, pos: WirePosition): MapTile | null {
-  if ((packet.peekU16() & SKIP_MARKER_HIGH) === SKIP_MARKER_HIGH) {
-    packet.getU16();
-    return null;
-  }
-  const tile: MapTile = { x: pos.x, y: pos.y, z: pos.z, things: [], items: [], creatures: [] };
-  parseTileSlot(packet, tile);
-  return tile;
-}
 
 /** 0x82 payload: light level + color bytes. */
 export function parseWorldLight(packet: InputPacket): WorldLight {
@@ -96,100 +86,178 @@ export function parsePosition(packet: InputPacket): { x: number; y: number; z: n
   return packet.getPosition();
 }
 
+/** The tile-stream readers, parameterised by the version's creature block. */
+export interface TileStreamReaders {
+  parseMapDescription(
+    packet: InputPacket,
+    startX: number, startY: number,
+    endX: number, endY: number,
+    playerZ: number,
+  ): MapTile[];
+  parseTileSlot(packet: InputPacket, tile: MapTile): number;
+  parseFloorStream(
+    packet: InputPacket,
+    startX: number, startY: number,
+    floors: ReadonlyArray<{ z: number; offset: number }>,
+    width: number, height: number,
+  ): MapTile[];
+  parseTileReplace(packet: InputPacket, pos: WirePosition): MapTile | null;
+}
+
 /**
- * Parse a map description region for the visible floors around the player.
- *
- * `playerZ` determines which floor stack the server has sent:
- * - z ≤ 7: 8 above-ground layers (z=7 down to z=0)
- * - z >  7: 5 underground layers (z-2 .. z+2)
- *
- * The same single skip counter carries across tiles AND floor boundaries —
- * a long run of empties past the end of one floor continues into the next.
+ * Build the tile-stream readers (map description, floor streams, tile
+ * slots, whole-tile replace) around one creature-block parser. The skip
+ * markers, creature markers and item layout are shared with later
+ * versions; only the creature block differs, so 8.x reuses this with its
+ * own `parseCreature`.
  */
-export function parseMapDescription(
-  packet: InputPacket,
-  startX: number, startY: number,
-  endX: number, endY: number,
-  playerZ: number,
-): MapTile[] {
-  const tiles: MapTile[] = [];
-  const floors = getVisibleFloors(playerZ);
-  let skipTiles = 0;
+export function createTileStreamReaders(
+  parseCreature: (packet: InputPacket, isNew: boolean) => MapCreature,
+): TileStreamReaders {
+  /**
+   * Parse a map description region for the visible floors around the player.
+   *
+   * `playerZ` determines which floor stack the server has sent:
+   * - z ≤ 7: 8 above-ground layers (z=7 down to z=0)
+   * - z >  7: 5 underground layers (z-2 .. z+2)
+   *
+   * The same single skip counter carries across tiles AND floor boundaries —
+   * a long run of empties past the end of one floor continues into the next.
+   */
+  function parseMapDescription(
+    packet: InputPacket,
+    startX: number, startY: number,
+    endX: number, endY: number,
+    playerZ: number,
+  ): MapTile[] {
+    const tiles: MapTile[] = [];
+    const floors = getVisibleFloors(playerZ);
+    let skipTiles = 0;
 
-  for (const z of floors) {
-    // Each visible floor is sent at a perspective offset: the server
-    // reads floor `z` at world (x + n + offset) with offset = playerZ - z
-    // (GetMapDescription → GetFloorDescription, offset = z_camera - nz).
-    // Reconstructing world coordinates therefore ADDS that same offset —
-    // floors above the camera (z < playerZ) sit further SE in world
-    // space for the same screen cell. Getting this sign wrong displaces
-    // every off-camera floor by 2×(playerZ−z) tiles, which is invisible
-    // until a floor change makes one of those floors current ("the stair
-    // is 2 right and 2 down of where I appear").
-    const dz = playerZ - z;
-    for (let nx = startX; nx <= endX; nx++) {
-      for (let ny = startY; ny <= endY; ny++) {
-        if (skipTiles > 0) {
-          skipTiles--;
-          continue;
+    for (const z of floors) {
+      // Each visible floor is sent at a perspective offset: the server
+      // reads floor `z` at world (x + n + offset) with offset = playerZ - z
+      // (GetMapDescription → GetFloorDescription, offset = z_camera - nz).
+      // Reconstructing world coordinates therefore ADDS that same offset —
+      // floors above the camera (z < playerZ) sit further SE in world
+      // space for the same screen cell. Getting this sign wrong displaces
+      // every off-camera floor by 2×(playerZ−z) tiles, which is invisible
+      // until a floor change makes one of those floors current ("the stair
+      // is 2 right and 2 down of where I appear").
+      const dz = playerZ - z;
+      for (let nx = startX; nx <= endX; nx++) {
+        for (let ny = startY; ny <= endY; ny++) {
+          if (skipTiles > 0) {
+            skipTiles--;
+            continue;
+          }
+          if (packet.bytesLeft < 2) return tiles;
+
+          skipTiles = parseNextTileSlot(packet, nx + dz, ny + dz, z, tiles);
         }
-        if (packet.bytesLeft < 2) return tiles;
-
-        skipTiles = parseNextTileSlot(packet, nx + dz, ny + dz, z, tiles);
       }
     }
+
+    return tiles;
   }
 
-  return tiles;
-}
-
-/**
- * Consume one tile slot at (x, y, z): either a skip marker for empty
- * slots, or a full tile (pushed onto `tiles`) with its trailing skip
- * marker. Returns the skip count to carry into the following slots.
- */
-function parseNextTileSlot(
-  packet: InputPacket, x: number, y: number, z: number, tiles: MapTile[],
-): number {
-  const peek = packet.peekU16();
-  if ((peek & SKIP_MARKER_HIGH) === SKIP_MARKER_HIGH) {
-    return packet.getU16() & SKIP_COUNT_MASK;
-  }
-
-  const tile: MapTile = { x, y, z, things: [], items: [], creatures: [] };
-  const skipTiles = parseTileSlot(packet, tile);
-  tiles.push(tile);
-  return skipTiles;
-}
-
-/**
- * Parse the contents (items + creatures) of one non-empty tile slot,
- * stopping at and consuming the trailing skip marker. Returns the skip
- * count that the marker carries.
- */
-export function parseTileSlot(packet: InputPacket, tile: MapTile): number {
-  while (packet.bytesLeft >= 2) {
+  /**
+   * Consume one tile slot at (x, y, z): either a skip marker for empty
+   * slots, or a full tile (pushed onto `tiles`) with its trailing skip
+   * marker. Returns the skip count to carry into the following slots.
+   */
+  function parseNextTileSlot(
+    packet: InputPacket, x: number, y: number, z: number, tiles: MapTile[],
+  ): number {
     const peek = packet.peekU16();
     if ((peek & SKIP_MARKER_HIGH) === SKIP_MARKER_HIGH) {
       return packet.getU16() & SKIP_COUNT_MASK;
     }
 
-    // Appending to things AND the matching view keeps both in wire
-    // order — during a parse nothing is removed, so no resync needed.
-    if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
-      packet.getU16(); // consume marker
-      const creature = parseCreature(packet, peek === CREATURE_UNKNOWN);
-      tile.things.push({ kind: 'creature', creature });
-      tile.creatures.push(creature);
-      continue;
-    }
-
-    const item = parseItem(packet);
-    tile.things.push({ kind: 'item', item });
-    tile.items.push(item);
+    const tile: MapTile = { x, y, z, things: [], items: [], creatures: [] };
+    const skipTiles = parseTileSlot(packet, tile);
+    tiles.push(tile);
+    return skipTiles;
   }
 
-  return 0;
+  /**
+   * Parse the contents (items + creatures) of one non-empty tile slot,
+   * stopping at and consuming the trailing skip marker. Returns the skip
+   * count that the marker carries.
+   */
+  function parseTileSlot(packet: InputPacket, tile: MapTile): number {
+    while (packet.bytesLeft >= 2) {
+      const peek = packet.peekU16();
+      if ((peek & SKIP_MARKER_HIGH) === SKIP_MARKER_HIGH) {
+        return packet.getU16() & SKIP_COUNT_MASK;
+      }
+
+      // Appending to things AND the matching view keeps both in wire
+      // order — during a parse nothing is removed, so no resync needed.
+      if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
+        packet.getU16(); // consume marker
+        const creature = parseCreature(packet, peek === CREATURE_UNKNOWN);
+        tile.things.push({ kind: 'creature', creature });
+        tile.creatures.push(creature);
+        continue;
+      }
+
+      const item = parseItem(packet);
+      tile.things.push({ kind: 'item', item });
+      tile.items.push(item);
+    }
+
+    return 0;
+  }
+
+  /**
+   * Parse a floor-change stream: one or more single-floor descriptions
+   * written back-to-back with a SHARED skip counter (the server threads
+   * one `skip` int through consecutive GetFloorDescription calls and
+   * flushes the final marker once). Each floor's window is shifted by its
+   * perspective `offset` — tiles land at (startX + offset + col,
+   * startY + offset + row, z).
+   *
+   * Unlike parseMapDescription this cannot rely on running out of bytes:
+   * floor-change frames continue with more opcodes (the 0x65/0x66/0x67/
+   * 0x68 resync slices), so exactly width×height cells are consumed per
+   * floor and not a byte more.
+   */
+  function parseFloorStream(
+    packet: InputPacket,
+    startX: number, startY: number,
+    floors: ReadonlyArray<{ z: number; offset: number }>,
+    width: number, height: number,
+  ): MapTile[] {
+    const tiles: MapTile[] = [];
+    let skipTiles = 0;
+
+    for (const { z, offset } of floors) {
+      for (let col = 0; col < width; col++) {
+        for (let row = 0; row < height; row++) {
+          if (skipTiles > 0) {
+            skipTiles--;
+            continue;
+          }
+          skipTiles = parseNextTileSlot(packet, startX + offset + col, startY + offset + row, z, tiles);
+        }
+      }
+    }
+    return tiles;
+  }
+
+  /** 0x69 payload: a full tile, or null for the 0xFF-high-byte empty marker. */
+  function parseTileReplace(packet: InputPacket, pos: WirePosition): MapTile | null {
+    if ((packet.peekU16() & SKIP_MARKER_HIGH) === SKIP_MARKER_HIGH) {
+      packet.getU16();
+      return null;
+    }
+    const tile: MapTile = { x: pos.x, y: pos.y, z: pos.z, things: [], items: [], creatures: [] };
+    parseTileSlot(packet, tile);
+    return tile;
+  }
+
+  return { parseMapDescription, parseTileSlot, parseFloorStream, parseTileReplace };
 }
 
 /**
@@ -271,38 +339,8 @@ export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature 
   };
 }
 
-/**
- * Parse a floor-change stream: one or more single-floor descriptions
- * written back-to-back with a SHARED skip counter (the server threads
- * one `skip` int through consecutive GetFloorDescription calls and
- * flushes the final marker once). Each floor's window is shifted by its
- * perspective `offset` — tiles land at (startX + offset + col,
- * startY + offset + row, z).
- *
- * Unlike parseMapDescription this cannot rely on running out of bytes:
- * floor-change frames continue with more opcodes (the 0x65/0x66/0x67/
- * 0x68 resync slices), so exactly width×height cells are consumed per
- * floor and not a byte more.
- */
-export function parseFloorStream(
-  packet: InputPacket,
-  startX: number, startY: number,
-  floors: ReadonlyArray<{ z: number; offset: number }>,
-  width: number, height: number,
-): MapTile[] {
-  const tiles: MapTile[] = [];
-  let skipTiles = 0;
-
-  for (const { z, offset } of floors) {
-    for (let col = 0; col < width; col++) {
-      for (let row = 0; row < height; row++) {
-        if (skipTiles > 0) {
-          skipTiles--;
-          continue;
-        }
-        skipTiles = parseNextTileSlot(packet, startX + offset + col, startY + offset + row, z, tiles);
-      }
-    }
-  }
-  return tiles;
-}
+const readers76 = createTileStreamReaders(parseCreature);
+export const parseMapDescription = readers76.parseMapDescription;
+export const parseTileSlot = readers76.parseTileSlot;
+export const parseFloorStream = readers76.parseFloorStream;
+export const parseTileReplace = readers76.parseTileReplace;

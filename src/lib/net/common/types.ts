@@ -29,7 +29,8 @@ export interface MapTileItem {
 }
 
 export interface CreatureMarkers {
-  skull?: 'Yellow' | 'Green' | 'White' | 'Red';
+  /** 'Black' exists from 8.x on (TFS Skulls_t SKULL_BLACK). */
+  skull?: 'Yellow' | 'Green' | 'White' | 'Red' | 'Black';
   shield?: 'Inviting you' | 'Invited' | 'Member' | 'Leader';
 }
 
@@ -52,10 +53,19 @@ export interface MapCreature extends CreatureMarkers {
     feet: number;
     /** Item client id for creatures that look like an item (lookType 0). */
     lookTypeEx?: number;
+    /** Addon bitmask (8.x+); absent on versions without addons. */
+    addons?: number;
+    /** Mount lookType (8.x+ servers that send it); 0 = unmounted. */
+    mount?: number;
   };
   lightLevel: number;
   lightColor: number;
   speed: number;
+  /**
+   * Whether the viewer may walk through this creature (8.x+ creature
+   * block's trailing byte). Absent on versions that do not send it.
+   */
+  walkthrough?: boolean;
 }
 
 /** One entry in a tile's wire-ordered stack. */
@@ -66,7 +76,9 @@ export type MapThing =
 /** The change a 0x6B tile-transform applies to the thing at a stack position. */
 export type TileTransform =
   | { kind: 'item'; item: MapTileItem }
-  | { kind: 'turn'; creatureId: number; direction: number };
+  | { kind: 'turn'; creatureId: number; direction: number }
+  /** A full creature re-description at that stack position (8.x+). */
+  | { kind: 'creature'; creature: MapCreature };
 
 /** Ambient light: the server's day/night cycle. */
 export interface WorldLight {
@@ -139,6 +151,10 @@ export interface CreatureOutfitEvent {
   feet: number;
   /** Item client id when lookType is 0 (creature looks like an item). */
   lookTypeEx?: number;
+  /** See MapCreature.outfit.addons. */
+  addons?: number;
+  /** See MapCreature.outfit.mount. */
+  mount?: number;
 }
 
 export type CreatureEvent =
@@ -228,6 +244,13 @@ export interface ProtocolConfig {
    */
   framing: FrameMode;
   /**
+   * The game server speaks first with a login challenge (8.x+: opcode 0x1F,
+   * timestamp + random byte) that the game-login packet must echo.
+   * GameClient then waits for that frame (read by
+   * `login.readGameChallenge`) before sending the game login.
+   */
+  gameChallenge?: boolean;
+  /**
    * U32 signatures for Tibia.dat / Tibia.spr / Tibia.pic that 7.6 servers
    * may validate against the client's claimed asset versions. Defaults to
    * zeros — jamera and some forks ignore them. Real values should be
@@ -243,6 +266,12 @@ export interface ProtocolConfig {
 export interface LoginQueue {
   message: string;
   seconds: number;
+}
+
+/** The game server's login challenge (see ProtocolConfig.gameChallenge). */
+export interface GameChallenge {
+  timestamp: number;
+  random: number;
 }
 
 /**
@@ -261,13 +290,22 @@ export interface LoginProtocol {
    * version that encrypts must carry it inside the packet (in the RSA block).
    */
   buildLoginRequest(account: string, password: string, xteaKey?: XteaKey): OutputPacket;
-  /** `xteaKey`: as for buildLoginRequest. */
+  /**
+   * `xteaKey`: as for buildLoginRequest. `challenge` is set exactly when
+   * `config.gameChallenge` is: the value read from the server's first frame.
+   */
   buildGameLogin(
     account: string,
     characterName: string,
     password: string,
     xteaKey?: XteaKey,
+    challenge?: GameChallenge,
   ): OutputPacket;
+  /**
+   * Read the game server's login challenge from its first frame, or return
+   * null when the frame is not one. Required when `config.gameChallenge`.
+   */
+  readGameChallenge?(packet: InputPacket): GameChallenge | null;
   parseLoginResponse(packet: InputPacket): LoginResponse | LoginError;
   isLoginError(response: LoginResponse | LoginError): response is LoginError;
   /**
@@ -620,12 +658,17 @@ export interface PlayerProtocol {
   parseSelfAppear(packet: InputPacket): { creatureId: number };
   /** Parse a cancel-walk payload: the server-side facing direction. */
   parseCancelWalk(packet: InputPacket): { direction: number };
-  /** Parse a condition-icons payload into a bitmask (U8 in 7.6). */
+  /** Parse a condition-icons payload into a bitmask (U8 in 7.6, U16 in 8.6). */
   parseIcons(packet: InputPacket): number;
   /** Parse a 0xA0 player-stats payload. */
   parseStats(packet: InputPacket): PlayerStats;
   /** Parse a 0xA1 player-skills payload. */
   parseSkills(packet: InputPacket): PlayerSkills;
+  /**
+   * Consume a cancel-target payload. Absent where the packet is the bare
+   * opcode (7.6); 8.x appends a U32.
+   */
+  parseCancelTarget?(packet: InputPacket): void;
 }
 
 /** A one-shot effect (spell hit, poof, teleport flash) at a position. */

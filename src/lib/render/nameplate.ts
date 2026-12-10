@@ -52,6 +52,8 @@ const SKULL_COLORS: Record<NonNullable<CreatureMarkers['skull']>, number> = {
   Green: 0x20d020,
   White: 0xffffff,
   Red: 0xff2020,
+  // 8.x only (TFS Skulls_t SKULL_BLACK); its detail pixels are drawn light.
+  Black: 0x202020,
 };
 // Jamera const76.h: 1 white-yellow (inviting you), 2 white-blue (invited), 3 blue (member), 4 yellow (leader).
 const SHIELD_COLORS: Record<NonNullable<CreatureMarkers['shield']>, number> = {
@@ -63,12 +65,14 @@ const SHIELD_COLORS: Record<NonNullable<CreatureMarkers['shield']>, number> = {
 
 function drawIcon(label: string, bitmap: readonly string[], color: number, x: number): Graphics {
   const icon = new Graphics();
+  // Dark detail would vanish on a near-black icon (the black skull).
+  const detail = color === SKULL_COLORS.Black ? 0xffffff : 0x000000;
   icon.label = label;
   bitmap.forEach((row, py) => {
     for (let px = 0; px < row.length; px++) {
       const cell = row[px];
       if (cell === '.') continue;
-      icon.rect(px, py, 1, 1).fill(cell === 'X' ? color : 0x000000);
+      icon.rect(px, py, 1, 1).fill(cell === 'X' ? color : detail);
     }
   });
   icon.x = x;

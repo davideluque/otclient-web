@@ -57,6 +57,19 @@ describe('tile interaction entry points', () => {
     api.destroy();
   });
 
+  it('rotates only a top item the dat marks Rotatable, sending 0x85 with its stack position', () => {
+    const rot = setup(1650, DatAttr.Rotatable);
+    expect(rot.api.describeTile(pos).canRotate).toBe(true);
+    expect(rot.api.rotateTile(pos)).toBe(true);
+    expect(rot.sent).toEqual([[...rot.protocol.actions.buildRotateItem(pos,1650,0).toUint8Array()]]);
+    rot.api.destroy();
+    const plain = setup(1948, DatAttr.ForceUse);
+    expect(plain.api.describeTile(pos).canRotate).toBe(false);
+    expect(plain.api.rotateTile(pos)).toBe(false);
+    expect(plain.sent).toHaveLength(0);
+    plain.api.destroy();
+  });
+
   it('looks at the top thing and resolves a specific creature on its current stack', () => {
     const {api,sent,protocol} = setup(1948,DatAttr.ForceUse);
     expect(api.lookAtTile(pos)).toBe(true);

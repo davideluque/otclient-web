@@ -64,6 +64,9 @@ export const ClientOp = {
   RevokePartyInvitation: 0xa5,
   PassPartyLeadership: 0xa6,
   LeaveParty: 0xa7,
+  Follow: 0xa2,
+  RotateItem: 0x85,
+  CancelMove: 0xbe,
   LookAt: 0x8c,
   Say: 0x96,
 } as const;

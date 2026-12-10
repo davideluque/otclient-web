@@ -39,6 +39,14 @@ export interface CombatBindingHandle {
    */
   attackTarget(id: number): boolean;
   attackNextMonster(): void;
+  /**
+   * Follow a creature (0xA2). The server clears the attack target when it
+   * starts following, so the auto-attack toggle and target are released
+   * locally without sending a separate Attack(0).
+   */
+  followTarget(id: number): boolean;
+  /** 0xBE — cancel attack, follow and walking; also releases auto-attack. */
+  stopAll(): void;
   destroy(): void;
 }
 
@@ -207,6 +215,24 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     return true;
   };
 
+  const releaseAttack = (): void => {
+    chase?.stopChase();
+    attacking = false;
+    attackBtn.textContent = '⚔';
+    attackBtn.style.borderColor = '#555';
+    queuedTarget = null;
+    setTarget(0);
+  };
+  const followTarget = (id: number): boolean => {
+    if (client.getState() !== 'in_game' || id === world.playerCreatureId || !world.getAllCreatures().some((c) => c.id === id)) return false;
+    releaseAttack();
+    return send(protocol.actions.buildFollow(id));
+  };
+  const stopAll = (): void => {
+    releaseAttack();
+    send(protocol.actions.buildCancelMove());
+  };
+
   const reloadSpells = (): void => {
     // Rebuild the bar with the new slots; the ⚔ circle rides the bar,
     // so re-prepend it (it keeps its current visual state).
@@ -229,6 +255,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     get targetId() { return currentTarget; },
     setAttacking,
     attackTarget,
+    followTarget,
+    stopAll,
     attackNextMonster() {
       const candidates = battleCandidates(world, protocol.creature.isMonsterId);
       if (!candidates.length) {

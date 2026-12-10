@@ -334,7 +334,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action.startsWith('pane:')) focusedPane?.action(action as import('./mapping').PaneAction);
       else if (action === 'tile-options') worldActions?.options();
       else if (action === 'next') combat?.attackNextMonster();
-      else if (action === 'stop') combat?.setAttacking(false);
+      else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();
       else if (action === 'phrases') openPhrases(say,fullChat);
     }

@@ -70,18 +70,13 @@ export type DatAttr = (typeof DatAttr)[keyof typeof DatAttr];
 //    byte 23 means FloorChange there instead of Translucent. It carries no
 //    payload either way, nothing reads it today, and it is stored under key
 //    23, so the remap is the identity and 7.6 results are unchanged.
-//  - 7.80-8.54: FROM MEMORY of OTClient, unverified here: bytes >= 8 are
-//    shifted up by one because byte 8 is Chargeable; canonical = byte - 1
-//    for bytes > 8, and byte 8 itself (Chargeable, flag, no payload) is
-//    dropped to an internal id.
+//  - 7.80-8.54: OTClient shifts bytes >= 8 by one (byte 8 = Chargeable).
+//    Not supported until a real dat from that range can verify it.
 //  - 8.60-9.x: native table, identity. (10.10+ would insert NoMoveAnimation
 //    at 16 and shift everything above; not supported here.)
 //  - Frame groups: 7.55+ has numPatternZ; sprite ids are U16 up to 9.5x, and
 //    the extended (U32) sprite ids / U32 spr count start at 9.60, so 8.6 .dat
 //    and .spr are still U16 and parseFrameGroup/parseSpr need no change.
-
-/** Internal id for the 7.80-8.54 Chargeable flag (no canonical 8.6 meaning). */
-export const DAT_ATTR_CHARGEABLE = 0xfb;
 
 /** Default version: current (7.6) behaviour. */
 export const DEFAULT_DAT_VERSION = 760;
@@ -90,15 +85,10 @@ export type DatAttrRemap = (fileAttr: number) => number;
 
 const identityRemap: DatAttrRemap = (attr) => attr;
 
-const shiftedByChargeableRemap: DatAttrRemap = (attr) => {
-  if (attr === 8) return DAT_ATTR_CHARGEABLE;
-  if (attr > 8 && attr !== DatAttr.Last) return attr - 1;
-  return attr;
-};
 
 export function datAttrRemap(version: number): DatAttrRemap {
   if (version >= 860) return identityRemap;
-  if (version >= 780) return shiftedByChargeableRemap;
+  if (version >= 780) throw new Error(`Unsupported .dat version ${version}: only 7.55-7.79 and 8.60+ are supported`);
   // 7.55-7.72 (and 7.6): see table notes above; identity on the byte value.
   return identityRemap;
 }

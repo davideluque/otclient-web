@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { parseDat, datAttrRemap, DatAttr, DAT_ATTR_CHARGEABLE, DEFAULT_DAT_VERSION } from '../lib/dat';
+import { parseDat, datAttrRemap, DatAttr, DEFAULT_DAT_VERSION } from '../lib/dat';
 import { parseDat as legacyParseDat } from './fixtures/legacyDat';
 
 function u16(b: number[], v: number) { b.push(v & 0xff, v >> 8); }
@@ -22,13 +22,8 @@ describe('datAttrRemap', () => {
       for (let a = 0; a < 256; a++) expect(r(a)).toBe(a);
     }
   });
-  it('shifts bytes above 8 down by one for 7.80-8.54', () => {
-    const r = datAttrRemap(800);
-    expect(r(8)).toBe(DAT_ATTR_CHARGEABLE);
-    expect(r(9)).toBe(DatAttr.Writable);
-    expect(r(10)).toBe(DatAttr.WritableOnce);
-    expect(r(7)).toBe(7);
-    expect(r(DatAttr.Last)).toBe(DatAttr.Last);
+  it('rejects the unverified 7.80-8.54 range', () => {
+    expect(() => datAttrRemap(800)).toThrow(/Unsupported/);
   });
   it('defaults to 7.6', () => {
     expect(DEFAULT_DAT_VERSION).toBe(760);
@@ -46,14 +41,6 @@ describe('parseDat versions', () => {
     expect(attrs.get(DatAttr.Displacement)).toEqual({ x: 8, y: 8 });
     expect(attrs.get(DatAttr.MinimapColor)).toBe(24);
     expect(attrs.get(DatAttr.FullGround)).toBe(true);
-  });
-  it('maps 7.80-8.54 shifted bytes to canonical attrs', () => {
-    // file: Chargeable(8, flag), Writable(9)+U16, Pickupable(17)
-    const dat = parseDat(singleItemDat([8, 9, 40, 0, 17]), 800);
-    const attrs = dat.items[0].attrs;
-    expect(attrs.get(DAT_ATTR_CHARGEABLE)).toBe(true);
-    expect(attrs.get(DatAttr.Writable)).toBe(40);
-    expect(attrs.get(DatAttr.Pickupable)).toBe(true);
   });
   it('keeps byte 23 under key 23 for 7.6', () => {
     expect(parseDat(singleItemDat([23]), 760).items[0].attrs.get(23)).toBe(true);

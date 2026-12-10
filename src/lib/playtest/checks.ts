@@ -166,10 +166,13 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   },
   {
     id: 'walkpace',
-    issue: '#486',
+    issue: '#486 #622',
     title: 'Held walking on road and grass',
-    steps: ['On each surface, make ten short taps from rest, then hold a direction for eight seconds'],
-    verdictHint: 'ten taps give ten tiles and held walking stays smooth; report extra tiles or pauses and the surface',
+    steps: [
+      'On each surface, make ten short taps from rest, then hold a direction for eight seconds',
+      'With a controller, choose a tile eight steps away. Release the stick as you enter it, wait one second and check the final tile. Repeat with the D-pad',
+    ],
+    verdictHint: 'ten taps give ten tiles and a hold stays smooth. Report the surface, any pauses and how many extra tiles you crossed after release',
   },
   {
     id: 'interact', issue: '#583', title: 'Check the controller interaction prompt',

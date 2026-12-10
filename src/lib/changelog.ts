@@ -14,13 +14,13 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-10', text: 'Releasing the movement stick or D-pad between screen updates stops the controller from repeating the last direction.' },
   { date: '2026-12-10', text: 'After a menu closes over a newly opened corpse, releasing the movement stick and pressing the D-pad no longer takes one more step.' },
   { date: '2026-12-10', text: 'Selecting a creature in Battle still works when its health changes during your press.' },
   { date: '2026-12-10', text: 'Tapping a creature in Battle selects the one you touched, even if the list reorders before you lift your finger.' },
   { date: '2026-12-10', text: 'On phones and desktop, select a creature from Battle while the minimap stays open beside it.' },
   { date: '2026-12-10', text: 'Manage parties like in Tibia: right-click or long-press another player in the Battle list to invite, join, revoke an invitation or pass leadership, and use Leave party in Battle. On a controller, hold R3 facing a player for the same actions.' },
   { date: '2026-12-02', text: 'Save a diagnostic report from Settings → Advanced. Failed starts offer a dismissible download link.' },
-  { date: '2026-12-02', text: 'Releasing the movement stick or D-pad between screen updates stops the controller from repeating the last direction.' },
   { date: '2026-12-02', text: 'Controller interaction hints appear after you stop near a door, ladder, lever or container. R3 briefly marks the tile you used. For a continuous outline, turn on Highlight the tile I can interact with in Settings → Controller.' },
   { date: '2026-12-02', text: 'The controller guide changes as soon as a corpse slot is selected or released.' },
   { date: '2026-12-02', text: 'Hold ✕ as soon as a corpse opens to see its item actions. An already held button still waits for release.' },

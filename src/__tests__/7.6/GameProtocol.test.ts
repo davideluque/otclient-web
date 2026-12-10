@@ -11,7 +11,7 @@ describe('GameProtocol (7.6)', () => {
       expect(protocol.config).toEqual(DEFAULT_76_CONFIG);
       expect(protocol.config.version).toBe(760);
       // OT 7.6 has no XTEA and no RSA — both came in later versions.
-      expect(protocol.config.useXTEA).toBe(false);
+      expect(protocol.config.framing).toBe('plain');
       expect(protocol.config.useRSA).toBe(false);
     });
 
@@ -19,7 +19,7 @@ describe('GameProtocol (7.6)', () => {
       const protocol = new GameProtocol({ clientVersion: 761 });
       expect(protocol.config.clientVersion).toBe(761);
       expect(protocol.config.version).toBe(760);
-      expect(protocol.config.useXTEA).toBe(false);
+      expect(protocol.config.framing).toBe('plain');
     });
 
     it('throws when useRSA: true is requested (RSA not implemented)', () => {

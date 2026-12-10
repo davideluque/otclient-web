@@ -88,7 +88,7 @@ export const DEFAULT_76_CONFIG: ProtocolConfig = {
   version: 760,
   clientVersion: 760,
   useRSA: false,
-  useXTEA: false,
+  framing: 'plain',
 };
 
 /**
@@ -125,10 +125,17 @@ export class GameProtocol implements GameProtocolSpec {
     this.config = { ...DEFAULT_76_CONFIG, ...config };
 
     if (this.config.useRSA) {
-      // RSA is not implemented yet; failing here prevents the silent
-      // privacy leak where a caller asks for RSA and gets plaintext.
+      // The 7.6 login packets have no RSA block; failing here prevents the
+      // silent privacy leak where a caller asks for RSA and gets plaintext.
       throw new Error(
-        'GameProtocol: useRSA: true is not yet implemented for 7.6 — would silently send credentials in plaintext. Set useRSA: false or wait for the RSA implementation.',
+        'GameProtocol: useRSA: true is not supported by the 7.6 login packets — would silently send credentials in plaintext. Set useRSA: false.',
+      );
+    }
+    if (this.config.framing !== 'plain') {
+      // An encrypting codec needs the XTEA key inside the login packet,
+      // which the 7.6 layout cannot carry: the server could never decrypt.
+      throw new Error(
+        `GameProtocol: framing '${this.config.framing}' is not supported by 7.6, which only speaks 'plain'.`,
       );
     }
 

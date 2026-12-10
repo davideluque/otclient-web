@@ -38,7 +38,6 @@ export class GameClient {
   private proxyUrl: string;
   private loginConn: Connection;
   private gameConn: Connection | null = null;
-  private xteaKey: XteaKey | null = null;
   private state: GameClientState = 'disconnected';
   private events: GameClientEvents;
   private dispatcher: PacketDispatcher;
@@ -48,7 +47,7 @@ export class GameClient {
 
   constructor(proxyUrl: string, events: GameClientEvents, protocol: GameProtocol) {
     this.proxyUrl = proxyUrl;
-    this.loginConn = new Connection(proxyUrl);
+    this.loginConn = new Connection(proxyUrl, protocol.config.framing);
     this.events = events;
     this.dispatcher = new PacketDispatcher();
     this.protocol = protocol;
@@ -77,7 +76,7 @@ export class GameClient {
     const pong = new OutputPacket();
     pong.addU8(this.protocol.clientOpcodes.Ping);
     try {
-      this.gameConn.send(pong, this.protocol.config.useXTEA);
+      this.gameConn.send(pong);
     } catch (err) {
       debugConsole?.warn('[net] pong failed:', err instanceof Error ? err.message : err);
     }
@@ -133,8 +132,10 @@ export class GameClient {
 
     try {
       await this.loginConn.connect('/login');
-      const loginPacket = this.protocol.login.buildLoginRequest(account, password);
+      const xteaKey = this.newSessionKey();
+      const loginPacket = this.protocol.login.buildLoginRequest(account, password, xteaKey);
       this.loginConn.send(loginPacket);
+      if (xteaKey) this.loginConn.startEncryption(xteaKey);
     } catch {
       if (this.state === 'logging_in' || this.state === 'entering_game') recordFailure('Connection unavailable');
       this.setState('disconnected');
@@ -169,7 +170,7 @@ export class GameClient {
     // second selectCharacter call (rapid retry, future programmatic
     // re-select) would orphan the previous WebSocket.
     this.gameConn?.disconnect();
-    this.gameConn = new Connection(this.proxyUrl);
+    this.gameConn = new Connection(this.proxyUrl, this.protocol.config.framing);
 
     this.gameConn.setPacketHandler((packet) => {
       if (this.state === 'entering_game' && !this.admitFirstGameFrame(packet)) return;
@@ -193,27 +194,34 @@ export class GameClient {
 
     try {
       await this.gameConn.connect('/game');
+      // The key must exist before the login packet is built: encrypting
+      // versions carry it inside that packet's RSA block, and every frame
+      // after it (both directions) is XTEA-encrypted.
+      const xteaKey = this.newSessionKey();
       const gamePacket = this.protocol.login.buildGameLogin(
         this.account,
         character.name,
         this.password,
+        xteaKey,
       );
       this.gameConn.send(gamePacket);
+      if (xteaKey) this.gameConn.startEncryption(xteaKey);
       // The password has served its purpose (login request + game login
       // packet); every later flow that needs it starts with a fresh
       // login(). Don't retain credentials in memory for the whole session.
       this.password = '';
-      if (this.protocol.config.useXTEA) {
-        // XTEA was introduced in Tibia 8.0+; the key is generated here so
-        // the protocol implementation can negotiate it before encrypted
-        // game packets start flowing.
-        this.xteaKey = generateXteaKey();
-        this.gameConn.setXteaKey(this.xteaKey);
-      }
     } catch {
       if (this.state === 'logging_in' || this.state === 'entering_game') recordFailure('Connection unavailable');
       this.setState('disconnected');
     }
+  }
+
+  /**
+   * A fresh XTEA key for one socket when the framing encrypts, else
+   * undefined (7.6 sends no key and stays plain).
+   */
+  private newSessionKey(): XteaKey | undefined {
+    return this.protocol.config.framing === 'plain' ? undefined : generateXteaKey();
   }
 
   /**
@@ -262,9 +270,8 @@ export class GameClient {
   /**
    * Send a packet to the game server. Throws if not currently `in_game`
    * — silent no-ops would hide the most common caller bug (firing
-   * packets before the login handshake completes). Honours
-   * `protocol.config.useXTEA` so 8.x implementations get encrypted
-   * payloads automatically.
+   * packets before the login handshake completes). The connection's frame
+   * codec encrypts automatically once the login packet has carried the key.
    */
   send(packet: OutputPacket): boolean {
     if (this.state !== 'in_game') {
@@ -278,7 +285,7 @@ export class GameClient {
       recordFailure('Packet send failed');
       throw new Error('Cannot send packet: game connection is not initialized');
     }
-    return this.gameConn.send(packet, this.protocol.config.useXTEA);
+    return this.gameConn.send(packet);
   }
 
   private handleLoginResponse(packet: InputPacket): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLookAtPacket, buildLogoutPacket, buildMoveThingPacket, buildUseItemPacket, buildUseItemWithPacket, buildUseItemOnCreaturePacket } from '../../lib/net/7.6/actionsProtocol';
+import { buildLookAtPacket, buildLogoutPacket, buildMoveThingPacket, buildUseItemPacket, buildUseItemWithPacket, buildUseItemOnCreaturePacket, buildFollowPacket, buildRotateItemPacket, buildCancelMovePacket } from '../../lib/net/7.6/actionsProtocol';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../../lib/net/common/virtualPosition';
 
 describe('actions packets', () => {
@@ -101,4 +101,23 @@ it('offers only an unambiguous visible ground source for direct use', async () =
   expect(resolve(0,3,4,4)).toBe(2);      // First down item, never a buried one.
   expect(resolve(0,1,3)).toBe(2);        // Last top item when no down item is present.
   expect(resolve(0,...Array(9).fill(3))).toBeNull(); // A full stack can omit its down section.
+});
+
+describe('follow / rotate / cancel packets (protocol76.cpp parseFollow, parseRotateItem, parseCancelMove)', () => {
+  it('Follow is 0xA2 + U32 creature id', () => {
+    expect([...buildFollowPacket(0x40000001).toUint8Array()]).toEqual([0xa2, 1, 0, 0, 0x40]);
+  });
+
+  it('Follow with id 0 clears following', () => {
+    expect([...buildFollowPacket(0).toUint8Array()]).toEqual([0xa2, 0, 0, 0, 0]);
+  });
+
+  it('RotateItem is 0x85 + pos + U16 spriteId + stackpos', () => {
+    const b = buildRotateItemPacket({ x: 0x1234, y: 0x5678, z: 7 }, 1987, 2).toUint8Array();
+    expect([...b]).toEqual([0x85, 0x34, 0x12, 0x78, 0x56, 7, 0xc3, 0x07, 2]);
+  });
+
+  it('CancelMove is the bare 0xBE opcode', () => {
+    expect([...buildCancelMovePacket().toUint8Array()]).toEqual([0xbe]);
+  });
 });

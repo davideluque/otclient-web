@@ -87,6 +87,12 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       }
       entries.push(...partySheetActions(party, leavePartyAction(selfShield)));
     }
+    if (tile.creatureId !== null) {
+      const creatureId = tile.creatureId;
+      entries.push({label:'Follow',onSelect:() => {
+        if (interactions.describeTile(position).creatureId === creatureId) combat.followTarget(creatureId);
+      }});
+    }
     if (!entries.length) return;
     sheet?.close();
     sheet = showActionSheet({title:'Tile actions',actions:entries});

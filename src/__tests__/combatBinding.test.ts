@@ -50,6 +50,36 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
+  it('follows a creature and releases the attack target and toggle without a separate stop', () => {
+    const {client, sent} = makeClient();
+    const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};
+    const combat = bindCombat(client, makeWorld([wolf]), true);
+    expect(combat.attackTarget(wolf.id)).toBe(true);
+    sent.length = 0;
+    expect(combat.followTarget(wolf.id)).toBe(true);
+    expect(sent).toEqual([[0xa2, 2, 0, 0, 0x40]]);
+    expect(combat.targetId).toBe(0);
+    expect(combat.attacking).toBe(false);
+    expect(combat.followTarget(1)).toBe(false); // never yourself
+    expect(combat.followTarget(0x40000009)).toBe(false); // not in sight
+    expect(sent).toHaveLength(1);
+    combat.destroy();
+  });
+
+  it('stopAll sends 0xBE and releases auto-attack', () => {
+    const {client, sent} = makeClient();
+    const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};
+    const combat = bindCombat(client, makeWorld([wolf]), true);
+    combat.setAttacking(true);
+    expect(combat.targetId).toBe(wolf.id);
+    sent.length = 0;
+    combat.stopAll();
+    expect(sent).toEqual([[0xbe]]);
+    expect(combat.attacking).toBe(false);
+    expect(combat.targetId).toBe(0);
+    combat.destroy();
+  });
+
   it('refuses a bare argument spell without sending or starting its cooldown', () => {
     const { client, sent } = makeClient();
     const combat = bindCombat(client, makeWorld([]));

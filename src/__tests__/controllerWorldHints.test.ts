@@ -6,16 +6,16 @@ import type { GameWorld } from '../lib/GameWorld';
 import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
-function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = vi.fn(() => true)) {
+function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = vi.fn(() => true), followTarget = vi.fn(() => true)) {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const root = new Container();
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
     getCreature: () => ({direction: 1}), onChange: vi.fn() } as unknown as GameWorld;
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
-    {attackTarget} as unknown as CombatBindingHandle, undefined, moving);
+    {attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
   function frame(now: number, held = false, highlight = false) {
     clock.mockReturnValue(now);
     return controls.update(true, () => 'R3', held, highlight, now);
@@ -76,5 +76,25 @@ it.each([false, true])('flashes a monster tile only when combat accepts the acti
   controls.use();
   expect(attack).toHaveBeenCalledWith(42);
   expect(root.getChildByLabel('Controller interaction flash')?.visible).toBe(accepted);
+  controls.destroy();
+});
+
+const sheetLabels = () => [...document.querySelectorAll('.action-sheet button')].map(b => b.textContent);
+
+it.each([[42, true], [43, true]])('offers Follow for any creature id %i on the tile (monster or not)', (id) => {
+  const followTarget = vi.fn(() => true);
+  const {controls} = setup({creatureId:id}, () => false, undefined, followTarget);
+  controls.options();
+  expect(sheetLabels()).toContain('Follow');
+  (document.querySelector('.action-sheet button:nth-last-child(2)') as HTMLButtonElement).click();
+  expect(followTarget).toHaveBeenCalledWith(id);
+  controls.destroy();
+});
+
+it('hides Follow when no creature stands on the aimed tile', () => {
+  const {controls} = setup({creatureId:null, canLook:true});
+  controls.options();
+  expect(sheetLabels()).not.toContain('Follow');
+  document.body.replaceChildren();
   controls.destroy();
 });

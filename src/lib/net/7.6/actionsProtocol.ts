@@ -198,6 +198,38 @@ export function buildAttackPacket(creatureId: number): OutputPacket {
 }
 
 /**
+ * 0xA2 — follow a creature (parseFollow: U32 id); id 0 stops following.
+ * The server's playerFollowCreature clears the attacked creature first,
+ * so following and attacking are mutually exclusive.
+ */
+export function buildFollowPacket(creatureId: number): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.Follow);
+  out.addU32(creatureId);
+  return out;
+}
+
+/** 0x85 — rotate an item (parseRotateItem: pos(5) + U16 spriteId + U8 stackpos). */
+export function buildRotateItemPacket(pos: WirePosition, spriteId: number, stackPos: number): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.RotateItem);
+  out.addPosition(pos.x, pos.y, pos.z);
+  out.addU16(spriteId);
+  out.addU8(stackPos);
+  return out;
+}
+
+/**
+ * 0xBE — cancel move (parseCancelMove, no payload): the server clears the
+ * attacked creature and the followed creature and stops the walk.
+ */
+export function buildCancelMovePacket(): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.CancelMove);
+  return out;
+}
+
+/**
  * 0xA0 — set fight/chase/secure modes. Wire bytes per the server's
  * parseFightModes: fight 1=offensive 2=balanced 3=defensive; chase
  * 0=stand 1=follow; secure 1=on (no attacking players).

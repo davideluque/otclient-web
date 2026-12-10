@@ -532,8 +532,9 @@ export function bindInteractions(
   }
 
   function useWithBattleTarget(creatureId: number): boolean {
-    // Players are refused by the server's battle-window use; reuse the tile path.
-    if ((creatureId & 0xf0000000) === 0x10000000) return useWithCreature(creatureId);
+    // The battle-window use (0x84) is for monsters; the server refuses it on
+    // players, so other creatures take the tile path.
+    if (!protocol.creature.isMonsterId(creatureId)) return useWithCreature(creatureId);
     const from = armedUseWith;
     cancelUseWith();
     if (!from || !world.getCreature(creatureId)) return false;

@@ -228,8 +228,16 @@ describe('playtest session', () => {
 
     // In the Playtest tab a check id works bare; other text is speech.
     manager.setActiveChannel(PLAYTEST_CHANNEL_ID);
+    const playtestLines = (): string[] => manager.getChannel(PLAYTEST_CHANNEL_ID)!.messages.map((m) => m.text);
     expect(manager.handleLocalCommand('hi')).toBe(false);
+    const noteCount = (): number => playtestLines().filter((l) => l.startsWith('Plain text typed here is spoken')).length;
+    expect(noteCount()).toBe(1);
+    expect(manager.handleLocalCommand('hi again')).toBe(false);
+    expect(noteCount()).toBe(1);
+    const verdictsBefore = batches(fetchImpl).flat().filter((e) => e.kind === 'verdict').length;
     expect(manager.handleLocalCommand('tap ok')).toBe(true);
+    expect(playtestLines().at(-1)).toBe('Saved: tap ok');
+    expect(batches(fetchImpl).flat().filter((e) => e.kind === 'verdict').length).toBeGreaterThan(verdictsBefore);
     const protocol = new GameProtocol();
     expect(parseCommand('hi', manager.activeChannelId, protocol)!.toUint8Array())
       .toEqual(protocol.chat.buildSay('hi').toUint8Array());

@@ -97,11 +97,20 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     for (const line of checklistLines(opts.tv)) post(manager, line);
   };
 
+  let spokenNoteShown = false;
   const handleChat = (text: string): boolean => {
     if (!game) return false;
     const { manager } = game.ctx.chat;
-    const cmd = parsePlaytestCommand(text, manager.activeChannelId === PLAYTEST_CHANNEL_ID);
-    if (!cmd) return false;
+    const inPlaytestTab = manager.activeChannelId === PLAYTEST_CHANNEL_ID;
+    const cmd = parsePlaytestCommand(text, inPlaytestTab);
+    if (!cmd) {
+      // Plain text in the Playtest tab is spoken like in Default; say so once.
+      if (inPlaytestTab && !spokenNoteShown) {
+        spokenNoteShown = true;
+        post(manager, 'Plain text typed here is spoken to the game, like in the Default tab. Start a line with a check id (tap ok) or /pt to record a result.');
+      }
+      return false;
+    }
     if (cmd.kind === 'list') {
       postChecklist(manager);
     } else if (cmd.kind === 'verdict') {

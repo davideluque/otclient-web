@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-10', text: 'Tapping a creature in Battle selects the one you touched, even if the list reorders before you lift your finger.' },
   { date: '2026-12-10', text: 'On phones and desktop, select a creature from Battle while the minimap stays open beside it.' },
   { date: '2026-12-02', text: 'Save a diagnostic report from Settings → Advanced. Failed starts offer a dismissible download link.' },
   { date: '2026-12-02', text: 'Selecting a creature in Battle still works when its health changes during your press.' },

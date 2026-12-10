@@ -91,3 +91,37 @@ test('a changing skull marker keeps the press on the same Battle creature', asyn
   await page.mouse.up();
   expect(await page.evaluate(() => window.battleSelections)).toEqual([7]);
 });
+
+test.describe('moving rows under a held touch', () => {
+  test.use({viewport:{width:667, height:375}, hasTouch:true, isMobile:true});
+
+  for (const [name, after, expected] of [
+    ['reorder', ['wolf', 'rat'], [7]],
+    ['removal', ['wolf'], []],
+  ]) {
+    test(`a touch selects the pressed Battle creature after ${name}`, async ({page, context}) => {
+      await page.route('**/battle-press-fixture.html', route => route.fulfill({
+        contentType:'text/html', body:'<!doctype html><body></body>',
+      }));
+      await page.goto('/battle-press-fixture.html');
+      await page.evaluate(async (after) => {
+        const {createBattleList} = await import('/src/lib/battleList.ts');
+        window.battleSelections = [];
+        const list = createBattleList({onSelect:id => window.battleSelections.push(id)});
+        const all = {
+          rat:{id:7, name:'Rat', healthPercent:100, targeted:false},
+          wolf:{id:9, name:'Wolf', healthPercent:100, targeted:false},
+        };
+        list.setEntries([all.rat, all.wolf]);
+        window.refreshBattle = () => list.setEntries(after.map(key => all[key]));
+      }, after);
+      const box = await page.locator('.battle-list [data-id="7"]').boundingBox();
+      const point = {x:Math.round(box.x + box.width / 2), y:Math.round(box.y + box.height / 2)};
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+      await page.evaluate(() => window.refreshBattle());
+      await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+      expect(await page.evaluate(() => window.battleSelections)).toEqual(expected);
+    });
+  }
+});

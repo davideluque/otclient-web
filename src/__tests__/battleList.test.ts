@@ -51,6 +51,38 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
+  it('selects the creature pressed, not the row that moves under the pointer (#624)', () => {
+    const onSelect = vi.fn();
+    const list = createBattleList({onSelect});
+    const rat = {id:7, name:'Rat', healthPercent:100, targeted:false};
+    const wolf = {id:9, name:'Wolf', healthPercent:100, targeted:false};
+    const rowFor = (id: number) => list.el.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!;
+    const press = (id: number) => rowFor(id).dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    const release = (target: Element) => target.dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}));
+
+    list.setEntries([rat, wolf]);
+    press(7);
+    list.setEntries([wolf, rat]);
+    release(rowFor(9));
+    expect(onSelect).toHaveBeenLastCalledWith(7);
+
+    press(9);
+    list.setEntries([rat, wolf]);
+    release(rowFor(7));
+    expect(onSelect).toHaveBeenLastCalledWith(9);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+
+    press(7);
+    list.setEntries([wolf]);
+    release(rowFor(9));
+    expect(onSelect).toHaveBeenCalledTimes(2);
+
+    // A later keyboard activation has no stale press to override it.
+    rowFor(9).click();
+    expect(onSelect).toHaveBeenLastCalledWith(9);
+    list.destroy();
+  });
+
   it('health colors follow the nameplate bands', () => {
     expect(healthColor(100)).toBe('#00bc00');
     expect(healthColor(50)).toBe('#a1a100');

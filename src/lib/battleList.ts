@@ -125,11 +125,24 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     fill.className = 'fill';
     bar.appendChild(fill);
     button.append(name, bar);
-    button.addEventListener('click', () => {
-      if (button.parentElement === entriesEl) opts.onSelect(id);
-    });
     return {button, name, markers, bar, fill};
   }
+
+  // A refresh can move another row under a held pointer. Remember which
+  // creature the pointer went down on and select that one on release.
+  let pressedId: number | null = null;
+  const entryId = (target: EventTarget | null): number | null => {
+    const entry = target instanceof Element ? target.closest<HTMLElement>('.entry') : null;
+    return entry && entry.parentElement === entriesEl ? Number(entry.dataset['id']) : null;
+  };
+  entriesEl.addEventListener('pointerdown', (e) => { pressedId = entryId(e.target); });
+  entriesEl.addEventListener('pointercancel', () => { pressedId = null; });
+  entriesEl.addEventListener('click', (e) => {
+    // Keyboard and scripted clicks (detail 0) have no preceding press.
+    const id = e.detail > 0 && pressedId !== null ? pressedId : entryId(e.target);
+    pressedId = null;
+    if (id !== null && rows.has(id)) opts.onSelect(id);
+  });
 
   const rows = new Map<number, ReturnType<typeof createRow>>();
   const empty = document.createElement('div');

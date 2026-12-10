@@ -76,6 +76,7 @@ describe('tile interaction entry points', () => {
 
   it('applies an armed use-with to a Battle list monster with 0x84, players via the tile path', () => {
     const {api,sent,protocol} = setup(2000, DatAttr.Stackable);
+    const isMonster = vi.spyOn(protocol.creature,'isMonsterId').mockReturnValue(true);
     expect(api.useWithArmed).toBe(false);
     api.armUseWith(from);
     expect(api.useWithArmed).toBe(true);
@@ -87,6 +88,11 @@ describe('tile interaction entry points', () => {
     expect(api.useWithBattleTarget(999)).toBe(false);
     expect(api.useWithArmed).toBe(false);
     expect(sent).toHaveLength(1);
+    // Anything the protocol does not call a monster uses the tile path, never 0x84.
+    isMonster.mockReturnValue(false);
+    api.armUseWith(from);
+    api.useWithBattleTarget(creature.id);
+    expect(sent.every(packet => packet[0] !== 0x84 || packet === sent[0])).toBe(true);
     api.destroy();
   });
 

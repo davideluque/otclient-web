@@ -20,6 +20,8 @@ for (const input of ['controller','keyboard','touch']) {
           const opcode = payload[2];
           if (opcode === 0xa0) {modes.push(payload[4]);wire.push('chase '+payload[4]);}
           if (opcode === 0xa1) attacks.push(payload.readUInt32LE(3));
+          // Stop (0xBE) cancels attack, follow and walking on the server.
+          if (opcode === 0xbe) attacks.push(0);
           if (opcode === 0x66) wire.push('east');
         });
       });

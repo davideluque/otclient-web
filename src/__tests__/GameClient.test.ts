@@ -168,6 +168,7 @@ describe('GameClient credential retention', () => {
     socket.emitClose();
     expect(client.getState()).toBe('disconnected');
     expect(onLoginError).toHaveBeenCalledOnce();
+    expect(JSON.parse(diagnosticsText()).at(-1)?.message).toBe('Connection unavailable');
 
     const retry = client.login(1, 'mock');
     const second = MockWebSocket.instances.at(-1)!;

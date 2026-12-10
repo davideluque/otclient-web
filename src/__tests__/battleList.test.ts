@@ -174,3 +174,57 @@ describe('close button', () => {
     list.destroy();
   });
 });
+
+describe('party actions in the battle list', () => {
+  const setup = (selfShield: 'Leader' | 'Member' | undefined, shield: 'Inviting you' | undefined) => {
+    const creatures = [
+      { id: 1, name: 'me', x: 100, y: 100, z: 7, health: 100, shield: selfShield },
+      { id: 0x10000002, name: 'Friend', x: 101, y: 100, z: 7, health: 100, shield },
+      { id: 0x40000001, name: 'Rat', x: 102, y: 100, z: 7, health: 100 },
+    ];
+    const world = Object.assign(new GameWorld(new GameProtocol()), {
+      playerCreatureId: 1, playerX: 100, playerY: 100, playerZ: 7,
+      getAllCreatures: () => creatures,
+      getCreature: (id: number) => creatures.find((c) => c.id === id),
+    });
+    const sent: number[][] = [];
+    const protocol = new GameProtocol();
+    const host = {
+      party: protocol.party, isPlayerId: protocol.creature.isPlayerId, selfShield: () => selfShield,
+      send: (p: { toUint8Array(): Uint8Array }) => { sent.push([...p.toUint8Array()]); return true; },
+    };
+    const binding = bindBattleList(world, () => null, document.body, host);
+    return { binding, sent };
+  };
+  const row = (name: string) => [...document.querySelectorAll('.battle-list .entry')]
+    .find((e) => e.querySelector('.name')?.textContent === name) as HTMLButtonElement;
+  const sheetLabels = () => [...document.querySelectorAll('.action-sheet button')].map((b) => b.textContent);
+
+  it('right-click on a player offers the shield-correct action and sends it', () => {
+    const { binding, sent } = setup(undefined, 'Inviting you');
+    row('Friend').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(sheetLabels()).toContain('Join party');
+    (document.querySelector('.action-sheet button') as HTMLButtonElement).click();
+    expect(sent).toEqual([[0xa4, 2, 0, 0, 0x10]]);
+    binding.destroy();
+  });
+
+  it('monsters get no party menu', () => {
+    const { binding } = setup(undefined, undefined);
+    row('Rat').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(document.querySelector('.action-sheet')).toBeNull();
+    binding.destroy();
+  });
+
+  it('shows Leave party only while in a party', () => {
+    const inside = setup('Member', undefined);
+    const leave = document.querySelector('.battle-list .leave-party') as HTMLButtonElement;
+    expect(leave.style.display).toBe('');
+    leave.click();
+    expect(inside.sent).toEqual([[0xa7]]);
+    inside.binding.destroy();
+    const outside = setup(undefined, undefined);
+    expect((document.querySelector('.battle-list .leave-party') as HTMLButtonElement).style.display).toBe('none');
+    outside.binding.destroy();
+  });
+});

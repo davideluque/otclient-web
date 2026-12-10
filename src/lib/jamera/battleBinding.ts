@@ -1,6 +1,8 @@
 import { createBattleList, type BattleListHandle } from '../battleList';
 import type { GameWorld } from '../GameWorld';
 import type { CombatBindingHandle } from './combatBinding';
+import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
+import { inParty, partyActionsFor, partySheetActions, type PartyHost } from '../partyActions';
 
 /**
  * Live battle list: visible creatures on the player's floor, sorted by
@@ -34,8 +36,21 @@ export function bindBattleList(
   world: GameWorld,
   combat: () => CombatBindingHandle | null,
   parent: HTMLElement = document.body,
+  party?: PartyHost,
 ): BattleBindingHandle {
+  let sheet: ActionSheetHandle | null = null;
   const list = createBattleList({
+    onContext: party ? (id) => {
+      const creature = world.getCreature(id);
+      if (!creature) return;
+      const actions = partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id)));
+      if (!actions.length) return;
+      sheet?.close();
+      sheet = showActionSheet({ title: creature.name || 'Player', actions });
+    } : undefined,
+    onLeaveParty: party ? () => {
+      party.send(party.party.buildLeave());
+    } : undefined,
     onSelect: (id) => combat()?.attackTarget(id),
     // The menu toggle reads `visible` back, so ✕ stays in sync for free.
     onClose: () => list.setVisible(false),
@@ -46,6 +61,7 @@ export function bindBattleList(
     const entries = battleCandidates(world).slice(0, 25)
       .map((entry) => ({ ...entry, targeted: entry.id === targetId }));
     list.setEntries(entries);
+    if (party) list.setInParty(inParty(party.selfShield()));
   };
 
   refresh();
@@ -59,6 +75,7 @@ export function bindBattleList(
     setVisible: (v) => list.setVisible(v),
     destroy: () => {
       clearInterval(timer);
+      sheet?.close();
       list.destroy();
     },
   };

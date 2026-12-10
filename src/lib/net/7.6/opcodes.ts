@@ -57,6 +57,12 @@ export const ClientOp = {
   AddVip: 0xdc,
   RemoveVip: 0xdd,
   Attack: 0xa1,
+  // Party management (protocol76.cpp parseInviteToParty .. parseLeaveParty)
+  InviteToParty: 0xa3,
+  JoinParty: 0xa4,
+  RevokePartyInvitation: 0xa5,
+  PassPartyLeadership: 0xa6,
+  LeaveParty: 0xa7,
   LookAt: 0x8c,
   Say: 0x96,
 } as const;

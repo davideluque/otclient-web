@@ -18,6 +18,10 @@ export interface BattleEntry extends CreatureMarkers {
 
 export interface BattleListOptions {
   onSelect(id: number): void;
+  /** Right-click or touch long-press on a row (the party actions menu). */
+  onContext?(id: number): void;
+  /** The "Leave party" button, shown while setInParty(true). */
+  onLeaveParty?: () => void;
   /** Called when the header \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -25,6 +29,7 @@ export interface BattleListOptions {
 export interface BattleListHandle {
   readonly el: HTMLElement;
   setEntries(entries: BattleEntry[]): void;
+  setInParty(inParty: boolean): void;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
   destroy(): void;
@@ -40,6 +45,7 @@ export function healthColor(percent: number): string {
 }
 
 const STYLE_ID = 'battle-list-style';
+const LONG_PRESS_MS = 500;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -53,6 +59,10 @@ function ensureStyles(): void {
       background: rgba(18,18,18,0.92); border: 1px solid #555;
       border-radius: 10px; padding: 6px; z-index: 30;
       font-family: system-ui, sans-serif; font-size: 0.72rem; color: #ddd;
+    }
+    .battle-list .leave-party {
+      background: none; border: 1px solid #555; border-radius: 6px; color: #ddd;
+      font-size: 0.7rem; padding: 3px 6px; margin-bottom: 3px; cursor: pointer;
     }
     .battle-list .entries { overflow-y: auto; min-height: 0; }
     .battle-list .empty { color: #777; text-align: center; padding: 4px 0; }
@@ -104,7 +114,13 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   dragHandle.append(spacer, title, closeBtn);
   const entriesEl = document.createElement('div');
   entriesEl.className = 'entries';
-  el.append(dragHandle, entriesEl);
+  const leaveBtn = document.createElement('button');
+  leaveBtn.type = 'button';
+  leaveBtn.className = 'leave-party';
+  leaveBtn.textContent = 'Leave party';
+  leaveBtn.style.display = 'none';
+  leaveBtn.addEventListener('click', () => opts.onLeaveParty?.());
+  el.append(dragHandle, leaveBtn, entriesEl);
   parent.appendChild(el);
   const stopDragging = makeDraggable(el, dragHandle);
 
@@ -145,7 +161,40 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     pressY = e.clientY;
   });
   entriesEl.addEventListener('pointercancel', () => { pressedId = null; });
+
+  // Context actions: right-click, or a touch long-press, on a row.
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  let longPressed = false;
+  const cancelLongPress = (): void => {
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = null;
+  };
+  if (opts.onContext) {
+    entriesEl.addEventListener('contextmenu', (e) => {
+      const id = entryId(e.target);
+      if (id === null) return;
+      e.preventDefault();
+      cancelLongPress();
+      opts.onContext?.(id);
+    });
+    entriesEl.addEventListener('pointerdown', (e) => {
+      longPressed = false;
+      if (e.pointerType !== 'touch') return;
+      const id = entryId(e.target);
+      if (id === null) return;
+      cancelLongPress();
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        longPressed = true;
+        opts.onContext?.(id);
+      }, LONG_PRESS_MS);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) entriesEl.addEventListener(type, cancelLongPress);
+  }
+
   entriesEl.addEventListener('click', (e) => {
+    // A long-press already opened the context actions; do not also target.
+    if (longPressed) { longPressed = false; pressedId = null; return; }
     // Keyboard and scripted clicks (detail 0) have no preceding press.
     const pressed = e.detail > 0 && pressedId !== null;
     const dragged = pressed && Math.hypot(e.clientX - pressX, e.clientY - pressY) > DRAG_CANCEL_PX;
@@ -201,6 +250,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   return {
     el,
     setEntries,
+    setInParty: (inParty) => { leaveBtn.style.display = inParty ? '' : 'none'; },
     get visible() { return visible; },
     setVisible: (v) => {
       visible = v;

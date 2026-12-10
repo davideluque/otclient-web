@@ -25,6 +25,7 @@ import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
 import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
+import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits } from './outfitBinding';
 import { bindVip, type VipBindingHandle } from './vipBinding';
@@ -69,6 +70,24 @@ const tvFlag = params.get('tv');
 const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
 const padMode = tvMode || params.get('gamepad') === '1';
 let controller: Controller | null = null;
+function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
+  const protocol = client.getProtocol();
+  return {
+    party: protocol.party,
+    isPlayerId: protocol.creature.isPlayerId,
+    selfShield: () => world.getCreature(world.playerCreatureId)?.shield,
+    send: (packet) => {
+      try {
+        client.send(packet as Parameters<GameClient['send']>[0]);
+        return true;
+      } catch (e) {
+        debugConsole?.warn('[jamera] party send failed:', e instanceof Error ? e.message : e);
+        return false;
+      }
+    },
+  };
+}
+
 let bindPadWorld: (() => void) | null = null;
 // Scoped to the outstanding logout exchange: a refused logout (#493) must
 // not make a later, unrelated connection loss look deliberate.
@@ -316,7 +335,8 @@ const login = mountLoginScreen(root, {
     teardownMinimap?.destroy();
     teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null);
     teardownBattle?.destroy();
-    teardownBattle = bindBattleList(world, () => teardownCombat);
+    const partyHost = makePartyHost(client, world);
+    teardownBattle = bindBattleList(world, () => teardownCombat, document.body, partyHost);
     teardownBattle.setVisible(false); // opt-in from the menu
     teardownVip?.destroy();
     teardownVip = bindVip(client);
@@ -714,7 +734,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from));
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
-            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving);
+            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world));
         };
         bindPadWorld();
       } : undefined,

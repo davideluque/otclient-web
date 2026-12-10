@@ -47,6 +47,11 @@ export interface AssetPipelineDeps {
    */
   prepareWireData: (loaded: JameraLoadedFiles) => WireData;
   buildAtlas: (dat: ArrayBuffer, spr: ArrayBuffer) => SpriteAtlas;
+  /**
+   * Asset directory of the active protocol profile (e.g. 'assets/760').
+   * Undefined keeps the `?version=` / VITE_CLIENT_VERSION resolution.
+   */
+  assetsDir?: string;
 }
 
 export interface AssetPipeline {
@@ -101,6 +106,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
   const autoload = deps?.autoload ?? tryAutoloadFiles;
   const prepareWireData = deps?.prepareWireData ?? defaultPrepareWireData;
   const buildAtlas = deps?.buildAtlas ?? buildSpriteAtlas;
+  const assetsDir = deps?.assetsDir;
 
   let loading = false;
   let loaded = false;
@@ -184,7 +190,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
           }
         }
       },
-    })
+    }, assetsDir)
       .catch((err) => {
         debugConsole?.warn('[jamera] asset auto-load failed:', err instanceof Error ? err.message : err);
       })
@@ -200,7 +206,8 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
       // When only the atlas build failed the gate already resolved (wire
       // flags exist, the game may proceed) and this reject is a no-op —
       // the re-arm is what matters for the retry.
-      readyReject?.(new Error(playerMessage ?? 'Game assets failed to load — check public/assets/<version>/ and retry.'));
+      readyReject?.(new Error(playerMessage
+        ?? `Game assets failed to load — check public/${assetsDir ?? 'assets/<version>'}/ and retry.`));
       gate = armGate();
     }
   }

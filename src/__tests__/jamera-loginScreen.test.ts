@@ -347,3 +347,34 @@ describe('mountLoginScreen game-server refusal', () => {
     mounted.unmount();
   });
 });
+
+describe('mountLoginScreen account kinds', () => {
+  let root: HTMLElement;
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
+  afterEach(() => root.remove());
+
+  it('keeps the numeric account field for the default Jamera profile', () => {
+    const mounted = mountLoginScreen(root);
+    const input = root.querySelector<HTMLInputElement>('input[name="account"]')!;
+    expect(input.type).toBe('number');
+    expect(input.getAttribute('aria-label')).toBe('Account number');
+    expect(mounted.client.getProtocol().config.clientVersion).toBe(761);
+    mounted.unmount();
+  });
+
+  it('asks for an account name with a text keyboard on the 8.60 profile', () => {
+    const mounted = mountLoginScreen(root, { profileVersion: '860', rsaModulus: 12345n });
+    const input = root.querySelector<HTMLInputElement>('input[name="account"]')!;
+    expect(input.type).toBe('text');
+    expect(input.inputMode).toBe('text');
+    expect(input.getAttribute('aria-label')).toBe('Account name');
+    expect(input.placeholder).toBe('Account name');
+    const config = mounted.client.getProtocol().config;
+    expect(config.clientVersion).toBe(860);
+    expect(config.rsaModulus).toBe(12345n);
+    mounted.unmount();
+  });
+});

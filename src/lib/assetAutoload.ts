@@ -33,8 +33,12 @@ function isValidManifest<K extends FileKey>(
 }
 
 function baseFor(version: string): string {
+  return baseForDir(`assets/${version}`);
+}
+
+function baseForDir(assetsDir: string): string {
   // Prefixed with import.meta.env.BASE_URL so subpath deploys still resolve.
-  return `${import.meta.env.BASE_URL}assets/${version}`;
+  return `${import.meta.env.BASE_URL}${assetsDir}`;
 }
 
 // 'evicted': we cached a bundle before but the browser dropped it (disk
@@ -92,7 +96,7 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
     options.onCacheNotice?.('evicted');
   }
 
-  return fetchSelectedFiles(FILE_KEYS, options, version);
+  return fetchSelectedFiles(FILE_KEYS, options, baseFor(version));
 }
 
 /**
@@ -103,18 +107,19 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
 export async function tryAutoloadFiles<K extends FileKey>(
   fileKeys: readonly K[],
   options: SelectedAutoloadOptions<K>,
+  assetsDir?: string,
 ): Promise<boolean> {
   if (fileKeys.length === 0) return false;
-  return fetchSelectedFiles(fileKeys, options, resolveVersion(), 'Check the files on the host and retry.');
+  const base = assetsDir === undefined ? baseFor(resolveVersion()) : baseForDir(assetsDir);
+  return fetchSelectedFiles(fileKeys, options, base, 'Check the files on the host and retry.');
 }
 
 async function fetchSelectedFiles<K extends FileKey>(
   fileKeys: readonly K[],
   options: SelectedAutoloadOptions<K>,
-  version: string,
+  base: string,
   recovery = 'Drop files to load manually.',
 ): Promise<boolean> {
-  const base = baseFor(version);
 
   // Probe manifest first. Missing / non-JSON / wrong shape = silent fallback.
   let manifest: Manifest<K>;

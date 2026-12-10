@@ -116,6 +116,7 @@ const proxyUrl = resolveProxyOverride(params.get('proxy'));
 let tvSettings: SettingsChoice[] = [];
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
+  void import('../tv/keepAwake').then(({ startTVKeepAwake }) => startTVKeepAwake());
   void import('../tv/setup').then(({ configureTV, rememberField }) => {
     tvSettings = configureTV();
     rememberField('account', ' Remember account on this device');

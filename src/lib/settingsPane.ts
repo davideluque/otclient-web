@@ -274,7 +274,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         const rows = active();
         const i = rows.indexOf(entry) + (action === 'up' ? -1 : 1);
         controls.get(rows[Math.max(0,Math.min(rows.length-1,i))])?.focus();
-      } else if (action === 'reset') { reset(entry); refresh(); }
+      } else if (action === 'reset') { reset(entry); refresh(); if (entry.kind === 'choice') controls.get(entry)?.focus(); }
       else if (entry.kind === 'choice' && ['activate','right','left'].includes(action)) {
         const i = entry.options.findIndex(option => option.value === entry.get());
         const next = entry.options[(i + (action === 'left' ? -1 : 1) + entry.options.length) % entry.options.length];

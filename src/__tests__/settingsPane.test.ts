@@ -122,3 +122,26 @@ it('keeps walking keys off the game while Settings has focus', () => {
     expect(reachedGame).toBe(false);
   } finally { window.removeEventListener('keydown',gameKey); pane.destroy(); }
 });
+
+it('moves focus to the default option after a controller reset so Space keeps it', () => {
+  let size = 2;
+  const pane = createSettingsPane([{kind:'choice',section:'Display',label:'Text size',defaultValue:2,
+    options:[{value:1,label:'Small'},{value:2,label:'Medium'},{value:3,label:'Large'}],
+    get:()=>size,set:v=>{size=v;}}]);
+  const option = (label: string) => Array.from(pane.el.querySelectorAll<HTMLElement>('.settings-choice button')).find(b => b.textContent === label)!;
+  const input = (action: string) => pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
+  try {
+    pane.open();
+    input('right');
+    expect(size).toBe(3);
+    expect(document.activeElement).toBe(option('Large'));
+    input('reset');
+    expect(size).toBe(2);
+    expect(option('Medium').getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(option('Medium'));
+    (document.activeElement as HTMLElement).click(); // what Space does on the focused button
+    expect(size).toBe(2);
+    expect(option('Medium').getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(option('Medium'));
+  } finally { pane.destroy(); }
+});

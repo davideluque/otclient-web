@@ -492,7 +492,70 @@ export interface PlayerSkills {
   fishing: SkillValue;
 }
 
+/** Server text message (status line / event feedback). */
+export interface TextMessageEvent {
+  messageClass: number;
+  text: string;
+}
+
+export interface VipStateEvent {
+  guid: number;
+  name: string;
+  online: boolean;
+}
+export interface VipLoginEvent {
+  guid: number;
+}
+export interface VipLogoutEvent {
+  guid: number;
+}
+export interface VipProtocol {
+  parseState(packet: InputPacket): VipStateEvent;
+  parseLogin(packet: InputPacket): VipLoginEvent;
+  parseLogout(packet: InputPacket): VipLogoutEvent;
+}
+
+export interface TextWindowEvent {
+  windowId: number;
+  itemId: number;
+  maxLength: number;
+  text: string;
+  writer: string;
+}
+export interface HouseWindowEvent {
+  listId: number;
+  windowId: number;
+  text: string;
+}
+export interface TextWindowProtocol {
+  parseTextWindow(packet: InputPacket): TextWindowEvent;
+  parseHouseWindow(packet: InputPacket): HouseWindowEvent;
+}
+
+export interface InventorySetEvent {
+  slot: number;
+  item: MapTileItem;
+}
+export interface InventoryClearEvent {
+  slot: number;
+}
+export interface InventoryProtocol {
+  parseSet(packet: InputPacket): InventorySetEvent;
+  parseClear(packet: InputPacket): InventoryClearEvent;
+}
+
+export interface TradeOfferEvent {
+  name: string;
+  items: MapTileItem[];
+}
+export interface TradeProtocol {
+  /** Parse either trade-offer packet (own or counter). */
+  parseOffer(packet: InputPacket): TradeOfferEvent;
+}
+
 export interface PlayerProtocol {
+  /** Parse a condition-icons payload into a bitmask (U8 in 7.6). */
+  parseIcons(packet: InputPacket): number;
   /** Parse a 0xA0 player-stats payload. */
   parseStats(packet: InputPacket): PlayerStats;
   /** Parse a 0xA1 player-skills payload. */
@@ -565,6 +628,7 @@ export interface ChatProtocol {
   /** Small server status messages include action refusals. */
   isMoveRefusal(messageClass: number, text: string): boolean;
   parseSpeak(packet: InputPacket): ChatMessage;
+  parseTextMessage(packet: InputPacket): TextMessageEvent;
   parseChannelOpen(packet: InputPacket): ChatChannelInfo;
   parseChannelClose(packet: InputPacket): number;
   buildSay(text: string): OutputPacket;
@@ -710,6 +774,10 @@ export interface GameProtocol {
   readonly containers: ContainersProtocol;
   readonly shop: ShopProtocol;
   readonly effects: EffectsProtocol;
+  readonly vip: VipProtocol;
+  readonly textWindows: TextWindowProtocol;
+  readonly inventory: InventoryProtocol;
+  readonly trade: TradeProtocol;
   readonly serverOpcodes: ServerOpcodes;
   readonly clientOpcodes: ClientOpcodes;
   /**

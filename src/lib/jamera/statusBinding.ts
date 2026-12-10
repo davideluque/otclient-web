@@ -18,7 +18,7 @@ export function bindStatus(client: GameClient, parent: HTMLElement = document.bo
   const dispatcher = client.getDispatcher();
   const op = client.getProtocol().serverOpcodes;
   dispatcher.on(op.Icons, (p) => {
-    bar.setIcons(p.getU8());
+    bar.setIcons(client.getProtocol().player.parseIcons(p));
   });
 
   return {

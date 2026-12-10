@@ -42,20 +42,18 @@ export function bindVip(client: GameClient, parent: HTMLElement = document.body)
   const dispatcher = client.getDispatcher();
   const op = protocol.serverOpcodes;
   dispatcher.on(op.VipState, (p) => {
-    const guid = p.getU32();
-    const name = p.getString();
-    const online = p.getU8() === 1;
+    const { guid, name, online } = protocol.vip.parseState(p);
     entries.set(guid, { name, online });
     render();
   });
   dispatcher.on(op.VipLogin, (p) => {
-    const guid = p.getU32();
+    const { guid } = protocol.vip.parseLogin(p);
     const entry = entries.get(guid);
     if (entry) entry.online = true;
     render();
   });
   dispatcher.on(op.VipLogout, (p) => {
-    const guid = p.getU32();
+    const { guid } = protocol.vip.parseLogout(p);
     const entry = entries.get(guid);
     if (entry) entry.online = false;
     render();

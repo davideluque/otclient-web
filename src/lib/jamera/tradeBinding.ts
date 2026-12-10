@@ -81,13 +81,7 @@ export function bindTrade(
     }
   };
 
-  const parseOffer = (packet: InputPacket): TradeOffer => {
-    const name = packet.getString();
-    const count = packet.getU8();
-    const items: MapTileItem[] = [];
-    for (let i = 0; i < count; i++) items.push(protocol.map.parseItem(packet));
-    return { name, items };
-  };
+  const parseOffer = (packet: InputPacket): TradeOffer => protocol.trade.parseOffer(packet);
 
   const closePane = (): void => {
     stopDrag?.();

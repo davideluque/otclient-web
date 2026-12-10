@@ -1,8 +1,9 @@
+import type { TextMessageKind } from '../net/common/types';
 import { font, radius, space, zIndex } from '../ui/tokens';
 
 export interface GameMessageOverlayHandle {
   readonly el: HTMLElement;
-  show(messageClass: number, text: string): void;
+  show(messageClass: TextMessageKind, text: string): void;
   destroy(): void;
 }
 
@@ -39,10 +40,10 @@ function ensureStyles(): void {
   document.head.appendChild(style);
 }
 
-function classNameFor(messageClass: number): string {
-  if (messageClass === 0x12) return 'warning';
-  if (messageClass === 0x13) return 'advance';
-  if (messageClass === 0x16) return 'info';
+function classNameFor(messageClass: TextMessageKind): string {
+  if (messageClass === 'warning') return 'warning';
+  if (messageClass === 'eventAdvance') return 'advance';
+  if (messageClass === 'infoDescription') return 'info';
   return 'status';
 }
 

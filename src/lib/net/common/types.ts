@@ -173,9 +173,53 @@ export type CreatureEvent =
   | CreatureSpeedEvent
   | CreatureOutfitEvent;
 
+/**
+ * What a creature-speak line is, independent of any protocol version's
+ * wire numbering. Each version's chat parser maps its speak classes to
+ * these, and its builders map them back (7.6: net/7.6/chatProtocol.ts,
+ * 8.60: net/8.6/chatProtocol.ts). `unknown` is a class the version's
+ * table does not name.
+ */
+export type SpeakKind =
+  | 'say'
+  | 'whisper'
+  | 'yell'
+  | 'privateFrom'
+  | 'privateTo'
+  | 'privateRed'
+  | 'channel'
+  | 'channelRed'
+  | 'channelOrange'
+  | 'channelRedAnonymous'
+  | 'ruleViolationChannel'
+  | 'ruleViolationAnswer'
+  | 'ruleViolationContinue'
+  | 'broadcast'
+  | 'monsterSay'
+  | 'monsterYell'
+  | 'unknown';
+
+/**
+ * What a server text message (status line / console / event) is,
+ * independent of wire numbering; see SpeakKind.
+ */
+export type TextMessageKind =
+  | 'consoleYellow'
+  | 'consoleLightBlue'
+  | 'consoleOrange'
+  | 'consoleBlue'
+  | 'consoleRed'
+  | 'warning'
+  | 'eventAdvance'
+  | 'eventDefault'
+  | 'statusDefault'
+  | 'statusSmall'
+  | 'infoDescription'
+  | 'unknown';
+
 export interface ChatMessage {
   senderName: string;
-  messageType: number;
+  messageType: SpeakKind;
   text: string;
   position?: { x: number; y: number; z: number };
   channelId?: number;
@@ -187,44 +231,6 @@ export interface ChatChannelInfo {
   name: string;
 }
 
-// Well-known chat constants matching OT 7.6 wire codes. These are
-// pragmatically shared across most OT versions; if a future version's wire
-// codes diverge, expose per-version values on `GameProtocol.chat` instead of
-// importing this constant from caller code.
-// 7.6 SpeakClasses, verified against the jamera server's const76.h —
-// these are NOT the 8.x values (8.x shifted Channel to 0x07 and the
-// monster classes to 0x0d/0x0e; using those against a 7.6 server
-// misparses every channel and monster message).
-export const MessageType = {
-  Say: 0x01,
-  Whisper: 0x02,
-  Yell: 0x03,
-  PrivateFrom: 0x04,
-  // 7.6 has a single private speak class for both directions.
-  PrivateTo: 0x04,
-  Channel: 0x05, // yellow
-  RuleViolationChannel: 0x06,
-  RuleViolationAnswer: 0x07,
-  RuleViolationContinue: 0x08,
-  Broadcast: 0x09,
-  ChannelRed: 0x0a, // #c
-  PrivateRed: 0x0b, // @name@
-  ChannelOrange: 0x0c,
-  ChannelRedAnonymous: 0x0e, // #d — sent with an empty sender name
-  MonsterSay: 0x10,
-  MonsterYell: 0x11,
-} as const;
-export type MessageType = (typeof MessageType)[keyof typeof MessageType];
-
-export const ChannelId = {
-  Default: 0,
-  GameChat: 7,
-  Trade: 5,
-  RLChat: 6,
-  Help: 8,
-  Private: 0xffff,
-} as const;
-export type ChannelId = (typeof ChannelId)[keyof typeof ChannelId];
 
 // ─── Configuration ─────────────────────────────────────────────────────────
 
@@ -607,7 +613,7 @@ export interface PlayerSkills {
 
 /** Server text message (status line / event feedback). */
 export interface TextMessageEvent {
-  messageClass: number;
+  messageClass: TextMessageKind;
   text: string;
 }
 
@@ -746,9 +752,14 @@ export interface MovementProtocol {
 }
 
 export interface ChatProtocol {
+  /**
+   * Server channels the client shows as tabs from login, before any
+   * channel-open packet (the client-local Default tab comes first).
+   */
+  readonly publicChannels: readonly ChatChannelInfo[];
   buildRequestChannels(): OutputPacket;
   /** Small server status messages include action refusals. */
-  isMoveRefusal(messageClass: number, text: string): boolean;
+  isMoveRefusal(messageClass: TextMessageKind, text: string): boolean;
   parseSpeak(packet: InputPacket): ChatMessage;
   parseTextMessage(packet: InputPacket): TextMessageEvent;
   parseChannelOpen(packet: InputPacket): ChatChannelInfo;

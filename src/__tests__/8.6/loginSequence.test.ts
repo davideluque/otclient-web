@@ -4,7 +4,7 @@ import { PacketDispatcher } from '../../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../../lib/net/common/InputPacket';
 import { OutputPacket } from '../../lib/net/common/OutputPacket';
 import { resetItemWireFlags, setItemWireFlags } from '../../lib/net/common/itemFlags';
-import type { InventorySetEvent, PlayerSkills, PlayerStats } from '../../lib/net/common/types';
+import type { InventorySetEvent, PlayerSkills, PlayerStats, TextMessageEvent } from '../../lib/net/common/types';
 import { GameWorld } from '../../lib/GameWorld';
 import { addCreature, addPos, GOLD, GRASS, makeDat, WALL, writeMapArea } from './fixtures';
 
@@ -92,7 +92,7 @@ describe('8.6 login sequence through the dispatcher', () => {
     let skills: PlayerSkills | undefined;
     let icons: number | undefined;
     const inventory: InventorySetEvent[] = [];
-    const texts: Array<{ messageClass: number; text: string }> = [];
+    const texts: TextMessageEvent[] = [];
     dispatcher.on(protocol.serverOpcodes.PlayerStats, (p) => { stats = protocol.player.parseStats(p); });
     dispatcher.on(protocol.serverOpcodes.PlayerSkills, (p) => { skills = protocol.player.parseSkills(p); });
     dispatcher.on(protocol.serverOpcodes.Icons, (p) => { icons = protocol.player.parseIcons(p); });
@@ -134,7 +134,7 @@ describe('8.6 login sequence through the dispatcher', () => {
     expect(stats).toMatchObject({ health: 185, maxHealth: 185, capacity: 470, level: 8, mana: 35, soul: 100 });
     expect(skills?.sword).toEqual({ level: 10, percent: 0 });
     expect(icons).toBe(0);
-    expect(texts).toEqual([{ messageClass: 0x15, text: 'Your last visit was on Thursday.' }]);
+    expect(texts).toEqual([{ messageClass: 'statusDefault', text: 'Your last visit was on Thursday.' }]);
   });
 
   it('applies 8.6 tile updates after login: stackpos adds and creature re-descriptions', () => {

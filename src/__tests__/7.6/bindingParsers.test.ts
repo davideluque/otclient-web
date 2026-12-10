@@ -19,7 +19,7 @@ describe('7.6 binding parsers', () => {
     const out = new OutputPacket();
     out.addU8(0x17);
     out.addString('There is no way.');
-    expect(protocol.chat.parseTextMessage(read(out))).toEqual({ messageClass: 0x17, text: 'There is no way.' });
+    expect(protocol.chat.parseTextMessage(read(out))).toEqual({ messageClass: 'statusSmall', text: 'There is no way.' });
   });
 
   it('parses icons as a single U8 bitmask', () => {

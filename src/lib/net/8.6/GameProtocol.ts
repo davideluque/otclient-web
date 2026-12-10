@@ -65,7 +65,7 @@ import { parseTextWindow } from './textWindowProtocol';
 import { parseMagicEffect, parseDistanceShot } from './effectsProtocol';
 import { buildOutfitRequest, buildSetOutfit, parseOutfitWindow } from './outfitProtocol';
 import {
-  parseCreatureSpeak, parseTextMessage, isMoveRefusal, buildRequestChannels, buildSayPacket,
+  PUBLIC_CHANNELS, parseCreatureSpeak, parseTextMessage, isMoveRefusal, buildRequestChannels, buildSayPacket,
   buildChannelMessagePacket, buildPrivateMessagePacket, buildWhisperPacket, buildYellPacket,
 } from './chatProtocol';
 import { registerWireSkips } from './wireSkips';
@@ -237,6 +237,7 @@ export class GameProtocol implements GameProtocolSpec {
     this.effects = { parseMagicEffect, parseAnimatedText, parseDistanceShot, parseCreatureSquare };
 
     this.chat = {
+      publicChannels: PUBLIC_CHANNELS,
       buildRequestChannels,
       isMoveRefusal,
       parseSpeak: parseCreatureSpeak,

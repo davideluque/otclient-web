@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { GameProtocol, DEFAULT_76_CONFIG } from '../../lib/net/7.6/GameProtocol';
 import { OutputPacket } from '../../lib/net/common/OutputPacket';
 import { InputPacket } from '../../lib/net/common/InputPacket';
-import { MessageType } from '../../lib/net/common/types';
+import { MessageType } from '../../lib/net/7.6/chatProtocol';
 
 describe('GameProtocol (7.6)', () => {
   describe('config', () => {
@@ -152,7 +152,7 @@ describe('GameProtocol (7.6)', () => {
       out.addString('hello world');
       const msg = protocol.chat.parseSpeak(new InputPacket(out.toArrayBuffer()));
       expect(msg.senderName).toBe('Alice');
-      expect(msg.messageType).toBe(MessageType.Say);
+      expect(msg.messageType).toBe('say');
       expect(msg.text).toBe('hello world');
       expect(msg.position).toEqual({ x: 100, y: 200, z: 7 });
     });

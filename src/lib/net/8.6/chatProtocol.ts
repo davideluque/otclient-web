@@ -1,14 +1,15 @@
 import type { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
-import { MessageType } from '../common/types';
-import type { ChatMessage, TextMessageEvent } from '../common/types';
+import type {
+  ChatChannelInfo, ChatMessage, SpeakKind, TextMessageEvent, TextMessageKind,
+} from '../common/types';
+import { PUBLIC_CHANNELS as PUBLIC_CHANNELS_76 } from '../7.6/chatProtocol';
 import { ClientOp } from './opcodes';
 
 /**
  * Tibia 8.60 chat. The wire speak and message classes are renumbered from
- * 7.6 (TFS const.h:307-341). Callers work in the canonical classes of
- * common/types MessageType (the 7.6 numbering), so incoming classes are
- * translated here and outgoing ones written in 8.60 numbering.
+ * 7.6 (TFS const.h:307-341); incoming classes become SpeakKind /
+ * TextMessageKind here and outgoing kinds are written in 8.60 numbering.
  */
 
 /** SpeakClasses, const.h:307-327. */
@@ -48,65 +49,76 @@ export const TextMessageClass = {
 } as const;
 
 /**
- * 8.60 speak class → canonical MessageType. Private NPC talk has no 7.6
- * class: the NPC's line is local speech at a position (Say), as 7.6 NPCs
- * talked; the player's own line to an NPC is likewise Say.
+ * Tabs shown from login. Still the 7.6 list, unchanged from before the
+ * kinds split; TFS 8.60's own channels (data/scripts/chatchannels) use
+ * other ids and open on request, which this client does not model yet.
  */
-const SPEAK_TO_CANONICAL: Readonly<Record<number, number>> = {
-  [SpeakClass.Say]: MessageType.Say,
-  [SpeakClass.Whisper]: MessageType.Whisper,
-  [SpeakClass.Yell]: MessageType.Yell,
-  [SpeakClass.PrivatePlayerToNpc]: MessageType.Say,
-  [SpeakClass.PrivateNpcToPlayer]: MessageType.Say,
-  [SpeakClass.Private]: MessageType.PrivateFrom,
-  [SpeakClass.ChannelYellow]: MessageType.Channel,
-  [SpeakClass.ChannelWhite]: MessageType.Channel,
-  [SpeakClass.RuleViolationChannel]: MessageType.RuleViolationChannel,
-  [SpeakClass.RuleViolationAnswer]: MessageType.RuleViolationAnswer,
-  [SpeakClass.RuleViolationContinue]: MessageType.RuleViolationContinue,
-  [SpeakClass.Broadcast]: MessageType.Broadcast,
-  [SpeakClass.ChannelRed]: MessageType.ChannelRed,
-  [SpeakClass.PrivateRed]: MessageType.PrivateRed,
-  [SpeakClass.ChannelOrange]: MessageType.ChannelOrange,
-  [SpeakClass.ChannelRedAnonymous]: MessageType.ChannelRedAnonymous,
-  [SpeakClass.MonsterSay]: MessageType.MonsterSay,
-  [SpeakClass.MonsterYell]: MessageType.MonsterYell,
+export const PUBLIC_CHANNELS: readonly ChatChannelInfo[] = PUBLIC_CHANNELS_76;
+
+/**
+ * 8.60 speak class → kind. Private NPC talk is local speech at a position
+ * (`say`), as 7.6 NPCs talked; the player's own line to an NPC is likewise
+ * `say`. White channel text is shown as plain channel text.
+ */
+const SPEAK_KINDS: Readonly<Record<number, SpeakKind>> = {
+  [SpeakClass.Say]: 'say',
+  [SpeakClass.Whisper]: 'whisper',
+  [SpeakClass.Yell]: 'yell',
+  [SpeakClass.PrivatePlayerToNpc]: 'say',
+  [SpeakClass.PrivateNpcToPlayer]: 'say',
+  [SpeakClass.Private]: 'privateFrom',
+  [SpeakClass.ChannelYellow]: 'channel',
+  [SpeakClass.ChannelWhite]: 'channel',
+  [SpeakClass.RuleViolationChannel]: 'ruleViolationChannel',
+  [SpeakClass.RuleViolationAnswer]: 'ruleViolationAnswer',
+  [SpeakClass.RuleViolationContinue]: 'ruleViolationContinue',
+  [SpeakClass.Broadcast]: 'broadcast',
+  [SpeakClass.ChannelRed]: 'channelRed',
+  [SpeakClass.PrivateRed]: 'privateRed',
+  [SpeakClass.ChannelOrange]: 'channelOrange',
+  [SpeakClass.ChannelRedAnonymous]: 'channelRedAnonymous',
+  [SpeakClass.MonsterSay]: 'monsterSay',
+  [SpeakClass.MonsterYell]: 'monsterYell',
 };
 
-/** Canonical (7.6, jamera const76.h) text message classes. */
-const Canonical76 = {
-  StatusConsoleOrange: 0x11,
-  StatusWarning: 0x12,
-  EventAdvance: 0x13,
-  EventDefault: 0x14,
-  StatusDefault: 0x15,
-  InfoDescription: 0x16,
-  StatusSmall: 0x17,
-  StatusConsoleBlue: 0x18,
-  StatusConsoleRed: 0x19,
-} as const;
-
-const TEXT_TO_CANONICAL: Readonly<Record<number, number>> = {
-  [TextMessageClass.StatusConsoleRed]: Canonical76.StatusConsoleRed,
-  [TextMessageClass.EventOrange]: Canonical76.StatusConsoleOrange,
-  [TextMessageClass.StatusConsoleOrange]: Canonical76.StatusConsoleOrange,
-  [TextMessageClass.StatusWarning]: Canonical76.StatusWarning,
-  [TextMessageClass.EventAdvance]: Canonical76.EventAdvance,
-  [TextMessageClass.EventDefault]: Canonical76.EventDefault,
-  [TextMessageClass.StatusDefault]: Canonical76.StatusDefault,
-  [TextMessageClass.InfoDescription]: Canonical76.InfoDescription,
-  [TextMessageClass.StatusSmall]: Canonical76.StatusSmall,
-  [TextMessageClass.StatusConsoleBlue]: Canonical76.StatusConsoleBlue,
+/** Outgoing speak classes the client writes, by kind (parseSay :2998-3054). */
+const SPEAK_WIRE: Readonly<Partial<Record<SpeakKind, number>>> = {
+  say: SpeakClass.Say,
+  whisper: SpeakClass.Whisper,
+  yell: SpeakClass.Yell,
+  privateTo: SpeakClass.Private,
+  channel: SpeakClass.ChannelYellow,
 };
 
-/** The canonical class for an 8.60 text message class (unknown ones pass through). */
-export function canonicalTextClass(wireClass: number): number {
-  return TEXT_TO_CANONICAL[wireClass] ?? wireClass;
+/** 8.60 text class → kind; the orange event line shows as console orange. */
+const TEXT_KINDS: Readonly<Record<number, TextMessageKind>> = {
+  [TextMessageClass.StatusConsoleRed]: 'consoleRed',
+  [TextMessageClass.EventOrange]: 'consoleOrange',
+  [TextMessageClass.StatusConsoleOrange]: 'consoleOrange',
+  [TextMessageClass.StatusWarning]: 'warning',
+  [TextMessageClass.EventAdvance]: 'eventAdvance',
+  [TextMessageClass.EventDefault]: 'eventDefault',
+  [TextMessageClass.StatusDefault]: 'statusDefault',
+  [TextMessageClass.InfoDescription]: 'infoDescription',
+  [TextMessageClass.StatusSmall]: 'statusSmall',
+  [TextMessageClass.StatusConsoleBlue]: 'consoleBlue',
+};
+
+/** The kind of an 8.60 text message class. */
+export function textMessageKind(wireClass: number): TextMessageKind {
+  return TEXT_KINDS[wireClass] ?? 'unknown';
 }
 
-/** The canonical MessageType for an 8.60 speak class (unknown ones pass through). */
-export function canonicalSpeakClass(wireClass: number): number {
-  return SPEAK_TO_CANONICAL[wireClass] ?? wireClass;
+/** The kind of an 8.60 speak class. */
+export function speakKind(wireClass: number): SpeakKind {
+  return SPEAK_KINDS[wireClass] ?? 'unknown';
+}
+
+/** The 8.60 speak class the client writes for `kind`. */
+function speakWire(kind: SpeakKind): number {
+  const wire = SPEAK_WIRE[kind];
+  if (wire === undefined) throw new Error(`8.60 has no outgoing speak class for '${kind}'`);
+  return wire;
 }
 
 /**
@@ -154,7 +166,7 @@ export function parseCreatureSpeak(packet: InputPacket): ChatMessage {
   const text = packet.getString();
   return {
     senderName,
-    messageType: canonicalSpeakClass(wireClass),
+    messageType: speakKind(wireClass),
     text,
     position,
     channelId,
@@ -162,38 +174,38 @@ export function parseCreatureSpeak(packet: InputPacket): ChatMessage {
   };
 }
 
-/** 0xB4 sendTextMessage (:3702-3717): `U8 class, String text`, class made canonical. */
+/** 0xB4 sendTextMessage (:3702-3717): `U8 class, String text`, class made a kind. */
 export function parseTextMessage(packet: InputPacket): TextMessageEvent {
-  const messageClass = canonicalTextClass(packet.getU8());
+  const messageClass = textMessageKind(packet.getU8());
   const text = packet.getString();
   return { messageClass, text };
 }
 
 // --- Outgoing (parseSay :2998-3054) ---
 
-function say(speakClass: number, write: (out: OutputPacket) => void): OutputPacket {
+function say(kind: SpeakKind, write: (out: OutputPacket) => void): OutputPacket {
   const out = new OutputPacket();
   out.addU8(ClientOp.Say);
-  out.addU8(speakClass);
+  out.addU8(speakWire(kind));
   write(out);
   return out;
 }
 
 export function buildSayPacket(text: string): OutputPacket {
-  return say(SpeakClass.Say, (out) => out.addString(text));
+  return say('say', (out) => out.addString(text));
 }
 
 export function buildWhisperPacket(text: string): OutputPacket {
-  return say(SpeakClass.Whisper, (out) => out.addString(text));
+  return say('whisper', (out) => out.addString(text));
 }
 
 export function buildYellPacket(text: string): OutputPacket {
-  return say(SpeakClass.Yell, (out) => out.addString(text));
+  return say('yell', (out) => out.addString(text));
 }
 
 /** Channel speech: `U16 channelId` before the text (CHANNEL_Y). */
 export function buildChannelMessagePacket(channelId: number, text: string): OutputPacket {
-  return say(SpeakClass.ChannelYellow, (out) => {
+  return say('channel', (out) => {
     out.addU16(channelId);
     out.addString(text);
   });
@@ -201,7 +213,7 @@ export function buildChannelMessagePacket(channelId: number, text: string): Outp
 
 /** Private message: the receiver's name before the text (TALKTYPE_PRIVATE). */
 export function buildPrivateMessagePacket(recipientName: string, text: string): OutputPacket {
-  return say(SpeakClass.Private, (out) => {
+  return say('privateTo', (out) => {
     out.addString(recipientName);
     out.addString(text);
   });
@@ -216,13 +228,12 @@ export function buildRequestChannels(): OutputPacket {
 /**
  * Move refusals as Player::sendCancelMessage words them: MESSAGE_STATUS_SMALL
  * (player.h:1338-1343) with getReturnMessage's text (tools.cpp:1251-1517).
- * Checked against the canonical class.
  */
 const MOVE_REFUSALS = new Set([
   'You cannot put more objects in this container.', 'This object is too heavy for you to carry.',
   'There is not enough room.', 'You cannot move this object.', 'You cannot take this object.',
   'You are too far away.', 'Destination is out of range.', 'There is no way.', 'Sorry, not possible.',
 ]);
-export function isMoveRefusal(messageClass: number, text: string): boolean {
-  return messageClass === Canonical76.StatusSmall && MOVE_REFUSALS.has(text);
+export function isMoveRefusal(messageClass: TextMessageKind, text: string): boolean {
+  return messageClass === 'statusSmall' && MOVE_REFUSALS.has(text);
 }

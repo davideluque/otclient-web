@@ -1,4 +1,4 @@
-import { MessageType, ChannelId, type ChatMessage } from '../net/common/types';
+import type { ChatChannelInfo, ChatMessage, SpeakKind } from '../net/common/types';
 import type { NpcChatContext } from './npcContext';
 
 export type ChatPresentationMode = 'glance' | 'quick' | 'full';
@@ -15,7 +15,7 @@ export interface SpeechBubble {
   text: string;
   /** Drives the on-screen style: yellow says:/whispers:/yells: for
    *  players, orange bare text for monsters (OTClient statictext). */
-  messageType: number;
+  messageType: SpeakKind;
   x: number;
   y: number;
   z: number;
@@ -33,12 +33,12 @@ const MAX_SPEECH_LINES = 10;
 const MAX_MESSAGES_PER_CHANNEL = 200;
 /** Immediate duplicate 0xAA speech echoes are transport noise, not a second cast. */
 const DUPLICATE_SPEECH_MS = 250;
-const DEFAULT_CHANNELS = [
-  { id: ChannelId.Default, name: 'Default' },
-  { id: ChannelId.GameChat, name: 'Game Chat' },
-  { id: ChannelId.Trade, name: 'Trade' },
-  { id: ChannelId.Help, name: 'Help' },
-] as const;
+
+/**
+ * The client-local Default tab: local speech, private messages, server
+ * text and anything without a known channel land here.
+ */
+export const DEFAULT_CHANNEL_ID = 0;
 
 /**
  * Local-only chat tab id (the playtest checklist), far from any server
@@ -61,11 +61,13 @@ export class ChatManager {
   private scrollPositions = new Map<string, number>();
   private localCommand: ((text: string) => boolean) | null = null;
 
-  constructor() {
-    for (const channel of DEFAULT_CHANNELS) {
+  /** `publicChannels`: server tabs shown after Default (GameProtocol.chat.publicChannels). */
+  constructor(publicChannels: readonly ChatChannelInfo[] = []) {
+    this.addChannel(DEFAULT_CHANNEL_ID, 'Default');
+    for (const channel of publicChannels) {
       this.addChannel(channel.id, channel.name);
     }
-    this._activeChannelId = ChannelId.Default;
+    this._activeChannelId = DEFAULT_CHANNEL_ID;
   }
 
   /**
@@ -177,7 +179,7 @@ export class ChatManager {
     if (!removed) return;
 
     if (this._activeChannelId === id) {
-      this._activeChannelId = ChannelId.Default;
+      this._activeChannelId = DEFAULT_CHANNEL_ID;
     }
     this.notifyChannelsChanged();
   }
@@ -252,16 +254,16 @@ export class ChatManager {
     }
 
     switch (msg.messageType) {
-      case MessageType.PrivateFrom:
-      case MessageType.PrivateRed:
-        return ChannelId.Default;
-      case MessageType.Channel:
-      case MessageType.ChannelRed:
-      case MessageType.ChannelOrange:
-      case MessageType.ChannelRedAnonymous:
-        return msg.channelId ?? ChannelId.Default;
+      case 'privateFrom':
+      case 'privateRed':
+        return DEFAULT_CHANNEL_ID;
+      case 'channel':
+      case 'channelRed':
+      case 'channelOrange':
+      case 'channelRedAnonymous':
+        return msg.channelId ?? DEFAULT_CHANNEL_ID;
       default:
-        return ChannelId.Default;
+        return DEFAULT_CHANNEL_ID;
     }
   }
 
@@ -279,12 +281,12 @@ export class ChatManager {
     this.addChannel(msg.channelId, `Channel ${msg.channelId}`);
   }
 
-  private isChannelMessageType(type: number): boolean {
+  private isChannelMessageType(type: SpeakKind): boolean {
     return (
-      type === MessageType.Channel ||
-      type === MessageType.ChannelRed ||
-      type === MessageType.ChannelOrange ||
-      type === MessageType.ChannelRedAnonymous
+      type === 'channel' ||
+      type === 'channelRed' ||
+      type === 'channelOrange' ||
+      type === 'channelRedAnonymous'
     );
   }
 
@@ -345,17 +347,17 @@ export class ChatManager {
     bubble.expiresAt = Math.max(bubble.expiresAt, expiresAt);
   }
 
-  private isYellMessage(type: number): boolean {
-    return type === MessageType.Yell || type === MessageType.MonsterYell;
+  private isYellMessage(type: SpeakKind): boolean {
+    return type === 'yell' || type === 'monsterYell';
   }
 
-  private hasSpeechBubbleMessageType(type: number): boolean {
+  private hasSpeechBubbleMessageType(type: SpeakKind): boolean {
     return (
-      type === MessageType.Say ||
-      type === MessageType.Whisper ||
-      type === MessageType.Yell ||
-      type === MessageType.MonsterSay ||
-      type === MessageType.MonsterYell
+      type === 'say' ||
+      type === 'whisper' ||
+      type === 'yell' ||
+      type === 'monsterSay' ||
+      type === 'monsterYell'
     );
   }
 }

@@ -1,5 +1,4 @@
 import { Container, Text, TextStyle } from 'pixi.js';
-import { MessageType } from '../net/common/types';
 import type { ChatManager, SpeechBubble } from './ChatManager';
 import { TILE_SIZE } from '../../constants';
 
@@ -30,12 +29,12 @@ const MONSTER_STYLE = makeStyle(MONSTER_ORANGE);
  */
 export function composeSpeech(bubble: SpeechBubble): { text: string; monster: boolean } {
   switch (bubble.messageType) {
-    case MessageType.Whisper:
+    case 'whisper':
       return { text: `${bubble.senderName} whispers:\n${bubble.text}`, monster: false };
-    case MessageType.Yell:
+    case 'yell':
       return { text: `${bubble.senderName} yells:\n${bubble.text}`, monster: false };
-    case MessageType.MonsterSay:
-    case MessageType.MonsterYell:
+    case 'monsterSay':
+    case 'monsterYell':
       return { text: bubble.text, monster: true };
     default:
       return { text: `${bubble.senderName} says:\n${bubble.text}`, monster: false };

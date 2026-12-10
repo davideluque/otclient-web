@@ -6,10 +6,9 @@ import {
   createFastwalkTracker, createFollowTracker, createTapTracker, percentile, summarizeBattle, summarizeBlack, summarizeFrames,
 } from '../lib/playtest/instruments';
 import { PLAYTEST_CHANNEL_ID, startPlaytest } from '../lib/playtest/session';
-import { ChatManager } from '../lib/chat/ChatManager';
+import { ChatManager, DEFAULT_CHANNEL_ID } from '../lib/chat/ChatManager';
 import { parseCommand } from '../lib/chat/ChatUI';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
-import { ChannelId } from '../lib/net/common/types';
 import type { GameWorld } from '../lib/GameWorld';
 
 beforeEach(() => vi.useFakeTimers());
@@ -217,7 +216,7 @@ describe('playtest session', () => {
       metricsParam: false,
       metricsOverlayVisible: false,
     });
-    expect(manager.activeChannelId).toBe(ChannelId.Default);
+    expect(manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
     const lines = manager.getChannel(PLAYTEST_CHANNEL_ID)!.messages.map((m) => m.text);
     expect(lines.some((l) => l.startsWith('[tap] '))).toBe(true);
     expect(overlay[0]).toContain('.local/playtest/results.jsonl');
@@ -249,7 +248,7 @@ describe('playtest session', () => {
     expect(verdict).toMatchObject({ check: 'tap', data: { ok: false, note: 'took two steps' } });
 
     // Ordinary chat in Default still goes to the server.
-    manager.setActiveChannel(ChannelId.Default);
+    manager.setActiveChannel(DEFAULT_CHANNEL_ID);
     expect(manager.handleLocalCommand('hello')).toBe(false);
     expect(manager.handleLocalCommand('/pt')).toBe(true);
 

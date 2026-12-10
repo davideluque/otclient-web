@@ -1,5 +1,5 @@
-import type { ChatManager } from './ChatManager';
-import { ChannelId, type GameProtocol } from '../net/common/types';
+import { DEFAULT_CHANNEL_ID, type ChatManager } from './ChatManager';
+import type { GameProtocol } from '../net/common/types';
 import { parseCommand, type SendPacketFn } from './ChatUI';
 import { buildMessageRow } from './chatDom';
 import { resolveNpcReplies } from './npcContext';
@@ -259,7 +259,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       chip.type = 'button';
       chip.textContent = reply.label;
       chip.addEventListener('click', () => {
-        const packet = parseCommand(reply.text, ChannelId.Default, opts.protocol);
+        const packet = parseCommand(reply.text, DEFAULT_CHANNEL_ID, opts.protocol);
         if (packet) opts.sendPacket(packet);
       });
       npcEl.appendChild(chip);

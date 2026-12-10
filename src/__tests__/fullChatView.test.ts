@@ -4,21 +4,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFullChatView } from '../lib/chat/FullChatView';
 import { ChatManager } from '../lib/chat/ChatManager';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
-import { MessageType } from '../lib/net/common/types';
 
 afterEach(() => document.body.replaceChildren());
 
 describe('createFullChatView', () => {
   it('shares history with the manager and renders incoming messages while open', () => {
     const manager = new ChatManager();
-    manager.handleMessage({ senderName: 'Early', messageType: MessageType.Say, text: 'before open', timestamp: 1 });
+    manager.handleMessage({ senderName: 'Early', messageType: 'say', text: 'before open', timestamp: 1 });
     const view = createFullChatView(manager, new GameProtocol(), vi.fn(), document.body, {});
 
     view.open();
     const messages = document.querySelector('.full-chat-messages')!;
     expect(messages.textContent).toContain('before open'); // shared history
 
-    manager.handleMessage({ senderName: 'Live', messageType: MessageType.Say, text: 'while open', timestamp: 2 });
+    manager.handleMessage({ senderName: 'Live', messageType: 'say', text: 'while open', timestamp: 2 });
     expect(messages.textContent).toContain('while open');
     view.destroy();
   });
@@ -31,7 +30,7 @@ describe('createFullChatView', () => {
     view.open();
 
     manager.handleMessage({
-      senderName: '<img src=x onerror=alert(1)>', messageType: MessageType.Say,
+      senderName: '<img src=x onerror=alert(1)>', messageType: 'say',
       text: '<b>bold?</b>', timestamp: 3,
     });
     expect(document.querySelector('.full-chat-messages img')).toBeNull();

@@ -9,12 +9,12 @@
  * Off by default. When off, startPlaytest returns null: no timers, no
  * listeners, no observers, and every hook in main.ts is a `?.` no-op.
  */
-import { PLAYTEST_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
+import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
 import type { GameWorld } from '../GameWorld';
 import { battleCandidates } from '../jamera/battleBinding';
 import { liveAnimationStats, liveViewCells, setForwardStepObserver } from '../jamera/renderer';
 import { computePlayerAmbient, loadBrightness, loadLightMode } from '../lighting';
-import { ChannelId, MessageType } from '../net/common/types';
+import type { TextMessageKind } from '../net/common/types';
 import { setConfirmStepObserver, setServerStepObserver, type ConfirmStepResult } from '../render/motion/prewalk';
 import { setFluidPatternObserver } from '../tileRenderer';
 import { checklistLines, checksFor } from './checks';
@@ -24,8 +24,8 @@ import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from 
 
 export { PLAYTEST_CHANNEL_ID };
 const SENDER = 'Playtest';
-/** Game-message class shown green in the overlay (MSG_INFO_DESCR). */
-const OVERLAY_INFO = 0x16;
+/** Game-message kind shown green in the overlay. */
+const OVERLAY_INFO = 'infoDescription';
 
 const TURN_WINDOW_MS = 5000;
 const IDLE_WINDOW_MS = 10_000;
@@ -44,7 +44,7 @@ export interface PlaytestGameContext {
   world: GameWorld;
   chat: {
     manager: ChatManager;
-    showGameMessage(messageClass: number, text: string): void;
+    showGameMessage(messageClass: TextMessageKind, text: string): void;
   };
   battleVisible: () => boolean;
   metricsParam: boolean;
@@ -87,7 +87,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
   const post = (manager: ChatManager, text: string): void => {
     manager.handleMessage({
       senderName: SENDER,
-      messageType: MessageType.Channel,
+      messageType: 'channel',
       channelId: PLAYTEST_CHANNEL_ID,
       text,
       timestamp: Date.now(),
@@ -142,7 +142,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     const { manager } = ctx.chat;
     manager.addChannel(PLAYTEST_CHANNEL_ID, SENDER);
     postChecklist(manager);
-    manager.setActiveChannel(ChannelId.Default);
+    manager.setActiveChannel(DEFAULT_CHANNEL_ID);
     manager.setLocalCommandHandler(handleChat);
     ctx.chat.showGameMessage(OVERLAY_INFO,
       'Playtest mode: open the Playtest tab for the checklist. Results are saved on the host to .local/playtest/results.jsonl');

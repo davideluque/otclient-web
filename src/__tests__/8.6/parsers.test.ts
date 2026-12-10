@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GameProtocol } from '../../lib/net/8.6/GameProtocol';
 import { resetItemWireFlags, setItemWireFlags } from '../../lib/net/common/itemFlags';
-import { MessageType } from '../../lib/net/common/types';
 import { InputPacket } from '../../lib/net/common/InputPacket';
+import type { SpeakKind, TextMessageKind } from '../../lib/net/common/types';
+import { speakKind } from '../../lib/net/8.6/chatProtocol';
 import { addCreature, addOutfit, addPos, GOLD, GRASS, makeDat, packet, VIAL, WALL, writeMapArea } from './fixtures';
 
 beforeAll(() => setItemWireFlags(makeDat()));
@@ -178,56 +179,71 @@ describe('8.6 chat', () => {
   it('0xAA say: statement id, name, level, class 1, position (sendCreatureSay :4317-4355)', () => {
     const p = packet((o) => { o.addU32(0); o.addString('Trinity'); o.addU16(85); o.addU8(1); addPos(o, 100, 200, 7); o.addString('hi'); });
     expect(protocol.chat.parseSpeak(p)).toMatchObject({
-      senderName: 'Trinity', messageType: MessageType.Say, text: 'hi', position: { x: 100, y: 200, z: 7 },
+      senderName: 'Trinity', messageType: 'say', text: 'hi', position: { x: 100, y: 200, z: 7 },
     });
     done(p);
   });
 
   it('0xAA NPC private (class 5) has a position (npc.cpp:913 → sendCreatureSay)', () => {
     const p = packet((o) => { o.addU32(0); o.addString('Sam'); o.addU16(0); o.addU8(5); addPos(o, 1, 2, 7); o.addString('Hello'); });
-    expect(protocol.chat.parseSpeak(p)).toMatchObject({ messageType: MessageType.Say, position: { x: 1, y: 2, z: 7 } });
+    expect(protocol.chat.parseSpeak(p)).toMatchObject({ messageType: 'say', position: { x: 1, y: 2, z: 7 } });
     done(p);
   });
 
   it('0xAA monster yell (class 20) maps to MonsterYell', () => {
     const p = packet((o) => { o.addU32(0); o.addString('Demon'); o.addU16(0); o.addU8(20); addPos(o, 1, 2, 7); o.addString('MUHAHA'); });
-    expect(protocol.chat.parseSpeak(p).messageType).toBe(MessageType.MonsterYell);
+    expect(protocol.chat.parseSpeak(p).messageType).toBe('monsterYell');
     done(p);
   });
 
   it('0xAA channel (class 7): U16 channel id (sendToChannel :4357-4388)', () => {
     const p = packet((o) => { o.addU32(0); o.addString('Trinity'); o.addU16(85); o.addU8(7); o.addU16(5); o.addString('selling'); });
-    expect(protocol.chat.parseSpeak(p)).toMatchObject({ messageType: MessageType.Channel, channelId: 5, text: 'selling' });
+    expect(protocol.chat.parseSpeak(p)).toMatchObject({ messageType: 'channel', channelId: 5, text: 'selling' });
     done(p);
   });
 
   it('0xAA private (class 6): incrementing statement id, no position or channel (sendPrivateMessage :4390-4409)', () => {
     const p = packet((o) => { o.addU32(17); o.addString('Bob'); o.addU16(20); o.addU8(6); o.addString('psst'); });
     const msg = protocol.chat.parseSpeak(p);
-    expect(msg).toMatchObject({ senderName: 'Bob', messageType: MessageType.PrivateFrom, text: 'psst' });
+    expect(msg).toMatchObject({ senderName: 'Bob', messageType: 'privateFrom', text: 'psst' });
     expect(msg.position).toBeUndefined();
     expect(msg.channelId).toBeUndefined();
     done(p);
   });
 
-  it('0xAA broadcast (class 12) and red channel (13) map to their canonical classes', () => {
+  it('0xAA broadcast (class 12) and red channel (13) map to their kinds', () => {
     const b = packet((o) => { o.addU32(1); o.addString('GM'); o.addU16(0); o.addU8(12); o.addString('Server save'); });
-    expect(protocol.chat.parseSpeak(b).messageType).toBe(MessageType.Broadcast);
+    expect(protocol.chat.parseSpeak(b).messageType).toBe('broadcast');
     done(b);
     const r = packet((o) => { o.addU32(0); o.addString(''); o.addU16(0); o.addU8(13); o.addU16(0); o.addString('MOTD'); });
-    expect(protocol.chat.parseSpeak(r)).toMatchObject({ messageType: MessageType.ChannelRed, channelId: 0 });
+    expect(protocol.chat.parseSpeak(r)).toMatchObject({ messageType: 'channelRed', channelId: 0 });
     done(r);
   });
 
-  it('0xB4 text message classes are translated to the 7.6 numbering (const.h:329-341)', () => {
-    const cases: Array<[number, number]> = [[21, 0x12], [22, 0x13], [25, 0x16], [26, 0x17], [18, 0x19], [27, 0x18]];
-    for (const [wire, canonical] of cases) {
+  it('0xB4 text message classes map to kinds (const.h:329-341)', () => {
+    const cases: Array<[number, TextMessageKind]> = [
+      [18, 'consoleRed'], [19, 'consoleOrange'], [20, 'consoleOrange'], [21, 'warning'], [22, 'eventAdvance'],
+      [23, 'eventDefault'], [24, 'statusDefault'], [25, 'infoDescription'], [26, 'statusSmall'],
+      [27, 'consoleBlue'], [17, 'unknown'],
+    ];
+    for (const [wire, kind] of cases) {
       const p = packet((o) => { o.addU8(wire); o.addString('x'); });
-      expect(protocol.chat.parseTextMessage(p)).toEqual({ messageClass: canonical, text: 'x' });
+      expect(protocol.chat.parseTextMessage(p)).toEqual({ messageClass: kind, text: 'x' });
       done(p);
     }
-    expect(protocol.chat.isMoveRefusal(0x17, 'There is not enough room.')).toBe(true);
-    expect(protocol.chat.isMoveRefusal(0x17, 'You cannot take this object.')).toBe(true);
+    expect(protocol.chat.isMoveRefusal('statusSmall', 'There is not enough room.')).toBe(true);
+    expect(protocol.chat.isMoveRefusal('statusSmall', 'You cannot take this object.')).toBe(true);
+    expect(protocol.chat.isMoveRefusal('statusDefault', 'There is not enough room.')).toBe(false);
+  });
+
+  it('maps every 8.60 speak class to its kind (const.h:307-327)', () => {
+    const cases: Array<[number, SpeakKind]> = [
+      [1, 'say'], [2, 'whisper'], [3, 'yell'], [4, 'say'], [5, 'say'], [6, 'privateFrom'], [7, 'channel'],
+      [8, 'channel'], [9, 'ruleViolationChannel'], [10, 'ruleViolationAnswer'], [11, 'ruleViolationContinue'],
+      [12, 'broadcast'], [13, 'channelRed'], [14, 'privateRed'], [15, 'channelOrange'], [17, 'channelRedAnonymous'],
+      [19, 'monsterSay'], [20, 'monsterYell'], [16, 'unknown'],
+    ];
+    for (const [wire, kind] of cases) expect(speakKind(wire)).toBe(kind);
   });
 
   it('builds 0x96 say packets with 8.60 classes (parseSay :2998-3054)', () => {

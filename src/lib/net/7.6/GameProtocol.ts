@@ -56,7 +56,9 @@ import {
   parseCreatureOutfit,
 } from './creatureParser';
 import {
+  PUBLIC_CHANNELS,
   buildRequestChannels,
+  isMoveRefusal,
   parseCreatureSpeak,
   parseTextMessage,
   parseChannelOpen,
@@ -252,13 +254,9 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.chat = {
+      publicChannels: PUBLIC_CHANNELS,
       buildRequestChannels,
-      // Protocol76::sendCancel uses MSG_STATUS_SMALL (const76.h).
-      isMoveRefusal: (messageClass, text) => messageClass === 0x17 && [
-        'You cannot put more objects in this container.', 'This object is too heavy.',
-        'There is not enough room.', 'You cannot move this object.', 'You cannot pickup this object.',
-        'Too far away.', 'Destination is out of reach.', 'There is no way.', 'This is impossible.',
-      ].includes(text),
+      isMoveRefusal,
       parseSpeak: parseCreatureSpeak,
       parseTextMessage,
       parseChannelOpen,

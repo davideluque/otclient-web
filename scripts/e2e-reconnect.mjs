@@ -46,6 +46,22 @@ test('login field lifetime across visibility changes, an actual drop, logout and
   expect(await existingPassword()).toBe(false);
 });
 
+test('an unexpected loss offers a report on the recovery screen and reconnect clears it', async ({page}) => {
+  await enter(page);
+  await drop(page);
+  const link = page.locator('.jamera-login').getByRole('link', {name:'Save diagnostics'});
+  await expect(link).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  expect(download.suggestedFilename()).toMatch(/diagnostic/);
+  await page.getByRole('button',{name:'Reconnect'}).click();
+  await expect(page.locator('.game-menu-btn')).toBeVisible();
+  await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+  await page.locator('.game-menu-btn').click();
+  await page.getByRole('button',{name:'Log out',exact:true}).click();
+  await expect(page.locator('.jamera-login')).toBeVisible();
+  await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+});
+
 test('mock drop reconnects to the second character originally selected', async ({page}) => {
   await enter(page,'46811');
   await drop(page);

@@ -19,15 +19,15 @@ describe('createDevControls', () => {
     expect(panel.style.display).toBe('none');
   });
 
-  it('toggles panel visibility on click', () => {
+  it('opens and closes the panel on native button activation', () => {
     handle = createDevControls([]);
     const btn = handle.el.querySelector('.dev-controls-toggle') as HTMLElement;
     const panel = handle.el.querySelector('.dev-controls-panel') as HTMLElement;
 
-    btn.dispatchEvent(new PointerEvent('pointerdown'));
+    btn.click();
     expect(panel.style.display).toBe('block');
 
-    btn.dispatchEvent(new PointerEvent('pointerdown'));
+    btn.click();
     expect(panel.style.display).toBe('none');
   });
 

@@ -61,6 +61,17 @@ export type MapThing =
   | { kind: 'item'; item: MapTileItem }
   | { kind: 'creature'; creature: MapCreature };
 
+/** The change a 0x6B tile-transform applies to the thing at a stack position. */
+export type TileTransform =
+  | { kind: 'item'; item: MapTileItem }
+  | { kind: 'turn'; creatureId: number; direction: number };
+
+/** Ambient light: the server's day/night cycle. */
+export interface WorldLight {
+  level: number;
+  color: number;
+}
+
 export interface MapTile {
   x: number;
   y: number;
@@ -264,6 +275,27 @@ export interface MapProtocol {
    * the trailing skip marker. Returns the marker's carried skip count.
    */
   parseTileSlot(packet: InputPacket, tile: MapTile): number;
+
+  /**
+   * Parse the payload of a tile-add (after the position): one thing, an
+   * item or a creature (marker included).
+   */
+  parseTileAdd(packet: InputPacket): MapThing;
+
+  /**
+   * Parse the payload of a tile-transform (after the position): the stack
+   * position and either a replacement item or a creature turn.
+   */
+  parseTileTransform(packet: InputPacket): { stackPos: number; change: TileTransform };
+
+  /**
+   * Parse the payload of a whole-tile replace (after the position) into a
+   * tile at `pos`, or null when the payload is the empty-tile marker.
+   */
+  parseTileReplace(packet: InputPacket, pos: WirePosition): MapTile | null;
+
+  /** Parse an ambient-light (0x82) payload. */
+  parseWorldLight(packet: InputPacket): WorldLight;
 
   /**
    * Parse one creature block — the payload following a 0x61 (known) or
@@ -561,6 +593,10 @@ export interface TradeProtocol {
 }
 
 export interface PlayerProtocol {
+  /** Parse a self-appear payload: the player's own creature id. */
+  parseSelfAppear(packet: InputPacket): { creatureId: number };
+  /** Parse a cancel-walk payload: the server-side facing direction. */
+  parseCancelWalk(packet: InputPacket): { direction: number };
   /** Parse a condition-icons payload into a bitmask (U8 in 7.6). */
   parseIcons(packet: InputPacket): number;
   /** Parse a 0xA0 player-stats payload. */

@@ -47,3 +47,15 @@ export function parsePlayerSkills(packet: InputPacket): PlayerSkills {
 export function parsePlayerIcons(packet: InputPacket): number {
   return packet.getU8();
 }
+
+/** Self-appear: U32 creature id, then draw speed (U16) and canReportBugs (U8). */
+export function parseSelfAppear(packet: InputPacket): { creatureId: number } {
+  const creatureId = packet.getU32();
+  packet.skip(2 + 1);
+  return { creatureId };
+}
+
+/** 0xB5 — the server-side facing direction after a refused step. */
+export function parseCancelWalk(packet: InputPacket): { direction: number } {
+  return { direction: packet.getU8() };
+}

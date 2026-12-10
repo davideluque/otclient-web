@@ -30,9 +30,9 @@ import {
 } from './loginProtocol';
 import { buildInvitePacket, buildJoinPacket, buildRevokeInvitationPacket, buildPassLeadershipPacket, buildLeavePacket } from './partyProtocol';
 import { parseSkull, parseShield } from './creatureMarkers';
-import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream } from './mapParser';
+import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream, parseTileAdd, parseTileTransform, parseTileReplace, parseWorldLight } from './mapParser';
 import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
-import { parsePlayerStats, parsePlayerSkills, parsePlayerIcons } from './playerProtocol';
+import { parsePlayerStats, parsePlayerSkills, parsePlayerIcons, parseSelfAppear, parseCancelWalk } from './playerProtocol';
 import { parseVipState, parseVipLogin, parseVipLogout } from './vipProtocol';
 import { parseTextWindow, parseHouseWindow } from './textWindowProtocol';
 import { parseInventorySet, parseInventoryClear } from './inventoryProtocol';
@@ -157,6 +157,10 @@ export class GameProtocol implements GameProtocolSpec {
       parseTileSlot,
       parseCreature,
       parseFloorStream,
+      parseTileAdd,
+      parseTileTransform,
+      parseTileReplace,
+      parseWorldLight,
     };
 
     this.creature = {
@@ -183,6 +187,8 @@ export class GameProtocol implements GameProtocolSpec {
       parseStats: parsePlayerStats,
       parseSkills: parsePlayerSkills,
       parseIcons: parsePlayerIcons,
+      parseSelfAppear,
+      parseCancelWalk,
     };
 
     this.vip = { parseState: parseVipState, parseLogin: parseVipLogin, parseLogout: parseVipLogout };

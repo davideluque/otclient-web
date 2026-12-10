@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-13', text: 'On an LG TV, playing with only a controller no longer lets the TV screensaver start; after five minutes without controller input the TV can idle as usual.' },
   { date: '2026-12-13', text: 'Holding a diagonal into a wall no longer retries it over and over with a "Sorry, not possible." each time; it waits a moment like a straight walk does.' },
   { date: '2026-12-13', text: 'The game starts on LG TVs again: a newer browser feature had stopped the login screen and controller from loading on the TV.' },
   { date: '2026-12-10', text: 'Walk diagonally on purpose: on a controller, push the right stick to one side while walking to bend the walk (a flick is one diagonal step); on a keyboard, use numpad 7, 9, 1 and 3. A diagonal step takes as long as two straight ones, as on the server.' },

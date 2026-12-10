@@ -60,3 +60,16 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
   max-width:86vw;
   max-height:74vh;
 }
+
+/* Issue #457: fills the viewport behind the game so webOS sees full-screen
+ * video and holds the screensaver off during controller-only play. */
+.tv-keep-awake {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: fill;
+  z-index: -1;
+  pointer-events: none;
+}

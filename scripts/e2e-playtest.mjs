@@ -17,6 +17,7 @@ async function resultsSince(from) {
 
 test('playtest mode lists the checks, keeps /pt local and saves verdicts and taps on the host', async ({ page }) => {
   const started = Date.now();
+  await page.clock.install();
   const sent = [];
   await page.routeWebSocket('**/game', (socket) => {
     const server = socket.connectToServer();
@@ -32,10 +33,18 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   await page.getByLabel('Account number').fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.getByRole('button', { name: /Trinity/ }).click();
+  const character = page.getByRole('button', {name:/Trinity/});
+  await character.click({trial:true});
+  const reminder = page.locator('.game-message-overlay .message').filter({hasText:'Playtest mode: open the Playtest tab'});
+  // Observe the actual visible reminder during admission. World rendering may finish after it expires.
+  await Promise.all([
+    expect(reminder).toBeVisible(),
+    character.click(),
+  ]);
+  await page.clock.fastForward(5000);
+  expect(await reminder.count()).toBe(0);
   await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
 
-  await expect(page.locator('.game-message-overlay')).toContainText('Playtest mode: open the Playtest tab');
   await page.locator('.game-menu-btn').click();
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
   // Default stays selected (#536); the checklist lives in its own tab.

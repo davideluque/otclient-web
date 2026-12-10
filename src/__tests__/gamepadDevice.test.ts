@@ -18,6 +18,23 @@ it('re-reads snapshots on animation frames across user activation and disconnect
   expect(cancel).toHaveBeenCalledWith(9);
 });
 
+it('reads fresh button levels for the selected slot between frames', () => {
+  let frame: FrameRequestCallback;
+  const pad = {id:'Twin',index:1,connected:true,buttons:[{pressed:true,value:1}]} as unknown as Gamepad;
+  const fresh = {...pad, buttons:[{pressed:false,value:0}]} as unknown as Gamepad;
+  const pads: (Gamepad | null)[] = [null,pad];
+  const device = createDevice(vi.fn(), () => pads, cb => { frame = cb; return 1; }, vi.fn());
+  expect(device.readSelected()).toBeNull();
+  frame!(0);
+  pads[0] = {...pad,index:0};
+  pads[1] = fresh;
+  expect(device.readSelected()).toBe(fresh);
+  pads[1] = {...fresh,id:'Replacement'};
+  expect(device.readSelected()).toBeNull();
+  device.destroy();
+  expect(device.readSelected()).toBeNull();
+});
+
 it('learns a hat, axis trigger and remapped button from neutral', () => {
   const profile = standardProfile();
   const neutral = [0, 0, -1, 3.28];

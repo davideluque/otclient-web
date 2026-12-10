@@ -1,0 +1,89 @@
+import {readFile} from 'node:fs/promises';
+import {expect,test} from '@playwright/test';
+import {fakeController, select, tap} from './controller-flow.mjs';
+import {mockAssets} from './mock-assets.mjs';
+
+for (const [width,height] of [[1280,720],[390,844]]) {
+  test('a protocol warning stays off the game and can be saved in Settings at '+width, async ({page}) => {
+    await page.setViewportSize({width,height});
+    for (const [filename,body] of Object.entries(mockAssets)) {
+      await page.route('**/assets/760/'+filename,r=>r.fulfill({body}));
+    }
+    await page.goto('/jamera.html?tv='+(width===1280?'1':'0')+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Password',{exact:true}).fill('mock');
+    await page.getByRole('button',{name:'Log in'}).click();
+    await page.getByRole('button',{name:/Trinity/}).click();
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Chat',exact:true}).click();
+    await page.locator('.full-chat-input-row input').fill('fixture diagnostics warning');
+    await page.locator('.full-chat-input-row button').click();
+    await page.locator('.full-chat-close').click();
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    const advanced = page.locator('.settings-section').filter({has:page.getByRole('heading',{name:'Advanced'})});
+    await expect(advanced).toContainText(/[1-9][0-9]* recorded entr/);
+    await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'), advanced.getByRole('button',{name:'Save diagnostics'}).click(),
+    ]);
+    const entries = JSON.parse(await readFile(await download.path(),'utf8'));
+    expect(entries).toContainEqual({level:'warn',message:'Unhandled opcode 0xfe',time:expect.any(String)});
+    await page.getByRole('button',{name:'Close settings'}).click();
+    // Simulate renderer failure after admission, while chat is still usable.
+    await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).recordFailure('Game renderer failed to start'));
+    await expect(page.getByRole('link',{name:'Save diagnostics'})).toBeVisible();
+    await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Chat',exact:true}).click();
+    const header = page.locator('.full-chat-head');
+    await expect(header).toBeVisible();
+    expect(await header.evaluate(el => {
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    })).toBe(true);
+
+  });
+}
+
+test('controller can download and dismiss an account-server refusal without exposing its message',async ({page}) => {
+  for (const [filename,body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/'+filename,r=>r.fulfill({body}));
+  }
+  await page.addInitScript(fakeController);
+  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
+  await tap(page,9);
+  await page.getByLabel('Account number').fill('58401');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await expect(page.locator('[data-role=error]')).toHaveText('Mock login refused.');
+  const link=page.getByRole('link',{name:'Save diagnostics'});
+  await expect(link).toBeVisible();
+  // A report must leave the parent login controls reachable without dismissing it.
+  await tap(page,13);
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
+  const [download]=await Promise.all([page.waitForEvent('download'),select(page,'.jamera-login','Save diagnostics')]);
+  const report=JSON.parse(await readFile(await download.path(),'utf8'));
+  expect(report).toContainEqual({level:'error',message:'Account login refused',time:expect.any(String)});
+  expect(JSON.stringify(report)).not.toContain('Mock login refused');
+  await tap(page,1);
+  await expect(link).toHaveCount(0);
+});
+
+test('a short phone can reach both failure actions below the character list', async ({page}) => {
+  await page.setViewportSize({width:844,height:390});
+  for (const [file,body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/'+file, route=>route.fulfill({body}));
+  }
+  await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
+  await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).recordFailure('Game renderer failed to start'));
+  const login = page.locator('.jamera-login');
+  await expect(login.getByRole('link',{name:'Save diagnostics'})).toBeInViewport({ratio:1});
+  await expect(login.getByRole('button',{name:'Dismiss diagnostics'})).toBeInViewport({ratio:1});
+  await login.getByRole('button',{name:'Dismiss diagnostics'}).click();
+  await expect(login.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+});

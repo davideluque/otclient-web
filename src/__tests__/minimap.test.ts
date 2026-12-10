@@ -28,7 +28,11 @@ describe('createMinimap', () => {
     expect(() => map.refresh()).not.toThrow();
     map.setVisible(false);
     expect(el.style.display).toBe('none');
+    expect(document.body.style.getPropertyValue('--minimap-clearance')).toBe('');
+    map.setVisible(true);
+    expect(document.body.style.getPropertyValue('--minimap-clearance')).toBe('95.5px');
     map.destroy();
+    expect(document.body.style.getPropertyValue('--minimap-clearance')).toBe('');
     expect(document.querySelector('.minimap')).toBeNull();
   });
 });

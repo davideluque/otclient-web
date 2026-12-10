@@ -1,5 +1,5 @@
 import type { Controller } from '../gamepad/runtime';
-import { recordFailure, enableDiagnosticsDownload } from '../diagnostics';
+import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
@@ -56,7 +56,8 @@ import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
 
-enableDiagnosticsDownload();
+let settingsPane: SettingsPaneHandle | null = null;
+enableDiagnosticsDownload(() => settingsPane?.refresh());
 
 const root = document.getElementById('jamera-root');
 if (!root) {
@@ -153,6 +154,10 @@ const login = mountLoginScreen(root, {
   autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onLeaveGame: (reconnect, giveUp) => {
+    if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
+      // The login screen has just become visible. Keep its recovery actions together.
+      recordFailure('Connection unavailable');
+    }
     playtest?.leaveGame();
     teardownSelfRemoval?.();
     teardownSelfRemoval = null;
@@ -220,6 +225,7 @@ const login = mountLoginScreen(root, {
     changelogPane?.close();
   },
   onEnterGame: (client) => {
+    dismissDiagnostics();
     screenWakeLock?.destroy();
     screenWakeLock = bindScreenWakeLock();
     // Baseline consumers for the full 7.6 wire vocabulary — without
@@ -336,10 +342,18 @@ const login = mountLoginScreen(root, {
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
       ...tvSettings,
+      {kind:'section',label:'Advanced',visible:()=>true,entries:[
+        {kind:'action',label:'Save diagnostics',get hint() {
+          const count = diagnosticsCount();
+          return count + (count === 1 ? ' recorded entry' : ' recorded entries');
+        },run:saveDiagnostics},
+      ]},
       ...(padMode ? [{
         kind: 'section' as const, label: 'Controller',
         visible: () => controller?.hasDevice ?? false,
         entries: [
+          {kind:'toggle' as const, label:'Highlight the tile I can interact with',
+            get: () => controller?.highlightTile ?? false, set: (on: boolean) => controller?.setHighlightTile(on)},
           {kind:'action' as const, label:'Calibrate controller', run:(button: HTMLButtonElement) => controller?.startCalibration(button)},
           {kind:'action' as const, label:'Controller input tester', run:(button: HTMLButtonElement) => controller?.showTester(button)},
           {kind:'action' as const, label:'Configure spell repeat', run:(button: HTMLButtonElement) => controller?.showEditor(button)},
@@ -657,6 +671,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // Client-chosen window id for 0x82: the first free one, so a
         // second container opens beside the first instead of over it.
         nextContainerId: (_target,exclusive) => teardownContainers ? teardownContainers.manager.nextFreeId(exclusive) : null,
+        walkOnTransitions: assetPipeline.walkOnTransitions ?? undefined,
+        sceneryIds: assetPipeline.sceneryIds ?? undefined,
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,
         useableIds: assetPipeline.useableIds ?? undefined,
         moveableIds: assetPipeline.moveableIds ?? undefined,
@@ -690,7 +706,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
       () => teardownCombat?.targetId ?? 0,
-      padMode && client ? root => {
+      padMode && client ? (root, selfMoving) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
           controller.bindLoot(client,teardownContainers.manager,
@@ -698,7 +714,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from));
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
-            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId));
+            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving);
         };
         bindPadWorld();
       } : undefined,
@@ -930,7 +946,6 @@ let teardownInteractions: InteractionsHandle | null = null;
 // Per-session combat controls (spell circles + auto-attack).
 let readManualDirection: () => Direction | null = () => null;
 let teardownCombat: CombatBindingHandle | null = null;
-let settingsPane: SettingsPaneHandle | null = null;
 let screenWakeLock: ScreenWakeLockHandle | null = null;
 let teardownMinimap: MinimapBindingHandle | null = null;
 let teardownBattle: BattleBindingHandle | null = null;

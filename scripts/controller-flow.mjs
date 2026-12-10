@@ -16,6 +16,7 @@ export function fakeController() {
   window.padPolls = 0;
   Object.defineProperty(navigator, 'getGamepads', {configurable:true, value: function () {
     window.padPolls++;
+    if (window.observeWalkthroughPad) window.observeWalkthroughPad(pad);
     return [pad.connected ? pad : null];
   }});
   // The repeat test arms a timestamp probe after world entry. Keep only times for its fixed spell.
@@ -33,15 +34,31 @@ export function fakeController() {
       super(url, protocols);
       if (new URL(url).pathname !== '/game') return;
       window.dropMockSession = () => this.close();
+      let pending = new Uint8Array(0);
       this.addEventListener('message', event => {
-        const bytes = new Uint8Array(event.data);
-        if (bytes[2] === 0x66) window.mockReplies.east++;
-        if (bytes[2] === 0xb4 && bytes.length >= 6) {
-          const length = bytes[4] | (bytes[5] << 8);
-          window.mockReplies.messages.push(String.fromCharCode.apply(null, bytes.subarray(6, 6 + length)));
-        } else if (bytes[2] === 0xaa) {
-          window.mockReplies.messages.push(String.fromCharCode.apply(null, bytes));
+        let bytes = new Uint8Array(event.data);
+        if (pending.length) {
+          const joined = new Uint8Array(pending.length + bytes.length);
+          joined.set(pending);
+          joined.set(bytes, pending.length);
+          bytes = joined;
         }
+        let offset = 0;
+        while (offset + 2 <= bytes.length) {
+          const length = bytes[offset] | (bytes[offset + 1] << 8);
+          const end = offset + 2 + length;
+          if (end > bytes.length) break;
+          const frame = bytes.subarray(offset, end);
+          if (frame[2] === 0x66) window.mockReplies.east++;
+          if (frame[2] === 0xb4 && frame.length >= 6) {
+            const textLength = frame[4] | (frame[5] << 8);
+            window.mockReplies.messages.push(String.fromCharCode.apply(null, frame.subarray(6, 6 + textLength)));
+          } else if (frame[2] === 0xaa) {
+            window.mockReplies.messages.push(String.fromCharCode.apply(null, frame));
+          }
+          offset = end;
+        }
+        pending = bytes.slice(offset);
       });
     }
   };
@@ -88,7 +105,7 @@ export async function select(page, selector, label) {
     const decision = await page.evaluate(({selector,label}) => {
       const root = document.querySelector(selector);
       if (!root) return 'wait';
-      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled')).filter(e => e.getClientRects().length);
+      const items = Array.from(root.querySelectorAll('button:enabled,input:enabled,a[tabindex="0"]')).filter(e => e.getClientRects().length);
       const dest = items.find(e => (e.getAttribute('aria-label') || e.textContent).trim() === label || e.textContent.trim().startsWith(label + '  ·'));
       if (!dest) return 'wait';
       const current = items.indexOf(document.activeElement && document.activeElement.classList.contains('pad-field-target')

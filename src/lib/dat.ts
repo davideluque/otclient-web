@@ -55,6 +55,44 @@ export const DatAttr = {
 
 export type DatAttr = (typeof DatAttr)[keyof typeof DatAttr];
 
+// --- Per-version attribute tables ---
+//
+// The parser works on canonical DatAttr ids (the 8.6 table above, which is
+// OTClient's native order). Each client version stores its attribute bytes
+// differently; `datAttrRemap(version)` maps a file byte to a canonical id,
+// mirroring OTClient's ThingType::unserialize version switch.
+//
+// 7.6 vs 8.6 differences (what is verified vs recalled is marked):
+//  - 7.55-7.72 (incl. 7.6): VERIFIED against the real 7.6 Tibia.dat in this
+//    project: every byte 0..30 parses with the 8.6 layout and data sizes
+//    (data attrs: 0, 8, 9, 21, 24, 25, 28, 29). The only semantic difference
+//    (OTClient comment: "attribute 23 was added for FloorChange") is that
+//    byte 23 means FloorChange there instead of Translucent. It carries no
+//    payload either way, nothing reads it today, and it is stored under key
+//    23, so the remap is the identity and 7.6 results are unchanged.
+//  - 7.80-8.54: OTClient shifts bytes >= 8 by one (byte 8 = Chargeable).
+//    Not supported until a real dat from that range can verify it.
+//  - 8.60-9.x: native table, identity. (10.10+ would insert NoMoveAnimation
+//    at 16 and shift everything above; not supported here.)
+//  - Frame groups: 7.55+ has numPatternZ; sprite ids are U16 up to 9.5x, and
+//    the extended (U32) sprite ids / U32 spr count start at 9.60, so 8.6 .dat
+//    and .spr are still U16 and parseFrameGroup/parseSpr need no change.
+
+/** Default version: current (7.6) behaviour. */
+export const DEFAULT_DAT_VERSION = 760;
+
+export type DatAttrRemap = (fileAttr: number) => number;
+
+const identityRemap: DatAttrRemap = (attr) => attr;
+
+
+export function datAttrRemap(version: number): DatAttrRemap {
+  if (version >= 860) return identityRemap;
+  if (version >= 780) throw new Error(`Unsupported .dat version ${version}: only 7.55-7.79 and 8.60+ are supported`);
+  // 7.55-7.72 (and 7.6): see table notes above; identity on the byte value.
+  return identityRemap;
+}
+
 // --- Data types ---
 
 export interface Light {
@@ -104,12 +142,13 @@ export interface DatFile {
 
 // --- Parser ---
 
-function parseAttrs(reader: BinaryReader): ThingType['attrs'] {
+function parseAttrs(reader: BinaryReader, remap: DatAttrRemap): ThingType['attrs'] {
   const attrs = new Map<number, boolean | number | Light | MarketData | { x: number; y: number }>();
 
   while (true) {
-    const attrId = reader.getU8();
-    if (attrId === DatAttr.Last) break;
+    const rawAttr = reader.getU8();
+    if (rawAttr === DatAttr.Last) break;
+    const attrId = remap(rawAttr);
 
     switch (attrId) {
       case DatAttr.Ground:
@@ -204,17 +243,19 @@ function parseThingTypes(
   count: number,
   category: ThingCategory,
   startId: number,
+  remap: DatAttrRemap,
 ): ThingType[] {
   const things: ThingType[] = new Array(count);
   for (let i = 0; i < count; i++) {
-    const attrs = parseAttrs(reader);
+    const attrs = parseAttrs(reader, remap);
     const frameGroup = parseFrameGroup(reader);
     things[i] = { id: startId + i, category, attrs, frameGroup };
   }
   return things;
 }
 
-export function parseDat(buffer: ArrayBuffer): DatFile {
+export function parseDat(buffer: ArrayBuffer, version: number = DEFAULT_DAT_VERSION): DatFile {
+  const remap = datAttrRemap(version);
   const reader = new BinaryReader(buffer);
 
   const signature = reader.getU32();
@@ -230,10 +271,10 @@ export function parseDat(buffer: ArrayBuffer): DatFile {
   const numEffects = effectCount;
   const numMissiles = missileCount;
 
-  const items = parseThingTypes(reader, numItems, ThingCategory.Item, ITEM_ID_OFFSET);
-  const creatures = parseThingTypes(reader, numCreatures, ThingCategory.Creature, 1);
-  const effects = parseThingTypes(reader, numEffects, ThingCategory.Effect, 1);
-  const missiles = parseThingTypes(reader, numMissiles, ThingCategory.Missile, 1);
+  const items = parseThingTypes(reader, numItems, ThingCategory.Item, ITEM_ID_OFFSET, remap);
+  const creatures = parseThingTypes(reader, numCreatures, ThingCategory.Creature, 1, remap);
+  const effects = parseThingTypes(reader, numEffects, ThingCategory.Effect, 1, remap);
+  const missiles = parseThingTypes(reader, numMissiles, ThingCategory.Missile, 1, remap);
 
   return {
     signature,

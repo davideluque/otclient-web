@@ -15,3 +15,10 @@ export function resolveVersion(): string {
   const fromEnv = import.meta.env.VITE_CLIENT_VERSION as string | undefined;
   return fromEnv || DEFAULT_VERSION;
 }
+
+/** Numeric client version (e.g. 760) for version-aware parsing; safe outside a browser. */
+export function resolveVersionNumber(): number {
+  const raw = typeof window === 'undefined' ? import.meta.env.VITE_CLIENT_VERSION || DEFAULT_VERSION : resolveVersion();
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : Number(DEFAULT_VERSION);
+}

@@ -6,6 +6,7 @@ import type { CompleteLoadedFiles } from '../fileLoader';
 import { buildSpriteAtlas, type SpriteAtlas } from '../spriteAtlas';
 import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat } from '../dat';
+import { resolveVersionNumber } from '../clientVersion';
 import { OtbGroups, parseOtb, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
 import { telemetry } from './telemetry';
 
@@ -75,7 +76,7 @@ export interface AssetPipeline {
 }
 
 function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
-  setItemWireFlags(readAsset(loaded.dat, 'Tibia.dat', parseDat));
+  setItemWireFlags(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, resolveVersionNumber())));
   const parsedOtb = readAsset(loaded.otb, 'items.otb', parseOtb);
   // The floor-change flag includes pits and trapdoors. Jamera 7.6 items.xml
   // names these stairs/stairways and downward ladders; map their server IDs

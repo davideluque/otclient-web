@@ -1,0 +1,352 @@
+/**
+ * Tibia 8.60 mode of the mock OT server (MOCK_PROTOCOL=860). Speaks the
+ * wire format of TFS 1.8 Downgrade 8.60 for a plain client (the
+ * protocollogin.cpp / protocolgame.cpp lines cited below) on the shared
+ * mock world:
+ *
+ *  - login port: RSA-decrypts the login request with the private JWK in
+ *    MOCK_RSA_KEY_FILE (or a key generated at startup, whose modulus is
+ *    logged), answers MOTD + character list XTEA-encrypted
+ *  - game port: sends the 0x1F challenge first, checks the echoed
+ *    timestamp/random, then the post-login sequence (self appear, map with
+ *    8.60 creature blocks, inventory, stats, skills, light, icons)
+ *  - walking (0x65–0x68 → 0x6D + map slice), say (0x96 → 0xAA with a
+ *    statement id) and logout (0x14)
+ *
+ * The crypto here is written independently of src/lib/net/common on purpose:
+ * a mock sharing the client's XTEA or Adler-32 could not catch their bugs.
+ */
+
+import * as crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import * as net from 'node:net';
+import { createMockWalker, type MockDirection } from './mockWalkPacing';
+import {
+  FrameWriter, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, writeMapArea, type CreatureWriter,
+} from './mockWorld';
+
+const CLIENT_VERSION = 860;
+const RSA_BLOCK = 128;
+const CHARACTER = 'Trinity';
+/** Account name the login server refuses, for error-path tests. */
+const REFUSED_ACCOUNT = 'refused';
+
+type Key = [number, number, number, number];
+
+// The client must encrypt with this key's modulus (VITE_RSA_MODULUS). Keys
+// are never committed: Playwright generates one per run, a hand-started mock
+// generates its own and logs the modulus.
+const privateKey = (() => {
+  const file = process.env['MOCK_RSA_KEY_FILE'];
+  if (file) {
+    return crypto.createPrivateKey({ format: 'jwk', key: JSON.parse(readFileSync(file, 'utf8')) as crypto.JsonWebKey });
+  }
+  const generated = crypto.generateKeyPairSync('rsa', { modulusLength: 1024, publicExponent: 65537 }).privateKey;
+  const n = generated.export({ format: 'jwk' }).n ?? '';
+  console.log(`mock OT 8.60 RSA modulus (pass as VITE_RSA_MODULUS): 0x${Buffer.from(n, 'base64url').toString('hex')}`);
+  return generated;
+})();
+
+/** Raw (no-padding) RSA decrypt of one block, as TFS's RSA_NO_PADDING (rsa.cpp:26). */
+function rsaDecrypt(block: Buffer): Buffer {
+  return crypto.privateDecrypt({ key: privateKey, padding: crypto.constants.RSA_NO_PADDING }, block);
+}
+
+function adler32(data: Buffer): number {
+  let a = 1, b = 0;
+  for (const byte of data) {
+    a = (a + byte) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+const DELTA = 0x9e3779b9;
+
+function xtea(data: Buffer, key: Key, decrypt: boolean): void {
+  for (let i = 0; i < data.length; i += 8) {
+    let v0 = data.readUInt32LE(i), v1 = data.readUInt32LE(i + 4);
+    if (decrypt) {
+      let sum = (DELTA * 32) >>> 0;
+      for (let r = 0; r < 32; r++) {
+        v1 = (v1 - ((((v0 << 4) ^ (v0 >>> 5)) + v0) ^ (sum + key[(sum >>> 11) & 3]))) >>> 0;
+        sum = (sum - DELTA) >>> 0;
+        v0 = (v0 - ((((v1 << 4) ^ (v1 >>> 5)) + v1) ^ (sum + key[sum & 3]))) >>> 0;
+      }
+    } else {
+      let sum = 0;
+      for (let r = 0; r < 32; r++) {
+        v0 = (v0 + ((((v1 << 4) ^ (v1 >>> 5)) + v1) ^ (sum + key[sum & 3]))) >>> 0;
+        sum = (sum + DELTA) >>> 0;
+        v1 = (v1 + ((((v0 << 4) ^ (v0 >>> 5)) + v0) ^ (sum + key[(sum >>> 11) & 3]))) >>> 0;
+      }
+    }
+    data.writeUInt32LE(v0, i);
+    data.writeUInt32LE(v1, i + 4);
+  }
+}
+
+/** `U16 length, U32 adler32, body`, checksum over the body (outputmessage.h:55-63). */
+function checksumFrame(body: Buffer): Buffer {
+  const head = Buffer.alloc(6);
+  head.writeUInt16LE(body.length + 4, 0);
+  head.writeUInt32LE(adler32(body), 2);
+  return Buffer.concat([head, body]);
+}
+
+/** Encrypted frame: XTEA over `U16 innerLength, payload, 0x33 padding` (protocol.cpp:15-55). */
+function encryptedFrame(payload: Buffer, key: Key): Buffer {
+  const inner = Buffer.alloc(Math.ceil((payload.length + 2) / 8) * 8, 0x33);
+  inner.writeUInt16LE(payload.length, 0);
+  payload.copy(inner, 2);
+  xtea(inner, key, false);
+  return checksumFrame(inner);
+}
+
+/** Strip and verify the checksum; null when it does not match (connection.cpp:303-343). */
+function verifiedBody(frame: Buffer): Buffer | null {
+  if (frame.length < 4) return null;
+  const body = frame.subarray(4);
+  return adler32(body) === frame.readUInt32LE(0) ? body : null;
+}
+
+function decryptBody(body: Buffer, key: Key): Buffer | null {
+  if (body.length === 0 || body.length % 8) return null;
+  const plain = Buffer.from(body);
+  xtea(plain, key, true);
+  const length = plain.readUInt16LE(0);
+  return length <= plain.length - 2 ? plain.subarray(2, 2 + length) : null;
+}
+
+class Reader {
+  private offset = 0;
+  private readonly buf: Buffer;
+  constructor(buf: Buffer) { this.buf = buf; }
+  u8(): number { return this.buf.readUInt8(this.offset++); }
+  u16(): number { const v = this.buf.readUInt16LE(this.offset); this.offset += 2; return v; }
+  u32(): number { const v = this.buf.readUInt32LE(this.offset); this.offset += 4; return v; }
+  str(): string {
+    const len = this.u16();
+    const s = this.buf.subarray(this.offset, this.offset + len).toString('latin1');
+    this.offset += len;
+    return s;
+  }
+  bytes(n: number): Buffer { const b = this.buf.subarray(this.offset, this.offset + n); this.offset += n; return b; }
+  get left(): number { return this.buf.length - this.offset; }
+}
+
+/** First RSA-decrypted byte must be 0, then the 4 × U32 XTEA key (protocol.cpp:162-170). */
+function readRsaBlock(reader: Reader): { key: Key; rest: Reader } | null {
+  if (reader.left < RSA_BLOCK) return null;
+  const plain = new Reader(rsaDecrypt(reader.bytes(RSA_BLOCK)));
+  if (plain.u8() !== 0) return null;
+  return { key: [plain.u32(), plain.u32(), plain.u32(), plain.u32()], rest: plain };
+}
+
+/** Split a TCP stream on the U16 length prefix. */
+function onFrames(socket: net.Socket, handle: (frame: Buffer) => void): void {
+  let buffered = Buffer.alloc(0);
+  socket.on('data', (data: Buffer) => {
+    buffered = Buffer.concat([buffered, data]);
+    while (buffered.length >= 2) {
+      const len = buffered.readUInt16LE(0);
+      if (buffered.length < 2 + len) break;
+      const frame = buffered.subarray(2, 2 + len);
+      buffered = buffered.subarray(2 + len);
+      handle(frame);
+    }
+  });
+  socket.on('error', () => socket.destroy());
+}
+
+/**
+ * AddCreature (protocolgame.cpp:7035-7137), unknown form, plain client:
+ * outfit with addons and the always-present U16 mount, guild emblem, and
+ * the trailing passable byte.
+ */
+const writeCreature860: CreatureWriter = (w, id, name) => {
+  w.u16(0x61).u32(0).u32(id).str(name);
+  w.u8(100).u8(2); // health %, direction south
+  w.u16(128).u8(78).u8(69).u8(58).u8(95).u8(0); // lookType, colours, addons
+  w.u16(0); // mount
+  w.u8(0).u8(0); // light level, colour
+  w.u16(PLAYER_SPEED);
+  w.u8(0).u8(0); // skull, party shield
+  w.u8(0); // guild emblem (unknown creatures only)
+  w.u8(1); // 1 = blocking
+};
+
+function writeMap(w: FrameWriter, width: number, height: number, z: number, left: number): void {
+  writeMapArea(w, width, height, z, left, false, writeCreature860);
+}
+
+// --- Login server (ProtocolLogin::onRecvFirstMessage, protocollogin.cpp:707-771) ---
+
+function handleLogin(socket: net.Socket, frame: Buffer, gamePort: number): void {
+  const body = verifiedBody(frame);
+  if (!body) return void socket.destroy();
+  const reader = new Reader(body);
+  if (reader.u8() !== 0x01) return void socket.destroy();
+  reader.u16(); // operating system
+  const version = reader.u16();
+  reader.bytes(12); // dat, spr, pic signatures
+  if (reader.left !== RSA_BLOCK) return void socket.destroy();
+  const block = readRsaBlock(reader);
+  if (!block) return void socket.destroy();
+  const account = block.rest.str();
+  const password = block.rest.str();
+
+  const w = new FrameWriter();
+  // The reply is encrypted even for refusals (enableXTEAEncryption :734).
+  if (version !== CLIENT_VERSION) {
+    w.u8(0x0a).str(`Only clients with protocol ${CLIENT_VERSION} allowed!`);
+  } else if (account === REFUSED_ACCOUNT || !password) {
+    w.u8(0x0a).str('Account name or password is not correct.');
+  } else {
+    w.u8(0x14).str('1\nWelcome to the 8.60 mock server.');
+    w.u8(0x64).u8(1);
+    w.str(CHARACTER).str('Mock').u8(127).u8(0).u8(0).u8(1).u16(gamePort);
+    w.u16(0); // premium days
+  }
+  socket.end(encryptedFrame(w.payload(), block.key));
+}
+
+// --- Game server (ProtocolGame::onConnect / onRecvFirstMessage / login) ---
+
+function gameSession(socket: net.Socket): void {
+  const player = { ...SPAWN };
+  const challenge = { timestamp: Math.floor(Date.now() / 1000) >>> 0, random: crypto.randomInt(256) };
+  let key: Key | null = null;
+  let statementId = 0;
+
+  const send = (w: FrameWriter): void => {
+    if (key) socket.write(encryptedFrame(w.payload(), key));
+  };
+
+  // onConnect :1369-1394 — unencrypted, but with the inner length an
+  // encrypted body would carry.
+  const hello = Buffer.alloc(8);
+  hello.writeUInt16LE(6, 0);
+  hello.writeUInt8(0x1f, 2);
+  hello.writeUInt32LE(challenge.timestamp, 3);
+  hello.writeUInt8(challenge.random, 7);
+  socket.write(checksumFrame(hello));
+
+  function enterGame(): void {
+    const w = new FrameWriter();
+    w.u8(0x0a).u32(PLAYER_ID).u16(0x32).u8(0); // self appear :5320
+    w.u8(0x64).pos(player.x, player.y, player.z);
+    writeMap(w, 18, 14, player.z, player.x - 8);
+    for (let slot = 1; slot <= 10; slot++) w.u8(0x79).u8(slot); // empty inventory :5546
+    // 0xA0 AddPlayerStats :7160 — U32 health/mana, capacity in hundredths.
+    w.u8(0xa0).u32(150).u32(185).u32(40000).u32(4200).u16(8).u8(50)
+      .u32(35).u32(90).u8(2).u8(20).u8(100).u16(2520);
+    w.u8(0xa1); // skills :7243 — 7 × (level, percent)
+    for (let skill = 0; skill < 7; skill++) w.u8(10 + skill).u8(0);
+    w.u8(0x82).u8(250).u8(215); // world light
+    w.u8(0x8d).u32(PLAYER_ID).u8(0).u8(0); // creature light
+    w.u8(0xa2).u16(0); // icons
+    w.u8(0xb4).u8(24).str('Welcome to the 8.60 mock server.'); // MESSAGE_STATUS_DEFAULT
+    send(w);
+  }
+
+  function executeMove(direction: MockDirection): void {
+    const [dx, dy, opcode] = directions[direction];
+    const from = { ...player };
+    player.x += dx;
+    player.y += dy;
+    // sendMoveCreature for self (:5470-5512): 0x6D, then the new edge.
+    const w = new FrameWriter();
+    w.u8(0x6d).pos(from.x, from.y, from.z).u8(1).pos(player.x, player.y, player.z);
+    w.u8(opcode);
+    const left = dx === 1 ? player.x + 9 : player.x - 8;
+    writeMap(w, dx !== 0 ? 1 : 18, dx !== 0 ? 14 : 1, player.z, left);
+    send(w);
+  }
+  const walker = createMockWalker(executeMove, () =>
+    Math.floor(1000 * (groundAt(player.x, false) === 101 ? 100 : 150) / PLAYER_SPEED));
+  socket.once('close', walker.destroy);
+
+  function handleGameLogin(body: Buffer): void {
+    const reader = new Reader(body);
+    if (reader.u8() !== 0x0a) return void socket.destroy();
+    reader.u16(); // operating system
+    const version = reader.u16();
+    // No file signatures on the game port: the RSA block is all that remains.
+    if (reader.left !== RSA_BLOCK) return void socket.destroy();
+    const block = readRsaBlock(reader);
+    if (!block) return void socket.destroy();
+    const { rest } = block;
+    rest.u8(); // gamemaster flag
+    const account = rest.str();
+    const character = rest.str();
+    const password = rest.str();
+    const timestamp = rest.u32();
+    const random = rest.u8();
+    // A wrong echo is dropped silently (:1152-1156).
+    if (timestamp !== challenge.timestamp || random !== challenge.random) return void socket.destroy();
+    key = block.key;
+    if (version !== CLIENT_VERSION) {
+      send(new FrameWriter().u8(0x14).str(`Only clients with protocol ${CLIENT_VERSION} allowed!`));
+      socket.end();
+      return;
+    }
+    if (account === REFUSED_ACCOUNT || !password || character !== CHARACTER) {
+      send(new FrameWriter().u8(0x14).str('Mock character refused.'));
+      socket.end();
+      return;
+    }
+    enterGame();
+  }
+
+  function handlePacket(payload: Buffer): void {
+    const reader = new Reader(payload);
+    switch (reader.u8()) {
+      case 0x14: socket.end(); break; // logout
+      case 0x65: walker.request('north'); break;
+      case 0x66: walker.request('east'); break;
+      case 0x67: walker.request('south'); break;
+      case 0x68: walker.request('west'); break;
+      case 0x97: send(new FrameWriter().u8(0xab).u8(0)); break; // empty channel list
+      case 0x96: { // parseSay :2998
+        const speakClass = reader.u8();
+        if (speakClass !== 1) break; // only plain say is echoed
+        const text = reader.str();
+        // sendCreatureSay :4317 — plain clients get statement id 0 there; a
+        // non-zero id here proves the reader skips the field rather than
+        // misreading it.
+        send(new FrameWriter().u8(0xaa).u32(++statementId).str(CHARACTER).u16(8).u8(1)
+          .pos(player.x, player.y, player.z).str(text));
+        break;
+      }
+      default: break;
+    }
+  }
+
+  onFrames(socket, (frame) => {
+    const body = verifiedBody(frame);
+    if (!body) return void socket.destroy(); // bad checksum: connection.cpp drops the client
+    if (!key) return handleGameLogin(body);
+    const payload = decryptBody(body, key);
+    if (!payload) return void socket.destroy();
+    if (payload.length > 0) handlePacket(payload);
+  });
+}
+
+export function startMock860(loginPort: number, gamePort: number): void {
+  const loginServer = net.createServer({ noDelay: true }, (socket) => {
+    let handled = false;
+    onFrames(socket, (frame) => {
+      if (handled) return;
+      handled = true;
+      handleLogin(socket, frame, gamePort);
+    });
+  });
+  const gameServer = net.createServer({ noDelay: true }, gameSession);
+  loginServer.listen(loginPort, '127.0.0.1', () => {
+    console.log(`mock OT 8.60 login server on 127.0.0.1:${loginPort}`);
+  });
+  gameServer.listen(gamePort, '127.0.0.1', () => {
+    console.log(`mock OT 8.60 game server on 127.0.0.1:${gamePort}`);
+  });
+}

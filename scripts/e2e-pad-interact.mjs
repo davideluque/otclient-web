@@ -60,16 +60,29 @@ async function geometry(page,x,y) {
   await expect.poll(() => page.evaluate(([x,y]) => {
     const root = window.jameraPixi.stage.children[0];
     const frame = root.getChildByLabel('Controller interaction tile');
-    if (!frame?.visible) return false;
-    const bounds = frame.getBounds();
+    const bounds = frame?.visible ? frame.getBounds() : null;
     const tileMin = root.toGlobal({x:x*32,y:y*32});
     const tileMax = root.toGlobal({x:(x+1)*32,y:(y+1)*32});
-    const prompt = document.querySelector('.controller-world-action').getBoundingClientRect();
-    return Math.abs((bounds.minX+bounds.maxX)/2 - (tileMin.x+tileMax.x)/2) < 2 &&
+    const prompt = document.querySelector('.controller-world-action')?.getBoundingClientRect();
+    if (bounds && prompt &&
+      Math.abs((bounds.minX+bounds.maxX)/2 - (tileMin.x+tileMax.x)/2) < 2 &&
       Math.abs((bounds.minY+bounds.maxY)/2 - (tileMin.y+tileMax.y)/2) < 2 &&
       bounds.width > 16 && bounds.height > 16 && prompt.width > 0 && prompt.left >= innerWidth*.05-2 &&
-      prompt.right <= innerWidth*.95+2 && prompt.bottom <= innerHeight*.95+2;
-  },[x,y])).toBe(true);
+      prompt.right <= innerWidth*.95+2 && prompt.bottom <= innerHeight*.95+2) return null;
+
+    // expect.poll prints its last sample when the five-second geometry check fails.
+    const active = document.activeElement;
+    return {
+      expectedTile: { x, y, left:tileMin.x, top:tileMin.y, right:tileMax.x, bottom:tileMax.y },
+      outline: bounds ? { left:bounds.minX, top:bounds.minY, right:bounds.maxX, bottom:bounds.maxY } : null,
+      outlineVisible: !!frame?.visible,
+      prompt: prompt ? { left:prompt.left, top:prompt.top, right:prompt.right, bottom:prompt.bottom } : null,
+      viewport: { width:innerWidth, height:innerHeight },
+      highlightEnabled: localStorage.getItem('jamera.controller.highlightTile') === 'true',
+      settingsOpen: !!document.querySelector('.settings-pane.open'),
+      focus: { tag:active?.tagName, inSettings:!!active?.closest('.settings-pane'), onMenu:!!active?.closest('.game-menu-btn') },
+    };
+  },[x,y])).toBeNull();
 }
 for (const [width, height] of [[1280,720], [390,844]]) {
   test('default interaction outline stays hidden at ' + width, async ({page}, info) => {

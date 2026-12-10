@@ -1,5 +1,6 @@
 import type { InputPacket } from './InputPacket';
 import type { OutputPacket } from './OutputPacket';
+import type { PacketDispatcher } from './PacketDispatcher';
 
 // ─── Shape types (data shapes exchanged with callers) ──────────────────────
 
@@ -711,4 +712,10 @@ export interface GameProtocol {
   readonly effects: EffectsProtocol;
   readonly serverOpcodes: ServerOpcodes;
   readonly clientOpcodes: ClientOpcodes;
+  /**
+   * Register baseline consumers for every server opcode the client does not
+   * act on, so one unhandled opcode cannot drop the rest of its frame. Call
+   * BEFORE stateful consumers: PacketDispatcher.on is last-write-wins.
+   */
+  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void;
 }

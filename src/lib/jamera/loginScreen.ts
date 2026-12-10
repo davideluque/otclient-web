@@ -2,7 +2,7 @@ import { reconnectDelay } from '../net/common/reconnect';
 import { GameClient } from '../net/common/GameClient';
 import type { GameClientState, GameClientEvents } from '../net/common/GameClient';
 import type { CharacterInfo } from '../net/common/types';
-import { GameProtocol } from '../net/7.6/GameProtocol';
+import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
 import { defaultProxyUrl } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
@@ -77,7 +77,6 @@ export interface MountedScreen {
   unmount(): void;
 }
 
-const DEFAULT_CLIENT_VERSION = 761;
 const MAX_U32_ACCOUNT = 0xffffffff;
 
 type LoginAccount =
@@ -101,9 +100,10 @@ export function parseLoginAccount(raw: string): LoginAccount {
 
 export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): MountedScreen {
   const proxyUrl = opts.proxyUrl ?? defaultProxyUrl();
-  const clientVersion = opts.clientVersion ?? DEFAULT_CLIENT_VERSION;
-
-  const protocol = new GameProtocol({ clientVersion });
+  const profile = resolveProtocolProfile(JAMERA_PROFILE_VERSION);
+  const protocol = profile.createGameProtocol(
+    opts.clientVersion === undefined ? {} : { clientVersion: opts.clientVersion },
+  );
 
   const ui = createLoginScreenUi();
   root.appendChild(ui.container);

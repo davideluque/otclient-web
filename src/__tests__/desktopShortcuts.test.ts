@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { createVipList } from '../lib/vipList';
+import { back } from '../lib/gamepad/focus';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 
 describe('desktop shortcuts', () => {
@@ -31,6 +33,42 @@ describe('Escape stop binding', () => {
     window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}));
     expect(stop).toHaveBeenCalledTimes(1);
     sheet.remove();
+    off();
+  });
+
+  const esc = () => new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true});
+
+  it('closes an open VIP list without stopping combat', () => {
+    const stop = vi.fn();
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop);
+    const vip = createVipList({ onAdd() {}, onRemove() {} });
+    vip.open();
+    document.body.dispatchEvent(esc());
+    expect(vip.el.classList.contains('open')).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+    // Nothing open any more: the next Escape stops.
+    document.body.dispatchEvent(esc());
+    expect(stop).toHaveBeenCalledTimes(1);
+    vip.destroy();
+    off();
+  });
+
+  it('stops on a bare game screen', () => {
+    const stop = vi.fn();
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop);
+    document.body.dispatchEvent(esc());
+    expect(stop).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('does not stop when the controller Back fallback synthesises Escape', () => {
+    const stop = vi.fn();
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop);
+    const scope = document.createElement('div');
+    document.body.appendChild(scope);
+    back(scope);
+    expect(stop).not.toHaveBeenCalled();
+    scope.remove();
     off();
   });
 });

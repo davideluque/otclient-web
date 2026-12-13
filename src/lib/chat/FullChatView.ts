@@ -182,7 +182,9 @@ export function createFullChatView(
   });
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
+    close();
   };
   const open = (): void => {
     if (viewOpts.getDraft) inputEl.value = viewOpts.getDraft();

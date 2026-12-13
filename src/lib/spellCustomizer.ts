@@ -225,6 +225,7 @@ export function createSpellCustomizer(
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
+    e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
     // Escape backs out of the picker first, then closes.
     if (pickingSlot !== -1) showSlots();
     else close();

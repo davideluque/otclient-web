@@ -91,6 +91,20 @@ try {
   assert.equal(host.textContent, 'text');
   host.replaceChildren();
   assert.equal(host.childNodes.length, 0);
+  // tvImport: module scripts never load in JSDOM, so fire the appended script's onload by hand.
+  const facades = () => Array.from(window.document.head.querySelectorAll('script'));
+  const failed = window.tvImport('/lazy.js');
+  assert.equal(facades().length, 1);
+  facades()[0].onload();
+  await assert.rejects(failed, /Module \/lazy\.js failed to evaluate; see the earlier error/);
+  assert.equal(facades().length, 0);
+  const retried = window.tvImport('/lazy.js');
+  assert.equal(facades().length, 1);
+  const registered = { ok: true };
+  window.tvModules['/lazy.js'] = registered;
+  facades()[0].onload();
+  assert.equal(await retried, registered);
+  assert.equal(facades().length, 0);
 } finally { realm.window.close(); }
 
 const page = await read('jamera.html');

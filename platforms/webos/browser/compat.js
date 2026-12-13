@@ -30,7 +30,16 @@
       var script = document.createElement('script');
       script.type = 'module';
       pending[url] = new Promise(function (resolve, reject) {
-        script.onload = function () { resolve(window.tvModules[url]); script.remove(); };
+        script.onload = function () {
+          script.remove();
+          // A module that throws while evaluating still fires load but never registers.
+          if (!window.tvModules[url]) {
+            delete pending[url];
+            reject(new Error('Module ' + url + ' failed to evaluate; see the earlier error'));
+            return;
+          }
+          resolve(window.tvModules[url]);
+        };
         script.onerror = function () { delete pending[url]; reject(new Error('Loading ' + url)); script.remove(); };
         script.src = url;
         document.head.appendChild(script);

@@ -159,6 +159,8 @@ export class GameProtocol implements GameProtocolSpec {
       // Player::playerAutoID counts up from 0x10000000 (player.h:199), below
       // the monster range.
       isPlayerId: (id) => (id >>> 28) >= 1 && (id >>> 28) < 4,
+      // Npc::npcAutoID counts up from 0x80000000 (npc.cpp:26).
+      isNpcId: (id) => (id >>> 28) >= 8,
       parseMove: parseCreatureMove,
       parseTurn: parseCreatureTurn,
       parseHealth: parseCreatureHealth,

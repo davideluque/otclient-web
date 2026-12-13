@@ -16,7 +16,7 @@ export interface Snapshot {
 export type Mode = 'game' | 'ui' | 'pane';
 export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
-  | 'focus-pane' | PaneAction | {paneMove:Direction}
+  | 'focus-pane' | 'quick-chat' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction };
 export interface Mapping {
   panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -186,7 +186,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
     });
   }
-  const opensOverlay = actions.includes('phrases') || actions.includes('menu') || actions.includes('sheet');
+  const opensOverlay = actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
   return { panePress, leftBlocked, walk, steer, stickConsumed, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };

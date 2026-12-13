@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
+import { defaultGestures } from '../lib/gamepad/gestures';
 import { loadBindings, saveBindings, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
 afterEach(() => document.body.replaceChildren());
 
@@ -64,4 +65,19 @@ it('assigns a named action to one slot without losing other saved spells', () =>
   expect(sheet.el.querySelector('button')?.textContent).toContain('Target next monster');
   sheet.close();
   localStorage.clear();
+});
+
+it('offers Quick chat in the slot and stick pickers', () => {
+  const words = Array<string>(24).fill('');
+  const gestures = defaultGestures(false);
+  const editor = openBindings(words, () => {}, false, undefined, gestures);
+  editor.el.querySelectorAll('button')[4].click();
+  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Quick chat')!.click();
+  expect(words[4]).toBe('action:quick-chat');
+  expect(editor.el.querySelectorAll('button')[4].textContent).toBe('R1 Quick chat');
+  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Stick and touchpad bindings')!.click();
+  Array.from(editor.el.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Touchpad Press · Empty')!.click();
+  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Quick chat')!.click();
+  expect(gestures.touchpad.press).toBe('action:quick-chat');
+  editor.close();
 });

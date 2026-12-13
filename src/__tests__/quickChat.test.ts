@@ -1,0 +1,74 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest';
+import { mountController } from '../lib/gamepad/runtime';
+import { saveBindings } from '../lib/gamepad/bindings';
+import { nearbyNpc, openQuickChat } from '../lib/gamepad/phrases';
+import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
+import type { GameWorld } from '../lib/GameWorld';
+
+const isNpc = (id: number) => (id >>> 28) === 8;
+function world(creatures: {id: number; name: string; x: number; y: number; z: number}[]) {
+  return {playerX:100, playerY:100, playerZ:7, getAllCreatures:() => creatures} as unknown as GameWorld;
+}
+const labels = () => Array.from(document.querySelectorAll('[data-pad-dialog] button')).map(b => b.textContent);
+const find = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pad-dialog] button')).find(b => b.textContent === label)!;
+
+let controller: ReturnType<typeof mountController> | undefined;
+afterEach(() => {
+  controller?.destroy();
+  controller = undefined;
+  document.body.replaceChildren();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('finds the closest NPC within two tiles on the same floor', () => {
+  expect(nearbyNpc(world([
+    {id:0x80000001, name:'Far', x:103, y:100, z:7},
+    {id:0x40000001, name:'Rat', x:100, y:101, z:7},
+    {id:0x80000002, name:'Below', x:100, y:101, z:8},
+    {id:0x80000003, name:'Merchant', x:102, y:98, z:7},
+  ]), isNpc)).toBe('Merchant');
+  expect(nearbyNpc(world([{id:0x80000001, name:'Far', x:103, y:100, z:7}]), isNpc)).toBeNull();
+});
+
+it('lists NPC phrases first and keeps the dialog open for a conversation', () => {
+  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['buy rope']));
+  const say = vi.fn();
+  openQuickChat(say, vi.fn(), 'Merchant');
+  expect(document.querySelector('h3')?.textContent).toBe('Talk to Merchant');
+  expect(labels().slice(0,6)).toEqual(['hi','trade','yes','no','bye','buy rope']);
+  expect(document.activeElement?.textContent).toBe('hi');
+  find('hi').click();
+  find('trade').click();
+  expect(say.mock.calls).toEqual([['hi'],['trade']]);
+  find('buy rope').click();
+  expect(say).toHaveBeenLastCalledWith('buy rope');
+  expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+});
+
+it('opens Quick chat from a bound controller button with the nearby NPC', () => {
+  let frame: FrameRequestCallback = () => {};
+  let now = 0;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  vi.spyOn(performance,'now').mockImplementation(() => now);
+  const pad = {index:0, id:'Test', mapping:'standard', connected:true, axes:[0,0,0,0],
+    buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
+  vi.stubGlobal('navigator',{getGamepads:() => [pad]});
+  const bindings = Array<string>(24).fill('');
+  bindings[0] = 'action:quick-chat';
+  saveBindings(bindings);
+  controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+  controller.enter({cooldownUntil:() => 0, cast:vi.fn()} as unknown as CombatBindingHandle);
+  controller.bindChat(world([{id:0x80000001, name:'Merchant', x:101, y:100, z:7}]), isNpc);
+  const tick = (time: number) => { now = time; frame(time); };
+  // A first press selects the pad, as on a real controller.
+  pad.buttons[4] = {pressed:true,value:1}; tick(0);
+  pad.buttons[4] = {pressed:false,value:0}; tick(16);
+  pad.buttons[0] = {pressed:true,value:1};
+  tick(32);
+  expect(document.querySelector('[data-pad-dialog]')?.getAttribute('aria-label')).toBe('Quick chat');
+  expect(document.querySelector('h3')?.textContent).toBe('Talk to Merchant');
+});

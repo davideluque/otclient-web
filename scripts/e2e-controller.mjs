@@ -18,6 +18,7 @@ for (const [width,height] of sizes) {
     if (production) await page.addInitScript(() => {
       delete Element.prototype.replaceChildren;
       delete Array.prototype.at;
+      delete Object.hasOwn;
     });
     for (const [name,body] of Object.entries(mockAssets)) {
       await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));

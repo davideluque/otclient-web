@@ -8,6 +8,13 @@
       this.appendChild(contents);
     } });
   }
+  // Chromium 93. Protocol profile lookup runs at login-screen startup.
+  if (!Object.hasOwn) {
+    Object.defineProperty(Object, 'hasOwn', { configurable: true, writable: true, value: function (object, key) {
+      if (object == null) throw new TypeError('Cannot convert undefined or null to object');
+      return Object.prototype.hasOwnProperty.call(Object(object), key);
+    } });
+  }
   if (!Array.prototype.at) {
     Object.defineProperty(Array.prototype, 'at', { configurable: true, writable: true, value: function (index) {
       var i = Math.trunc(Number(index)) || 0;

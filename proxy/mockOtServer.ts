@@ -117,6 +117,14 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     player.x += dx;
     player.y += dy;
     const w = new FrameWriter();
+    if (account === 50602 && direction === 'east' && player.x === SPAWN.x + 1) {
+      // Reserved music account: the first east step descends into a cave.
+      player.z = 8;
+      w.u8(0x64).pos(player.x, player.y, player.z);
+      writeMapArea(w, 18, 14, player.z, player.x - 8, strip);
+      send(w);
+      return;
+    }
     // The new edge slices: a row for north/south, a column for east/west.
     writeStepSlices(w, oldX, player.x, dx, dy,
       (out, width, height, left) => writeMapArea(out, width, height, player.z, left, strip));

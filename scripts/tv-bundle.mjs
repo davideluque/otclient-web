@@ -69,14 +69,19 @@ if (!checkOnly) {
 }
 
 const polyfills = await read('compat.js');
-// Run the shipped file in a separate realm with the two native APIs removed.
+// Run the shipped file in a separate realm with the native APIs it replaces removed.
 // Checking behavior also catches bracket notation, renamed helpers and no-op shims.
 const realm = new JSDOM('<div></div>', { runScripts: 'outside-only' });
 try {
   const { window } = realm;
   delete window.Array.prototype.at;
   delete window.Element.prototype.replaceChildren;
+  delete window.Object.hasOwn;
   window.eval(polyfills);
+  assert.equal(window.Object.hasOwn({ a: 1 }, 'a'), true);
+  assert.equal(window.Object.hasOwn(window.Object.create({ a: 1 }), 'a'), false);
+  assert.equal(window.Object.hasOwn(window.Object.create(null, { b: { value: 2 } }), 'b'), true);
+  assert.throws(() => window.Object.hasOwn(null, 'a'), window.TypeError);
   assert.equal(window.Array.of(3, 7).at(-1), 7);
   assert.equal(window.Array.of(3, 7).at(2), undefined);
   const host = window.document.querySelector('div');

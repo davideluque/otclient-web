@@ -40,18 +40,21 @@ function ensureStyles(): void {
   style.textContent = `
     .container-pane {
       position: fixed; top: 35%; left: calc(12px + var(--game-inset-left, env(safe-area-inset-left, 0px))); z-index: 30;
-      display: flex; flex-direction: column; gap: 8px;
+      display: flex; flex-direction: column;
       max-height: 55vh; overflow-y: auto;
       font-family: system-ui, sans-serif; user-select: none;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .container-pane > * + * { margin-top: 8px; }
     .container-pane .window {
       background: rgba(22,22,22,0.95); border: 1px solid #9a9a9a;
       border-radius: 10px; padding: 8px;
     }
     .container-pane .head {
-      display: flex; align-items: center; gap: 6px;
+      display: flex; align-items: center;
       color: #e0e0e0; font-size: 0.75rem; padding-bottom: 6px;
     }
+    .container-pane .head > * + * { margin-left: 6px; }
     .container-pane .head .name {
       flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }

@@ -5,7 +5,6 @@
        root, so without this the canvas would paint on top by DOM order. */
     position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 1rem;
     background: #161616; color: #e0e0e0;
     font-family: system-ui, sans-serif; font-size: 0.9rem;
     padding: 1rem;
@@ -20,9 +19,17 @@
      visible. Force `display: none` when hidden so the canvas underneath
      becomes visible once we reach `in_game`. */
   .jamera-login .characters[hidden], .jamera-login[hidden] { display: none; }
+  /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores.
+     The selectors skip [hidden] children, as gap does, so a hidden button never
+     leaves a space. src/lib/tv/tv.css adds its own input and button margins. */
+  .jamera-login > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+  /* The controller hint paragraph keeps its default 1em top margin, as with gap. */
+  .jamera-login > :not([hidden]) ~ p:not([hidden]) { margin-top: calc(1rem + 1em); }
+  .jamera-login form > :not([hidden]) ~ :not([hidden]),
+  .jamera-login .characters > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
   .jamera-login h1 { font-size: 1.4rem; color: #9a9a9a; }
   .jamera-login form {
-    display: flex; flex-direction: column; gap: 0.5rem;
+    display: flex; flex-direction: column;
     width: min(320px, 90vw);
   }
   .jamera-login input {
@@ -44,7 +51,7 @@
   .jamera-login .status.error { color: #ff6b6b; }
   .jamera-login .error { color: #ff6b6b; min-height: 1.2rem; }
   .jamera-login .characters {
-    display: flex; flex-direction: column; gap: 0.5rem;
+    display: flex; flex-direction: column;
     width: min(320px, 90vw);
   }
   .jamera-login .characters button {

@@ -47,7 +47,9 @@ function ensureStyles(): void {
     .trade-pane .trade-item canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
     .trade-pane .trade-count { position: absolute; right: 2px; bottom: 1px; color: white; text-shadow: 0 1px #000; }
     .trade-pane .trade-empty { color: #888; padding: 12px 0; }
-    .trade-pane .trade-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+    .trade-pane .trade-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .trade-pane .trade-actions > * + * { margin-left: 8px; }
     .trade-pane .trade-actions button {
       min-height: 34px; padding: 0 14px; border: 1px solid #777; border-radius: 7px;
       background: #333; color: #eee; font: inherit; cursor: pointer;

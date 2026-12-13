@@ -59,9 +59,11 @@ export function createChatUI(
       border-bottom: 1px solid #333; flex-shrink: 0;
     }
     .chat-tabs {
-      display: flex; gap: 2px; padding: 4px 8px; overflow-x: auto;
+      display: flex; padding: 4px 8px; overflow-x: auto;
       flex: 1; min-width: 0;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .chat-tabs > * + * { margin-left: 2px; }
     .chat-tabs button {
       background: #222; color: #aaa; border: 1px solid #444;
       border-radius: 4px 4px 0 0; padding: 4px 12px; cursor: pointer;
@@ -87,8 +89,9 @@ export function createChatUI(
     .chat-messages .msg .text { color: #ddd; }
     .chat-messages .msg .timestamp { color: #555; font-size: 0.7rem; margin-right: 4px; }
     .chat-input-row {
-      display: flex; padding: 4px 8px; gap: 4px; flex-shrink: 0;
+      display: flex; padding: 4px 8px; flex-shrink: 0;
     }
+    .chat-input-row > * + * { margin-left: 4px; }
     #chat-input {
       flex: 1; background: #111; color: #eee; border: 1px solid #444;
       border-radius: 4px; padding: 6px 8px;

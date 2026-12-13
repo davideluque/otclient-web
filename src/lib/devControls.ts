@@ -70,11 +70,13 @@ export function createDevControls(toggles: DevToggle[]): DevControlsHandle {
     toggleStates.set(toggle.label, toggle.defaultOn);
 
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:8px;';
+    // A margin rather than flex gap, which the TV's Chromium 79 ignores.
+    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin:4px 0;';
 
     const label = document.createElement('span');
     label.textContent = toggle.label;
     label.style.color = '#aaa';
+    label.style.marginRight = '8px';
 
     const btn = document.createElement('button');
     btn.className = 'dev-controls-btn';

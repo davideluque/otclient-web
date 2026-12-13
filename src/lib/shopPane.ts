@@ -47,9 +47,11 @@ function ensureStyles(): void {
       font-family: system-ui, sans-serif; user-select: none;
     }
     .shop-pane .head {
-      display: flex; align-items: center; gap: 6px;
+      display: flex; align-items: center;
       color: #e0e0e0; font-size: 0.8rem; padding-bottom: 6px;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .shop-pane .head > * + * { margin-left: 6px; }
     .shop-pane .head .name {
       flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
@@ -59,20 +61,23 @@ function ensureStyles(): void {
       border-radius: 6px; color: #e0e0e0; font-size: 0.75rem;
       width: 26px; height: 26px; padding: 0; cursor: pointer;
     }
-    .shop-pane .tabs { display: flex; gap: 4px; padding-bottom: 6px; }
+    .shop-pane .tabs { display: flex; padding-bottom: 6px; }
+    .shop-pane .tabs > * + * { margin-left: 4px; }
     .shop-pane .tabs button {
       flex: 1; background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
       border-radius: 6px; color: #e0e0e0; font-size: 0.75rem;
       height: 28px; padding: 0; cursor: pointer;
     }
     .shop-pane .tabs button.active { border-color: #ffd76a; color: #ffd76a; }
-    .shop-pane .rows { max-height: 45vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .shop-pane .rows { max-height: 45vh; overflow-y: auto; display: flex; flex-direction: column; }
+    .shop-pane .rows > * + * { margin-top: 4px; }
     .shop-pane .row {
-      display: flex; align-items: center; gap: 8px; width: 100%;
+      display: flex; align-items: center; width: 100%;
       background: rgba(0,0,0,0.45); border: 1px solid #9a9a9a;
       border-radius: 6px; color: #e0e0e0; font-size: 0.75rem;
       padding: 4px 8px; cursor: pointer; text-align: left;
     }
+    .shop-pane .row > * + * { margin-left: 8px; }
     .shop-pane .row .thumb {
       width: 32px; height: 32px; flex: none; position: relative;
       display: flex; align-items: center; justify-content: center;

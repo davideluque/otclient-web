@@ -13,7 +13,8 @@ import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './
 import { createControllerHUD } from './hud';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
-import { openPhrases } from './phrases';
+import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
+import type { GameWorld } from '../GameWorld';
 import { openBindings } from './editor';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import './controller.css';
@@ -45,6 +46,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let state = idle();
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
+  let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean} | null = null;
   let lootPanes: ReturnType<typeof bindLootPanes> | null = null;
   const panes: PaneParticipant[] = [];
   const activePane = () => panes.find(pane => pane.activeKey !== null);
@@ -338,6 +340,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();
       else if (action === 'phrases') openPhrases(say,fullChat);
+      else if (action === 'quick-chat') openQuickChat(say,fullChat,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null);
     }
     if (next.actions.length) settingsLegend(document.querySelector<HTMLElement>('.settings-pane.open'));
     if (combat && hud) {
@@ -404,7 +407,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
-    worldActions?.destroy(); worldActions = null; worldHint = '';
+    worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -429,6 +432,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       try { localStorage.setItem('jamera.controller.highlightTile', String(on)); } catch { /* Applied for this session. */ }
     },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+    /** The world Quick chat searches for a nearby NPC to talk to. */
+    bindChat(world: GameWorld, isNpc: (id: number) => boolean) { chatWorld = {world,isNpc}; },
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);

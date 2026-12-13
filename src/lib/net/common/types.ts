@@ -414,6 +414,8 @@ export interface CreatureProtocol {
   isMonsterId(id: number): boolean;
   /** True for another human player's id (not a monster or NPC). */
   isPlayerId(id: number): boolean;
+  /** True for an NPC's id, the creatures that answer spoken phrases. */
+  isNpcId(id: number): boolean;
   parseMove(packet: InputPacket): CreatureMoveEvent;
   parseTurn(packet: InputPacket): CreatureTurnEvent;
   parseHealth(packet: InputPacket): CreatureHealthEvent;

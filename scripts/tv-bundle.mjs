@@ -109,6 +109,29 @@ function inlineJavaScript(script) {
   const type = raw.trim().toLowerCase().split(';')[0].trim();
   return !type || type === 'module' || jsTypes.has(type);
 }
+// Chromium 79 ignores gap on flexbox (flex gap shipped in Chromium 84) but
+// honours it on grid. Split the emitted text into declaration blocks at braces
+// and quotes, which covers minified CSS, CSS-in-JS template strings, cssText
+// strings and style attributes. Interpolations become a number so a
+// `gap: ${space}px` value still reads as a length. A block may set gap only
+// when the same block makes it a grid or multi-column container: a flex rule,
+// or a rule whose display comes from another rule (`.x.visible { display:
+// flex }`), fails. Requiring a CSS length keeps JS objects like `{gap: 4}` out.
+const gapDeclaration = /(?:^|[;\s])(?:row-|column-)?gap\s*:\s*(?:-?[\d.]+[a-z%]+|(?:calc|var|min|max|clamp)\()/i;
+const gapAllowed = /(?:^|[;\s])(?:display\s*:\s*(?:inline-)?grid\b|columns\s*:|column-(?:count|width)\s*:)/i;
+function flexGaps(code) {
+  return code.replace(/\$\{[^{}`]*\}/g, '0').split(/[{}"'`]/)
+    .filter(block => gapDeclaration.test(block) && !gapAllowed.test(block))
+    .map(block => block.replace(/\s+/g, ' ').trim());
+}
+assert.deepEqual(flexGaps('.a{display:flex;gap:4px}.b{display:grid;gap:4px}'), ['display:flex;gap:4px']);
+assert.deepEqual(flexGaps('x=`.a {\n  display: inline-flex; row-gap: ${s.sm}px;\n}`'), ['display: inline-flex; row-gap: 0px;']);
+assert.deepEqual(flexGaps('e.style.cssText="display:flex;column-gap:calc(2 * var(--u))"'), ['display:flex;column-gap:calc(2 * var(--u))']);
+assert.deepEqual(flexGaps('.a { display: none; gap: .5rem } .a.on { display: flex }'), ['display: none; gap: .5rem']);
+assert.deepEqual(flexGaps('<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px">'), []);
+assert.deepEqual(flexGaps('.a{display:inline-grid;gap:1rem}.c{columns:2;column-gap:8px}'), []);
+assert.deepEqual(flexGaps('layout({display:"flex",gap:4,rowGap:n})'), []);
+
 async function check(dir) {
   for (const entry of await readdir(path.join(out, dir), { withFileTypes: true })) {
     const name = path.join(dir, entry.name);
@@ -116,6 +139,9 @@ async function check(dir) {
     if (!/\.(?:js|mjs|html|css)$/.test(name)) continue;
     const code = await read(name);
     if (/(?:^|[;{\x22\x27\x60])\s*inset\s*:/m.test(code)) throw Error(name + ' uses inset shorthand');
+    // diagnostics.js sets flex row-gap on purpose to probe for support.
+    const gaps = name === 'diagnostics.js' ? [] : flexGaps(code);
+    if (gaps.length) throw Error(name + ' uses gap outside grid (ignored on Chromium 79 flexbox), use sibling margins:\n  ' + gaps.join('\n  '));
     let scripts = name.endsWith('.css') ? [] : [code];
     if (name.endsWith('.html')) {
       const page = JSDOM.fragment(code);
@@ -130,4 +156,4 @@ async function check(dir) {
   }
 }
 await check('');
-console.log('Checked emitted scripts, inline HTML scripts, compatibility APIs and positioning.');
+console.log('Checked emitted scripts, inline HTML scripts, compatibility APIs, positioning and flex gap.');

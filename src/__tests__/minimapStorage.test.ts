@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FLUSH_MS, bindMinimap } from '../lib/jamera/minimapBinding';
+import { DatAttr, type ThingType } from '../lib/dat';
+import type { GameWorld } from '../lib/GameWorld';
+
+const ground = { id: 1, attrs: new Map([[DatAttr.MinimapColor, 24]]) } as unknown as ThingType;
+const datIndex = new Map([[1, ground]]);
+
+function makeWorld() {
+  const tile = { items: [{ id: 1 }] };
+  const world = {
+    playerX: 10, playerY: 20, playerZ: 7, playerCreatureId: 1,
+    knownTiles: () => [], getTile: () => tile,
+  } as unknown as GameWorld;
+  return world;
+}
+
+/** A database where every request succeeds empty and every transaction completes; counts write transactions. */
+function stubIndexedDb() {
+  const writes = vi.fn();
+  const db = {
+    transaction: (_store: string, mode?: string) => {
+      if (mode === 'readwrite') writes();
+      const tx: Record<string, unknown> = { error: null };
+      const request = () => {
+        const req: Record<string, unknown> = { result: 0 };
+        queueMicrotask(() => (req.onsuccess as (() => void) | undefined)?.());
+        return req;
+      };
+      tx.objectStore = () => ({ get: request, count: request, put: request, delete: request });
+      setTimeout(() => (tx.oncomplete as (() => void) | undefined)?.(), 0);
+      return tx;
+    },
+    close: vi.fn(),
+  };
+  const open = vi.fn(() => {
+    const req: Record<string, unknown> = { result: { ...db, createObjectStore: vi.fn() } };
+    queueMicrotask(() => (req.onsuccess as () => void)?.());
+    return req;
+  });
+  vi.stubGlobal('indexedDB', { open });
+  return { open, writes };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+
+describe('explored map storage', () => {
+  it('never touches IndexedDB without a world key', async () => {
+    const { open } = stubIndexedDb();
+    const binding = bindMinimap(makeWorld(), () => datIndex);
+    await vi.advanceTimersByTimeAsync(5000);
+    binding.destroy();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps working when IndexedDB is missing or refuses to open', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    let binding = bindMinimap(makeWorld(), () => datIndex, document.body, 'w');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(() => binding.destroy()).not.toThrow();
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('SecurityError'); } });
+    binding = bindMinimap(makeWorld(), () => datIndex, document.body, 'w');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(() => binding.destroy()).not.toThrow();
+  });
+
+  it('writes at most once per flush interval while playing', async () => {
+    const { writes } = stubIndexedDb();
+    const world = makeWorld();
+    const binding = bindMinimap(world, () => datIndex, document.body, 'w');
+    for (let t = 0; t < 3 * FLUSH_MS; t += 400) {
+      (world as unknown as { playerX: number }).playerX += 1; // new tiles every tick
+      await vi.advanceTimersByTimeAsync(400);
+    }
+    expect(writes.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(writes.mock.calls.length).toBeLessThanOrEqual(4);
+    binding.destroy();
+  });
+});

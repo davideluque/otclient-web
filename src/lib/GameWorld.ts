@@ -459,7 +459,14 @@ export class GameWorld {
     this.onChange?.();
   }
 
-  private bumpTileRevision(z: number): void {
+  /** Minimap queues changed locations. Colour resolution and storage happen on its timer. */
+  onMapTileChanged?: (position: TilePosition) => void;
+
+  knownTiles(): IterableIterator<MapTile> { return this.tiles.values(); }
+
+  private bumpTileRevision(position: TilePosition): void {
+    const z = position.z;
+    this.onMapTileChanged?.(position);
     this.tileRevision++;
     this.tileRevisionByZ.set(z, (this.tileRevisionByZ.get(z) ?? 0) + 1);
   }
@@ -516,7 +523,7 @@ export class GameWorld {
 
   private setTile(tile: MapTile): void {
     this.tiles.set(TileMap.key(tile.x, tile.y, tile.z), tile);
-    this.bumpTileRevision(tile.z);
+    this.bumpTileRevision(tile);
     if (tile.creatures.length > 0) this.creatureRevision++;
 
     for (const creature of tile.creatures) this.rememberCreatureAt(creature, tile);
@@ -556,7 +563,7 @@ export class GameWorld {
     const tile = this.protocol.map.parseTileReplace(packet, pos);
     if (!tile) {
       this.tiles.delete(TileMap.key(pos.x, pos.y, pos.z));
-      this.bumpTileRevision(pos.z);
+      this.bumpTileRevision(pos);
       this.onChange?.();
       return;
     }
@@ -589,7 +596,7 @@ export class GameWorld {
       // stack positions resolve against the same order the server used.
       this.insertItem(tile, thing.item);
     }
-    this.bumpTileRevision(pos.z);
+    this.bumpTileRevision(pos);
     this.onChange?.();
   }
 
@@ -630,7 +637,7 @@ export class GameWorld {
       }
       this.rememberCreatureAt(creature, pos);
       this.creatureRevision++;
-      this.bumpTileRevision(pos.z);
+      this.bumpTileRevision(pos);
       this.onChange?.();
       return;
     }
@@ -646,7 +653,7 @@ export class GameWorld {
         this.insertItem(tile, item);
       }
       GameWorld.syncTileViews(tile);
-      this.bumpTileRevision(pos.z);
+      this.bumpTileRevision(pos);
     }
     this.onChange?.();
   }
@@ -669,7 +676,7 @@ export class GameWorld {
         if (removed.creature.id === this.playerCreatureId) this.onSelfRemoved?.();
         this.creatureRevision++;
       }
-      this.bumpTileRevision(pos.z);
+      this.bumpTileRevision(pos);
     }
     this.onChange?.();
   }

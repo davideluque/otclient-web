@@ -1,3 +1,4 @@
+import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
 import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
@@ -23,6 +24,7 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
+import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
@@ -51,7 +53,7 @@ import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application } from 'pixi.js';
-import { resolveProxyOverride } from './proxyUrl';
+import { defaultProxyUrl, resolveProxyOverride } from './proxyUrl';
 import { parseRsaModulus, resolveProtocolProfile, selectProfileVersion } from '../net/createProtocol';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
@@ -254,7 +256,7 @@ const login = mountLoginScreen(root, {
     // login screen after a logout/kick.
     changelogPane?.close();
   },
-  onEnterGame: (client) => {
+  onEnterGame: (client, character) => {
     dismissDiagnostics();
     screenWakeLock?.destroy();
     screenWakeLock = bindScreenWakeLock();
@@ -347,7 +349,8 @@ const login = mountLoginScreen(root, {
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();
-    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null);
+    const mapWorld = exploredMapKey(proxyUrl ?? defaultProxyUrl(), character);
+    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost);
@@ -422,6 +425,16 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownMinimap?.setVisible(on),
       },
       ...tvSettings.slice().reverse(),
+      {
+        kind: 'action', section: 'Display' as const, label: 'Forget explored map',
+        hint: 'Clears the minimap colours saved on this device for this world.',
+        run: () => {
+          const sheet = showActionSheet({title:'Forget the explored map for this world?',actions:[
+            {label:'Forget map',onSelect:() => teardownMinimap?.forget()},
+          ]});
+          sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
+        },
+      },
       {
         kind: 'toggle',
         section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',

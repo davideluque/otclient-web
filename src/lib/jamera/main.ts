@@ -1,4 +1,5 @@
 import { bindSoundSettings } from './soundSettings';
+import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
 import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
@@ -26,6 +27,7 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
+import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
@@ -54,7 +56,7 @@ import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, type TextureSource } from 'pixi.js';
-import { resolveProxyOverride } from './proxyUrl';
+import { defaultProxyUrl, resolveProxyOverride } from './proxyUrl';
 import { parseRsaModulus } from '../net/createProtocol';
 import { resolveClientVersion } from '../clientVersion';
 import { isDevServer } from '../devServer';
@@ -395,7 +397,8 @@ const login = mountLoginScreen(root, {
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();
-    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null);
+    const mapWorld = exploredMapKey(proxyUrl ?? defaultProxyUrl(), character);
+    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost);
@@ -474,6 +477,16 @@ const login = mountLoginScreen(root, {
       },
       ...tvSettings.slice().reverse(),
       ...soundSettings.entries,
+      {
+        kind: 'action', section: 'Display' as const, label: 'Forget explored map',
+        hint: 'Clears the minimap colours saved on this device for this world.',
+        run: () => {
+          const sheet = showActionSheet({title:'Forget the explored map for this world?',actions:[
+            {label:'Forget map',onSelect:() => teardownMinimap?.forget()},
+          ]});
+          sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
+        },
+      },
       {
         kind: 'toggle',
         section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',

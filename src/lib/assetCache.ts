@@ -39,7 +39,8 @@ export type CachePutResult =
 
 /** False when this browser/mode has no IndexedDB to begin with. */
 export function cacheAvailable(): boolean {
-  return typeof indexedDB !== 'undefined';
+  try { return typeof indexedDB !== 'undefined'; }
+  catch { return false; }
 }
 
 function isQuotaError(e: unknown): boolean {

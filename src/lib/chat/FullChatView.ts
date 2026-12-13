@@ -45,12 +45,15 @@ function ensureStyles(): void {
       border: 1px solid #555; border-radius: 12px; overflow: hidden;
     }
     .full-chat-head {
-      display: flex; align-items: center; gap: 4px;
+      display: flex; align-items: center;
       padding: 8px 10px; border-bottom: 1px solid #333;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .full-chat-head > * + * { margin-left: 4px; }
     .full-chat-tabs {
-      display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0;
+      display: flex; overflow-x: auto; flex: 1; min-width: 0;
     }
+    .full-chat-tabs > * + * { margin-left: 4px; }
     .full-chat-tabs button {
       background: #222; color: #aaa; border: 1px solid #444;
       border-radius: 6px; padding: 5px 12px; cursor: pointer;
@@ -68,8 +71,9 @@ function ensureStyles(): void {
     .full-chat-messages .msg .sender { color: #bdbdbd; font-weight: bold; }
     .full-chat-messages .msg .text { color: #e6e6e6; }
     .full-chat-input-row {
-      display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid #333;
+      display: flex; padding: 8px 10px; border-top: 1px solid #333;
     }
+    .full-chat-input-row > * + * { margin-left: 6px; }
     .full-chat-input-row input {
       flex: 1; background: #111; color: #eee; border: 1px solid #444;
       border-radius: 6px; padding: 8px 10px;

@@ -38,12 +38,14 @@ export function ensureHintStyles(): void {
     .use-with-hint {
       position: fixed; top: calc(${space.lg}px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
       left: 50%; transform: translateX(-50%); z-index: ${zIndex.hud};
-      display: flex; align-items: center; gap: ${space.lg}px;
+      display: flex; align-items: center;
       padding: ${space.lg}px ${space.xl}px;
       background: ${surface.panelBg}; border: 1px solid ${surface.panelBorder};
       border-radius: ${radius.lg}px; color: ${surface.textPrimary};
       font-family: ${font.ui}; font-size: ${font.sizeMd}rem; user-select: none;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .use-with-hint > * + * { margin-left: ${space.lg}px; }
     .use-with-hint button {
       background: none; border: none; color: ${surface.textMuted};
       font-size: ${font.sizeLg}rem; cursor: pointer; padding: 0 ${space.sm}px;

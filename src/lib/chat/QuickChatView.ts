@@ -68,21 +68,26 @@ function ensureStyles(): void {
       width: 38vw; max-width: 420px; min-width: 240px;
     }
     .quick-chat-head {
-      display: flex; align-items: center; gap: 4px;
+      display: flex; align-items: center;
       padding: 6px 8px; border-bottom: 1px solid #333; flex-shrink: 0;
       touch-action: none;
     }
+    /* Flex gap needs Chromium 84; the TV runs 79. Margin-right on all but the
+       last child keeps the spacing right when the drag hint is hidden. */
+    .quick-chat-head > :not(:last-child) { margin-right: 4px; }
     .quick-chat-drag { flex: 1; text-align: center; color: #666; font-size: 0.7rem; }
     .quick-chat-tabs {
-      display: flex; gap: 2px; overflow-x: auto; flex: 1; min-width: 0;
+      display: flex; overflow-x: auto; flex: 1; min-width: 0;
     }
+    .quick-chat-tabs > * + * { margin-left: 2px; }
     .quick-chat-tabs button {
       background: #222; color: #aaa; border: 1px solid #444;
       border-radius: 6px; padding: 4px 10px; cursor: pointer;
       font-size: 0.72rem; white-space: nowrap; min-height: 32px;
     }
     .quick-chat-tabs button.active { background: #333; color: #fff; }
-    .quick-chat-head-actions { display: flex; gap: 2px; flex-shrink: 0; }
+    .quick-chat-head-actions { display: flex; flex-shrink: 0; }
+    .quick-chat-head-actions > * + * { margin-left: 2px; }
     .quick-chat-head-actions button {
       width: 44px; height: 44px; min-width: 44px; min-height: 44px;
       background: none; border: none; color: #aaa; font-size: 1rem;
@@ -96,9 +101,13 @@ function ensureStyles(): void {
     .quick-chat-messages .msg .sender { color: #9a9a9a; font-weight: bold; }
     .quick-chat-messages .msg .timestamp { color: #555; font-size: 0.68rem; margin-right: 4px; }
     .quick-chat-npc {
-      display: none; flex-wrap: wrap; gap: 6px;
-      padding: 6px 10px; border-top: 1px solid #333; flex-shrink: 0;
+      display: none; flex-wrap: wrap;
+      padding: 0 10px 6px 4px; border-top: 1px solid #333; flex-shrink: 0;
     }
+    /* A 6px gap in both axes for wrapped chips: every chip carries the top and
+       left spacing, and the padding above gives those 6px back, so the edges
+       and the wrap points match a 6px gap with 6px 10px padding. */
+    .quick-chat-npc > * { margin: 6px 0 0 6px; }
     .quick-chat-npc.visible { display: flex; }
     .quick-chat-npc .npc-label {
       width: 100%; color: #9a9a9a; font-size: 0.68rem;
@@ -109,9 +118,10 @@ function ensureStyles(): void {
       min-height: 32px; cursor: pointer;
     }
     .quick-chat-input-row {
-      display: flex; gap: 6px; padding: 6px 10px; flex-shrink: 0;
+      display: flex; padding: 6px 10px; flex-shrink: 0;
       border-top: 1px solid #333;
     }
+    .quick-chat-input-row > * + * { margin-left: 6px; }
     .quick-chat-input-row input {
       flex: 1; background: #111; color: #eee; border: 1px solid #444;
       border-radius: 6px; padding: 8px 10px; font-size: 16px; outline: none;
@@ -126,8 +136,9 @@ function ensureStyles(): void {
       display: none; position: fixed; z-index: 26;
       right: calc(8px + var(--game-inset-right, env(safe-area-inset-right, 0px)));
       bottom: calc(8px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
-      gap: 6px; flex-direction: row;
+      flex-direction: row;
     }
+    .quick-chat-emergency > * + * { margin-left: 6px; }
     .quick-chat-emergency.visible { display: flex; }
     .quick-chat-emergency button {
       width: 44px; height: 44px; border-radius: 50%;

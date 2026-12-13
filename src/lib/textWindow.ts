@@ -43,8 +43,10 @@ function ensureStyles(): void {
       border: 1px solid #5b554b; border-radius: 6px; outline: none; }
     .text-window .writer { padding: 0 14px 12px; color: #999;
       font-size: .72rem; text-align: right; }
-    .text-window .actions { display: none; justify-content: flex-end; gap: 8px;
+    .text-window .actions { display: none; justify-content: flex-end;
       padding: 0 14px 14px; }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .text-window .actions > * + * { margin-left: 8px; }
     .text-window.editable .actions { display: flex; }
     .text-window .actions button { min-height: 34px; padding: 0 14px;
       border: 1px solid #777; border-radius: 7px; background: #333;

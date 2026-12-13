@@ -53,10 +53,12 @@ function ensureStyles(): void {
     .vip-list .rows { flex: 1; overflow-y: auto; padding: 6px 10px; }
     .vip-list .empty { color: #777; text-align: center; padding: 14px 0; font-size: 0.85rem; }
     .vip-list .row {
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: center;
       padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,0.06);
       font-size: 0.82rem;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .vip-list .row > * + * { margin-left: 8px; }
     .vip-list .row .dot {
       width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
       background: #555;
@@ -70,8 +72,9 @@ function ensureStyles(): void {
     }
     .vip-list .row .remove:hover { color: #fff; }
     .vip-list .add-row {
-      display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid #333;
+      display: flex; padding: 8px 10px; border-top: 1px solid #333;
     }
+    .vip-list .add-row > * + * { margin-left: 6px; }
     .vip-list .add-row input {
       flex: 1; background: #111; color: #eee; border: 1px solid #444;
       border-radius: 6px; padding: 8px 10px;

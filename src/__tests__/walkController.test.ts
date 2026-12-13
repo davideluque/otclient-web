@@ -187,6 +187,26 @@ describe('createWalkController cancel (server 0xB5)', () => {
     walker.destroy();
   });
 
+  it('suppresses a diagonal held into a wall although 0xB5 reports a cardinal facing', () => {
+    const { client, world, sent } = makeFakes();
+    // 4 = north-east (opcode 0x6A). The server rejects it with its facing, north.
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => 4, tickMs: 25, stepMs: () => 200,
+    });
+
+    vi.advanceTimersByTime(30);
+    expect(sent).toEqual([0x6a]);
+    walker.cancel(Direction.North);
+    // Still held into the wall: quiet for the whole suppression window…
+    vi.advanceTimersByTime(240);
+    expect(sent).toEqual([0x6a]);
+    // …then one retry, not one per round trip.
+    vi.advanceTimersByTime(40);
+    expect(sent).toEqual([0x6a, 0x6a]);
+
+    walker.destroy();
+  });
+
   it('suppresses the wire direction, not a newer lookahead direction', () => {
     const { client, world, sent } = makeFakes();
     let held: Direction | null = Direction.East;

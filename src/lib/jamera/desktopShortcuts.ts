@@ -1,3 +1,5 @@
+import { isSyntheticBack } from '../syntheticBack';
+
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean) {
   if (modified || repeat || editing) return null;
   switch (code) {
@@ -24,7 +26,7 @@ export function bindDesktopShortcuts(cast: (slot: number) => void, chat: () => v
     const editing = !!el && (el.isContentEditable || el.matches('textarea,input,select') || !!el.closest('dialog,[role="dialog"]'));
     const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey || e.shiftKey,e.repeat,editing);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
-    if (action === 'stop' && document.querySelector('.action-sheet-backdrop')) return;
+    if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
     if (action === null || help || e.defaultPrevented || (action === 'chat' && el?.closest('button,a'))) return;
     e.preventDefault();
     if (typeof action === 'number') cast(action);

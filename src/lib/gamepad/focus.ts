@@ -1,4 +1,5 @@
 import { Direction } from '../player';
+import { markSyntheticBack } from '../syntheticBack';
 
 const dialogs = [
   'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
@@ -279,5 +280,5 @@ export function back(scope: HTMLElement | null, fromPad = true): void {
   if (close) { close.click(); return; }
   if (scope.matches('.pad-keyboard')) { scope.remove(); return; }
   if (scope.matches('.game-menu-pane')) { document.querySelector<HTMLElement>('.game-menu-backdrop')?.click(); return; }
-  document.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', code:'Escape', bubbles:true }));
+  document.dispatchEvent(markSyntheticBack(new KeyboardEvent('keydown', { key:'Escape', code:'Escape', bubbles:true, cancelable:true })));
 }

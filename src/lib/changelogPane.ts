@@ -107,7 +107,9 @@ export function createChangelogPane(
   // Escape closes too; the listener only exists while the pane is open
   // so a closed pane costs nothing and can't leak past destroy().
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
+    close();
   };
   const open = (): void => {
     el.classList.add('open');

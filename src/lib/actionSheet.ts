@@ -69,7 +69,9 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   // Escape closes too — matching the other overlays. The sheet is
   // one-shot, so the listener only lives while it is on screen.
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
+    close();
   };
   const close = (): void => {
     document.removeEventListener('keydown', onKeyDown);

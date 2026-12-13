@@ -137,7 +137,7 @@ const SUMMARIES = {
     const s = events.filter((e) => e.kind === 'boot').map((e) => e.data);
     if (!s.length) return ['no game entry recorded'];
     return s.map((d) => `entry: tv ${d.tv}, metrics param ${d.metricsParam}, readout visible ${d.overlayVisible}`
-      + (d.tv && !d.metricsParam && d.overlayVisible ? '  <-- readout shown without --metrics' : ''));
+      + (d.tv && !d.metricsParam && d.overlayVisible ? '  (compare with the saved Show metrics choice)' : ''));
   },
 };
 

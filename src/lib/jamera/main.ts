@@ -37,6 +37,7 @@ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import { bindInteractions, type InteractionsHandle } from './interactions';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
+import { metricsForLaunch, saveDeviceSetting } from '../deviceSettings';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { expectedStepMs } from '../render/motion/forward';
@@ -427,7 +428,7 @@ const login = mountLoginScreen(root, {
         section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',
         hint: 'Shows frame rate and walking delay on screen.',
         get: () => metricsOverlay !== null,
-        set: (on) => setMetricsVisible(on),
+        set: (on) => { saveDeviceSetting('showMetrics',on); setMetricsVisible(on); },
       },
       {
         kind:'action', section:'Advanced', label:'Save diagnostics',
@@ -478,9 +479,9 @@ const login = mountLoginScreen(root, {
       }
       ]),
     ]);
-    // ?metrics=1 arms the overlay from the URL (e.g. before reporting a
-    // lag trace) — the Settings toggle does the same thing in-game.
-    if (params.get('metrics') === '1') setMetricsVisible(true);
+    // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
+    // a lag trace; otherwise the saved Show metrics choice applies.
+    setMetricsVisible(metricsForLaunch(params.get('metrics')));
     teardownStats = bindStats(client, document.body, [
       ...(padMode ? [
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },

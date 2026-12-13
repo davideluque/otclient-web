@@ -14,6 +14,7 @@ After an unexpected game connection loss, choose **Reconnect** to return to the 
 | Tap L3 / hold L3 | Release to target the next living monster, or hold for 450 ms to stop attacking. |
 | R3 | Tap to use or open the tile in front, or attack its monster. The tile flashes once. After a short pause, doors, ladders, levers and containers show a text prompt. Settings → Controller can turn on a continuous outline. Hold for the available tile actions. The tile in front takes priority over an object underfoot. |
 | L1 + R3, L1 + L3, touchpad | Assign a press or hold in **Controller spells → Stick and touchpad bindings**. Touchpad calibration is optional. |
+| Quick chat (unassigned by default) | Assign **Quick chat** to any spell button or stick and touchpad control in **Controller spells**. Pressing it opens quick chat: when an NPC is within two tiles on your floor, its phrases (hi, trade, yes, no, bye) come first and the dialog stays open so you can say several in a row. Your saved phrases follow and close the dialog once said. **Type…** says or saves new text, **Edit** removes saved phrases. Up/down moves between rows and left/right stays within a row. |
 | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
 | Create | Show or close your spell layout. |
 | L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
@@ -24,7 +25,7 @@ In menus, ✕ selects and ○ goes back. In Settings, up/down moves between rows
 
 | Game menu | What you can do |
 |---|---|
-| Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, or clear the slot. Combat actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
+| Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, **Quick chat**, or clear the slot. Actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
 | Settings → Controller → Test the buttons | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Automatic or recovery calibration opens this screen after saving. Calibration started in Settings returns to the same Settings row. |
 | Settings → Controller → Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
 | Skills, Inventory, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. Managing carried items and choosing a use-with destination require a pointer. |

@@ -128,7 +128,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   let owed: WalkDirection[] = [];
   let lastSentDir: WalkDirection | null = null;
   let suppressUntil = 0;
-  let suppressedDir: WalkDirection | null = null;
+  let suppressedDirs: ReadonlySet<WalkDirection | null> = new Set();
   // The tile self stands on was entered diagonally, so it is held twice as long.
   let occupiedDiagonal = false;
 
@@ -193,7 +193,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     if (dir === null) return;
     const block = (gate: WalkGate): void => opts.onBlocked?.(gate);
     if (now < suppressUntil) {
-      if (dir === suppressedDir) return block('suppressed');
+      if (suppressedDirs.has(dir)) return block('suppressed');
       suppressUntil = 0;
     }
     if (sent.length >= MAX_OUTSTANDING) return block('full');
@@ -260,7 +260,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       telemetry('walk-cancel', { outstanding: sent.length });
       sent = [];
       owed = [];
-      suppressedDir = dir ?? lastSentDir;
+      // 0xB5 carries the player's facing, always cardinal, so a rejected
+      // diagonal would never match it: suppress the last diagonal too.
+      suppressedDirs = new Set([dir ?? lastSentDir, ...(lastSentDir !== null && isDiagonal(lastSentDir) ? [lastSentDir] : [])]);
       suppressUntil = performance.now() + CANCEL_SUPPRESS_MS;
     },
   };

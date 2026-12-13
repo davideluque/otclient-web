@@ -29,3 +29,14 @@ export function deviceSetting(setting: Setting): boolean {
 }
 
 export function resetDeviceSettingCache(setting: Setting): void { cache.delete(setting); }
+
+/**
+ * Whether this launch shows the metrics readout. `metrics=1` or `metrics=0`
+ * in the address decides for this launch only and is never saved; without
+ * either, the saved Show metrics choice applies (off on a new device).
+ */
+export function metricsForLaunch(flag: string | null): boolean {
+  if (flag === '1') return true;
+  if (flag === '0') return false;
+  return deviceSetting('showMetrics');
+}

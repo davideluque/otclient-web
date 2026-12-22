@@ -11,23 +11,40 @@ Before tuning, the same fixture measured 2.2 and 0.8 FPS at 4× and 6×. GameWor
 
 CDP throttling approximates slower JavaScript on this host. SwiftShader, a tiny generated atlas and a local mock server differ from the TV GPU, real assets and network. Sample counts depend on the profiler and workload. Repeat on the same host to compare changes.
 
-## Walking and tile lookups (#441)
+## Walking at night (#441)
 
-The same desktop Chromium binary and mock world produced the following samples at 1280×720 with 4× CDP CPU throttling and SwiftShader. Both used the paced mock from #442, grass speed 150, character speed 220 and 32 confirmed steps east. The fixture populated floor 7 and used a single generated atlas page. The renderer's repaint metric ends before it gathers lighting. The step-frame sample counts each interval that contained a change to the confirmed step counter and the immediately following interval.
+`scripts/profile-tile-walk.mjs` walks 32 confirmed steps east in the paced mock (grass speed 150, character speed 220, world light 40, no carried or tile lights) at 1280×720 with 4× CDP CPU throttling and SwiftShader. It reports the repaint metric, rAF intervals, main-thread task and script time per step (CDP `Performance.getMetrics`) and long tasks. Set `PROFILE_OUT=<file>` to also save a CPU profile of the walk.
 
-| Measurement (ms unless stated) | String tile keys | Numeric row index |
+The rAF intervals barely move between revisions: on this host the software GPU process paces frames, and the main thread is idle for about 80% of the walk. Compare the main-thread columns instead.
+
+Five interleaved rounds on a shared 4-core host (load average 8 to 14), medians:
+
+| Revision | Main-thread task ms/step | Script ms/step | Repaint p50 / p90 ms | Long tasks over 50 ms |
+|---|---:|---:|---:|---:|
+| main before #441 work | 220.9 | 180.5 | 14.6 / 33.5 | 32 |
+| Tiles indexed by floor and row | 138.4 | 96.7 | 4.6 / 12.1 | 3 |
+| Plus light overlay reuse and minimap skip | 114.0 | 74.0 | 5.7 / 12.3 | 3 |
+
+Inclusive CPU-profile time for the same 32-step walk, one run each:
+
+| Function | Before | After |
 |---|---:|---:|
-| Repaint median / p90 / max | 9.1 / 18.0 / 21.7 | 4.8 / 12.0 / 28.0 |
-| Step-frame median / p90 / max | 83.2 / 133.3 / 1216.6 | 100.0 / 216.6 / 849.9 |
-| Step intervals over 33.3 ms | 54 of 62 | 56 of 61 |
+| All main-thread work | 4,293 ms | 2,100 ms |
+| `tilesInRegion` (tile key strings before) | 785 ms | 34 ms |
+| `collectTileLights` | 750 ms | 34 ms |
+| `buildIlluminationOverlay` | 690 ms | 0 ms |
+| `minimap.refresh` | 462 ms | 36 ms |
+| `TileFloor.update` | 269 ms | 75 ms |
 
-These single runs on a shared host do not establish smoother frames. Both exceed the two-frame budget. Repeat the route on the TV with its normal multi-floor map and capture a profile as described in #447.
+The light overlay used to re-render on every creature pose tick and every region shift although its pixels only depend on the ambient color, the region size and where the light sources sit in it. It now keeps the texture and moves its sprite when those are unchanged. A torch carrier that moves still re-renders it. The minimap skips its 400 ms repaint when the center, the tiles and the .dat are unchanged.
 
-To repeat locally, start the paced mock, proxy and Vite dev server as described in the README. Pass the full URL of the **local mock** game to the following script. The script supplies generated assets and signs in using a mock account. Keep the viewport, CPU throttle, mock pacing and asset set identical for both revisions.
+To repeat locally, start the mock, proxy and a Vite dev server per revision, then pass the full URL of the local mock game to the script:
 
 ```sh
 node scripts/profile-tile-walk.mjs "$MOCK_GAME_URL"
 ```
+
+CDP throttling slows only the main thread, and the fixture has one floor, one creature and no light sources. Confirm on the TV with the real map as described in #447.
 
 # Latency on the TV
 

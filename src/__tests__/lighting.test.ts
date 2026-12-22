@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { RenderTexture, Texture, type Application } from 'pixi.js';
-import { buildIlluminationOverlay, collectTileLights, computeAmbient, creatureLightSource, gatherLights, LightSpritePool, tibiaColorToHex } from '../lib/lighting';
+import { buildIlluminationOverlay, collectTileLights, computeAmbient, creatureLightSource, gatherLights, LightSpritePool, lightContentKey, tibiaColorToHex } from '../lib/lighting';
 import type { TileSource } from '../lib/tileRenderer';
 import { DatAttr, ThingCategory } from '../lib/dat';
 import { TileMap } from '../lib/tileMap';
@@ -235,5 +235,33 @@ describe('computeAmbient', () => {
   it('scales the server light at intermediate brightness', () => {
     expect(computeAmbient(255, 215, 50)).toBe(0x808080);
     expect(computeAmbient(128, 215, 50)).toBe(0x474a53);
+  });
+});
+
+describe('lightContentKey', () => {
+  const torch = { x: 5, y: 6, intensity: 4, color: 0xffcc00 };
+  const glow = { x: 7.25, y: 6, intensity: 2, color: 0xffffff };
+  const key = (ambient: number, tiles: typeof torch[], extra: typeof torch[], x1 = 0) =>
+    lightContentKey(ambient, x1, 0, 20, 15, tiles, extra);
+
+  it('matches when the ambient, region and every source are the same', () => {
+    expect(key(0x333333, [torch], [glow])).toBe(key(0x333333, [{ ...torch }], [{ ...glow }]));
+  });
+
+  it('matches when the region and every source shift together', () => {
+    const shifted = (l: typeof torch) => ({ ...l, x: l.x + 3, y: l.y - 2 });
+    expect(lightContentKey(0x333333, 3, -2, 23, 13, [shifted(torch)], [shifted(glow)]))
+      .toBe(key(0x333333, [torch], [glow]));
+    expect(key(0x333333, [], [], 3)).toBe(lightContentKey(0x333333, 0, 0, 17, 15, [], []));
+  });
+
+  it('changes with the ambient color, the region size, a source or a shift of the region alone', () => {
+    const base = key(0x333333, [torch], [glow]);
+    expect(key(0x444444, [torch], [glow])).not.toBe(base);
+    expect(lightContentKey(0x333333, 0, 0, 21, 15, [torch], [glow])).not.toBe(base);
+    expect(key(0x333333, [torch], [{ ...glow, x: 7.5 }])).not.toBe(base);
+    expect(key(0x333333, [{ ...torch, color: 0 }], [glow])).not.toBe(base);
+    expect(key(0x333333, [], [torch, glow])).not.toBe(key(0x333333, [torch], [glow]));
+    expect(lightContentKey(0x333333, 1, 0, 21, 15, [torch], [glow])).not.toBe(base);
   });
 });

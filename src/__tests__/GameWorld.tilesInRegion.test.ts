@@ -11,7 +11,7 @@ import type { MapTile } from '../lib/net/common/types';
  */
 function seed(world: GameWorld, tile: MapTile): void {
   // @ts-expect-error reaching into private state for the test
-  world.tiles.set(`${tile.x}:${tile.y}:${tile.z}`, tile);
+  world.tiles.set(tile);
 }
 
 function mkTile(x: number, y: number, z: number, itemIds: number[]): MapTile {
@@ -73,7 +73,7 @@ describe('GameWorld.tilesInRegion', () => {
   it('maps MapTileItem.id → ResolvedItem.clientId and preserves count', () => {
     const world = new GameWorld(new GameProtocol());
     // @ts-expect-error driving private state
-    world.tiles.set('1:1:7', {
+    world.tiles.set({
       x: 1, y: 1, z: 7,
       items: [
         { id: 100 },

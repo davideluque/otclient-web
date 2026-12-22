@@ -31,7 +31,7 @@ function setup() {
       things: creatures.map((c) => ({ kind: 'creature' as const, creature: c })),
     };
     // @ts-expect-error reaching into private state for the test
-    (world.tiles as Map<string, MapTile>).set(`${x}:${y}:7`, tile);
+    world.tiles.set(tile);
   }
   // @ts-expect-error private registry
   world.creatures.set(ME, { id: ME, name: 'me', x: 50, y: 50, z: 7, direction: 2, health: 100, speed: 220, outfit: creature.outfit });

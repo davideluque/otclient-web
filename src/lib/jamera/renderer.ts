@@ -1,7 +1,7 @@
 import { Container, Graphics, RenderTexture, Sprite } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
-  buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture,
+  buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture, lightContentKey,
   creatureLightSource, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
 import {
@@ -127,6 +127,15 @@ export function bindRenderer(
   // the live tile revision, so lights never lag a throttled tile repaint.
   let tileLights: LightSource[] = [];
   let tileLightKey = '';
+  // What the current overlay texture was rendered from (see lightContentKey).
+  let lightContent = '';
+  const dropLightLayer = (parent: Container): void => {
+    if (!lightLayer) return;
+    parent.removeChild(lightLayer);
+    lightLayer.destroy();
+    lightLayer = null;
+    lightContent = '';
+  };
   let illuminationTexture: RenderTexture | undefined;
   const lightSpritePool = new LightSpritePool();
   let lightMask: ReturnType<typeof createLightMaskTexture> | undefined;
@@ -605,12 +614,9 @@ export function bindRenderer(
     const lk = ambientColor === 0xffffff ? 'off'
       : `${paintedTileRevision}:${creatureKey}:${ambientColor}`;
     if (lk !== lightKey) {
-      if (lightLayer) {
-        root.removeChild(lightLayer);
-        lightLayer.destroy();
-        lightLayer = null;
-      }
-      if (lk !== 'off') {
+      if (lk === 'off') {
+        dropLightLayer(root);
+      } else {
         // Match the tile texture's stable hysteresis center. Centering this
         // texture on every confirmed step exposes the still-painted trailing
         // edge as a briefly full-bright strip.
@@ -650,23 +656,32 @@ export function bindRenderer(
           tileLights = collectTileLights(world, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
           tileLightKey = tk;
         }
-        lightMask ??= createLightMaskTexture();
-        illuminationTexture ??= RenderTexture.create({ width: 1, height: 1 });
-        lightLayer = buildIlluminationOverlay(
-          app, world, atlas.datIndex, lightMask,
-          illuminationTexture, lightSpritePool,
-          x1, y1, x2, y2, litFloors,
-          {
-            ambientColor,
-            enabled: true,
-            extraLights,
-            tileLights,
-          },
-          world.playerZ,
-        );
-        // Above the floor stack and its creatures — roofs darken
-        // with the world too — below the bubble layer.
-        root.addChildAt(lightLayer, root.getChildIndex(floorsRoot) + 1);
+        // A pose tick changes creatureKey, but the overlay depends only on
+        // the ambient color, the region and the light sources. Walking at
+        // night with no carried light used to re-render an identical
+        // texture several times per step.
+        const content = lightContentKey(ambientColor, x1, y1, x2, y2, tileLights, extraLights);
+        if (!lightLayer || content !== lightContent) {
+          dropLightLayer(root);
+          lightContent = content;
+          lightMask ??= createLightMaskTexture();
+          illuminationTexture ??= RenderTexture.create({ width: 1, height: 1 });
+          lightLayer = buildIlluminationOverlay(
+            app, world, atlas.datIndex, lightMask,
+            illuminationTexture, lightSpritePool,
+            x1, y1, x2, y2, litFloors,
+            {
+              ambientColor,
+              enabled: true,
+              extraLights,
+              tileLights,
+            },
+            world.playerZ,
+          );
+          // Above the floor stack and its creatures — roofs darken
+          // with the world too — below the bubble layer.
+          root.addChildAt(lightLayer, root.getChildIndex(floorsRoot) + 1);
+        }
       }
       lightKey = lk;
     }

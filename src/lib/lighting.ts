@@ -259,6 +259,23 @@ export function collectTileLights(
 }
 
 /**
+ * Everything {@link buildIlluminationOverlay} paints from: two calls whose
+ * keys match render the same texture, so the caller can keep the old one.
+ */
+export function lightContentKey(
+  ambientColor: number,
+  x1: number, y1: number, x2: number, y2: number,
+  tileLights: readonly LightSource[],
+  extraLights: readonly LightSource[],
+): string {
+  let key = `${ambientColor}:${x1}:${y1}:${x2}:${y2}`;
+  for (const l of tileLights) key += `|${l.x},${l.y},${l.intensity},${l.color}`;
+  key += '/';
+  for (const l of extraLights) key += `|${l.x},${l.y},${l.intensity},${l.color}`;
+  return key;
+}
+
+/**
  * Recycles light-bubble sprites across overlay rebuilds. Each call to
  * {@link buildIlluminationOverlay} resets the in-use counter, then borrows
  * sprites in order; new ones are minted only when the previous frame's high-

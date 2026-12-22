@@ -2,6 +2,7 @@ import { reconnectDelay } from '../net/common/reconnect';
 import { GameClient } from '../net/common/GameClient';
 import type { GameClientState, GameClientEvents } from '../net/common/GameClient';
 import type { CharacterInfo } from '../net/common/types';
+import type { ProxyProbePort } from '../net/common/proxyProbe';
 import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
@@ -42,6 +43,9 @@ export interface MountOptions {
 
   /** RSA public modulus for profiles that encrypt the login (8.x); defaults to the OTServ key. */
   rsaModulus?: bigint;
+
+  /** Metrics mode: time the proxy hops on every game socket (net/common/proxyProbe.ts). */
+  proxyProbe?: ProxyProbePort;
 
   /**
    * Invoked once the player has been admitted into the game world (state
@@ -111,6 +115,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   // client stores the reference and reads `events.onX?.(…)` at call time.
   const events: GameClientEvents = {};
   const client = new GameClient(proxyUrl, events, protocol);
+  if (opts.proxyProbe) client.setProxyProbe(opts.proxyProbe);
 
   // One-shot auto-pilot flag, disarmed when the pick fires AND on every
   // failure path (login error, drop to disconnected, malformed config) so a

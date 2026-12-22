@@ -590,3 +590,45 @@ describe('GameClient game-login admission', () => {
     expect(client.getState()).toBe('in_game');
   });
 });
+
+describe('GameClient proxy probe', () => {
+  beforeEach(() => {
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const char = { name: 'Trinity', worldName: 'Test', worldIp: '127.0.0.1', worldPort: 7172 };
+
+  async function enter(probe?: Parameters<GameClient['setProxyProbe']>[0]) {
+    const client = new GameClient('ws://proxy', {}, new GameProtocol());
+    if (probe) client.setProxyProbe(probe);
+    // @ts-expect-error driving private state for the test
+    client.state = 'character_list';
+    const selecting = client.selectCharacter(char);
+    const socket = MockWebSocket.instances.at(-1)!;
+    socket.open();
+    await selecting;
+    return socket;
+  }
+
+  it('opts the game socket in and routes text frames to the probe, not the packet parser', async () => {
+    const probe = { attach: vi.fn(), receive: vi.fn(), detach: vi.fn() };
+    const socket = await enter(probe);
+    expect(socket.url).toBe('ws://proxy/game?probe=1');
+    socket.onmessage?.({ data: '{"probe":1,"connectMs":1}' } as MessageEvent);
+    expect(probe.receive).toHaveBeenCalledExactlyOnceWith('{"probe":1,"connectMs":1}');
+    const send = probe.attach.mock.calls[0][0] as (text: string) => boolean;
+    expect(send('{"ping":1}')).toBe(true);
+    expect(socket.sent.at(-1)).toBe('{"ping":1}');
+  });
+
+  it('leaves the URL alone and ignores stray text frames without a probe', async () => {
+    const socket = await enter();
+    expect(socket.url).toBe('ws://proxy/game');
+    expect(() => socket.onmessage?.({ data: 'hello' } as MessageEvent)).not.toThrow();
+  });
+});

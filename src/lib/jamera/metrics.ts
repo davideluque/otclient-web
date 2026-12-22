@@ -10,7 +10,13 @@ export type MetricName =
   /** buildMove sent → server step confirmation observed (network + server). */
   | 'step'
   /** One renderer rebuild of the visible region (phone CPU). */
-  | 'repaint';
+  | 'repaint'
+  /** A walk sent from rest → its confirmation: the step's round trip, no tile wait. */
+  | 'stepRest'
+  /** Client ↔ proxy round trip over the game socket (proxy probe, metrics mode). */
+  | 'proxyRtt'
+  /** Proxy ↔ OT server turnaround median, as the proxy reports it. */
+  | 'serverTurn';
 
 export interface MetricsSink {
   report(name: MetricName, ms: number): void;
@@ -19,13 +25,21 @@ export interface MetricsSink {
 import { telemetry } from './telemetry';
 
 let sink: MetricsSink | null = null;
+const observers = new Set<MetricsSink>();
 
 export function setMetricsSink(next: MetricsSink | null): void {
   sink = next;
 }
 
+/** Extra listener next to the overlay's sink (the playtest recorder). Returns its remover. */
+export function observeMetrics(observer: MetricsSink): () => void {
+  observers.add(observer);
+  return () => observers.delete(observer);
+}
+
 export function reportMetric(name: MetricName, ms: number): void {
   sink?.report(name, ms);
+  for (const o of observers) o.report(name, ms);
   // Every metric also lands in the telemetry stream (no-op when the
   // stream is off) so on-device numbers are analyzable offline.
   telemetry(name, { ms: Math.round(ms) });

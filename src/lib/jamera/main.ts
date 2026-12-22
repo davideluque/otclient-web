@@ -56,6 +56,8 @@ import { parseRsaModulus, resolveProtocolProfile, selectProfileVersion } from '.
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
+import { createProxyProbe } from '../net/common/proxyProbe';
+import { reportMetric } from './metrics';
 
 let settingsPane: SettingsPaneHandle | null = null;
 enableDiagnosticsDownload(() => settingsPane?.refresh());
@@ -166,8 +168,22 @@ if (import.meta.env.DEV && params.get('telemetry') !== '0' && proxyUrl) {
 // saved by the proxy (src/lib/playtest/session.ts). Null when off.
 const playtest = startPlaytest(params, { proxyUrl, tv: tvMode, gamepad: padMode });
 
+// ?metrics=1: split lag by hop. Pings the proxy over the game socket every
+// 5 s (it answers itself, with its view of server turnaround) for the
+// overlay and the playtest latency breakdown. Off otherwise.
+const proxyProbe = params.get('metrics') === '1'
+  ? createProxyProbe({
+    onSample: (sample) => {
+      reportMetric('proxyRtt', sample.rttMs);
+      if (sample.serverN > 0) reportMetric('serverTurn', sample.serverP50);
+      playtest?.proxyLatency(sample);
+    },
+  })
+  : undefined;
+
 const login = mountLoginScreen(root, {
   proxyUrl,
+  proxyProbe,
   clientVersion,
   profileVersion,
   rsaModulus,

@@ -6,11 +6,13 @@
 // Default file: .local/playtest/results.jsonl. --since 30 keeps the last 30
 // minutes; --since <session id> keeps that session and every later one.
 // Prints one block per session, newest first: an automatic summary of each
-// check's measurements, then the player's verdicts and notes.
+// check's measurements, then the player's verdicts and notes, then (when
+// recorded) the latency breakdown — which hop costs a step's delay.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PLAYTEST_CHECKS } from '../src/lib/playtest/checks.ts';
+import { formatLatency, summarizeLatency } from '../src/lib/playtest/latency.ts';
 
 export const DEFAULT_FILE = '.local/playtest/results.jsonl';
 /** A press held at most this long counts as a tap. */
@@ -172,6 +174,11 @@ export function summarize(events) {
       for (const v of verdicts) {
         out.push(`    verdict: ${v.data.ok ? 'OK' : 'BAD'}${v.data.note ? ` — "${v.data.note}"` : ''}  (${time(v.received ?? v.t)})`);
       }
+    }
+    const windows = evs.filter((e) => e.check === 'latency' && e.kind === 'window').map((e) => e.data);
+    if (windows.length) {
+      out.push(`[latency] Where a step's delay goes (${windows.length} × 10 s windows; docs/playtest.md)`);
+      for (const line of formatLatency(summarizeLatency(windows))) out.push(`    ${line}`);
     }
     out.push('');
   }

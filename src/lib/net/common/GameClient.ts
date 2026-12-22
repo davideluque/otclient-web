@@ -2,6 +2,7 @@ import { recordFailure } from '../../diagnostics';
 import { debugConsole } from '../../debugConsole';
 import { Connection } from './Connection';
 import { PacketDispatcher } from './PacketDispatcher';
+import type { ProxyProbePort } from './proxyProbe';
 import { generateXteaKey, type XteaKey } from './xtea';
 import type { InputPacket } from './InputPacket';
 import { OutputPacket } from './OutputPacket';
@@ -43,6 +44,7 @@ export class GameClient {
   private events: GameClientEvents;
   private dispatcher: PacketDispatcher;
   private protocol: GameProtocol;
+  private proxyProbe: ProxyProbePort | null = null;
   private account = '';
   private password = '';
 
@@ -63,6 +65,12 @@ export class GameClient {
     // decisions (which packets to skip vs render) belong to consumers,
     // not this protocol-level client.
     this.dispatcher.on(this.protocol.serverOpcodes.Ping, () => this.sendPong());
+  }
+
+  /** Measure proxy latency on every later game socket (metrics mode); null to stop. */
+  setProxyProbe(probe: ProxyProbePort | null): void {
+    this.proxyProbe?.detach();
+    this.proxyProbe = probe;
   }
 
   /**
@@ -173,6 +181,12 @@ export class GameClient {
     this.gameConn?.disconnect();
     const gameConn = new Connection(this.proxyUrl, this.protocol.config.framing);
     this.gameConn = gameConn;
+    const probe = this.proxyProbe;
+    if (probe) {
+      probe.detach();
+      gameConn.setControlHandler((text) => { if (this.gameConn === gameConn) probe.receive(text); });
+      probe.attach((text) => this.gameConn === gameConn && gameConn.sendControl(text));
+    }
 
     // Versions with a login challenge (8.x) speak first on the game socket:
     // the game login can only be built once that frame has been read.

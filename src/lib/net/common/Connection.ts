@@ -21,6 +21,7 @@ export class Connection {
   private onPacket: PacketHandler | null = null;
   private onClose: (() => void) | null = null;
   private onError: ((err: string) => void) | null = null;
+  private onControl: ((text: string) => void) | null = null;
   private receiveBuffer = new Uint8Array(0);
 
   private proxyUrl: string;
@@ -44,6 +45,22 @@ export class Connection {
   }
 
   /**
+   * Opt this socket into the proxy's latency probe (proxy/latencyProbe.ts):
+   * the next connect() asks for it with `?probe=1`, and the proxy's text
+   * frames go to `handler`. Game bytes stay binary frames either way.
+   */
+  setControlHandler(handler: ((text: string) => void) | null): void {
+    this.onControl = handler;
+  }
+
+  /** Send a probe control message as a text frame (never reaches the game server). */
+  sendControl(text: string): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(text);
+    return true;
+  }
+
+  /**
    * Encrypt every later frame on this socket, both directions. Callers flip
    * this by connection state — right after sending the packet that carried
    * the key — never by guessing from incoming frame sizes.
@@ -59,7 +76,7 @@ export class Connection {
     this.codec = createFrameCodec(this.frameMode);
 
     return new Promise((resolve, reject) => {
-      const url = `${this.proxyUrl}${path}`;
+      const url = `${this.proxyUrl}${path}${this.onControl ? `${path.includes('?') ? '&' : '?'}probe=1` : ''}`;
       const ws = new WebSocket(url);
       this.ws = ws;
       ws.binaryType = 'arraybuffer';
@@ -85,6 +102,11 @@ export class Connection {
 
       ws.onmessage = (event: MessageEvent) => {
         if (this.ws !== ws) return;
+        // Text frames are proxy control messages, never game bytes.
+        if (typeof event.data === 'string') {
+          this.onControl?.(event.data);
+          return;
+        }
         this.handleData(new Uint8Array(event.data as ArrayBuffer));
       };
     });

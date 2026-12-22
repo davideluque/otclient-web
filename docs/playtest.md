@@ -65,3 +65,26 @@ npm run playtest:report -- path/to/results.jsonl
 | `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. |
 
 The checks are listed in `src/lib/playtest/checks.ts`. Edit that file to add or retire one.
+
+## Latency breakdown: which hop costs the lag
+
+Every playtest session records a `[latency]` block in 10-second windows. Launch with both flags so the proxy hops are measured too: `npm run tv:play -- --playtest --metrics`. Walk around for a minute, including some single steps from standing still, then run `npm run playtest:report`.
+
+```
+[latency] Where a step's delay goes (18 × 10 s windows; docs/playtest.md)
+    hop              p50 ms p90 ms     n  note
+    TV ↔ proxy RTT        9     21    36  Wi-Fi + proxy host
+    proxy ↔ server        4     11    18  OT server turnaround, TCP connect 1 ms
+    step confirm         52     95    40  walk from rest → confirmed, jitter 14 ms
+    frame time         16.7     34    18  12 frames ≥ 50 ms
+    biggest contributor: server walk scheduling / client tick (step minus rtt and server) ~39 ms
+```
+
+| Row | What it measures | If it is the biggest |
+|---|---|---|
+| TV ↔ proxy RTT | A text-frame ping on the game WebSocket, answered by the proxy itself (never reaches the OT server). | Wi-Fi between the TV and the Mac, or a busy Mac. Try Ethernet on the TV or move the router. |
+| proxy ↔ server | For each client packet, the time from the proxy writing it to the server's next bytes. The median is meaningful. Packets the server never answers pair with a later push, which inflates the p90. | The OT server or its host (for example an amd64 image under emulation on an Apple Silicon Mac). |
+| step confirm | A walk sent from standing still until the server's confirmation is seen. That is roughly RTT, server turnaround and the server's own walk scheduling. Steps queued behind a running step are left out because they include waiting for the tile. | The remainder, after RTT and server, is the server's scheduling plus up to one client tick. |
+| frame time | Every animation frame on the device, walking or not. Only the time beyond one 60 Hz vsync counts toward the verdict. | Rendering on the TV. Compare with the stress scene in [docs/tv/PERF.md](tv/PERF.md). |
+
+Without `--metrics`, or with a proxy older than the probe, the two proxy rows show `-` and the verdict says so. With `--metrics` the on-screen readout also shows a `net proxy … server …` line.

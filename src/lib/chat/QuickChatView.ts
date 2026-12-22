@@ -1,6 +1,6 @@
 import { DEFAULT_CHANNEL_ID, type ChatManager } from './ChatManager';
 import type { GameProtocol } from '../net/common/types';
-import { parseCommand, type SendPacketFn } from './ChatUI';
+import { parseCommand, submitChatInput, type SendPacketFn } from './ChatUI';
 import { buildMessageRow } from './chatDom';
 import { resolveNpcReplies } from './npcContext';
 import {
@@ -22,6 +22,8 @@ export interface QuickChatViewOptions {
   sendPacket: SendPacketFn;
   onClose: () => void;
   onExpand: () => void;
+  /** Opens the channel list; without it there is no Channels button. */
+  onChannels?: () => void;
   /** Landscape keyboard-open strip — first few configured spells. */
   getEmergencySpells?: () => EmergencySpellAction[];
   parent?: HTMLElement;
@@ -166,6 +168,19 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   closeBtn.type = 'button';
   closeBtn.setAttribute('aria-label', 'Close chat');
   closeBtn.textContent = '✕';
+  if (opts.onChannels) {
+    const channelsBtn = document.createElement('button');
+    channelsBtn.type = 'button';
+    channelsBtn.className = 'quick-chat-channels';
+    channelsBtn.setAttribute('aria-label', 'Channels');
+    channelsBtn.textContent = '#';
+    const onChannels = opts.onChannels;
+    channelsBtn.addEventListener('click', () => {
+      opts.chatManager.saveScrollPosition(quickScrollKey(opts.chatManager.activeChannelId), messagesEl.scrollTop);
+      onChannels();
+    });
+    headActions.append(channelsBtn);
+  }
   headActions.append(expandBtn, closeBtn);
   head.append(dragHint, tabsEl, headActions);
 
@@ -292,9 +307,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     if (!text) return;
     inputEl.value = '';
     opts.chatManager.setDraft('');
-    if (opts.chatManager.handleLocalCommand(text)) return;
-    const packet = parseCommand(text, opts.chatManager.activeChannelId, opts.protocol);
-    if (packet) opts.sendPacket(packet);
+    submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
   };
 
   sendBtn.addEventListener('click', handleSend);

@@ -1,5 +1,7 @@
 import { debugConsole } from '../debugConsole';
 import { ChatManager } from '../chat/ChatManager';
+import { ChannelListRequests } from '../chat/channelListRequests';
+import type { ChatChannelActions } from '../chat/channelPicker';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
 import type { NpcChatContext } from '../chat/npcContext';
 import type { GameClient } from '../net/common/GameClient';
@@ -44,6 +46,12 @@ export interface ChatBindingOptions {
    */
   onDeathMessage?: () => void;
   onSmallStatus?: (text: string) => void;
+  /**
+   * Shared channel-list reply queue (the host delivers each ChannelsDialog
+   * to it). Without one, the channel picker's request still goes out but
+   * nothing hands it the reply.
+   */
+  channelLists?: ChannelListRequests;
 }
 
 const EMERGENCY_SPELL_LIMIT = 3;
@@ -65,11 +73,45 @@ export function bindChat(
     }
   };
 
+  const sendChecked = (packet: Parameters<GameClient['send']>[0]): boolean => {
+    try {
+      return client.send(packet) !== false;
+    } catch (e) {
+      debugConsole?.warn('[jamera] chat send failed:', e instanceof Error ? e.message : e);
+      return false;
+    }
+  };
+
+  // Channels the player picked; only their confirmations switch tabs, not
+  // the joins for the login tabs below.
+  const requestedOpens = new Set<number>();
+  const channelLists = opts.channelLists ?? new ChannelListRequests();
+  const channelActions: ChatChannelActions = {
+    requestList: (onList) => {
+      channelLists.request(() => sendChecked(protocol.chat.buildRequestChannels()), onList);
+    },
+    open: (channelId) => {
+      if (manager.getChannel(channelId) && manager.isServerChannel(channelId)) {
+        manager.setActiveChannel(channelId);
+        return;
+      }
+      if (sendChecked(protocol.chat.buildOpenChannel(channelId))) requestedOpens.add(channelId);
+    },
+    openPrivate: (name) => {
+      send(protocol.chat.buildOpenPrivateChannel(name));
+    },
+    close: (channelId) => {
+      if (manager.isServerChannel(channelId)) send(protocol.chat.buildCloseChannel(channelId));
+      manager.removeChannel(channelId);
+    },
+  };
+
   const presentation = createChatPresentation({
     chatManager: manager,
     protocol,
     sendPacket: send,
     parent,
+    channelActions,
     getEmergencySpells: () => loadSpellSlots()
       .slice(0, EMERGENCY_SPELL_LIMIT)
       .map((words) => {
@@ -89,11 +131,23 @@ export function bindChat(
   });
   dispatcher.on(op.ChannelOpen, (p) => {
     const channel = protocol.chat.parseChannelOpen(p);
-    manager.addChannel(channel.id, channel.name);
+    manager.addChannel(channel.id, channel.name, requestedOpens.delete(channel.id));
+  });
+  // The player's own private chat channel, created by the server.
+  dispatcher.on(op.PrivateChannelCreate, (p) => {
+    const channel = protocol.chat.parseChannelOpen(p);
+    manager.addChannel(channel.id, channel.name, true);
+  });
+  dispatcher.on(op.PrivateChannelOpen, (p) => {
+    manager.openPrivateChannel(protocol.chat.parsePrivateChannelOpen(p), true);
   });
   dispatcher.on(op.ChannelClose, (p) => {
     manager.removeChannel(protocol.chat.parseChannelClose(p));
   });
+  // Join the tabs shown from login, so talk in them reaches the server and
+  // the server relays the channel to this player.
+  for (const channel of protocol.chat.publicChannels) send(protocol.chat.buildOpenChannel(channel.id));
+
   dispatcher.on(op.TextMessage, (p) => {
     const { messageClass, text } = protocol.chat.parseTextMessage(p);
     gameMessages.show(messageClass, text);
@@ -122,6 +176,8 @@ export function bindChat(
     destroy: () => {
       dispatcher.off(op.CreatureSpeak);
       dispatcher.off(op.ChannelOpen);
+      dispatcher.off(op.PrivateChannelCreate);
+      dispatcher.off(op.PrivateChannelOpen);
       dispatcher.off(op.ChannelClose);
       dispatcher.off(op.TextMessage);
       presentation.destroy();

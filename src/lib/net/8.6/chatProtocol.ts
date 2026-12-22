@@ -3,7 +3,6 @@ import { OutputPacket } from '../common/OutputPacket';
 import type {
   ChatChannelInfo, ChatMessage, SpeakKind, TextMessageEvent, TextMessageKind,
 } from '../common/types';
-import { PUBLIC_CHANNELS as PUBLIC_CHANNELS_76 } from '../7.6/chatProtocol';
 import { ClientOp } from './opcodes';
 
 /**
@@ -49,11 +48,11 @@ export const TextMessageClass = {
 } as const;
 
 /**
- * Tabs shown from login. Still the 7.6 list, unchanged from before the
- * kinds split; TFS 8.60's own channels (data/scripts/chatchannels) use
- * other ids and open on request, which this client does not model yet.
+ * No server tabs from login: TFS 8.60's channels (data/scripts/chatchannels:
+ * Tutor 2, World Chat 3, English Chat 4, Advertising 5, ...) are picked
+ * from the channel list (0x97 → 0xAB) and joined on request (0x98 → 0xAC).
  */
-export const PUBLIC_CHANNELS: readonly ChatChannelInfo[] = PUBLIC_CHANNELS_76;
+export const PUBLIC_CHANNELS: readonly ChatChannelInfo[] = [];
 
 /**
  * 8.60 speak class → kind. Private NPC talk is local speech at a position
@@ -219,11 +218,6 @@ export function buildPrivateMessagePacket(recipientName: string, text: string): 
   });
 }
 
-export function buildRequestChannels(): OutputPacket {
-  const out = new OutputPacket();
-  out.addU8(ClientOp.RequestChannels);
-  return out;
-}
 
 /**
  * Move refusals as Player::sendCancelMessage words them: MESSAGE_STATUS_SMALL

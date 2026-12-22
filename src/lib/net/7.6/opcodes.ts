@@ -65,6 +65,11 @@ export const ClientOp = {
   CancelMove: 0xbe,
   LookAt: 0x8c,
   Say: 0x96,
+  // protocol76.cpp parsePacket :662-675 (TFS 8.60 uses the same values).
+  RequestChannels: 0x97,
+  OpenChannel: 0x98,
+  CloseChannel: 0x99,
+  OpenPrivateChannel: 0x9a,
 } as const;
 
 // --- Server → Client opcodes ---

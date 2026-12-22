@@ -754,11 +754,23 @@ export interface MovementProtocol {
 
 export interface ChatProtocol {
   /**
-   * Server channels the client shows as tabs from login, before any
-   * channel-open packet (the client-local Default tab comes first).
+   * Server channels the client shows as tabs from login and joins with
+   * buildOpenChannel (the client-local Default tab comes first). Empty
+   * when the player picks every channel from the channel list.
    */
   readonly publicChannels: readonly ChatChannelInfo[];
+  /** Ask for the channel list; the server answers with ChannelsDialog. */
   buildRequestChannels(): OutputPacket;
+  /** Join a channel; the server answers with ChannelOpen. */
+  buildOpenChannel(channelId: number): OutputPacket;
+  /** Leave a channel; the server does not answer. */
+  buildCloseChannel(channelId: number): OutputPacket;
+  /** Start a private conversation; the server answers with PrivateChannelOpen. */
+  buildOpenPrivateChannel(name: string): OutputPacket;
+  /** ChannelsDialog: the channels this player may join. */
+  parseChannelList(packet: InputPacket): ChatChannelInfo[];
+  /** PrivateChannelOpen: the other player's name. */
+  parsePrivateChannelOpen(packet: InputPacket): string;
   /** Small server status messages include action refusals. */
   isMoveRefusal(messageClass: TextMessageKind, text: string): boolean;
   parseSpeak(packet: InputPacket): ChatMessage;
@@ -921,5 +933,5 @@ export interface GameProtocol {
    * act on, so one unhandled opcode cannot drop the rest of its frame. Call
    * BEFORE stateful consumers: PacketDispatcher.on is last-write-wins.
    */
-  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void;
+  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void;
 }

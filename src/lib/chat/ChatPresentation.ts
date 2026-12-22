@@ -5,6 +5,7 @@ import { createGlanceChatOverlay } from './GlanceChatOverlay';
 import { createQuickChatView, type EmergencySpellAction } from './QuickChatView';
 import { createFullChatView, type FullChatViewHandle } from './FullChatView';
 import type { SendPacketFn } from './ChatUI';
+import type { ChatChannelActions } from './channelPicker';
 
 export interface ChatPresentationOptions {
   chatManager: ChatManager;
@@ -12,6 +13,8 @@ export interface ChatPresentationOptions {
   sendPacket: SendPacketFn;
   getEmergencySpells?: () => EmergencySpellAction[];
   parent?: HTMLElement;
+  /** Channel list, joining and leaving; without it chat keeps its fixed tabs. */
+  channelActions?: ChatChannelActions;
 }
 
 export interface ChatPresentationHandle {
@@ -21,6 +24,8 @@ export interface ChatPresentationHandle {
   setMode(mode: ChatPresentationMode): void;
   openQuick(focusInput?: boolean): void;
   openFull(): void;
+  /** Open full chat on the channel list. */
+  openChannels(): void;
   setNpcContext(ctx: NpcChatContext | null): void;
   destroy(): void;
 }
@@ -58,6 +63,11 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     fullView.open();
   };
 
+  const openChannels = (): void => {
+    if (chatManager.presentationMode !== 'full') openFull();
+    fullView.openChannels();
+  };
+
   const glance = createGlanceChatOverlay({
     chatManager,
     onOpenQuick: openQuick,
@@ -72,11 +82,13 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     parent: opts.parent,
     onClose: () => setMode('glance'),
     onExpand: openFull,
+    onChannels: opts.channelActions ? openChannels : undefined,
   });
 
   const fullView = createFullChatView(chatManager, protocol, sendPacket, opts.parent ?? document.body, {
     getDraft: () => chatManager.draft,
     setDraft: (text) => chatManager.setDraft(text),
+    channelActions: opts.channelActions,
     onClose: () => {
       const restore = quickWasOpen ? 'quick' : modeBeforeFull;
       chatManager.setPresentationMode(restore);
@@ -108,6 +120,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     setMode,
     openQuick,
     openFull,
+    openChannels,
     setNpcContext: (ctx) => chatManager.setNpcContext(ctx),
     destroy: () => {
       unsubMessages();

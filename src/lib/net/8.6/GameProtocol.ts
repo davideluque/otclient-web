@@ -19,6 +19,7 @@ import type {
   InventoryProtocol,
   TradeProtocol,
   PartyProtocol,
+  ChatChannelInfo,
 } from '../common/types';
 // Layouts 8.60 shares with 7.6 are reused, not copied.
 import { parseLoginResponse, isLoginError, readGameLoginRefusal } from '../7.6/loginProtocol';
@@ -50,7 +51,10 @@ import {
   parseContainerClose, parseContainerAddItem, parseContainerUpdateItem, parseContainerRemoveItem,
   buildCloseContainerPacket, buildUpContainerPacket,
 } from '../7.6/containersProtocol';
-import { parseChannelOpen, parseChannelClose } from '../7.6/chatProtocol';
+import {
+  parseChannelOpen, parseChannelClose, parseChannelList, parsePrivateChannelOpen, buildRequestChannels,
+  buildOpenChannelPacket, buildCloseChannelPacket, buildOpenPrivateChannelPacket,
+} from '../7.6/chatProtocol';
 import { parseAnimatedText, parseCreatureSquare } from '../7.6/effectsProtocol';
 // 8.60-specific.
 import { buildLoginPacket, buildGameLoginPacket, readGameChallenge, readQueue } from './loginProtocol';
@@ -65,7 +69,7 @@ import { parseTextWindow } from './textWindowProtocol';
 import { parseMagicEffect, parseDistanceShot } from './effectsProtocol';
 import { buildOutfitRequest, buildSetOutfit, parseOutfitWindow } from './outfitProtocol';
 import {
-  PUBLIC_CHANNELS, parseCreatureSpeak, parseTextMessage, isMoveRefusal, buildRequestChannels, buildSayPacket,
+  PUBLIC_CHANNELS, parseCreatureSpeak, parseTextMessage, isMoveRefusal, buildSayPacket,
   buildChannelMessagePacket, buildPrivateMessagePacket, buildWhisperPacket, buildYellPacket,
 } from './chatProtocol';
 import { registerWireSkips } from './wireSkips';
@@ -104,7 +108,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
 
-  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void {
+  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {
     registerWireSkips(dispatcher, this, onChannelsRead);
   }
 
@@ -244,6 +248,11 @@ export class GameProtocol implements GameProtocolSpec {
       parseTextMessage,
       parseChannelOpen,
       parseChannelClose,
+      parseChannelList,
+      parsePrivateChannelOpen,
+      buildOpenChannel: buildOpenChannelPacket,
+      buildCloseChannel: buildCloseChannelPacket,
+      buildOpenPrivateChannel: buildOpenPrivateChannelPacket,
       buildSay: buildSayPacket,
       buildChannelMessage: buildChannelMessagePacket,
       buildPrivateMessage: buildPrivateMessagePacket,

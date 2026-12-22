@@ -1,5 +1,5 @@
 import type { PacketDispatcher } from '../../common/PacketDispatcher';
-import type { LoginProtocol, ProtocolConfig, ShopProtocol } from '../../common/types';
+import type { ChatChannelInfo, LoginProtocol, ProtocolConfig, ShopProtocol } from '../../common/types';
 import { GameProtocol } from '../GameProtocol';
 import { JameraServerOp, JameraClientOp } from './opcodes';
 import { readQueue } from './loginQueue';
@@ -36,7 +36,7 @@ export class JameraGameProtocol extends GameProtocol {
     (this as { login: LoginProtocol }).login = { ...this.login, readQueue };
   }
 
-  override registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void {
+  override registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {
     super.registerWireSkips(dispatcher, onChannelsRead);
     dispatcher.on(JameraServerOp.LoginQueue, (p) => { p.getString(); p.skip(1); });
     // The shop binding replaces these.

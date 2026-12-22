@@ -7,10 +7,6 @@ import { ClientOp as ClientOp76, ServerOp as ServerOp76 } from '../7.6/opcodes';
 
 export const ClientOp = {
   ...ClientOp76,
-  RequestChannels: 0x97,
-  OpenChannel: 0x98,
-  CloseChannel: 0x99,
-  OpenPrivateChannel: 0x9a,
   // parseEnableSharedPartyExperience :3242 (dispatched at :1968)
   EnableSharedPartyExperience: 0xa8,
   RequestQuestLog: 0xf0,

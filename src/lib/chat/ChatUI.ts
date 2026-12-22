@@ -148,10 +148,7 @@ export function createChatUI(
     const text = inputEl.value.trim();
     if (!text) return;
     inputEl.value = '';
-    if (chatManager.handleLocalCommand(text)) return;
-
-    const packet = parseCommand(text, chatManager.activeChannelId, protocol);
-    if (packet) sendPacket(packet);
+    submitChatInput(chatManager, protocol, sendPacket, text);
   }
 
   sendBtn.addEventListener('click', handleSend);
@@ -180,6 +177,27 @@ export function createChatUI(
 }
 
 /**
+ * Send one line typed into a chat input: local commands first, then the
+ * packet for the active tab. A private tab sends to its player and shows
+ * the line there.
+ */
+export function submitChatInput(
+  chatManager: ChatManager,
+  protocol: GameProtocol,
+  sendPacket: SendPacketFn,
+  text: string,
+): void {
+  if (chatManager.handleLocalCommand(text)) return;
+  const recipient = chatManager.activeChannel?.privateWith;
+  const packet = parseCommand(text, chatManager.activeChannelId, protocol, recipient);
+  if (!packet) return;
+  sendPacket(packet);
+  if (recipient !== undefined && !text.trimStart().startsWith('/')) {
+    chatManager.recordOwnPrivateMessage(recipient, text);
+  }
+}
+
+/**
  * Parse chat commands:
  * - /w Name msg → private message to Name
  * - /whisper Name msg → private message to Name (alias for /w)
@@ -203,6 +221,7 @@ export function parseCommand(
   text: string,
   activeChannelId: number,
   protocol: GameProtocol,
+  privateRecipient?: string,
 ): OutputPacket | null {
   text = text.trimStart();
 
@@ -229,6 +248,9 @@ export function parseCommand(
     return null;
   }
 
+  if (privateRecipient !== undefined) {
+    return protocol.chat.buildPrivateMessage(privateRecipient, text);
+  }
   if (activeChannelId === DEFAULT_CHANNEL_ID || activeChannelId === PLAYTEST_CHANNEL_ID) {
     return protocol.chat.buildSay(text);
   }

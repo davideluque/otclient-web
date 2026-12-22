@@ -26,6 +26,11 @@ import {
   type CreatureWriter,
 } from './mockWorld';
 
+/** Channel list the mock offers (TFS data/scripts/chatchannels ids and names). */
+const MOCK_CHANNELS: ReadonlyArray<readonly [number, string]> = [
+  [3, 'World Chat'], [4, 'English Chat'], [5, 'Advertising'], [9, 'Help'],
+];
+
 const CLIENT_VERSION = 860;
 const RSA_BLOCK = 128;
 const CHARACTER = 'Trinity';
@@ -391,9 +396,37 @@ function gameSession(socket: net.Socket): void {
       case 0x6a: case 0x6b: case 0x6c: case 0x6d:
         walker.request(moveOpcodes[payload[0] as keyof typeof moveOpcodes]);
         break;
-      case 0x97: send(new FrameWriter().u8(0xab).u8(0)); break; // empty channel list
+      // Channels as TFS data/scripts/chatchannels registers them: list
+      // (sendChannelsDialog :3736), join (sendChannel :3765), leave (no
+      // answer), private conversation (sendOpenPrivateChannel :3261).
+      case 0x97: {
+        const list = new FrameWriter().u8(0xab).u8(MOCK_CHANNELS.length);
+        for (const [id, name] of MOCK_CHANNELS) list.u16(id).str(name);
+        send(list);
+        break;
+      }
+      case 0x98: {
+        const channel = MOCK_CHANNELS.find(([id]) => id === reader.u16());
+        if (channel) send(new FrameWriter().u8(0xac).u16(channel[0]).str(channel[1]));
+        break;
+      }
+      case 0x99: break;
+      case 0x9a: send(new FrameWriter().u8(0xad).str(reader.str())); break;
       case 0x96: { // parseSay :2998
         const speakClass = reader.u8();
+        // Channel talk (CHANNEL_Y 7) echoes into the channel (sendToChannel
+        // :4357); a private message (PRIVATE 6) is answered by its receiver
+        // (sendPrivateMessage :4390).
+        if (speakClass === 7) {
+          const channelId = reader.u16();
+          send(new FrameWriter().u8(0xaa).u32(++statementId).str(CHARACTER).u16(8).u8(7).u16(channelId).str(reader.str()));
+          break;
+        }
+        if (speakClass === 6) {
+          const name = reader.str();
+          send(new FrameWriter().u8(0xaa).u32(++statementId).str(name).u16(8).u8(6).str(`echo: ${reader.str()}`));
+          break;
+        }
         if (speakClass !== 1) break; // only plain say is echoed
         const text = reader.str();
         if (partyFixture(text)) break;

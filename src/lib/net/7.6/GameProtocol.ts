@@ -20,6 +20,7 @@ import type {
   TextWindowProtocol,
   InventoryProtocol,
   TradeProtocol,
+  ChatChannelInfo,
 } from '../common/types';
 import {
   buildLoginPacket,
@@ -63,6 +64,11 @@ import {
   parseTextMessage,
   parseChannelOpen,
   parseChannelClose,
+  parseChannelList,
+  parsePrivateChannelOpen,
+  buildOpenChannelPacket,
+  buildCloseChannelPacket,
+  buildOpenPrivateChannelPacket,
   buildSayPacket,
   buildChannelMessagePacket,
   buildPrivateMessagePacket,
@@ -119,7 +125,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
 
-  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void {
+  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {
     registerWireSkips(dispatcher, this, onChannelsRead);
   }
 
@@ -261,6 +267,11 @@ export class GameProtocol implements GameProtocolSpec {
       parseTextMessage,
       parseChannelOpen,
       parseChannelClose,
+      parseChannelList,
+      parsePrivateChannelOpen,
+      buildOpenChannel: buildOpenChannelPacket,
+      buildCloseChannel: buildCloseChannelPacket,
+      buildOpenPrivateChannel: buildOpenPrivateChannelPacket,
       buildSay: buildSayPacket,
       buildChannelMessage: buildChannelMessagePacket,
       buildPrivateMessage: buildPrivateMessagePacket,

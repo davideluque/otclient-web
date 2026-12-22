@@ -5,9 +5,9 @@ import type { GameWorld } from '../GameWorld';
 /**
  * Live minimap: colors come from the .dat MinimapColor attribute of the
  * topmost flagged item on each known tile (the original client's
- * automap source). Repaints on a timer rather than world.onChange — the
- * renderer owns that single slot, and a 3,249-pixel ImageData repaint
- * every 400ms is negligible next to it.
+ * automap source). Checks on a timer rather than world.onChange — the
+ * renderer owns that single slot — and repaints only when the view
+ * could have changed.
  */
 export interface MinimapBindingHandle {
   /** The component, exposed for the Settings visibility toggle. */
@@ -60,8 +60,10 @@ export function bindMinimap(
     },
   }, parent);
 
-  // A repaint reads only the center, the known tiles and the .dat colors.
-  // Standing still, skip the 3,249 tile lookups that would redraw the same pixels.
+  // A repaint reads only the center, the known tiles and the .dat colors, so
+  // skip it while none of them changed. Standing still that saves 3,249 tile
+  // lookups and a canvas upload every 400 ms; on software GL those identical
+  // uploads stalled the page for seconds behind the WebGL world.
   let paintedKey = '';
   const timer = setInterval(() => {
     if (!visible) return;

@@ -54,6 +54,17 @@ for (const input of ['controller','keyboard','touch']) {
       await choose('Rat');
       await expect.poll(()=>attacks).toContain(rat);
       const cdp=phone ? await context.newCDPSession(page) : null;
+      // The notice lives 4.5 s from the chase-off edge. On a starved runner the east wait
+      // below can outlast it, so record each notice as the overlay shows it.
+      if (pad) await page.evaluate(()=>{
+        window.shownGameMessages=[];
+        const overlay=document.querySelector('.game-message-overlay');
+        new MutationObserver(records=>{
+          for (const record of records) for (const node of record.addedNodes) {
+            if (node instanceof HTMLElement && node.checkVisibility()) window.shownGameMessages.push(node.textContent);
+          }
+        }).observe(overlay,{childList:true});
+      });
       // The pad is sampled on animation frames. Wait for frames after the stick moves, so the
       // east wait below measures the walk and not how long a starved runner takes to paint.
       if(pad) await page.evaluate(()=>{
@@ -70,7 +81,7 @@ for (const input of ['controller','keyboard','touch']) {
         await expect.poll(()=>wire).toContain('east');
         expect(wire.indexOf('chase 0')).toBeGreaterThanOrEqual(0);
         expect(wire.indexOf('chase 0')).toBeLessThan(wire.indexOf('east'));
-        if (pad) await expect(page.locator('.game-message-overlay').getByText('Chase paused while you walk.', {exact:true})).toBeVisible();
+        if (pad) await expect.poll(()=>page.evaluate(()=>window.shownGameMessages)).toContain('Chase paused while you walk.');
         await page.waitForFunction(()=>window.jameraWorld.playerX>=102);
       } finally {
         if(pad) await page.evaluate(()=>{window.testPad.axes[0]=0;});

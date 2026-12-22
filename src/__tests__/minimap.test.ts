@@ -49,6 +49,31 @@ describe('bindMinimap', () => {
     binding.destroy();
     expect(document.querySelector('.minimap')).toBeNull();
   });
+
+  it('repaints once the .dat arrives and holds changes made while hidden', () => {
+    vi.useFakeTimers();
+    try {
+      const world = { playerX: 10, playerY: 20, playerZ: 7, tileRevision: 0, getTile: () => undefined } as unknown as GameWorld;
+      let dat: Map<number, ThingType> | null = null;
+      const binding = bindMinimap(world, () => dat);
+      const refresh = vi.spyOn(binding.minimap, 'refresh');
+      vi.advanceTimersByTime(4000);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      dat = new Map();
+      vi.advanceTimersByTime(400);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      binding.setVisible(false);
+      world.playerY = 21;
+      vi.advanceTimersByTime(800);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      binding.setVisible(true);
+      vi.advanceTimersByTime(400);
+      expect(refresh).toHaveBeenCalledTimes(3);
+      binding.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('bindMinimap refresh', () => {

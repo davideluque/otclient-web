@@ -15,7 +15,7 @@ import { telemetry } from './telemetry';
  * and owns everything derived from them: the wire item flags, the OTB
  * client-id sets, and the page-lifetime sprite atlas cache. Uses
  * `tryAutoloadFiles` so the Jamera flow shares the offline demo's
- * source-of-truth resolution (`?version=…` + `public/assets/<version>/`)
+ * source-of-truth resolution (clientVersion.ts → `public/assets/<set>/`)
  * without downloading the unused full-map .otbm file.
  *
  * No fallback drag-drop UI here — if auto-load fails we just log it and
@@ -50,7 +50,8 @@ export interface AssetPipelineDeps {
   buildAtlas: (dat: ArrayBuffer, spr: ArrayBuffer) => SpriteAtlas | Promise<SpriteAtlas>;
   /**
    * Asset directory of the active protocol profile (e.g. 'assets/760').
-   * Undefined keeps the `?version=` / VITE_CLIENT_VERSION resolution.
+   * Undefined uses clientVersion.ts's resolution, which also picks the
+   * .dat version, so the folder and the parser always match.
    */
   assetsDir?: string;
 }

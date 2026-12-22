@@ -37,7 +37,8 @@ export interface MountOptions {
 
   /**
    * Protocol profile key (see net/createProtocol.ts). Defaults to the Jamera
-   * profile; main.ts picks it from VITE_CLIENT_VERSION or a dev `?version=`.
+   * profile; main.ts takes it from clientVersion.ts (VITE_CLIENT_VERSION, or
+   * `?version=` on dev servers).
    */
   profileVersion?: string;
 

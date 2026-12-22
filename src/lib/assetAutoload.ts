@@ -1,8 +1,8 @@
 // Optional auto-loader: if public/assets/<version>/manifest.json exists,
 // fetches the four files it lists instead of showing the upload UI. Silent
 // fallback on any miss. Remove by deleting this file + its two lines in
-// main.ts. Version resolves from ?version=<v>, then VITE_CLIENT_VERSION,
-// then DEFAULT_VERSION.
+// main.ts. The asset folder comes from clientVersion.ts (the same resolution
+// that picks the protocol profile and the .dat version).
 //
 // Also checks the IndexedDB cache (assetCache.ts) before hitting the
 // network — this is what makes the installed PWA boot instantly and work
@@ -11,7 +11,7 @@
 import { AssetParseError, identifyAsset } from './assetParseError';
 import { debugConsole } from './debugConsole';
 import type { CompleteLoadedFiles } from './fileLoader';
-import { resolveVersion } from './clientVersion';
+import { resolveClientVersion } from './clientVersion';
 import { cacheAvailable, clearCached, consumeEvictionNotice, getCached } from './assetCache';
 
 export type FileKey = keyof CompleteLoadedFiles;
@@ -30,10 +30,6 @@ function isValidManifest<K extends FileKey>(
   const files = (value as { files?: unknown }).files;
   if (!files || typeof files !== 'object') return false;
   return fileKeys.every(k => typeof (files as Record<string, unknown>)[k] === 'string');
-}
-
-function baseFor(version: string): string {
-  return baseForDir(`assets/${version}`);
 }
 
 function baseForDir(assetsDir: string): string {
@@ -67,7 +63,7 @@ export interface SelectedAutoloadOptions<K extends FileKey> {
  * listed file 404s — caller falls back to the manual upload UI.
  */
 export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
-  const version = resolveVersion();
+  const { assetKey: version, assetsDir } = resolveClientVersion();
 
   // Cache first — if we've booted with these assets before, skip the
   // network entirely. This is the PWA install-and-go path: first run pays
@@ -96,7 +92,7 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
     options.onCacheNotice?.('evicted');
   }
 
-  return fetchSelectedFiles(FILE_KEYS, options, baseFor(version));
+  return fetchSelectedFiles(FILE_KEYS, options, baseForDir(assetsDir));
 }
 
 /**
@@ -110,7 +106,7 @@ export async function tryAutoloadFiles<K extends FileKey>(
   assetsDir?: string,
 ): Promise<boolean> {
   if (fileKeys.length === 0) return false;
-  const base = assetsDir === undefined ? baseFor(resolveVersion()) : baseForDir(assetsDir);
+  const base = baseForDir(assetsDir ?? resolveClientVersion().assetsDir);
   return fetchSelectedFiles(fileKeys, options, base, 'Check the files on the host and retry.');
 }
 

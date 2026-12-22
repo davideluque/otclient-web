@@ -65,7 +65,15 @@ VITE_RSA_MODULUS=0x... npm run dev
 # and log in with any account name
 ```
 
-The login screen uses the Jamera profile (761) unless `VITE_CLIENT_VERSION` names another known profile (`760`, `761`, `860`). Dev servers also take `?version=` (and `?rsaModulus=`). An 8.60 build needs its own `public/assets/860/` (Tibia.dat, Tibia.spr, items.otb and a manifest); none ships with the repository. Without them, entering the game shows a missing-assets error.
+The login screen uses the Jamera profile (`761`) unless `VITE_CLIENT_VERSION` names another known profile. One profile decides the login protocol, the asset folder and the `.dat` version together (`src/lib/clientVersion.ts`):
+
+| Profile | Login sends | Assets | Use for |
+| --- | --- | --- | --- |
+| `761` (default) | 761 | `assets/760` | the Jamera server |
+| `760` | 760 | `assets/760` | canonical OT 7.6 servers; **Jamera rejects this login** |
+| `860` | 860 | `assets/860` | TFS 1.8 Downgrade 8.60 |
+
+`760` used to mean only "the 7.6 asset folder"; it now selects the canonical 7.6 protocol, so keep `761` (or leave the variable unset) for Jamera. Unknown values fall back to `761`. Dev servers also take `?version=` (and `?rsaModulus=`); production builds ignore both, so a link cannot mix one profile's assets with another's protocol. See `.env.example`. An 8.60 build needs its own `public/assets/860/` (Tibia.dat, Tibia.spr, items.otb and a manifest); none ships with the repository. Without them, entering the game shows a missing-assets error.
 
 ## Playing from your phone (same Wi‑Fi)
 

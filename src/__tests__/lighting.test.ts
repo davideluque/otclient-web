@@ -248,12 +248,20 @@ describe('lightContentKey', () => {
     expect(key(0x333333, [torch], [glow])).toBe(key(0x333333, [{ ...torch }], [{ ...glow }]));
   });
 
-  it('changes with the ambient color, the region or any source', () => {
+  it('matches when the region and every source shift together', () => {
+    const shifted = (l: typeof torch) => ({ ...l, x: l.x + 3, y: l.y - 2 });
+    expect(lightContentKey(0x333333, 3, -2, 23, 13, [shifted(torch)], [shifted(glow)]))
+      .toBe(key(0x333333, [torch], [glow]));
+    expect(key(0x333333, [], [], 3)).toBe(lightContentKey(0x333333, 0, 0, 17, 15, [], []));
+  });
+
+  it('changes with the ambient color, the region size, a source or a shift of the region alone', () => {
     const base = key(0x333333, [torch], [glow]);
     expect(key(0x444444, [torch], [glow])).not.toBe(base);
-    expect(key(0x333333, [torch], [glow], 1)).not.toBe(base);
+    expect(lightContentKey(0x333333, 0, 0, 21, 15, [torch], [glow])).not.toBe(base);
     expect(key(0x333333, [torch], [{ ...glow, x: 7.5 }])).not.toBe(base);
     expect(key(0x333333, [{ ...torch, color: 0 }], [glow])).not.toBe(base);
     expect(key(0x333333, [], [torch, glow])).not.toBe(key(0x333333, [torch], [glow]));
+    expect(lightContentKey(0x333333, 1, 0, 21, 15, [torch], [glow])).not.toBe(base);
   });
 });

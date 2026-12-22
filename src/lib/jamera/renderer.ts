@@ -656,12 +656,14 @@ export function bindRenderer(
           tileLights = collectTileLights(world, atlas.datIndex, x1, y1, x2, y2, litFloors, world.playerZ);
           tileLightKey = tk;
         }
-        // A pose tick changes creatureKey, but the overlay depends only on
-        // the ambient color, the region and the light sources. Walking at
-        // night with no carried light used to re-render an identical
-        // texture several times per step.
+        // A pose tick or a region shift changes lk, but the texture depends
+        // only on the ambient color, the region size and where the sources
+        // sit in it. Walking at night with no light moving relative to the
+        // region used to re-render the same texture several times per step.
         const content = lightContentKey(ambientColor, x1, y1, x2, y2, tileLights, extraLights);
-        if (!lightLayer || content !== lightContent) {
+        if (lightLayer && content === lightContent) {
+          lightLayer.position.set(x1 * TILE_SIZE, y1 * TILE_SIZE);
+        } else {
           dropLightLayer(root);
           lightContent = content;
           lightMask ??= createLightMaskTexture();

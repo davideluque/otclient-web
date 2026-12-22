@@ -259,8 +259,10 @@ export function collectTileLights(
 }
 
 /**
- * Everything {@link buildIlluminationOverlay} paints from: two calls whose
- * keys match render the same texture, so the caller can keep the old one.
+ * Everything {@link buildIlluminationOverlay} paints into its texture: two
+ * calls whose keys match render the same pixels, so the caller can keep the
+ * old texture and only move its sprite to the new region's corner. Sources
+ * are keyed relative to (x1, y1) because the texture is drawn that way.
  */
 export function lightContentKey(
   ambientColor: number,
@@ -268,10 +270,10 @@ export function lightContentKey(
   tileLights: readonly LightSource[],
   extraLights: readonly LightSource[],
 ): string {
-  let key = `${ambientColor}:${x1}:${y1}:${x2}:${y2}`;
-  for (const l of tileLights) key += `|${l.x},${l.y},${l.intensity},${l.color}`;
+  let key = `${ambientColor}:${x2 - x1}:${y2 - y1}`;
+  for (const l of tileLights) key += `|${l.x - x1},${l.y - y1},${l.intensity},${l.color}`;
   key += '/';
-  for (const l of extraLights) key += `|${l.x},${l.y},${l.intensity},${l.color}`;
+  for (const l of extraLights) key += `|${l.x - x1},${l.y - y1},${l.intensity},${l.color}`;
   return key;
 }
 

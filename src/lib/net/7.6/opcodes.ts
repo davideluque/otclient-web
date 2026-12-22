@@ -70,6 +70,8 @@ export const ClientOp = {
   OpenChannel: 0x98,
   CloseChannel: 0x99,
   OpenPrivateChannel: 0x9a,
+  // parseCreatePrivateChannel :722 (TFS :1972); the server answers 0xB2.
+  CreatePrivateChannel: 0xaa,
 } as const;
 
 // --- Server → Client opcodes ---

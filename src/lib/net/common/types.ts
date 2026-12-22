@@ -759,12 +759,21 @@ export interface ChatProtocol {
    * when the player picks every channel from the channel list.
    */
   readonly publicChannels: readonly ChatChannelInfo[];
+  /** The guild channel's server id (0 on 7.6 and 8.60); the client gives it its own tab id. */
+  readonly guildChannelId: number;
+  /** The list entry that creates a private chat channel instead of joining one. */
+  readonly newPrivateChannelId: number;
   /** Ask for the channel list; the server answers with ChannelsDialog. */
   buildRequestChannels(): OutputPacket;
   /** Join a channel; the server answers with ChannelOpen. */
   buildOpenChannel(channelId: number): OutputPacket;
   /** Leave a channel; the server does not answer. */
   buildCloseChannel(channelId: number): OutputPacket;
+  /**
+   * Create the player's own private chat channel (the list's 0xFFFF
+   * entry); the server answers with PrivateChannelCreate.
+   */
+  buildCreatePrivateChannel(): OutputPacket;
   /** Start a private conversation; the server answers with PrivateChannelOpen. */
   buildOpenPrivateChannel(name: string): OutputPacket;
   /** ChannelsDialog: the channels this player may join. */

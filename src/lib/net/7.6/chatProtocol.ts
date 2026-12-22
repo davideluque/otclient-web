@@ -57,6 +57,7 @@ export const ChannelId = {
   RLChat: 6,
   Help: 7,
   TradeRookgaard: 9,
+  /** The channel list's "Private Chat Channel": create one (0xAA), not join. */
   Private: 0xffff,
 } as const;
 export type ChannelId = (typeof ChannelId)[keyof typeof ChannelId];
@@ -231,6 +232,17 @@ export function buildCloseChannelPacket(channelId: number): OutputPacket {
   const out = new OutputPacket();
   out.addU8(ClientOp.CloseChannel);
   out.addU16(channelId);
+  return out;
+}
+
+/**
+ * 0xAA parseCreatePrivateChannel: no payload. Creates the player's own
+ * private chat channel, listed as "Private Chat Channel" (id 0xFFFF);
+ * the server answers 0xB2 with the new channel's real id and name.
+ */
+export function buildCreatePrivateChannelPacket(): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.CreatePrivateChannel);
   return out;
 }
 

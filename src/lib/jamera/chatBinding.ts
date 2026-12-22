@@ -1,5 +1,5 @@
 import { debugConsole } from '../debugConsole';
-import { ChatManager } from '../chat/ChatManager';
+import { ChatManager, GUILD_CHANNEL_TAB_ID } from '../chat/ChatManager';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import type { ChatChannelActions } from '../chat/channelPicker';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
@@ -62,7 +62,9 @@ export function bindChat(
   opts: ChatBindingOptions = {},
 ): ChatBindingHandle {
   const protocol = client.getProtocol();
-  const manager = new ChatManager(protocol.chat.publicChannels);
+  // Server tabs appear when the server confirms a join (0xAC), so a refused
+  // login join (e.g. Trade for a player without vocation) shows no dead tab.
+  const manager = new ChatManager();
   const gameMessages = createGameMessageOverlay(parent);
 
   const send = (packet: Parameters<GameClient['send']>[0]): void => {
@@ -82,27 +84,46 @@ export function bindChat(
     }
   };
 
-  // Channels the player picked; only their confirmations switch tabs, not
-  // the joins for the login tabs below.
-  const requestedOpens = new Set<number>();
+  // Server channel ids ↔ tab ids: the guild channel is server id 0, which
+  // is the Default tab here.
+  const { guildChannelId, newPrivateChannelId } = protocol.chat;
+  const toTab = (serverId: number): number => (serverId === guildChannelId ? GUILD_CHANNEL_TAB_ID : serverId);
+  const toServer = (tabId: number): number => (tabId === GUILD_CHANNEL_TAB_ID ? guildChannelId : tabId);
+  // Server ids the server confirmed (0xAC/0xB2) and the player has not left.
+  const joined = new Set<number>();
+  // The channel the player last picked: only its confirmation switches tabs,
+  // not the login joins below. A newer pick replaces one never confirmed
+  // (the rule-violations channel answers 0xAE, for instance).
+  let pickedChannel: number | null = null;
   const channelLists = opts.channelLists ?? new ChannelListRequests();
   const channelActions: ChatChannelActions = {
     requestList: (onList) => {
       channelLists.request(() => sendChecked(protocol.chat.buildRequestChannels()), onList);
     },
     open: (channelId) => {
-      if (manager.getChannel(channelId) && manager.isServerChannel(channelId)) {
-        manager.setActiveChannel(channelId);
+      if (joined.has(channelId)) {
+        manager.setActiveChannel(toTab(channelId));
         return;
       }
-      if (sendChecked(protocol.chat.buildOpenChannel(channelId))) requestedOpens.add(channelId);
+      // "Private Chat Channel" creates the player's own channel; the server
+      // answers 0xB2 with its real id, never 0xAC.
+      if (channelId === newPrivateChannelId) {
+        pickedChannel = null;
+        send(protocol.chat.buildCreatePrivateChannel());
+        return;
+      }
+      if (sendChecked(protocol.chat.buildOpenChannel(channelId))) pickedChannel = channelId;
     },
     openPrivate: (name) => {
       send(protocol.chat.buildOpenPrivateChannel(name));
     },
-    close: (channelId) => {
-      if (manager.isServerChannel(channelId)) send(protocol.chat.buildCloseChannel(channelId));
-      manager.removeChannel(channelId);
+    close: (tabId) => {
+      if (manager.isServerChannel(tabId)) {
+        const serverId = toServer(tabId);
+        joined.delete(serverId);
+        send(protocol.chat.buildCloseChannel(serverId));
+      }
+      manager.removeChannel(tabId);
     },
   };
 
@@ -127,22 +148,30 @@ export function bindChat(
   const dispatcher = client.getDispatcher();
   const op = protocol.serverOpcodes;
   dispatcher.on(op.CreatureSpeak, (p) => {
-    manager.handleMessage(protocol.chat.parseSpeak(p));
+    const msg = protocol.chat.parseSpeak(p);
+    if (msg.channelId !== undefined) msg.channelId = toTab(msg.channelId);
+    manager.handleMessage(msg);
   });
   dispatcher.on(op.ChannelOpen, (p) => {
     const channel = protocol.chat.parseChannelOpen(p);
-    manager.addChannel(channel.id, channel.name, requestedOpens.delete(channel.id));
+    joined.add(channel.id);
+    const picked = pickedChannel === channel.id;
+    if (picked) pickedChannel = null;
+    manager.addChannel(toTab(channel.id), channel.name, picked);
   });
   // The player's own private chat channel, created by the server.
   dispatcher.on(op.PrivateChannelCreate, (p) => {
     const channel = protocol.chat.parseChannelOpen(p);
-    manager.addChannel(channel.id, channel.name, true);
+    joined.add(channel.id);
+    manager.addChannel(toTab(channel.id), channel.name, true);
   });
   dispatcher.on(op.PrivateChannelOpen, (p) => {
     manager.openPrivateChannel(protocol.chat.parsePrivateChannelOpen(p), true);
   });
   dispatcher.on(op.ChannelClose, (p) => {
-    manager.removeChannel(protocol.chat.parseChannelClose(p));
+    const serverId = protocol.chat.parseChannelClose(p);
+    joined.delete(serverId);
+    manager.removeChannel(toTab(serverId));
   });
   // Join the tabs shown from login, so talk in them reaches the server and
   // the server relays the channel to this player.

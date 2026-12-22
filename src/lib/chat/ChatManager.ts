@@ -55,6 +55,12 @@ export const PLAYTEST_CHANNEL_ID = 0xfff0;
  */
 const FIRST_PRIVATE_CHANNEL_ID = 0x10000;
 
+/**
+ * Tab id for the server's guild channel. The server numbers it 0, which
+ * is the client-local Default tab here, so the binding maps it both ways.
+ */
+export const GUILD_CHANNEL_TAB_ID = 0x7fff0000;
+
 /** Sender shown on the player's own lines in a private tab. */
 export const OWN_PRIVATE_SENDER = 'You';
 

@@ -67,7 +67,7 @@ import {
   parseChannelList,
   parsePrivateChannelOpen,
   buildOpenChannelPacket,
-  buildCloseChannelPacket,
+  buildCloseChannelPacket, buildCreatePrivateChannelPacket,
   buildOpenPrivateChannelPacket,
   buildSayPacket,
   buildChannelMessagePacket,
@@ -261,6 +261,9 @@ export class GameProtocol implements GameProtocolSpec {
 
     this.chat = {
       publicChannels: PUBLIC_CHANNELS,
+      // jamera enums.h / TFS const.h:1029-1031: CHANNEL_GUILD 0, CHANNEL_PRIVATE 0xFFFF.
+      guildChannelId: 0,
+      newPrivateChannelId: 0xffff,
       buildRequestChannels,
       isMoveRefusal,
       parseSpeak: parseCreatureSpeak,
@@ -271,6 +274,7 @@ export class GameProtocol implements GameProtocolSpec {
       parsePrivateChannelOpen,
       buildOpenChannel: buildOpenChannelPacket,
       buildCloseChannel: buildCloseChannelPacket,
+      buildCreatePrivateChannel: buildCreatePrivateChannelPacket,
       buildOpenPrivateChannel: buildOpenPrivateChannelPacket,
       buildSay: buildSayPacket,
       buildChannelMessage: buildChannelMessagePacket,

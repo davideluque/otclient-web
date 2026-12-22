@@ -1,4 +1,4 @@
-import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
+import { DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import type { GameProtocol } from '../net/common/types';
 import type { OutputPacket } from '../net/common/OutputPacket';
 import { buildMessageRow, makeSpan } from './chatDom';
@@ -254,7 +254,8 @@ export function parseCommand(
   if (activeChannelId === DEFAULT_CHANNEL_ID || activeChannelId === PLAYTEST_CHANNEL_ID) {
     return protocol.chat.buildSay(text);
   }
-  return protocol.chat.buildChannelMessage(activeChannelId, text);
+  const channelId = activeChannelId === GUILD_CHANNEL_TAB_ID ? protocol.chat.guildChannelId : activeChannelId;
+  return protocol.chat.buildChannelMessage(channelId, text);
 }
 
 function parsePrivateOrNull(rest: string, protocol: GameProtocol): OutputPacket | null {

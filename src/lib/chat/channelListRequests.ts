@@ -14,12 +14,17 @@ export class ChannelListRequests {
 
   /**
    * `send` writes the request and reports whether it went out. `onReply`
-   * runs when its own reply arrives.
+   * runs when its own reply arrives. Returns null when nothing was sent,
+   * else a function that withdraws the request (for an asker that gives up
+   * waiting; its reply, if it still comes, then goes to the next asker).
    */
-  request(send: () => boolean, onReply: ChannelListReply): boolean {
-    if (!send()) return false;
+  request(send: () => boolean, onReply: ChannelListReply): (() => void) | null {
+    if (!send()) return null;
     this.waiting.push(onReply);
-    return true;
+    return () => {
+      const at = this.waiting.indexOf(onReply);
+      if (at >= 0) this.waiting.splice(at, 1);
+    };
   }
 
   /** Hand the next reply to its asker; unsolicited replies are dropped. */

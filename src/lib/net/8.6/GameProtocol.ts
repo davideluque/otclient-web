@@ -53,7 +53,7 @@ import {
 } from '../7.6/containersProtocol';
 import {
   parseChannelOpen, parseChannelClose, parseChannelList, parsePrivateChannelOpen, buildRequestChannels,
-  buildOpenChannelPacket, buildCloseChannelPacket, buildOpenPrivateChannelPacket,
+  buildOpenChannelPacket, buildCloseChannelPacket, buildCreatePrivateChannelPacket, buildOpenPrivateChannelPacket,
 } from '../7.6/chatProtocol';
 import { parseAnimatedText, parseCreatureSquare } from '../7.6/effectsProtocol';
 // 8.60-specific.
@@ -242,6 +242,9 @@ export class GameProtocol implements GameProtocolSpec {
 
     this.chat = {
       publicChannels: PUBLIC_CHANNELS,
+      // jamera enums.h / TFS const.h:1029-1031: CHANNEL_GUILD 0, CHANNEL_PRIVATE 0xFFFF.
+      guildChannelId: 0,
+      newPrivateChannelId: 0xffff,
       buildRequestChannels,
       isMoveRefusal,
       parseSpeak: parseCreatureSpeak,
@@ -252,6 +255,7 @@ export class GameProtocol implements GameProtocolSpec {
       parsePrivateChannelOpen,
       buildOpenChannel: buildOpenChannelPacket,
       buildCloseChannel: buildCloseChannelPacket,
+      buildCreatePrivateChannel: buildCreatePrivateChannelPacket,
       buildOpenPrivateChannel: buildOpenPrivateChannelPacket,
       buildSay: buildSayPacket,
       buildChannelMessage: buildChannelMessagePacket,

@@ -65,6 +65,57 @@ export function decodeSprite(spr: SprFile, spriteId: number): Uint8Array | null 
   return rgba;
 }
 
+/**
+ * Decode a sprite straight into a larger RGBA surface (an atlas page) at
+ * byte offset `dst`, with `stride` bytes per surface row. Only coloured
+ * pixels are written, so the destination must start zeroed. Returns false,
+ * touching nothing, for the same ids `decodeSprite` maps to null. Avoids
+ * the per-sprite allocation, copy and DataView reads of `decodeSprite`,
+ * which dominate a full atlas build on slow devices.
+ */
+export function decodeSpriteInto(
+  spr: SprFile,
+  spriteId: number,
+  bytes: Uint8Array,
+  target: () => Uint8Array,
+  dst: number,
+  stride: number,
+): boolean {
+  if (spriteId < 1 || spriteId > spr.spriteCount) return false;
+  const offset = spr.offsets[spriteId - 1];
+  if (offset === 0) return false;
+  const length = bytes.length;
+  if (offset + SPRITE_HEADER_BYTES > length) return false;
+  const dataLength = bytes[offset + COLOR_KEY_BYTES] | (bytes[offset + COLOR_KEY_BYTES + 1] << 8);
+  let src = offset + SPRITE_HEADER_BYTES;
+  const dataEnd = src + dataLength;
+  if (dataEnd > length) return false;
+
+  const out = target();
+  let pixelIndex = 0;
+  // Same run-length walk and malformed-data guards as decodeSpriteRle.
+  while (src + 2 <= dataEnd && pixelIndex < SPRITE_PIXELS) {
+    pixelIndex += bytes[src] | (bytes[src + 1] << 8);
+    src += 2;
+    if (pixelIndex >= SPRITE_PIXELS) break;
+    if (src + 2 > dataEnd) break;
+    const coloredRunLength = bytes[src] | (bytes[src + 1] << 8);
+    src += 2;
+    for (let i = 0; i < coloredRunLength && pixelIndex < SPRITE_PIXELS; i++) {
+      if (src + RGB_BYTES_PER_PIXEL > dataEnd) return true;
+      const x = pixelIndex % SPRITE_SIZE;
+      const o = dst + ((pixelIndex - x) / SPRITE_SIZE) * stride + x * RGBA_BYTES_PER_PIXEL;
+      out[o] = bytes[src];
+      out[o + 1] = bytes[src + 1];
+      out[o + 2] = bytes[src + 2];
+      out[o + 3] = OPAQUE_ALPHA;
+      src += RGB_BYTES_PER_PIXEL;
+      pixelIndex++;
+    }
+  }
+  return true;
+}
+
 function decodeSpriteRle(
   view: DataView,
   dataStart: number,

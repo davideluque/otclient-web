@@ -1,10 +1,12 @@
-import { readAsset } from './assetParseError';
+import { AssetParseError, assetFilename, readAsset } from './assetParseError';
+import { ParseError } from './parseError';
 import type { Texture } from 'pixi.js';
 import { parseDat, type DatFile, type ThingType } from './dat';
 import { resolveVersionNumber } from './clientVersion';
-import { parseSpr, releaseSprBuffer } from './spr';
+import { parseSpr, releaseSprBuffer, type SprFile } from './spr';
 import {
   buildAtlasPages,
+  buildAtlasPagesSliced,
   collectReferencedSpriteIds,
   computeAtlasLayout,
   type AtlasPages,
@@ -61,10 +63,40 @@ function buildThingIndex(things: ThingType[]): Map<number, ThingType> {
 }
 
 export function buildSpriteAtlas(datBuffer: ArrayBuffer, sprBuffer: ArrayBuffer): SpriteAtlas {
+  const { dat, spr, referencedSpriteIds } = parseAtlasInputs(datBuffer, sprBuffer);
+  const atlasPages = readAsset(sprBuffer, 'Tibia.spr', () => buildAtlasPages(spr, referencedSpriteIds));
+  return finishSpriteAtlas(dat, spr, referencedSpriteIds, atlasPages);
+}
+
+/**
+ * buildSpriteAtlas with the sprite decode split into short slices, so the
+ * page stays responsive (login form, controller) while the atlas builds.
+ */
+export async function buildSpriteAtlasSliced(datBuffer: ArrayBuffer, sprBuffer: ArrayBuffer): Promise<SpriteAtlas> {
+  const { dat, spr, referencedSpriteIds } = parseAtlasInputs(datBuffer, sprBuffer);
+  let atlasPages: AtlasPages;
+  try {
+    atlasPages = await buildAtlasPagesSliced(spr, referencedSpriteIds);
+  } catch (error) {
+    // Same error mapping readAsset applies to the synchronous build.
+    if (!(error instanceof ParseError)) throw error;
+    throw new AssetParseError(assetFilename(sprBuffer, 'Tibia.spr'), error);
+  }
+  return finishSpriteAtlas(dat, spr, referencedSpriteIds, atlasPages);
+}
+
+function parseAtlasInputs(datBuffer: ArrayBuffer, sprBuffer: ArrayBuffer) {
   const dat = readAsset(datBuffer, 'Tibia.dat', (b) => parseDat(b, resolveVersionNumber()));
   const spr = readAsset(sprBuffer, 'Tibia.spr', parseSpr);
-  const referencedSpriteIds = collectReferencedSpriteIds(dat);
-  const atlasPages = readAsset(sprBuffer, 'Tibia.spr', () => buildAtlasPages(spr, referencedSpriteIds));
+  return { dat, spr, referencedSpriteIds: collectReferencedSpriteIds(dat) };
+}
+
+function finishSpriteAtlas(
+  dat: DatFile,
+  spr: SprFile,
+  referencedSpriteIds: Set<number>,
+  atlasPages: AtlasPages,
+): SpriteAtlas {
   // Release the raw .spr ArrayBuffer once every sprite has been decoded
   // into atlas pages — keeping it around would double memory for no gain.
   releaseSprBuffer(spr);

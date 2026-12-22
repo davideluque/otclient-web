@@ -3,7 +3,7 @@ import { AssetParseError, readAsset } from '../assetParseError';
 import { debugConsole } from '../debugConsole';
 import { tryAutoloadFiles } from '../assetAutoload';
 import type { CompleteLoadedFiles } from '../fileLoader';
-import { buildSpriteAtlas, type SpriteAtlas } from '../spriteAtlas';
+import { buildSpriteAtlasSliced, type SpriteAtlas } from '../spriteAtlas';
 import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat } from '../dat';
 import { resolveVersionNumber } from '../clientVersion';
@@ -46,7 +46,8 @@ export interface AssetPipelineDeps {
    * and safe to repeat on retries.
    */
   prepareWireData: (loaded: JameraLoadedFiles) => WireData;
-  buildAtlas: (dat: ArrayBuffer, spr: ArrayBuffer) => SpriteAtlas;
+  /** May resolve later; the default decodes in short slices so input stays responsive. */
+  buildAtlas: (dat: ArrayBuffer, spr: ArrayBuffer) => SpriteAtlas | Promise<SpriteAtlas>;
   /**
    * Asset directory of the active protocol profile (e.g. 'assets/760').
    * Undefined keeps the `?version=` / VITE_CLIENT_VERSION resolution.
@@ -105,7 +106,7 @@ function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
 export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPipeline {
   const autoload = deps?.autoload ?? tryAutoloadFiles;
   const prepareWireData = deps?.prepareWireData ?? defaultPrepareWireData;
-  const buildAtlas = deps?.buildAtlas ?? buildSpriteAtlas;
+  const buildAtlas = deps?.buildAtlas ?? buildSpriteAtlasSliced;
   const assetsDir = deps?.assetsDir;
 
   let loading = false;
@@ -155,7 +156,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
         wireData = prepareWireData(files);
         try {
           const atlasStartedAt = performance.now();
-          atlas = buildAtlas(files.dat, files.spr);
+          atlas = await buildAtlas(files.dat, files.spr);
           telemetry('atlas-ready', { ms: Math.round(performance.now() - atlasStartedAt) });
           // Only flip `loaded` once the atlas exists — otherwise a build
           // failure here would permanently short-circuit the guard in

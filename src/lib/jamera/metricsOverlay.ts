@@ -51,7 +51,9 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
   ].join(';');
   parent.appendChild(el);
 
-  const stats: Record<MetricName, Rolling> = { step: new Rolling(), repaint: new Rolling() };
+  const stats: Record<MetricName, Rolling> = {
+    step: new Rolling(), repaint: new Rolling(), stepRest: new Rolling(), proxyRtt: new Rolling(), serverTurn: new Rolling(),
+  };
   setMetricsSink({ report: (name, ms) => stats[name].push(ms) });
 
   let frames = 0;
@@ -68,7 +70,10 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
       windowStart = now;
       const fmt = (r: Rolling): string =>
         r.count === 0 ? '—' : `${r.last.toFixed(0)}ms (avg ${r.avg().toFixed(0)})`;
-      const text = `fps ${fps}\nstep ${fmt(stats.step)}\nrepaint ${fmt(stats.repaint)}${memory ? `\n${memory()}` : ''}`;
+      // proxy/server only arrive when the proxy answers the latency probe.
+      const net = stats.proxyRtt.count === 0 ? ''
+        : `\nnet proxy ${stats.proxyRtt.last.toFixed(0)}ms server ${stats.serverTurn.last.toFixed(0)}ms`;
+      const text = `fps ${fps}\nstep ${fmt(stats.step)}\nrepaint ${fmt(stats.repaint)}${net}${memory ? `\n${memory()}` : ''}`;
       if (text !== lastText) {
         lastText = text;
         el.textContent = text;

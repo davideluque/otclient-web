@@ -20,7 +20,9 @@ import { setFluidPatternObserver } from '../tileRenderer';
 import { checklistLines, checksFor } from './checks';
 import { parsePlaytestCommand } from './command';
 import { createFastwalkTracker, createFollowTracker, createTapTracker, summarizeBattle, summarizeBlack, summarizeFrames } from './instruments';
+import { createLatencyWindow, LATENCY_WINDOW_MS, type ProxySample } from './latency';
 import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from './recorder';
+import { observeMetrics } from '../jamera/metrics';
 
 export { PLAYTEST_CHANNEL_ID };
 const SENDER = 'Playtest';
@@ -63,6 +65,8 @@ export interface Playtest {
   walkBlocked(gate: string): void;
   /** Handle chat input; true when consumed (never sent to the server). */
   handleChat(text: string): boolean;
+  /** A proxy probe answer (metrics mode): feeds the latency breakdown. */
+  proxyLatency(sample: ProxySample): void;
 }
 
 export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOptions): Playtest | null {
@@ -82,6 +86,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
   let game: {
     ctx: PlaytestGameContext; stop: () => void; tap: ReturnType<typeof createTapTracker>;
     follow: ReturnType<typeof createFollowTracker>;
+    latency: ReturnType<typeof createLatencyWindow>;
   } | null = null;
 
   const post = (manager: ChatManager, text: string): void => {
@@ -186,11 +191,25 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     setServerStepObserver((startAt, stepMs) => follow.step(startAt, stepMs));
     timers.push(setInterval(() => follow.end(performance.now(), false), POLL_MS));
 
+    // latency: which hop costs a step's delay (src/lib/playtest/latency.ts),
+    // in 10 s windows: proxy probe answers, walk-from-rest confirmations and
+    // every frame, walking or not.
+    const latency = createLatencyWindow();
+    const unobserve = observeMetrics({ report: (name, ms) => { if (name === 'stepRest') latency.step(ms); } });
+    let latencyStart = performance.now();
+    timers.push(setInterval(() => {
+      const now = performance.now();
+      const data = latency.take(now - latencyStart);
+      latencyStart = now;
+      if (data && !document.hidden) recorder.record('latency', 'window', data);
+    }, LATENCY_WINDOW_MS));
+
     // idle: frame cadence and animated scenery over 10 s windows standing still.
     let frames: number[] = [];
     let lastFrame = performance.now();
     const frame = (now: number): void => {
       frames.push(now - lastFrame);
+      latency.frame(now - lastFrame);
       lastFrame = now;
       rafId = requestAnimationFrame(frame);
     };
@@ -263,6 +282,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     game = {
       ctx,
       follow,
+      latency,
       tap: {
         sample: (dir, source, now) => {
           if (dir !== null) lastHeldAt = now;
@@ -273,6 +293,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
       },
       stop: () => {
         for (const t of timers) clearInterval(t);
+        unobserve();
         cancelAnimationFrame(rafId);
         setConfirmStepObserver(null);
         setFluidPatternObserver(null);
@@ -298,5 +319,6 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     stepSent: () => { game?.tap.sent(); game?.follow.end(performance.now(), true); },
     walkBlocked: (gate) => game?.tap.blocked(gate),
     handleChat,
+    proxyLatency: (sample) => game?.latency.proxy(sample),
   };
 }

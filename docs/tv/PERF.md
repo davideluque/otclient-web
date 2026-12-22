@@ -10,3 +10,7 @@ Reproduce with `node scripts/tv-perf.mjs` under Node 24 with the Playwright brow
 Before tuning, the same fixture measured 2.2 and 0.8 FPS at 4× and 6×. GameWorld.ts dominated both profiles. At 6×, the modal observer accounted for 16 samples and device polling/normalisation for 15. The observer now skips replacement text rows in known presentation containers, and each poll reuses its snapshot’s raw button and axis arrays. The GameWorld traversal overlaps the shared rendering optimisation branches.
 
 CDP throttling approximates slower JavaScript on this host. SwiftShader, a tiny generated atlas and a local mock server differ from the TV GPU, real assets and network. Sample counts depend on the profiler and workload. Repeat on the same host to compare changes.
+
+# Latency on the TV
+
+To find out where "a little lag" on the LAN comes from, play with `npm run tv:play -- --playtest --metrics` and read the `[latency]` block of `npm run playtest:report`. It splits a step's delay into TV ↔ proxy round trip, proxy ↔ OT server turnaround, the rest of the step confirmation and device frame time, then names the biggest contributor. See "Latency breakdown" in [docs/playtest.md](../playtest.md) for how to read each row.

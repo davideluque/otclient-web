@@ -154,6 +154,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       const elapsed = now - confirmed.sentAt;
       reportMetric('step', elapsed);
       if (!confirmed.queued && elapsed <= stepTimeoutMs) {
+        reportMetric('stepRest', elapsed);
         if (roundTrip === undefined) roundTrip = elapsed;
         else {
           deviation += (Math.abs(elapsed - roundTrip) - deviation) / 4;

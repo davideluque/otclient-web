@@ -9,6 +9,7 @@ import * as net from 'node:net';
 import * as http from 'node:http';
 import { handleTVReport } from './tvDiagnostics';
 import { handlePlaytest, playtestFile } from './playtest';
+import { controlReply, helloMessage, TurnaroundTracker, wantsProbe } from './latencyProbe';
 import * as fs from 'node:fs';
 
 const WS_PORT = parseInt(process.env['WS_PORT'] ?? '8090', 10);
@@ -155,6 +156,11 @@ wss.on('connection', (ws: WebSocket, req) => {
 
   console.log(`New connection → ${OT_HOST}:${targetPort} (${path})`);
 
+  // ?probe=1 (client metrics mode): answer latency pings on this socket
+  // and time server turnaround — see proxy/latencyProbe.ts. Null otherwise,
+  // so the forwarding path below pays one null check per message.
+  const probe = wantsProbe(req.url) ? new TurnaroundTracker() : null;
+  const connectStart = performance.now();
   const tcp = net.createConnection({ host: OT_HOST, port: targetPort, noDelay: true });
 
   // Drop sockets with no traffic in either direction for IDLE_TIMEOUT_MS.
@@ -171,19 +177,28 @@ wss.on('connection', (ws: WebSocket, req) => {
 
   tcp.on('connect', () => {
     console.log(`TCP connected to ${OT_HOST}:${targetPort}`);
+    if (probe && ws.readyState === WebSocket.OPEN) ws.send(helloMessage(performance.now() - connectStart));
   });
 
   // Forward TCP → WebSocket
   tcp.on('data', (data: Buffer) => {
     bumpIdle();
+    probe?.received(performance.now());
     if (ws.readyState === WebSocket.OPEN) {
       ws.send(data);
     }
   });
 
-  // Forward WebSocket → TCP
-  ws.on('message', (data: Buffer | ArrayBuffer | Buffer[]) => {
+  // Forward WebSocket → TCP. Game bytes are binary frames; a text frame is
+  // a probe control message and never reaches the OT server.
+  ws.on('message', (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
     bumpIdle();
+    if (!isBinary) {
+      const reply = probe ? controlReply(String(data), probe) : null;
+      if (reply && ws.readyState === WebSocket.OPEN) ws.send(reply);
+      return;
+    }
+    probe?.sent(performance.now());
     if (tcp.writable) {
       if (data instanceof ArrayBuffer) {
         tcp.write(Buffer.from(data));

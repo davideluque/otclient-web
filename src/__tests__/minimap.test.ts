@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMinimap, minimapIndexToRgb } from '../lib/minimap';
 import { bindMinimap } from '../lib/jamera/minimapBinding';
 import { DatAttr, type ThingType } from '../lib/dat';
@@ -48,6 +48,32 @@ describe('bindMinimap', () => {
     expect(binding.visible).toBe(false);
     binding.destroy();
     expect(document.querySelector('.minimap')).toBeNull();
+  });
+});
+
+describe('bindMinimap refresh', () => {
+  it('skips a timer repaint until the center, a tile or the .dat changes', () => {
+    vi.useFakeTimers();
+    try {
+      const world = { playerX: 10, playerY: 20, playerZ: 7, tileRevision: 0, getTile: () => undefined };
+      const binding = bindMinimap(world as unknown as GameWorld, () => new Map());
+      const refresh = vi.spyOn(binding.minimap, 'refresh');
+      const repaints = (): number => {
+        refresh.mockClear();
+        vi.advanceTimersByTime(400);
+        return refresh.mock.calls.length;
+      };
+      expect(repaints()).toBe(1);
+      expect(repaints()).toBe(0);
+      world.playerX++;
+      expect(repaints()).toBe(1);
+      world.tileRevision++;
+      expect(repaints()).toBe(1);
+      expect(repaints()).toBe(0);
+      binding.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

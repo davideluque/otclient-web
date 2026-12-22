@@ -60,8 +60,15 @@ export function bindMinimap(
     },
   }, parent);
 
+  // A repaint reads only the center, the known tiles and the .dat colors.
+  // Standing still, skip the 3,249 tile lookups that would redraw the same pixels.
+  let paintedKey = '';
   const timer = setInterval(() => {
-    if (visible) minimap.refresh();
+    if (!visible) return;
+    const key = `${world.playerX}:${world.playerY}:${world.playerZ}:${world.tileRevision}:${datIndex() !== null}`;
+    if (key === paintedKey) return;
+    paintedKey = key;
+    minimap.refresh();
   }, REFRESH_MS);
 
   return {

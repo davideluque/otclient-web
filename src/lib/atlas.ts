@@ -1,6 +1,6 @@
 import { SPRITE_SIZE } from './spr';
 import type { SprFile } from './spr';
-import { decodeSprite } from './spr';
+import { decodeSpriteInto } from './spr';
 import type { DatFile } from './dat';
 import type { Pixel } from './types';
 
@@ -97,27 +97,65 @@ export function collectReferencedSpriteIds(dat: DatFile): Set<number> {
  * Returns sparse Uint8Array pages keyed by stable dense page index.
  */
 export function buildAtlasPages(spr: SprFile, referencedSpriteIds?: Iterable<number>): AtlasPages {
+  const builder = atlasPageBuilder(spr, referencedSpriteIds);
+  builder.step(Infinity);
+  return builder.pages;
+}
+
+/** Sprites decoded between deadline checks in the sliced build. */
+const SLICE_CHECK_EVERY = 64;
+
+/**
+ * Same result as buildAtlasPages, decoded in slices of about `sliceMs`
+ * with a macrotask yield between them. The full decode is a multi-second
+ * single task on a TV-class CPU; slicing it keeps the login screen and
+ * controller input responsive while it runs in the background.
+ */
+export async function buildAtlasPagesSliced(
+  spr: SprFile,
+  referencedSpriteIds?: Iterable<number>,
+  sliceMs = 12,
+  yieldToEventLoop: () => Promise<void> = () => new Promise(resolve => setTimeout(resolve, 0)),
+): Promise<AtlasPages> {
+  const builder = atlasPageBuilder(spr, referencedSpriteIds);
+  for (;;) {
+    const deadline = performance.now() + sliceMs;
+    let done: boolean;
+    // At least one batch per slice, so progress never depends on the clock.
+    do done = builder.step(SLICE_CHECK_EVERY); while (!done && performance.now() < deadline);
+    if (done) return builder.pages;
+    await yieldToEventLoop();
+  }
+}
+
+function atlasPageBuilder(spr: SprFile, referencedSpriteIds?: Iterable<number>) {
   const pageByteSize = ATLAS_SIZE * ATLAS_SIZE * 4;
+  const stride = ATLAS_SIZE * 4;
   const pages: AtlasPages = new Map();
-  const layout = computeAtlasLayout(spr.spriteCount, referencedSpriteIds);
-
-  for (const [spriteId, loc] of layout) {
-    const rgba = decodeSprite(spr, spriteId);
-    if (!rgba) continue;
-
-    let page = pages.get(loc.page);
+  const entries = [...computeAtlasLayout(spr.spriteCount, referencedSpriteIds)];
+  const bytes = new Uint8Array(spr.buffer);
+  let index = 0;
+  let pageIndex = 0;
+  // Pages are only allocated once a sprite on them decodes, as before.
+  const target = () => {
+    let page = pages.get(pageIndex);
     if (!page) {
       page = new Uint8Array(pageByteSize);
-      pages.set(loc.page, page);
+      pages.set(pageIndex, page);
     }
-
-    // Copy 32x32 sprite into atlas page row by row
-    for (let row = 0; row < SPRITE_SIZE; row++) {
-      const srcOffset = row * SPRITE_SIZE * 4;
-      const dstOffset = ((loc.y + row) * ATLAS_SIZE + loc.x) * 4;
-      page.set(rgba.subarray(srcOffset, srcOffset + SPRITE_SIZE * 4), dstOffset);
-    }
-  }
-
-  return pages;
+    return page;
+  };
+  return {
+    pages,
+    /** Decode up to `count` sprites; true once every sprite is placed. */
+    step(count: number): boolean {
+      const end = Math.min(entries.length, index + count);
+      for (; index < end; index++) {
+        const [spriteId, loc] = entries[index];
+        pageIndex = loc.page;
+        decodeSpriteInto(spr, spriteId, bytes, target, (loc.y * ATLAS_SIZE + loc.x) * 4, stride);
+      }
+      return index >= entries.length;
+    },
+  };
 }

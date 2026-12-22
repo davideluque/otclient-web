@@ -14,6 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { date: '2026-12-22', text: 'The login screen no longer freezes for several seconds on the TV and slower phones while game graphics load: you can type and use the controller straight away, and the game loads in the background.' },
   { date: '2026-12-13', text: 'On desktop, Esc now only closes the open window (VIP list, changelog, spell customizer, full chat) instead of also dropping your attack target and following; Esc on the bare game screen still stops.' },
   { date: '2026-12-13', text: 'Holding a diagonal into a wall no longer retries it over and over with a "Sorry, not possible." each time; it waits a moment like a straight walk does.' },
   { date: '2026-12-13', text: 'The game starts on LG TVs again: a newer browser feature had stopped the login screen and controller from loading on the TV.' },

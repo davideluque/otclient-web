@@ -28,6 +28,12 @@ export interface ProxyProbePort {
 }
 
 export interface ProxyProbe extends ProxyProbePort {
+  /**
+   * Ping now instead of waiting out the interval, for a listener that just
+   * started (the metrics overlay mounts after the hello's first sample was
+   * already reported). A no-op until the proxy has said hello.
+   */
+  sampleNow(): void;
   destroy(): void;
 }
 
@@ -91,6 +97,9 @@ export function createProxyProbe(opts: ProxyProbeOptions): ProxyProbe {
         });
         pending = null;
       }
+    },
+    sampleNow() {
+      if (timer !== null) ping();
     },
     detach() {
       stop();

@@ -516,6 +516,21 @@ describe('reconnect screen', () => {
     expect(login).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the waiting list and its Cancel button through network changes', () => {
+    state('disconnected');
+    vi.advanceTimersByTime(0);
+    state('queued');
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onQueue?.({ message: 'You are at place 3.', seconds: 60 });
+    for (const change of ['offline', 'online']) {
+      window.dispatchEvent(new Event(change));
+      expect(panel().hidden).toBe(true);
+      expect(root.querySelector('.reconnecting')).toBeNull();
+      expect(button('cancel-queue').hidden).toBe(false);
+    }
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
   it('says when this device is offline and tries as soon as it is back', () => {
     state('disconnected');
     vi.advanceTimersByTime(0);

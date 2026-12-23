@@ -105,11 +105,11 @@ export function createReconnector(options: ReconnectorOptions) {
     stopped = reason;
     changed();
   }
+  const outsideWindow = (at: number) => at - (startedAt ?? at) > RECONNECT_WINDOW_MS;
   function schedule(): void {
     if (options.idleMs() > AWAY_MS) { stop('away'); return; }
-    const delay = reconnectDelay(failures);
-    if (now() + delay - (startedAt ?? now()) > RECONNECT_WINDOW_MS) { stop('exhausted'); return; }
-    dueAt = now() + delay;
+    dueAt = now() + reconnectDelay(failures);
+    if (outsideWindow(dueAt)) { stop('exhausted'); return; }
     phase = 'waiting';
     stopped = null;
     tick();
@@ -119,7 +119,13 @@ export function createReconnector(options: ReconnectorOptions) {
     changed();
     clearTimeout(timer);
     // Always through a timer: a drop is reported from inside the client's own state change.
-    timer = setTimeout(() => { if (dueAt - now() <= 0) begin(); else tick(); }, Math.max(0, Math.min(1000, left)));
+    timer = setTimeout(() => { if (dueAt - now() <= 0) due(); else tick(); }, Math.max(0, Math.min(1000, left)));
+  }
+  /** The countdown ended, perhaps long ago: a suspended page fires its timers late. */
+  function due(): void {
+    if (options.idleMs() > AWAY_MS) stop('away');
+    else if (outsideWindow(now())) stop('exhausted');
+    else begin();
   }
   function begin(): void {
     phase = 'trying';
@@ -172,7 +178,11 @@ export function createReconnector(options: ReconnectorOptions) {
     /** The attempt reached its next step: the server gets the full time again. */
     progress(): void { if (phase === 'trying') expectAnswer(); },
     /** The attempt is in the server's waiting list, which has its own countdown. */
-    queued(): void { if (phase === 'trying') clearTimeout(timer); },
+    queued(): void {
+      if (phase !== 'trying') return;
+      clearTimeout(timer);
+      changed();
+    },
     /** Report the status again: the page's wording depends on more than this. */
     refresh(): void { if (phase !== 'idle') changed(); },
     /** Forget the interruption: logout, another login, or back to the form. */

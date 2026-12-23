@@ -107,6 +107,25 @@ describe('createReconnector', () => {
     expect(attempt).toHaveBeenCalledTimes(4);
   });
 
+  it('checks the window and the player again when a suspended page fires the timer late', () => {
+    const r = make();
+    r.lost(); vi.advanceTimersByTime(0); r.failed();
+    vi.setSystemTime(Date.now() + 180_000);
+    vi.advanceTimersByTime(1000);
+    expect(status).toMatchObject({ phase: 'stopped', stopped: 'exhausted' });
+    expect(attempt).toHaveBeenCalledTimes(1);
+    r.wake(); // the player looks at the page again
+    expect(attempt).toHaveBeenCalledTimes(2);
+
+    r.failed();
+    idle = AWAY_MS + 1;
+    vi.advanceTimersByTime(1000);
+    expect(status).toMatchObject({ phase: 'stopped', stopped: 'away' });
+    expect(attempt).toHaveBeenCalledTimes(2);
+    r.tryNow();
+    expect(attempt).toHaveBeenCalledTimes(3);
+  });
+
   it('gives up a hung attempt, but not one in the waiting list', () => {
     const r = make();
     r.lost(); vi.advanceTimersByTime(0);

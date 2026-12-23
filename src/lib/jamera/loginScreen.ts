@@ -158,9 +158,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   });
   function showReconnect(status: ReconnectStatus): void {
     const shown = !ui.reconnectPanel.hidden;
-    ui.reconnectPanel.hidden = status.phase === 'idle';
-    ui.container.classList.toggle('reconnecting', status.phase !== 'idle');
-    if (status.phase === 'idle') return;
+    // The waiting list has its own countdown and Cancel button in the form.
+    const hidden = status.phase === 'idle' || client.getState() === 'queued';
+    ui.reconnectPanel.hidden = hidden;
+    ui.container.classList.toggle('reconnecting', !hidden);
+    if (hidden) return;
     const text = reconnectText(status, lossReason, selectedCharacter?.name ?? '', navigator.onLine === false);
     ui.reconnectReason.textContent = text.reason;
     ui.reconnectProgress.textContent = text.progress;
@@ -249,12 +251,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       selectionGeneration++;
       disarmAutoCharacterPick();
     }
-    // The waiting list has its own countdown and Cancel button in the form.
-    if (state === 'queued') {
-      reconnector.queued();
-      ui.container.classList.remove('reconnecting');
-      ui.reconnectPanel.hidden = true;
-    }
+    if (state === 'queued') reconnector.queued();
     if (state === 'entering_game') reconnector.progress();
     if (state === 'in_game') {
       reconnector.entered();

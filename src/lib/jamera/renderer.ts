@@ -26,9 +26,9 @@ import type { PlaybackSample, PlaybackState, RenderPos } from '../render/motion/
 import {
   RENDER_DELAY_MS, STEP_GLIDE_DEFAULT_MS, appendPlaybackSample, playbackStateAt,
 } from '../render/motion/playout';
-import { expectedStepMs, forwardStateAt } from '../render/motion/forward';
+import { expectedStepMs, forwardStateAt, serverStepMs } from '../render/motion/forward';
 import {
-  confirmSelfMoves, prewalkActiveStep, prewalkStateAt, settlePrewalk, type PrewalkState,
+  prewalkActiveStep, prewalkStateAt, reconcileSelfMoves, settlePrewalk, type PrewalkState,
 } from '../render/motion/prewalk';
 import { directionFromStepDelta } from '../player';
 import { TILE_SIZE } from '../../constants';
@@ -204,8 +204,10 @@ export function bindRenderer(
   let seenSelfPos = { x: world.playerX, y: world.playerY, z: world.playerZ };
 
   // The server's formula for the step the creature just took: ground
-  // speed of the tile it LEFT over its current speed (0x8F updates keep
-  // WorldCreature.speed fresh, so hastes shorten the glide immediately).
+  // speed of the tile it ENTERED over its current speed — the server
+  // holds it there that long before its next step (Creature::getStepDuration
+  // reads the tile it stands on). 0x8F updates keep WorldCreature.speed
+  // fresh, so hastes shorten the glide immediately.
   const groundSpeedAt = (x: number, y: number, z: number): number => {
     const groundId = world.getTile(x, y, z)?.items[0]?.id;
     const groundAttr = groundId !== undefined
@@ -215,7 +217,7 @@ export function bindRenderer(
   };
   const stepMsFor = (c: WorldCreature, from: PlaybackSample): number => {
     const diagonal = from.x !== c.x && from.y !== c.y;
-    return expectedStepMs(c.speed, groundSpeedAt(from.x, from.y, from.z), diagonal);
+    return expectedStepMs(c.speed, groundSpeedAt(c.x, c.y, c.z), diagonal);
   };
 
   const playbackFor = (c: WorldCreature): { samples: PlaybackSample[]; cadence: number } => {
@@ -415,15 +417,11 @@ export function bindRenderer(
       const delta = world.selfSteps - seenSelfSteps;
       seenSelfSteps = world.selfSteps;
       const pos = { x: world.playerX, y: world.playerY, z: world.playerZ };
-      if (delta > 0) {
-        // A step nothing predicted (follow, chase) glides over the server's
-        // next-step delay: the ground of the tile entered, doubled after a
-        // diagonal (otserv Creature::getSleepTicks/getStepDuration).
-        const diagonal = pos.x !== seenSelfPos.x && pos.y !== seenSelfPos.y;
-        const stepMs = expectedStepMs(world.getCreature(world.playerCreatureId)?.speed ?? 0,
-          groundSpeedAt(pos.x, pos.y, pos.z), diagonal);
-        confirmSelfMoves(prewalk, delta, pos, now, { from: seenSelfPos, stepMs });
-      }
+      // A step nothing predicted (follow, chase) glides over the server's
+      // next-step delay: the ground of the tile entered, doubled after a
+      // diagonal (otserv Creature::getSleepTicks/getStepDuration).
+      reconcileSelfMoves(prewalk, seenSelfPos, pos, delta, now, (to, diagonal) =>
+        serverStepMs(world.getCreature(world.playerCreatureId)?.speed ?? 0, groundSpeedAt(to.x, to.y, to.z), diagonal));
       seenSelfPos = pos;
       settlePrewalk(prewalk, now, RENDER_DELAY_MS);
       // Face the predicted step as it happens. The server only turns

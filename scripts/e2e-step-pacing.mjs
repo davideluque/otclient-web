@@ -67,6 +67,43 @@ test('the mock limits a real keyboard hold to the speed of the occupied ground',
   }
 });
 
+test('the pre-walk glides each tile over the time the server holds it there (#450)', async ({ page }) => {
+  const recordedSteps = await enterGroundStrip(page);
+  // Sample the live prediction chain, keyed by the tile entered. A timer,
+  // not rAF: software WebGL can hold frames back for most of a step.
+  await page.evaluate(() => {
+    const glides = {};
+    window.__glides = glides;
+    setInterval(() => {
+      for (const step of window.jameraPrewalk.steps) {
+        if (step.glideFrom) continue;
+        glides[step.toX] = { startAt: step.startAt, stepMs: step.stepMs };
+      }
+    }, 10);
+  });
+  await page.keyboard.down('ArrowRight');
+  try {
+    await page.waitForFunction(() => window.jameraWorld.playerX >= 105, null, { timeout: 15_000 });
+  } finally {
+    await page.keyboard.up('ArrowRight');
+  }
+  const steps = await recordedSteps();
+  const glides = await page.evaluate(() => window.__glides);
+  expect(steps.length).toBeGreaterThanOrEqual(5);
+  for (let i = 0; i < steps.length; i++) {
+    const { x, ms } = steps[i];
+    // The server charges the ground of the tile entered: road 454, grass 681.
+    expect(ms).toBe(occupiedStepMs(x));
+    // The prediction glides into x for exactly that long (no catch-up dash).
+    expect(glides[x], `glide into ${x}`).toEqual({ startAt: expect.any(Number), stepMs: ms });
+    if (i > 0 && glides[steps[i - 1].x]) {
+      // Predicted starts are spaced like the server's executed steps.
+      const predicted = glides[x].startAt - glides[steps[i - 1].x].startAt;
+      expect(Math.abs(predicted - (steps[i].at - steps[i - 1].at))).toBeLessThanOrEqual(40);
+    }
+  }
+});
+
 // The proxy forwards TCP chunks. Only a complete OT frame whose first
 // payload byte is a map step acknowledges movement in this mock scenario.
 function readFrameOpcodes(onOpcode) {

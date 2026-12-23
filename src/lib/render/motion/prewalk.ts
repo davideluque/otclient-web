@@ -10,8 +10,16 @@ import type { PlaybackState, RenderPos } from './types';
  * for 180 ms and then stands waiting for the next confirmation — the
  * step–pause–step stutter. Prediction removes the wait: the glide starts
  * the moment the walk packet leaves, over the step duration the server
- * will actually take (expectedStepMs), and the confirmation merely
+ * will actually take (the ground of the tile entered over the player's
+ * speed, Creature::getStepDuration), and the confirmation merely
  * validates it afterwards.
+ *
+ * Timing model (#450). Steps live on the SEND clock: a move sent from rest
+ * at `t` starts at `t` (the server walks it on arrival, one way later,
+ * and every later arrival is shifted by the same one-way delay). The
+ * server announces a step when it STARTS it, so a confirmation landing at
+ * `now` says the step began at `now − round trip` on this clock — not
+ * that it finished.
  *
  * The module is a pure state machine over timestamped predicted steps so
  * the timing rules are unit-testable. It never touches the world or the
@@ -39,6 +47,19 @@ export const PREWALK_CONFIRM_GRACE_MS = 800;
  * compressLaggingGlide), the remainder finishes within this window.
  */
 export const PREWALK_CATCHUP_MS = 120;
+
+/**
+ * How far behind the server a predicted glide may start before a
+ * confirmation pulls it in. Confirmations that arrive faster than the
+ * round-trip estimate read as lag, so this absorbs ordinary jitter.
+ */
+export const PREWALK_LAG_TOLERANCE_MS = 40;
+
+/** Jamera's scheduler floor: a move queued in a step's last 50 ms waits 50 ms. */
+const SCHEDULER_MIN_MS = 50;
+
+/** From-rest round trips kept for the estimate (the smallest wins). */
+const RTT_SAMPLES = 8;
 
 /** Server delay factor for a diagonal requested mid-step (Creature::getWalkDelay). */
 const DIAGONAL_WAIT_FACTOR = 1.5;
@@ -70,6 +91,8 @@ export interface PrewalkStep {
   stepMs: number;
   /** The server echoed this step back (0x65–0x68 row update landed). */
   confirmed: boolean;
+  /** Sent from rest (started at its send): its confirmation times a round trip. */
+  fromRest?: boolean;
 }
 
 export interface PrewalkState {
@@ -79,15 +102,42 @@ export interface PrewalkState {
   lastConfirmedAt: number;
   /** The chain came from a 0x64 route rather than per-step sends. */
   fromRoute: boolean;
+  /** Recent send→confirmation times of steps sent from rest, newest last. */
+  roundTrips: number[];
 }
 
 export function createPrewalk(): PrewalkState {
-  return { steps: [], lastConfirmedAt: 0, fromRoute: false };
+  return { steps: [], lastConfirmedAt: 0, fromRoute: false, roundTrips: [] };
 }
 
+/**
+ * The round trip used to date a confirmation, or undefined before the
+ * first step from rest confirmed. The smallest recent sample: a slow
+ * outlier would date steps too early and pull glides in for nothing,
+ * while a fast one only lets a real lag go uncorrected.
+ */
+export function prewalkRoundTrip(pw: PrewalkState): number | undefined {
+  return pw.roundTrips.length > 0 ? Math.min(...pw.roundTrips) : undefined;
+}
+
+/** Drop the chain. The round-trip estimate outlives it: it describes the link. */
 export function flushPrewalk(pw: PrewalkState): void {
   pw.steps.length = 0;
   pw.fromRoute = false;
+}
+
+/**
+ * The server cancelled a walk (0xB5): drop the predictions it has not
+ * confirmed. Confirmed steps happened on the server and keep gliding.
+ */
+export function cancelPrewalk(pw: PrewalkState): void {
+  const kept = pw.steps.filter((s) => s.confirmed);
+  if (kept.length === 0) {
+    flushPrewalk(pw);
+    return;
+  }
+  pw.steps.length = 0;
+  pw.steps.push(...kept);
 }
 
 export function stepDestination(from: { x: number; y: number; z: number }, dir: WalkDirection) {
@@ -128,18 +178,24 @@ export function beginStep(
   const fromY = last ? last.toY : anchor.y;
   const z = last ? last.z : anchor.z;
   const { dx, dy } = DIR_DELTA[dir];
-  // A diagonal requested mid-step waits 1.5× the step's remainder on the
-  // server (Creature::getWalkDelay); a straight one waits it out exactly.
-  const remaining = last ? Math.max(0, last.startAt + last.stepMs - now) : 0;
+  // A move reaching the server mid-step waits for the step to end
+  // (Game::playerMove → setNextWalkTask): a diagonal 1.5× the remainder
+  // (Creature::getWalkDelay), and never less than the scheduler's 50 ms.
+  // The remainder at arrival equals the remainder at send on this clock.
+  const remaining = last ? last.startAt + last.stepMs - now : 0;
+  const wait = remaining > 0
+    ? Math.max(SCHEDULER_MIN_MS, remaining * (dx !== 0 && dy !== 0 ? DIAGONAL_WAIT_FACTOR : 1))
+    : 0;
   pw.steps.push({
     fromX,
     fromY,
     toX: fromX + dx,
     toY: fromY + dy,
     z,
-    startAt: now + remaining * (dx !== 0 && dy !== 0 ? DIAGONAL_WAIT_FACTOR : 1),
+    startAt: now + wait,
     stepMs,
     confirmed: false,
+    fromRest: wait === 0 && !pw.steps.some((s) => !s.confirmed),
   });
 }
 
@@ -151,24 +207,28 @@ export function beginStep(
  * replaces its current walk. The pending cap doesn't apply: the whole
  * route is legitimately outstanding server-side, and a mispredicted
  * tail flushes at the first disagreeing confirmation like any other
- * mismatch. Step durations come per tile from `stepMsFrom` — ground
- * changes along the route change the pace.
+ * mismatch. Step durations come per tile from `stepMsInto` — the ground
+ * of the tile each step enters, as the server charges it.
  */
 export function beginRoute(
   pw: PrewalkState,
   anchor: { x: number; y: number; z: number },
   route: ReadonlyArray<WalkDirection>,
   now: number,
-  stepMsFrom: (from: { x: number; y: number; z: number }, diagonal: boolean) => number,
+  stepMsInto: (to: { x: number; y: number; z: number }, diagonal: boolean) => number,
 ): void {
-  flushPrewalk(pw);
+  // Like a cancel: drop what the server has not confirmed, but let a
+  // confirmed glide finish, or the camera would snap onto its tile (#688
+  // review). The route continues from it once it ends.
+  pw.steps = pw.steps.filter((s) => s.confirmed && s.startAt + s.stepMs > now);
+  const last = pw.steps[pw.steps.length - 1];
   pw.fromRoute = true;
-  let from = anchor;
-  let startAt = now;
+  let from = last ? { x: last.toX, y: last.toY, z: last.z } : anchor;
+  let startAt = last ? Math.max(now, last.startAt + last.stepMs) : now;
   for (const dir of route) {
     const { dx, dy } = DIR_DELTA[dir];
     const diagonal = dx !== 0 && dy !== 0;
-    const stepMs = stepMsFrom(from, diagonal);
+    const stepMs = stepMsInto({ x: from.x + dx, y: from.y + dy, z: from.z }, diagonal);
     pw.steps.push({
       fromX: from.x,
       fromY: from.y,
@@ -245,44 +305,73 @@ export function confirmStep(
   }
   step.confirmed = true;
   pw.lastConfirmedAt = now;
-  compressLaggingGlide(pw, step, now);
+  if (step.fromRest && !step.glideFrom) {
+    pw.roundTrips = [...pw.roundTrips, now - step.startAt].slice(-RTT_SAMPLES);
+  } else {
+    pullInLaggingGlide(pw, step, now);
+  }
   confirmObserver?.('match');
   return true;
 }
 
 /**
- * Drift correction. A confirmation means the server FINISHED this step;
- * a predicted glide still scheduled to run well past it was built from
- * an overestimated duration (wrong ground guess, a haste, a server
- * pacing quirk) — and because every later step chains on this one's
- * end, the error would compound until the character walked seconds
- * behind the world, then snapped. Compress the remainder instead: keep
- * the currently rendered position fixed (same interpolation fraction
- * at `now`), pull the glide's end in to a short catch-up window, and
- * shift the chained steps up by the time saved. Underestimated
- * durations need no counterpart — the chain rests at its tail and the
- * next send re-anchors to the send clock.
+ * Drift correction. A confirmation dates the server's START of this step:
+ * `now − round trip` on the send clock. A predicted glide that starts
+ * well after that was chained behind an overestimated duration (a haste
+ * the prediction missed) — and because every later step chains on this
+ * one's end, the error would compound until the character walked seconds
+ * behind the world, then snapped. Pull the glide in by the lag instead:
+ * keep the currently rendered position fixed (same interpolation fraction
+ * at `now`), end the glide that much sooner (never inside the catch-up
+ * window), and shift the chained steps up by the time saved. A glide
+ * that starts on time is left alone, however long it is: the server
+ * holds the tile for that whole duration (#450). Without a round trip
+ * measured yet nothing is corrected.
  */
-function compressLaggingGlide(pw: PrewalkState, step: PrewalkStep, now: number): void {
-  const end = step.startAt + step.stepMs;
-  // A glide the confirmation beat entirely (delivery burst, chained
-  // route tail) keeps its chained start — pulling it to `now` would
-  // overlap the previous, still-running glide — and dashes the tile in
-  // one window from there.
-  const targetEnd = Math.max(now, step.startAt) + PREWALK_CATCHUP_MS;
-  if (end <= targetEnd) return; // glide on time — the healthy case
-  const shift = end - targetEnd;
-  if (now > step.startAt) {
-    // Mid-glide: solve startAt'/stepMs' so the interpolation fraction at
-    // `now` is unchanged (the character must not jump) while the glide
-    // ends at targetEnd. u < 1 because now < end.
-    const u = (now - step.startAt) / step.stepMs;
-    step.startAt = (now - u * targetEnd) / (1 - u);
+function pullInLaggingGlide(pw: PrewalkState, step: PrewalkStep, now: number): void {
+  const rtt = prewalkRoundTrip(pw);
+  if (rtt === undefined) return;
+  const serverStart = now - rtt;
+  const lag = step.startAt - serverStart;
+  if (lag <= PREWALK_LAG_TOLERANCE_MS) return; // on time — the healthy case
+  const oldEnd = step.startAt + step.stepMs;
+  const index = pw.steps.indexOf(step);
+  // Glides before this step still on screen (a slow effect that ended
+  // mid-step left them too long) finish first, sharing the catch-up
+  // window; otherwise the camera would wait them out and fall tiles
+  // behind (#688 review).
+  const behind = pw.steps.slice(0, index).filter((s) => s.startAt + s.stepMs > now);
+  let t = now;
+  for (const s of behind) {
+    // Only ever sooner: a glide already ending inside its share keeps its
+    // end, or it would run past the next glide's start and jump (#688).
+    t = retimeGlide(s, now, t, Math.min(s.startAt + s.stepMs, t + PREWALK_CATCHUP_MS / behind.length));
   }
-  step.stepMs = targetEnd - step.startAt;
-  for (let k = pw.steps.indexOf(step) + 1; k < pw.steps.length; k++) {
+  // This step then runs to the server's end, never inside the window.
+  const targetEnd = Math.max(serverStart + step.stepMs, Math.max(now, t) + PREWALK_CATCHUP_MS);
+  if (targetEnd >= oldEnd) return;
+  retimeGlide(step, now, t, targetEnd);
+  const shift = oldEnd - targetEnd;
+  for (let k = index + 1; k < pw.steps.length; k++) {
     pw.steps[k].startAt -= shift;
   }
+}
+
+/**
+ * End a glide at `end`. One already running keeps its interpolation
+ * fraction at `now`, so the character does not jump; one not yet started
+ * begins at `from` (where the glide before it now ends). Returns `end`.
+ */
+function retimeGlide(s: PrewalkStep, now: number, from: number, end: number): number {
+  if (now > s.startAt) {
+    // u < 1 because the glide is still running at `now`.
+    const u = (now - s.startAt) / s.stepMs;
+    s.startAt = (now - u * end) / (1 - u);
+  } else {
+    s.startAt = Math.min(s.startAt, Math.max(from, now));
+  }
+  s.stepMs = end - s.startAt;
+  return end;
 }
 
 /**
@@ -309,6 +398,28 @@ export function confirmSelfMoves(
     }
     const pos = k === count - 1 ? finalPos : { x: pending.toX, y: pending.toY, z: pending.z };
     if (!confirmStep(pw, pos, now)) return;
+  }
+}
+
+/**
+ * The renderer's per-frame reconciliation: `delta` new self steps since
+ * the last frame, from `prev` to `pos`. Steps confirm or glide; a move
+ * without a step (a teleport or a floor-change resync, i.e. a full map
+ * description) flushes, since no prediction describes the new place.
+ */
+export function reconcileSelfMoves(
+  pw: PrewalkState,
+  prev: { x: number; y: number; z: number },
+  pos: { x: number; y: number; z: number },
+  delta: number,
+  now: number,
+  stepMsInto: (to: { x: number; y: number; z: number }, diagonal: boolean) => number,
+): void {
+  if (delta > 0) {
+    const diagonal = pos.x !== prev.x && pos.y !== prev.y;
+    confirmSelfMoves(pw, delta, pos, now, { from: prev, stepMs: stepMsInto(pos, diagonal) });
+  } else if (pos.x !== prev.x || pos.y !== prev.y || pos.z !== prev.z) {
+    flushPrewalk(pw);
   }
 }
 

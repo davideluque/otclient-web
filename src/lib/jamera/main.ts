@@ -42,9 +42,9 @@ import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
-import { expectedStepMs } from '../render/motion/forward';
+import { serverStepMs } from '../render/motion/forward';
 import {
-  beginRoute, beginStep, createPrewalk, flushPrewalk, prewalkContinuation, prewalkStateAt,
+  beginRoute, beginStep, cancelPrewalk, createPrewalk, flushPrewalk, prewalkContinuation, prewalkStateAt, stepDestination,
 } from '../render/motion/prewalk';
 import { resolveSelfMotionMode } from '../render/motion/selfMotion';
 import { createJoystick } from '../joystick';
@@ -830,7 +830,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             { x: world.playerX, y: world.playerY, z: world.playerZ },
             route,
             performance.now(),
-            (from, diagonal) => selfStepMsFrom(world, from, diagonal),
+            (to, diagonal) => selfStepMsInto(world, to, diagonal),
           );
           // Same idle-start wake as onStepSent: a tap from a still
           // scene arms no rAF loop and gets no world change until the
@@ -952,41 +952,48 @@ let teardownMovement: (() => void) | null = null;
 // so a dead session's predictions never render into a new one. Fed by the
 // walk controller (sends), reconciled and drawn by the renderer.
 const selfPrewalk = createPrewalk();
+if (import.meta.env.DEV) {
+  // Dev-only hook: e2e compares the predicted glides with the paced mock.
+  (window as unknown as { jameraPrewalk: typeof selfPrewalk }).jameraPrewalk = selfPrewalk;
+}
 
 /**
- * The step duration the server will charge for a predicted step leaving
- * `from`: that tile's ground speed over the player's current speed.
- * Before the atlas is ready there is no ground attribute to read;
- * expectedStepMs falls back to its default ground.
+ * The step duration the server will charge for a step entering `to`:
+ * that tile's ground speed over the player's current speed, exactly as
+ * Creature::getStepDuration computes it once the player stands there
+ * (#450). Before the atlas is ready there is no ground attribute to read;
+ * serverStepMs falls back to its default ground.
  */
-function selfStepMsFrom(
+function selfStepMsInto(
   world: GameWorld,
-  from: { x: number; y: number; z: number },
+  to: { x: number; y: number; z: number },
   diagonal: boolean,
 ): number {
   const speed = world.getCreature(world.playerCreatureId)?.speed ?? 0;
-  const groundId = world.getTile(from.x, from.y, from.z)?.items[0]?.id;
+  const groundId = world.getTile(to.x, to.y, to.z)?.items[0]?.id;
   const groundAttr = groundId !== undefined && assetPipeline.atlas
     ? assetPipeline.atlas.datIndex.get(groundId)?.attrs.get(DatAttr.Ground)
     : undefined;
-  return expectedStepMs(speed, typeof groundAttr === 'number' ? groundAttr : 0, diagonal);
+  return serverStepMs(speed, typeof groundAttr === 'number' ? groundAttr : 0, diagonal);
 }
 
 /**
  * Duration for the NEXT held-direction step, which leaves the prediction
- * chain's continuation tile — not the (older) confirmed position.
- * prewalkContinuation skips a route's unconfirmed tail, which beginStep
- * is about to drop (Codex review, #305).
+ * chain's continuation tile — not the (older) confirmed position — and
+ * is charged for the tile it enters. prewalkContinuation skips a route's
+ * unconfirmed tail, which beginStep is about to drop (Codex review, #305).
  */
-function predictedSelfStepMs(world: GameWorld, diagonal = false): number {
+function predictedSelfStepMs(world: GameWorld, dir: WalkDirection): number {
   const from = prewalkContinuation(selfPrewalk)
     ?? { x: world.playerX, y: world.playerY, z: world.playerZ };
-  return selfStepMsFrom(world, from, diagonal);
+  return selfStepMsInto(world, stepDestination(from, dir), dir >= 4);
 }
 
 function bindMovementInput(client: GameClient, world: GameWorld): void {
   teardownMovement?.();
   flushPrewalk(selfPrewalk);
+  // A new session is a new link: its round trip is measured afresh.
+  selfPrewalk.roundTrips = [];
 
   let joystickDir: Direction | null = null;
   const joystick = createJoystick({ onChange: (dir) => { joystickDir = dir; } });
@@ -1012,7 +1019,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       { x: world.playerX, y: world.playerY, z: world.playerZ },
       dir,
       now,
-      predictedSelfStepMs(world, dir >= 4),
+      predictedSelfStepMs(world, dir),
     );
     // Wake the renderer: starting from idle there is no armed rAF loop
     // and no world change until the confirmation — exactly the round
@@ -1037,23 +1044,18 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     canRepeat: dir => joystickDir !== null || keyboard.heldDirection !== null || !!controller?.stillHolding(dir),
     onStepSent: playtest ? (dir, now) => { playtest.stepSent(); predictStep?.(dir, now); } : predictStep,
     // Paces the first lookahead so a tap is one step (#449).
-    stepMs: destination => {
-      const item = world.getTile(destination.x, destination.y, destination.z)?.items[0];
-      const ground = item && assetPipeline.atlas?.datIndex.get(item.id)?.attrs.get(DatAttr.Ground);
-      const speed = world.getCreature(world.playerCreatureId)?.speed;
-      return speed ? Math.floor(1000 * (typeof ground === 'number' && ground > 0 ? ground : 150) / speed)
-        : predictedSelfStepMs(world);
-    },
+    stepMs: destination => selfStepMsInto(world, destination, false),
     onBlocked: playtest ? (gate) => playtest.walkBlocked(gate) : undefined,
   });
   // GameWorld snaps the facing on 0xB5; the controller flushes its
   // pipeline so a rejected step stops the walk instantly. The wire
   // direction pins the suppression to the direction that actually hit
-  // the wall. The prediction chain flushes with it — its head step is
-  // the one the server just rejected.
+  // the wall. The prediction chain drops its unconfirmed steps; a glide
+  // the server already confirmed keeps playing, since 0xB5 also aborts
+  // routes and a jump back would move the camera (#688 review).
   world.onCancelWalk = (dir) => {
     walker.cancel(dir as WalkDirection);
-    flushPrewalk(selfPrewalk);
+    cancelPrewalk(selfPrewalk);
   };
 
   teardownMovement = () => {

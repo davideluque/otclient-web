@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameClient } from '../lib/net/common/GameClient';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { JameraGameProtocol } from '../lib/net/7.6/jamera/JameraGameProtocol';
+import { classifyRefusal } from '../lib/net/8.6/loginProtocol';
+import { DEFAULT_86_CONFIG } from '../lib/net/8.6/GameProtocol';
+
+class FakeSocket {
+  static readonly OPEN = 1;
+  static last: FakeSocket;
+  binaryType = '';
+  readyState = 1;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: ArrayBuffer }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: ((event: { code: number; reason: string }) => void) | null = null;
+  constructor() { FakeSocket.last = this; }
+  send(): void {}
+  close(): void {}
+  frame(...payload: number[]): void {
+    this.onmessage?.({ data: Uint8Array.of(payload.length & 255, payload.length >> 8, ...payload).buffer });
+  }
+}
+const text = (value: string) => [value.length & 255, value.length >> 8, ...Array.from(value, (c) => c.charCodeAt(0))];
+const PING = 0x1e;
+
+async function enter(protocol: GameProtocol) {
+  const events = { onStateChange: vi.fn(), onDisconnect: vi.fn(), onLoginError: vi.fn() };
+  const client = new GameClient('ws://proxy', events, protocol);
+  // @ts-expect-error driving private state for the test
+  client.state = 'character_list';
+  // @ts-expect-error seeding the account login() would have stored
+  client.account = '1';
+  const selecting = client.selectCharacter({ name: 'Trinity', worldName: 'W', worldIp: '127.0.0.1', worldPort: 1 });
+  const socket = FakeSocket.last;
+  socket.onopen?.();
+  await selecting;
+  return { client, socket, events };
+}
+
+beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('WebSocket', FakeSocket); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe('why the connection ended', () => {
+  it('keeps the proxy close code of a refused game login', async () => {
+    const { client, socket, events } = await enter(new GameProtocol());
+    socket.onclose?.({ code: 1013, reason: 'limit' });
+    expect(client.failure).toMatchObject({ refusal: 'later' });
+    expect(events.onLoginError).toHaveBeenCalledWith(client.failure!.text);
+  });
+
+  it('prefers the reason the server sent during play over the close that follows', async () => {
+    const { client, socket } = await enter(new GameProtocol());
+    socket.frame(PING);
+    socket.frame(0x14, ...text('You are already logged in.'));
+    socket.onclose?.({ code: 1006, reason: '' });
+    expect(client.failure).toEqual({ text: 'You are already logged in.' });
+  });
+
+  it('classifies a refusal through the protocol and defaults to final', async () => {
+    const jamera = await enter(new JameraGameProtocol());
+    jamera.socket.frame(0x14, ...text('You are already logged in.'));
+    expect(jamera.client.failure?.refusal).toBe('later');
+    const plain = await enter(new GameProtocol());
+    plain.socket.frame(0x14, ...text('You are already logged in.'));
+    expect(plain.client.failure?.refusal).toBe('final');
+  });
+});
+
+describe('8.6 refusals', () => {
+  it.each([
+    'You are already logging in.',
+    'You are already logged in.',
+    'Character data is still being saved. Please try again in a few seconds.',
+    'Login timed out waiting for save to complete.',
+    'The game is just going down.\nPlease try again later.',
+    'Server is currently closed.\nPlease try again later.',
+    'Gameworld is starting up. Please wait.',
+    'You may only login with one character\nof your account at the same time.',
+  ])('%s passes by itself', (message) => { expect(classifyRefusal(message)).toBe('later'); });
+
+  it('stops for the login block and for everything else', () => {
+    expect(classifyRefusal('Too many failed login attempts. Please try again later.')).toBe('blocked');
+    expect(classifyRefusal('Account name or password is not correct.')).toBe('final');
+    expect(classifyRefusal('Your account has been banned until tomorrow.')).toBe('final');
+  });
+});
+
+describe('silent connections', () => {
+  const quick = () => new GameProtocol({ silenceTimeoutMs: 15_000 });
+
+  it('is on for 8.6 and off for 7.6', () => {
+    expect(DEFAULT_86_CONFIG.silenceTimeoutMs).toBe(15_000);
+    expect(new GameProtocol().config.silenceTimeoutMs).toBeUndefined();
+  });
+
+  it('ends a session whose pings stop', async () => {
+    const { client, socket, events } = await enter(quick());
+    for (let i = 0; i < 12; i++) { socket.frame(PING); vi.advanceTimersByTime(5000); }
+    expect(client.getState()).toBe('in_game');
+    vi.advanceTimersByTime(15_000);
+    expect(client.getState()).toBe('disconnected');
+    expect(client.failure?.text).toContain('stopped answering');
+    expect(events.onDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not judge a server that has never pinged', async () => {
+    const { client, socket } = await enter(quick());
+    socket.frame(0x0a);
+    vi.advanceTimersByTime(120_000);
+    expect(client.getState()).toBe('in_game');
+  });
+
+  it('survives a device that slept: one late check is not a silence', async () => {
+    const { client, socket } = await enter(quick());
+    socket.frame(PING);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    vi.advanceTimersByTime(3000);
+    expect(client.getState()).toBe('in_game');
+  });
+
+  it('keepalives are not player actions', async () => {
+    const { client, socket } = await enter(quick());
+    socket.frame(PING);
+    client.ping();
+    expect(client.lastActionAt).toBe(0);
+    client.send(client.getProtocol().actions.buildLogout());
+    expect(client.lastActionAt).toBe(Date.now());
+  });
+});

@@ -1,6 +1,135 @@
-import { expect, it } from 'vitest';
-import { reconnectDelay } from '../lib/net/common/reconnect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ATTEMPT_TIMEOUT_MS, AWAY_MS, createReconnector, describeClose, reconnectDelay, type ReconnectStatus,
+} from '../lib/net/common/reconnect';
 
-it('allows the first attempt, backs off between failures and stops after three', () => {
-  expect([0,1,2,3,4].map(reconnectDelay)).toEqual([0,1000,2000,null,null]);
+it('tries at once, then backs off to 15 seconds', () => {
+  expect([0, 1, 2, 3, 4, 5, 9].map(reconnectDelay)).toEqual([0, 1000, 2000, 4000, 8000, 15_000, 15_000]);
+});
+
+it('puts the proxy close codes in plain words', () => {
+  expect(describeClose(1013)).toMatchObject({ refusal: 'later', text: expect.stringContaining('Too many') });
+  expect(describeClose(1011)).toMatchObject({ refusal: 'later', text: expect.stringContaining('not available') });
+  expect(describeClose(1012)).toMatchObject({ refusal: 'later', text: expect.stringContaining('restarting') });
+  expect(describeClose(1008)).toMatchObject({ refusal: 'final' });
+  expect(describeClose(1006)).toBeNull();
+});
+
+describe('createReconnector', () => {
+  let idle = 0;
+  let status: ReconnectStatus;
+  const attempt = vi.fn();
+  const abort = vi.fn();
+  function make() {
+    return createReconnector({ attempt, abort, changed: (next) => { status = next; }, idleMs: () => idle });
+  }
+  beforeEach(() => { vi.useFakeTimers(); idle = 0; attempt.mockReset(); abort.mockReset(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('starts after the drop is handled, counts down, and stops after about two minutes', () => {
+    const r = make();
+    r.lost();
+    expect(attempt).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(0);
+    expect(attempt).toHaveBeenCalledTimes(1);
+    r.failed();
+    r.failed(); // a second report of the same failure
+    expect(status).toMatchObject({ phase: 'waiting', attempt: 2, seconds: 1 });
+    vi.advanceTimersByTime(1000);
+    r.failed();
+    expect(status).toMatchObject({ attempt: 3, seconds: 2 });
+    vi.advanceTimersByTime(1000);
+    expect(status.seconds).toBe(1);
+    const begin = Date.now() - 2000;
+    for (let i = 0; i < 40 && status.phase !== 'stopped'; i++) {
+      vi.advanceTimersByTime(15_000);
+      r.failed();
+    }
+    expect(status).toMatchObject({ phase: 'stopped', stopped: 'exhausted' });
+    expect(Date.now() - begin).toBeGreaterThan(90_000);
+    expect(Date.now() - begin).toBeLessThanOrEqual(125_000);
+    const made = attempt.mock.calls.length;
+    vi.advanceTimersByTime(600_000);
+    expect(attempt).toHaveBeenCalledTimes(made);
+    r.tryNow();
+    expect(attempt).toHaveBeenCalledTimes(made + 1);
+    r.failed();
+    expect(status).toMatchObject({ phase: 'waiting', attempt: 2 });
+  });
+
+  it('two devices kicking each other out run out of attempts', () => {
+    const r = make();
+    for (let i = 0; i < 50 && status?.phase !== 'stopped'; i++) {
+      r.lost();
+      vi.advanceTimersByTime(15_000);
+      if (status.phase === 'trying') { r.entered(); vi.advanceTimersByTime(2000); }
+    }
+    expect(status.stopped).toBe('exhausted');
+    expect(attempt.mock.calls.length).toBeLessThan(15);
+  });
+
+  it('a stable session starts the count afresh', () => {
+    const r = make();
+    r.lost(); vi.advanceTimersByTime(0); r.failed(); vi.advanceTimersByTime(1000);
+    r.entered();
+    vi.advanceTimersByTime(30_000);
+    r.lost();
+    expect(status).toMatchObject({ phase: 'waiting', attempt: 1, seconds: 0 });
+  });
+
+  it('leaves an idle player and a login block to the button', () => {
+    const r = make();
+    idle = AWAY_MS + 1;
+    r.lost();
+    expect(status).toMatchObject({ phase: 'stopped', stopped: 'away' });
+    r.wake();
+    expect(attempt).not.toHaveBeenCalled();
+    idle = 0;
+    r.tryNow();
+    r.failed('blocked');
+    expect(status.stopped).toBe('blocked');
+    r.wake();
+    vi.advanceTimersByTime(300_000);
+    expect(attempt).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries at once when the network returns, never on top of a running attempt', () => {
+    const r = make();
+    r.wake();
+    expect(attempt).not.toHaveBeenCalled();
+    r.lost(); vi.advanceTimersByTime(0);
+    r.wake(); r.tryNow();
+    expect(attempt).toHaveBeenCalledTimes(1);
+    r.failed(); vi.advanceTimersByTime(1000); r.failed(); vi.advanceTimersByTime(2000); r.failed();
+    r.wake();
+    expect(attempt).toHaveBeenCalledTimes(4);
+    vi.advanceTimersByTime(10_000);
+    expect(attempt).toHaveBeenCalledTimes(4);
+  });
+
+  it('gives up a hung attempt, but not one in the waiting list', () => {
+    const r = make();
+    r.lost(); vi.advanceTimersByTime(0);
+    vi.advanceTimersByTime(ATTEMPT_TIMEOUT_MS - 1);
+    r.progress();
+    vi.advanceTimersByTime(ATTEMPT_TIMEOUT_MS - 1);
+    expect(abort).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(abort).toHaveBeenCalledTimes(1);
+    r.failed(); vi.advanceTimersByTime(1000);
+    r.queued();
+    vi.advanceTimersByTime(600_000);
+    expect(abort).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancel and entering the game stop every timer', () => {
+    const r = make();
+    r.lost(); r.cancel();
+    vi.advanceTimersByTime(60_000);
+    expect(attempt).not.toHaveBeenCalled();
+    r.lost(); vi.advanceTimersByTime(0); r.entered();
+    vi.advanceTimersByTime(60_000);
+    expect(abort).not.toHaveBeenCalled();
+    expect(status.phase).toBe('idle');
+  });
 });

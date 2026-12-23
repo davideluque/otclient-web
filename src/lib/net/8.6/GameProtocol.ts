@@ -57,7 +57,7 @@ import {
 } from '../7.6/chatProtocol';
 import { parseAnimatedText, parseCreatureSquare } from '../7.6/effectsProtocol';
 // 8.60-specific.
-import { buildLoginPacket, buildGameLoginPacket, readGameChallenge, readQueue } from './loginProtocol';
+import { buildLoginPacket, buildGameLoginPacket, classifyRefusal, readGameChallenge, readQueue } from './loginProtocol';
 import { buildSetSharedExperiencePacket } from './partyProtocol';
 import { parseCreature, parseCreatureOutfit, parseSkull, parseShield } from './creatureParser';
 import {
@@ -86,6 +86,8 @@ export const DEFAULT_86_CONFIG: ProtocolConfig = {
   useRSA: true,
   framing: 'xtea-checksum',
   gameChallenge: true,
+  // Player::sendPing writes 0x1E every 5 s (player.cpp:2613): three missed pings.
+  silenceTimeoutMs: 15_000,
 };
 
 export class GameProtocol implements GameProtocolSpec {
@@ -134,6 +136,7 @@ export class GameProtocol implements GameProtocolSpec {
       parseLoginResponse,
       isLoginError,
       readGameLoginRefusal,
+      classifyRefusal,
     };
 
     this.map = {

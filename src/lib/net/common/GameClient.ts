@@ -7,6 +7,7 @@ import { generateXteaKey, type XteaKey } from './xtea';
 import type { InputPacket } from './InputPacket';
 import { OutputPacket } from './OutputPacket';
 import { spanBegin, spanEnd } from '../../frameSpans';
+import { describeClose, type ConnectionFailure } from './reconnect';
 import type {
   GameProtocol,
   CharacterInfo,
@@ -32,6 +33,11 @@ export interface GameClientEvents {
   onDisconnect?: () => void;
 }
 
+const UNREACHABLE: ConnectionFailure = { text: 'Cannot reach the server.' };
+const LOST: ConnectionFailure = { text: 'The connection to the server was lost.' };
+/** Checks per silence timeout. Counting quiet checks, not elapsed time, survives sleeping devices and throttled tabs. */
+const SILENCE_CHECKS = 5;
+
 /**
  * High-level game client that manages the login flow and game connection.
  * Protocol-agnostic: receives a GameProtocol implementation via constructor
@@ -48,6 +54,10 @@ export class GameClient {
   private proxyProbe: ProxyProbePort | null = null;
   private account = '';
   private password = '';
+  private lastFailure: ConnectionFailure | null = null;
+  private lastAction = 0;
+  private serverPings = false;
+  private silenceTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(proxyUrl: string, events: GameClientEvents, protocol: GameProtocol) {
     this.proxyUrl = proxyUrl;
@@ -65,7 +75,14 @@ export class GameClient {
     // `PacketDispatcher.on` is last-write-wins. Other opcode-handling
     // decisions (which packets to skip vs render) belong to consumers,
     // not this protocol-level client.
-    this.dispatcher.on(this.protocol.serverOpcodes.Ping, () => this.sendPong());
+    this.dispatcher.on(this.protocol.serverOpcodes.Ping, () => {
+      this.serverPings = true;
+      this.sendPong();
+    });
+    // A reason sent during play comes right before the server closes the socket.
+    this.dispatcher.on(this.protocol.serverOpcodes.GameLoginRefusal, (packet) => {
+      this.lastFailure = { text: packet.getString() };
+    });
   }
 
   /** Measure proxy latency on every later game socket (metrics mode); null to stop. */
@@ -90,6 +107,16 @@ export class GameClient {
     } catch (err) {
       debugConsole?.warn('[net] pong failed:', err instanceof Error ? err.message : err);
     }
+  }
+
+  /** Why the last login or game connection ended; null while none has failed. */
+  get failure(): ConnectionFailure | null {
+    return this.lastFailure;
+  }
+
+  /** Date.now() of the player's last game packet; keepalives do not count. 0 before the first. */
+  get lastActionAt(): number {
+    return this.lastAction;
   }
 
   isCurrentAccount(account: string): boolean {
@@ -120,24 +147,23 @@ export class GameClient {
   async login(account: string, password: string): Promise<void> {
     this.account = account;
     this.password = password;
+    this.lastFailure = null;
     this.setState('logging_in');
 
     this.loginConn.setPacketHandler((packet) => {
       this.handleLoginResponse(packet);
     });
 
-    this.loginConn.setCloseHandler(() => {
+    this.loginConn.setCloseHandler((code) => {
       // Login sockets normally close after delivering the list. Only an
       // earlier close strands the form waiting for a reply that cannot arrive.
       if (this.state !== 'logging_in') return;
       recordFailure('Connection unavailable');
-      this.events.onLoginError?.('Login connection closed. Please retry.');
-      this.setState('disconnected');
+      this.fail(describeClose(code) ?? { text: 'Login connection closed. Please retry.' });
     });
-    this.loginConn.setErrorHandler((err) => {
+    this.loginConn.setErrorHandler(() => {
       if (this.state === 'logging_in') recordFailure('Connection unavailable');
-      this.events.onLoginError?.(err);
-      this.setState('disconnected');
+      this.fail(UNREACHABLE);
     });
 
     try {
@@ -170,6 +196,7 @@ export class GameClient {
    * scope here.
    */
   async selectCharacter(character: CharacterInfo): Promise<void> {
+    this.lastFailure = null;
     this.setState('entering_game');
     this.loginConn.disconnect();
 
@@ -208,18 +235,20 @@ export class GameClient {
       }
     });
 
-    this.gameConn.setCloseHandler(() => {
+    this.gameConn.setCloseHandler((code) => {
       const admissionFailed = this.state === 'entering_game';
+      // A kick message explains more than the close that follows it.
+      this.lastFailure ??= describeClose(code) ?? LOST;
+      if (admissionFailed) this.events.onLoginError?.(this.lastFailure.text);
       this.setState('disconnected');
       if (admissionFailed) recordFailure('Connection unavailable');
       this.events.onDisconnect?.();
     });
 
-    this.gameConn.setErrorHandler((err) => {
+    this.gameConn.setErrorHandler(() => {
       const admissionFailed = this.state === 'entering_game';
       this.gameConn?.disconnect();
-      this.events.onLoginError?.(err);
-      this.setState('disconnected');
+      this.fail(admissionFailed ? UNREACHABLE : this.lastFailure ?? LOST);
       if (admissionFailed) recordFailure('Connection unavailable');
     });
 
@@ -251,8 +280,7 @@ export class GameClient {
     if (!challenge) {
       recordFailure('Game login refused');
       gameConn.disconnect();
-      this.events.onLoginError?.('The game server did not send a login challenge.');
-      this.setState('disconnected');
+      this.fail({ text: 'The game server did not send a login challenge.' });
       return;
     }
     try {
@@ -313,8 +341,7 @@ export class GameClient {
       // Server text goes to the screen only; diagnostics keep a fixed label.
       recordFailure('Game login refused');
       this.gameConn?.disconnect();
-      this.events.onLoginError?.(refusal);
-      this.setState('disconnected');
+      this.refuse(refusal);
       return false;
     }
     // Mount world handlers before dispatching the first admitted frame.
@@ -354,7 +381,13 @@ export class GameClient {
       recordFailure('Packet send failed');
       throw new Error('Cannot send packet: game connection is not initialized');
     }
+    this.lastAction = Date.now();
     return this.gameConn.send(packet);
+  }
+
+  /** Keepalive while in the game. Unlike send(), it does not count as something the player did. */
+  ping(): void {
+    if (this.state === 'in_game') this.sendPong();
   }
 
   private handleLoginResponse(packet: InputPacket): void {
@@ -362,8 +395,7 @@ export class GameClient {
 
     if (this.protocol.login.isLoginError(response)) {
       recordFailure('Account login refused');
-      this.events.onLoginError?.(response.message);
-      this.setState('disconnected');
+      this.refuse(response.message);
       return;
     }
 
@@ -376,12 +408,44 @@ export class GameClient {
     );
   }
 
+  private fail(failure: ConnectionFailure): void {
+    this.lastFailure = failure;
+    this.events.onLoginError?.(failure.text);
+    this.setState('disconnected');
+  }
+
+  private refuse(text: string): void {
+    this.fail({ text, refusal: this.protocol.login.classifyRefusal?.(text) ?? 'final' });
+  }
+
+  /**
+   * A broken link closes no socket for minutes. Once the server has shown that
+   * it pings, a long enough silence ends the session here.
+   */
+  private watchSilence(): void {
+    clearInterval(this.silenceTimer);
+    this.serverPings = false;
+    const timeout = this.protocol.config.silenceTimeoutMs;
+    const conn = this.gameConn;
+    if (this.state !== 'in_game' || timeout === undefined || !conn) return;
+    let quiet = 0;
+    this.silenceTimer = setInterval(() => {
+      quiet = conn.takeHeard() || !this.serverPings ? 0 : quiet + 1;
+      if (quiet < SILENCE_CHECKS) return;
+      conn.disconnect();
+      this.lastFailure = { text: 'The server stopped answering.' };
+      this.setState('disconnected');
+      this.events.onDisconnect?.();
+    }, timeout / SILENCE_CHECKS);
+  }
+
   private setState(state: GameClientState): void {
     // Every road back to `disconnected` requires a fresh login() (which
     // re-supplies credentials), so this choke point can always drop the
     // retained password — error paths and manual disconnects included.
     if (state === 'disconnected') this.password = '';
     this.state = state;
+    this.watchSilence();
     this.events.onStateChange?.(state);
   }
 }

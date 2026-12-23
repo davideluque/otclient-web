@@ -3,6 +3,7 @@ import type { OutputPacket } from './OutputPacket';
 import type { PacketDispatcher } from './PacketDispatcher';
 import type { FrameMode } from './frameCodec';
 import type { XteaKey } from './xtea';
+import type { RefusalKind } from './reconnect';
 
 // ─── Shape types (data shapes exchanged with callers) ──────────────────────
 
@@ -271,6 +272,12 @@ export interface ProtocolConfig {
    */
   gameChallenge?: boolean;
   /**
+   * Treat the game connection as dead after this long without a single byte.
+   * Only for servers that ping on a schedule: GameClient applies it from the
+   * first ping of a session on. Undefined: wait for the socket to close.
+   */
+  silenceTimeoutMs?: number;
+  /**
    * U32 signatures for Tibia.dat / Tibia.spr / Tibia.pic that 7.6 servers
    * may validate against the client's claimed asset versions. Defaults to
    * zeros — jamera and some forks ignore them. Real values should be
@@ -333,6 +340,8 @@ export interface LoginProtocol {
    * reason. Returns null and leaves the packet untouched for anything else.
    */
   readGameLoginRefusal(packet: InputPacket): string | null;
+  /** Whether an automatic reconnect may try again after this refusal text. Absent: every refusal is 'final'. */
+  classifyRefusal?(message: string): RefusalKind;
 }
 
 export interface MapProtocol {
@@ -810,6 +819,8 @@ export interface ServerOpcodes {
   readonly LoginCharacterList: number;
   readonly SelfAppear: number;
   readonly GMActions: number;
+  /** Reason string before the server closes the game socket, at login or as a kick. */
+  readonly GameLoginRefusal: number;
   /** Login queue frame on the game socket; absent on protocols without one. */
   readonly LoginQueue?: number;
   readonly Ping: number;

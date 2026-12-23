@@ -88,7 +88,9 @@ export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number
  */
 export const STICK_WALK_REST = .35, STICK_WALK_RELEASE = .25;
 export function walkFromStick(stick: readonly [number, number], prev: Direction | null): Direction | null {
-  return directionFromKnob(...stick, 1, prev, prev === null ? STICK_WALK_REST : STICK_WALK_RELEASE);
+  // A quick flick to the other side of the old direction is a turn, however slanted.
+  const along = prev === null ? 0 : [-stick[1], stick[0], stick[1], -stick[0]][prev];
+  return directionFromKnob(...stick, 1, along > 0 ? prev : null, prev === null ? STICK_WALK_REST : STICK_WALK_RELEASE);
 }
 
 /**
@@ -96,9 +98,14 @@ export function walkFromStick(stick: readonly [number, number], prev: Direction 
  * second one has to stay CORNER_HOLD ms, because a thumb rolling from up to
  * right presses both for a moment and means a turn, not a diagonal. Letting
  * go works the same way: the diagonal ends, not turns, when both directions
- * are released within CORNER_HOLD of each other.
+ * are released within CORNER_HOLD of each other. Only a change that keeps
+ * part of the old walk waits: any other press turns at once.
  */
 export const CORNER_HOLD = 100;
+/** The straight directions a walk is made of. */
+function parts(walk: WalkDirection): Direction[] {
+  return walk < 4 ? [walk as Direction] : ([[0, 1], [2, 1], [2, 3], [0, 3]] as Direction[][])[walk - 4];
+}
 export interface DpadWalk {
   walk: WalkDirection | null;
   /** The set of directions down, and since when it has been this set. */
@@ -110,14 +117,13 @@ export function walkFromDpad(pressed: ReadonlySet<Button>, prev: DpadWalk | unde
   const key = down.join();
   const since = prev?.down === key ? prev.since : now;
   const before = prev?.walk ?? null;
-  const settled = before === null || now - since >= CORNER_HOLD;
-  let walk: WalkDirection | null = null;
-  if (down.length === 1) walk = settled || before === null || before < 4 ? down[0] : before;
-  else if (down.length > 1) {
-    const corner = down.length === 2 ? diagonalOf(down[0], down[1]) : null;
+  const held = down.length === 2 ? diagonalOf(down[0], down[1]) : down.length === 1 ? down[0] : null;
+  if (held === null) {
     // Opposite or three directions are no walk of their own: keep the one that was going.
-    walk = corner === null ? before ?? down[0] : settled ? corner : before;
+    return { walk: down.length ? before ?? down[0] : null, down: key, since };
   }
+  const related = before !== null && before !== held && (before < 4) !== (held < 4) && parts(before).some(part => parts(held).includes(part));
+  const walk = related && now - since < CORNER_HOLD ? before : held;
   return { walk, down: key, since };
 }
 
@@ -189,10 +195,10 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const dpadWalk = walkFromDpad(pressed, prev.dpadWalk, now);
   const direction = dpad < 0 ? mode === 'pane' ? null : left : dpad as Direction;
   const transition = !prev.connected || prev.mode !== mode;
-  const blockDirection = direction !== null && (transition || prev.blockDirection);
+  const blockDirection = (direction !== null || mode === 'game' && rawStickWalk !== null) && (transition || prev.blockDirection);
   const walkingIntoPane = mode === 'pane' && prev.mode === 'game' && prev.held !== null &&
     !cardinals.some(button => prev.pressed.has(button));
-  const leftBlocked = left !== null && !walkingIntoPane && (transition || !!prev.leftBlocked);
+  const leftBlocked = (left !== null || rawStickWalk !== null) && !walkingIntoPane && (transition || !!prev.leftBlocked);
   const walk: WalkDirection | null = mode === 'pane' && !leftBlocked ? stickWalk
     : mode === 'game' && !blockDirection ? dpad >= 0 ? dpadWalk.walk : stickWalk : null;
   // While walking the right stick turns nothing until it is let go: it

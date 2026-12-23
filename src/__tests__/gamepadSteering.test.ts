@@ -77,6 +77,22 @@ describe('walkFromStick: the left stick walks in four directions', () => {
     }
   });
 
+  it('a quick flick past the middle turns, even toward a corner', () => {
+    expect(walkFromStick([.8, .6], N)).toBe(E);
+    expect(walkFromStick([.6, .8], N)).toBe(S);
+    expect(walkFromStick([-.6, -.7], E)).toBe(N);
+  });
+
+  it('a stick pushed in a menu and eased back does not walk when the menu closes', () => {
+    const frame = pad();
+    frame([], [0, 0], [0, -1], 'ui');
+    frame([], [0, 0], [0, -.3], 'ui');
+    expect(frame([], [0, 0], [0, -.3]).held).toBeNull();
+    expect(frame([], [0, 0], [0, -.3]).held).toBeNull();
+    frame([]);
+    expect(frame([], [0, 0], [0, -1]).held).toBe(N);
+  });
+
   it('rolling a full circle turns exactly once per side, in order', () => {
     const seen: (Direction | null)[] = [];
     let walk: Direction | null = N;
@@ -134,6 +150,17 @@ describe('the D-pad walks diagonally with two directions held together', () => {
     frame(['up']);
     clock.now += CORNER_HOLD;
     expect(frame(['up']).held).toBe(N);
+  });
+
+  it('an unrelated press turns at once', () => {
+    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    expect(frame(['up', 'right']).held).toBe(NE);
+    clock.now = 500;
+    expect(frame(['down']).held).toBe(S);
+    clock.now = 1000;
+    frame(['up']);
+    clock.now = 1500;
+    expect(frame(['down', 'left']).held).toBe(SW);
   });
 
   it('opposite directions on a worn pad keep the walk that was going', () => {

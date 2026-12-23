@@ -51,6 +51,7 @@ export async function checkLayout(page, info, width, height) {
     expect(apart(hud,map)).toBe(true);
     expect(map.x).toBeGreaterThan(width / 2);
     // The readout of ?metrics=1 has its own place.
+    await expect(page.locator('.game-metrics')).toBeVisible(); // Hidden under the menu, and back a frame after it closes.
     const metrics = await hudBox('.game-metrics');
     for (const other of [hud,map,await hudBox('.controller-hud')]) expect(apart(metrics,other)).toBe(true);
     // The condition row sits under the bars when the server shows one.

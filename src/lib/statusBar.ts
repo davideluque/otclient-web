@@ -43,7 +43,7 @@ function ensureStyles(): void {
   style.textContent = `
     .status-bar {
       position: fixed; top: calc(86px + var(--hud-grow, 0px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-      display: flex; gap: 4px; z-index: 30; pointer-events: none;
+      display: flex; z-index: 30; pointer-events: none;
     }
     .status-bar .chip {
       width: 26px; height: 26px; border-radius: 6px;
@@ -52,6 +52,9 @@ function ensureStyles(): void {
       font-size: 0.85rem;
     }
     .status-bar .chip.on { display: flex; }
+    /* Sibling margins, not flex gap (the TV's Chromium 79 ignores flex gap).
+       Only shown chips count, so a hidden chip never leaves a space. */
+    .status-bar .chip.on ~ .chip.on { margin-left: 4px; }
   `;
   document.head.appendChild(style);
 }

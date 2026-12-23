@@ -4,7 +4,8 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
-import type { MapCreature, MapTile } from '../lib/net/common/types';
+import type { MapCreature, MapTile, WalkDirection } from '../lib/net/common/types';
+import { beginStep, confirmSelfMoves, createPrewalk, setConfirmStepObserver } from '../lib/render/motion/prewalk';
 
 /**
  * A diagonal self step arrives as a north/south row slice followed by an
@@ -72,5 +73,27 @@ describe('GameWorld diagonal self step', () => {
     expect(world.selfSteps).toBe(before + 2);
     const self = world.getCreature(ME)!;
     expect([self.fromX, self.fromY]).toEqual([50, 49]);
+  });
+
+  it('notifies once, after the column slice, so pre-walk reconciles the diagonal tile (#688)', () => {
+    const { world, dispatcher } = setup();
+    // The renderer's reconciliation, run on every world change.
+    const pw = createPrewalk();
+    beginStep(pw, { x: 50, y: 50, z: 7 }, 4 as WalkDirection, 0, 908);
+    let seen = world.selfSteps;
+    const changes: Array<[number, number, number]> = [];
+    const results: string[] = [];
+    setConfirmStepObserver((r) => results.push(r));
+    world.onChange = () => {
+      changes.push([world.playerX, world.playerY, world.selfSteps]);
+      const delta = world.selfSteps - seen;
+      seen = world.selfSteps;
+      if (delta > 0) confirmSelfMoves(pw, delta, { x: world.playerX, y: world.playerY, z: 7 }, 60);
+    };
+    try {
+      send(dispatcher, north, east);
+    } finally { setConfirmStepObserver(null); }
+    expect(changes).toEqual([[51, 49, 1]]);
+    expect(results).toEqual(['match']);
   });
 });

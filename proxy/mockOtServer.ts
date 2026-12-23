@@ -115,7 +115,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     socket.once('close', () => clearInterval(timer));
   }
 
-  let recordedSteps: Array<{ x: number; at: number }> | undefined;
+  let recordedSteps: Array<{ x: number; y: number; at: number; ms?: number }> | undefined;
   function executeMove(direction: MockDirection, at: number): void {
     const [dx, dy] = directions[direction];
     const oldX = player.x;
@@ -133,7 +133,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     // The new edge slices: a row for north/south, a column for east/west.
     writeStepSlices(w, oldX, player.x, dx, dy,
       (out, width, height, left) => writeMapArea(out, width, height, player.z, left, strip));
-    if (recordedSteps && recordedSteps.length < 16) recordedSteps.push({ x: player.x, at: Math.round(at) });
+    if (recordedSteps && recordedSteps.length < 16) recordedSteps.push({ x: player.x, y: player.y, at: Math.round(at) });
     send(w);
   }
 
@@ -142,7 +142,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     const id = groundAt(player.x, strip);
     const groundSpeed = id === 100 || id === 101 || id === 105 ? 100 : 150;
     return Math.floor(1000 * groundSpeed / PLAYER_SPEED);
-  }, { preciseDeadlines: process.env.MOCK_PRECISE_WALK_DEADLINES === '1' });
+  }, {
+    preciseDeadlines: process.env.MOCK_PRECISE_WALK_DEADLINES === '1',
+    // The step just recorded is the one this duration was charged for.
+    onCharged: (ms) => { const step = recordedSteps?.at(-1); if (step && step.ms === undefined) step.ms = ms; },
+  });
   socket.once('close', walker.destroy);
   let chase = false;
   let chaseTarget = 0;

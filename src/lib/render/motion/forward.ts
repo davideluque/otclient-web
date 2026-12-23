@@ -11,17 +11,28 @@ export const FORWARD_STEP_MIN_MS = 100;
 export const FORWARD_STEP_MAX_MS = 2500;
 
 /**
- * The server's step duration (otserv Creature::getStepDuration):
- * 1000 × groundSpeed / creatureSpeed, doubled on diagonals. This is the
- * time a creature really spends per tile, so it is the glide duration
- * that renders NPCs ambling and hasted players sprinting — the arrival
+ * The server's step duration, exactly (otserv Creature::getStepDuration):
+ * integer 1000 × groundSpeed / creatureSpeed, doubled after a diagonal
+ * (lastStepCost). `groundSpeed` is the ground of the tile the step
+ * ENTERS — the creature stands there while the server waits it out — and
+ * the wire speed is already the server's clamped step speed. An unknown
+ * ground counts as grass (150).
+ */
+export function serverStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean): number {
+  if (creatureSpeed <= 0) return STEP_GLIDE_DEFAULT_MS;
+  const ground = groundSpeed > 0 ? groundSpeed : 150;
+  return Math.floor((1000 * ground) / creatureSpeed) * (diagonal ? 2 : 1);
+}
+
+/**
+ * serverStepMs bounded for rendering other creatures. This is the time a
+ * creature really spends per tile, so it is the glide duration that
+ * renders NPCs ambling and hasted players sprinting — the arrival
  * cadence can't say that (an NPC's think-pauses swamp it).
  */
 export function expectedStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean): number {
   if (creatureSpeed <= 0) return STEP_GLIDE_DEFAULT_MS;
-  const ground = groundSpeed > 0 ? groundSpeed : 150;
-  const dur = ((1000 * ground) / creatureSpeed) * (diagonal ? 2 : 1);
-  return Math.max(FORWARD_STEP_MIN_MS, Math.min(FORWARD_STEP_MAX_MS, Math.round(dur)));
+  return Math.max(FORWARD_STEP_MIN_MS, Math.min(FORWARD_STEP_MAX_MS, serverStepMs(creatureSpeed, groundSpeed, diagonal)));
 }
 
 /**

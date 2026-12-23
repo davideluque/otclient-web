@@ -197,6 +197,12 @@ export class GameWorld {
    * finishes that step instead of counting as another one.
    */
   private diagonalOrigin: TilePosition | null = null;
+  /**
+   * The row slice of a diagonal left its step uncounted because the
+   * column slice follows in the same packet: the column slice counts it
+   * and notifies, so nothing reconciles against the intermediate tile.
+   */
+  private diagonalUncounted = false;
   private cancelDiagonalFrame: (() => void) | null = null;
   private dispatcher: PacketDispatcher | null = null;
 
@@ -746,11 +752,12 @@ export class GameWorld {
    * already moved the creature, so the tile relocation here finds nothing
    * on the old tile and only the registry is refreshed.
    */
-  private syncSelfCreature(oldX: number, oldY: number, oldZ: number, stepOrigin?: TilePosition): void {
+  private syncSelfCreature(oldX: number, oldY: number, oldZ: number, stepOrigin?: TilePosition, uncounted = false): void {
     const self = this.creatures.get(this.playerCreatureId);
     if (!self) return;
     if (
-      !stepOrigin
+      (!stepOrigin || this.diagonalUncounted)
+      && !uncounted
       && !this.snapSelfSync
       && (this.playerX !== oldX || this.playerY !== oldY || this.playerZ !== oldZ)
     ) {
@@ -807,7 +814,13 @@ export class GameWorld {
     this.diagonalOrigin = null;
     this.cancelDiagonalFrame?.();
     this.cancelDiagonalFrame = null;
-    this.syncSelfCreature(previousPosition.x, previousPosition.y, previousPosition.z, stepOrigin);
+    // A column slice right behind this row slice finishes one diagonal step.
+    const op = this.protocol.serverOpcodes;
+    const next = vertical && packet.bytesLeft > 0 ? packet.peekU8() : -1;
+    const diagonalFollows = !this.snapSelfSync && (next === op.MoveEast || next === op.MoveWest);
+    if (!stepOrigin) this.diagonalUncounted = false;
+    this.syncSelfCreature(previousPosition.x, previousPosition.y, previousPosition.z, stepOrigin, diagonalFollows);
+    this.diagonalUncounted = diagonalFollows;
     if (vertical && !this.snapSelfSync && this.dispatcher) {
       this.diagonalOrigin = previousPosition;
       this.cancelDiagonalFrame = this.dispatcher.nextFrame(() => {
@@ -815,7 +828,7 @@ export class GameWorld {
         this.cancelDiagonalFrame = null;
       });
     }
-    if (!this.snapSelfSync) {
+    if (!this.snapSelfSync && !diagonalFollows) {
       this.forgetOutOfViewCreatures();
       this.onChange?.();
     }

@@ -415,6 +415,21 @@ describe('beginRoute (tap-to-walk prediction)', () => {
       .toEqual({ x: 102, y: 199, moving: false });
   });
 
+  it('a tap during a confirmed glide keeps that glide and starts the route after it (#688 review)', () => {
+    const pw = createPrewalk();
+    // East sent at 0 and confirmed at 20 on 454 ms road; the route is tapped at 200.
+    beginStep(pw, ANCHOR, 1, 0, 454);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 20);
+    const before = prewalkStateAt(pw, 199)!.x;
+    beginRoute(pw, { x: 101, y: 200, z: 7 }, [2, 2], 200, () => 454);
+    // No snap onto the confirmed tile: the glide keeps playing.
+    expect(Math.abs(prewalkStateAt(pw, 200)!.x - before)).toBeLessThan(0.01);
+    expect(prewalkStateAt(pw, 300)!.x).toBeLessThan(101);
+    // The route's first step follows the glide's end.
+    expect(prewalkStateAt(pw, 454)).toMatchObject({ x: 101, y: 200 });
+    expect(prewalkStateAt(pw, 454 + 227)!.y).toBeCloseTo(200.5, 5);
+  });
+
   it('a new tap replaces the predicted route like the server replaces the walk', () => {
     const pw = createPrewalk();
     beginRoute(pw, ANCHOR, ROUTE, 1000, flatStepMs);

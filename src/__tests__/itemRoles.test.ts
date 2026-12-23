@@ -86,6 +86,45 @@ describe('extractRoles', () => {
   });
 });
 
+describe('several actions in one file', () => {
+  const extract = (text: string) => {
+    const ids = [130, 131, 132, 133].map((id): [number, number] => [id, 0]);
+    const doors = SERVER.scripts[0];
+    const { json, unresolved } = extractRoles({ itemsXml: '', scripts: [doors, { path: 'scripts/a.lua', text }] }, otb(ids));
+    return { food: json.food, ladders: json.ladders, unresolved };
+  };
+
+  it('gives each action only what its own functions do', () => {
+    expect(extract(`local eat = Action()
+      local tools = { [131] = 1 }
+      local foods = { [130] = {5, "the end"}, [133] = {1, "Yum."} }
+      function eat.onUse(player, item) if foods[item.itemid] then for i = 1, 2 do player:feed(1) end end end
+      eat:id(130, 131)
+      local up = Action()
+      up.onUse = function(player) repeat until true pos:moveUpstairs() end
+      up:id(132)`)).toEqual({ food: [1130], ladders: [1132], unresolved: [] });
+  });
+
+  it('keeps apart actions that reuse one variable', () => {
+    expect(extract(`local a = Action()\nfunction a.onUse(p) p:feed(1) end\na:id(130)\na:register()
+      a = Action()\nfunction a.onUse(p) end\na:id(131)\na:register()`)).toEqual({ food: [1130], ladders: [], unresolved: [] });
+  });
+
+  it('reports a shared helper instead of guessing', () => {
+    expect(extract(`local function climb(pos) pos:moveUpstairs() end
+      local a = Action()\nfunction a.onUse() climb(x) end\na:id(130)
+      local b = Action()\nfunction b.onUse() end\nb:id(131)`))
+      .toEqual({ food: [], ladders: [], unresolved: ['scripts/a.lua: which action calls :moveUpstairs()'] });
+  });
+
+  it('follows a helper when there is only one action, and ignores other events', () => {
+    expect(extract(`local function climb(pos) pos:moveUpstairs() end
+      local a = Action()\nfunction a.onUse() climb(x) end\na:id(130)`).ladders).toEqual([1130]);
+    expect(extract(`local a = Action()\nfunction a.onUse() end\na:id(130)
+      local step = MoveEvent()\nfunction step.onStepIn(p) p:feed(1) end`)).toEqual({ food: [], ladders: [], unresolved: [] });
+  });
+});
+
 it('ignores nested items.xml attributes', () => {
   expect(parseItemsXml(SERVER.itemsXml).get(140)!.attributes).toEqual([['field', 'fire']]);
 });

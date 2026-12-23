@@ -101,19 +101,75 @@ function topLevel(table: string): string {
 const numbers = (text: string) => [...text.matchAll(/(?<![\w.])\d+(?![\w.])/g)].map((m) => Number(m[0]));
 const tableKeys = (table: string) => [...topLevel(table).matchAll(/\[\s*(\d+)\s*\]\s*=/g)].map((m) => Number(m[1]));
 
-/** Ids one file registers with `<action>:id(...)`. `library` holds shared tables and constants. */
-function registeredActionIds(script: string, library: string, unresolved: (what: string) => void): Set<number> {
-  const ids = new Set<number>();
+interface ScriptAction {
+  ids: Set<number>;
+  /** Bodies of the action's own functions. */
+  bodies: string[];
+}
+
+interface ScriptActions {
+  actions: ScriptAction[];
+  /** The script with the text of every string blanked. */
+  code: string;
+  /** Where `call` is used: by which actions, or null when the reader cannot tell. */
+  users: (call: RegExp) => Set<ScriptAction> | null;
+}
+
+/** End of the function whose `function` keyword is at `start`, or -1. `code` has no strings. */
+function functionEnd(code: string, start: number): number {
+  let depth = 0;
+  // `for` and `while` open their block with `do`.
+  const words = /(?<![\w.:])(?:(function|if|do|repeat)|(end|until))\b/g;
+  words.lastIndex = start;
+  for (let word = words.exec(code); word; word = words.exec(code)) {
+    depth += word[1] ? 1 : -1;
+    if (depth === 0) return words.lastIndex;
+  }
+  return -1;
+}
+
+/** The actions one file registers with `<action>:id(...)`. `library` holds shared tables and constants. */
+function scriptActions(script: string, library: string, unresolved: (what: string) => void): ScriptActions {
   const table = (name: string) => luaTable(script, name) ?? luaTable(library, name);
   const constant = (name: string): number | null => {
     const match = new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*(\\d+)`).exec(script)
       ?? new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*(\\d+)`).exec(library);
     return match && Number(match[1]);
   };
-  const actions = new Set([...script.matchAll(/(\w+)\s*=\s*Action\(\)/g)].map((m) => m[1]));
+  const code = script.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (text) => ' '.repeat(text.length));
+
+  // Files reuse a variable for one registration after another, so an action
+  // is a variable from one assignment to the next. Other events hold null.
+  const declared = [...code.matchAll(/(?<![\w.])(\w+)\s*=\s*([A-Z]\w*)\(/g)].map((m) => ({
+    name: m[1], at: m.index, action: m[2] === 'Action' ? { ids: new Set<number>(), bodies: [] } as ScriptAction : null,
+  }));
+  const owner = (name: string, at: number) => declared.findLast((d) => d.name === name && d.at < at);
+  const actions = declared.flatMap(({ action }) => action ?? []);
+
+  const functions: Array<{ from: number; to: number; action: ScriptAction | null }> = [];
+  for (const m of code.matchAll(/(?<![\w.])(?:function\s+(\w+)\s*[.:]\s*\w+|(\w+)\.\w+\s*=\s*function)\s*\(/g)) {
+    const from = m.index + m[0].indexOf('function');
+    const to = functionEnd(code, from);
+    const variable = owner(m[1] ?? m[2], m.index);
+    if (to < 0 || !variable) continue;
+    functions.push({ from, to, action: variable.action });
+    variable.action?.bodies.push(code.slice(from, to));
+  }
+  const users = (call: RegExp) => {
+    const found = new Set<ScriptAction>();
+    for (const { index } of code.matchAll(call)) {
+      const inside = functions.find(({ from, to }) => from <= index && index < to);
+      if (inside) { if (inside.action) found.add(inside.action); continue; }
+      // A shared helper can only belong to the file's one event, if there is just one.
+      if (declared.length !== 1 && actions.length > 0) return null;
+      actions.forEach((action) => found.add(action));
+    }
+    return found;
+  };
 
   for (const call of script.matchAll(/(\w+):id\(((?:[^()]|\([^()]*\))*)\)/g)) {
-    if (!actions.has(call[1])) continue;
+    const ids = owner(call[1], call.index)?.action?.ids;
+    if (!ids) continue;
     const before = script.slice(0, call.index);
     const loops = [...before.matchAll(/for\s+(\w+)\s*(?:,\s*(\w+)\s*)?in\s+i?pairs\(([\w.]+)\)\s*do/g)].reverse();
     const ranges = [...before.matchAll(/for\s+(\w+)\s*=\s*([\w.]+)\s*,\s*([\w.]+)\s*do/g)].reverse();
@@ -141,7 +197,7 @@ function registeredActionIds(script: string, library: string, unresolved: (what:
       else unresolved(call[0]);
     }
   }
-  return ids;
+  return { actions, code, users };
 }
 
 /** Sorted ids with runs of three or more written as [first, last]. */
@@ -204,14 +260,21 @@ export function extractRoles(data: ServerData, otb: OtbFile): RoleExtraction {
     if (!path.startsWith('scripts/') || /(^|\/)#/.test(path)) continue;
     // The door ids are collected into lists at run time; the tables above cover them.
     const report = (what: string) => { if (!DOOR_TABLES.some((name) => text.includes(name))) unresolved.push(`${path}: ${what}`); };
-    const ids = registeredActionIds(text, library, report);
-    ids.forEach((id) => scriptedItems.add(id));
-    if (/:feed\(/.test(text)) {
+    const { actions, code, users } = scriptActions(text, library, report);
+    for (const { ids } of actions) ids.forEach((id) => scriptedItems.add(id));
+    const usersOf = (call: string) => {
+      const found = users(new RegExp(`:${call}\\(`, 'g'));
+      if (!found) unresolved.push(`${path}: which action calls :${call}()`);
+      return found ?? [];
+    };
+    for (const { ids, bodies } of usersOf('feed')) {
       // Ids registered without an entry in the food table do nothing.
-      const keys = new Set([...text.matchAll(/\[\s*(\d+)\s*\]\s*=/g)].map((m) => Number(m[1])));
+      const looked = bodies.length > 0 ? bodies.join('\n') : code;
+      const tables = [...new Set([...looked.matchAll(/(?<![\w.])(\w+)\[/g)].map((m) => m[1]))];
+      const keys = new Set(tables.flatMap((name) => tableKeys(luaTable(text, name) ?? '')));
       for (const id of ids) if (keys.size === 0 || keys.has(id)) food.add(id);
     }
-    if (/:moveUpstairs\(/.test(text)) ids.forEach((id) => climb.add(id));
+    for (const { ids } of usersOf('moveUpstairs')) ids.forEach((id) => climb.add(id));
   }
 
   const closedDoors = new Set<number>();

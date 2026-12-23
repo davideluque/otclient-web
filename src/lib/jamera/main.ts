@@ -326,6 +326,8 @@ const login = mountLoginScreen(root, {
     startPingLoop(client);
     assetPipeline.load();
     const world = bindGameWorld(client);
+    // A re-entry without a leave in between must not leave the old player running.
+    soundSettings?.destroy();
     soundSettings = bindSoundSettings(
       tvMode, () => ({x: world.playerX, y: world.playerY, z: world.playerZ}),
       character?.worldName ?? '', () => settingsPane?.refresh(), padMode,

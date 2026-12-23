@@ -1,6 +1,7 @@
 import type { WirePosition } from '../net/common/types';
 import type { SettingsEntry, SettingsSlider } from '../settingsPane';
 import { createSoundOutput } from './soundOutput';
+import { showStorageNotice } from '../storageNotice';
 import type { startMusic } from '../audio/player';
 
 const key = 'jamera.audio.v1';
@@ -22,6 +23,13 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition, wor
   let pending: ReturnType<typeof createSoundOutput> | undefined;
   let generation = 0;
   let disposed = false;
+  let toldToPress = false;
+
+  function askForPress() {
+    if (toldToPress) return;
+    toldToPress = true;
+    showStorageNotice(tv ? 'Press OK on the remote to start the music.' : 'Tap or press a key to start the music.');
+  }
 
   function showCredit(text: string) {
     volume.hint = 'Now playing: ' + text;
@@ -48,7 +56,7 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition, wor
       if (gesture && !pending) pending = createSoundOutput(true);
       const {startMusic} = await import('../audio/player');
       if (!disposed && epoch === generation) {
-        player = startMusic(position, () => values.music, world, showCredit, controller, pending);
+        player = startMusic(position, () => values.music, world, showCredit, controller, pending, askForPress);
         pending = undefined;
       }
     } catch {

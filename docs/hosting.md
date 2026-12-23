@@ -6,6 +6,8 @@ This runs the client on a server behind nginx with HTTPS, so phones and the TV c
 - The proxy (`proxy/server.ts`) listens on 127.0.0.1:8090 only. It is a systemd user service.
 - The OT server listens on 127.0.0.1 only. The proxy is its only client.
 
+For **where** to host it (region, free tiers, Arm versus x86, and how to measure lag), see [hosting-where.md](hosting-where.md).
+
 Steps marked **(sudo)** need root. Everything else runs as your normal user, and `scripts/deploy-host.sh` never uses sudo. Replace `game.example` with your domain throughout.
 
 ## One-time setup

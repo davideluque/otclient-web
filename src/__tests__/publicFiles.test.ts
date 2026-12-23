@@ -34,6 +34,7 @@ describe('public file check', () => {
     ['picture.png', png(384, 384)],
     ['data.json', text('{"format": "otc-web-1"}')],
     ['data.txt', Buffer.concat([text('OTBI'), Buffer.alloc(8)])],
+    ['data.txt', Buffer.from([0, 0, 0, 0, 0xfe, 0, 0, 0, 0, 0, 0xff])],
   ])('recognises game data in %s', (name, bytes) => {
     expect(publicFileProblems(name, bytes)).not.toEqual([]);
   });

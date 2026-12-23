@@ -33,11 +33,12 @@ const VPN_ADDRESS = /(?<![\d.])(?!100\.64\.0\.0\/10)100\.(6[4-9]|[7-9]\d|1[01]\d
 
 /** Game data under an innocent name. */
 function gameContent(name: string, bytes: Buffer): string | null {
-  if (bytes.subarray(0, 4).toString('latin1') === 'OTBM' || bytes.subarray(0, 4).toString('latin1') === 'OTBI') return 'an OTB file';
+  // A named or an all-zero identifier, then the first node of the tree.
+  if (/^(OTBM|OTBI|\0{4}\xfe)/.test(bytes.subarray(0, 5).toString('latin1'))) return 'an OTB file';
   if (name.endsWith('.png') && bytes.length > 24) {
     const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
     // The converter's and the game's own sprite sheets.
-    if (width === height && (width === 512 || width === 384) && !/(^|\/)icon-512\.png$/.test(name)) return `a ${width}x${height} sprite sheet`;
+    if (width === height && (width === 512 || width === 384) && basename(name) !== 'icon-512.png') return `a ${width}x${height} sprite sheet`;
   }
   if (name.endsWith('.json') && /"format"\s*:\s*"otc-web-/.test(bytes.toString('utf8'))) return 'a converted asset manifest';
   return null;

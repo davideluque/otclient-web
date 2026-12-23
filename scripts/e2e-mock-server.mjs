@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
-import { fakeController } from './controller-flow.mjs';
+import { fakeController, openMenu } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 import { spawnMap } from '../src/__tests__/fixtures/spawnMap.ts';
 
@@ -43,7 +43,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await expect(page.locator('body > canvas')).toBeVisible();
 
     // Only this connection exercises automatic retargeting after death and refusal.
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture target loss');
     await page.locator('.full-chat-input-row button').click();
@@ -56,7 +56,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await attack.click();
     await expect(attack).toHaveText('⚔');
 
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.getByRole('button',{name:'Outfit',exact:true}).click();
     const outfit = page.getByRole('dialog',{name:'Change outfit'});
     const preview = outfit.locator('canvas');
@@ -288,7 +288,7 @@ for (const edit of ['tile edit', 'tile and roof edit']) {
     });
     const grass = await tilePixel();
     expect(grass[1]).toBeGreaterThan(grass[0]);
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture idle ' + edit);
     await page.locator('.full-chat-input-row button').click();

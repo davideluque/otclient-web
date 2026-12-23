@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { fakeController, press, tap, tapStick } from './controller-flow.mjs';
+import { fakeController, openMenu, press, tap, tapStick } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 export async function checkLayout(page, info, width, height) {
@@ -26,9 +26,10 @@ export async function checkLayout(page, info, width, height) {
     expect(card.y + card.height).toBeLessThanOrEqual(footer.y);
   }
   const menu = async name => {
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
+  const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
   // HUD bars: size follows the HUD size setting; nothing overlaps; inside the safe area.
   async function hudBox(selector) { return page.locator(selector).boundingBox(); }
   async function measureHud(size) {
@@ -37,8 +38,7 @@ export async function checkLayout(page, info, width, height) {
     const hud = await hudBox('.hud'), bar = await hudBox('.hud .hp'), level = await hudBox('.hud-level');
     const num = await page.locator('.hud .hp .num').evaluate(n => parseFloat(getComputedStyle(n).fontSize));
     const map = await hudBox('.minimap'), battle = await hudBox('.battle-list');
-    const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-    const unit = {1:1.125,2:1.5,3:2.1}[size] * rem / 21;
+    const unit = {1:1.125,2:1.5,3:2.1}[size] * width / 1280;
     // Minimum bar/number heights at the medium text size of each screen.
     expect(bar.height).toBeGreaterThanOrEqual(Math.round(12 * unit * 10) / 10 - 0.5);
     expect(bar.height).toBeGreaterThanOrEqual({1:13,2:17,3:24}[size]);
@@ -47,14 +47,20 @@ export async function checkLayout(page, info, width, height) {
     expect(hud.x).toBeGreaterThanOrEqual(width * .05 - 1);
     expect(hud.y).toBeGreaterThanOrEqual(height * .05 - 1);
     expect(hud.x + hud.width).toBeLessThanOrEqual(width * .95 + 1);
-    expect(hud.y + hud.height).toBeLessThanOrEqual(map.y + 1);
-    // The condition row sits between them when the server shows one.
+    // The minimap stands at the right (#693), clear of the bars and their numbers.
+    expect(apart(hud,map)).toBe(true);
+    expect(map.x).toBeGreaterThan(width / 2);
+    // The readout of ?metrics=1 has its own place.
+    const metrics = await hudBox('.game-metrics');
+    for (const other of [hud,map,await hudBox('.controller-hud')]) expect(apart(metrics,other)).toBe(true);
+    // The condition row sits under the bars when the server shows one.
     const status = await hudBox('.status-bar');
     if (status) {
       expect(hud.y + hud.height).toBeLessThanOrEqual(status.y + 1);
-      expect(status.y + status.height).toBeLessThanOrEqual(map.y + 1);
+      expect(status.y + status.height).toBeLessThanOrEqual(battle.y + 1);
     }
-    expect(map.y + map.height).toBeLessThanOrEqual(battle.y + 1);
+    expect(hud.y + hud.height).toBeLessThanOrEqual(battle.y + 1);
+    expect(apart(map,battle)).toBe(true);
     expect(battle.y + battle.height).toBeLessThanOrEqual(height * .95 + 1);
     await menu('Battle');
     return bar.height;
@@ -100,8 +106,7 @@ export async function checkLayout(page, info, width, height) {
   await safe(page.locator('.controller-hud'));
   await expect(page.locator('.tv-button-guide')).toBeHidden();
   const map = await page.locator('.minimap').boundingBox();
-  const chat = await page.locator('.chat-glance-stack').boundingBox();
-  expect(map.y + map.height).toBeLessThanOrEqual(chat.y);
+  for (const other of ['.hud','.chat-glance-stack','.controller-hud']) expect(apart(map, await page.locator(other).boundingBox())).toBe(true);
   await shot('world');
   await checkHudSizes();
   await menu('Outfit');
@@ -132,7 +137,7 @@ export async function checkLayout(page, info, width, height) {
   await shot('quick-chat');
   await page.getByRole('dialog',{name:'Quick chat'}).getByRole('button',{name:'Close chat'}).press('Enter');
   await expect(page.locator('.quick-chat')).toBeHidden();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await shot('menu');
   await page.locator('.game-menu-pane').getByText('Settings',{exact:true}).click();
   await safe(page.locator('.settings-panel'));

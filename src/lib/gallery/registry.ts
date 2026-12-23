@@ -82,7 +82,7 @@ export const ENTRIES: GalleryEntry[] = [
       + 'the 7.6 AddPlayerStats packet (0xA0), so the live wire-up is a '
       + 'field-for-field map.',
     mount({ knobs, log }) {
-      const stats = { health: 150, maxHealth: 185, mana: 35, maxMana: 90, level: 12 };
+      const stats = { health: 150, maxHealth: 185, mana: 35, maxMana: 90, level: 12, levelPercent: 63 };
       const hud = createHud(stats);
       const apply = () => { hud.setStats({ ...stats }); };
       knobs.button('Take 25 damage', () => {

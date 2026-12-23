@@ -1,7 +1,7 @@
 // #695: the L1 / L2 spell sets on the controller HUD, the one-time tip and Create's pad picture.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, press, tap} from './controller-flow.mjs';
+import {fakeController, openMenu, press, tap} from './controller-flow.mjs';
 
 const L1 = 4, L2 = 6, CREATE = 8, OPTIONS = 9, CIRCLE = 1, UP = 12;
 // L1 partly filled, L2 full, L1 + L2 empty: every state of a set on one profile.
@@ -89,7 +89,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await expect(layout).toHaveCount(0);
 
   // Settings → Controller shows the tip again; it waits until the menus are closed.
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   const settings = page.locator('.settings-pane.open');
   await settings.getByRole('tab',{name:'Controller',exact:true}).click();

@@ -73,3 +73,47 @@ it('each stick has its own edge: a held right stick does not hide a new left pus
   expect(edges.sample([], [still, [1, 0]])).toBe(false); // mouse used meanwhile; right stick still held
   expect(edges.sample([], [[0, -1], [1, 0]])).toBe(true); // the left stick starts to walk
 });
+
+it('a paused or forgotten pad gives the menu button back until it works again (#693)', () => {
+  const connected = pad();
+  connected.buttons[0] = {pressed:true, value:1};
+  const tick = harness(() => [connected]);
+  const playing = () => document.documentElement.classList.contains('pad-playing');
+  const button = (name: string) => [...document.querySelectorAll('button')].find(b => b.textContent === name)!;
+  const f10 = () => window.dispatchEvent(new KeyboardEvent('keydown', {key:'ColorF1Green', keyCode:404} as KeyboardEventInit));
+  controller = mountController(true, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+  tick(0);
+  expect(playing()).toBe(true);
+  controller.forgetCurrent();
+  expect(playing()).toBe(false);
+  controller.useStandard();
+  expect(playing()).toBe(true);
+  f10();
+  button('Continue without controller').click();
+  expect(playing()).toBe(false);
+  controller.useStandard();
+  controller.forgetCurrent();
+  controller.startCalibration();
+  expect(playing()).toBe(false); // Learning: nothing it presses plays yet.
+  back(document.querySelector<HTMLElement>('[data-pad-dialog]')!);
+  expect(playing()).toBe(false);
+  controller.useStandard();
+  expect(playing()).toBe(true);
+});
+
+it('only a connected pad in use takes the menu button and equipment off the screen (#693)', () => {
+  let connected: unknown[] = [];
+  const tick = harness(() => connected);
+  const playing = () => document.documentElement.classList.contains('pad-playing');
+  controller = mountController(true, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+  tick(0);
+  expect(playing()).toBe(false); // A TV with only its remote keeps the menu button.
+  const used = pad();
+  used.buttons[0] = {pressed:true, value:1}; // Browsers and the client take a pad at its first press.
+  connected = [used];
+  tick(16);
+  expect(playing()).toBe(true);
+  controller.destroy();
+  controller = undefined;
+  expect(playing()).toBe(false);
+});

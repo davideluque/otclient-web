@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, select, tap } from './controller-flow.mjs';
+import { fakeController, openMenu, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 async function enter(page, account = '1', tv = false, gamepad = false) {
@@ -13,7 +13,7 @@ async function enter(page, account = '1', tv = false, gamepad = false) {
 }
 
 async function drop(page, reason = 'fixture drop session') {
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill(reason);
   await page.locator('.full-chat-input-row button').click();
@@ -58,7 +58,7 @@ test('login field lifetime across visibility changes, an actual drop, logout and
   expect(await existingPassword()).toBe(true);
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   const before = gate.logins;
   await page.getByRole('button',{name:'Log out',exact:true}).click();
   await expect(page.locator('.jamera-login')).toBeVisible();
@@ -82,7 +82,7 @@ test('an unexpected loss offers a report on the recovery screen and reconnect cl
   gate.mode = 'pass';
   await expect(page.locator('.game-menu-btn')).toBeVisible();
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Log out',exact:true}).click();
   await expect(page.locator('.jamera-login')).toBeVisible();
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
@@ -91,7 +91,7 @@ test('an unexpected loss offers a report on the recovery screen and reconnect cl
 test('a drop returns to the second character originally selected without a press', async ({page}) => {
   await enter(page,'46811');
   const dropped = page.waitForEvent('websocket', ws => ws.url().endsWith('/game'));
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill('fixture drop session');
   await page.locator('.full-chat-input-row button').click();
@@ -165,7 +165,7 @@ test('a controller alone waits, tries now, returns to login and stays logged out
   await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
   await page.getByRole('button',{name:/Trinity/}).click();
   await inGame(page);
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Log out',exact:true}).click();
   await expect(page.locator('.jamera-login')).toBeVisible();
   await expect(lost(page)).toBeHidden();

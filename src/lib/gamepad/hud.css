@@ -2,9 +2,11 @@
    Sizes are in --gp-u (gamePanel.css). Only transform and opacity animate, and
    nothing here uses filter, mask or a rounded clip: the TV blends this over a
    moving picture, and each of those would cost it an extra pass every frame. */
-.controller-hud { position:fixed; z-index:32; right:max(var(--game-inset-right,0px),calc(12*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
-  /* Never smaller than this on a phone that chose the big-screen layout. */
-  --pad-u:max(.6px,var(--gp-u));
+/* Over the chat and the minimap, under every panel (30 and up). */
+.controller-hud { position:fixed; z-index:29; right:max(var(--game-inset-right,0px),calc(12*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
+  /* A wide, low window has to fit this under the minimap (188 units with its margin).
+     Never smaller than .6px, for a phone that chose the big-screen layout. */
+  --pad-u:max(.6px,min(var(--gp-u),(100vh - max(var(--game-inset-top,0px),20*var(--gp-u)) - max(var(--game-inset-bottom,0px),12*var(--gp-u)) - 188*var(--gp-u)) / 282));
   width:calc(286*var(--pad-u)); height:calc(282*var(--pad-u)); pointer-events:none; user-select:none; color:var(--gp-text);
   font:800 calc(21*var(--pad-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum" }
 .controller-hud [hidden] { display:none !important }
@@ -108,7 +110,9 @@
 
 /* One place for what the pad has to say, between the chat and the buttons. */
 .controller-hud-notes { position:fixed; right:calc(var(--game-inset-right,0px) + 306*var(--gp-u)); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
-  width:calc(400*var(--gp-u)); display:flex; flex-direction:column; align-items:center; font-weight:700; font-size:calc(19*var(--gp-u)) }
+  width:calc(400*var(--gp-u)); display:flex; flex-direction:column; align-items:center; font-weight:700; font-size:max(13px,19*var(--gp-u)) }
+/* No room beside the buttons: above them, as wide as the page. */
+@media (max-width:700px) { .tv-layout .controller-hud-notes { right:max(var(--game-inset-right,0px),8px); bottom:calc(max(var(--game-inset-bottom,0px),8px) + 290*var(--gp-u)); width:min(400px,100vw - 2*max(var(--game-inset-right,0px),8px)); align-items:flex-end } }
 .pad-active:not(.tv-layout) .controller-hud-notes { right:58px; bottom:calc(180px + 282*var(--gp-u) + var(--game-inset-bottom,0px)); width:min(400px,80vw); align-items:flex-end; font-size:max(14px,19*var(--gp-u)) }
 /* Wide enough to stay on one line. */
 @media (max-height:520px) { .pad-active:not(.tv-layout) .controller-hud-notes { width:70vw } }

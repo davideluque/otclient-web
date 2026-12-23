@@ -1,0 +1,145 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buttonName } from '../lib/gamepad/buttonNames';
+import type { OpenShop } from '../lib/shop';
+import { createShopPane, type ShopPaneOptions } from '../lib/shopPane';
+import { stepAmount, type PadInput } from '../lib/ui/gamePanel';
+
+const root = document.documentElement;
+const shop = (over: Partial<OpenShop> = {}): OpenShop => ({ npcName: 'Sam', owner: null, money: 100, goods: new Map([[2, 3], [4, 1]]), items: [
+  { serverId: 1, clientId: 1, subType: 0, name: 'Rope', weight: 1800, buyPrice: 50, sellPrice: 0 },
+  { serverId: 2, clientId: 2, subType: 0, name: 'Torch', weight: 500, buyPrice: 2, sellPrice: 1 },
+  { serverId: 3, clientId: 3, subType: 0, name: 'Anvil', weight: 90000, buyPrice: 1, sellPrice: 9 },
+  { serverId: 4, clientId: 4, subType: 0, name: 'Sword', weight: 3500, buyPrice: 0, sellPrice: 25 },
+], ...over });
+
+function open(over: Partial<OpenShop> = {}, opts: ShopPaneOptions = {}) {
+  root.classList.add('pad-active', 'pad-input');
+  const onTrade = vi.fn(), onClose = vi.fn();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  const pane = createShopPane(document.body, { onTrade, onClose, buttonName: () => buttonName, capacity: () => 100, ...opts });
+  pane.update(shop(over));
+  clock.mockReturnValue(2000);
+  const press = (input: PadInput, repeat = false) =>
+    pane.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat } }));
+  const text = (selector: string) => pane.el.querySelector<HTMLElement>(selector)?.textContent;
+  const names = () => [...pane.el.querySelectorAll('.row .label')].map(l => l.textContent);
+  const selected = () => text('.row[aria-selected=true] .label');
+  return { pane, onTrade, onClose, press, text, names, selected, clock };
+}
+afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); root.className = ''; });
+
+describe('the shop with a controller', () => {
+  it('selects the first entry and shows its amount, total, gold and capacity', () => {
+    const t = open();
+    expect(t.selected()).toBe('Rope');
+    expect(t.text('.money')).toBe('Gold 100');
+    expect(t.text('.capacity')).toBe('Capacity 100 oz');
+    t.press('r2');
+    expect(t.text('output')).toBe('2');
+    expect(t.text('.total')).toContain('Total for 236.0 oz100 gold');
+  });
+
+  it('L2 and R2 stand on the selected row only, never again in the hint line', () => {
+    const t = open();
+    const l2 = buttonName('l2');
+    expect([...t.pane.el.querySelectorAll('.gp-key')].filter(k => k.textContent === l2)).toHaveLength(1);
+    expect(t.text('.row[aria-selected=true] .gp-stepper')).toContain(l2);
+    expect(t.text('.gp-hints')).toBe(buttonName('cross') + 'Buy' + buttonName('circle') + 'Back');
+  });
+
+  it('triggers and D-pad sides change the amount within what the gold buys', () => {
+    const t = open();
+    t.press('down'); // Torch at 2 gold: 100 gold buys 50, 100 oz carry 20
+    t.press('l2');
+    expect(t.text('output')).toBe('20');
+    t.press('r2');
+    expect(t.text('output')).toBe('1');
+    t.press('right');
+    t.press('activate');
+    expect(t.onTrade).toHaveBeenCalledWith('buy', expect.objectContaining({ name: 'Torch' }), 2);
+  });
+
+  it('shoulders switch the tab, and the selection of each stays', () => {
+    const t = open();
+    t.press('down');
+    t.press('r1');
+    expect(t.names()).toEqual(['Torch', 'Sword', 'Anvil']); // what the player has comes first
+    expect(t.text('.gp-hints')).toContain('Sell');
+    t.press('l1');
+    expect(t.selected()).toBe('Torch');
+  });
+
+  it('says why something cannot be bought and does not try', () => {
+    const t = open();
+    t.press('down'); t.press('down');
+    expect(t.selected()).toBe('Anvil');
+    expect(t.text('.total')).toContain('Too heavy');
+    t.press('activate');
+    t.pane.update(shop({ money: 0 }));
+    expect(t.text('.total')).toContain('Not enough gold');
+    expect(t.onTrade).not.toHaveBeenCalled();
+  });
+
+  it('goes on with the next thing to sell once the last one is sold', () => {
+    const t = open();
+    t.press('r1');
+    t.press('l2');
+    t.press('activate');
+    expect(t.onTrade).toHaveBeenCalledWith('sell', expect.objectContaining({ name: 'Torch' }), 3);
+    t.pane.update(shop({ goods: new Map([[4, 1]]) }));
+    expect(t.selected()).toBe('Sword');
+    t.pane.update(shop({ goods: new Map() }));
+    expect(t.text('.total')).toContain('You have none');
+  });
+
+  it('keeps the selection and amount when the server sends new numbers', () => {
+    const t = open();
+    t.press('down'); t.press('r2'); t.press('r2');
+    t.pane.update(shop({ money: 94 }));
+    expect(t.selected()).toBe('Torch');
+    expect(t.text('output')).toBe('3');
+    expect(document.activeElement).toBe(t.pane.el.querySelector('[role=listbox]'));
+  });
+
+  it('the press that opened the shop does not buy, and neither does a held one', () => {
+    const t = open();
+    t.clock.mockReturnValue(1100);
+    t.press('activate');
+    t.clock.mockReturnValue(2000);
+    t.press('activate', true);
+    expect(t.onTrade).not.toHaveBeenCalled();
+  });
+
+  it('circle closes it', () => {
+    const t = open();
+    t.press('back');
+    expect(t.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts on Sell when the NPC only buys', () => {
+    const t = open({ items: [shop().items[3]] });
+    expect(t.pane.el.querySelector('[data-shop-side=sell]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('the shop with touch or a mouse', () => {
+  it('shows no button names and leaves focus alone', () => {
+    root.className = 'pad-active'; // ?gamepad=1 alone, no pad touched
+    const pane = createShopPane(document.body, { buttonName: () => buttonName });
+    pane.update(shop());
+    expect(pane.el.querySelector('.gp-key')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    pane.destroy();
+  });
+});
+
+describe('stepAmount', () => {
+  it('wraps on a new press, stops at the ends and speeds up while held', () => {
+    expect(stepAmount(1, -1, 40, 0)).toBe(40);
+    expect(stepAmount(40, 1, 40, 0)).toBe(1);
+    expect(stepAmount(1, -1, 40, 3)).toBe(1);
+    expect(stepAmount(5, 1, 40, 10)).toBe(10);
+    expect(stepAmount(38, 1, 40, 25)).toBe(40);
+  });
+});

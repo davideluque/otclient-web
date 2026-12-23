@@ -1,0 +1,77 @@
+/* The one look of the game's panels (#693, #742, #743, #749): thin dark matte frames,
+   warm dark surfaces, gold for titles and amounts only, one blue for what is selected.
+   Sizes are in --gp-u: one pixel of a 1280 by 720 page, larger on a larger TV page.
+   No flex gap, inset or :is(): the TV runs Chromium 79. */
+:root {
+  --gp-surface:#1c140e; --gp-raised:#281d14; --gp-sunken:#120c08; --gp-outline:#0b0705;
+  --gp-frame:#5a4630; --gp-divider:#3a2c1e; --gp-text:#efe6d2; --gp-soft:#b9aa8e;
+  --gp-gold:#dcb765; --gp-selected:#6cb2ff; --gp-selected-fill:#22364c; --gp-danger:#ff8276;
+  --gp-key-edge:#8d7a5a; --gp-shadow:0 4px 14px rgba(0,0,0,.55);
+  --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
+  --gp-u:1px;
+}
+html.tv-layout { --gp-u:calc(100vw / 1280) }
+html.tv-layout[data-tv-text-size="1"] { --gp-u:calc(100vw / 1420) }
+html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
+
+.gp-panel { position:fixed; box-sizing:border-box; display:flex; flex-direction:column;
+  padding:calc(12*var(--gp-u)) calc(20*var(--gp-u)); color:var(--gp-text); background:var(--gp-surface);
+  border:2px solid var(--gp-frame); border-radius:4px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow);
+  font:700 calc(21*var(--gp-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum"; user-select:none }
+.gp-panel[hidden] { display:none }
+.gp-panel button { font:inherit; color:inherit; cursor:pointer }
+/* What is selected draws itself; a second ring from the page would be noise. */
+.gp-panel [data-gp-list]:focus { outline:none }
+.pad-active .gp-panel [data-gp-list]:focus { outline:none !important }
+
+.gp-head { display:flex; align-items:baseline; flex:none }
+.gp-title { flex:1; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--gp-gold);
+  font:700 calc(28*var(--gp-u))/1.25 var(--gp-title-font) }
+.gp-amount { margin-left:calc(20*var(--gp-u)); color:var(--gp-soft); white-space:nowrap }
+.gp-amount b { color:var(--gp-gold) }
+.gp-close { align-self:center; margin-left:calc(16*var(--gp-u)); width:36px; height:36px; padding:0;
+  background:var(--gp-raised); border:1px solid var(--gp-frame); border-radius:3px }
+.pad-input .gp-close { display:none }
+
+.gp-tabs { display:flex; align-items:center; flex:none; margin-top:calc(6*var(--gp-u)); border-bottom:1px solid var(--gp-divider) }
+.gp-tabs button { flex:1; min-height:calc(42*var(--gp-u)); padding:0; background:none; border:0;
+  border-bottom:3px solid transparent; color:var(--gp-soft) }
+.gp-tabs button[aria-pressed=true] { color:#fff; border-color:var(--gp-selected) }
+
+.gp-list { position:relative; flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; scrollbar-width:none }
+.gp-list::-webkit-scrollbar { display:none }
+/* A longer list fades out where it goes on. */
+.gp-list.more-below { -webkit-mask-image:linear-gradient(#000 calc(100% - 3em),transparent) }
+.gp-list.more-above { -webkit-mask-image:linear-gradient(transparent,#000 3em) }
+.gp-list.more-above.more-below { -webkit-mask-image:linear-gradient(transparent,#000 3em,#000 calc(100% - 3em),transparent) }
+
+.gp-row { display:flex; align-items:center; box-sizing:border-box; height:calc(52*var(--gp-u)); padding:0 calc(12*var(--gp-u)) 0 calc(6*var(--gp-u));
+  border:2px solid transparent; border-bottom:1px solid var(--gp-divider); cursor:pointer }
+.gp-row[aria-selected=true] { background:var(--gp-selected-fill); border:2px solid var(--gp-selected); border-radius:3px; color:#fff }
+.gp-item { position:relative; flex:none; width:calc(42*var(--gp-u)); height:calc(42*var(--gp-u)); margin-right:calc(12*var(--gp-u));
+  display:flex; align-items:center; justify-content:center; font-size:.6em }
+.gp-item canvas { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; image-rendering:pixelated }
+.gp-label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.gp-soft { color:var(--gp-soft); white-space:nowrap }
+.gp-empty { padding:calc(20*var(--gp-u)) 0; color:var(--gp-soft); text-align:center }
+.gp-danger { color:var(--gp-danger) }
+
+/* The value of the selected row, between the two buttons that change it. */
+.gp-stepper { display:flex; align-items:center; flex:none }
+.gp-stepper output { min-width:2.4em; text-align:center; color:#fff }
+.gp-stepper button { width:36px; height:36px; padding:0; background:var(--gp-raised); border:1px solid var(--gp-frame); border-radius:3px }
+.pad-input .gp-stepper button { width:auto; height:auto; background:none; border:0 }
+
+.gp-key { display:inline-block; box-sizing:border-box; min-width:calc(28*var(--gp-u)); height:calc(28*var(--gp-u)); padding:0 calc(7*var(--gp-u));
+  background:var(--gp-sunken); border:calc(1.5*var(--gp-u)) solid var(--gp-key-edge); border-radius:4px; color:var(--gp-text);
+  font:700 calc(18*var(--gp-u))/calc(25*var(--gp-u)) var(--gp-font); text-align:center; white-space:nowrap }
+.gp-key.round { width:calc(28*var(--gp-u)); padding:0; border-radius:50% }
+.gp-hints { display:flex; flex:none; align-items:center; overflow:hidden; margin:calc(8*var(--gp-u)) 0 0; color:var(--gp-soft);
+  font-size:calc(19*var(--gp-u)); white-space:nowrap }
+.gp-hints .gp-key { margin-right:calc(6*var(--gp-u)) }
+.gp-hints span:not(.gp-key) { margin-right:calc(22*var(--gp-u)) }
+html:not(.pad-input) .gp-hints { display:none }
+
+.gp-button { flex:none; min-height:44px; padding:0 calc(18*var(--gp-u)); background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px }
+.gp-button:disabled { opacity:.5 }
+.pad-input .gp-touch { display:none }

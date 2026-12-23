@@ -3,10 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from '../lib/gamepad/npcNearby';
 import { onlyNpcInEarshot } from '../lib/npcEarshot';
 import { openNpcConversation, type HeardLine } from '../lib/gamepad/npcConversation';
-import { createShopPane } from '../lib/shopPane';
-import type { OpenShop } from '../lib/shop';
-import { buttonName } from '../lib/gamepad/buttonNames';
-import { shopLegendHint } from '../lib/controllerHints';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -178,47 +174,6 @@ describe('the NPC conversation panel', () => {
   });
 });
 
-describe('the shop window without a pointer', () => {
-  const shop = (): OpenShop => ({npcName:'Sam', owner:'Sam', money:100, goods:new Map([[2, 3]]), items:[
-    {serverId:1, clientId:1, subType:0, name:'Rope', buyPrice:50, sellPrice:0},
-    {serverId:2, clientId:2, subType:0, name:'Torch', buyPrice:2, sellPrice:1},
-  ]});
-  const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.row .label')].map(l => l.textContent);
-
-  it('focuses the first entry on open, keeps focus across updates and switches Buy / Sell', () => {
-    document.documentElement.classList.add('pad-active', 'pad-input');
-    const tap = vi.fn();
-    const pane = createShopPane(document.body, {onItemTap:tap, padLegend: () => shopLegendHint(buttonName)});
-    pane.update(shop());
-    expect(document.activeElement?.textContent).toContain('Rope');
-    expect(pane.el.querySelector('.pad-legend')?.textContent).toBe('D-pad Move · ' + buttonName('l1') + ' Buy · ' +
-      buttonName('r1') + ' Sell · ' + buttonName('cross') + ' Amount · ' + buttonName('circle') + ' Close');
-    const torch = pane.el.querySelectorAll<HTMLButtonElement>('.row')[1];
-    torch.focus();
-    torch.click();
-    expect(tap).toHaveBeenCalledWith('buy', expect.objectContaining({name:'Torch'}), 3);
-    pane.update({...shop(), money:98});
-    expect(document.activeElement?.textContent).toContain('Torch');
-    (document.activeElement as HTMLElement).blur(); // the amount sheet took focus and went away
-    pane.refocus();
-    expect(document.activeElement?.textContent).toContain('Torch');
-    pane.el.querySelector<HTMLButtonElement>('[data-shop-side="sell"]')?.click();
-    expect(rows(pane.el)).toEqual(['Torch']);
-    expect(document.activeElement?.textContent).toContain('Torch');
-    pane.destroy();
-  });
-
-  it('leaves focus alone for touch and mouse, with no pad legend', () => {
-    const pane = createShopPane(document.body);
-    pane.update(shop());
-    expect(pane.el.querySelector<HTMLElement>('.pad-legend')?.hidden).toBe(true);
-    expect(document.activeElement).toBe(document.body);
-    pane.el.querySelector<HTMLButtonElement>('[data-shop-side="sell"]')?.click();
-    expect(document.activeElement).not.toBe(pane.el.querySelector('.row'));
-    pane.destroy();
-  });
-});
-
 describe('a shop opened by another NPC (#720 review)', () => {
   it('ends this conversation quietly and leaves the other NPC\'s shop in front', () => {
     const said: string[] = [];
@@ -246,18 +201,6 @@ describe('a shop opened by another NPC (#720 review)', () => {
     shop.owner = null;
     talk.update();
     expect(document.activeElement).toBe(document.body);
-  });
-});
-
-describe('shop focus follows real pad input (#720 review)', () => {
-  const catalog = (): OpenShop => ({npcName:'Sam', owner:'Sam', money:1, goods:new Map(), items:[
-    {serverId:1, clientId:1, subType:0, name:'Rope', buyPrice:5, sellPrice:0}]});
-  it('does not move focus with ?gamepad=1 alone (pad-active, no pad input)', () => {
-    document.documentElement.classList.add('pad-active');
-    const pane = createShopPane(document.body);
-    pane.update(catalog());
-    expect(document.activeElement).toBe(document.body);
-    pane.destroy();
   });
 });
 

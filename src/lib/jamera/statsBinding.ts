@@ -13,6 +13,8 @@ import type { PlayerSkills } from '../net/common/types';
  */
 export interface StatsBindingHandle {
   readonly health: number | null;
+  /** Free capacity in whole ounces. */
+  readonly capacity: number | null;
   destroy(): void;
 }
 
@@ -37,6 +39,7 @@ export function bindStats(
   const op = protocol.serverOpcodes;
 
   let health: number | null = null;
+  let capacity: number | null = null;
   let hud: HudHandle | null = null;
   let pane: SkillPaneHandle | null = null;
   let paneOpen = false;
@@ -58,6 +61,7 @@ export function bindStats(
   dispatcher.on(op.PlayerStats, (p) => {
     const stats = protocol.player.parseStats(p);
     health = stats.health;
+    capacity = stats.capacity;
     onHealth?.(health);
     if (!hud) hud = createHud(stats, parent);
     else hud.setStats(stats);
@@ -87,6 +91,7 @@ export function bindStats(
 
   return {
     get health() { return health; },
+    get capacity() { return capacity; },
     destroy: () => {
       dispatcher.off(op.PlayerStats);
       dispatcher.off(op.PlayerSkills);

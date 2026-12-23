@@ -115,16 +115,19 @@ With Classic sticks, L3 stops and R3 selects a monster even on the L1 spell laye
 
 ## Talking to NPCs
 
-R3 on an NPC opens the conversation and says `hi`. What the NPC answers shows above large choices: **Trade**, **Yes**, **No**, **Bye** and **Type…**. The panel stays open between phrases. ○ is **Bye**: it says `bye` and closes. The panel also closes when the NPC walks more than three tiles away. Taking damage closes the amount choice, the shop and the conversation at once, without saying anything, so you can walk and fight straight away. If another NPC's shop opens instead (two shopkeepers close together can both answer), the conversation ends and that shop stays open under its owner's name.
+R3 on an NPC opens the conversation and says `hi`. What the NPC answers shows above large choices: **Trade**, **Yes**, **No**, **Bye** and **Type…**. The panel stays open between phrases. ○ is **Bye**: it says `bye` and closes. The panel also closes when the NPC walks more than three tiles away. Taking damage closes the shop and the conversation at once, without saying anything, so you can walk and fight straight away. If another NPC's shop opens instead (two shopkeepers close together can both answer), the conversation ends and that shop stays open under its owner's name.
 
 **Trade** opens the NPC's shop with the first item focused and the conversation steps aside until the shop closes. In the shop:
 
 | Control | Action |
 |---|---|
-| D-pad | Move between items, the Buy and Sell tabs and ✕ Close. |
+| D-pad up / down | Choose an item. |
 | L1 / R1 | Switch to Buy / Sell. |
-| ✕ | Choose an amount for the focused item, then ✕ again to buy or sell. ○ cancels the amount. A held Enter on a keyboard or remote never buys twice: confirming needs a fresh press. |
+| L2 / R2, or D-pad left / right | Less / more of the selected item. Hold to go faster. One less than 1 is the most you can buy, carry or sell. |
+| ✕ | Buy or sell the shown amount. |
 | ○ | Close the shop and go back to the conversation, with Trade focused. |
+
+The top line shows your gold and free capacity, the bottom line the total price and weight, or why you cannot buy it. When the last one of something is sold, the next thing you can sell is selected.
 
 Spell buttons keep casting while the NPC prompt is shown.
 

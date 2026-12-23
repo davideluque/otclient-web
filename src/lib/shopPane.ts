@@ -1,37 +1,40 @@
 /**
- * NPC shop window — a single draggable window listing what the focused
- * npc sells and buys, with Buy/Sell tabs. Self-contained component
- * (joystick.ts pattern): factory, injected styles, explicit handle.
+ * NPC shop window (#742): what the NPC sells and buys, on two tabs. One
+ * entry is selected and carries its amount; confirming trades that amount.
  *
  * Rendering only: the pane never talks to the wire. The shop binding
- * feeds it OpenShop state and receives taps back through callbacks.
+ * feeds it OpenShop state and receives trades back through callbacks.
  */
 
 import type { ShopItem } from './net/common/types';
 import type { OpenShop } from './shop';
 import { makeDraggable } from './draggable';
+import {
+  keepInView, keyBadge, onPadChange, showHints, stepAmount, updateFade, type PadInputDetail, type PanelButtonName,
+} from './ui/gamePanel';
 
 export type ShopSide = 'buy' | 'sell';
+
+/** Server-side bound (SHOPMODULE_MAX_WINDOW_AMOUNT); requests above it are rejected. */
+export const MAX_AMOUNT = 100;
 
 export interface ShopPaneOptions {
   /** Item graphic for a row (canvas scaled to fit); null → #id text. */
   renderThumb?: (clientItemId: number, subType: number) => HTMLCanvasElement | null;
-  /** Player tapped an entry on the given side (row is tappable only when the side's price > 0). */
-  onItemTap?: (side: ShopSide, item: ShopItem, ownedCount: number) => void;
-  /** Player tapped ✕. */
+  /** The player confirmed a trade. */
+  onTrade?: (side: ShopSide, item: ShopItem, amount: number) => void;
   onClose?: () => void;
-  /**
-   * The controller legend, named for the pad in use, or null without one.
-   * It comes from the lazily loaded controller, so this pane never imports gamepad code.
-   */
-  padLegend?: () => string | null;
+  /** Free capacity in whole ounces, or null while unknown. */
+  capacity?: () => number | null;
+  /** Names the buttons of the pad in use, or null without one. */
+  buttonName?: () => PanelButtonName | null;
 }
 
 export interface ShopPaneHandle {
   readonly el: HTMLElement;
   update(shop: OpenShop | null): void;
-  /** Controller focus back on the last chosen entry (after its amount sheet closes). */
-  refocus(): void;
+  /** Gold, capacity or button names changed: draw them again. */
+  refresh(): void;
   destroy(): void;
 }
 
@@ -43,241 +46,312 @@ export interface ShopPaneHandle {
 export function padInput(): boolean {
   return document.documentElement.classList.contains('pad-input');
 }
-const padActive = padInput;
-
-/** A held Enter or Space repeats keydown; only the first press may act. */
-export function isRepeatedActivation(e: KeyboardEvent): boolean {
-  return e.repeat && (e.key === 'Enter' || e.key === ' ');
-}
-
-
 
 const STYLE_ID = 'shop-pane-style';
-
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
   const style = document.createElement('style');
   style.id = STYLE_ID;
+  // Left of the character, who stays in view with the NPC.
   style.textContent = `
     .shop-pane {
-      position: fixed;
-      top: max(18%, var(--game-inset-top));
-      left: calc(50% + (var(--game-inset-left) - var(--game-inset-right)) / 2);
-      transform: translateX(-50%);
-      z-index: 32; width: min(320px, calc(100vw - var(--game-inset-left) - var(--game-inset-right) - 24px));
-      max-height: calc(100% - max(18%, var(--game-inset-top)) - var(--game-inset-bottom)); overflow: auto;
-      background: rgba(22,22,22,0.95); border: 1px solid #9a9a9a;
-      border-radius: 10px; padding: 8px;
-      font-family: system-ui, sans-serif; user-select: none;
+      z-index: 60; left: calc(50% + (var(--game-inset-left, 0px) - var(--game-inset-right, 0px)) / 2); transform: translateX(-50%);
+      top: calc(var(--game-inset-top, 0px) + 12px);
+      width: min(540px, calc(100vw - var(--game-inset-left, 0px) - var(--game-inset-right, 0px) - 16px));
+      max-height: calc(100% - var(--game-inset-top, 0px) - var(--game-inset-bottom, 0px) - 24px);
     }
-    .shop-pane .head {
-      display: flex; align-items: center;
-      color: #e0e0e0; font-size: 0.8rem; padding-bottom: 6px;
+    .tv-layout .shop-pane {
+      left: 5vw; top: 5vh; transform: none; width: min(calc(540 * var(--gp-u)), 88vw); max-height: 90vh;
     }
-    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .shop-pane .head > * + * { margin-left: 6px; }
-    .shop-pane .head .name {
-      flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .shop-pane .head .money { color: #ffd76a; white-space: nowrap; }
-    .shop-pane .head button {
-      background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
-      border-radius: 6px; color: #e0e0e0; font-size: 0.75rem;
-      width: 26px; height: 26px; padding: 0; cursor: pointer;
-    }
-    .shop-pane .tabs { display: flex; padding-bottom: 6px; }
-    .shop-pane .tabs > * + * { margin-left: 4px; }
-    .shop-pane .tabs button {
-      flex: 1; background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
-      border-radius: 6px; color: #e0e0e0; font-size: 0.75rem;
-      height: 28px; padding: 0; cursor: pointer;
-    }
-    .shop-pane .tabs button.active { border-color: #ffd76a; color: #ffd76a; }
-    .shop-pane .rows { max-height: 45vh; overflow-y: auto; display: flex; flex-direction: column; }
-    .shop-pane .rows > * + * { margin-top: 4px; }
-    .shop-pane .row {
-      display: flex; align-items: center; width: 100%;
-      background: rgba(0,0,0,0.45); border: 1px solid #9a9a9a;
-      border-radius: 6px; color: #e0e0e0; font-size: 0.75rem;
-      padding: 4px 8px; cursor: pointer; text-align: left;
-    }
-    .shop-pane .row > * + * { margin-left: 8px; }
-    .shop-pane .row .thumb {
-      width: 32px; height: 32px; flex: none; position: relative;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 0.6rem;
-    }
-    .shop-pane .row .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .shop-pane .row .owned { color: #9ad19a; white-space: nowrap; }
-    .shop-pane .row .price { color: #ffd76a; white-space: nowrap; }
-    .shop-pane .empty { color: #9a9a9a; font-size: 0.75rem; text-align: center; padding: 10px 0; }
-    .shop-pane .pad-legend { display: none; color: #c8c2ad; font-size: 0.75rem; text-align: center; margin: 6px 0 0; }
-    .pad-input .shop-pane .pad-legend:not([hidden]) { display: block; }
-    .tv-layout .shop-pane { width: min(520px, calc(100vw - var(--game-inset-left) - var(--game-inset-right) - 24px)); }
-    .tv-layout .shop-pane .head, .tv-layout .shop-pane .tabs button, .tv-layout .shop-pane .row,
-    .tv-layout .shop-pane .pad-legend { font-size: 1.05rem; }
-    .tv-layout .shop-pane .tabs button { height: 40px; }
+    .shop-pane .price { min-width: 5em; margin-left: .7em; text-align: right; white-space: nowrap; }
+    .shop-pane .weight { min-width: 4.2em; margin-left: .7em; text-align: right; }
+    .shop-pane .total { display: flex; align-items: center; flex: none; min-height: calc(40 * var(--gp-u)); margin-top: calc(6 * var(--gp-u)); }
+    .shop-pane .total b { margin-left: .8em; color: var(--gp-gold); white-space: nowrap; }
+    .shop-pane .total .gp-button { margin-left: .8em; }
+    @media (max-width: 480px) { .shop-pane .weight { display: none; } }
   `;
   document.head.appendChild(style);
 }
+
+const ounces = (hundredths: number): string => (hundredths / 100).toFixed(1) + ' oz';
+const gold = (amount: number): string => String(amount).replace(/\B(?=(\d{3})+$)/g, ',') + ' gold';
 
 export function createShopPane(
   parent: HTMLElement = document.body,
   opts: ShopPaneOptions = {},
 ): ShopPaneHandle {
   ensureStyles();
-
   const el = document.createElement('div');
-  el.className = 'shop-pane';
-  el.style.display = 'none';
+  el.className = 'shop-pane gp-panel';
+  el.dataset.padInput = '';
+  el.setAttribute('role', 'dialog');
+  el.hidden = true;
   parent.appendChild(el);
 
   let side: ShopSide = 'buy';
   let shop: OpenShop | null = null;
   let stopDrag: (() => void) | null = null;
+  let entries: ShopItem[] = [];
+  /** The selected entry of each tab, and the amount it carries. */
+  let selected: Record<ShopSide, string | null> = { buy: null, sell: null };
+  let amount = 1;
+  let held = 0;
+  /** Where the selected entry stood while the player still had it, or -1. */
+  let soldAt = -1;
+  let openedAt = 0;
 
-  const head = document.createElement('div');
-  head.className = 'head';
-  const name = document.createElement('span');
-  name.className = 'name';
-  const money = document.createElement('span');
-  money.className = 'money';
-  const close = document.createElement('button');
+  const make = (tag: string, className: string, parentEl?: HTMLElement): HTMLElement => {
+    const created = document.createElement(tag);
+    created.className = className;
+    parentEl?.appendChild(created);
+    return created;
+  };
+  const head = make('div', 'gp-head', el);
+  const title = make('h2', 'gp-title', head);
+  const money = make('span', 'gp-amount money', head);
+  const capacity = make('span', 'gp-amount capacity', head);
+  const close = make('button', 'gp-close', head) as HTMLButtonElement;
   close.type = 'button';
   close.textContent = '✕';
   close.setAttribute('aria-label', 'Close shop');
   close.addEventListener('click', () => opts.onClose?.());
-  head.append(name, money, close);
 
-  const tabs = document.createElement('div');
-  tabs.className = 'tabs';
-  const tabButtons = (['buy', 'sell'] as const).map((tabSide) => {
-    const tab = document.createElement('button');
-    tab.type = 'button';
-    tab.textContent = tabSide === 'buy' ? 'Buy' : 'Sell';
-    tab.dataset.shopSide = tabSide;
-    tab.addEventListener('click', () => {
-      side = tabSide;
-      render();
-      if (padActive()) focusFirst();
-    });
-    tabs.appendChild(tab);
-    return { tab, tabSide };
-  });
+  const tabs = make('div', 'gp-tabs', el);
+  const list = make('div', 'gp-list', el);
+  list.tabIndex = 0;
+  list.dataset.gpList = '';
+  list.setAttribute('role', 'listbox');
+  list.addEventListener('scroll', () => updateFade(list));
+  const total = make('div', 'total', el);
+  const hints = make('p', 'gp-hints', el);
 
-  const rows = document.createElement('div');
-  rows.className = 'rows';
-  const legend = document.createElement('p');
-  legend.className = 'pad-legend';
-  const showLegend = (): void => {
-    const text = opts.padLegend?.() ?? null;
-    legend.textContent = text ?? '';
-    legend.hidden = !text;
-  };
-  showLegend();
-  el.append(head, tabs, rows, legend);
-  /** The entry last chosen, so focus survives re-renders and the amount sheet. */
-  let chosen: string | null = null;
-  const rowKey = (item: ShopItem) => side + ':' + item.serverId + ':' + item.subType;
-  const rowFor = (key: string | null) => key === null ? null
-    : rows.querySelector<HTMLButtonElement>('.row[data-key="' + key + '"]');
-  function focusFirst(): void {
-    (rows.querySelector<HTMLButtonElement>('.row') ?? tabButtons.find(t => t.tabSide === side)?.tab)?.focus();
+  const keyOf = (item: ShopItem): string => item.serverId + ':' + item.subType;
+  const current = (): ShopItem | null => entries.find(item => keyOf(item) === selected[side]) ?? null;
+  const owned = (item: ShopItem): number => shop?.goods.get(item.serverId) ?? 0;
+  const priceOf = (item: ShopItem): number => side === 'buy' ? item.buyPrice : item.sellPrice;
+
+  /** Why this entry cannot be traded now, or null. */
+  function obstacle(item: ShopItem): string | null {
+    if (side === 'sell') return owned(item) ? null : 'You have none';
+    if ((shop?.money ?? 0) < item.buyPrice) return 'Not enough gold';
+    const free = opts.capacity?.() ?? null;
+    // Capacity arrives in whole ounces: refuse only what is certainly too heavy.
+    if (free !== null && item.weight && item.weight >= (free + 1) * 100) return 'Too heavy';
+    return null;
+  }
+  function most(item: ShopItem): number {
+    if (side === 'sell') return Math.max(1, Math.min(MAX_AMOUNT, owned(item)));
+    const free = opts.capacity?.() ?? null;
+    const affordable = Math.floor((shop?.money ?? 0) / item.buyPrice);
+    const carried = free !== null && item.weight ? Math.floor(((free + 1) * 100 - 1) / item.weight) : MAX_AMOUNT;
+    return Math.max(1, Math.min(MAX_AMOUNT, affordable, carried));
   }
 
-  const renderRow = (item: ShopItem): HTMLElement => {
-    const owned = shop?.goods.get(item.serverId) ?? 0;
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'row';
-    row.dataset.key = rowKey(item);
-    row.addEventListener('keydown', (e) => { if (isRepeatedActivation(e)) e.preventDefault(); });
-    row.addEventListener('click', () => {
-      chosen = rowKey(item);
-      opts.onItemTap?.(side, item, owned);
-    });
+  function setAmount(next: number): void {
+    amount = next;
+    draw();
+  }
+  function step(by: 1 | -1, repeat: boolean): void {
+    held = repeat ? held + 1 : 0;
+    const item = current();
+    if (item) setAmount(stepAmount(amount, by, most(item), held));
+  }
+  function select(item: ShopItem | undefined): void {
+    if (!item || keyOf(item) === selected[side]) return;
+    selected[side] = keyOf(item);
+    if (side === 'sell') soldAt = owned(item) ? entries.indexOf(item) : -1;
+    setAmount(1);
+    reveal();
+  }
+  function move(by: 1 | -1, repeat: boolean): void {
+    const at = entries.findIndex(item => keyOf(item) === selected[side]) + by;
+    if (at >= 0 && at < entries.length) select(entries[at]);
+    else if (!repeat) select(entries[at < 0 ? entries.length - 1 : 0]);
+  }
+  function setSide(next: ShopSide): void {
+    if (side === next) return;
+    side = next;
+    fill();
+  }
+  function trade(): void {
+    const item = current();
+    if (item && !obstacle(item)) opts.onTrade?.(side, item, amount);
+  }
 
-    const thumbBox = document.createElement('span');
-    thumbBox.className = 'thumb';
-    const thumb = opts.renderThumb?.(item.clientId, item.subType) ?? null;
-    if (thumb) {
-      thumb.style.cssText = 'position:absolute;top: 0; right: 0; bottom: 0; left: 0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;';
-      thumbBox.appendChild(thumb);
-    } else {
-      thumbBox.textContent = `#${item.serverId}`;
+  el.addEventListener('pad-input', event => {
+    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
+    switch (input) {
+      case 'up': move(-1, repeat); break;
+      case 'down': move(1, repeat); break;
+      case 'left': case 'l2': step(-1, repeat); break;
+      case 'right': case 'r2': step(1, repeat); break;
+      case 'l1': setSide('buy'); break;
+      case 'r1': setSide('sell'); break;
+      // The press that opened the shop must not also buy its first entry.
+      case 'activate': if (!repeat && performance.now() - openedAt > 250) trade(); break;
+      case 'back': opts.onClose?.(); break;
+      default: return;
     }
-    row.appendChild(thumbBox);
+    event.preventDefault();
+  });
+  // A keyboard on the focused list works like the pad. A held Enter never trades twice.
+  list.addEventListener('keydown', event => {
+    const by = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') move(by, event.repeat);
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') step(by, event.repeat);
+    else if (event.key === 'Enter' || event.key === ' ') { if (!event.repeat) trade(); }
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
 
-    const label = document.createElement('span');
-    label.className = 'label';
-    label.textContent = item.name;
-    row.appendChild(label);
+  function reveal(): void {
+    const row = list.querySelector<HTMLElement>('[aria-selected=true]');
+    if (row) keepInView(list, row); else updateFade(list);
+  }
 
-    if (side === 'sell') {
-      const ownedEl = document.createElement('span');
-      ownedEl.className = 'owned';
-      ownedEl.textContent = `×${owned}`;
-      row.appendChild(ownedEl);
+  /** Draws what depends on the selection, the money and the pad; the rows stay. */
+  function draw(): void {
+    if (!shop) return;
+    const name = padInput() ? opts.buttonName?.() ?? null : null;
+    const amounts: [HTMLElement, string, string | null][] = [
+      [money, 'Gold ', gold(shop.money).replace(' gold', '')],
+      [capacity, 'Capacity ', opts.capacity?.() == null ? null : opts.capacity() + ' oz'],
+    ];
+    for (const [target, label, value] of amounts) {
+      target.hidden = value === null;
+      const strong = document.createElement('b');
+      strong.textContent = value;
+      target.replaceChildren(label, strong);
     }
-
-    const price = document.createElement('span');
-    price.className = 'price';
-    price.textContent = `${side === 'buy' ? item.buyPrice : item.sellPrice} gp`;
-    row.appendChild(price);
-
-    return row;
-  };
-
-  const render = (): void => {
-    if (!shop) {
-      el.style.display = 'none';
-      rows.replaceChildren();
-      stopDrag?.();
-      stopDrag = null;
-      return;
-    }
-    el.style.display = '';
-    showLegend(); // the pad family may have changed
-
-    name.textContent = shop.npcName;
-    money.textContent = `${shop.money} gp`;
-    stopDrag ??= makeDraggable(el, head);
-    for (const { tab, tabSide } of tabButtons) {
-      tab.classList.toggle('active', side === tabSide);
+    tabs.replaceChildren();
+    if (name) tabs.append(keyBadge(name('l1')));
+    for (const tabSide of ['buy', 'sell'] as const) {
+      const tab = make('button', '', tabs) as HTMLButtonElement;
+      tab.type = 'button';
+      tab.tabIndex = -1;
+      tab.textContent = tabSide === 'buy' ? 'Buy' : 'Sell';
+      tab.dataset.shopSide = tabSide;
       tab.setAttribute('aria-pressed', String(side === tabSide));
+      tab.addEventListener('click', () => setSide(tabSide));
     }
-    // Re-rendering replaces the rows: keep a controller's focus on the same entry.
-    const active = document.activeElement;
-    const focusedKey = active instanceof HTMLElement && rows.contains(active) ? active.dataset.key ?? null : null;
-    rows.replaceChildren();
-    const entries = shop.items.filter((i) => (side === 'buy' ? i.buyPrice > 0 : i.sellPrice > 0));
-    if (entries.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.textContent = side === 'buy' ? 'Nothing for sale.' : 'Buys nothing.';
-      rows.appendChild(empty);
-    } else {
-      for (const item of entries) rows.appendChild(renderRow(item));
-    }
-    if (focusedKey !== null) (rowFor(focusedKey) ?? rows.querySelector<HTMLButtonElement>('.row'))?.focus();
-  };
+    if (name) tabs.append(keyBadge(name('r1')));
 
+    const item = current();
+    if (item) amount = Math.min(amount, most(item));
+    for (const row of list.querySelectorAll<HTMLElement>('.gp-row')) {
+      const isSelected = row.dataset.key === selected[side];
+      row.setAttribute('aria-selected', String(isSelected));
+      row.querySelector('.gp-stepper')?.remove();
+      if (isSelected && item && !obstacle(item)) row.insertBefore(stepper(name), row.children[2]);
+    }
+    list.setAttribute('aria-label', side === 'buy' ? 'For sale' : 'Buys from you');
+
+    total.replaceChildren();
+    if (item) {
+      const problem = obstacle(item);
+      const label = make('span', problem ? 'gp-label gp-danger' : 'gp-label', total);
+      label.textContent = problem ?? 'Total for ' + amount;
+      if (!problem && item.weight) make('span', 'gp-soft', total).textContent = ounces(item.weight * amount);
+      if (!problem) make('b', 'sum', total).textContent = gold(priceOf(item) * amount);
+      const confirm = make('button', 'gp-button gp-touch confirm', total) as HTMLButtonElement;
+      confirm.type = 'button';
+      confirm.textContent = side === 'buy' ? 'Buy' : 'Sell';
+      confirm.disabled = problem !== null;
+      confirm.addEventListener('click', trade);
+    }
+    showHints(hints, name, [
+      ...item && !obstacle(item) ? [[['cross'], side === 'buy' ? 'Buy' : 'Sell']] as const : [],
+      [['circle'], 'Back'],
+    ]);
+  }
+
+  function stepper(name: PanelButtonName | null): HTMLElement {
+    const box = make('span', 'gp-stepper');
+    const button = (by: 1 | -1) => {
+      const created = make('button', '', box) as HTMLButtonElement;
+      created.type = 'button';
+      created.tabIndex = -1;
+      created.setAttribute('aria-label', by < 0 ? 'Less' : 'More');
+      if (name) created.append(keyBadge(name(by < 0 ? 'l2' : 'r2'))); else created.textContent = by < 0 ? '−' : '+';
+      created.addEventListener('click', event => { event.stopPropagation(); step(by, false); });
+    };
+    button(-1);
+    const value = document.createElement('output');
+    value.textContent = String(amount);
+    box.appendChild(value);
+    button(1);
+    return box;
+  }
+
+  function buildRow(item: ShopItem): HTMLElement {
+    const row = make('div', 'gp-row row');
+    row.setAttribute('role', 'option');
+    row.dataset.key = keyOf(item);
+    row.addEventListener('click', () => select(item));
+    const picture = make('span', 'gp-item', row);
+    const thumb = opts.renderThumb?.(item.clientId, item.subType) ?? null;
+    if (thumb) picture.appendChild(thumb); else picture.textContent = `#${item.serverId}`;
+    make('span', 'gp-label label', row).textContent = item.name.charAt(0).toUpperCase() + item.name.slice(1);
+    if (side === 'sell') make('span', 'gp-soft owned', row).textContent = '×' + owned(item);
+    if (item.weight) make('span', 'gp-soft weight', row).textContent = ounces(item.weight);
+    make('span', 'price', row).textContent = gold(priceOf(item));
+    return row;
+  }
+
+  /** Rebuilds the rows of the open tab, keeping the selected entry. */
+  function fill(): void {
+    if (!shop) return;
+    entries = shop.items.filter(item => priceOf(item) > 0);
+    // What the player can sell comes first.
+    if (side === 'sell') entries = [...entries.filter(owned), ...entries.filter(item => !owned(item))];
+    const selling = side === 'sell' && current();
+    if (selling && !owned(selling) && soldAt >= 0) {
+      // The last one is sold: go on with the next thing there is to sell.
+      const left = entries.filter(owned);
+      if (left.length) { selected.sell = keyOf(left[Math.min(soldAt, left.length - 1)]); amount = 1; }
+    }
+    if (!current()) {
+      selected[side] = entries.length ? keyOf(entries[0]) : null;
+      amount = 1;
+    }
+    list.replaceChildren(...entries.map(buildRow));
+    if (!entries.length) make('div', 'gp-empty', list).textContent = side === 'buy' ? 'Nothing for sale.' : 'Buys nothing.';
+    const now = current();
+    soldAt = side === 'sell' && now && owned(now) ? entries.indexOf(now) : -1;
+    draw();
+    reveal();
+    if (padInput()) list.focus();
+  }
+
+  const stopPad = onPadChange(() => { if (shop) draw(); });
   return {
     el,
     update(next: OpenShop | null): void {
       const opening = shop === null && next !== null;
-      if (next === null) { side = 'buy'; chosen = null; } // fresh window starts on Buy
       shop = next;
-      render();
-      // Trade opens the window with the first entry focused.
-      if (opening && padActive()) focusFirst();
+      if (!next) {
+        el.hidden = true;
+        list.replaceChildren();
+        stopDrag?.();
+        stopDrag = null;
+        return;
+      }
+      // A fresh window starts on Buy, or on Sell when the NPC only buys.
+      if (opening) {
+        openedAt = performance.now();
+        side = next.items.some(item => item.buyPrice > 0) || !next.items.length ? 'buy' : 'sell';
+        selected = { buy: null, sell: null };
+      }
+      title.textContent = next.npcName;
+      el.setAttribute('aria-label', next.npcName);
+      el.hidden = false;
+      stopDrag ??= makeDraggable(el, head);
+      fill();
     },
-    refocus(): void {
-      if (!shop || !padActive()) return;
-      const row = rowFor(chosen);
-      if (row) row.focus(); else focusFirst();
-    },
+    refresh: draw,
     destroy(): void {
+      stopPad();
       stopDrag?.();
       el.remove();
     },

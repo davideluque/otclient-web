@@ -103,7 +103,7 @@ describe('bindShop', () => {
     expect(binding.manager.current).toBeNull();
   });
 
-  it('renders the window, sends a buy request from the amount sheet, and closes', () => {
+  it('renders the window, buys the chosen amount, and closes', () => {
     const { client, dispatcher, send } = makeClient();
     registerWireSkips(dispatcher, client.getProtocol());
     const renderThumb = vi.fn(() => null);
@@ -114,31 +114,29 @@ describe('bindShop', () => {
 
     const pane = document.querySelector('.shop-pane') as HTMLElement;
     expect(pane).not.toBeNull();
-    expect(pane.style.display).not.toBe('none');
+    expect(pane.hidden).toBe(false);
     expect(pane.textContent).toContain('Bashira');
-    expect(pane.textContent).toContain('1000 gp');
+    expect(pane.textContent).toContain('Gold 1,000');
 
     // Buy tab lists both buyable entries; tap the fluid to check subtype echo.
     const rows = [...pane.querySelectorAll('.row')] as HTMLElement[];
     expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining('rope'),
-      expect.stringContaining('vial of oil'),
+      expect.stringContaining('Rope'),
+      expect.stringContaining('Vial of oil'),
     ]);
     expect(renderThumb).toHaveBeenCalledWith(2874, 11); // oil vial sprite and fluid subtype
     rows[1].click();
-
-    const sheetActions = [...document.querySelectorAll('.action-sheet button')] as HTMLElement[];
-    const buyFive = sheetActions.find((b) => b.textContent?.includes('Buy 5'));
-    expect(buyFive?.textContent).toContain('500 gp'); // 5 × 100, display only
-    buyFive!.click();
+    for (let i = 0; i < 4; i++) pane.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click();
+    expect(pane.querySelector('.sum')?.textContent).toBe('500 gold'); // 5 × 100, display only
+    pane.querySelector<HTMLButtonElement>('.confirm')!.click();
     // C->S 0x7A: u16 serverId 2006, u8 subType 11, u8 amount 5 — no price bytes.
     expect(packetBytes(send.mock.calls.at(-1)![0])).toEqual([0x7a, 0xd6, 0x07, 11, 5]);
 
     // ✕ sends the close request and drops the window locally.
-    (pane.querySelector('.head button:last-child') as HTMLElement).click();
+    pane.querySelector<HTMLButtonElement>('[aria-label="Close shop"]')!.click();
     expect(packetBytes(send.mock.calls.at(-1)![0])).toEqual([0x7c]);
     expect(binding.manager.current).toBeNull();
-    expect(pane.style.display).toBe('none');
+    expect(pane.hidden).toBe(true);
     binding.destroy();
   });
 
@@ -147,14 +145,14 @@ describe('bindShop', () => {
     const binding = bindShop(client, document.body);
     dispatcher.dispatch(new InputPacket(shopOpenFrame().toArrayBuffer()));
     const pane = document.querySelector<HTMLElement>('.shop-pane')!;
-    pane.querySelector('.head')!.dispatchEvent(new PointerEvent('pointerdown', {
+    pane.querySelector('.gp-head')!.dispatchEvent(new PointerEvent('pointerdown', {
       pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 15, bubbles: true,
     }));
     dispatcher.dispatch(new InputPacket(shopGoodsFrame(750, []).toArrayBuffer()));
     window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 40, clientY: 55 }));
     expect(pane.style.left).toBe('30px');
     expect(pane.style.top).toBe('40px');
-    expect(pane.querySelector('.money')?.textContent).toBe('750 gp');
+    expect(pane.querySelector('.money')?.textContent).toBe('Gold 750');
     binding.destroy();
   });
 
@@ -167,24 +165,17 @@ describe('bindShop', () => {
     dispatcher.dispatch(new InputPacket(shopGoodsFrame(1000, [[2120, 7]]).toArrayBuffer()));
 
     const pane = document.querySelector('.shop-pane') as HTMLElement;
-    const sellTab = [...pane.querySelectorAll('.tabs button')].find((b) => b.textContent === 'Sell') as HTMLElement;
+    const sellTab = [...pane.querySelectorAll('.gp-tabs button')].find((b) => b.textContent === 'Sell') as HTMLElement;
     sellTab.click();
 
     const rows = [...pane.querySelectorAll('.row')] as HTMLElement[];
     expect(rows).toHaveLength(1); // only rope is sellable
     expect(rows[0].textContent).toContain('×7');
-    rows[0].click();
-
-    const labels = [...document.querySelectorAll('.action-sheet button')]
-      .map((b) => b.textContent ?? '')
-      .filter((t) => t.startsWith('Sell'));
-    // Offer the exact stack alongside preset quantities.
-    expect(labels).toEqual(['Sell 1 — 8 gp', 'Sell 5 — 40 gp', 'Sell 7 — 56 gp']);
-
-    (
-      [...document.querySelectorAll('.action-sheet button')]
-        .find((b) => b.textContent === 'Sell 7 — 56 gp') as HTMLElement
-    ).click();
+    // From 1, one step back is everything the player has.
+    pane.querySelector<HTMLButtonElement>('[aria-label="Less"]')!.click();
+    expect(pane.querySelector('output')?.textContent).toBe('7');
+    expect(pane.querySelector('.sum')?.textContent).toBe('56 gold');
+    pane.querySelector<HTMLButtonElement>('.confirm')!.click();
     expect(packetBytes(send.mock.calls.at(-1)![0])).toEqual([0x7b, 0x48, 0x08, 0, 7]);
     binding.destroy();
   });
@@ -204,53 +195,35 @@ describe('ShopManager', () => {
   });
 });
 
-describe('bindShop with a held key (#720 review)', () => {
-  const enter = (repeat: boolean) => new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
-  function openSheet() {
+describe('bindShop from a keyboard', () => {
+  const key = (name: string, repeat = false) => new KeyboardEvent('keydown', { key: name, repeat, bubbles: true, cancelable: true });
+  function openShop() {
     const { client, dispatcher, send } = makeClient();
-    const binding = bindShop(client, document.body);
+    const binding = bindShop(client, document.body)!;
     dispatcher.dispatch(new InputPacket(shopOpenFrame().toArrayBuffer()));
     dispatcher.dispatch(new InputPacket(shopGoodsFrame(1000, [[2120, 4]]).toArrayBuffer()));
-    const row = document.querySelector<HTMLButtonElement>('.shop-pane .row')!;
-    return { binding, send, row };
+    return { binding, send, list: document.querySelector<HTMLElement>('.shop-pane [role=listbox]')! };
   }
 
-  it('a repeated Enter never opens the amount sheet or confirms an amount', () => {
-    const { binding, row } = openSheet();
-    expect(row.dispatchEvent(enter(true))).toBe(false); // repeat on the row: no click
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    row.click(); // the first, real press opens the sheet while Enter is still down
-    const buy = document.querySelector<HTMLButtonElement>('.action-sheet button')!;
-    expect(buy.textContent).toContain('Buy 1');
-    expect(buy.dispatchEvent(enter(true))).toBe(false);
-    // Still the same press: a non-repeat keydown before any keyup is refused too.
-    expect(buy.dispatchEvent(enter(false))).toBe(false);
-    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
-    expect(buy.dispatchEvent(enter(false))).toBe(true); // a fresh press may confirm
+  it('Enter buys the chosen amount once; holding it never buys again', () => {
+    const { binding, send, list } = openShop();
+    list.dispatchEvent(key('Enter', true));
+    expect(send).not.toHaveBeenCalled();
+    list.dispatchEvent(key('ArrowRight'));
+    list.dispatchEvent(key('Enter'));
+    list.dispatchEvent(key('Enter', true));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(packetBytes(send.mock.calls[0][0])).toEqual([0x7a, 0x48, 0x08, 0, 2]);
     binding.destroy();
-    document.body.replaceChildren();
   });
 
-  it('a sheet opened with nothing held accepts the next Enter', () => {
-    const { binding, row } = openSheet();
-    row.click();
-    const buy = document.querySelector<HTMLButtonElement>('.action-sheet button')!;
-    expect(buy.dispatchEvent(enter(false))).toBe(true);
-    binding.destroy();
-    document.body.replaceChildren();
-  });
-
-  it('close() sends the close request and drops the window and its sheet', () => {
-    const { binding, send, row } = openSheet();
-    row.click();
-    send.mockClear();
+  it('close() sends the close request once and drops the window', () => {
+    const { binding, send } = openShop();
     binding.close();
     expect(send).toHaveBeenCalledTimes(1);
     expect(binding.manager.current).toBeNull();
-    expect(document.querySelector('.action-sheet')).toBeNull();
     binding.close(); // nothing open: nothing sent
     expect(send).toHaveBeenCalledTimes(1);
     binding.destroy();
-    document.body.replaceChildren();
   });
 });

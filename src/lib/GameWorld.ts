@@ -634,6 +634,7 @@ export class GameWorld {
     const tile = this.protocol.map.parseTileReplace(packet, pos);
     const old = this.getTile(pos.x, pos.y, pos.z);
     this.touch(...GameWorld.creatureIds(old ? [old] : []), ...GameWorld.creatureIds(tile ? [tile] : []));
+    this.forgetReplacedCreatures(old, tile);
     if (!tile) {
       this.tiles.delete(pos.x, pos.y, pos.z);
       this.bumpTileRevision(pos, true);
@@ -642,6 +643,21 @@ export class GameWorld {
     }
     this.setTile(tile);
     this.notifyChange();
+  }
+
+  /**
+   * A creature the new tile no longer lists has died or left. An 8.60 server
+   * sends the whole tile instead of 0x6C when the creature stood deeper than
+   * the ten things a client can address, for example on a pile of corpses.
+   */
+  private forgetReplacedCreatures(old: MapTile | undefined, next: MapTile | null): void {
+    for (const { id } of old?.creatures ?? []) {
+      if (id === this.playerCreatureId || next?.creatures.some((c) => c.id === id)) continue;
+      const known = this.creatures.get(id);
+      if (!known || known.x !== old!.x || known.y !== old!.y || known.z !== old!.z) continue;
+      this.creatures.delete(id);
+      this.creatureRevision++;
+    }
   }
 
   /** 0x6A — a thing (item or creature) appeared on a tile. */

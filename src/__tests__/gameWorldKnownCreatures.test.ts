@@ -214,3 +214,50 @@ it('resolves a known creature on the entering north edge after a stair resync', 
   expect(world.getTile(68, 56, 4)?.items[0]?.id).toBe(100);
   expect(world.getCreature(77)).toMatchObject({ name: 'At the edge', x: 50, y: 50, z: 4 });
 });
+
+describe('a creature missing from a 0x69 tile replacement is gone', () => {
+  const replaceTile = (dispatcher: PacketDispatcher, write: (out: OutputPacket) => void): void => {
+    const out = new OutputPacket();
+    out.addU8(0x69);
+    out.addPosition(50, 50, 7);
+    write(out);
+    dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+  };
+  const setup = (): { world: GameWorld; dispatcher: PacketDispatcher } => {
+    const world = new GameWorld(new GameProtocol());
+    const dispatcher = new PacketDispatcher();
+    world.registerHandlers(dispatcher);
+    describeNamedTile(dispatcher, 77, 'Troll');
+    return { world, dispatcher };
+  };
+  const corpseOnly = (out: OutputPacket): void => { out.addU16(100); out.addU16(200); out.addU8(0); out.addU8(0xff); };
+
+  it('forgets a monster that died on a crowded tile', () => {
+    const { world, dispatcher } = setup();
+    expect(world.getCreature(77)?.name).toBe('Troll');
+    const revision = world.creatureRevision;
+    replaceTile(dispatcher, corpseOnly);
+    expect(world.getCreature(77)).toBeUndefined();
+    expect(world.creatureRevision).toBeGreaterThan(revision);
+  });
+
+  it('forgets it when the tile becomes empty', () => {
+    const { world, dispatcher } = setup();
+    replaceTile(dispatcher, (out) => { out.addU8(0x01); out.addU8(0xff); });
+    expect(world.getCreature(77)).toBeUndefined();
+  });
+
+  it('keeps a creature that is still listed, one that moved on, and the player', () => {
+    const { world, dispatcher } = setup();
+    replaceTile(dispatcher, (out) => { out.addU16(100); addKnownCreature(out, 77); out.addU8(0); out.addU8(0xff); });
+    expect(world.getCreature(77)?.name).toBe('Troll');
+    world.getCreature(77)!.x = 51;
+    replaceTile(dispatcher, corpseOnly);
+    expect(world.getCreature(77)).toBeDefined();
+
+    const self = setup();
+    self.world.playerCreatureId = 77;
+    replaceTile(self.dispatcher, corpseOnly);
+    expect(self.world.getCreature(77)).toBeDefined();
+  });
+});

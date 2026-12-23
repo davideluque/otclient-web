@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { isIP } from 'node:net';
 import path from 'node:path';
+import { launchServer, localServer, packagedServers } from './tv-servers.mjs';
 
 process.chdir(path.resolve(import.meta.dirname, '..'));
 if (existsSync('.env.tv.local')) process.loadEnvFile('.env.tv.local');
@@ -26,21 +27,6 @@ async function run(binary, args) {
     if (code !== 0) throw Error(binary + ' exited with ' + (signal || code));
   } finally { active.delete(child); }
 }
-function origin() {
-  if (!isIP(env.HOST_IP || '')) throw Error('Set HOST_IP in .env.tv.local to the address reachable from the TV.');
-  const host = isIP(env.HOST_IP) === 6 ? '[' + env.HOST_IP + ']' : env.HOST_IP;
-  return new URL('http://' + host + ':' + port).origin;
-}
-// TV_ORIGIN=https://game.example plays from a hosted server instead of this computer.
-function remote() {
-  if (!env.TV_ORIGIN) return null;
-  const url = new URL(env.TV_ORIGIN);
-  if (!['http:','https:'].includes(url.protocol) || url.username || url.password) throw Error('TV_ORIGIN must be an http(s) origin.');
-  const settings = { origin: url.origin };
-  if (env.TV_PROXY_PORT) settings.proxyPort = env.TV_PROXY_PORT;
-  if (env.TV_PROXY_PATH) settings.proxyPath = env.TV_PROXY_PATH;
-  return settings;
-}
 async function pack() {
   const resolution = env.TV_RESOLUTION || '1280x720';
   if (!['1280x720','1920x1080'].includes(resolution)) throw Error('Unsupported TV_RESOLUTION');
@@ -50,7 +36,7 @@ async function pack() {
     for (const file of ['index.html','config.js','destination.js','launch.js','icon.png','large-icon.png']) {
       await copyFile(path.join('platforms/webos/shell', file), path.join(shell, file));
     }
-    const settings = remote();
+    const settings = packagedServers(env);
     if (settings) await writeFile(path.join(shell, 'config.js'), 'var tvDefaults = ' + JSON.stringify(settings) + ';\n');
     const info = JSON.parse(await readFile('platforms/webos/shell/appinfo.json', 'utf8'));
     await writeFile(path.join(shell, 'appinfo.json'), JSON.stringify({ ...info, resolution }));
@@ -59,14 +45,14 @@ async function pack() {
     await rm(shell, { recursive: true, force: true });
   }
 }
-function launch() {
+function launch(options = process.argv) {
   return run('ares-launch', ['-d', device, id, '-p', JSON.stringify({
-    ...(remote() || { origin: origin(), proxyPort: env.WS_PORT || '8090' }),
+    ...launchServer(env, options),
     resetPad: process.argv.includes('--reset-pad'), diagnostics: process.argv.includes('--diagnostics'), logs: process.argv.includes('--logs'), metrics: process.argv.includes('--metrics'), playtest: process.argv.includes('--playtest'),
   })]);
 }
 async function serve(onReady) {
-  const url = origin();
+  const url = localServer(env).origin;
   if (!env.OT_HOST) throw Error('Set OT_HOST in .env.tv.local.');
   env.WS_ALLOWED_ORIGINS = url;
   env.TV_DIAGNOSTICS = '1';
@@ -101,12 +87,13 @@ switch (command) {
   case 'close': await run('ares-launch', ['-d', device, '--close', id]); break;
   case 'serve': await serve(); break;
   case 'deploy':
-    origin();
+    localServer(env);
     if (!env.OT_HOST) throw Error('Set OT_HOST in .env.tv.local.');
     await run('npm', ['run','tv:build']);
     await pack();
     await install();
-    await serve(launch);
+    // This command serves the game itself, so it opens that, also when a live server is set.
+    await serve(() => launch(['--local']));
     break;
   default: throw Error('Unknown TV command');
 }

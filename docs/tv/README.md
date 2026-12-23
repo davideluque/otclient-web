@@ -10,13 +10,34 @@ After setup, run `npm run tv:deploy` from the checkout. This builds the client, 
 | --- | --- |
 | `npm run tv:play` | Update, build, start the OT server if needed and serve, in one rerunnable command. See the [quick start](QUICK_START.md). |
 | `npm run tv:build` / `npm run tv:check` | Build the TV distribution, or repeat its syntax, API and CSS checks. |
-| `npm run tv:package` | Make the IPK under .webos-build using the global LG CLI. It is address-free unless `TV_ORIGIN` is set (see below). |
+| `npm run tv:package` | Make the IPK under .webos-build using the global LG CLI. It is address-free unless `TV_ORIGIN` is set (see [Live and local server](#live-and-local-server)). |
 | `npm run tv:install` | Install the last IPK on the configured CLI device. |
+| `npm run tv:launch -- --live` / `-- --local` | Open the hosted server or this computer's server for this launch. Without either, it opens `TV_ORIGIN` when set, else this computer. |
 | `npm run tv:launch -- --diagnostics --logs` | Launch diagnostics with the configured host and proxy. Choose Open game to continue with opt-in logs. |
 | `npm run tv:launch -- --metrics` | Show the FPS and timing readout for this launch. Without the flag, the TV uses its saved Show metrics choice, also when the app was still open from a `--metrics` launch. A new device starts with the readout hidden. |
 | `npm run tv:launch -- --playtest` | Open the game with the playtest checklist. See [docs/playtest.md](../playtest.md). |
 | `npm run tv:inspect` | Open LG's remote web inspector for the running app. |
 | `npm run tv:smoke` | Rebuild and test both TV resolutions with generated mock assets, a fake controller and software WebGL. |
+
+## Live and local server
+
+Set these in the git-ignored `.env.tv.local`, then run `npm run tv:package && npm run tv:install` once:
+
+| Set | OTClient on the TV |
+| --- | --- |
+| `TV_ORIGIN` | Opens the live server at once. |
+| `TV_ORIGIN` and `HOST_IP` | Shows **Live server** and **Local server**, and opens the marked one after two seconds. The first time that is Live. |
+| `HOST_IP` only | Opens this computer after the first `npm run tv:launch`, as before. |
+
+Choose with the D-pad or left stick and any other button, or with the remote's arrows and OK. Moving, or pressing Back, stops the countdown. The app remembers the server you choose. If a server does not answer, both buttons stay on screen.
+
+The switch is in the launcher because an https page cannot open an unencrypted connection to a computer at home. `tv:launch -- --live` or `-- --local` chooses from the computer for that launch and does not change what the TV remembers. `tv:play` and `tv:deploy` always open this computer's server, because they serve it.
+
+**A site behind a password.** The TV cannot type into the browser's password prompt. If the site offers `https://game.example/enter/<secret>`, put the secret in `TV_ENTER_KEY` before packaging. The app opens that address for the live https site only. It never sends the key to the local server, stores it separately or shows it.
+
+> With `TV_ENTER_KEY` set, the installed app and the `.ipk` file under `.webos-build` contain the secret. Anyone with the file, or with Developer Mode access to the TV, can read it. Do not share them. To revoke access, change the secret on the server, then package and install again.
+
+The key opens the game page only. `tv:launch -- --live --diagnostics` opens the diagnostics page directly, so it works on such a site only after the app has opened the game once.
 
 ## Play without the Mac
 
@@ -30,7 +51,7 @@ The launcher also opens a game hosted on a server over HTTPS, so the computer ca
    TV_ORIGIN=https://<site> npm run tv:package && npm run tv:install
    ```
 
-From then on, open OTClient from TV Home. The app goes to `https://<site>/jamera.html` with `proxy=wss://<site>/ws`. Set `TV_PROXY_PATH=/other` or `TV_PROXY_PORT=8443` while packaging if the proxy is elsewhere on the same host. `TV_ORIGIN=https://<site> npm run tv:launch` launches the hosted game once without repackaging, and the app remembers it. A plain `npm run tv:launch` from the Mac still opens the Mac's game for that launch only. Pad profiles and saved logins belong to the origin, so they start empty on the hosted site.
+From then on, open OTClient from TV Home. The app goes to `https://<site>/jamera.html` with `proxy=wss://<site>/ws`. Set `TV_PROXY_PATH=/other` or `TV_PROXY_PORT=8443` while packaging if the proxy is elsewhere on the same host. `TV_ORIGIN=https://<site> npm run tv:launch` launches the hosted game without repackaging. `npm run tv:launch -- --local` from the Mac opens the Mac's game for that launch only. Pad profiles and saved logins belong to the origin, so they start empty on the hosted site.
 
 
 Press and release a button once to make the browser expose the pad. D-pad or left stick moves one cardinal direction. ✕ ○ □ △ R1 R2 cast the six visible incantations. Hold L1, L2 or both for the other three layers. Tap L3 to cycle living monsters, nearest first. Hold L3 for 450 ms to clear the attack. Settings → Classic sticks restores R3 target and L3 stop. Options opens the game menu and closes it again from any depth. Create shows or closes the layout.

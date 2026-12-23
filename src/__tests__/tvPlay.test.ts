@@ -102,8 +102,9 @@ describe('tv:play decisions', () => {
   });
 
   it('opens the TV app with the launch options it was given', () => {
-    expect(launchPlan([])).toEqual([]);
-    expect(launchPlan(['--no-update', '--playtest', '--metrics'])).toEqual(['--playtest', '--metrics']);
+    // Always this computer's server, never a configured live one.
+    expect(launchPlan([])).toEqual(['--local']);
+    expect(launchPlan(['--no-update', '--playtest', '--metrics'])).toEqual(['--local', '--playtest', '--metrics']);
     expect(launchPlan(['--playtest', '--no-launch'])).toBeNull();
   });
 });

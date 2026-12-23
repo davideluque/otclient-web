@@ -86,7 +86,8 @@ export const LAUNCH_FLAGS = ['--playtest', '--metrics', '--reset-pad', '--diagno
 /** The flags to open the TV app with, or null when `--no-launch` asks not to. */
 export function launchPlan(argv) {
   if (argv.includes('--no-launch')) return null;
-  return argv.filter((arg) => LAUNCH_FLAGS.includes(arg));
+  // tv:play serves the game from this computer, so it opens that even when a live server is set.
+  return ['--local', ...argv.filter((arg) => LAUNCH_FLAGS.includes(arg))];
 }
 
 function reachable(host, port, ms = 1500) {
@@ -205,7 +206,7 @@ async function main() {
       say('!', 'Could not close OTClient on the TV, so it would keep its old build and options. Close it with the remote, then run this again.');
       return;
     }
-    if ((await run(process.execPath, ['scripts/tv.mjs', 'launch', ...flags])).ok) say('📺', `Opened OTClient on the TV${flags.length ? ' with ' + flags.join(' ') : ''}.`);
+    if ((await run(process.execPath, ['scripts/tv.mjs', 'launch', ...flags])).ok) say('📺', `Opened OTClient on the TV${flags.length > 1 ? ' with ' + flags.slice(1).join(' ') : ''}.`);
     else say('!', 'Could not open OTClient on the TV. Check that it is on and Developer Mode is active, then run this again.');
   };
 

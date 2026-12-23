@@ -9,6 +9,22 @@ afterEach(() => {
 });
 
 describe('game message overlay', () => {
+  it('keeps sign text larger and on screen for long enough to read it', () => {
+    vi.useFakeTimers();
+    const overlay = createGameMessageOverlay();
+    const text = 'You see a sign.\nYou read: ' + 'North to Thais, south to the harbour. '.repeat(6);
+    overlay.show('infoDescription', text);
+    const message = overlay.el.querySelector('.message')!;
+    expect(message.classList.contains('reading')).toBe(true);
+    vi.advanceTimersByTime(5000);
+    expect(overlay.el.textContent).toContain('You read:');
+    vi.advanceTimersByTime(20000);
+    expect(overlay.el.textContent).toBe('');
+    overlay.show('infoDescription', 'You see a sign.\nNothing is written on it.');
+    expect(overlay.el.querySelector('.message')!.classList.contains('reading')).toBe(false);
+    overlay.destroy();
+  });
+
   it('shows server messages in the game window and expires them', () => {
     vi.useFakeTimers();
     const overlay = createGameMessageOverlay();

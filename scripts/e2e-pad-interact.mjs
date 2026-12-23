@@ -20,7 +20,8 @@ async function enter(page,width,height,fixture,checkpoint) {
   await page.locator('.full-chat-input-row input').fill(fixture);
   await page.locator('.full-chat-input-row button').click();
   await page.locator('.full-chat-close').click();
-  await page.waitForFunction(() => window.jameraWorld?.getTile(101,100,7)?.items.some(i => i.id === 108));
+  await page.waitForFunction(id => window.jameraWorld?.getTile(101,100,7)?.items.some(i => i.id === id),
+    fixture === 'fixture world read' ? 115 : 108);
   await neutral(page);
 }
 
@@ -88,7 +89,7 @@ for (const [width, height] of [[1280,720], [390,844]]) {
   test('default interaction outline stays hidden at ' + width, async ({page}, info) => {
     await enter(page, width, height, 'fixture world use');
     await face(page, 1);
-    await expect(page.locator('.controller-world-action')).toHaveText('R3 · Use');
+    await expect(page.locator('.controller-world-action')).toHaveText('R3 · Open');
     await page.screenshot({path: info.outputPath('door-' + width + '.png')});
     const visible = () => page.evaluate(() => window.jameraPixi.stage.children[0]
       .getChildByLabel('Controller interaction tile').visible);
@@ -120,7 +121,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     checkpoint('Face the door and enable the interaction outline');
     const prompt = page.locator('.controller-world-action');
     await face(page,1);
-    await expect(prompt).toHaveText('R3 · Use');
+    await expect(prompt).toHaveText('R3 · Open');
     await page.locator('.game-menu-btn').click();
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('tab',{name:'Controller',exact:true}).click();
@@ -133,7 +134,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await press(page,4);
     await expect(prompt).toBeHidden();
     await press(page,4,false);
-    await expect(prompt).toHaveText('R3 · Use');
+    await expect(prompt).toHaveText('R3 · Open');
     checkpoint('Use the door and await the changed tile');
     await shortInteract(page);
     await page.waitForFunction(() => window.jameraWorld.getTile(101,100,7).items.some(i => i.id === 109));
@@ -162,7 +163,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 268435458')))).toBe(false);
     checkpoint('Face and use the stairs and await the floor change');
     await face(page,3);
-    await expect(prompt).toHaveText('R3 · Use');
+    await expect(prompt).toHaveText('R3 · Climb');
     await shortInteract(page);
     await page.waitForFunction(() => window.jameraWorld.playerZ === 6);
     await page.waitForFunction(() => {
@@ -172,6 +173,29 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     expect(await page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,100]);
   });
 }
+
+test('controller reads a sign with Look and eats berries from an empty bush one press at a time', async ({page}) => {
+  await enter(page,1280,720,'fixture world read');
+  const prompt = page.locator('.controller-world-action');
+  await face(page,1);
+  await expect(prompt).toHaveText('R3 · Read');
+  await shortInteract(page);
+  await expect(page.locator('.game-message-overlay .message.reading')).toContainText('You read: Welcome to the mock town.');
+  await face(page,2);
+  await expect(prompt).toHaveText('R3 · Eat');
+  for (const left of [2,1,0]) {
+    await shortInteract(page);
+    await page.waitForFunction(left => {
+      const berries = window.jameraWorld.getTile(100,101,7).items.find(i => i.id === 117);
+      return left ? berries?.count === left : !berries;
+    },left);
+    // The next press is a new press, not a double press of the last one.
+    await page.waitForTimeout(650);
+  }
+  // Only the empty bush is left: a guess, so R3 looks instead of using it.
+  await expect(prompt).toHaveText('R3 · Look');
+  expect(await page.evaluate(() => window.jameraWorld.getTile(100,101,7).items.map(i => i.id))).toContain(116);
+});
 
 test('controller picks up an available ground item from tile actions', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');

@@ -12,6 +12,20 @@ const MESSAGE_TTL_MS = 4500;
 /** Repeated movement failures stay suppressed until the server goes quiet. */
 const DUPLICATE_COOLDOWN_MS = 5000;
 const MAX_VISIBLE = 4;
+/** Sign and book text the server appends to a Look (item.cpp allowDistRead). */
+const READ_TEXT = /(?:You read: |\bwrote(?: on [^:\n]+)?: )/;
+const READ_MIN_MS = MESSAGE_TTL_MS;
+const READ_MAX_MS = 20000;
+
+function isReadText(messageClass: TextMessageKind, text: string): boolean {
+  return messageClass === 'infoDescription' && READ_TEXT.test(text);
+}
+
+/** Long enough to read from the sofa: a base plus time per character. */
+export function messageTtl(messageClass: TextMessageKind, text: string): number {
+  if (!isReadText(messageClass, text)) return MESSAGE_TTL_MS;
+  return Math.min(READ_MAX_MS, Math.max(READ_MIN_MS, 1500 + text.length * 70));
+}
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -35,6 +49,10 @@ function ensureStyles(): void {
     .game-message-overlay .advance { color: #f3f3f3; }
     .game-message-overlay .info { color: #7dff7d; }
     .game-message-overlay .status { color: #e7e7e7; }
+    .game-message-overlay .message.reading {
+      font-size: 1.05rem; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere;
+      max-height: 40vh; overflow: hidden; background: rgba(0,0,0,0.74);
+    }
     @keyframes game-message-in { from { opacity: 0; transform: translateY(4px); } }
   `;
   document.head.appendChild(style);
@@ -74,11 +92,12 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       }, DUPLICATE_COOLDOWN_MS));
       if (existingCooldown !== undefined) return;
       const message = document.createElement('div');
-      message.className = `message ${classNameFor(messageClass)}`;
+      const ttl = messageTtl(messageClass, text);
+      message.className = `message ${classNameFor(messageClass)}${isReadText(messageClass, text) ? ' reading' : ''}`;
       message.textContent = text;
       el.appendChild(message);
       while (el.children.length > MAX_VISIBLE) remove(el.firstElementChild as HTMLElement);
-      timers.set(message, setTimeout(() => remove(message), MESSAGE_TTL_MS));
+      timers.set(message, setTimeout(() => remove(message), ttl));
     },
     destroy: () => {
       for (const timer of timers.values()) clearTimeout(timer);

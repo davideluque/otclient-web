@@ -97,10 +97,14 @@ export function buildUseItemOnCreaturePacket(
   return out;
 }
 
-/** Game::internalGetThing(STACKPOS_USEITEM) may prefer a scripted order-2
- * object, else the first down item or last top item. The server's script
- * registry is unavailable here. Offer a source only when both paths agree. */
-export function groundUseStack(tile: MapTile, orderOf: (id: number) => number): number | null {
+/** Game::internalGetThing(STACKPOS_USEITEM) ignores the stackpos the client
+ * sends. It takes the top topOrder-2 object (ladder, sign, bush) when that
+ * object has a server action, else the first down item, else the last top
+ * item. With `hasScript` (the client's copy of which ids carry an action)
+ * this mirrors that choice. Without it the scripted check is unknown, so a
+ * source is offered only when both paths agree. */
+export function groundUseStack(tile: MapTile, orderOf: (id: number) => number,
+  hasScript?: (id: number) => boolean): number | null {
   let scriptedCandidate: number | null = null;
   let lastTop: number | null = null;
   let down: number | null = null;
@@ -115,10 +119,15 @@ export function groundUseStack(tile: MapTile, orderOf: (id: number) => number): 
     if (order > 0) lastTop = i;
     if (order === 2) scriptedCandidate = i;
   }
+  if (hasScript && scriptedCandidate !== null) {
+    const thing = tile.things[scriptedCandidate];
+    if (thing.kind === 'item' && hasScript(thing.item.id)) return scriptedCandidate;
+  }
   // Protocol76::GetTileDescription sends at most ten entries. A down
   // item hidden beyond a full top section can displace the visible top.
   if (down === null && tile.things.length >= 10) return null;
   const candidate = down ?? lastTop;
+  if (hasScript) return candidate;
   return scriptedCandidate !== null && scriptedCandidate !== candidate ? null : candidate;
 }
 

@@ -7,6 +7,7 @@ import { buildSpriteAtlasSliced, type SpriteAtlas } from '../spriteAtlas';
 import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat } from '../dat';
 import { resolveVersionNumber } from '../clientVersion';
+import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
 import { OtbGroups, parseOtb, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
 import { telemetry } from './telemetry';
 
@@ -35,6 +36,8 @@ export interface WireData {
   useableIds: Set<number>;
   /** Ids safe to address through ThrowItem when a world drag completes. */
   moveableIds: Set<number>;
+  /** What the server does with food, doors, signs and scripted scenery. */
+  objectRoles?: ObjectRoles;
 }
 
 export interface AssetPipelineDeps {
@@ -73,6 +76,7 @@ export interface AssetPipeline {
   readonly floorChangeIds: Set<number> | null;
   readonly useableIds: Set<number> | null;
   readonly moveableIds: Set<number> | null;
+  readonly objectRoles: ObjectRoles | null;
   /**
    * One-shot waiter for the atlas: fires immediately when the atlas is
    * already cached, otherwise queues until the build finishes. A single
@@ -101,6 +105,7 @@ function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
     floorChangeIds: floorChangeClientIds(parsedOtb),
     useableIds: useableClientIds(parsedOtb),
     moveableIds: moveableClientIds(parsedOtb),
+    objectRoles: objectRolesFromOtb(parsedOtb),
   };
 }
 
@@ -227,6 +232,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
     get floorChangeIds() { return wireData?.floorChangeIds ?? null; },
     get useableIds() { return wireData?.useableIds ?? null; },
     get moveableIds() { return wireData?.moveableIds ?? null; },
+    get objectRoles() { return wireData?.objectRoles ?? null; },
     onAtlasReady: (waiter) => {
       if (waiter && atlas) {
         waiter(atlas);

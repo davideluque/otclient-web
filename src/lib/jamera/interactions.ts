@@ -11,6 +11,7 @@ import { TILE_SIZE } from '../../constants';
 import { screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer } from './screenSpace';
 import { ensureDragStyles, ensureHintStyles, showTapFeedback } from './tapFeedback';
 import { loadTapToWalk } from './interactionPreferences';
+import type { ObjectRoles } from './objectRoles';
 
 /**
  * World-interaction input on the game canvas:
@@ -64,11 +65,21 @@ export interface InteractionsHandle {
   destroy(): void;
 }
 
+/** What a Use on the tile certainly does, from the object the server picks. */
+export type UseVerb = 'Open' | 'Close' | 'Climb' | 'Use' | 'Read' | 'Eat';
+
 export interface TileActions {
   inReach: boolean;
   sceneryPrompt?: boolean;
   walkOnTransition?: string;
+  /** Use has a target (certain or a guess); 'open' for containers. */
   use: 'open' | 'use' | null;
+  /** The certain result of Use, or null when Use is absent or only a guess. */
+  useVerb?: UseVerb | null;
+  /** The server's Use target, so a press can check it is still the same thing. */
+  useTarget?: { thingId: number; stackPos: number } | null;
+  /** The thing Look describes is a sign, blackboard or other distance-readable. */
+  readable?: boolean;
   canPickUp: boolean;
   canUseWith: boolean;
   canLook: boolean;
@@ -106,6 +117,8 @@ export interface InteractionsOptions {
   useableIds?: Set<number>;
   /** OTB Moveable ids eligible for press-drag between world tiles. */
   moveableIds?: Set<number>;
+  /** Food, scripted scenery and readables (objectRoles.ts). */
+  objectRoles?: ObjectRoles;
   /** Live preference adapter. Defaults to the persisted mobile setting. */
   tapToWalk?: () => boolean;
   /** Give a valid player-requested route priority over server chase. */
@@ -284,7 +297,57 @@ export function bindInteractions(
   function isTapUseable(itemId: number): boolean {
     return (opts.useableIds?.has(itemId) ?? false)
       || itemForcesUse(itemId)
-      || itemLooksDirectUse(itemId);
+      || itemLooksDirectUse(itemId)
+      || (opts.objectRoles?.food.has(itemId) ?? false);
+  }
+
+  /** The client's copy of Actions::hasAction for bottom objects: which ones
+   *  the server's ground Use prefers over the items lying on them. */
+  function hasServerAction(itemId: number): boolean {
+    return itemForcesUse(itemId)
+      || (opts.useableIds?.has(itemId) ?? false)
+      || (opts.sceneryIds?.has(itemId) ?? false)
+      || datIndex?.get(itemId)?.attrs.get(DatAttr.LensHelp) === 1103
+      || (opts.objectRoles?.scripted.has(itemId) ?? false);
+  }
+
+  /** The certain result of using this item, or null when Use is unknown. */
+  function useVerbOf(itemId: number): UseVerb | null {
+    const attrs = datIndex?.get(itemId)?.attrs;
+    const roles = opts.objectRoles;
+    if (attrs?.has(DatAttr.Container)) return 'Open';
+    if (opts.sceneryIds?.has(itemId)) return opts.useableIds?.has(itemId) ? 'Open' : 'Close';
+    const lens = attrs?.get(DatAttr.LensHelp);
+    if (lens === 1100 || lens === 1101) return 'Climb';
+    if (roles?.useRead.has(itemId)) return 'Read';
+    if (roles?.food.has(itemId)) return 'Eat';
+    if (opts.useableIds?.has(itemId) || lens === 1103 || roles?.scripted.has(itemId)) return 'Use';
+    return null;
+  }
+
+  function orderOf(itemId: number): number {
+    const attrs = datIndex?.get(itemId)?.attrs;
+    if (!attrs) return 4;
+    if (attrs.has(DatAttr.Ground)) return 0;
+    if (attrs.has(DatAttr.GroundBorder)) return 1;
+    if (attrs.has(DatAttr.OnBottom)) return 2;
+    if (attrs.has(DatAttr.OnTop)) return 3;
+    return 4;
+  }
+
+  /** Tile::getTopThing, which 7.6 Look answers for regardless of stackpos:
+   *  the top creature, else the first down item, else the last top item. */
+  function lookTargetItemId(position: WirePosition): number | null {
+    const tile = world.getTile(position.x, position.y, position.z);
+    if (!tile) return null;
+    let lastTop: number | null = null;
+    for (const thing of tile.things) {
+      if (thing.kind === 'creature') return null;
+      const order = orderOf(thing.item.id);
+      if (order >= 4) return thing.item.id;
+      lastTop = thing.item.id;
+    }
+    return lastTop;
   }
 
   function tileHasItem(position: WirePosition, accept: (itemId: number) => boolean): boolean {
@@ -313,20 +376,22 @@ export function bindInteractions(
     return null;
   }
 
-  function directUseItem(position: WirePosition): ThingRef | null {
+  function directUseItem(position: WirePosition): (ThingRef & { verb: UseVerb | null }) | null {
     const tile = world.getTile(position.x, position.y, position.z);
     if (!tile) return null;
-    const stackPos = world.groundUseStackPos(tile);
+    const stackPos = world.groundUseStackPos(tile, hasServerAction);
     if (stackPos === null) return null;
     const thing = tile.things[stackPos];
-    if (thing.kind !== 'item' || !(isContainerItem(thing.item.id) || isTapUseable(thing.item.id))) return null;
-    return { position, thingId: thing.item.id, stackPos };
+    if (thing.kind !== 'item') return null;
+    const verb = useVerbOf(thing.item.id);
+    if (!verb && !isTapUseable(thing.item.id)) return null;
+    return { position, thingId: thing.item.id, stackPos, verb };
   }
 
   function tileUseWithSource(position: WirePosition): ThingRef | null {
     if (!isWithinReach(position)) return null;
     const tile = world.getTile(position.x, position.y, position.z);
-    const stackPos = tile ? world.groundUseStackPos(tile) : null;
+    const stackPos = tile ? world.groundUseStackPos(tile, hasServerAction) : null;
     if (!tile || stackPos === null) return null;
     const thing = tile.things[stackPos];
     if (thing.kind !== 'item' || !datIndex?.get(thing.item.id)?.attrs.has(DatAttr.MultiUse)) return null;
@@ -362,7 +427,11 @@ export function bindInteractions(
       }
     }
     const lens = useable && datIndex?.get(useable.thingId)?.attrs.get(DatAttr.LensHelp);
+    const lookId = lookTargetItemId(position);
     return {
+      useVerb: useable?.verb ?? null,
+      useTarget: useable ? { thingId: useable.thingId, stackPos: useable.stackPos } : null,
+      readable: lookId !== null && (opts.objectRoles?.distRead.has(lookId) ?? false),
       inReach: isWithinReach(position),
       walkOnTransition,
       sceneryPrompt: !!useable && (isContainerItem(useable.thingId) ||

@@ -6,12 +6,15 @@ import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
-import { chooseInteractionTile } from './worldAim';
+import { chooseInteractionTile, choiceKey, type InteractionAim, type TileChoice } from './worldAim';
+
+/** A second press of the same decision inside this window is the same press. */
+const DOUBLE_PRESS_MS = 600;
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
   containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void,
-  selfMoving: (now: number) => boolean = () => false, party?: PartyHost) {
+  selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean) {
   const outline = new Graphics().rect(1,1,TILE_SIZE-2,TILE_SIZE-2).stroke({width:2,color:0xffdd66});
   outline.label = 'Controller interaction tile';
   outline.visible = false;
@@ -28,36 +31,61 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let lastTileRevision = -1;
   let lastCreatureRevision = -1;
   let lastFacing = -1;
+  let lastTarget = -1;
   let lastX = -1, lastY = -1, lastZ = -1;
-  let cached: ReturnType<typeof chooseInteractionTile> | null = null;
+  let cached: InteractionAim | null = null;
+  /** The decision the prompt names right now (null while no prompt shows). */
+  let shownKey: string | null = null;
+  let lastAct = { key:'', at:-Infinity };
+  // Without a player test nothing counts as an NPC, so R3 never talks to a player.
+  const isNpc = (id: number) => !!isPlayer && id !== world.playerCreatureId && !isMonster(id) && !isPlayer(id);
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
+    // world.playerX/Y is the server-confirmed tile, never the walk prediction.
     if (!cached || lastTileRevision !== world.tileRevision || lastCreatureRevision !== world.creatureRevision ||
-      lastX !== world.playerX || lastY !== world.playerY || lastZ !== world.playerZ || lastFacing !== self.direction) {
+      lastX !== world.playerX || lastY !== world.playerY || lastZ !== world.playerZ || lastFacing !== self.direction ||
+      lastTarget !== combat.targetId) {
       lastX = world.playerX; lastY = world.playerY; lastZ = world.playerZ; lastFacing = self.direction;
-      lastTileRevision = world.tileRevision; lastCreatureRevision = world.creatureRevision;
-      cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, interactions.describeTile, isMonster);
+      lastTileRevision = world.tileRevision; lastCreatureRevision = world.creatureRevision; lastTarget = combat.targetId;
+      cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, interactions.describeTile,
+        {isMonster, isNpc, targetId:combat.targetId});
     }
     return cached;
   }
-  function use(): string {
+  function npcName(choice: TileChoice): string {
+    return choice.npcId === null ? '' : world.getCreature(choice.npcId)?.name ?? '';
+  }
+  /** Carry out one tile decision; true when something was sent or opened. */
+  function act(choice: TileChoice, talk?: (name: string) => void): boolean {
+    const {position} = choice;
+    switch (choice.method) {
+      case 'attack': return choice.monsterId !== null && combat.attackTarget(choice.monsterId);
+      case 'talk': if (!talk) return false; talk(npcName(choice)); return true;
+      case 'use': return interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
+      case 'look': return interactions.lookAtTile(position);
+      default: return false;
+    }
+  }
+  function use(talk?: (name: string) => void): string {
     const target = aim();
-    if (!target?.tile.inReach) return 'Out of reach';
-    if (target.verb === 'Attack' && target.monsterId !== null) {
-      if (!combat.attackTarget(target.monsterId)) return '';
-    } else if (target.tile.use) {
-      if (!interactions.useTile(target.position,(id,itemId) => containerOpened?.(id,target.position,false,itemId))) return '';
-    } else return 'Nothing to use here';
+    if (!target?.verb) return 'Nothing to do here';
+    // The world changed since the prompt was drawn: send nothing; the next frame redraws it.
+    if (shownKey !== null && shownKey !== target.key) return '';
+    const now = performance.now();
+    // One action per quick double press: never open-then-close or eat twice.
+    if (lastAct.key === target.key && now - lastAct.at < DOUBLE_PRESS_MS) return '';
+    if (!act(target, talk)) return '';
+    lastAct = { key:target.key, at:now };
     flash = target.position;
-    flashUntil = performance.now() + 180;
+    flashUntil = now + 180;
     pulse.position.set(flash.x * TILE_SIZE, flash.y * TILE_SIZE);
     pulse.visible = true;
     pulse.alpha = 1;
     world.onChange?.();
     return '';
   }
-  function options() {
+  function options(talk?: (name: string) => void) {
     const target = aim();
     if (!target) return;
     const {position,tile,monsterId} = target;
@@ -71,7 +99,13 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         }
       }});
     }
-    if (tile.use && tile.inReach) entries.push({label:tile.use === 'open' ? 'Open' : 'Use',
+    if (target.npcId !== null && tile.inReach && talk) {
+      const npcId = target.npcId;
+      entries.push({label:'Talk',onSelect:() => {
+        if (interactions.describeTile(position).creatureId === npcId) talk(npcName(target));
+      }});
+    }
+    if (tile.use && tile.inReach) entries.push({label:tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'),
       onSelect:() => interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId))});
     if (tile.canUseWith) entries.push({label:'Use with…',onSelect:() => interactions.armTileUseWith(position)});
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
@@ -92,6 +126,17 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       const creatureId = tile.creatureId;
       entries.push({label:'Follow',onSelect:() => {
         if (interactions.describeTile(position).creatureId === creatureId) combat.followTarget(creatureId);
+      }});
+    }
+    // The other tile's own tap action, so a door in front never hides the ladder underfoot.
+    const other = target.other;
+    if (other?.verb && (other.method !== 'talk' || talk)) {
+      const where = other.position.x === world.playerX && other.position.y === world.playerY ? 'underfoot' : 'ahead';
+      const otherKey = choiceKey(other);
+      entries.push({label:other.verb + ' ' + where,onSelect:() => {
+        const now = aim();
+        const current = now && [now, now.other].find(choice => choice && choiceKey(choice) === otherKey);
+        if (current) act(current, talk);
       }});
     }
     if (!entries.length) return;
@@ -120,9 +165,14 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       if (marked) outline.position.set(marked.x * TILE_SIZE, marked.y * TILE_SIZE);
       world.onChange?.();
     }
-    const showPrompt = target?.tile.sceneryPrompt && target.verb !== 'Attack' && now - lastMovement >= 300;
-    if (showPrompt && target?.hint && label) return label + ' · ' + target.hint.label;
-    if (!target?.hint && target?.tile.walkOnTransition && now - lastMovement >= 300) {
+    const still = now - lastMovement >= 300;
+    shownKey = null;
+    if (still && target?.verb && target.hint?.binding === 'action:interact' && label) {
+      shownKey = target.key;
+      const name = target.verb === 'Talk' ? npcName(target) : '';
+      return label + ' · ' + (target.verb === 'Talk' ? name ? 'Talk to ' + name : 'Talk' : target.verb);
+    }
+    if (!target?.hint && target?.tile.walkOnTransition && still) {
       return 'Walk onto ' + target.tile.walkOnTransition;
     }
     return '';

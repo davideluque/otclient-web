@@ -254,7 +254,31 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     }
     send(w);
   }
+  // A standing sign east of the spawn and three blueberries on an empty bush south of it.
+  let readFixture = false;
+  let berries = 0;
+  function placeReadFixture(): void {
+    readFixture = true;
+    berries = 3;
+    send(new FrameWriter().u8(0x6a).pos(101,100,7).u16(115)
+      .u8(0x6a).pos(100,101,7).u16(116).u8(0x6a).pos(100,101,7).u16(117).u8(berries));
+  }
+  function lookWorldItem(p: Buffer): void {
+    if (!readFixture || p.length !== 9) return;
+    const x = p.readUInt16LE(1), y = p.readUInt16LE(3);
+    // Item::getDescription for an allowDistRead item with text, within four tiles.
+    if (x === 101 && y === 100) send(new FrameWriter().u8(0xb4).u8(0x16).str('You see a sign.\nYou read: Welcome to the mock town.'));
+  }
   function useWorldItem(p: Buffer): void {
+    if (readFixture && p.length === 10 && p.readUInt16LE(1) === 100 && p.readUInt16LE(3) === 101 && p.readUInt16LE(6) === 117) {
+      // food.lua: doRemoveItem(uid, 1), then the eating sound. Ground 0, bush 1, berries 2.
+      berries--;
+      const w = new FrameWriter();
+      if (berries > 0) w.u8(0x6b).pos(100,101,7).u8(2).u16(117).u8(berries);
+      else w.u8(0x6c).pos(100,101,7).u8(2);
+      send(w.u8(0xb4).u8(0x16).str('Munch.'));
+      return;
+    }
     if (!worldFixture || p.length !== 10 || p[5] !== player.z) return;
     const x = p.readUInt16LE(1), y = p.readUInt16LE(3), id = p.readUInt16LE(6), stack = p[8];
     if (Math.max(Math.abs(x-player.x), Math.abs(y-player.y)) > 1) return;
@@ -321,6 +345,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     }
     switch (opcode) {
       case 0x14: socket.end(); break; // deliberate logout
+      case 0x8c: lookWorldItem(payload); break;
       case 0x82:
         if (payload.length === 10 && payload.readUInt16LE(1) === 0xffff) useCarriedItem(payload);
         else useWorldItem(payload);
@@ -510,6 +535,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           foodInCorpse = true;
           send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
           fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
+          break;
+        }
+        if (text === 'fixture world read') {
+          placeReadFixture();
           break;
         }
         if (text === 'fixture world use' || text === 'fixture world pickup') {

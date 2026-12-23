@@ -1029,10 +1029,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
                 // 0 is a two-handed weapon: it goes in the weapon hand.
                 return typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
               },
-              nameOf: id => {
-                const market = attr(id, DatAttr.Market);
-                return market !== null && typeof market === 'object' && 'name' in market ? market.name || null : null;
-              },
+              nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
             });
           }
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,

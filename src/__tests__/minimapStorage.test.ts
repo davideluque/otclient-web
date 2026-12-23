@@ -4,6 +4,7 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FLUSH_MS, bindMinimap } from '../lib/jamera/minimapBinding';
 import { DatAttr, type ThingType } from '../lib/dat';
+import { ExploredMap, bindMapStorage, chunkKey } from '../lib/exploredMap';
 import type { GameWorld } from '../lib/GameWorld';
 
 const ground = { id: 1, attrs: new Map([[DatAttr.MinimapColor, 24]]) } as unknown as ThingType;
@@ -80,6 +81,17 @@ describe('explored map storage', () => {
     expect(writes.mock.calls.length).toBeLessThanOrEqual(4);
     binding.destroy();
   });
+
+  // A reload right after "Forget map" drops anything still waiting on a promise.
+  it('hands the delete to IndexedDB before forget() returns', async () => {
+    const { writes } = stubIndexedDb();
+    const binding = bindMinimap(makeWorld(), () => datIndex, document.body, 'w');
+    await vi.advanceTimersByTimeAsync(400);
+    const before = writes.mock.calls.length;
+    binding.forget();
+    expect(writes.mock.calls.length).toBe(before + 1);
+    binding.destroy();
+  });
 });
 
 describe('explored map storage round trip', () => {
@@ -108,5 +120,40 @@ describe('explored map storage round trip', () => {
       expect(refresh).toHaveBeenCalledTimes(2);
     });
     second.destroy();
+  });
+
+  it('keeps tiles recorded after a forget that overtakes a write in flight', async () => {
+    vi.useRealTimers();
+    const factory = new IDBFactory();
+    vi.stubGlobal('indexedDB', factory);
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+    const map = new ExploredMap();
+    const storage = bindMapStorage('w', map);
+    await storage.flush(); // waits for the database to open
+    await new Promise<void>(resolve => {
+      map.set(1, 1, 7, 5);
+      const open = factory.open('jamera-explored-map');
+      open.onsuccess = () => {
+        const prototype = Object.getPrototypeOf(open.result) as IDBDatabase;
+        open.result.close();
+        const transaction = prototype.transaction;
+        const spy = vi.spyOn(prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+          spy.mockRestore();
+          queueMicrotask(() => {
+            void storage.forget();
+            map.set(2, 2, 7, 9);
+            resolve();
+          });
+          return transaction.apply(this, args);
+        });
+        void storage.flush();
+      };
+    });
+    await storage.flush();
+    expect(map.get(2, 2, 7)).toBe(9);
+    const reloaded = new ExploredMap();
+    await bindMapStorage('w', reloaded).load(chunkKey(2, 2, 7));
+    await vi.waitFor(() => expect(reloaded.get(2, 2, 7)).toBe(9));
+    expect(reloaded.get(1, 1, 7)).toBeNull();
   });
 });

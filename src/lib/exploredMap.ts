@@ -137,6 +137,8 @@ export function bindMapStorage(world: string, map: ExploredMap) {
   let epoch = 0;
   let disabled = false;
   let ready = false;
+  /** Set once the stored epoch has been read, so forget() can open its transaction synchronously. */
+  let opened: IDBDatabase | null = null;
   const epochKey = [world,-1];
   let serial: Promise<void> = database.then(db => new Promise<void>(resolve => {
     // No database this session: stop asking, so loads return straight away instead of queueing.
@@ -144,7 +146,7 @@ export function bindMapStorage(world: string, map: ExploredMap) {
     ready = true;
     try {
       const read = db.transaction('chunks').objectStore('chunks').get(epochKey);
-      read.onsuccess = () => { epoch = Number(read.result) || 0; resolve(); };
+      read.onsuccess = () => { epoch = Number(read.result) || 0; opened = db; resolve(); };
       read.onerror = () => { disabled = true; resolve(); };
     } catch { disabled = true; resolve(); }
   }));
@@ -207,7 +209,9 @@ export function bindMapStorage(world: string, map: ExploredMap) {
           const marker = store.get(epochKey);
           const stored = store.count(IDBKeyRange.bound([world,0],[world,Number.MAX_SAFE_INTEGER]));
           marker.onsuccess = () => {
-            if (!reconcileEpoch(marker.result) || version !== generation) return;
+            // Version first: after a local forget() this older transaction reads the old marker,
+            // which must not be mistaken for another tab's forget.
+            if (version !== generation || !reconcileEpoch(marker.result)) return;
             stored.onsuccess = () => {
               let room = MAX_STORED_CHUNKS - stored.result;
               for (const [key,changes] of edits) {
@@ -231,27 +235,31 @@ export function bindMapStorage(world: string, map: ExploredMap) {
     return serial;
   }
 
+  function erase(db: IDBDatabase) {
+    return new Promise<void>(resolve => {
+      try {
+        const tx = db.transaction('chunks','readwrite'), store = tx.objectStore('chunks');
+        tx.oncomplete = () => { disabled = false; resolve(); };
+        tx.onabort = () => { disabled = true; resolve(); };
+        // Markers are only compared for equality, so a timestamp needs no read of the old one.
+        epoch = Math.max(Date.now(),epoch+1);
+        store.put(epoch,epochKey);
+        store.delete(IDBKeyRange.bound([world,0],[world,Number.MAX_SAFE_INTEGER]));
+        tx.commit?.();
+      } catch { disabled = true; resolve(); }
+    });
+  }
+
   function forget() {
     generation++;
     map.clear();
     requested.clear();
-    serial = serial.then(async () => {
-      const db = await database;
-      if (!db) return;
-      await new Promise<void>(resolve => {
-        try {
-          const tx = db.transaction('chunks','readwrite'), store = tx.objectStore('chunks');
-          tx.oncomplete = () => { disabled = false; resolve(); };
-          tx.onabort = () => { disabled = true; resolve(); };
-          const marker = store.get(epochKey);
-          marker.onsuccess = () => {
-            epoch = (Number(marker.result) || 0) + 1;
-            store.put(epoch,epochKey);
-            store.delete(IDBKeyRange.bound([world,0],[world,Number.MAX_SAFE_INTEGER]));
-          };
-        } catch { disabled = true; resolve(); }
-      });
-    });
+    // The player may reload or close straight after forgetting, which drops anything still queued
+    // behind a promise. With the database open, hand the whole delete to IndexedDB before returning;
+    // it runs after any write transaction already created, and queued flushes skip on `generation`.
+    serial = opened
+      ? Promise.all([serial,erase(opened)]).then(() => {})
+      : serial.then(async () => { const db = await database; if (db) await erase(db); });
     return serial;
   }
 

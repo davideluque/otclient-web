@@ -10,6 +10,7 @@
 import type { ShopItem } from './net/common/types';
 import type { OpenShop } from './shop';
 import { makeDraggable } from './draggable';
+import { buttonName } from './gamepad/buttonNames';
 
 export type ShopSide = 'buy' | 'sell';
 
@@ -30,9 +31,24 @@ export interface ShopPaneHandle {
   destroy(): void;
 }
 
-/** A controller drives focus; touch and mouse never get a focus ring moved for them. */
-function padActive(): boolean {
-  return document.documentElement.classList.contains('pad-active');
+/**
+ * A controller is the input in use (#717 `pad-input`), so it drives focus.
+ * `pad-active` alone (controller support loaded, e.g. ?gamepad=1 with no pad
+ * touched) leaves touch and mouse focus alone.
+ */
+export function padInput(): boolean {
+  return document.documentElement.classList.contains('pad-input');
+}
+const padActive = padInput;
+
+/** A held Enter or Space repeats keydown; only the first press may act. */
+export function isRepeatedActivation(e: KeyboardEvent): boolean {
+  return e.repeat && (e.key === 'Enter' || e.key === ' ');
+}
+
+function legendText(): string {
+  return 'D-pad Move · ' + buttonName('l1') + ' Buy · ' + buttonName('r1') + ' Sell · ' +
+    buttonName('cross') + ' Amount · ' + buttonName('circle') + ' Close';
 }
 
 const STYLE_ID = 'shop-pane-style';
@@ -95,7 +111,7 @@ function ensureStyles(): void {
     .shop-pane .row .price { color: #ffd76a; white-space: nowrap; }
     .shop-pane .empty { color: #9a9a9a; font-size: 0.75rem; text-align: center; padding: 10px 0; }
     .shop-pane .pad-legend { display: none; color: #c8c2ad; font-size: 0.75rem; text-align: center; margin: 6px 0 0; }
-    .pad-active .shop-pane .pad-legend { display: block; }
+    .pad-input .shop-pane .pad-legend { display: block; }
     .tv-layout .shop-pane { width: min(520px, calc(100vw - var(--game-inset-left) - var(--game-inset-right) - 24px)); }
     .tv-layout .shop-pane .head, .tv-layout .shop-pane .tabs button, .tv-layout .shop-pane .row,
     .tv-layout .shop-pane .pad-legend { font-size: 1.05rem; }
@@ -152,7 +168,7 @@ export function createShopPane(
   rows.className = 'rows';
   const legend = document.createElement('p');
   legend.className = 'pad-legend';
-  legend.textContent = 'D-pad Move · L1 Buy · R1 Sell · ✕ Amount · ○ Close';
+  legend.textContent = legendText();
   el.append(head, tabs, rows, legend);
   /** The entry last chosen, so focus survives re-renders and the amount sheet. */
   let chosen: string | null = null;
@@ -169,6 +185,7 @@ export function createShopPane(
     row.type = 'button';
     row.className = 'row';
     row.dataset.key = rowKey(item);
+    row.addEventListener('keydown', (e) => { if (isRepeatedActivation(e)) e.preventDefault(); });
     row.addEventListener('click', () => {
       chosen = rowKey(item);
       opts.onItemTap?.(side, item, owned);
@@ -214,6 +231,7 @@ export function createShopPane(
       return;
     }
     el.style.display = '';
+    legend.textContent = legendText(); // the pad family may have changed
 
     name.textContent = shop.npcName;
     money.textContent = `${shop.money} gp`;

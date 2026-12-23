@@ -1,4 +1,5 @@
 import { dialog } from './focus';
+import { buttonName, liveText } from './buttonNames';
 import { PROMPT_RANGE } from './npcNearby';
 import type { TalkTarget } from './worldControls';
 
@@ -11,8 +12,12 @@ export interface ConversationHost {
   listen?(listener: (line: HeardLine) => void): () => void;
   /** Steps to the NPC on the player's floor, or null once it is gone or on another floor. */
   distance(id: number): number | null;
-  /** The NPC shop window is on screen. */
-  shopOpen?(): boolean;
+  /**
+   * Whose shop window is on screen (the name the 7.6 Jamera 0x7A carries), or
+   * null when none is. Lua NPCs hear within 5 tiles, so two shopkeepers can
+   * both answer one "trade" and the server shows the last one.
+   */
+  shopOwner?(): string | null;
   /** The conversation ended without ○ (the NPC walked away). */
   ended?(reason: string): void;
 }
@@ -48,6 +53,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   let closed = false;
   let hiddenForShop = false;
   let trade: HTMLButtonElement | null = null;
+  let stopLegend: (() => void) | null = null;
 
   function line(who: string, text: string) {
     const row = document.createElement('p');
@@ -70,6 +76,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     if (closed) return;
     closed = true;
     unlisten?.();
+    stopLegend?.();
     panel.close();
   }
   function choices() {
@@ -85,8 +92,9 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     panel.button('Type…', typing, row);
     const legend = document.createElement('p');
     legend.className = 'npc-talk-legend';
-    legend.textContent = '✕ Say · ○ Bye';
     content.appendChild(legend);
+    stopLegend?.();
+    stopLegend = liveText(legend, () => buttonName('cross') + ' Say · ' + buttonName('circle') + ' Bye');
     trade?.focus();
   }
   function typing() {
@@ -121,7 +129,15 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
         host.ended?.(name + ' is too far away to talk.');
         return;
       }
-      const shop = host.shopOpen?.() ?? false;
+      const owner = host.shopOwner?.() ?? null;
+      if (owner !== null && owner !== npc.name) {
+        // Another NPC answered: its shop stays in front, under its own name, and
+        // nothing here offers Trade with the wrong NPC again.
+        close();
+        host.ended?.(owner + ' answered: this is ' + owner + '\'s shop.');
+        return;
+      }
+      const shop = owner !== null;
       if (shop !== hiddenForShop) {
         hiddenForShop = shop;
         panel.el.hidden = shop;

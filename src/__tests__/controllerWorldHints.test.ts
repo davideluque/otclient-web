@@ -352,6 +352,15 @@ describe('an NPC close by but not in front (#694)', () => {
     hurt.controls.destroy();
   });
 
+  it('keeps waiting while the faced tile has not arrived, even with an NPC in hearing range', () => {
+    const t = live({'101,100': {loaded:false}}, 0, [npcAt(102, 101)]);
+    expect(settled(t)).toBe('');
+    const talk = vi.fn();
+    t.controls.use(talk);
+    expect(talk).not.toHaveBeenCalled();
+    t.controls.destroy();
+  });
+
   it('lets a door in front win and offers the NPC on hold', () => {
     const t = live({'101,100': {use:'open', useVerb:'Open', useTarget:{thingId:9, stackPos:1}}}, 0, [npcAt(100, 98)]);
     expect(settled(t)).toBe('R3 · Open');

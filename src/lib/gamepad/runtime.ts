@@ -6,6 +6,9 @@ import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
+
+/** The NPC shop as the controller sees it: whose window is open, and closing it. */
+export interface NpcShopHost { owner(): string | null; close(): void }
 import { gestureLabel, gestureNames } from './gestures';
 import { buttonName, familyChoice, liveText, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { idle, mapFrame, transferPaneFocus } from './mapping';
@@ -74,8 +77,26 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
-    shopOpen?: () => boolean} | null = null;
+    shop?: NpcShopHost} | null = null;
   let conversation: Conversation | null = null;
+  let lastHp = -1;
+  /**
+   * Taking damage while talking or trading (#720 review): drop the amount
+   * sheet, the shop and the conversation without saying anything, so the
+   * pad is back on walking and spells at once.
+   */
+  function leaveTradeOnDamage(hp: number) {
+    const hurt = lastHp >= 0 && hp < lastHp;
+    lastHp = hp;
+    if (!hurt) return;
+    const shopOpen = chatWorld?.shop?.owner() != null;
+    if (!conversation && !shopOpen) return;
+    conversation?.close(); conversation = null;
+    if (shopOpen) chatWorld?.shop?.close();
+    worldHint = 'Under attack: left the conversation.';
+    hintUntil = performance.now() + 2500;
+    dirty = true;
+  }
   let lootPanes: ReturnType<typeof bindLootPanes> | null = null;
   const panes: PaneParticipant[] = [];
   const activePane = () => panes.find(pane => pane.activeKey !== null);
@@ -93,7 +114,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     conversation = openNpcConversation(npc, {
       say,
       listen: chatWorld?.listen,
-      shopOpen: chatWorld?.shopOpen,
+      shopOwner: chatWorld?.shop ? () => chatWorld?.shop?.owner() ?? null : undefined,
       distance: id => {
         const world = chatWorld?.world;
         const creature = world?.getCreature(id);
@@ -516,10 +537,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     /**
      * The world Quick chat searches for a nearby NPC to talk to, the chat
-     * lines the NPC conversation shows, and whether the NPC shop is open.
+     * lines the NPC conversation shows, and the NPC shop (whose it is; close it).
      */
     bindChat(world: GameWorld, isNpc: (id: number) => boolean, listen?: (listener: (line: HeardLine) => void) => () => void,
-      shopOpen?: () => boolean) { chatWorld = {world,isNpc,listen,shopOpen}; },
+      shop?: NpcShopHost) { chatWorld = {world,isNpc,listen,shop}; },
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
@@ -543,7 +564,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       try {localStorage.setItem('jamera.padLootExitOnDamage',on ? 'on' : 'off');} catch { /* session setting */ }
     },
     refuseLoot(reason:string) { lootPanes?.refused(reason); },
-    health(hp:number) { lootPanes?.health(hp,exitOnDamage); worldActions?.health(hp); },
+    health(hp:number) { lootPanes?.health(hp,exitOnDamage); worldActions?.health(hp); leaveTradeOnDamage(hp); },
     get classicSticks() { return classic; },
     changeClassic(on: boolean) {
       classic = on;

@@ -4,10 +4,11 @@ import { createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from '../lib/ga
 import { openNpcConversation, type HeardLine } from '../lib/gamepad/npcConversation';
 import { createShopPane } from '../lib/shopPane';
 import type { OpenShop } from '../lib/shop';
+import { buttonName } from '../lib/gamepad/buttonNames';
 
 afterEach(() => {
   document.body.replaceChildren();
-  document.documentElement.classList.remove('pad-active');
+  document.documentElement.classList.remove('pad-active', 'pad-input');
 });
 
 const self = {x:100, y:100, z:7};
@@ -66,7 +67,7 @@ describe('createNpcSettle', () => {
 });
 
 describe('the NPC conversation panel', () => {
-  function open(distance: { value: number | null } = {value:1}, shop = {open:false}) {
+  function open(distance: { value: number | null } = {value:1}, shop: {owner: string | null} = {owner:null}) {
     const said: string[] = [];
     let heard: ((line: HeardLine) => void) | null = null;
     const ended = vi.fn();
@@ -75,7 +76,7 @@ describe('the NPC conversation panel', () => {
       say: text => said.push(text),
       listen: listener => { heard = listener; return unlisten; },
       distance: () => distance.value,
-      shopOpen: () => shop.open,
+      shopOwner: () => shop.owner,
       ended,
     });
     const button = (label: string) => [...talk.el.querySelectorAll('button')].find(b => b.textContent === label);
@@ -144,12 +145,12 @@ describe('the NPC conversation panel', () => {
   });
 
   it('steps aside for the shop and returns to Trade when it closes', () => {
-    const shop = {open:false};
+    const shop: {owner: string | null} = {owner:null};
     const t = open({value:1}, shop);
-    shop.open = true;
+    shop.owner = 'Sam';
     t.talk.update();
     expect(t.talk.el.hidden).toBe(true);
-    shop.open = false;
+    shop.owner = null;
     t.talk.update();
     expect(t.talk.el.hidden).toBe(false);
     expect(document.activeElement?.textContent).toBe('Trade');
@@ -164,12 +165,13 @@ describe('the shop window without a pointer', () => {
   const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.row .label')].map(l => l.textContent);
 
   it('focuses the first entry on open, keeps focus across updates and switches Buy / Sell', () => {
-    document.documentElement.classList.add('pad-active');
+    document.documentElement.classList.add('pad-active', 'pad-input');
     const tap = vi.fn();
     const pane = createShopPane(document.body, {onItemTap:tap});
     pane.update(shop());
     expect(document.activeElement?.textContent).toContain('Rope');
-    expect(pane.el.querySelector('.pad-legend')?.textContent).toBe('D-pad Move · L1 Buy · R1 Sell · ✕ Amount · ○ Close');
+    expect(pane.el.querySelector('.pad-legend')?.textContent).toBe('D-pad Move · ' + buttonName('l1') + ' Buy · ' +
+      buttonName('r1') + ' Sell · ' + buttonName('cross') + ' Amount · ' + buttonName('circle') + ' Close');
     const torch = pane.el.querySelectorAll<HTMLButtonElement>('.row')[1];
     torch.focus();
     torch.click();
@@ -191,6 +193,48 @@ describe('the shop window without a pointer', () => {
     expect(document.activeElement).toBe(document.body);
     pane.el.querySelector<HTMLButtonElement>('[data-shop-side="sell"]')?.click();
     expect(document.activeElement).not.toBe(pane.el.querySelector('.row'));
+    pane.destroy();
+  });
+});
+
+describe('a shop opened by another NPC (#720 review)', () => {
+  it('ends this conversation quietly and leaves the other NPC\'s shop in front', () => {
+    const said: string[] = [];
+    const ended = vi.fn();
+    const shop: {owner: string | null} = {owner:null};
+    const talk = openNpcConversation({id:70, name:'Sam'}, {
+      say: text => said.push(text), distance: () => 1, shopOwner: () => shop.owner, ended,
+    });
+    shop.owner = 'Nezil'; // both shopkeepers heard "trade"; the server shows the last one
+    talk.update();
+    expect(talk.el.isConnected).toBe(false);
+    expect(said).toEqual(['hi']);
+    expect(ended).toHaveBeenCalledWith('Nezil answered: this is Nezil\'s shop.');
+  });
+
+  it('also ends when another NPC\'s shop replaces this NPC\'s, and never refocuses Trade', () => {
+    const shop: {owner: string | null} = {owner:null};
+    const talk = openNpcConversation({id:70, name:'Sam'}, {say: () => {}, distance: () => 1, shopOwner: () => shop.owner});
+    shop.owner = 'Sam';
+    talk.update();
+    expect(talk.el.hidden).toBe(true);
+    shop.owner = 'Nezil';
+    talk.update();
+    expect(talk.el.isConnected).toBe(false);
+    shop.owner = null;
+    talk.update();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('shop focus follows real pad input (#720 review)', () => {
+  const catalog = (): OpenShop => ({npcName:'Sam', money:1, goods:new Map(), items:[
+    {serverId:1, clientId:1, subType:0, name:'Rope', buyPrice:5, sellPrice:0}]});
+  it('does not move focus with ?gamepad=1 alone (pad-active, no pad input)', () => {
+    document.documentElement.classList.add('pad-active');
+    const pane = createShopPane(document.body);
+    pane.update(catalog());
+    expect(document.activeElement).toBe(document.body);
     pane.destroy();
   });
 });

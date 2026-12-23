@@ -95,6 +95,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function decide(): InteractionAim | null {
     const target = aim();
     if (!target) return null;
+    // #713: before the faced tile arrives R3 waits; a nearby NPC must not pre-empt that.
+    if (target.tile.loaded === false) return target;
     const npc = fighting ? null : nearby;
     if (!npc?.canHear || target.npcId === npc.id) return target;
     if (target.verb && target.rank < Rank.NearbyTalk) return target;

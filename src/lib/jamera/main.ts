@@ -936,7 +936,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
-            () => !!teardownShop?.manager.current);
+            {owner: () => teardownShop?.manager.current?.npcName ?? null, close: () => teardownShop?.close()});
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world),
             client.getProtocol().creature.isPlayerId);

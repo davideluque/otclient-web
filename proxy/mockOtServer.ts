@@ -304,6 +304,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   // opens the Jamera shop window (Protocol76::sendShopWindow / sendShopGoods).
   const npcId = 0x80000001, npcName = 'Sam';
   let npc: { x: number; y: number; focused: boolean } | null = null;
+  /** `fixture npc hit`: something hits the player (health 150 → 120). */
+  let hitHealth = 150;
   const catalog = [
     { serverId: bagId, name: 'bag', buy: 4, sell: 2 },
     { serverId: foodId, name: 'bread', buy: 3, sell: 1 },
@@ -624,6 +626,13 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (text === 'fixture npc') {
           placeNpc();
+          break;
+        }
+        if (text === 'fixture npc hit') {
+          // Protocol76::sendStats after damage.
+          hitHealth -= 30;
+          send(new FrameWriter().u8(0xa0).u16(hitHealth).u16(185).u16(400).u32(4200).u16(8).u8(50)
+            .u16(35).u16(90).u8(2).u8(20).u8(100));
           break;
         }
         if (text === 'fixture world read') {

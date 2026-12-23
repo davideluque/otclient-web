@@ -11,6 +11,13 @@ const prompt = '.controller-world-action';
 async function enter(page) {
   await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);
+  // Keep the game socket, so a test can have the mock hit the player at an exact moment.
+  await page.addInitScript(() => {
+    const Pad = window.WebSocket;
+    window.WebSocket = class extends Pad {
+      constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }
+    };
+  });
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
@@ -37,6 +44,14 @@ async function sayThroughChat(page, text) {
   await page.locator('.full-chat-input-row input').fill(text);
   await page.locator('.full-chat-input-row button').click();
   await page.locator('.full-chat-close').click();
+}
+
+/** A say packet straight on the game socket (0x96, type 1, text): no UI involved. */
+async function sayRaw(page, text) {
+  await page.evaluate(text => {
+    const payload = [0x96, 1, text.length & 0xff, text.length >> 8, ...Array.from(text, c => c.charCodeAt(0))];
+    window.gameSocket.send(new Uint8Array([payload.length & 0xff, payload.length >> 8, ...payload]));
+  }, text);
 }
 
 async function r3(page) {
@@ -129,4 +144,36 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await select(page, '.npc-talk', 'No');
   await expect(talk).toHaveCount(0);
   await expect(page.locator(prompt)).toHaveText('Sam is too far away to talk.');
+});
+
+test('taking damage in the shop drops the amount sheet, shop and conversation and gives walking back', async ({page}) => {
+  await enter(page);
+  const x = await walkEastTo(page, 104);
+  await sayThroughChat(page, 'fixture npc');
+  await page.waitForFunction(x => window.jameraWorld.getAllCreatures().some(c => c.name === 'Sam' && c.x === x + 3), x);
+  await expect(page.locator(prompt)).toHaveText('Move closer to talk to Sam');
+  await tap(page, 2); // the first pad press after the pointer setup, as in the test above
+  await walkEastTo(page, x + 1);
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
+  await r3(page);
+  await expect(page.locator('.npc-talk')).toBeVisible();
+  await expect.poll(() => focused(page)).toBe('Trade');
+  await tap(page, 0);
+  await expect(page.locator('.shop-pane')).toBeVisible();
+  await expect.poll(() => focused(page)).toContain('bag');
+  await tap(page, 0);
+  await expect(page.locator('.action-sheet')).toBeVisible();
+
+  // A hit lands: everything closes without a word, and the left stick walks again.
+  await sayRaw(page, 'fixture npc hit');
+  await expect(page.locator('.action-sheet')).toHaveCount(0);
+  await expect(page.locator('.shop-pane')).toBeHidden();
+  await expect(page.locator('.npc-talk')).toHaveCount(0);
+  await expect(page.locator(prompt)).toHaveText('Under attack: left the conversation.');
+  const said = await page.evaluate(() => window.mockReplies.messages.filter(m => m.endsWith('bye')).length);
+  expect(said).toBe(0);
+  const before = await page.evaluate(() => window.jameraWorld.playerX);
+  await page.evaluate(() => { window.testPad.axes[0] = -1; });
+  try { await page.waitForFunction(x => window.jameraWorld.playerX < x, before); }
+  finally { await page.evaluate(() => { window.testPad.axes[0] = 0; }); }
 });

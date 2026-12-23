@@ -53,7 +53,7 @@ describe('bindMinimap', () => {
   it('repaints once the .dat arrives and holds changes made while hidden', () => {
     vi.useFakeTimers();
     try {
-      const world = { playerX: 10, playerY: 20, playerZ: 7, tileRevision: 0, getTile: () => undefined } as unknown as GameWorld;
+      const world = { playerX: 10, playerY: 20, playerZ: 7, tileRevision: 0, playerCreatureId: 0, knownTiles: () => [], getTile: () => undefined } as unknown as GameWorld;
       let dat: Map<number, ThingType> | null = null;
       const binding = bindMinimap(world, () => dat);
       const refresh = vi.spyOn(binding.minimap, 'refresh');

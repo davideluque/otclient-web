@@ -103,7 +103,7 @@ export function bindMinimap(
     // changed (a captured tile, a chunk loaded from storage, a forget). Each repaint is a
     // canvas upload, so an identical one every 400 ms is wasted work.
     if (visible) {
-      const key = `${world.playerX}:${world.playerY}:${world.playerZ}:${explored.revision}`;
+      const key = `${world.playerX}:${world.playerY}:${world.playerZ}:${explored.revision}:${datIndex() !== null}`;
       if (key !== paintedKey) { paintedKey = key; minimap.refresh(); }
     }
     if (storage && Date.now() - lastFlush >= FLUSH_MS) { lastFlush = Date.now(); void storage.flush(); }

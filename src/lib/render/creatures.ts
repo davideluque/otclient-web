@@ -1,6 +1,7 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite } from 'pixi.js';
 import {
-  readPixelDisplacement, renderPlayer, renderTile, tileTextureLookup, type AnimatedSprite, type TintedTextureCache,
+  playerSpritePieces, readPixelDisplacement, renderTile, tileTextureLookup,
+  type AnimatedSprite, type SpritePiece, type TintedTextureCache,
 } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
 import { createNameplate, type NameplateHandle } from './nameplate';
@@ -29,6 +30,66 @@ export interface CreatureDisplay {
   isSprite: boolean;
 }
 
+interface CreatureSlot {
+  /** Body sprites first, then the attack marker when shown. */
+  node: Container;
+  /** What the body children show; '' when nothing is drawn. */
+  bodyKey: string;
+  bodyCount: number;
+  /** True when the body children are outfit Sprites that can be retextured. */
+  outfitBody: boolean;
+  marker: Graphics | null;
+  markerKey: string;
+  seen: number;
+}
+
+/**
+ * Creature display nodes kept between drawCreatures calls, by creature id.
+ * Each pose tick used to destroy and rebuild every creature sprite in
+ * view. A node now lives as long as its creature stays in view; a tick
+ * only reassigns the textures and positions whose inputs changed.
+ */
+export class CreatureSprites {
+  private readonly slots = new Map<number, CreatureSlot>();
+  private generation = 0;
+
+  /** Starts a drawCreatures pass. */
+  beginPass(): number {
+    return ++this.generation;
+  }
+
+  slotFor(id: number): CreatureSlot {
+    let slot = this.slots.get(id);
+    if (!slot || slot.node.destroyed) {
+      slot = {
+        node: new Container(), bodyKey: '', bodyCount: 0, outfitBody: false, marker: null, markerKey: '', seen: 0,
+      };
+      this.slots.set(id, slot);
+    }
+    slot.seen = this.generation;
+    return slot;
+  }
+
+  /** Destroys the nodes of creatures the pass did not draw. */
+  endPass(): void {
+    for (const [id, slot] of this.slots) {
+      if (slot.seen === this.generation) continue;
+      slot.node.destroy({ children: true });
+      this.slots.delete(id);
+    }
+  }
+
+  /** Number of creatures with a live node (tests). */
+  get size(): number {
+    return this.slots.size;
+  }
+
+  destroy(): void {
+    for (const slot of this.slots.values()) slot.node.destroy({ children: true });
+    this.slots.clear();
+  }
+}
+
 /**
  * Draw every creature in the visible region (the player included) into
  * its floor's container — one per drawn z, pre-seated by the caller in
@@ -42,6 +103,11 @@ export interface CreatureDisplay {
  * stairwell opening, the floor-above ground paints exactly where the
  * plate hangs, and the player's own name must never vanish while the
  * player is visible. Exported for tests.
+ *
+ * Creature nodes persist in `sprites` across calls. Every drawn node is
+ * still re-appended to its parent in draw order and the parent re-sorted,
+ * so equal-zIndex ties (a body and its own plate, creatures sharing a
+ * tile) resolve exactly as when each call built fresh sprites.
  */
 export function drawCreatures(
   world: GameWorld,
@@ -53,6 +119,7 @@ export function drawCreatures(
   now: number,
   selfPlateLayer: Container | null,
   targetId = 0,
+  sprites = new CreatureSprites(),
 ): CreatureDisplay[] {
   const movables: CreatureDisplay[] = [];
   const x1 = world.playerX - HALF_W_LEFT - GLIDE_PAD;
@@ -61,6 +128,12 @@ export function drawCreatures(
   const y2 = world.playerY + HALF_H_BOTTOM + GLIDE_PAD;
 
   const byFloor = partitionByFloor(world.getAllCreatures(), [...layersByZ.keys()]);
+  sprites.beginPass();
+  const appended = new Set<Container>();
+  const append = (parent: Container, node: Container): void => {
+    parent.addChild(node);
+    appended.add(parent);
+  };
 
   const seen = new Set<number>();
   for (const [z, container] of layersByZ) {
@@ -70,16 +143,16 @@ export function drawCreatures(
     visible.sort((a, b) => (a.y - b.y) || (a.x - b.x));
 
     for (const c of visible) {
-      let sprite = renderCreature(c, atlas, tintedCache, walkPhase(isMoving(c), now));
-      if (showsAttackMarker(world, c, targetId)) {
-        // Children share the outfit's interpolated position and roof occlusion.
-        sprite ??= new Container();
-        sprite.addChild(attackMarker(c));
-      }
+      const sprite = updateCreatureNode(
+        sprites.slotFor(c.id), c, atlas, tintedCache, walkPhase(isMoving(c), now),
+        showsAttackMarker(world, c, targetId),
+      );
       if (sprite) {
+        // The glide pass offsets the node from its build-time origin.
+        sprite.position.set(0, 0);
         sprite.zIndex = creatureDrawOrder(c.y, c.x);
-        container.addChild(sprite);
-        movables.push({ node: sprite, baseX: sprite.x, baseY: sprite.y, c, isSprite: true });
+        append(container, sprite);
+        movables.push({ node: sprite, baseX: 0, baseY: 0, c, isSprite: true });
       }
 
       // Nameplate (name + six-band health bar) above the creature's tile.
@@ -103,15 +176,20 @@ export function drawCreatures(
         ? selfPlateLayer
         : container;
       plate.container.zIndex = plateParent === selfPlateLayer ? 0 : creatureDrawOrder(c.y, c.x);
-      // A new sprite needs its plate immediately after it. A sprite-less
-      // creature already in this parent keeps its sorted position: Pixi
-      // appends an existing child without dirtying the sort order.
-      if (sprite || plate.container.parent !== plateParent) plateParent.addChild(plate.container);
+      // A drawn body needs its plate immediately after it. A body-less
+      // creature already in this parent keeps its sorted position.
+      if (sprite || plate.container.parent !== plateParent) append(plateParent, plate.container);
       movables.push({
         node: plate.container, baseX: plate.container.x, baseY: plate.container.y, c, isSprite: false,
       });
     }
   }
+  // Re-appending an existing child moves it to the end without marking
+  // the parent for sorting; a fresh sprite used to mark it.
+  for (const parent of appended) {
+    if (parent.sortableChildren) parent.sortDirty = true;
+  }
+  sprites.endPass();
   for (const [id, plate] of nameplates) {
     if (!seen.has(id)) {
       plate.destroy();
@@ -163,30 +241,100 @@ function attackMarker(c: WorldCreature): Graphics {
   return marker;
 }
 
-function renderCreature(
+/**
+ * Bring a creature's persistent node up to date: body sprites for its
+ * outfit pose (retextured in place when only the frame or tile moved)
+ * and the attack marker. Returns null when nothing is drawn, after
+ * taking the node off the stage.
+ */
+function updateCreatureNode(
+  slot: CreatureSlot,
   c: WorldCreature,
   atlas: SpriteAtlas,
   tintedCache: TintedTextureCache,
   animationPhase: number,
+  marked: boolean,
 ): Container | null {
-  if (!c.outfit) return null;
-  if (c.outfit.lookType === 0) return c.outfit.lookTypeEx ? renderItemLook(c, atlas) : null; // else invisible
-  return renderPlayer(
+  const { node } = slot;
+  const bodyKey = creatureBodyKey(c, animationPhase);
+  if (bodyKey !== slot.bodyKey) {
+    if (c.outfit && c.outfit.lookType !== 0) {
+      const pieces = outfitPieces(c, atlas, tintedCache, animationPhase) ?? [];
+      if (slot.outfitBody && pieces.length === slot.bodyCount) {
+        for (let i = 0; i < pieces.length; i++) {
+          const sprite = node.children[i] as Sprite;
+          if (sprite.texture !== pieces[i].texture) sprite.texture = pieces[i].texture;
+          sprite.position.set(pieces[i].x, pieces[i].y);
+        }
+      } else {
+        replaceBody(slot, pieces.map((piece) => {
+          const sprite = new Sprite(piece.texture);
+          sprite.x = piece.x;
+          sprite.y = piece.y;
+          return sprite;
+        }));
+        slot.outfitBody = true;
+      }
+    } else {
+      replaceBody(slot, c.outfit?.lookTypeEx ? itemLookSprites(c, atlas) : []);
+      slot.outfitBody = false;
+    }
+    slot.bodyKey = bodyKey;
+  }
+
+  // Children share the outfit's interpolated position and roof occlusion.
+  const markerKey = marked ? `${c.x}:${c.y}` : '';
+  if (markerKey !== slot.markerKey) {
+    slot.marker?.destroy();
+    slot.marker = marked ? node.addChild(attackMarker(c)) : null;
+    slot.markerKey = markerKey;
+  }
+
+  if (node.children.length > 0) return node;
+  node.removeFromParent();
+  return null;
+}
+
+/** Everything the body sprites depend on. */
+function creatureBodyKey(c: WorldCreature, animationPhase: number): string {
+  const o = c.outfit;
+  if (!o) return '';
+  if (o.lookType === 0) return o.lookTypeEx ? `i:${o.lookTypeEx}:${c.x}:${c.y}:${c.z}` : '';
+  return `o:${o.lookType}:${o.head}:${o.body}:${o.legs}:${o.feet}:${c.direction & 3}:${animationPhase}:${c.x}:${c.y}`;
+}
+
+function replaceBody(slot: CreatureSlot, body: Container[]): void {
+  // Pixi throws on an empty range while the marker is still a child.
+  if (slot.bodyCount > 0) {
+    for (const old of slot.node.removeChildren(0, slot.bodyCount)) old.destroy({ children: true });
+  }
+  body.forEach((child, i) => slot.node.addChildAt(child, i));
+  slot.bodyCount = body.length;
+}
+
+function outfitPieces(
+  c: WorldCreature,
+  atlas: SpriteAtlas,
+  tintedCache: TintedTextureCache,
+  animationPhase: number,
+): SpritePiece[] | null {
+  const outfit = c.outfit!;
+  return playerSpritePieces(
     {
       x: c.x,
       y: c.y,
       z: c.z,
       // The wire direction byte is value-compatible with Direction
-      // (0 north, 1 east, 2 south, 3 west); renderPlayer additionally
-      // clamps to the outfit's pattern count.
+      // (0 north, 1 east, 2 south, 3 west); playerSpritePieces
+      // additionally clamps to the outfit's pattern count.
       direction: (c.direction & 3) as Direction,
       animationPhase,
       outfit: {
-        lookType: c.outfit.lookType,
-        headColor: c.outfit.head,
-        bodyColor: c.outfit.body,
-        legsColor: c.outfit.legs,
-        feetColor: c.outfit.feet,
+        lookType: outfit.lookType,
+        headColor: outfit.head,
+        bodyColor: outfit.body,
+        legsColor: outfit.legs,
+        feetColor: outfit.feet,
       },
     },
     atlas.creatureIndex,
@@ -194,6 +342,7 @@ function renderCreature(
     atlas.atlasPages,
     atlas.layout,
     tintedCache,
+    (id) => atlas.get(id),
   );
 }
 
@@ -202,12 +351,14 @@ function renderCreature(
  * "mimic" chest or a monster dressed as a rock) is drawn as that item's
  * first animation frame on the creature's tile.
  */
-function renderItemLook(c: WorldCreature, atlas: SpriteAtlas): Container | null {
+function itemLookSprites(c: WorldCreature, atlas: SpriteAtlas): Container[] {
   const container = new Container();
   const ignored: AnimatedSprite[] = [];
   renderTile(
-    { x: c.x, y: c.y, z: c.z, flags: 0, items: [{ clientId: c.outfit.lookTypeEx! }] } satisfies ResolvedTile,
+    { x: c.x, y: c.y, z: c.z, flags: 0, items: [{ clientId: c.outfit!.lookTypeEx! }] } satisfies ResolvedTile,
     container, ignored, atlas.datIndex, tileTextureLookup(atlas.atlasTextures, atlas.layout),
   );
-  return container.children.length > 0 ? container : null;
+  const children = container.removeChildren();
+  container.destroy();
+  return children;
 }

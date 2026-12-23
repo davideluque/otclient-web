@@ -346,6 +346,17 @@ describe('mountLoginScreen game-server refusal', () => {
     expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
     mounted.unmount();
   });
+
+  it('reports the start of each login so the renderer can warm up', () => {
+    const onLoginStart = vi.fn();
+    const mounted = mountLoginScreen(root, { proxyUrl: 'ws://proxy', onLoginStart });
+    expect(onLoginStart).not.toHaveBeenCalled();
+    (root.querySelector('input[name="account"]') as HTMLInputElement).value = '1';
+    (root.querySelector('input[name="password"]') as HTMLInputElement).value = 'mock';
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(onLoginStart).toHaveBeenCalledTimes(1);
+    mounted.unmount();
+  });
 });
 
 describe('mountLoginScreen account kinds', () => {

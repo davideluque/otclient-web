@@ -35,7 +35,7 @@ import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
-import { GLIDE_PAD, drawCreatures, type CreatureDisplay } from '../render/creatures';
+import { CreatureSprites, GLIDE_PAD, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
 import { reportMetric } from './metrics';
 import type { CreatureStep, ViewCell } from '../playtest/instruments';
@@ -192,6 +192,8 @@ export function bindRenderer(
   // base positions — the per-frame glide pass nudges these (and the
   // camera) by the interpolated fraction without rebuilding anything.
   let movables: CreatureDisplay[] = [];
+  // Creature bodies persist across pose ticks; drawCreatures updates them.
+  const creatureSprites = new CreatureSprites();
 
   // Per-creature playout buffers (see playbackPosAt).
   const playback = new Map<number, { samples: PlaybackSample[]; cadence: number }>();
@@ -594,14 +596,11 @@ export function bindRenderer(
     const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}`;
     const target = getTargetId?.() ?? 0;
     if (ck !== creatureKey || target !== paintedTarget) {
-      for (const m of movables) {
-        if (m.isSprite) m.node.destroy({ children: true });
-      }
       const layers = new Map([...floors].map(([z, floor]) => [z, floor.container]));
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
-        now, selfPlateLayer, target,
+        now, selfPlateLayer, target, creatureSprites,
       );
       creatureKey = ck;
       paintedTarget = target;
@@ -754,6 +753,8 @@ export function bindRenderer(
     tintedCache.clear();
     for (const plate of nameplates.values()) plate.destroy();
     nameplates.clear();
+    creatureSprites.destroy();
+    movables = [];
     playback.clear();
     combatTexts.destroy();
     bubbles?.destroy();

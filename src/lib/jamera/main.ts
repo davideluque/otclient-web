@@ -53,7 +53,7 @@ import { createKeyboard } from '../keyboard';
 import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
-import { Application } from 'pixi.js';
+import { Application, type TextureSource } from 'pixi.js';
 import { resolveProxyOverride } from './proxyUrl';
 import { parseRsaModulus } from '../net/createProtocol';
 import { resolveClientVersion } from '../clientVersion';
@@ -211,6 +211,12 @@ const login = mountLoginScreen(root, {
     return assetPipeline.ready();
   },
   onReconnectStart: () => controller?.dismissNetworkNotice(),
+  // Context creation is one long task (~130 ms on a desktop CPU, several
+  // times that on a TV). Run it, and the atlas upload, while the login
+  // handshake and the character pick are in flight instead of at entry.
+  // A task of its own: the status line paints first, and an autologin
+  // that starts during this module's evaluation finds its state ready.
+  onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
   autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onLeaveGame: (reconnect, giveUp) => {
@@ -584,7 +590,7 @@ const login = mountLoginScreen(root, {
       // Dev hook for E2E assertions on bubbles/messages.
       (window as unknown as { jameraChat: typeof teardownChat }).jameraChat = teardownChat;
     }
-    ensurePixiApp().catch((err) => {
+    ensurePixiApp().then(attachPixiApp).catch((err) => {
       recordFailure('Game renderer failed to start');
       debugConsole?.warn('[jamera] PIXI bootstrap failed:', err);
     });
@@ -593,11 +599,10 @@ const login = mountLoginScreen(root, {
 });
 
 /**
- * Lazy-init a PIXI Application on the first in_game transition and
- * append its canvas to the document body. **No scene graph yet** — the
- * renderer that draws tiles + creatures from GameWorld is a follow-up
- * PR. This PR just gets the WebGL/WebGPU context up so subsequent PRs
- * have somewhere to paint.
+ * Lazy-init a PIXI Application, at the latest on the first in_game
+ * transition. warmUpRenderer starts it earlier, when a login begins;
+ * the canvas joins the page and the ticker starts only on game entry
+ * (attachPixiApp), so the login screen never shows or paints it.
  *
  * Page-lifetime singleton (unlike GameWorld, which is per-session): the
  * GPU context is expensive to spin up and there's no reason to tear it
@@ -611,6 +616,7 @@ const login = mountLoginScreen(root, {
  * retry instead of permanently inheriting the failure.
  */
 let pixiPromise: Promise<Application> | null = null;
+let pixiAttached = false;
 
 function ensurePixiApp(): Promise<Application> {
   if (pixiPromise) return pixiPromise;
@@ -621,6 +627,8 @@ function ensurePixiApp(): Promise<Application> {
         background: '#000000',
         // visualViewport is the actually-visible area on mobile (post
         // URL-bar / status-bar layout); innerWidth/Height as fallback.
+        // bindViewportCover corrects it on attach (a login keyboard may
+        // be open while this runs).
         width: window.visualViewport?.width ?? window.innerWidth,
         height: window.visualViewport?.height ?? window.innerHeight,
         antialias: false,
@@ -633,19 +641,9 @@ function ensurePixiApp(): Promise<Application> {
         // production. The iPhone trace also showed WebGPU render-target and
         // event-system error storms. Keep ?renderer=webgpu for explicit A/Bs.
         preference: rendererPreference,
+        // attachPixiApp starts the ticker; until then nothing is shown.
+        autoStart: false,
       });
-      // Pixi's autoDensity writes the CSS size that maps its HiDPI backing
-      // buffer back to viewport pixels. Assigning cssText here used to erase
-      // that width/height, so an iPhone DPR=3 canvas became three times wider
-      // and taller than the screen and looked severely zoomed/cropped.
-      app.canvas.style.position = 'fixed';
-      app.canvas.style.left = '0';
-      app.canvas.style.top = '0';
-      app.canvas.style.zIndex = '0';
-      document.body.appendChild(app.canvas);
-      // Cover-zoom + debounced resize/orientation tracking; the app is a
-      // page-lifetime singleton so the binding never needs tearing down.
-      bindViewportCover(app);
       telemetry('renderer-ready', {
         renderer: app.renderer.name,
         preference: rendererPreference,
@@ -663,6 +661,67 @@ function ensurePixiApp(): Promise<Application> {
   })();
   return pixiPromise;
 }
+
+/** Show the canvas and start rendering. Idempotent. */
+function attachPixiApp(app: Application): Application {
+  if (pixiAttached) return app;
+  pixiAttached = true;
+  // Pixi's autoDensity writes the CSS size that maps its HiDPI backing
+  // buffer back to viewport pixels. Assigning cssText here used to erase
+  // that width/height, so an iPhone DPR=3 canvas became three times wider
+  // and taller than the screen and looked severely zoomed/cropped.
+  app.canvas.style.position = 'fixed';
+  app.canvas.style.left = '0';
+  app.canvas.style.top = '0';
+  app.canvas.style.zIndex = '0';
+  document.body.appendChild(app.canvas);
+  // Cover-zoom + debounced resize/orientation tracking; the app is a
+  // page-lifetime singleton so the binding never needs tearing down.
+  bindViewportCover(app);
+  app.start();
+  return app;
+}
+
+/**
+ * Create the renderer and upload the sprite atlas before game entry.
+ * Failures are left for game entry, which retries and reports them
+ * (including the TV's WebGL error notice).
+ */
+function warmUpRenderer(): void {
+  ensurePixiApp()
+    .then(async (app) => {
+      await assetPipeline.ready();
+      const atlas = assetPipeline.atlas;
+      if (atlas) uploadAtlasPages(app, atlas);
+    })
+    .catch(() => {});
+}
+
+let atlasUploadStarted = false;
+
+/**
+ * Upload the atlas pages to the GPU one task at a time. Pixi otherwise
+ * uploads every page the first frame draws from in that frame: five
+ * 16 MB pages were one ~350 ms task at 6× CPU throttle. A page the game
+ * draws before its turn here is simply uploaded by that frame instead.
+ */
+function uploadAtlasPages(app: Application, atlas: SpriteAtlas): void {
+  if (atlasUploadStarted) return;
+  const textures = app.renderer.texture as { initSource?: (source: TextureSource) => unknown };
+  if (typeof textures.initSource !== 'function') return;
+  atlasUploadStarted = true;
+  const sources = [...atlas.atlasTextures.pages.values()].map((page) => page.source);
+  const next = (): void => {
+    const source = sources.shift();
+    if (!source) return;
+    if (!source.destroyed) textures.initSource?.(source);
+    if (sources.length > 0) window.setTimeout(next, ATLAS_PAGE_UPLOAD_GAP_MS);
+  };
+  window.setTimeout(next, ATLAS_PAGE_UPLOAD_GAP_MS);
+}
+
+/** Pause between atlas page uploads, so input and frames run in between. */
+const ATLAS_PAGE_UPLOAD_GAP_MS = 16;
 
 /**
  * Spin up a GameWorld and register its handlers on the client's
@@ -735,6 +794,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     return;
   }
   if (epoch !== mountEpoch) return; // superseded while awaiting PIXI
+  attachPixiApp(app);
 
   const mount = (atlas: SpriteAtlas): void => {
     if (epoch !== mountEpoch) return; // stale atlas callback

@@ -11,15 +11,63 @@ async function login(page,account,tv) {
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
 }
 
+// Measured in the page's own timers, which also drive the music debounce. A busy
+// or starved renderer then delays both alike instead of shortening this window.
+const pageDelay = (page,ms) => page.evaluate(delay => new Promise(done => setTimeout(done,delay)),ms);
+
+/**
+ * Keeps one timeline of playback attempts, browser rejections, audio traffic,
+ * world teardown and document navigation, so a failure says whether the page
+ * reloaded, the browser refused playback or the stream was never requested.
+ */
+async function traceMusic(page) {
+  const since = Date.now();
+  const timeline = [];
+  const record = (event,details = {}) => timeline.push({ms:Date.now()-since,event,...details});
+  await page.exposeFunction('recordMusicEvent',record);
+  await page.addInitScript(() => {
+    const report = (event,details = {}) => {
+      const world = window.jameraWorld;
+      void window.recordMusicEvent(event,{...details,
+        position:world ? [world.playerX,world.playerY,world.playerZ] : null,
+        activated:navigator.userActivation?.hasBeenActive,visibility:document.visibilityState,
+      }).catch(() => {});
+    };
+    report('document',{navigation:performance.getEntriesByType('navigation')[0]?.type});
+    window.addEventListener('tv-world-left',() => report('world left'));
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const result = play.call(this);
+      const source = this.src.startsWith('data:') ? 'primer' : new URL(this.src).search;
+      report('play',{source});
+      result.catch(error => report('play rejected',{source,reason:error.name}));
+      return result;
+    };
+  });
+  page.on('response',response => {
+    const url = new URL(response.url());
+    if (url.pathname.includes('/audio/')) record('response',{path:url.pathname+url.search,status:response.status()});
+  });
+  page.on('requestfailed',request => record('request failed',{url:request.url(),reason:request.failure()?.errorText}));
+  page.on('console',message => { if (/\[vite\]/.test(message.text())) record('vite',{text:message.text()}); });
+  page.on('websocket',socket => { if (socket.url().endsWith('/game')) socket.on('close',() => record('game socket closed')); });
+  return timeline;
+}
+
+const streamFor = mood => request => {
+  const url = new URL(request.url());
+  return url.pathname.endsWith('/silence.mp3') && url.searchParams.get('mood') === mood;
+};
+
 test('music stays unloaded when off or muted across login',async({page}) => {
   const requests = [];
   page.on('request',req => { if (/\/(?:src\/lib\/audio|audio)\//.test(new URL(req.url()).pathname)) requests.push(req.url()); });
   await login(page,'1',0);
-  await page.waitForTimeout(3300);
+  await pageDelay(page,3300);
   expect(requests).toEqual([]);
   await page.evaluate(() => localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:4,mute:true})));
   await login(page,'1',1);
-  await page.waitForTimeout(3300);
+  await pageDelay(page,3300);
   expect(requests).toEqual([]);
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
@@ -35,25 +83,31 @@ test('music stays unloaded when off or muted across login',async({page}) => {
 });
 
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {
-  const moods = [];
-  const audioResponses = [];
-  page.on('response',response => {
-    const url = new URL(response.url());
-    if (url.pathname.includes('/audio/')) audioResponses.push([url.pathname,response.status()]);
-  });
-  page.on('request',req=>{const url=new URL(req.url()); if(url.pathname.endsWith('/silence.mp3')) moods.push(url.searchParams.get('mood'));});
-  await login(page,'50602',1);
-  await page.keyboard.press('Shift');
-  try { await expect.poll(()=>moods,{timeout:12000}).toContain('town'); }
-  catch (error) {
-    console.log('Mock music startup',audioResponses,await page.evaluate(() => ({
-      world:window.jameraWorld && [window.jameraWorld.playerX,window.jameraWorld.playerY,window.jameraWorld.playerZ],
-      visibility:document.visibilityState, startup:document.querySelector('[role=alert]')?.textContent,
-    })));
+  const timeline = await traceMusic(page);
+  // Each wait below ends on the page event it names; the test timeout bounds them.
+  // The world loads, the zone file arrives and the debounce runs on one renderer
+  // thread, which a loaded host can stall for many seconds without any fault.
+  const zones = page.waitForResponse(response => response.url().endsWith('/audio/mock-zones.json'),{timeout:0});
+  const town = page.waitForRequest(streamFor('town'),{timeout:0});
+  const dungeon = page.waitForRequest(streamFor('dungeon'),{timeout:0});
+  for (const pending of [zones,town,dungeon]) pending.catch(() => {});
+  try {
+    await login(page,'50602',1);
+    // A new document would replace the world and restart the music from scratch.
+    const reloaded = new Promise((_,reject) => page.on('domcontentloaded',() => {
+      reject(Error('A new game document loaded during the music walk'));
+    }));
+    reloaded.catch(() => {});
+    const unlessReloaded = pending => Promise.race([pending,reloaded]);
+    await page.keyboard.press('Shift');
+    expect((await unlessReloaded(zones)).status()).toBe(200);
+    await unlessReloaded(town);
+    await page.keyboard.down('ArrowRight');
+    try { await unlessReloaded(page.waitForFunction(() => window.jameraWorld?.playerZ === 8,null,{timeout:0})); }
+    finally { await page.keyboard.up('ArrowRight'); }
+    await unlessReloaded(dungeon);
+  } catch (error) {
+    console.log('Mock music timeline',JSON.stringify(timeline));
     throw error;
   }
-  await page.keyboard.down('ArrowRight');
-  try { await page.waitForFunction(()=>window.jameraWorld.playerZ === 8); }
-  finally {await page.keyboard.up('ArrowRight');}
-  await expect.poll(()=>moods,{timeout:12000}).toContain('dungeon');
 });

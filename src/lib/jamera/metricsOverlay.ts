@@ -53,6 +53,7 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
 
   const stats: Record<MetricName, Rolling> = {
     step: new Rolling(), repaint: new Rolling(), stepRest: new Rolling(), proxyRtt: new Rolling(), serverTurn: new Rolling(),
+    firstPicture: new Rolling(),
   };
   setMetricsSink({ report: (name, ms) => stats[name].push(ms) });
 

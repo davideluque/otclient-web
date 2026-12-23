@@ -9,6 +9,9 @@ import type { GameClient } from '../net/common/GameClient';
 import type { WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
+import { DESKTOP_SHEET_LIMITS, TV_SHEET_LIMITS } from '../webAssets/sheetStore';
+import type { SpriteStream, StreamStats } from '../webAssets/streamingAtlas';
+import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
@@ -256,9 +259,13 @@ const login = mountLoginScreen(root, {
   // milliseconds after game login and needs the .dat-derived wire flags.
   // Calling assetPipeline.load() here also makes the gate self-retrying
   // after a failed attempt.
-  waitForReady: () => {
+  waitForReady: (report) => {
+    assetPipeline.onProgress(report);
     assetPipeline.load();
-    return assetPipeline.ready();
+    return assetPipeline.ready().then(() => assetPipeline.onProgress(null), (error) => {
+      assetPipeline.onProgress(null);
+      throw error;
+    });
   },
   // Context creation is one long task (~130 ms on a desktop CPU, several
   // times that on a TV). Run it, and the atlas upload, while the login
@@ -404,6 +411,7 @@ const login = mountLoginScreen(root, {
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {
       const atlas = assetPipeline.atlas;
+      if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
       return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
     };
     const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true;
@@ -831,6 +839,7 @@ let atlasUploadStarted = false;
  * draws before its turn here is simply uploaded by that frame instead.
  */
 function uploadAtlasPages(app: Application, atlas: SpriteAtlas): void {
+  if (atlas.stream) return startSheetUploads(app, atlas.stream);
   if (atlasUploadStarted) return;
   const textures = app.renderer.texture as { initSource?: (source: TextureSource) => unknown };
   if (typeof textures.initSource !== 'function') return;
@@ -849,6 +858,16 @@ function uploadAtlasPages(app: Application, atlas: SpriteAtlas): void {
   };
   window.setTimeout(next, ATLAS_PAGE_UPLOAD_GAP_MS);
 }
+
+/** Sprite sheets that load on demand reach the GPU as they arrive, a few per frame. */
+function startSheetUploads(app: Application, stream: SpriteStream): void {
+  if (sheetUploadsStarted) return;
+  sheetUploadsStarted = true;
+  const { renderer } = app;
+  stream.startUploads((source) => renderer.texture.initSource(source));
+  renderer.runners.contextChange.add({ contextChange: () => stream.contextRestored() });
+}
+let sheetUploadsStarted = false;
 
 /** Pause between atlas page uploads, so input and frames run in between. */
 const ATLAS_PAGE_UPLOAD_GAP_MS = 16;
@@ -930,6 +949,10 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     if (epoch !== mountEpoch) return; // stale atlas callback
     teardownRenderer?.(); // never stack two bindings
     teardownInteractions?.destroy();
+    if (atlas.stream) {
+      startSheetUploads(app, atlas.stream);
+      atlas.stream.onFirstPicture = (ms) => reportMetric('firstPicture', ms);
+    }
     // Stack-order classification for 0x6A inserts (top vs down items).
     world.setDatIndex(atlas.datIndex);
     teardownInteractions = client
@@ -969,7 +992,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         },
       })
       : null;
-    teardownRenderer = bindRenderer(
+    const unbindRenderer = bindRenderer(
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
       () => teardownCombat?.targetId ?? 0,
@@ -991,6 +1014,11 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         bindPadWorld();
       } : undefined,
     );
+    const hideProgress = atlas.stream && mountPictureProgress(atlas.stream);
+    teardownRenderer = () => {
+      hideProgress?.();
+      unbindRenderer();
+    };
     if (tvMode) window.dispatchEvent(new Event('tv-world-ready'));
     debugConsole?.info('[jamera] renderer bound to GameWorld');
   };
@@ -1004,7 +1032,11 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
  * sets, sprite atlas). Assets don't change between re-logins, so the
  * expensive sprite-decode + GPU upload only runs once per tab.
  */
-const assetPipeline = createAssetPipeline({ assetsDir: activeVersion.assetsDir });
+const assetPipeline = createAssetPipeline({
+  assetsDir: activeVersion.assetsDir,
+  datVersion: activeVersion.datVersion,
+  sheetLimits: tvMode ? TV_SHEET_LIMITS : DESKTOP_SHEET_LIMITS,
+});
 
 /**
  * Keep-alive + end-to-end send() smoke test. Tibia 7.6 servers expect
@@ -1241,9 +1273,18 @@ let teardownCombatModes: CombatModesBindingHandle | null = null;
 let teardownStatus: StatusBindingHandle | null = null;
 let metricsOverlay: MetricsOverlayHandle | null = null;
 
+function streamReadout(s: StreamStats): string {
+  const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
+  return `sheets ${s.sheetsLoaded} loaded · ${mb(s.bytes)} MiB · ${s.failures} failed\n`
+    + `gpu ${s.texturesResident} sheets (peak ${s.texturesPeak}) + ${mb(s.poseBytes)} MiB creatures · ${s.evictions} evicted\n`
+    + `first picture ${s.firstPictureMs === null ? '…' : Math.round(s.firstPictureMs) + 'ms'}`;
+}
+
 function setMetricsVisible(on: boolean): void {
   if (on && !metricsOverlay) {
-    metricsOverlay = createMetricsOverlay(document.body, tvMode ? () => {
+    metricsOverlay = createMetricsOverlay(document.body, tvMode || assetPipeline.atlas?.stream ? () => {
+      const stream = assetPipeline.atlas?.stream;
+      if (stream) return streamReadout(stream.stats);
       const pages = assetPipeline.atlas?.atlasPages;
       const bytes = pages ? Array.from(pages.values()).reduce((total, page) => total + page.byteLength, 0) : 0;
       const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;

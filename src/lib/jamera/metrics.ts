@@ -16,7 +16,9 @@ export type MetricName =
   /** Client ↔ proxy round trip over the game socket (proxy probe, metrics mode). */
   | 'proxyRtt'
   /** Proxy ↔ OT server turnaround median, as the proxy reports it. */
-  | 'serverTurn';
+  | 'serverTurn'
+  /** First sprite wanted → no picture on screen missing, once per session (sprites on demand). */
+  | 'firstPicture';
 
 export interface MetricsSink {
   report(name: MetricName, ms: number): void;

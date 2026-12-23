@@ -3,11 +3,11 @@
 // Writes what the client needs to know about a server's items (stairs,
 // doors, food, names...) as JSON keyed by client id. Local files only.
 import { existsSync } from 'node:fs';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { parseOtb } from '../src/lib/otb';
+import { readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { IdRanges } from '../src/lib/jamera/itemKnowledge';
-import { extractRoles, type ServerScript } from './lib/serverRoles';
+import { readServerData } from './lib/serverFiles';
+import { extractRoles } from './lib/serverRoles';
 
 const [dataDir, outFile] = process.argv.slice(2);
 if (!dataDir || !outFile) {
@@ -15,19 +15,8 @@ if (!dataDir || !outFile) {
   process.exit(2);
 }
 
-async function luaFiles(dir: string): Promise<ServerScript[]> {
-  const entries = await readdir(join(dataDir, dir), { recursive: true, withFileTypes: true });
-  return Promise.all(entries.filter((entry) => entry.isFile() && entry.name.endsWith('.lua')).map(async (entry) => {
-    const file = join(entry.parentPath, entry.name);
-    return { path: relative(dataDir, file).split(sep).join('/'), text: await readFile(file, 'utf8') };
-  }));
-}
-
-const otb = parseOtb(new Uint8Array(await readFile(join(dataDir, 'items/items.otb'))).buffer);
-const { json, unresolved } = extractRoles({
-  itemsXml: await readFile(join(dataDir, 'items/items.xml'), 'utf8'),
-  scripts: [...await luaFiles('lib'), ...await luaFiles('scripts')],
-}, otb);
+const { otb, data } = await readServerData(dataDir);
+const { json, unresolved } = extractRoles(data, otb);
 await writeFile(outFile, JSON.stringify(json) + '\n');
 
 const size = (ids: IdRanges) => ids.reduce<number>((sum, id) => sum + (Array.isArray(id) ? id[1] - id[0] + 1 : 1), 0);

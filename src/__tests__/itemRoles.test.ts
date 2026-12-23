@@ -108,7 +108,7 @@ describe('860 wire data', () => {
     bytes.push(0xfe, group, flags, 0, 0, 0, 0x10, 2, 0, id & 255, id >> 8, 0x11, 2, 0, id & 255, id >> 8, 0xff);
   }
   const files = {
-    dat: writeDat({ items: [{ spriteIds: [0] }] }).buffer, spr: new ArrayBuffer(0),
+    dat: writeDat({ items: [{ groups: [{ spriteIds: [0] }] }] }).buffer, spr: new ArrayBuffer(0),
     otb: new Uint8Array([...bytes, 0xff]).buffer,
   };
 

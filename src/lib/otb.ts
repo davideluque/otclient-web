@@ -207,8 +207,6 @@ export function parseOtb(buffer: ArrayBuffer, options: OtbParseOptions = {}): Ot
 
   // Parse child item nodes
   const items: OtbItem[] = [];
-  const serverToClient = new Map<number, number>();
-  const serverIdToFlags = new Map<number, number>();
 
   while (offset < data.length) {
     const marker = data[offset];
@@ -233,22 +231,28 @@ export function parseOtb(buffer: ArrayBuffer, options: OtbParseOptions = {}): Ot
         offset++;
       }
 
-      const item = parseItem(node.bytes, options);
-      items.push(item);
-
-      if (item.serverId > 0 && item.clientId > 0) {
-        serverToClient.set(item.serverId, item.clientId);
-      }
-      if (item.serverId > 0) {
-        serverIdToFlags.set(item.serverId, item.flags);
-      }
+      items.push(parseItem(node.bytes, options));
     } else {
       offset++;
     }
   }
 
   if (data[offset] !== NODE_END) throw new ParseError('Truncated OTB root: missing NODE_END');
-  return { version, items, serverToClient, serverIdToFlags };
+  return otbFromItems(items, version);
+}
+
+const NO_VERSION: OtbVersion = { version: 0, majorVersion: 0, minorVersion: 0, buildNumber: 0, csdVersion: '' };
+
+/** The lookup maps of an OTB for a list of items. */
+export function otbFromItems(items: readonly OtbItem[], version = NO_VERSION): OtbFile {
+  const serverToClient = new Map<number, number>();
+  const serverIdToFlags = new Map<number, number>();
+  for (const { serverId, clientId, flags } of items) {
+    if (serverId <= 0) continue;
+    if (clientId > 0) serverToClient.set(serverId, clientId);
+    serverIdToFlags.set(serverId, flags);
+  }
+  return { version, items: [...items], serverToClient, serverIdToFlags };
 }
 
 const FLOOR_CHANGE_MASK =

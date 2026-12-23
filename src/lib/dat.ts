@@ -49,6 +49,11 @@ export const DatAttr = {
   Look: 31,
   Cloth: 32,
   Market: 33,
+  // 34-37 came after 8.60; only our own converted sets use them.
+  Usable: 34,
+  Wrapable: 35,
+  Unwrapable: 36,
+  TopEffect: 37,
   /** Attribute terminator byte */
   Last: 0xff,
 } as const;
@@ -74,9 +79,9 @@ export type DatAttr = (typeof DatAttr)[keyof typeof DatAttr];
 //    Not supported until a real dat from that range can verify it.
 //  - 8.60-9.x: native table, identity. (10.10+ would insert NoMoveAnimation
 //    at 16 and shift everything above; not supported here.)
-//  - Frame groups: 7.55+ has numPatternZ; sprite ids are U16 up to 9.5x, and
-//    the extended (U32) sprite ids / U32 spr count start at 9.60, so 8.6 .dat
-//    and .spr are still U16 and parseFrameGroup/parseSpr need no change.
+//  - Sprite groups: 7.55+ has numPatternZ. Original 8.60 files have U16 sprite
+//    ids and no frame groups. Sets made by our converter from newer content
+//    have U32 ids, frame groups and animation timing: see parseThings().
 
 /** Default version: current (7.6) behaviour. */
 export const DEFAULT_DAT_VERSION = 760;
@@ -84,7 +89,6 @@ export const DEFAULT_DAT_VERSION = 760;
 export type DatAttrRemap = (fileAttr: number) => number;
 
 const identityRemap: DatAttrRemap = (attr) => attr;
-
 
 export function datAttrRemap(version: number): DatAttrRemap {
   if (version >= 860) return identityRemap;
@@ -119,13 +123,42 @@ export interface FrameGroup {
   numPatternZ: number;
   animationPhases: number;
   spriteIds: number[];
+  /** Timing data; only in files with enhanced animations. */
+  animation?: AnimationTiming;
 }
+
+export interface AnimationTiming {
+  /** Each instance runs on its own clock instead of a shared one. */
+  async: boolean;
+  /** 0 loops forever, -1 plays back and forth, else the number of runs. */
+  loopCount: number;
+  /** First phase, or -1 for a random one. */
+  startPhase: number;
+  /** Shortest and longest time each phase shows, in ms. */
+  durations: Array<{ min: number; max: number }>;
+}
+
+/** Layout options a .dat does not declare itself. */
+interface DatFormat {
+  /** 4-byte sprite ids (OTClient GameSpritesU32). */
+  spritesU32: boolean;
+  /** Creatures store idle and walking groups (GameIdleAnimations). */
+  frameGroups: boolean;
+  /** Animated groups store timing data (GameEnhancedAnimations). */
+  enhancedAnimations: boolean;
+}
+
+const CLASSIC_FORMAT: DatFormat = { spritesU32: false, frameGroups: false, enhancedAnimations: false };
+const WEB_FORMAT: DatFormat = { spritesU32: true, frameGroups: true, enhancedAnimations: true };
 
 export interface ThingType {
   id: number;
   category: ThingCategory;
   attrs: Map<number, boolean | number | Light | MarketData | { x: number; y: number }>;
+  /** The standing pose where the file has separate idle and walking groups. */
   frameGroup: FrameGroup;
+  /** Walking poses, every phase being a step. Absent when frameGroup holds both. */
+  walkGroup?: FrameGroup;
 }
 
 export interface DatFile {
@@ -142,7 +175,7 @@ export interface DatFile {
 
 // --- Parser ---
 
-function parseAttrs(reader: BinaryReader, remap: DatAttrRemap): ThingType['attrs'] {
+function parseAttrs(reader: BinaryReader, remap: DatAttrRemap, strict: boolean): ThingType['attrs'] {
   const attrs = new Map<number, boolean | number | Light | MarketData | { x: number; y: number }>();
 
   while (true) {
@@ -182,6 +215,10 @@ function parseAttrs(reader: BinaryReader, remap: DatAttrRemap): ThingType['attrs
       case DatAttr.Cloth:
         attrs.set(DatAttr.Cloth, reader.getU16());
         break;
+      case DatAttr.Usable:
+        // 7.6 has no byte 34; keep reading one the way it always was.
+        attrs.set(DatAttr.Usable, strict ? reader.getU16() : true);
+        break;
       case DatAttr.Market: {
         const market: MarketData = {
           category: reader.getU16(),
@@ -195,6 +232,7 @@ function parseAttrs(reader: BinaryReader, remap: DatAttrRemap): ThingType['attrs
         break;
       }
       default:
+        if (strict && attrId > DatAttr.TopEffect) throw new ParseError(`unknown attribute ${rawAttr}`);
         // Boolean flag — no extra data
         attrs.set(attrId, true);
         break;
@@ -204,7 +242,17 @@ function parseAttrs(reader: BinaryReader, remap: DatAttrRemap): ThingType['attrs
   return attrs;
 }
 
-function parseFrameGroup(reader: BinaryReader): FrameGroup {
+function parseAnimation(reader: BinaryReader, phases: number): AnimationTiming {
+  const async = reader.getU8() === 0;
+  const loopCount = reader.getU32() | 0;
+  const startPhase = (reader.getU8() << 24) >> 24;
+  if (startPhase < -1 || startPhase >= phases) throw new ParseError(`invalid animation start phase ${startPhase}`);
+  const durations = new Array<{ min: number; max: number }>(phases);
+  for (let i = 0; i < phases; i++) durations[i] = { min: reader.getU32(), max: reader.getU32() };
+  return { async, loopCount, startPhase, durations };
+}
+
+function parseFrameGroup(reader: BinaryReader, format: DatFormat): FrameGroup {
   const width = reader.getU8();
   const height = reader.getU8();
 
@@ -219,72 +267,97 @@ function parseFrameGroup(reader: BinaryReader): FrameGroup {
   const numPatternZ = reader.getU8(); // 7.6 is >= 755, so this exists
   const animationPhases = reader.getU8();
 
-  // 7.6 has no enhanced animations (that's 1050+)
-
   const totalSprites = width * height * layers * numPatternX * numPatternY * numPatternZ * animationPhases;
   if (totalSprites === 0) {
     throw new ParseError('Invalid DAT frame group: dimensions and pattern counts must be positive');
   }
-  if (totalSprites > (reader.length - reader.position) / 2) {
+  const animation = format.enhancedAnimations && animationPhases > 1
+    ? parseAnimation(reader, animationPhases)
+    : undefined;
+  if (totalSprites > (reader.length - reader.position) / (format.spritesU32 ? 4 : 2)) {
     throw new ParseError('Truncated DAT frame group: sprite count exceeds remaining data');
   }
   const spriteIds: number[] = new Array(totalSprites);
-
-  // 7.6 uses U16 sprite IDs (U32 is 960+)
   for (let i = 0; i < totalSprites; i++) {
-    spriteIds[i] = reader.getU16();
+    spriteIds[i] = format.spritesU32 ? reader.getU32() : reader.getU16();
   }
 
-  return { width, height, exactSize, layers, numPatternX, numPatternY, numPatternZ, animationPhases, spriteIds };
+  const group: FrameGroup = {
+    width, height, exactSize, layers, numPatternX, numPatternY, numPatternZ, animationPhases, spriteIds,
+  };
+  if (animation) group.animation = animation;
+  return group;
 }
 
-function parseThingTypes(
-  reader: BinaryReader,
-  count: number,
-  category: ThingCategory,
-  startId: number,
-  remap: DatAttrRemap,
-): ThingType[] {
-  const things: ThingType[] = new Array(count);
+const IDLE_GROUP = 0;
+const WALK_GROUP = 1;
+
+/** A creature's idle and/or walking group, in either order. */
+function parseCreatureGroups(reader: BinaryReader, format: DatFormat): Pick<ThingType, 'frameGroup' | 'walkGroup'> {
+  const count = reader.getU8();
+  if (count !== 1 && count !== 2) throw new ParseError(`invalid frame group count ${count}`);
+  let idle: FrameGroup | undefined;
+  let walk: FrameGroup | undefined;
   for (let i = 0; i < count; i++) {
-    const attrs = parseAttrs(reader, remap);
-    const frameGroup = parseFrameGroup(reader);
-    things[i] = { id: startId + i, category, attrs, frameGroup };
+    const type = reader.getU8();
+    if (type !== IDLE_GROUP && type !== WALK_GROUP) throw new ParseError(`invalid frame group type ${type}`);
+    const group = parseFrameGroup(reader, format);
+    if (type === IDLE_GROUP) idle = group;
+    else walk = group;
   }
-  return things;
+  if (idle && walk) return { frameGroup: idle, walkGroup: walk };
+  const only = idle ?? walk;
+  if (!only || count !== 1) throw new ParseError('duplicate frame group type');
+  return { frameGroup: only };
 }
 
-export function parseDat(buffer: ArrayBuffer, version: number = DEFAULT_DAT_VERSION): DatFile {
-  const remap = datAttrRemap(version);
-  const reader = new BinaryReader(buffer);
-
+function parseHeader(reader: BinaryReader) {
   const signature = reader.getU32();
   const itemCount = reader.getU16();
   const creatureCount = reader.getU16();
   const effectCount = reader.getU16();
   const missileCount = reader.getU16();
+  if (itemCount - ITEM_ID_OFFSET + 1 < 0) throw new ParseError(`Invalid DAT maximum item ID: ${itemCount}`);
+  return { signature, itemCount, creatureCount, effectCount, missileCount };
+}
 
-  // Item IDs start at 100, others at 1
-  const numItems = itemCount - ITEM_ID_OFFSET + 1;
-  if (numItems < 0) throw new ParseError(`Invalid DAT maximum item ID: ${itemCount}`);
-  const numCreatures = creatureCount;
-  const numEffects = effectCount;
-  const numMissiles = missileCount;
+export function parseDat(buffer: ArrayBuffer, version: number = DEFAULT_DAT_VERSION): DatFile {
+  return parseThingFile(new BinaryReader(buffer), datAttrRemap(version), CLASSIC_FORMAT, false);
+}
 
-  const items = parseThingTypes(reader, numItems, ThingCategory.Item, ITEM_ID_OFFSET, remap);
-  const creatures = parseThingTypes(reader, numCreatures, ThingCategory.Creature, 1, remap);
-  const effects = parseThingTypes(reader, numEffects, ThingCategory.Effect, 1, remap);
-  const missiles = parseThingTypes(reader, numMissiles, ThingCategory.Missile, 1, remap);
+/**
+ * Parse the things file of an `otc-web-1` asset set (docs/assets-860.md):
+ * the 8.60 attributes with 4-byte sprite ids, creature frame groups and
+ * animation timing. Written by our own converter, so anything unknown or
+ * left over means a damaged or mismatched file.
+ */
+export function parseThings(buffer: ArrayBuffer): DatFile {
+  const reader = new BinaryReader(buffer);
+  const dat = parseThingFile(reader, identityRemap, WEB_FORMAT, true);
+  if (reader.position !== reader.length) {
+    throw new ParseError(`${reader.length - reader.position} bytes left after the last missile`);
+  }
+  return dat;
+}
 
-  return {
-    signature,
-    itemCount,
-    creatureCount,
-    effectCount,
-    missileCount,
-    items,
-    creatures,
-    effects,
-    missiles,
+function parseThingFile(reader: BinaryReader, remap: DatAttrRemap, format: DatFormat, strict: boolean): DatFile {
+  const header = parseHeader(reader);
+  const section = (count: number, category: ThingCategory, startId: number): ThingType[] => {
+    const things: ThingType[] = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const attrs = parseAttrs(reader, remap, strict);
+      if (format.frameGroups && category === ThingCategory.Creature) {
+        things[i] = { id: startId + i, category, attrs, ...parseCreatureGroups(reader, format) };
+      } else {
+        things[i] = { id: startId + i, category, attrs, frameGroup: parseFrameGroup(reader, format) };
+      }
+    }
+    return things;
   };
+  // Item IDs start at 100, others at 1
+  const items = section(header.itemCount - ITEM_ID_OFFSET + 1, ThingCategory.Item, ITEM_ID_OFFSET);
+  const creatures = section(header.creatureCount, ThingCategory.Creature, 1);
+  const effects = section(header.effectCount, ThingCategory.Effect, 1);
+  const missiles = section(header.missileCount, ThingCategory.Missile, 1);
+  return { ...header, items, creatures, effects, missiles };
 }

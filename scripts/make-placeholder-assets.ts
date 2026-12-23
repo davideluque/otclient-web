@@ -1,33 +1,40 @@
-// npm run assets:placeholder -- <items.otb> <out dir> [--force]
+// npm run assets:placeholder -- [<items.otb or server data dir>] <out dir> [--force]
 //
-// Generated flat-colour Tibia.dat / Tibia.spr for testing against a server
-// whose real client files are not available. Reads and writes local files only.
+// A generated flat-colour asset set (docs/assets-860.md) for testing without
+// game files. With a server data dir it also knows stairs, doors, food and names.
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { parseOtb } from '../src/lib/otb';
-import { buildPlaceholderAssets } from './lib/placeholderAssets';
+import { join, resolve } from 'node:path';
+import { openAssetOutput, isDirectory, OutputRefused } from './lib/assetOutput';
+import { buildPlaceholderAssets, SAMPLE_ITEMS } from './lib/placeholderAssets';
+import { readOtb, readServerData } from './lib/serverFiles';
+import { extractRoles, type ServerData } from './lib/serverRoles';
+import { packWebAssets } from './lib/webAssets';
+import { otbFromItems, type OtbFile } from '../src/lib/otb';
 
 const args = process.argv.slice(2);
-const force = args.includes('--force');
-const [otbPath, outDir] = args.filter((arg) => arg !== '--force');
-if (!otbPath || !outDir) {
-  console.error('Usage: npm run assets:placeholder -- <items.otb> <out dir> [--force]');
+const paths = args.filter((arg) => arg !== '--force');
+const outDir = paths.pop();
+const [source] = paths;
+if (!outDir || paths.length > 1 || (source && !existsSync(source))) {
+  console.error('Usage: npm run assets:placeholder -- [<items.otb or server data dir>] <out dir> [--force]');
   process.exit(2);
 }
-const file = (name: string) => resolve(outDir, name);
-const existing = ['Tibia.dat', 'Tibia.spr', 'items.otb', 'manifest.json'].filter((name) => existsSync(file(name)));
-if (existing.length > 0 && !force) {
-  console.error(`${resolve(outDir)} already has ${existing.join(', ')}. Pass --force to overwrite.`);
-  process.exit(1);
+try {
+  const output = await openAssetOutput(outDir, args.includes('--force'));
+  let otb: OtbFile = otbFromItems(SAMPLE_ITEMS);
+  let data: ServerData = { itemsXml: '<items/>', scripts: [] };
+  if (source && await isDirectory(source)) ({ otb, data } = await readServerData(source));
+  else if (source) otb = await readOtb(source);
+  const { things, sprites } = buildPlaceholderAssets(otb.items);
+  await packWebAssets({
+    things, items: extractRoles(data, otb).json, spriteCount: sprites.length,
+    readCell: (id) => sprites[id - 1], emit: output.emit,
+  });
+  await output.finish();
+  console.log(`Wrote placeholder assets for ${otb.items.length} items to ${join(resolve(outDir))} `
+    + `(${sprites.length} sprites, ${(output.bytesWritten() / 1e6).toFixed(1)} MB).`);
+} catch (error) {
+  if (!(error instanceof OutputRefused)) throw error;
+  console.error(error.message);
+  process.exitCode = 1;
 }
-const otbBytes = new Uint8Array(await readFile(otbPath));
-const otb = parseOtb(otbBytes.buffer, { spriteHashes: true });
-const { dat, spr, spriteCount } = buildPlaceholderAssets(otb);
-await mkdir(outDir, { recursive: true });
-await writeFile(file('Tibia.dat'), dat);
-await writeFile(file('Tibia.spr'), spr);
-await writeFile(file('items.otb'), otbBytes);
-await writeFile(file('manifest.json'), JSON.stringify({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb' } }, null, 2) + '\n');
-console.log(`Wrote placeholder assets for ${otb.items.length} items to ${resolve(outDir)} (${spriteCount} sprites, `
-  + `dat ${(dat.length / 1e6).toFixed(1)} MB, spr ${(spr.length / 1e6).toFixed(1)} MB).`);

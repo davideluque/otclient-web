@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPlaceholderAssets, PLACEHOLDER_EFFECTS, PLACEHOLDER_MISSILES, PLACEHOLDER_OUTFITS } from '../../scripts/lib/placeholderAssets';
-import { DatAttr, parseDat, type ThingType } from '../lib/dat';
-import { decodeSprite, parseSpr } from '../lib/spr';
-import { OtbFlags, OtbGroups, type OtbFile, type OtbItem } from '../lib/otb';
+import { DatAttr, parseThings, type ThingType } from '../lib/dat';
+import { OtbFlags, OtbGroups, type OtbItem } from '../lib/otb';
 
 const BLANK_HASH = Uint8Array.from('4b1b1c88ff2faf290ebc392b116d101c'.match(/../g)!, (h) => parseInt(h, 16));
 
@@ -18,13 +17,12 @@ const items = [
   item(105, OtbGroups.Container, OtbFlags.Pickupable | OtbFlags.Moveable),
   // 106 is missing from the OTB; 107 is an invisible item.
   item(107, 0, 0, { spriteHash: BLANK_HASH }),
-  item(108, 0, 1 << 24 | OtbFlags.AlwaysOnTop, { topOrder: 3, wareId: 108, name: 'lamp' }),
+  item(108, 0, 1 << 24 | OtbFlags.AlwaysOnTop, { topOrder: 3 }),
 ];
 
 describe('buildPlaceholderAssets', () => {
-  const assets = buildPlaceholderAssets({ items } as unknown as OtbFile);
-  const dat = parseDat(assets.dat.buffer, 860);
-  const spr = parseSpr(assets.spr.buffer);
+  const assets = buildPlaceholderAssets(items);
+  const dat = parseThings(assets.things.buffer);
   const byId = new Map<number, ThingType>(dat.items.map((t) => [t.id, t]));
   const has = (id: number, attr: number) => byId.get(id)!.attrs.has(attr);
 
@@ -45,16 +43,24 @@ describe('buildPlaceholderAssets', () => {
       expect(has(clientId, DatAttr.NotWalkable)).toBe((flags & OtbFlags.BlockSolid) !== 0);
     }
     expect(byId.get(100)!.attrs.get(DatAttr.Ground)).toBe(150);
-    expect(byId.get(108)!.attrs.get(DatAttr.Market)).toMatchObject({ tradeAs: 108, name: 'lamp' });
   });
 
   it('draws visible items and leaves invisible ones empty', () => {
     const things = [...dat.items, ...dat.creatures, ...dat.effects, ...dat.missiles];
-    for (const id of new Set(things.flatMap((t) => t.frameGroup.spriteIds))) {
-      if (id !== 0) expect(decodeSprite(spr, id)).not.toBeNull();
-    }
+    const ids = things.flatMap((t) => [...t.frameGroup.spriteIds, ...t.walkGroup?.spriteIds ?? []]);
+    expect(new Set(ids.filter((id) => id > 0)).size).toBe(assets.sprites.length);
+    expect(assets.sprites.every((rgba) => rgba.some((byte) => byte !== 0))).toBe(true);
     expect(byId.get(107)!.frameGroup.spriteIds).toEqual([0]);
     expect(byId.get(101)!.frameGroup.spriteIds[0]).toBeGreaterThan(0);
-    expect(byId.get(108)!.frameGroup.animationPhases).toBe(2);
+    expect(byId.get(108)!.frameGroup).toMatchObject({ animationPhases: 2, animation: { loopCount: 0 } });
+  });
+
+  it('gives creatures separate standing and walking poses', () => {
+    expect(dat.creatures[0].frameGroup.animationPhases).toBe(1);
+    expect(dat.creatures[0].walkGroup!.animationPhases).toBe(8);
+  });
+
+  it('works without any items.otb', () => {
+    expect(parseThings(buildPlaceholderAssets().things.buffer).items).toHaveLength(8);
   });
 });

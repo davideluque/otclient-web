@@ -1,17 +1,14 @@
-// Flat-colour stand-ins for Tibia.dat / Tibia.spr that agree with a given
-// items.otb: same item ids, wire flags and walkability, in the classic
-// 8.60 file layout. Nothing here comes from real game files.
+// Flat-colour stand-ins for the game's pictures that agree with a given
+// items.otb: same item ids, wire flags and walkability. Nothing here comes
+// from real game files.
 
-import { OtbFlags, OtbGroups, type OtbFile, type OtbItem } from '../../src/lib/otb';
-import { writeDat, writeSpr, type ThingSpec } from './assetWriter';
+import { OtbFlags, OtbGroups, type OtbItem } from '../../src/lib/otb';
+import { writeDat, type AnimationSpec, type GroupSpec, type ThingSpec } from './assetWriter';
+import { isBlankHash, otbItemAttrs } from './itemAttributes';
 
 export const PLACEHOLDER_OUTFITS = 2100;
 export const PLACEHOLDER_EFFECTS = 400;
 export const PLACEHOLDER_MISSILES = 200;
-
-/** Hashes of an item whose sprites are all empty (1x1 and 2x2). */
-const BLANK_1X1 = '4b1b1c88ff2faf290ebc392b116d101c';
-const BLANK_2X2 = 'c1db8a16fe29fbf869f2dd4bd94a498e';
 
 type Rgb = readonly [number, number, number];
 /** Colour of pixel (x, y) of a drawing, null where transparent. */
@@ -121,54 +118,13 @@ function itemDrawing(item: OtbItem): { key: string; paint: (variant: number) => 
   return { key: `deco:${colorKey}`, paint: () => (x, y) => disc(x, y, 9, 11, 3) || disc(x, y, 21, 21, 3) ? color : null };
 }
 
-function itemAttrs(item: OtbItem): number[] {
-  const { flags, group } = item;
-  const has = (bit: number) => (flags & bit) !== 0;
-  const attrs: number[] = [];
-  const add = (attr: number, ...values: number[]) => {
-    attrs.push(attr);
-    for (const value of values) attrs.push(value & 0xff, value >>> 8);
-  };
-  // Ascending attribute order, as real files store them.
-  if (group === OtbGroups.Ground) add(0, item.speed ?? 100);
-  if (group !== OtbGroups.Ground && has(OtbFlags.AlwaysOnTop) && item.topOrder) add(Math.min(3, item.topOrder));
-  if (group === OtbGroups.Container) add(4);
-  if (has(OtbFlags.Stackable)) add(5);
-  if (has(OtbFlags.ForceUse)) add(6);
-  if (has(OtbFlags.Useable)) add(7);
-  if (has(OtbFlags.Readable)) add(9, 255);
-  if (group === OtbGroups.Fluid) add(10);
-  if (group === OtbGroups.Splash) add(11);
-  if (has(OtbFlags.BlockSolid)) add(12);
-  if (!has(OtbFlags.Moveable)) add(13);
-  if (has(OtbFlags.BlockProjectile)) add(14);
-  if (has(OtbFlags.BlockPathfind)) add(15);
-  if (has(OtbFlags.Pickupable)) add(16);
-  if (has(OtbFlags.Hangable)) add(17);
-  if (has(OtbFlags.HookSouth)) add(18);
-  if (has(OtbFlags.HookEast)) add(19);
-  if (has(OtbFlags.Rotatable)) add(20);
-  if (item.lightLevel) add(21, item.lightLevel, item.lightColor ?? 215);
-  if (has(OtbFlags.HasHeight)) add(25, 8);
-  if (item.minimapColor) add(28, item.minimapColor);
-  if (group === OtbGroups.Ground) add(30);
-  if (item.wareId && item.name) {
-    const name = new TextEncoder().encode(item.name);
-    add(33, 1, item.wareId, item.wareId, name.length);
-    attrs.push(...name);
-    attrs.push(0, 0, 0, 0);
-  }
-  return attrs;
-}
-
+const ITEM_ANIMATION: AnimationSpec = { async: false, loopCount: 0, startPhase: 0, durations: [[400, 600], [400, 600]] };
 /** Bit 24 of the OTB flags: the item has more than one frame. */
 const OTB_ANIMATED = 1 << 24;
 
 function itemThing(item: OtbItem | undefined, bank: SpriteBank): ThingSpec {
-  const hash = item?.spriteHash && [...item.spriteHash].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const attrs = item ? itemAttrs(item) : [];
-  if (!item || hash === BLANK_1X1) return { attrs, spriteIds: [0] };
-  if (hash === BLANK_2X2) return { attrs, width: 2, height: 2, spriteIds: [0, 0, 0, 0] };
+  const attrs = item ? otbItemAttrs(item) : [];
+  if (!item || isBlankHash(item.spriteHash)) return { attrs, groups: [{ spriteIds: [0] }] };
 
   const { key, paint } = itemDrawing(item);
   const patterned = (item.flags & OtbFlags.Stackable) !== 0
@@ -183,11 +139,11 @@ function itemThing(item: OtbItem | undefined, bank: SpriteBank): ThingSpec {
       return c && shade(c, 1.25);
     }));
   }
-  const thing: ThingSpec = { attrs, spriteIds };
-  if (patterns === 8) { thing.patternX = 4; thing.patternY = 2; }
-  if (patterns === 4) { thing.patternX = 2; thing.patternY = 2; }
-  if (animated) thing.phases = 2;
-  return thing;
+  const group: GroupSpec = { spriteIds };
+  if (patterns === 8) { group.patternX = 4; group.patternY = 2; }
+  if (patterns === 4) { group.patternX = 2; group.patternY = 2; }
+  if (animated) { group.phases = 2; group.animation = ITEM_ANIMATION; }
+  return { attrs, groups: [group] };
 }
 
 // Mask marker colours of the outfit layer: head, body, legs, feet.
@@ -208,33 +164,44 @@ function figurePart(x: number, y: number, direction: number, pose: number): Rgb 
 }
 
 const CREATURE_HUES = 24;
-/** Phase 0 stands, 1 and 2 are the strides. */
-const POSES = [0, 1, 2];
+/** Eight walking frames cycling stride, stand, other stride, stand. */
+const WALK_POSES = [1, 1, 0, 0, 2, 2, 0, 0];
 
 function creatureThing(lookType: number, bank: SpriteBank): ThingSpec {
   // Every tenth creature is a 64x64 one; those share fewer colours.
   const size = lookType % 10 === 7 ? 2 : 1;
   const hueIndex = lookType % (size === 2 ? 6 : CREATURE_HUES);
   const edge = shade(hue(hueIndex, size === 2 ? 6 : CREATURE_HUES), 0.8);
-  const spriteIds: number[] = [];
-  for (const pose of POSES) for (let dir = 0; dir < 4; dir++) {
-    const part = (x: number, y: number) => figurePart(Math.floor(x / size), Math.floor(y / size), dir, pose);
-    const base: Paint = (x, y) => {
-      const p = part(x, y);
-      return p === null ? null : p === 'edge' ? edge : p === 'eye' ? [0, 0, 0] : [235, 235, 235];
-    };
-    const mask: Paint = (x, y) => {
-      const p = part(x, y);
-      return p === null || typeof p === 'string' ? null : p;
-    };
-    // Within a pattern the anchor cell (bottom right) comes first.
-    for (const [layer, paint] of [[`creature:${size}:${hueIndex}`, base], [`mask:${size}`, mask]] as const) {
-      for (let h = 0; h < size; h++) for (let w = 0; w < size; w++) {
-        spriteIds.push(bank.id(`${layer}:${dir}:${pose}`, paint, size - 1 - w, size - 1 - h));
+  // Some player outfits also carry addon (Y) and mount (Z) patterns.
+  const rich = size === 1 && lookType % 10 === 8;
+  const patternY = rich ? 3 : 1, patternZ = rich ? 2 : 1;
+  const group = (type: number, poses: readonly number[], animation?: AnimationSpec): GroupSpec => {
+    const spriteIds: number[] = [];
+    for (const pose of poses) for (let yz = 0; yz < patternY * patternZ; yz++) for (let dir = 0; dir < 4; dir++) {
+      const part = (x: number, y: number) => figurePart(Math.floor(x / size), Math.floor(y / size), dir, pose);
+      const base: Paint = (x, y) => {
+        const p = part(x, y);
+        return p === null ? null : p === 'edge' ? edge : p === 'eye' ? [0, 0, 0] : [235, 235, 235];
+      };
+      const mask: Paint = (x, y) => {
+        const p = part(x, y);
+        return p === null || typeof p === 'string' ? null : p;
+      };
+      // Within a pattern the anchor cell (bottom right) comes first.
+      for (const [layer, paint] of [[`creature:${size}:${hueIndex}`, base], [`mask:${size}`, mask]] as const) {
+        for (let h = 0; h < size; h++) for (let w = 0; w < size; w++) {
+          spriteIds.push(yz % 3 > 0 ? 0 : bank.id(`${layer}:${dir}:${pose}`, paint, size - 1 - w, size - 1 - h));
+        }
       }
     }
-  }
-  return { width: size, height: size, layers: 2, patternX: 4, phases: POSES.length, spriteIds };
+    return { type, width: size, height: size, layers: 2, patternX: 4, patternY, patternZ, phases: poses.length, animation, spriteIds };
+  };
+  return {
+    groups: [
+      group(0, [0]),
+      group(1, WALK_POSES, { async: false, loopCount: 0, startPhase: 0, durations: WALK_POSES.map(() => [60, 60]) }),
+    ],
+  };
 }
 
 const EFFECT_PHASES = 8;
@@ -243,11 +210,14 @@ function effectThing(id: number, bank: SpriteBank): ThingSpec {
   const h = id % 16;
   const color = hue(h, 16);
   return {
-    phases: EFFECT_PHASES,
-    spriteIds: Array.from({ length: EFFECT_PHASES }, (_, p) => bank.id(`effect:${h}:${p}`, (x, y) => {
-      const d = Math.hypot(x - 16, y - 16);
-      return Math.abs(d - (2 + p * 2)) < 1.8 ? color : null;
-    })),
+    groups: [{
+      phases: EFFECT_PHASES,
+      animation: { async: false, loopCount: 1, startPhase: 0, durations: Array.from({ length: EFFECT_PHASES }, () => [100, 100]) },
+      spriteIds: Array.from({ length: EFFECT_PHASES }, (_, p) => bank.id(`effect:${h}:${p}`, (x, y) => {
+        const d = Math.hypot(x - 16, y - 16);
+        return Math.abs(d - (2 + p * 2)) < 1.8 ? color : null;
+      })),
+    }],
   };
 }
 
@@ -265,33 +235,46 @@ function missileThing(id: number, bank: SpriteBank): ThingSpec {
       return Math.abs(along) <= 10 && across < 1.5 ? color : null;
     }));
   }
-  return { patternX: 3, patternY: 3, spriteIds };
+  return { groups: [{ patternX: 3, patternY: 3, spriteIds }] };
 }
 
 export interface PlaceholderAssets {
-  dat: Uint8Array<ArrayBuffer>;
-  spr: Uint8Array<ArrayBuffer>;
-  spriteCount: number;
+  /** The things file of docs/assets-860.md. */
+  things: Uint8Array<ArrayBuffer>;
+  /** 32x32 RGBA cells, sprite 1 first. */
+  sprites: Uint8Array[];
 }
 
-/** `otb` must be parsed with `spriteHashes` so invisible items stay invisible. */
-export function buildPlaceholderAssets(otb: OtbFile): PlaceholderAssets {
+/** One item of every kind, for tests that need no particular server. */
+export const SAMPLE_ITEMS: readonly OtbItem[] = [
+  { flags: 0, group: OtbGroups.Ground, speed: 150, minimapColor: 24 },
+  { flags: OtbFlags.BlockSolid | OtbFlags.BlockProjectile, group: 0, topOrder: 2 },
+  { flags: OtbFlags.Stackable | OtbFlags.Pickupable | OtbFlags.Moveable, group: 0 },
+  { flags: OtbFlags.Pickupable | OtbFlags.Moveable, group: OtbGroups.Fluid },
+  { flags: 0, group: OtbGroups.Splash },
+  { flags: OtbFlags.Pickupable | OtbFlags.Moveable, group: OtbGroups.Container },
+  { flags: OTB_ANIMATED, group: 0, topOrder: 3, lightLevel: 7, lightColor: 206 },
+  { flags: OtbFlags.Pickupable | OtbFlags.Moveable, group: 0 },
+].map((item, i) => ({ ...item, serverId: 100 + i, clientId: 100 + i }));
+
+/** `items` come from an items.otb parsed with `spriteHashes`, so invisible items stay invisible. */
+export function buildPlaceholderAssets(items: readonly OtbItem[] = SAMPLE_ITEMS): PlaceholderAssets {
   const byClientId = new Map<number, OtbItem>();
   let last = 99;
-  for (const item of otb.items) {
+  for (const item of items) {
     if (item.clientId < 100) continue;
     if (!byClientId.has(item.clientId)) byClientId.set(item.clientId, item);
     last = Math.max(last, item.clientId);
   }
   const bank = new SpriteBank();
   const list = (count: number, make: (id: number) => ThingSpec) => Array.from({ length: count }, (_, i) => make(i + 1));
-  const dat = writeDat({
+  const things = writeDat({
     signature: 0x504c4344,
     items: list(last - 99, (n) => itemThing(byClientId.get(n + 99), bank)),
     creatures: list(PLACEHOLDER_OUTFITS, (id) => creatureThing(id, bank)),
     effects: list(PLACEHOLDER_EFFECTS, (id) => effectThing(id, bank)),
     missiles: list(PLACEHOLDER_MISSILES, (id) => missileThing(id, bank)),
+    web: true,
   });
-  const spr = writeSpr({ signature: 0x504c4353, sprites: bank.sprites });
-  return { dat, spr, spriteCount: bank.sprites.length };
+  return { things, sprites: bank.sprites };
 }

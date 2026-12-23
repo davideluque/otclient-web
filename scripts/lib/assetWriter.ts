@@ -1,8 +1,5 @@
-// Writes Tibia.dat / Tibia.spr files from plain descriptions. Used by the
-// placeholder generator and by tests, so parsers are checked against bytes
-// produced by separate code. No Node APIs, so tests can import it anywhere.
-
-const SPRITE_PIXELS = 32 * 32;
+// Writes .dat style files from plain descriptions, for the converter, the
+// placeholder generator and tests. Shares no code with the parser it feeds.
 
 export class ByteWriter {
   private bytes = new Uint8Array(1 << 16);
@@ -26,9 +23,17 @@ export class ByteWriter {
   finish(): Uint8Array<ArrayBuffer> { return this.bytes.slice(0, this.length); }
 }
 
-export interface ThingSpec {
-  /** Raw attribute bytes, without the 0xff terminator. */
-  attrs?: ArrayLike<number>;
+export interface AnimationSpec {
+  async: boolean;
+  loopCount: number;
+  startPhase: number;
+  /** One [min, max] duration in ms per phase. */
+  durations: Array<[number, number]>;
+}
+
+export interface GroupSpec {
+  /** Frame-group type byte: 0 idle (default), 1 walking. */
+  type?: number;
   width?: number;
   height?: number;
   layers?: number;
@@ -36,7 +41,14 @@ export interface ThingSpec {
   patternY?: number;
   patternZ?: number;
   phases?: number;
+  animation?: AnimationSpec;
   spriteIds: ArrayLike<number>;
+}
+
+export interface ThingSpec {
+  /** Raw attribute bytes, without the 0xff terminator. */
+  attrs?: ArrayLike<number>;
+  groups: GroupSpec[];
 }
 
 export interface DatSpec {
@@ -45,6 +57,11 @@ export interface DatSpec {
   creatures?: ThingSpec[];
   effects?: ThingSpec[];
   missiles?: ThingSpec[];
+  /**
+   * The things layout of docs/assets-860.md: 4-byte sprite ids, creature
+   * frame groups and animation timing. Otherwise a plain 7.6/8.60 .dat.
+   */
+  web?: boolean;
 }
 
 export function writeDat(spec: DatSpec): Uint8Array<ArrayBuffer> {
@@ -52,52 +69,42 @@ export function writeDat(spec: DatSpec): Uint8Array<ArrayBuffer> {
   const { items, creatures = [], effects = [], missiles = [] } = spec;
   out.u32(spec.signature ?? 0).u16(99 + items.length).u16(creatures.length).u16(effects.length).u16(missiles.length);
 
-  for (const thing of [...items, ...creatures, ...effects, ...missiles]) {
-    const { width = 1, height = 1, layers = 1, patternX = 1, patternY = 1, patternZ = 1, phases = 1 } = thing;
-    if (thing.spriteIds.length !== width * height * layers * patternX * patternY * patternZ * phases) {
-      throw new Error(`Thing declares other dimensions than its ${thing.spriteIds.length} sprite ids`);
+  const group = (g: GroupSpec) => {
+    const { width = 1, height = 1, layers = 1, patternX = 1, patternY = 1, patternZ = 1, phases = 1 } = g;
+    if (g.spriteIds.length !== width * height * layers * patternX * patternY * patternZ * phases) {
+      throw new Error(`Group declares other dimensions than its ${g.spriteIds.length} sprite ids`);
     }
-    out.raw(thing.attrs ?? []).u8(0xff).u8(width).u8(height);
+    out.u8(width).u8(height);
     if (width > 1 || height > 1) out.u8(Math.max(width, height) * 32);
     out.u8(layers).u8(patternX).u8(patternY).u8(patternZ).u8(phases);
-    for (let i = 0; i < thing.spriteIds.length; i++) out.u16(thing.spriteIds[i]);
-  }
+    if (spec.web && phases > 1) {
+      const animation = g.animation ?? {
+        async: false, loopCount: 0, startPhase: 0,
+        durations: Array.from({ length: phases }, (): [number, number] => [500, 500]),
+      };
+      // The file's byte is 0 for asynchronous animations.
+      out.u8(animation.async ? 0 : 1).u32(animation.loopCount).u8(animation.startPhase & 0xff);
+      for (const [min, max] of animation.durations) out.u32(min).u32(max);
+    }
+    for (let i = 0; i < g.spriteIds.length; i++) {
+      if (spec.web) out.u32(g.spriteIds[i]);
+      else out.u16(g.spriteIds[i]);
+    }
+  };
+  const things = (list: ThingSpec[], grouped: boolean) => {
+    for (const thing of list) {
+      out.raw(thing.attrs ?? []).u8(0xff);
+      if (grouped) {
+        out.u8(thing.groups.length);
+        thing.groups.forEach((g) => { out.u8(g.type ?? 0); group(g); });
+      } else {
+        group(thing.groups[0]);
+      }
+    }
+  };
+  things(items, false);
+  things(creatures, spec.web ?? false);
+  things(effects, false);
+  things(missiles, false);
   return out.finish();
-}
-
-export interface SprSpec {
-  signature?: number;
-  /** 32x32 RGBA blocks in sprite-id order (id 1 first); null is an empty sprite. */
-  sprites: Array<Uint8Array | null>;
-}
-
-export function writeSpr(spec: SprSpec): Uint8Array<ArrayBuffer> {
-  const out = new ByteWriter();
-  const count = spec.sprites.length;
-  out.u32(spec.signature ?? 0).u16(count);
-  const encoded = spec.sprites.map((rgba) => rgba && encodeSprite(rgba));
-  let offset = out.length + count * 4;
-  for (const bytes of encoded) {
-    out.u32(bytes ? offset : 0);
-    offset += bytes?.length ?? 0;
-  }
-  for (const bytes of encoded) if (bytes) out.raw(bytes);
-  return out.finish();
-}
-
-function encodeSprite(rgba: Uint8Array): Uint8Array {
-  const runs = new ByteWriter();
-  let pixel = 0;
-  while (pixel < SPRITE_PIXELS) {
-    let start = pixel;
-    while (start < SPRITE_PIXELS && rgba[start * 4 + 3] === 0) start++;
-    if (start === SPRITE_PIXELS) break;
-    let end = start;
-    while (end < SPRITE_PIXELS && rgba[end * 4 + 3] !== 0) end++;
-    runs.u16(start - pixel).u16(end - start);
-    for (let i = start; i < end; i++) runs.raw(rgba.subarray(i * 4, i * 4 + 3));
-    pixel = end;
-  }
-  const data = runs.finish();
-  return new ByteWriter().u8(0xff).u8(0).u8(0xff).u16(data.length).raw(data).finish();
 }

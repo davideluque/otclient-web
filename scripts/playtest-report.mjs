@@ -126,9 +126,9 @@ const SUMMARIES = {
   },
   fastwalk(events) {
     const s = events.filter((e) => e.kind === 'step').map((e) => e.data);
-    if (!s.length) return ['no creature glide cut below 70%'];
-    return [`${s.length} cut glides (+${s.reduce((a, d) => a + (d.suppressed ?? 0), 0)} rate-limited)`,
-      ...s.slice(0, 10).map((d) => `  step ${d.stepMs} ms played ${d.playedMs} (interval ${d.intervalMs}), speed ${d.speed}, `
+    if (!s.length) return ['no creature move arrived before 70% of its step time'];
+    return [`${s.length} early moves (+${s.reduce((a, d) => a + (d.suppressed ?? 0), 0)} rate-limited)`,
+      ...s.slice(0, 10).map((d) => `  step ${d.stepMs} ms, next move arrived after ${d.arrivalMs ?? d.intervalMs} ms, speed ${d.speed}, `
         + `ground ${d.groundFrom}->${d.groundTo}${d.diagonal ? ' diag' : ''}, streak ${d.streak}, queued ${d.queued}`)];
   },
   follow(events) {

@@ -94,6 +94,7 @@ describe('long-press pointer tracking', () => {
     tapToWalk?: () => boolean;
     onManualRoute?: () => void;
     onCreatureTap?: (creatureId: number) => void;
+    creatureDrawnAt?: (x: number, y: number) => number | null;
     objectRoles?: ObjectRoles;
   }) {
     const canvas = document.createElement('canvas');
@@ -135,7 +136,7 @@ describe('long-press pointer tracking', () => {
     const handle = bindInteractions(client, liveWorld, liveApp, datIndex, opts);
     const touch = (type: string, pointerId: number, clientX: number, clientY: number) =>
       canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId, clientX, clientY, bubbles: true }));
-    return { handle, canvas, sent, touch };
+    return { handle, canvas, sent, touch, world: liveWorld };
   }
 
   it('only describes named walk-on transitions, and leaves trapdoors and holes quiet', () => {
@@ -363,6 +364,49 @@ describe('long-press pointer tracking', () => {
     vi.advanceTimersByTime(600);
     expect(document.querySelector('.world-tap-feedback.attack')).toBeNull();
     handle.destroy();
+  });
+
+  describe('a creature drawn away from its server tile', () => {
+    // The server has the rat two tiles east of where it is still drawn.
+    const rat = {
+      id: 0x40000077, name: 'Rat', x: 102, y: 200, z: 7, direction: 1, health: 100,
+      outfit: { lookType: 21, head: 0, body: 0, legs: 0, feet: 0 }, lightLevel: 0, lightColor: 0, speed: 134,
+    };
+    const mountRat = (opts: Parameters<typeof mount>[1] = {}) => {
+      const m = mount(undefined, { creatureDrawnAt: (x) => (x >= 100 && x < 101 ? rat.id : null), ...opts });
+      const ground = { kind: 'item' as const, item: { id: 100 } };
+      const ratTile: MapTile = {
+        x: 102, y: 200, z: 7, things: [ground, { kind: 'creature', creature: rat }], items: [ground.item], creatures: [rat],
+      };
+      const empty = (x: number, y: number): MapTile => ({ x, y, z: 7, things: [ground], items: [ground.item], creatures: [] });
+      Object.assign(m.world, {
+        getTile: (x: number, y: number) => (x === 102 && y === 200 ? ratTile : empty(x, y)),
+        getCreature: (id: number) => (id === rat.id ? { ...rat } : undefined),
+      });
+      return m;
+    };
+
+    it('is attacked by a tap on its sprite and by a tap on its real tile', () => {
+      const onCreatureTap = vi.fn();
+      const { handle, touch } = mountRat({ onCreatureTap });
+      for (const x of [400, 400 + 64]) {
+        touch('pointerdown', 1, x, 300);
+        touch('pointerup', 1, x, 300);
+      }
+      expect(onCreatureTap.mock.calls).toEqual([[rat.id], [rat.id]]);
+      handle.destroy();
+    });
+
+    it('is the target of a use-with click on its sprite, at its real tile', () => {
+      const { handle, canvas, sent } = mountRat();
+      handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: 2120, stackPos: 0 });
+      canvas.dispatchEvent(new MouseEvent('click', { button: 0, clientX: 400, clientY: 300, bubbles: true }));
+      const aimed = new GameProtocol().actions.buildUseItemWith(
+        { x: 0xffff, y: 0x40, z: 0 }, 2120, 0, { x: 102, y: 200, z: 7 }, rat.id & 0xffff, 1,
+      );
+      expect(sent).toEqual([[...aimed.toUint8Array()]]);
+      handle.destroy();
+    });
   });
 
   it('a wandering release does not walk', () => {

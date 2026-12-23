@@ -169,6 +169,8 @@ export class GameProtocol implements GameProtocolSpec {
       isPlayerId: (id) => (id >>> 28) >= 1 && (id >>> 28) < 4,
       // Npc::npcAutoID counts up from 0x80000000 (npc.cpp:26).
       isNpcId: (id) => (id >>> 28) >= 8,
+      // Creature::onCreatureMove (creature.cpp:515): 3, less 1 for players.
+      diagonalStepCost: (id) => ((id >>> 28) >= 1 && (id >>> 28) < 4 ? 2 : 3),
       parseMove: parseCreatureMove,
       parseTurn: parseCreatureTurn,
       parseHealth: parseCreatureHealth,

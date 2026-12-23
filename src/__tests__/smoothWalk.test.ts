@@ -9,6 +9,7 @@ import {
   appendPlaybackSample,
 } from '../lib/render/motion/playout';
 import {
+  appendForwardSample,
   FORWARD_STEP_MAX_MS,
   FORWARD_STEP_MIN_MS,
   expectedStepMs,
@@ -128,16 +129,14 @@ describe('forwardStateAt (non-self creatures glide at their true speed)', () => 
     expect(forwardStateAt(npcStep, 6364)).toEqual({ x: 101, y: 200, moving: false });
   });
 
-  it('a follow-up sample cuts the glide short at its own timestamp', () => {
-    const burst: PlaybackSample[] = [
-      { x: 100, y: 200, z: 7, at: 1000 },
-      { x: 101, y: 200, z: 7, at: 2000, stepMs: 1364 },
-      { x: 102, y: 200, z: 7, at: 2400, stepMs: 1364 },
-    ];
-    // Step into x=101 compresses into the actual 400ms gap.
-    expect(forwardStateAt(burst, 2200).x).toBeCloseTo(100.5, 5);
-    // Then the step into x=102 starts from x=101, no overshoot.
-    expect(forwardStateAt(burst, 2400)).toEqual({ x: 101, y: 200, moving: true });
+  it('a follow-up sample waits for the glide before it instead of cutting it short', () => {
+    const p = { samples: [{ x: 100, y: 200, z: 7, at: 1000 }] as PlaybackSample[], cadence: 380 };
+    appendForwardSample(p, { x: 101, y: 200, z: 7, at: 2000 }, 1364);
+    appendForwardSample(p, { x: 102, y: 200, z: 7, at: 2400 }, 1364);
+    expect(forwardStateAt(p.samples, 2682).x).toBeCloseTo(100.5, 5);
+    // The step into x=102 starts from x=101, no overshoot, and catches up.
+    expect(forwardStateAt(p.samples, 3364)).toEqual({ x: 101, y: 200, moving: true });
+    expect(forwardStateAt(p.samples, 3364 + 0.75 * 1364)).toEqual({ x: 102, y: 200, moving: false });
   });
 
   it('holds then snaps across discontinuities (floor change / teleport)', () => {

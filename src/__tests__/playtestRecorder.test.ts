@@ -134,23 +134,23 @@ describe('playtest fastwalk and black probes', () => {
     id, at, stepMs, speed: 180, groundFrom: 150, groundTo: 150, diagonal: false, queued: 1,
   });
 
-  it('reports glides cut below 70% of their computed time, rate-limited', () => {
+  it('reports moves that arrive before 70% of the step time, rate-limited', () => {
     const events: Array<Record<string, unknown>> = [];
     const t = createFastwalkTracker((d) => events.push(d));
     t.step(step(1, 0));
-    t.step(step(1, 833)); // full glide
+    t.step(step(1, 833)); // on time
     t.step(step(2, 900));
     expect(events).toEqual([]);
     t.step(step(1, 1233)); // 400 of 833 ms
     expect(events).toEqual([{
-      stepMs: 833, playedMs: 400, intervalMs: 400, ratio: 400 / 833, speed: 180,
+      stepMs: 833, arrivalMs: 400, ratio: 400 / 833, speed: 180,
       groundFrom: 150, groundTo: 150, diagonal: false, streak: 1, queued: 1, suppressed: 0,
     }]);
-    t.step(step(1, 1300)); // cut again, inside the 2 s gap
-    t.step(step(1, 3300)); // full
-    t.step(step(1, 3400)); // cut, gap over
+    t.step(step(1, 1300)); // early again, inside the 2 s gap
+    t.step(step(1, 3300)); // on time
+    t.step(step(1, 3400)); // early, gap over
     expect(events).toHaveLength(2);
-    expect(events[1]).toMatchObject({ playedMs: 100, streak: 1, suppressed: 1 });
+    expect(events[1]).toMatchObject({ arrivalMs: 100, streak: 1, suppressed: 1 });
   });
 
   it('reports each follow run: steps, glide time and standing time between glides', () => {

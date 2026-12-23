@@ -27,9 +27,9 @@ import { MAGIC_EFFECT_TTL_MS } from '../GameWorld';
 import { animationTotalMs, playedPhaseAt } from '../animationPhase';
 import type { PlaybackSample, PlaybackState, RenderPos } from '../render/motion/types';
 import {
-  RENDER_DELAY_MS, STEP_GLIDE_DEFAULT_MS, appendPlaybackSample, playbackStateAt,
+  RENDER_DELAY_MS, STEP_GLIDE_DEFAULT_MS, appendPlaybackSample, forgetGoneCreatures, playbackStateAt, type PlaybackBuffer,
 } from '../render/motion/playout';
-import { expectedStepMs, forwardStateAt, serverStepMs } from '../render/motion/forward';
+import { appendForwardSample, expectedStepMs, forwardStateAt, serverStepMs } from '../render/motion/forward';
 import {
   prewalkActiveStep, prewalkStateAt, reconcileSelfMoves, settlePrewalk, type PrewalkState,
 } from '../render/motion/prewalk';
@@ -38,7 +38,7 @@ import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
-import { CreatureSprites, GLIDE_PAD, drawCreatures, type CreatureDisplay } from '../render/creatures';
+import { CreatureSprites, GLIDE_PAD, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
 import { reportMetric } from './metrics';
 import { spanBegin, spanEnd } from '../frameSpans';
@@ -76,6 +76,12 @@ let liveViewProbe: (() => { cells: ViewCell[]; pendingMs: number }) | null = nul
 /** Visible cells around the player and how long a tile revision has waited to paint. */
 export function liveViewCells(): { cells: ViewCell[]; pendingMs: number } | null {
   return liveViewProbe?.() ?? null;
+}
+
+let liveCreatureProbe: ((x: number, y: number) => number | null) | null = null;
+/** Id of the other creature drawn at a world point on the player's floor, for pointer hit-testing. */
+export function liveCreatureDrawnAt(x: number, y: number): number | null {
+  return liveCreatureProbe?.(x, y) ?? null;
 }
 
 /**
@@ -238,7 +244,7 @@ export function bindRenderer(
   });
 
   // Per-creature playout buffers (see playbackPosAt).
-  const playback = new Map<number, { samples: PlaybackSample[]; cadence: number }>();
+  const playback = new Map<number, PlaybackBuffer>();
 
   // Self position changes seen so far, for attributing new ones to the
   // pre-walk prediction chain (same counter the walk controller reads).
@@ -259,10 +265,10 @@ export function bindRenderer(
   };
   const stepMsFor = (c: WorldCreature, from: PlaybackSample): number => {
     const diagonal = from.x !== c.x && from.y !== c.y;
-    return expectedStepMs(c.speed, groundSpeedAt(c.x, c.y, c.z), diagonal);
+    return expectedStepMs(c.speed, groundSpeedAt(c.x, c.y, c.z), diagonal, world.diagonalStepCost(c.id));
   };
 
-  const playbackFor = (c: WorldCreature): { samples: PlaybackSample[]; cadence: number } => {
+  const playbackFor = (c: WorldCreature): PlaybackBuffer => {
     let p = playback.get(c.id);
     if (!p) {
       // Seed in the past so a creature with no pending motion renders
@@ -275,14 +281,15 @@ export function bindRenderer(
     }
     const last = p.samples[p.samples.length - 1];
     const stepMs = last ? stepMsFor(c, last) : 0;
-    appendPlaybackSample(p, { x: c.x, y: c.y, z: c.z, at: c.lastMoveAt ?? performance.now() }, stepMs);
+    const append = c.id === world.playerCreatureId ? appendPlaybackSample : appendForwardSample;
+    append(p, { x: c.x, y: c.y, z: c.z, at: c.lastMoveAt ?? performance.now() }, stepMs);
     const next = p.samples[p.samples.length - 1];
     if (forwardStepObserver && last && next !== last && next.stepMs !== undefined
       && c.id !== world.playerCreatureId && next.z === last.z
       && Math.abs(next.x - last.x) <= 1 && Math.abs(next.y - last.y) <= 1) {
       const pendingAfter = performance.now() - RENDER_DELAY_MS;
       forwardStepObserver({
-        id: c.id, at: next.at, stepMs: next.stepMs, speed: c.speed,
+        id: c.id, at: next.at, stepMs, speed: c.speed,
         groundFrom: groundSpeedAt(last.x, last.y, last.z), groundTo: groundSpeedAt(next.x, next.y, next.z),
         diagonal: next.x !== last.x && next.y !== last.y,
         queued: p.samples.filter((q) => q.at > pendingAfter).length,
@@ -308,7 +315,7 @@ export function bindRenderer(
   /** When this creature's last queued glide fully lands (rAF keep-alive). */
   const settleAt = (c: WorldCreature, p: { samples: PlaybackSample[] }): number => {
     const last = p.samples[p.samples.length - 1];
-    return c.id === world.playerCreatureId ? last.at : last.at + (last.stepMs ?? 0);
+    return c.id === world.playerCreatureId ? last.at : (last.startAt ?? last.at) + (last.stepMs ?? 0);
   };
 
   const playbackStateFor = (c: WorldCreature, now: number): PlaybackState => {
@@ -500,6 +507,7 @@ export function bindRenderer(
         }
       }
     }
+    forgetGoneCreatures(playback, (id) => id === world.playerCreatureId || world.getCreature(id) !== undefined, now);
     const motionStates = new Map<number, PlaybackState>();
     const movingIds: number[] = [];
     let anyWalking = false;
@@ -525,7 +533,7 @@ export function bindRenderer(
       bubblesActive = chatManager.speechBubbles.length > 0;
     }
     const poseKey = movingIds.length > 0
-      ? `${Math.floor(now / walkFrameMs)}:${movingIds.join(',')}`
+      ? `${Math.floor(now / walkFrameMs)}:${movingIds.map((id) => `${id}/${motionStates.get(id)?.facing ?? ''}`).join(',')}`
       : 'idle';
     if ((anyWalking || bubblesActive || effectsActive) && rafId === 0) {
       const tick = (): void => {
@@ -665,7 +673,7 @@ export function bindRenderer(
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
-        now, selfPlateLayer, target, creatureSprites,
+        now, selfPlateLayer, target, creatureSprites, (c) => motionStates.get(c.id)?.facing ?? c.direction,
       );
       spanEnd(creaturesSpan);
       creatureKey = ck;
@@ -800,6 +808,12 @@ export function bindRenderer(
     return { cells, pendingMs };
   };
   liveViewProbe = viewProbe;
+  const creatureProbe = (x: number, y: number): number | null => {
+    const now = performance.now();
+    const others = movables.filter(({ c }) => c.id !== world.playerCreatureId);
+    return creatureDrawnAt(others, (c) => renderPosFor(c, now), x, y, world.playerZ)?.id ?? null;
+  };
+  liveCreatureProbe = creatureProbe;
 
   world.onChange = update;
   // Render immediately in case MapDescription has already populated the
@@ -810,6 +824,7 @@ export function bindRenderer(
   return () => {
     if (liveItemAnimation === itemAnimation) liveItemAnimation = null;
     if (liveViewProbe === viewProbe) liveViewProbe = null;
+    if (liveCreatureProbe === creatureProbe) liveCreatureProbe = null;
     itemAnimation.destroy();
     unbindScene?.();
     unsubscribeChat?.();

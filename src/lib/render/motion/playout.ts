@@ -37,6 +37,30 @@ export function nextStepEma(prevEma: number, sampleMs: number): number {
   return Math.max(STEP_GLIDE_MIN_MS, Math.min(STEP_GLIDE_MAX_MS, prevEma * 0.75 + sampleMs * 0.25));
 }
 
+/** One creature's confirmed tiles and measured step cadence. */
+export interface PlaybackBuffer {
+  samples: PlaybackSample[];
+  cadence: number;
+  lastArrivalAt?: number;
+  /** When the creature was first missing from the world. */
+  goneAt?: number;
+}
+
+/**
+ * Drop the buffers of creatures that were out of the world for longer than
+ * the server's remove and re-add of a move takes. Such a creature appears
+ * where it returns: gliding there from the tile it was last seen on would
+ * show a step it never made.
+ */
+export function forgetGoneCreatures(
+  playback: Map<number, PlaybackBuffer>, isPresent: (id: number) => boolean, now: number,
+): void {
+  for (const [id, p] of playback) {
+    if (p.goneAt !== undefined && now - p.goneAt > RENDER_DELAY_MS) playback.delete(id);
+    else p.goneAt = isPresent(id) ? undefined : p.goneAt ?? now;
+  }
+}
+
 /**
  * Append a confirmed tile to a creature's playout buffer. Same-floor
  * steps queue behind the render delay and glide; a FLOOR CHANGE flushes
@@ -48,7 +72,7 @@ export function nextStepEma(prevEma: number, sampleMs: number): number {
  * stairs, then moved in front" transient on every stair climb.
  */
 export function appendPlaybackSample(
-  p: { samples: PlaybackSample[]; cadence: number; lastArrivalAt?: number },
+  p: PlaybackBuffer,
   next: { x: number; y: number; z: number; at: number },
   stepMs: number,
 ): void {

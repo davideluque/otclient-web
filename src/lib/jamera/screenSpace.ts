@@ -14,11 +14,12 @@ import { TILE_SIZE } from '../../constants';
  */
 
 /**
- * Canvas-space pixel → world tile, inverting the renderer's centering
+ * Canvas-space pixel → world position in tiles (a creature drawn at (x, y)
+ * covers x to x + 1), inverting the renderer's centering
  * math. Callers must convert viewport (client) coordinates to canvas
  * space first — see toCanvasSpace.
  */
-export function screenToWorldTile(
+export function screenToWorldPoint(
   app: Application,
   world: GameWorld,
   clientX: number,
@@ -36,11 +37,13 @@ export function screenToWorldTile(
   // the player actually sees or a mid-route tap lands on the wrong tile.
   const anchorX = selfPos?.x ?? world.playerX;
   const anchorY = selfPos?.y ?? world.playerY;
-  return {
-    x: Math.floor(anchorX + 0.5 + dxTiles),
-    y: Math.floor(anchorY + 0.5 + dyTiles),
-    z: world.playerZ,
-  };
+  return { x: anchorX + 0.5 + dxTiles, y: anchorY + 0.5 + dyTiles, z: world.playerZ };
+}
+
+/** The world tile under a canvas-space pixel. */
+export function screenToWorldTile(...args: Parameters<typeof screenToWorldPoint>): { x: number; y: number; z: number } {
+  const { x, y, z } = screenToWorldPoint(...args);
+  return { x: Math.floor(x), y: Math.floor(y), z };
 }
 
 /**

@@ -20,6 +20,12 @@ export interface PlaybackSample {
   at: number;
   /** Expected duration of the step INTO this tile (absent on seeds). */
   stepMs?: number;
+  /** When the step into this tile starts playing, if not at `at` (appendForwardSample). */
+  startAt?: number;
 }
 
-export interface PlaybackState extends RenderPos { moving: boolean }
+export interface PlaybackState extends RenderPos {
+  moving: boolean;
+  /** Direction of the step being drawn, while newer steps wait behind it. */
+  facing?: number;
+}

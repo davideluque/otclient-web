@@ -435,6 +435,8 @@ export interface CreatureProtocol {
   isPlayerId(id: number): boolean;
   /** True for an NPC's id, the creatures that answer spoken phrases. */
   isNpcId(id: number): boolean;
+  /** How many straight steps' time the server charges this creature for a diagonal one (lastStepCost). */
+  diagonalStepCost(id: number): number;
   parseMove(packet: InputPacket): CreatureMoveEvent;
   parseTurn(packet: InputPacket): CreatureTurnEvent;
   parseHealth(packet: InputPacket): CreatureHealthEvent;

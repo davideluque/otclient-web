@@ -159,17 +159,18 @@ export interface CreatureStep {
   queued: number;
 }
 
-/** A glide cut below this share of its computed duration counts as too fast. */
+/** A step with less than this share of its computed duration before the next one counts as too fast. */
 export const FASTWALK_RATIO = 0.7;
 /** At most one outlier event per this long; the rest are counted. */
 export const FASTWALK_GAP_MS = 2000;
 const FASTWALK_MAX_CREATURES = 64;
 
 /**
- * #451: a forward glide plays over its computed duration unless the next
- * move arrives first and cuts it (forwardStateAt). Emits a step whose
- * glide was cut below FASTWALK_RATIO, with the numbers that separate a
- * wrong formula (interval steady but short) from a delivery burst.
+ * #451: a creature's next move should not arrive before its computed step
+ * time is over. Emits a step that had less than FASTWALK_RATIO of it (the
+ * renderer then queues the next one, appendForwardSample), with the numbers
+ * that separate a wrong formula (interval steady but short) from a
+ * delivery burst. `arrivalMs` is the time between the two moves' arrivals.
  */
 export function createFastwalkTracker(emit: (data: PlaytestData) => void): { step(s: CreatureStep): void } {
   const last = new Map<number, { s: CreatureStep; streak: number }>();
@@ -180,13 +181,12 @@ export function createFastwalkTracker(emit: (data: PlaytestData) => void): { ste
       const prev = last.get(s.id);
       let streak = 0;
       if (prev) {
-        const intervalMs = s.at - prev.s.at;
-        const playedMs = Math.min(prev.s.stepMs, intervalMs);
-        if (playedMs < prev.s.stepMs * FASTWALK_RATIO) {
+        const arrivalMs = s.at - prev.s.at;
+        if (arrivalMs < prev.s.stepMs * FASTWALK_RATIO) {
           streak = prev.streak + 1;
           if (s.at - lastEmit >= FASTWALK_GAP_MS) {
             emit({
-              stepMs: prev.s.stepMs, playedMs, intervalMs, ratio: playedMs / prev.s.stepMs,
+              stepMs: prev.s.stepMs, arrivalMs, ratio: arrivalMs / prev.s.stepMs,
               speed: prev.s.speed, groundFrom: prev.s.groundFrom, groundTo: prev.s.groundTo,
               diagonal: prev.s.diagonal, streak, queued: s.queued, suppressed,
             });

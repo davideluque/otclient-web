@@ -37,18 +37,25 @@ it('waits 300 ms after the last rendered motion frame, including a glide after r
 });
 
 it('puts the prompt under its tile, or above it where it would cover the player', () => {
-  const at = (direction: number, tile: Partial<TileActions>) => {
-    const {controls, frame} = setup(tile, undefined, undefined, undefined, direction);
+  // The player's tile starts at `row` on a page of 1024 by 768.
+  const at = (direction: number, tile: Partial<TileActions>, row = 368) => {
+    const {controls, frame, root} = setup(tile, undefined, undefined, undefined, direction);
+    root.position.set(512 - 100 * 32, row - 100 * 32);
     frame(1000);
-    const point = controls.promptAt()!;
+    const point = controls.promptAt();
     controls.destroy();
-    return [point.x / 32, point.y / 32, point.above];
+    return point && [(point.x - root.x) / 32, (point.y - root.y) / 32, point.above];
   };
   const door = {sceneryPrompt:true, use:'open', creatureId:null} as const;
   expect(at(1, door)).toEqual([101.5, 101.1, false]);
   expect(at(2, door)).toEqual([100.5, 102.1, false]);
   expect(at(0, door)).toEqual([100.5, 98.9, true]);
   expect(at(0, {creatureId:42})).toEqual([100.5, 98.1, true]); // Clear of the monster's name too.
+  // At the lower edge of a low window: above, or in the notes where that would cover the player.
+  expect(at(1, door, 700)).toEqual([101.5, 99.9, true]);
+  expect(at(2, door, 700)).toBeNull();
+  // At the upper edge under it is no better: it would cover the player.
+  expect(at(0, door, 40)).toBeNull();
 });
 
 it('counts an attack only while the named attacker is in view on this floor', () => {

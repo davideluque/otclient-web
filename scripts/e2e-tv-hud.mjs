@@ -32,21 +32,24 @@ async function enter(page, width, height, query = 'tv=1') {
   }, spells);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/jamera.html?' + query + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
-  await tap(page,OPTIONS);
+  if (query === 'tv=1') {
+    await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+    await tap(page,OPTIONS);
+  }
   await page.getByLabel('Account number').fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
   await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId));
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('.controller-hud')).toBeVisible();
+  if (query === 'tv=1') await expect(page.locator('.controller-hud')).toBeVisible();
 }
 const box = locator => locator.boundingBox();
 const overlap = (a, b) => a.x < b.x + b.width - .5 && b.x < a.x + a.width - .5 && a.y < b.y + b.height - .5 && b.y < a.y + a.height - .5;
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
   test('spell buttons show ready, held, pressed, cooling, out of mana and empty at ' + width, async ({page}, info) => {
+    test.setTimeout(120_000); // Many pictures: close to a minute on a busy machine.
     const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
     await enter(page,width,height);
     await hear(page, ...stats({mana:850, maxMana:900}));
@@ -79,12 +82,23 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       for (const symbol of await page.locator('.controller-hud ul.on .pad-key').all()) expect(overlap(drop, await box(symbol))).toBe(false);
     }
     await shot('spells-no-mana');
+    // This spell is back in a second, less than an assertion can take: note each state as it comes.
+    await slot('square').evaluate(li => {
+      window.seen = [];
+      new MutationObserver(all => { for (const {attributeName:name} of all) if (li.getAttribute(name) === 'true') window.seen.push(name); })
+        .observe(li, {attributes:true, attributeFilter:['data-pressed','data-cooling','data-fresh']});
+    });
     await press(page,2);
     await expect(slot('square')).toHaveAttribute('data-pressed','true');
-    await expect(slot('square')).toHaveAttribute('data-cooling','true');
+    await expect.poll(() => page.evaluate(() => window.seen)).toContain('data-cooling');
     await shot('spells-pressed');
     await press(page,2,false);
-    await expect(slot('square')).toHaveAttribute('data-fresh','true');
+    // Again without a picture: one holds the page up, and a flash that would come late is left out.
+    await expect(slot('square')).toHaveAttribute('data-cooling','false');
+    await page.evaluate(() => { window.seen = []; });
+    await tap(page,2);
+    await expect.poll(() => page.evaluate(() => window.seen)).toContain('data-fresh');
+    expect(await page.evaluate(() => window.seen.indexOf('data-cooling') < window.seen.indexOf('data-fresh'))).toBe(true);
     await press(page,L1,false);
 
     await hear(page, ...stats({mana:850, maxMana:900}));
@@ -103,3 +117,54 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await press(page,L2,false);
   });
 }
+
+test('a cooldown sweep keeps its place while the player uses the mouse', async ({page}) => {
+  await enter(page,1280,720);
+  await hear(page, ...stats({mana:850, maxMana:900}));
+  await tap(page,CROSS);
+  await expect(page.locator('.controller-hud ul.on li[data-key=cross]')).toHaveAttribute('data-cooling','true');
+  // Away and back in one go, so that a slow machine cannot outlast the four seconds.
+  expect(await page.evaluate(() => {
+    const root = document.documentElement, hud = document.querySelector('.controller-hud');
+    const sweep = hud.querySelector('ul.on li[data-key=cross] .pad-sweep i').getAnimations()[0];
+    root.classList.remove('pad-input');
+    const away = getComputedStyle(hud).visibility;
+    const kept = hud.querySelector('ul.on li[data-key=cross] .pad-sweep i').getAnimations()[0] === sweep;
+    root.classList.add('pad-input');
+    return {away, kept, back:getComputedStyle(hud).visibility, state:sweep.playState};
+  })).toEqual({away:'hidden', kept:true, back:'visible', state:'running'});
+});
+
+test('an open Skills panel lies over the spell buttons', async ({page}) => {
+  await enter(page,1280,720);
+  await tap(page,OPTIONS);
+  await expect(page.locator('.game-menu-pane.open')).toBeVisible();
+  await page.locator('.game-menu-pane').getByRole('button',{name:'Skills',exact:true}).click();
+  await expect(page.locator('.skill-pane')).toBeVisible();
+  const layer = selector => page.locator(selector).evaluate(el => Number(getComputedStyle(el).zIndex));
+  expect(await layer('.skill-pane')).toBeGreaterThan(await layer('.controller-hud'));
+});
+
+test('the spell buttons stay under the minimap in a wide, low window', async ({page}, info) => {
+  await enter(page,1920,650);
+  await page.screenshot({path:info.outputPath('low-window-1920.png')});
+  const map = await box(page.locator('.minimap'));
+  for (const slot of await page.locator('.controller-hud ul.on li').all()) expect(overlap(await box(slot), map)).toBe(false);
+});
+
+test('the notes fit a phone that has the big screen and a pad', async ({page}, info) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.display.layout','big'));
+  await enter(page,390,844,'gamepad=1');
+  await tap(page,1);
+  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await press(page,L1); await press(page,L2);
+  const note = page.locator('.controller-hud-empty');
+  await expect(note).toBeVisible();
+  // The longest one there is.
+  await note.evaluate(el => { el.textContent = 'Hold a shoulder button for more spells. '.repeat(4); });
+  await page.screenshot({path:info.outputPath('phone-big-screen-pad-390.png')});
+  const b = await box(note);
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width).toBeLessThanOrEqual(390);
+  for (const other of ['.chat-glance-stack','.controller-hud-set[data-set="2"]']) expect(overlap(b, await box(page.locator(other)))).toBe(false);
+});

@@ -42,7 +42,8 @@
 /* #707: on a computer the screen follows the input used last. The button
    guide belongs to the big-screen layout; the pad HUD to pad play. */
 html:not(.tv-layout) .tv-button-guide { display:none }
-html.pad-active:not(.pad-input) .controller-hud { display:none }
+/* Not display:none, which would start a running cooldown sweep from its beginning on the way back. */
+html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 
 /* NPC conversation (#694, #743): low and compact, so the NPC and your character stay in view above it. */
 .npc-talk { z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12px); width:min(calc(680*var(--gp-u)),92vw) }

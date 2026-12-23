@@ -29,4 +29,4 @@ the `GameProtocol` interface rather than imported directly.
 
 ## Player-facing changes
 
-For each change a player can see, include a line in `src/lib/changelog.ts` in the same pull request. Use the merge date, keep newest entries first, and describe what the player can do or see. Internal tooling and test-only changes do not need entries.
+For each change a player can see, add one new file in `src/lib/changelog/entries/` in the same pull request, named `<YYYY-MM-DD>-<short-slug>.ts` with the merge date. It default-exports `{ date, text } satisfies ChangelogEntry` (copy any existing entry); describe what the player can do or see. Never edit or reorder other entries — one file per change is what keeps parallel PRs from conflicting. The list is sorted by the `date` field (newest first), so if a PR merges on a later day, moving it to the new date is optional; if you do, change the `date` field and the file name together (a test checks they match). Leave out `order`; it only pins the order of older same-day entries. Internal tooling and test-only changes do not need entries.

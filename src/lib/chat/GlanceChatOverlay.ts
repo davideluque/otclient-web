@@ -18,11 +18,13 @@ function ensureStyles(): void {
   style.textContent = `
     .chat-glance-stack {
       position: fixed; z-index: 19; pointer-events: auto;
-      display: flex; flex-direction: column; gap: 3px;
+      display: flex; flex-direction: column;
       max-width: min(58vw, 280px);
       font-family: system-ui, sans-serif; font-size: 0.72rem;
       user-select: none;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .chat-glance-stack > * + * { margin-top: 3px; }
     @media (orientation: portrait) {
       .chat-glance-stack {
         left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));

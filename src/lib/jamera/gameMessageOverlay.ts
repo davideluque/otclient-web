@@ -36,9 +36,11 @@ function ensureStyles(): void {
       position: fixed; left: 50%; bottom: calc(21vh + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       transform: translateX(-50%); z-index: ${zIndex.hud};
       width: min(86vw, 560px); display: flex; flex-direction: column;
-      align-items: center; gap: ${space.sm}px; pointer-events: none;
+      align-items: center; pointer-events: none;
       font-family: ${font.ui}; font-size: 0.76rem; text-align: center;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .game-message-overlay > * + * { margin-top: ${space.sm}px; }
     .game-message-overlay .message {
       max-width: 100%; padding: ${space.sm}px ${space.lg}px;
       color: #f3f3f3; background: rgba(0,0,0,0.58);

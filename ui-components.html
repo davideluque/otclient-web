@@ -38,13 +38,20 @@
       }
       #gallery-main {
         flex: 1; padding: 20px 24px; overflow-y: auto;
-        display: flex; flex-direction: column; gap: 14px;
+        display: flex; flex-direction: column;
       }
+      /* Sibling margins stand in for flex gap, which Chromium 79 (LG TV) ignores. */
+      #gallery-main > * + * { margin-top: 14px; }
       #gallery-title { font-size: 1.3rem; }
       #gallery-desc { color: #999; font-size: 0.9rem; max-width: 52rem; line-height: 1.5; }
       #gallery-knobs {
-        display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        display: flex; flex-wrap: wrap; align-items: center;
+        margin-left: -8px; margin-bottom: -8px;
       }
+      /* An 8px gap in both axes for wrapped knobs: each knob carries left and
+         bottom spacing, which the negative margins above take back at the edges. */
+      #gallery-knobs > * { margin: 0 0 8px 8px; }
+      #gallery-knobs:empty { margin-bottom: 0; }
       .knob-btn {
         background: #1a1a2e; color: #e0e0e0;
         border: 1px solid #7c5cbf; border-radius: 6px;
@@ -52,10 +59,11 @@
       }
       .knob-btn:active { background: #2a2244; }
       .knob-toggle {
-        display: inline-flex; align-items: center; gap: 6px;
+        display: inline-flex; align-items: center;
         font-size: 0.82rem; color: #ccc; cursor: pointer;
         border: 1px solid #2a2a40; border-radius: 6px; padding: 7px 12px;
       }
+      .knob-toggle > input { margin-right: 6px; }
       #gallery-stage { min-height: 20px; }
       #gallery-log {
         font-family: ui-monospace, monospace; font-size: 0.75rem;

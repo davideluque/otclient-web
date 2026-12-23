@@ -36,17 +36,20 @@ function ensureStyles(): void {
   style.textContent = `
     .hud {
       position: fixed; top: calc(8px + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-      display: flex; align-items: center; gap: calc(8 * var(--hud-u, 1px));
+      display: flex; align-items: center;
       font-family: system-ui, sans-serif; z-index: 30;
       user-select: none; pointer-events: none;
     }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .hud > * + * { margin-left: calc(8 * var(--hud-u, 1px)); }
     .hud .hud-level {
       width: calc(34 * var(--hud-u, 1px)); height: calc(34 * var(--hud-u, 1px)); border-radius: 50%;
       background: #161616; border: 2px solid #9a9a9a;
       color: #e0e0e0; font-size: var(--hud-level-font, 0.8rem); font-weight: bold;
       display: flex; align-items: center; justify-content: center;
     }
-    .hud .hud-bars { display: flex; flex-direction: column; gap: calc(4 * var(--hud-u, 1px)); }
+    .hud .hud-bars { display: flex; flex-direction: column; }
+    .hud .hud-bars > * + * { margin-top: calc(4 * var(--hud-u, 1px)); }
     .hud .hud-bar {
       width: calc(140 * var(--hud-u, 1px)); height: calc(12 * var(--hud-u, 1px)); border-radius: calc(6 * var(--hud-u, 1px));
       background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.25);

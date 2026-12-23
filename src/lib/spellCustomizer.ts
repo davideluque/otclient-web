@@ -48,12 +48,15 @@ function ensureStyles(): void {
       cursor: pointer; padding: 2px 6px;
     }
     .spell-customizer .hint { padding: 8px 14px 0; color: #888; font-size: 0.75rem; }
-    .spell-customizer .rows { padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .spell-customizer .rows { padding: 8px 10px 12px; display: flex; flex-direction: column; }
+    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
+    .spell-customizer .rows > * + * { margin-top: 8px; }
     .spell-customizer .slot, .spell-customizer .pick {
-      display: flex; align-items: center; gap: 10px; width: 100%;
+      display: flex; align-items: center; width: 100%;
       background: #1c1c1c; border: 1px solid #555; border-radius: 10px;
       color: #e0e0e0; padding: 10px 12px; cursor: pointer; text-align: left;
     }
+    .spell-customizer .slot > * + *, .spell-customizer .pick > * + * { margin-left: 10px; }
     .spell-customizer .icon {
       width: 28px; height: 28px; flex: none;
       display: inline-flex; align-items: center; justify-content: center;
@@ -65,9 +68,10 @@ function ensureStyles(): void {
     .spell-customizer .name { flex: 1; }
     .spell-customizer .words { color: #888; font-size: 0.75rem; }
     .spell-customizer .picker {
-      display: none; flex-direction: column; gap: 6px;
+      display: none; flex-direction: column;
       overflow-y: auto; padding: 8px 10px 12px;
     }
+    .spell-customizer .picker > * + * { margin-top: 6px; }
     .spell-customizer .group {
       color: #888; font-size: 0.72rem; text-transform: uppercase;
       letter-spacing: 0.08em; padding: 6px 4px 0;

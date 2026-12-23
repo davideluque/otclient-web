@@ -25,7 +25,10 @@ const UNWANTED = 9;
 export interface SheetLimits {
   /** Sheets kept on the GPU, 1 MB each. More only while more are on screen. */
   textures: number;
-  /** Decoded sheets kept in memory, 1 MB each. */
+  /**
+   * Decoded sheets kept in memory, 1 MB each. While this many wait for their
+   * upload, no more are fetched as textures.
+   */
   images: number;
   /** Bytes of coloured creature pictures kept on the GPU. */
   poseBytes: number;
@@ -189,13 +192,7 @@ export class SheetStore {
       if (sheet.texturePriority === UNWANTED && sheet.imagePriority === UNWANTED) this.queued.delete(sheet);
     }
     this.trimImages();
-  }
-
-  /** Whether everything wanted at `priority` or before is on the GPU, and how much is not. */
-  outstanding(priority: number): number {
-    let count = 0;
-    for (const sheet of this.sheets.values()) if (!sheet.onGpu && sheet.texturePriority <= priority) count++;
-    return count;
+    this.pump();
   }
 
   /** The GPU lost its textures. Whatever is used next loads again. */
@@ -245,12 +242,16 @@ export class SheetStore {
   private pump(): void {
     clearTimeout(this.retryTimer);
     const now = this.now();
+    // Uploads can stand still for long (a hidden tab draws no frames) while
+    // downloads go on. frame() calls again once it has made room.
+    const canStart = (sheet: Sheet) => sheet.imagePriority < UNWANTED
+      || this.toUpload.size + this.loading < this.deps.limits.images;
     while (this.loading < MAX_PARALLEL) {
       let best: Sheet | null = null;
       let bestPriority = UNWANTED;
       for (const sheet of this.queued) {
         const priority = Math.min(sheet.texturePriority, sheet.imagePriority);
-        if (sheet.retryAt > now) continue;
+        if (sheet.retryAt > now || !canStart(sheet)) continue;
         if (!best || priority < bestPriority || (priority === bestPriority && sheet.wantedAt < best.wantedAt)) {
           best = sheet;
           bestPriority = priority;
@@ -261,9 +262,9 @@ export class SheetStore {
       this.queued.delete(best);
       void this.load(best);
     }
-    if (this.loading >= MAX_PARALLEL || this.queued.size === 0) return;
-    const retryAt = Math.min(...Array.from(this.queued, (sheet) => sheet.retryAt));
-    this.retryTimer = setTimeout(() => this.pump(), Math.max(1, retryAt - now));
+    if (this.loading >= MAX_PARALLEL) return;
+    const retries = Array.from(this.queued, (sheet) => sheet.retryAt).filter((at) => at > now);
+    if (retries.length > 0) this.retryTimer = setTimeout(() => this.pump(), Math.max(1, Math.min(...retries) - now));
   }
 
   private async load(sheet: Sheet): Promise<void> {
@@ -338,6 +339,7 @@ export class SheetStore {
       this.deps.onTextures?.(uploaded);
       this.evictTextures(uploaded);
       this.trimImages();
+      this.pump();
     }
     if (this.jobs.length === 0) return;
     this.jobs.sort((a, b) => a.priority - b.priority);

@@ -240,3 +240,31 @@ it('ignores sheets the set does not have', async () => {
   expect(h.asked()).toEqual([]);
   expect(drawn).toHaveBeenCalled();
 });
+
+it('stops fetching textures while uploads stand still, and goes on as they free images', async () => {
+  const h = harness({ limits: { textures: 200, images: 8, poseBytes: 0 }, count: 200 });
+  for (let s = 0; s < 60; s++) h.store.wantTexture(s, Visible);
+  await h.settle();
+  expect(h.store.stats.images).toBe(8);
+  // Creature pictures do not wait for uploads.
+  const drawn = vi.fn();
+  h.store.withImages([100], Visible, drawn);
+  await h.settle();
+  expect(drawn).toHaveBeenCalled();
+  h.store.allowUploads();
+  let most = 0;
+  while (h.pendingFrames()) {
+    h.frame();
+    await h.settle();
+    most = Math.max(most, h.store.stats.images);
+  }
+  expect(most).toBeLessThanOrEqual(9);
+  expect(h.uploaded).toHaveLength(60);
+});
+
+it('does not spin while it waits for uploads', async () => {
+  const h = harness({ limits: { textures: 200, images: 2, poseBytes: 0 } });
+  for (let s = 0; s < 6; s++) h.store.wantTexture(s, Visible);
+  await h.settle();
+  expect(vi.getTimerCount()).toBe(0);
+});

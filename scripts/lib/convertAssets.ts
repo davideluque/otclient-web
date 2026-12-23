@@ -10,7 +10,7 @@ import { subTypeServerIds, type OtbFile, type OtbItem } from '../../src/lib/otb'
 import {
   CELL_BYTES, copyCell, decodeSheet, parseAppearances, parseCatalog, spriteCells,
   type Appearance, type AppearanceGroup, type Appearances, type Catalog,
-} from './appearances';
+} from './officialAppearances';
 import { compareWithServer, type MatchReport } from './assetMatch';
 import { isInside, openAssetOutput, OutputRefused } from './assetOutput';
 import { writeDat, type AnimationSpec, type GroupSpec, type ThingSpec } from './assetWriter';

@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { OtbFlags, OtbGroups, type OtbFile, type OtbItem } from '../../src/lib/otb';
-import { CELL_BYTES, type Appearances } from './appearances';
+import { CELL_BYTES, type Appearances } from './officialAppearances';
 import { hexHash, isBlankHash } from './itemAttributes';
 
 export type Verdict = 'MATCH' | 'DOES NOT MATCH' | 'INCONCLUSIVE';

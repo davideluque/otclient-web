@@ -185,6 +185,7 @@ export class GameProtocol implements GameProtocolSpec {
       isMonsterId: (id) => (id >>> 28) === 4,
       isPlayerId: (id) => (id >>> 28) === 1,
       isNpcId: (id) => (id >>> 28) === 8,
+      diagonalStepCost: () => 2,
       parseMove: parseCreatureMove,
       parseTurn: parseCreatureTurn,
       parseHealth: parseCreatureHealth,

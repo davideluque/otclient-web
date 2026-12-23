@@ -159,17 +159,18 @@ export interface CreatureStep {
   queued: number;
 }
 
-/** A glide cut below this share of its computed duration counts as too fast. */
+/** A step with less than this share of its computed duration before the next one counts as too fast. */
 export const FASTWALK_RATIO = 0.7;
 /** At most one outlier event per this long; the rest are counted. */
 export const FASTWALK_GAP_MS = 2000;
 const FASTWALK_MAX_CREATURES = 64;
 
 /**
- * #451: a forward glide plays over its computed duration unless the next
- * move arrives first and cuts it (forwardStateAt). Emits a step whose
- * glide was cut below FASTWALK_RATIO, with the numbers that separate a
- * wrong formula (interval steady but short) from a delivery burst.
+ * #451: a creature's next move should not arrive before its computed step
+ * time is over. Emits a step that had less than FASTWALK_RATIO of it (the
+ * renderer then queues the next one, appendForwardSample), with the numbers
+ * that separate a wrong formula (interval steady but short) from a
+ * delivery burst. `playedMs` is the time the step had.
  */
 export function createFastwalkTracker(emit: (data: PlaytestData) => void): { step(s: CreatureStep): void } {
   const last = new Map<number, { s: CreatureStep; streak: number }>();

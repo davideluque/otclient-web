@@ -554,6 +554,10 @@ export class GameWorld {
     return this.protocol.map.isPositionVisible(this.playerPosition(), position);
   }
 
+  diagonalStepCost(creatureId: number): number {
+    return this.protocol.creature.diagonalStepCost(creatureId);
+  }
+
   getCreature(id: number): WorldCreature | undefined {
     return this.creatures.get(id);
   }

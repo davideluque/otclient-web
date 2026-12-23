@@ -148,6 +148,7 @@ export function drawCreatures(
   selfPlateLayer: Container | null,
   targetId = 0,
   sprites = new CreatureSprites(),
+  facingOf: (creature: WorldCreature) => number = (c) => c.direction,
 ): CreatureDisplay[] {
   const movables: CreatureDisplay[] = [];
   const x1 = world.playerX - HALF_W_LEFT - GLIDE_PAD;
@@ -171,8 +172,9 @@ export function drawCreatures(
     visible.sort((a, b) => (a.y - b.y) || (a.x - b.x));
 
     for (const c of visible) {
+      const facing = facingOf(c);
       const sprite = updateCreatureNode(
-        sprites.slotFor(c.id), c, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
+        sprites.slotFor(c.id), facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
         showsAttackMarker(world, c, targetId),
         c.id === world.playerCreatureId, z === world.playerZ,
       );

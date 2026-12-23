@@ -130,6 +130,7 @@ describe('bindChat', () => {
   it('sends typed messages through the client from quick chat', () => {
     const { client, sent } = makeClient();
     const binding = bindChat(client);
+    sent.length = 0; // the login tabs' channel joins
     binding.presentation.openQuick();
 
     const input = document.querySelector('.quick-chat-input-row input') as HTMLInputElement;

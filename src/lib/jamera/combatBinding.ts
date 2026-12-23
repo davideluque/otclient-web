@@ -4,6 +4,7 @@ import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '
 import { loadSpellSlots, spellByWords, spellIconUrl } from '../spells';
 import type { GameClient } from '../net/common/GameClient';
 import type { GameWorld } from '../GameWorld';
+import type { ChannelListRequests } from '../chat/channelListRequests';
 
 /**
  * Combat controls: the gallery's spell-circle bar (bottom-right) wired
@@ -52,6 +53,8 @@ export interface CombatBindingHandle {
 
 const RETARGET_MS = 500;
 const CANCEL_RETRY_MS = 5000;
+/** A channel list not back by then is treated as lost, so auto-attack can't stall on it. */
+const STOP_BARRIER_TIMEOUT_MS = 5000;
 
 /** The configured right-side slots, resolved through the registry. */
 function slotSpells(): BarSpell[] {
@@ -68,7 +71,8 @@ function slotSpells(): BarSpell[] {
 }
 
 export function bindCombat(client: GameClient, world: GameWorld, restrictTargets = false,
-  chase?: { readonly movementRevision?: number; beforeTarget(): void; deliberateTarget(): void; stopChase(): void }): CombatBindingHandle {
+  chase?: { readonly movementRevision?: number; beforeTarget(): void; deliberateTarget(): void; stopChase(): void },
+  channelLists?: ChannelListRequests): CombatBindingHandle {
   const protocol = client.getProtocol();
   let attacking = false;
   let currentTarget = 0;
@@ -143,7 +147,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     setTarget(id);
     if (awaitingChannelList || stopBeforeSelection) {
       queuedTarget = { id, deliberate, movementRevision: chase?.movementRevision };
-      if (!awaitingChannelList && send(protocol.chat.buildRequestChannels())) {
+      if (!awaitingChannelList && requestBarrier()) {
         awaitingChannelList = true;
         stopBeforeSelection = false;
       }
@@ -152,8 +156,23 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     chase?.beforeTarget();
     if (send(protocol.actions.buildAttack(id)) && deliberate) chase?.deliberateTarget();
   }
+  // Without a shared queue the host calls confirmStop on every channel list.
+  let barrierTimer: ReturnType<typeof setTimeout> | undefined;
+  function requestBarrier(): boolean {
+    const request = (): boolean => send(protocol.chat.buildRequestChannels());
+    if (!channelLists) return request();
+    const withdraw = channelLists.request(request, () => confirmStop());
+    if (!withdraw) return false;
+    clearTimeout(barrierTimer);
+    barrierTimer = setTimeout(() => {
+      withdraw();
+      confirmStop();
+    }, STOP_BARRIER_TIMEOUT_MS);
+    return true;
+  }
   function confirmStop(): void {
     if (!awaitingChannelList) return;
+    clearTimeout(barrierTimer);
     awaitingChannelList = false;
     const queued = queuedTarget;
     queuedTarget = null;
@@ -273,6 +292,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     destroy: () => {
       dispatcher.off(protocol.serverOpcodes.CancelTarget);
       clearInterval(timer);
+      clearTimeout(barrierTimer);
       if (currentTarget !== 0) send(protocol.actions.buildAttack(0));
       bar.destroy();
     },

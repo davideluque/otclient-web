@@ -1,6 +1,7 @@
-import type { ChatManager } from './ChatManager';
+import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
+import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
 import type { GameProtocol } from '../net/common/types';
-import { parseCommand, type SendPacketFn } from './ChatUI';
+import { submitChatInput, type SendPacketFn } from './ChatUI';
 
 /**
  * Full-screen chat interface — the second consumer of the ChatManager
@@ -15,11 +16,15 @@ export interface FullChatViewOptions {
   setDraft?: (text: string) => void;
   /** Called after close — host restores the previous presentation mode. */
   onClose?: () => void;
+  /** Server channel actions; without them there is no channel list or tab closing. */
+  channelActions?: ChatChannelActions;
 }
 
 export interface FullChatViewHandle {
   readonly el: HTMLElement;
   open(): void;
+  /** Open the view on the channel list (needs `channelActions`). */
+  openChannels(): void;
   close(): void;
   destroy(): void;
 }
@@ -57,6 +62,14 @@ function ensureStyles(): void {
       font-size: 0.8rem; white-space: nowrap;
     }
     .full-chat-tabs button.active { background: #3a3a3a; color: #fff; }
+    .full-chat-tabs button.full-chat-tab-close { padding: 5px 9px; color: #bbb; }
+    .full-chat-channels {
+      background: #222; color: #ddd; border: 1px solid #555; border-radius: 6px;
+      padding: 5px 10px; cursor: pointer; font-size: 0.8rem; flex-shrink: 0;
+    }
+    .full-chat-card.picking .full-chat-head,
+    .full-chat-card.picking .full-chat-messages,
+    .full-chat-card.picking .full-chat-input-row { display: none; }
     .full-chat-close {
       background: none; border: none; color: #888;
       font-size: 1rem; padding: 4px 10px; cursor: pointer; flex-shrink: 0;
@@ -107,6 +120,7 @@ export function createFullChatView(
     <div class="full-chat-card">
       <div class="full-chat-head">
         <div class="full-chat-tabs"></div>
+        <button class="full-chat-channels" type="button" aria-label="Channels" title="Channels">#</button>
         <button class="full-chat-close" type="button" aria-label="Close chat">✕</button>
       </div>
       <div class="full-chat-messages"></div>
@@ -123,6 +137,32 @@ export function createFullChatView(
   const inputEl = el.querySelector('.full-chat-input-row input') as HTMLInputElement;
   const sendBtn = el.querySelector('.full-chat-input-row button') as HTMLButtonElement;
   const closeBtn = el.querySelector('.full-chat-close') as HTMLButtonElement;
+  const card = el.querySelector('.full-chat-card') as HTMLElement;
+  const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
+  const actions = viewOpts.channelActions;
+  if (!actions) channelsBtn.remove();
+  let picker: ChannelPickerHandle | null = null;
+
+  const closePicker = (): void => {
+    if (!picker) return;
+    picker.destroy();
+    picker = null;
+    card.classList.remove('picking');
+    renderTabs();
+    renderMessages();
+    channelsBtn.focus();
+  };
+  const showPicker = (): void => {
+    if (!actions || picker) return;
+    picker = createChannelPicker(actions, closePicker);
+    // First in the card: the controller's Back finds its [data-pad-back]
+    // before the hidden head's Close button.
+    card.prepend(picker.el);
+    card.classList.add('picking');
+  };
+  channelsBtn.addEventListener('click', showPicker);
+
+  const closable = (id: number): boolean => id !== DEFAULT_CHANNEL_ID && id !== PLAYTEST_CHANNEL_ID;
 
   const renderTabs = (): void => {
     tabsEl.replaceChildren();
@@ -137,6 +177,16 @@ export function createFullChatView(
         renderMessages();
       });
       tabsEl.appendChild(btn);
+      if (actions && channel.id === chatManager.activeChannelId && closable(channel.id)) {
+        const closeTab = document.createElement('button');
+        closeTab.type = 'button';
+        closeTab.className = 'full-chat-tab-close';
+        closeTab.textContent = '×';
+        // Not "Close …": the controller's Back presses the first such button.
+        closeTab.setAttribute('aria-label', `Leave ${channel.name}`);
+        closeTab.addEventListener('click', () => actions.close(channel.id));
+        tabsEl.appendChild(closeTab);
+      }
     }
   };
 
@@ -160,9 +210,7 @@ export function createFullChatView(
     if (!text) return;
     inputEl.value = '';
     viewOpts.setDraft?.('');
-    if (chatManager.handleLocalCommand(text)) return;
-    const packet = parseCommand(text, chatManager.activeChannelId, protocol);
-    if (packet) sendPacket(packet);
+    submitChatInput(chatManager, protocol, sendPacket, text);
   };
   sendBtn.addEventListener('click', handleSend);
   inputEl.addEventListener('keydown', (e) => {
@@ -184,7 +232,8 @@ export function createFullChatView(
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
-    close();
+    if (picker) closePicker();
+    else close();
   };
   const open = (): void => {
     if (viewOpts.getDraft) inputEl.value = viewOpts.getDraft();
@@ -193,7 +242,16 @@ export function createFullChatView(
     el.classList.add('open');
     document.addEventListener('keydown', onKeyDown);
   };
+  const openChannels = (): void => {
+    if (!el.classList.contains('open')) open();
+    showPicker();
+  };
   const close = (): void => {
+    if (picker) {
+      picker.destroy();
+      picker = null;
+      card.classList.remove('picking');
+    }
     chatManager.saveScrollPosition('full', messagesEl.scrollTop);
     el.classList.remove('open');
     document.removeEventListener('keydown', onKeyDown);
@@ -207,8 +265,10 @@ export function createFullChatView(
   return {
     el,
     open,
+    openChannels,
     close,
     destroy: () => {
+      picker?.destroy();
       unsubscribe();
       unsubscribeChannels();
       document.removeEventListener('keydown', onKeyDown);

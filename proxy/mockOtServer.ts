@@ -27,6 +27,11 @@ import {
 } from './mockWorld';
 import { startMock860 } from './mock860';
 
+/** Channel list the mock offers (jamera enums.h ids and chat.cpp names). */
+const MOCK_CHANNELS: ReadonlyArray<readonly [number, string]> = [
+  [4, 'Game-Chat'], [5, 'Trade'], [6, 'RL-Chat'], [7, 'Help'],
+];
+
 const LOGIN_PORT = parseInt(process.env['OT_LOGIN_PORT'] ?? '7171', 10);
 const GAME_PORT = parseInt(process.env['OT_GAME_PORT'] ?? '7172', 10);
 
@@ -342,7 +347,26 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x6a: case 0x6b: case 0x6c: case 0x6d:
         walker.request(moveOpcodes[opcode]);
         break;
-      case 0x97: send(new FrameWriter().u8(0xab).u8(0)); break;
+      // Channels as the jamera server numbers them (enums.h): list (0xAB),
+      // join (0xAC), leave (no answer), private conversation (0xAD).
+      case 0x97: {
+        const list = new FrameWriter().u8(0xab).u8(MOCK_CHANNELS.length);
+        for (const [id, name] of MOCK_CHANNELS) list.u16(id).str(name);
+        send(list);
+        break;
+      }
+      case 0x98: {
+        if (payload.length < 3) break;
+        const channel = MOCK_CHANNELS.find(([id]) => id === payload.readUInt16LE(1));
+        if (channel) send(new FrameWriter().u8(0xac).u16(channel[0]).str(channel[1]));
+        break;
+      }
+      case 0x99: break;
+      case 0x9a: {
+        const len = payload.readUInt16LE(1);
+        send(new FrameWriter().u8(0xad).str(payload.subarray(3, 3 + len).toString('latin1')));
+        break;
+      }
       case 0xa0:
         if (account === 58501 && payload.length === 4) chase = payload[2] === 1;
         break;
@@ -399,6 +423,24 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
         break;
       case 0x96: { // say → echo back as creature speech
+        // Channel talk (0x05: U16 channel, text) echoes into that channel as
+        // Trinity; a private message (0x04: name, text) is answered by the
+        // receiver with the same text.
+        if (payload[1] === 0x05) {
+          const channelId = payload.readUInt16LE(2);
+          const textLen = payload.readUInt16LE(4);
+          send(new FrameWriter().u8(0xaa).str('Trinity').u8(0x05).u16(channelId)
+            .str(payload.subarray(6, 6 + textLen).toString('latin1')));
+          break;
+        }
+        if (payload[1] === 0x04) {
+          const nameLen = payload.readUInt16LE(2);
+          const name = payload.subarray(4, 4 + nameLen).toString('latin1');
+          const textLen = payload.readUInt16LE(4 + nameLen);
+          const text = payload.subarray(6 + nameLen, 6 + nameLen + textLen).toString('latin1');
+          send(new FrameWriter().u8(0xaa).str(name).u8(0x04).str(`echo: ${text}`));
+          break;
+        }
         // payload: opcode, U8 type, string text
         const len = payload[2] | (payload[3] << 8);
         let text = payload.subarray(4, 4 + len).toString('latin1');

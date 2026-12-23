@@ -17,6 +17,7 @@ import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
 import { createWalkController } from './walkController';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
+import { ChannelListRequests } from '../chat/channelListRequests';
 import { showDeathDialog } from '../deathDialog';
 import type { ChatManager } from '../chat/ChatManager';
 import { bindStats, type StatsBindingHandle } from './statsBinding';
@@ -277,7 +278,10 @@ const login = mountLoginScreen(root, {
     // Baseline consumers for the full 7.6 wire vocabulary — without
     // these, the first unhandled opcode in a frame silently drops the
     // rest of it. GameWorld registers after and overrides per opcode.
-    client.getProtocol().registerWireSkips(client.getDispatcher(), () => teardownCombat?.confirmStop());
+    // Channel-list replies go to whoever asked: the chat channel picker or
+    // auto-attack's stop barrier (see ChannelListRequests).
+    const channelLists = new ChannelListRequests();
+    client.getProtocol().registerWireSkips(client.getDispatcher(), (channels) => channelLists.deliver(channels));
     // Death → dialog instead of a silent dump to the login form. Two
     // signals: standard 7.6 servers send ReloginWindow (0x28,
     // protocol76.cpp:2386), but Jamera's only call site is commented out
@@ -314,12 +318,13 @@ const login = mountLoginScreen(root, {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
     }, () => readManualDirection() !== null);
-    teardownCombat = bindCombat(client, world, padMode, teardownCombatModes);
+    teardownCombat = bindCombat(client, world, padMode, teardownCombatModes, channelLists);
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: padMode ? text => controller?.refuseLoot(text) : undefined,
+      channelLists,
     });
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {

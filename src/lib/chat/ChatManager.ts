@@ -7,6 +7,8 @@ export interface Channel {
   id: number;
   name: string;
   messages: ChatMessage[];
+  /** Set on private-conversation tabs: the other player's name. */
+  privateWith?: string;
 }
 
 export interface SpeechBubble {
@@ -46,6 +48,22 @@ export const DEFAULT_CHANNEL_ID = 0;
  */
 export const PLAYTEST_CHANNEL_ID = 0xfff0;
 
+/**
+ * Private-conversation tabs are client-local: the server has no channel id
+ * for them. Their ids start above the U16 wire range so they never collide
+ * with a server channel.
+ */
+const FIRST_PRIVATE_CHANNEL_ID = 0x10000;
+
+/**
+ * Tab id for the server's guild channel. The server numbers it 0, which
+ * is the client-local Default tab here, so the binding maps it both ways.
+ */
+export const GUILD_CHANNEL_TAB_ID = 0x7fff0000;
+
+/** Sender shown on the player's own lines in a private tab. */
+export const OWN_PRIVATE_SENDER = 'You';
+
 export class ChatManager {
   private channels = new Map<number, Channel>();
   private _activeChannelId: number;
@@ -60,6 +78,7 @@ export class ChatManager {
   private _npcContext: NpcChatContext | null = null;
   private scrollPositions = new Map<string, number>();
   private localCommand: ((text: string) => boolean) | null = null;
+  private nextPrivateChannelId = FIRST_PRIVATE_CHANNEL_ID;
 
   /** `publicChannels`: server tabs shown after Default (GameProtocol.chat.publicChannels). */
   constructor(publicChannels: readonly ChatChannelInfo[] = []) {
@@ -160,10 +179,16 @@ export class ChatManager {
     return () => this.stateListeners.delete(listener);
   }
 
-  addChannel(id: number, name: string): void {
+  /**
+   * Add a server channel tab, or rename it. `activate` also switches to
+   * it before listeners hear of the change, so views render it selected.
+   */
+  addChannel(id: number, name: string, activate = false): void {
     const existing = this.channels.get(id);
+    const activates = activate && this._activeChannelId !== id;
+    if (activates) this._activeChannelId = id;
     if (existing) {
-      if (existing.name !== name) {
+      if (existing.name !== name || activates) {
         existing.name = name;
         this.notifyChannelsChanged();
       }
@@ -182,6 +207,51 @@ export class ChatManager {
       this._activeChannelId = DEFAULT_CHANNEL_ID;
     }
     this.notifyChannelsChanged();
+  }
+
+  /**
+   * The private tab for `name`, created when missing (names match without
+   * case, as the server's do). Returns its id; `activate` switches to it.
+   */
+  openPrivateChannel(name: string, activate = false): number {
+    const existing = this.findPrivateChannel(name);
+    const id = existing?.id ?? this.nextPrivateChannelId++;
+    const activates = activate && this._activeChannelId !== id;
+    if (activates) this._activeChannelId = id;
+    if (!existing) this.channels.set(id, { id, name, messages: [], privateWith: name });
+    if (!existing || activates) this.notifyChannelsChanged();
+    return id;
+  }
+
+  /**
+   * Whether `id` is a channel the server knows: not Default, the local
+   * playtest tab, or a private conversation. Only these are left with a
+   * close-channel packet.
+   */
+  isServerChannel(id: number): boolean {
+    const channel = this.channels.get(id);
+    return channel !== undefined && id !== DEFAULT_CHANNEL_ID && id !== PLAYTEST_CHANNEL_ID
+      && channel.privateWith === undefined;
+  }
+
+  /**
+   * Show the player's own private line in that conversation's tab: the
+   * server sends the receiver the message but the sender only a status line.
+   */
+  recordOwnPrivateMessage(recipientName: string, text: string): void {
+    const channel = this.channels.get(this.openPrivateChannel(recipientName));
+    if (!channel) return;
+    const msg: ChatMessage = { senderName: OWN_PRIVATE_SENDER, messageType: 'privateTo', text, timestamp: Date.now() };
+    this.appendMessage(channel, msg);
+    for (const listener of this.messageListeners) listener(msg);
+  }
+
+  private findPrivateChannel(name: string): Channel | undefined {
+    const wanted = name.toLowerCase();
+    for (const channel of this.channels.values()) {
+      if (channel.privateWith?.toLowerCase() === wanted) return channel;
+    }
+    return undefined;
   }
 
   setActiveChannel(id: number): void {
@@ -219,6 +289,12 @@ export class ChatManager {
 
     if (channel) {
       this.appendMessage(channel, msg);
+    }
+    // Incoming private messages also open (or fill) the sender's tab; they
+    // stay in Default too, so the glance overlay keeps showing them.
+    if (this.isIncomingPrivate(msg)) {
+      const tab = this.channels.get(this.openPrivateChannel(msg.senderName));
+      if (tab && tab !== channel) this.appendMessage(tab, msg);
     }
 
     if (msg.position && this.hasSpeechBubbleMessageType(msg.messageType)) {
@@ -279,6 +355,10 @@ export class ChatManager {
     if (!this.isChannelMessageType(msg.messageType)) return;
 
     this.addChannel(msg.channelId, `Channel ${msg.channelId}`);
+  }
+
+  private isIncomingPrivate(msg: ChatMessage): boolean {
+    return (msg.messageType === 'privateFrom' || msg.messageType === 'privateRed') && msg.senderName !== '';
   }
 
   private isChannelMessageType(type: SpeakKind): boolean {

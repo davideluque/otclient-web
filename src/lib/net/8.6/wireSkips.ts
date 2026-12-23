@@ -9,11 +9,11 @@
  */
 import type { PacketDispatcher } from '../common/PacketDispatcher';
 import type { InputPacket } from '../common/InputPacket';
-import type { GameProtocol } from '../common/types';
+import type { ChatChannelInfo, GameProtocol } from '../common/types';
 import { registerWireSkips as registerWireSkips76 } from '../7.6/wireSkips';
 import { ServerOp } from './opcodes';
 
-export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GameProtocol, onChannelsRead?: () => void): void {
+export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GameProtocol, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {
   registerWireSkips76(dispatcher, protocol, onChannelsRead);
 
   const skipBytes = (n: number) => (p: InputPacket): void => { p.skip(n); };

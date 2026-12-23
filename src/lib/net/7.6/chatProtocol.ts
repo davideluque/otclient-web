@@ -1,5 +1,6 @@
 import { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
+import { ClientOp } from './opcodes';
 import type {
   ChatChannelInfo, ChatMessage, SpeakKind, TextMessageEvent, TextMessageKind,
 } from '../common/types';
@@ -47,17 +48,26 @@ export const TextMessageClass = {
   StatusConsoleRed: 0x19,
 } as const;
 
-/** Well-known 7.6 channel ids. */
+/** 7.6 channel ids, as the jamera server numbers them (enums.h Channels_t). */
 export const ChannelId = {
-  GameChat: 7,
+  Guild: 0,
+  RuleViolations: 3,
+  GameChat: 4,
   Trade: 5,
   RLChat: 6,
-  Help: 8,
+  Help: 7,
+  TradeRookgaard: 9,
+  /** The channel list's "Private Chat Channel": create one (0xAA), not join. */
   Private: 0xffff,
 } as const;
 export type ChannelId = (typeof ChannelId)[keyof typeof ChannelId];
 
-/** Server channels shown as tabs from login (7.6 opens them without a request). */
+/**
+ * Server channels shown as tabs from login. The client joins each with an
+ * open-channel request (0x98) so speech in them reaches the server: the
+ * server only relays channel talk between joined players (chat.cpp
+ * ChatChannel::talk).
+ */
 export const PUBLIC_CHANNELS: readonly ChatChannelInfo[] = [
   { id: ChannelId.GameChat, name: 'Game Chat' },
   { id: ChannelId.Trade, name: 'Trade' },
@@ -183,11 +193,67 @@ export function parseChannelClose(packet: InputPacket): number {
   return packet.getU16();
 }
 
+/**
+ * 0xAB sendChannelsDialog (protocol76.cpp :1634): `U8 count`, then
+ * `{U16 id, String name}` per channel. TFS 8.60 writes the same layout
+ * (protocolgame.cpp :3736).
+ */
+export function parseChannelList(packet: InputPacket): ChatChannelInfo[] {
+  const count = packet.getU8();
+  const channels: ChatChannelInfo[] = [];
+  for (let i = 0; i < count; i++) channels.push(parseChannelOpen(packet));
+  return channels;
+}
+
+/** 0xAD sendOpenPrivateChannel (protocol76.cpp :1490): the other player's name. */
+export function parsePrivateChannelOpen(packet: InputPacket): string {
+  return packet.getString();
+}
+
 // --- Outgoing packet builders ---
 
+/** 0x97 parseGetChannels: no payload; the server answers with 0xAB. */
 export function buildRequestChannels(): OutputPacket {
   const out = new OutputPacket();
-  out.addU8(0x97);
+  out.addU8(ClientOp.RequestChannels);
+  return out;
+}
+
+/** 0x98 parseOpenChannel: `U16 channelId`; the server answers with 0xAC. */
+export function buildOpenChannelPacket(channelId: number): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.OpenChannel);
+  out.addU16(channelId);
+  return out;
+}
+
+/** 0x99 parseCloseChannel: `U16 channelId`; no answer. */
+export function buildCloseChannelPacket(channelId: number): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.CloseChannel);
+  out.addU16(channelId);
+  return out;
+}
+
+/**
+ * 0xAA parseCreatePrivateChannel: no payload. Creates the player's own
+ * private chat channel, listed as "Private Chat Channel" (id 0xFFFF);
+ * the server answers 0xB2 with the new channel's real id and name.
+ */
+export function buildCreatePrivateChannelPacket(): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.CreatePrivateChannel);
+  return out;
+}
+
+/**
+ * 0x9A parseOpenPriv: the receiver's name. The server answers 0xAD with
+ * the name as stored, or a cancel text when no such player exists.
+ */
+export function buildOpenPrivateChannelPacket(name: string): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.OpenPrivateChannel);
+  out.addString(name);
   return out;
 }
 

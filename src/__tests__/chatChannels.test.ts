@@ -1,0 +1,344 @@
+// @vitest-environment happy-dom
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bindChat } from '../lib/jamera/chatBinding';
+import { ChannelListRequests } from '../lib/chat/channelListRequests';
+import { ChatManager, DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, OWN_PRIVATE_SENDER } from '../lib/chat/ChatManager';
+import { parseCommand } from '../lib/chat/ChatUI';
+import { GameProtocol as GameProtocol76 } from '../lib/net/7.6/GameProtocol';
+import { GameProtocol as GameProtocol86 } from '../lib/net/8.6/GameProtocol';
+import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
+import { InputPacket } from '../lib/net/common/InputPacket';
+import { OutputPacket } from '../lib/net/common/OutputPacket';
+import type { GameClient } from '../lib/net/common/GameClient';
+import type { GameProtocol } from '../lib/net/common/types';
+
+const versions: ReadonlyArray<readonly [string, () => GameProtocol]> = [
+  ['7.6', () => new GameProtocol76()],
+  ['8.60', () => new GameProtocol86()],
+];
+
+function bytes(packet: OutputPacket): number[] {
+  return [...packet.toUint8Array()];
+}
+
+function serverPacket(write: (out: OutputPacket) => void): InputPacket {
+  const out = new OutputPacket();
+  write(out);
+  return new InputPacket(out.toArrayBuffer());
+}
+
+describe.each(versions)('%s channel packets', (_name, make) => {
+  const protocol = make();
+
+  it('writes the channel requests (0x97-0x9A)', () => {
+    expect(bytes(protocol.chat.buildRequestChannels())).toEqual([0x97]);
+    expect(bytes(protocol.chat.buildOpenChannel(0x0104))).toEqual([0x98, 0x04, 0x01]);
+    expect(bytes(protocol.chat.buildCloseChannel(5))).toEqual([0x99, 0x05, 0x00]);
+    expect(bytes(protocol.chat.buildOpenPrivateChannel('Bob'))).toEqual([0x9a, 3, 0, 0x42, 0x6f, 0x62]);
+    expect(bytes(protocol.chat.buildCreatePrivateChannel())).toEqual([0xaa]);
+    expect([protocol.chat.guildChannelId, protocol.chat.newPrivateChannelId]).toEqual([0, 0xffff]);
+  });
+
+  it('reads the channel list (0xAB) and the private channel name (0xAD)', () => {
+    const list = serverPacket((o) => {
+      o.addU8(2);
+      o.addU16(4); o.addString('Game-Chat');
+      o.addU16(9); o.addString('Help');
+    });
+    expect(protocol.chat.parseChannelList(list)).toEqual([{ id: 4, name: 'Game-Chat' }, { id: 9, name: 'Help' }]);
+    expect(list.bytesLeft).toBe(0);
+    expect(protocol.chat.parsePrivateChannelOpen(serverPacket((o) => o.addString('Bob')))).toBe('Bob');
+  });
+
+  it('hands every channel list to the wire-skips callback', () => {
+    const dispatcher = new PacketDispatcher();
+    const lists: unknown[] = [];
+    protocol.registerWireSkips(dispatcher, (channels) => lists.push(channels));
+    dispatcher.dispatch(serverPacket((o) => {
+      o.addU8(protocol.serverOpcodes.ChannelsDialog);
+      o.addU8(1); o.addU16(3); o.addString('World Chat');
+    }));
+    expect(lists).toEqual([[{ id: 3, name: 'World Chat' }]]);
+  });
+});
+
+describe('login tabs per version', () => {
+  it('7.6 shows Game Chat, Trade and Help with the jamera ids (enums.h)', () => {
+    expect(new GameProtocol76().chat.publicChannels.map((c) => c.id)).toEqual([4, 5, 7]);
+  });
+
+  it('8.60 shows no server tabs: TFS channels open from the list', () => {
+    expect(new GameProtocol86().chat.publicChannels).toEqual([]);
+  });
+});
+
+describe('ChannelListRequests', () => {
+  it('hands replies to askers in request order and skips failed sends', () => {
+    const queue = new ChannelListRequests();
+    const first = vi.fn();
+    const failed = vi.fn();
+    const second = vi.fn();
+    expect(queue.request(() => true, first)).toBeTypeOf('function');
+    expect(queue.request(() => false, failed)).toBeNull();
+    queue.request(() => true, second);
+    queue.deliver([{ id: 1, name: 'a' }]);
+    queue.deliver([{ id: 2, name: 'b' }]);
+    queue.deliver([]); // unsolicited
+    expect(first).toHaveBeenCalledWith([{ id: 1, name: 'a' }]);
+    expect(second).toHaveBeenCalledWith([{ id: 2, name: 'b' }]);
+    expect(failed).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChatManager private tabs', () => {
+  it('opens a tab for an incoming private message and keeps it in Default', () => {
+    const chat = new ChatManager();
+    chat.handleMessage({ senderName: 'Bob', messageType: 'privateFrom', text: 'hi', timestamp: 1 });
+    const tab = chat.channelList.find((c) => c.privateWith === 'Bob');
+    expect(tab?.messages.map((m) => m.text)).toEqual(['hi']);
+    expect(chat.getChannel(DEFAULT_CHANNEL_ID)?.messages.map((m) => m.text)).toEqual(['hi']);
+    expect(chat.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    expect(chat.isServerChannel(tab!.id)).toBe(false);
+  });
+
+  it('reuses one tab per player, matching names without case', () => {
+    const chat = new ChatManager();
+    const id = chat.openPrivateChannel('Bob', true);
+    expect(chat.openPrivateChannel('bob')).toBe(id);
+    expect(chat.activeChannelId).toBe(id);
+    expect(id).toBeGreaterThan(0xffff);
+    chat.recordOwnPrivateMessage('BOB', 'hello');
+    expect(chat.getChannel(id)?.messages).toMatchObject([{ senderName: OWN_PRIVATE_SENDER, text: 'hello' }]);
+  });
+
+  it('switches to a server channel before notifying when asked to', () => {
+    const chat = new ChatManager();
+    let seen = -1;
+    chat.subscribeChannels(() => { seen = chat.activeChannelId; });
+    chat.addChannel(3, 'World Chat', true);
+    expect(seen).toBe(3);
+    expect(chat.isServerChannel(3)).toBe(true);
+    expect(chat.isServerChannel(DEFAULT_CHANNEL_ID)).toBe(false);
+  });
+
+  it('sends from a private tab as a private message', () => {
+    const protocol = new GameProtocol86();
+    const packet = parseCommand('hello', 0x10000, protocol, 'Bob');
+    expect(bytes(packet!)).toEqual(bytes(protocol.chat.buildPrivateMessage('Bob', 'hello')));
+    // Slash commands still win over the tab.
+    expect(bytes(parseCommand('/yell hey', 0x10000, protocol, 'Bob')!)).toEqual(bytes(protocol.chat.buildYell('hey')));
+  });
+});
+
+function makeClient(protocol: GameProtocol) {
+  const dispatcher = new PacketDispatcher();
+  const sent: number[][] = [];
+  const client = {
+    getProtocol: () => protocol,
+    getDispatcher: () => dispatcher,
+    send: (p: OutputPacket) => { sent.push([...p.toUint8Array()]); return true; },
+  } as unknown as GameClient;
+  const channelLists = new ChannelListRequests();
+  protocol.registerWireSkips(dispatcher, (channels) => channelLists.deliver(channels));
+  return { client, dispatcher, sent, channelLists };
+}
+
+afterEach(() => document.body.replaceChildren());
+
+describe.each(versions)('%s channel picker', (_name, make) => {
+  it('lists channels, joins the picked one and leaves it from its tab', () => {
+    const protocol = make();
+    const { client, dispatcher, sent, channelLists } = makeClient(protocol);
+    const binding = bindChat(client, document.body, { channelLists });
+    sent.length = 0;
+
+    binding.presentation.openChannels();
+    expect(sent).toEqual([[0x97]]);
+    expect(document.querySelector('.chat-channel-status')?.textContent).toContain('Loading');
+
+    dispatcher.dispatch(serverPacket((o) => {
+      o.addU8(0xab); o.addU8(2);
+      o.addU16(3); o.addString('World Chat');
+      o.addU16(9); o.addString('Help');
+    }));
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.chat-channel-list button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['World Chat', 'Help']);
+    expect(document.activeElement).toBe(buttons[0]);
+
+    buttons[0].click();
+    expect(sent.at(-1)).toEqual([0x98, 3, 0]);
+    expect(document.querySelector('.chat-channel-picker')).toBeNull();
+
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xac); o.addU16(3); o.addString('World Chat'); }));
+    expect(binding.manager.activeChannelId).toBe(3);
+    const active = document.querySelector('.full-chat-tabs button.active');
+    expect(active?.textContent).toBe('World Chat');
+
+    (document.querySelector('.full-chat-tab-close') as HTMLButtonElement).click();
+    expect(sent.at(-1)).toEqual([0x99, 3, 0]);
+    expect(binding.manager.getChannel(3)).toBeUndefined();
+    binding.destroy();
+  });
+
+  it('opens a private conversation by name and talks in it', () => {
+    const protocol = make();
+    const { client, dispatcher, sent, channelLists } = makeClient(protocol);
+    const binding = bindChat(client, document.body, { channelLists });
+    binding.presentation.openChannels();
+
+    const name = document.querySelector('.chat-channel-private input') as HTMLInputElement;
+    name.value = 'Bob';
+    (document.querySelector('.chat-channel-private button') as HTMLButtonElement).click();
+    expect(sent.at(-1)).toEqual(bytes(protocol.chat.buildOpenPrivateChannel('Bob')));
+
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xad); o.addString('Bob'); }));
+    expect(binding.manager.activeChannel?.privateWith).toBe('Bob');
+
+    const input = document.querySelector('.full-chat-input-row input') as HTMLInputElement;
+    input.value = 'hello';
+    (document.querySelector('.full-chat-input-row button') as HTMLButtonElement).click();
+    expect(sent.at(-1)).toEqual(bytes(protocol.chat.buildPrivateMessage('Bob', 'hello')));
+    expect(binding.manager.activeChannel?.messages.at(-1)).toMatchObject({ senderName: OWN_PRIVATE_SENDER, text: 'hello' });
+
+    // Leaving a private tab sends nothing: the server has no channel for it.
+    const before = sent.length;
+    (document.querySelector('.full-chat-tab-close') as HTMLButtonElement).click();
+    expect(sent.length).toBe(before);
+    expect(binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    binding.destroy();
+  });
+
+  it('closes the picker on Escape before closing chat', () => {
+    const protocol = make();
+    const { client, channelLists } = makeClient(protocol);
+    const binding = bindChat(client, document.body, { channelLists });
+    binding.presentation.openChannels();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.querySelector('.chat-channel-picker')).toBeNull();
+    expect(document.querySelector('.full-chat')?.classList.contains('open')).toBe(true);
+    binding.destroy();
+  });
+});
+
+function listChannels(dispatcher: PacketDispatcher, channels: ReadonlyArray<readonly [number, string]>): void {
+  dispatcher.dispatch(serverPacket((o) => {
+    o.addU8(0xab); o.addU8(channels.length);
+    for (const [id, name] of channels) { o.addU16(id); o.addString(name); }
+  }));
+}
+
+function pick(name: string): void {
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.chat-channel-list button')]
+    .find((b) => b.textContent === name);
+  if (!button) throw new Error(`no channel button ${name}`);
+  button.click();
+}
+
+describe.each(versions)('%s special channels', (_name, make) => {
+  it('gives the guild channel (server id 0) its own tab, apart from Default', () => {
+    const protocol = make();
+    const { client, dispatcher, sent, channelLists } = makeClient(protocol);
+    const binding = bindChat(client, document.body, { channelLists });
+    binding.presentation.openChannels();
+    listChannels(dispatcher, [[0, 'Knights']]);
+    pick('Knights');
+    expect(sent.at(-1)).toEqual([0x98, 0, 0]);
+
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xac); o.addU16(0); o.addString('Knights'); }));
+    expect(binding.manager.getChannel(DEFAULT_CHANNEL_ID)?.name).toBe('Default');
+    expect(binding.manager.activeChannelId).toBe(GUILD_CHANNEL_TAB_ID);
+    expect(binding.manager.activeChannel?.name).toBe('Knights');
+
+    // Guild talk in and out uses server id 0.
+    const talk = protocol.chat.buildChannelMessage(0, 'hail');
+    dispatcher.dispatch(serverPacket((o) => {
+      // 0xAA channel speech in each version's layout, on server channel 0.
+      o.addU8(0xaa);
+      if (protocol instanceof GameProtocol86) { o.addU32(1); o.addString('Bob'); o.addU16(8); o.addU8(7); }
+      else { o.addString('Bob'); o.addU8(5); }
+      o.addU16(0); o.addString('hail');
+    }));
+    expect(binding.manager.getChannel(GUILD_CHANNEL_TAB_ID)?.messages.at(-1)?.text).toBe('hail');
+    expect(binding.manager.getChannel(DEFAULT_CHANNEL_ID)?.messages).toEqual([]);
+
+    const input = document.querySelector('.full-chat-input-row input') as HTMLInputElement;
+    input.value = 'hail';
+    (document.querySelector('.full-chat-input-row button') as HTMLButtonElement).click();
+    expect(sent.at(-1)).toEqual(bytes(talk));
+
+    (document.querySelector('.full-chat-tab-close') as HTMLButtonElement).click();
+    expect(sent.at(-1)).toEqual([0x99, 0, 0]);
+    expect(binding.manager.getChannel(GUILD_CHANNEL_TAB_ID)).toBeUndefined();
+
+    // The server closing it (0xB3 0) removes the guild tab, not Default.
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xac); o.addU16(0); o.addString('Knights'); }));
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xb3); o.addU16(0); }));
+    expect(binding.manager.getChannel(GUILD_CHANNEL_TAB_ID)).toBeUndefined();
+    expect(binding.manager.getChannel(DEFAULT_CHANNEL_ID)).toBeDefined();
+    binding.destroy();
+  });
+
+  it('creates a private chat channel (0xAA) for the list\'s 0xFFFF entry', () => {
+    const protocol = make();
+    const { client, dispatcher, sent, channelLists } = makeClient(protocol);
+    const binding = bindChat(client, document.body, { channelLists });
+    binding.presentation.openChannels();
+    listChannels(dispatcher, [[0xffff, 'Private Chat Channel']]);
+    pick('Private Chat Channel');
+    expect(sent.at(-1)).toEqual([0xaa]);
+
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xb2); o.addU16(0x100); o.addString("Trinity's Channel"); }));
+    expect(binding.manager.activeChannelId).toBe(0x100);
+    expect(binding.manager.activeChannel?.name).toBe("Trinity's Channel");
+    binding.destroy();
+  });
+
+  it('re-sends a join for a channel the server never confirmed, and only focuses joined ones', () => {
+    const protocol = make();
+    const { client, dispatcher, sent, channelLists } = makeClient(protocol);
+    const binding = bindChat(client, document.body, { channelLists });
+    sent.length = 0;
+    binding.presentation.openChannels();
+    listChannels(dispatcher, [[5, 'Trade'], [9, 'Help']]);
+    pick('Trade');
+    expect(sent.at(-1)).toEqual([0x98, 5, 0]);
+    // Refused: no 0xAC. Picking it again asks again.
+    binding.presentation.openChannels();
+    listChannels(dispatcher, [[5, 'Trade'], [9, 'Help']]);
+    pick('Trade');
+    expect(sent.at(-1)).toEqual([0x98, 5, 0]);
+    expect(sent.filter((p) => p[0] === 0x98)).toHaveLength(2);
+
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xac); o.addU16(5); o.addString('Trade'); }));
+    binding.manager.setActiveChannel(DEFAULT_CHANNEL_ID);
+    binding.presentation.openChannels();
+    listChannels(dispatcher, [[5, 'Trade'], [9, 'Help']]);
+    pick('Trade');
+    expect(sent.filter((p) => p[0] === 0x98)).toHaveLength(2);
+    expect(binding.manager.activeChannelId).toBe(5);
+    binding.destroy();
+  });
+});
+
+describe('login channel joins', () => {
+  it('7.6 joins its login tabs and shows each once the server confirms it', () => {
+    const protocol = new GameProtocol76();
+    const { client, dispatcher, sent } = makeClient(protocol);
+    const binding = bindChat(client);
+    expect(sent).toEqual([[0x98, 4, 0], [0x98, 5, 0], [0x98, 7, 0]]);
+    expect(binding.manager.channelList.map((c) => c.id)).toEqual([DEFAULT_CHANNEL_ID]);
+    dispatcher.dispatch(serverPacket((o) => { o.addU8(0xac); o.addU16(4); o.addString('Game-Chat'); }));
+    expect(binding.manager.getChannel(4)?.name).toBe('Game-Chat');
+    // Trade (5) was refused: no 0xAC, so no dead tab.
+    expect(binding.manager.getChannel(5)).toBeUndefined();
+    expect(binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    binding.destroy();
+  });
+
+  it('8.60 sends nothing at login', () => {
+    const { client, sent } = makeClient(new GameProtocol86());
+    bindChat(client).destroy();
+    expect(sent).toEqual([]);
+  });
+});

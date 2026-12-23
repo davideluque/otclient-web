@@ -20,6 +20,7 @@ import type {
   TextWindowProtocol,
   InventoryProtocol,
   TradeProtocol,
+  ChatChannelInfo,
 } from '../common/types';
 import {
   buildLoginPacket,
@@ -63,6 +64,11 @@ import {
   parseTextMessage,
   parseChannelOpen,
   parseChannelClose,
+  parseChannelList,
+  parsePrivateChannelOpen,
+  buildOpenChannelPacket,
+  buildCloseChannelPacket, buildCreatePrivateChannelPacket,
+  buildOpenPrivateChannelPacket,
   buildSayPacket,
   buildChannelMessagePacket,
   buildPrivateMessagePacket,
@@ -119,7 +125,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
 
-  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: () => void): void {
+  registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {
     registerWireSkips(dispatcher, this, onChannelsRead);
   }
 
@@ -255,12 +261,21 @@ export class GameProtocol implements GameProtocolSpec {
 
     this.chat = {
       publicChannels: PUBLIC_CHANNELS,
+      // jamera enums.h / TFS const.h:1029-1031: CHANNEL_GUILD 0, CHANNEL_PRIVATE 0xFFFF.
+      guildChannelId: 0,
+      newPrivateChannelId: 0xffff,
       buildRequestChannels,
       isMoveRefusal,
       parseSpeak: parseCreatureSpeak,
       parseTextMessage,
       parseChannelOpen,
       parseChannelClose,
+      parseChannelList,
+      parsePrivateChannelOpen,
+      buildOpenChannel: buildOpenChannelPacket,
+      buildCloseChannel: buildCloseChannelPacket,
+      buildCreatePrivateChannel: buildCreatePrivateChannelPacket,
+      buildOpenPrivateChannel: buildOpenPrivateChannelPacket,
       buildSay: buildSayPacket,
       buildChannelMessage: buildChannelMessagePacket,
       buildPrivateMessage: buildPrivateMessagePacket,

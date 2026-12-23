@@ -8,6 +8,7 @@ import { InputPacket } from '../lib/net/common/InputPacket';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { GameWorld } from '../lib/GameWorld';
+import { ChannelListRequests } from '../lib/chat/channelListRequests';
 
 function makeWorld(creatures: Array<{ id: number; x: number; y: number; z: number; health: number }>): GameWorld {
   return Object.assign(new GameWorld(new GameProtocol()), {
@@ -199,6 +200,42 @@ describe('bindCombat', () => {
 
     binding.destroy();
   });
+  it('takes only its own channel-list reply as the stop barrier when sharing the queue', () => {
+    const { client, sent } = makeClient();
+    const creatures = [0x40000003, 0x40000004].map((id, i) => ({ id, x: 102 + i, y: 100, z: 7, health: 100 }));
+    const lists = new ChannelListRequests();
+    const picker = vi.fn();
+    lists.request(() => true, picker); // the channel picker asked first
+    const binding = bindCombat(client, makeWorld(creatures), false, undefined, lists);
+    binding.attackNextMonster();
+    binding.attackNextMonster();
+    expect(sent.at(-1)).toEqual([0x97]);
+    lists.deliver([]); // the picker's reply: no barrier yet
+    expect(picker).toHaveBeenCalledTimes(1);
+    expect(sent.at(-1)).toEqual([0x97]);
+    lists.deliver([]); // combat's own reply
+    expect(sent.at(-1)).toEqual([0xa1,4,0,0,64]);
+    binding.destroy();
+  });
+
+  it('gives up on a lost channel-list reply instead of stalling auto-attack', () => {
+    const { client, sent } = makeClient();
+    const creatures = [0x40000003, 0x40000004].map((id, i) => ({ id, x: 102 + i, y: 100, z: 7, health: 100 }));
+    const lists = new ChannelListRequests();
+    const binding = bindCombat(client, makeWorld(creatures), false, undefined, lists);
+    binding.attackNextMonster();
+    binding.attackNextMonster();
+    expect(sent.at(-1)).toEqual([0x97]);
+    vi.advanceTimersByTime(5000);
+    expect(sent.at(-1)).toEqual([0xa1,4,0,0,64]);
+    // The withdrawn request no longer takes the next asker's reply.
+    const picker = vi.fn();
+    lists.request(() => true, picker);
+    lists.deliver([]);
+    expect(picker).toHaveBeenCalledTimes(1);
+    binding.destroy();
+  });
+
   it('cycles monsters by distance and waits for another choice when the target disappears', () => {
     const { client, sent } = makeClient();
     const ids = [0x10000002, 0x80000001, 0x40000003, 0x40000004];

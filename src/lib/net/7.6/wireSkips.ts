@@ -12,10 +12,10 @@
  */
 
 import type { PacketDispatcher } from '../common/PacketDispatcher';
-import type { GameProtocol } from '../common/types';
+import type { ChatChannelInfo, GameProtocol } from '../common/types';
 import type { InputPacket } from '../common/InputPacket';
 
-export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GameProtocol, onChannelsRead?: () => void): void {
+export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GameProtocol, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {
   const serverOp = protocol.serverOpcodes;
   const parseItem = (p: InputPacket): void => { protocol.map.parseItem(p); };
   const readString = (p: InputPacket): void => { p.getString(); };
@@ -90,10 +90,11 @@ export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GamePr
   // Chat infrastructure — the chat-wiring PR will replace the ones the
   // UI needs. parseSpeak consumes the full variable layout correctly.
   dispatcher.on(serverOp.CreatureSpeak, (p) => { protocol.chat.parseSpeak(p); });
+  // Not a skip: every channel-list reply is routed to whoever asked for it
+  // (chat's channel picker, or combat using it as an ordering barrier).
   dispatcher.on(serverOp.ChannelsDialog, (p) => {
-    const count = p.getU8();
-    for (let i = 0; i < count; i++) { p.skip(2); p.getString(); }
-    onChannelsRead?.();
+    const channels = protocol.chat.parseChannelList(p);
+    onChannelsRead?.(channels);
   });
   dispatcher.on(serverOp.ChannelOpen, (p) => { p.skip(2); p.getString(); });
   dispatcher.on(serverOp.PrivateChannelOpen, readString);

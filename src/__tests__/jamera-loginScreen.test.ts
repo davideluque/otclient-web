@@ -528,6 +528,9 @@ describe('reconnect screen', () => {
       expect(root.querySelector('.reconnecting')).toBeNull();
       expect(button('cancel-queue').hidden).toBe(false);
     }
+    state('entering_game');
+    expect(button('cancel-queue').hidden).toBe(true);
+    expect(panel().hidden).toBe(false);
     expect(login).toHaveBeenCalledTimes(1);
   });
 

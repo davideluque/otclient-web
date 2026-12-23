@@ -176,7 +176,12 @@ export function createReconnector(options: ReconnectorOptions) {
       begin();
     },
     /** The attempt reached its next step: the server gets the full time again. */
-    progress(): void { if (phase === 'trying') expectAnswer(); },
+    progress(): void {
+      if (phase !== 'trying') return;
+      expectAnswer();
+      // Back from the waiting list, whose Cancel button is gone now.
+      changed();
+    },
     /** The attempt is in the server's waiting list, which has its own countdown. */
     queued(): void {
       if (phase !== 'trying') return;

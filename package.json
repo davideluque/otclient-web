@@ -6,6 +6,7 @@
   "scripts": {
     "assets:check:760": "tsx scripts/check-assets.ts",
     "assets:placeholder": "tsx scripts/make-placeholder-assets.ts",
+    "assets:roles": "tsx scripts/extract-asset-roles.ts",
     "dev": "vite",
     "dev:lan": "vite --host",
     "build": "tsc && vite build",

@@ -5,10 +5,11 @@ export interface Zone {
   x1:number; x2:number; y1:number; y2:number; z1:number; z2:number; mood:Mood; name?:string;
 }
 
+/** A listed zone decides first: some towns, such as Kazordoon, are built
+ * below ground. Any other floor below ground is a dungeon. */
 export function moodAt(pos: WirePosition, zones: readonly Zone[]): Mood {
-  if (pos.z > 7) return 'dungeon';
   return zones.find(r => pos.x >= r.x1 && pos.x <= r.x2 && pos.y >= r.y1 &&
-    pos.y <= r.y2 && pos.z >= r.z1 && pos.z <= r.z2)?.mood ?? 'wilderness';
+    pos.y <= r.y2 && pos.z >= r.z1 && pos.z <= r.z2)?.mood ?? (pos.z > 7 ? 'dungeon' : 'wilderness');
 }
 
 export function watchMood(change: (mood:Mood) => void) {

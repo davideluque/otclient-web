@@ -21,6 +21,7 @@
   },
   "worlds": {
     "jamera": "jamera-zones.json",
+    "tibia world": "jamera-zones.json",
     "mock": "mock-zones.json"
   }
 }

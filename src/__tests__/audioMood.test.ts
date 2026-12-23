@@ -1,12 +1,31 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {moodAt, watchMood, crossfade} from '../lib/audio/music';
+import {moodAt, watchMood, crossfade, type Zone} from '../lib/audio/music';
+import manifest from '../../public/audio/music.json';
+import jameraZones from '../../public/audio/jamera-zones.json';
 const town = [{x1:10,x2:20,y1:30,y2:40,z1:6,z2:8,name:'Test town',mood:'town' as const}];
-it('includes the town boundary, respects floor bounds and gives dungeons precedence', () => {
+it('includes the town boundary, respects floor bounds and falls back to dungeon below ground', () => {
   expect(moodAt({x:10,y:30,z:7},town)).toBe('town');
   expect(moodAt({x:20,y:40,z:6},town)).toBe('town');
   expect(moodAt({x:21,y:30,z:7},town)).toBe('wilderness');
   expect(moodAt({x:10,y:30,z:5},town)).toBe('wilderness');
-  expect(moodAt({x:10,y:30,z:8},town)).toBe('dungeon');
+  expect(moodAt({x:10,y:30,z:8},town)).toBe('town');
+  expect(moodAt({x:10,y:30,z:9},town)).toBe('dungeon');
+  expect(moodAt({x:21,y:30,z:8},town)).toBe('dungeon');
+});
+// Temple positions from the Jamera map. Players log in and respawn there.
+it.each([
+  ["Ab'dendriel",32732,31634,7],['Kazordoon',32649,31925,11],['Thais',32369,32241,7],['Venore',32957,32076,7],
+  ['Carlin',32360,31782,7],['Ankrahmun',33195,32853,8],['Darashia',33213,32454,1],['Port Hope',32595,32745,7],
+  ['Edron',33217,31814,8],['Rookgaard',32097,32219,7],
+] as const)('plays town music at the %s temple', (_name,x,y,z) => {
+  expect(moodAt({x,y,z},jameraZones as Zone[])).toBe('town');
+});
+it('finds the Jamera zones under the world name its server sends (config.lua WorldName)', () => {
+  expect(manifest.worlds['tibia world']).toBe('jamera-zones.json');
+});
+it('keeps the sewers under Thais and the depths below Kazordoon as dungeons', () => {
+  expect(moodAt({x:32369,y:32241,z:8},jameraZones as Zone[])).toBe('dungeon');
+  expect(moodAt({x:32649,y:31925,z:13},jameraZones as Zone[])).toBe('dungeon');
 });
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

@@ -104,7 +104,7 @@ The playtest tooling from #679 splits each step's delay by hop ([playtest.md](pl
 - **LG TV against the hosted site:** package the TV app for the site (`TV_ORIGIN=https://<site> npm run tv:package && npm run tv:install`, see [tv/README.md](tv/README.md#play-without-the-mac)). Then launch with `npm run tv:play -- --playtest --metrics`. On the Mac's own server, the same command gives a local baseline.
 - **Phone or desktop browser:** open `https://<site>/jamera.html?playtest=1&metrics=1`.
 - Walk for a few minutes, including single steps from standing still, then fight together.
-- The hosted proxy writes results on the server, to `~/.local/state/otclient/.local/playtest/results.jsonl` under the template's `WorkingDirectory=%S/otclient`, unless `PLAYTEST_FILE` is set. Copy the file to a checkout and run `npm run playtest:report -- <file>`, or run `npm run playtest:report` where the proxy runs.
+- The hosted proxy saves results only when `PLAYTEST_FILE` is set in its service and the `/playtest` block in the nginx site is enabled. The template suggests `~/.local/state/otclient/playtest.jsonl`. Copy the file to a checkout and run `npm run playtest:report -- <file>`, or run `npm run playtest:report` where the proxy runs.
 
 How to read it when the proxy runs on the server:
 

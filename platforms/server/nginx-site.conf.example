@@ -1,27 +1,73 @@
 # nginx site for a hosted OTClient. Copy to /etc/nginx/conf.d/otclient.conf
 # (sudo), replace game.example and the paths, then `sudo nginx -t && sudo systemctl reload nginx`.
-# Layout from scripts/deploy-host.sh: /var/www/game.example/current/{web,tv}.
+# docs/hosting.md has the full steps, including the two files included below.
+# Layout from scripts/deploy-host.sh: /var/www/game.example/current/{web,tv}
+# and /var/www/game.example/shared/assets/<set>.
+#
+# Everything is behind a password except /icon-180.png and certificate
+# renewal. A browser that gave the password gets a cookie, which then opens
+# every request, including WebSockets (browsers do not reliably send a typed
+# password with those). The TV cannot show a password prompt: it opens
+# /enter/<secret>, which sets the same cookie.
+
+# Defines $otclient_realm, $otclient_set_cookie and $otclient_enter_cookie.
+include /etc/nginx/otclient/access.conf;
 
 # The webOS TV gets the Chromium 79 build, every other browser the web build.
 map $http_user_agent $otclient_build {
     default web;
     ~Web0S  tv;
 }
+# 8.60 asset files have a content hash in their name, so they never change.
+# The manifest that lists them does, and so do the unhashed 7.6 files.
+map $uri $otclient_asset_cache {
+    default "private, no-cache";
+    "~^/assets/860/(?!manifest\.json$)" "private, max-age=31536000, immutable";
+}
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
 }
+
+# Rate limits skip requests with an empty key. Only a request that carries a
+# password and no valid cookie is a guess; normal loading is never slowed.
+map $http_authorization $otclient_password_from {
+    ''      '';
+    default $binary_remote_addr;
+}
+map $otclient_realm $otclient_guess_from {
+    off     '';
+    default $otclient_password_from;
+}
+limit_req_zone $otclient_guess_from zone=otclient_guess:1m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=otclient_enter:1m rate=10r/m;
+# Only for the optional /playtest and /tv blocks below.
 limit_req_zone $binary_remote_addr zone=otclient_post:1m rate=60r/m;
 
 server {
     listen 80;
     listen [::]:80;
     server_name game.example;
-    # Keep /.well-known/acme-challenge/ here if certbot uses the webroot method.
-    return 301 https://$host$request_uri;
+    server_tokens off;
+
+    # Certificate renewal with the webroot method.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+    }
+    # The TV secret must never travel or be logged in the clear.
+    location ^~ /enter/ {
+        access_log off;
+        error_log /dev/null;
+        return 404;
+    }
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
 
 server {
+    # HTTP/2 lets the browser fetch many sprite sheets at once.
     # nginx 1.25.1+ prefers `listen 443 ssl;` plus `http2 on;`.
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
@@ -34,6 +80,14 @@ server {
     # allow 203.0.113.7;
     # deny all;
 
+    # The password gate. Every location inherits it; only /icon-180.png and
+    # /enter/ switch it off. Do not use `return` or `rewrite` in a gated
+    # location: nginx runs those before it checks the password.
+    auth_basic $otclient_realm;
+    auth_basic_user_file /etc/nginx/otclient/htpasswd;
+    limit_req zone=otclient_guess burst=10 nodelay;
+    limit_req_status 429;
+
     root /var/www/game.example/current/$otclient_build;
     index index.html;
     server_tokens off;
@@ -41,31 +95,74 @@ server {
     client_body_timeout 10s;
     client_header_timeout 10s;
     keepalive_timeout 30s;
-
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header X-Frame-Options "DENY" always;
-    add_header Referrer-Policy "no-referrer" always;
-    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    gzip on;
+    gzip_types text/css application/javascript application/json;
+    include /etc/nginx/otclient/security-headers.conf;
 
     # Real files only: a missing script is a 404, never index.html served as JavaScript.
     location / {
         try_files $uri $uri/ =404;
-        expires -1;
+        include /etc/nginx/otclient/security-headers.conf;
+        add_header Cache-Control "no-cache";
+        # Without `always` this is sent only on success, so never with a 401.
+        add_header Set-Cookie $otclient_set_cookie;
     }
-    # Hashed build output can be cached; game data under /assets/760/ is not hashed.
-    location ~ "^/assets/[^/]+-[A-Za-z0-9_-]{8,}\.(js|css|map)$" {
-        expires 30d;
+    # Hashed build output can be cached.
+    location ~ "^/assets/[^/]+-[A-Za-z0-9_-]{8,}\.(js|css|map|woff2?)$" {
+        include /etc/nginx/otclient/security-headers.conf;
+        add_header Cache-Control "private, max-age=2592000";
+    }
+    # Tibia files, stored once for all releases (scripts/deploy-host.sh).
+    location ~ ^/assets/[0-9]+/ {
+        root /var/www/game.example/shared;
+        include /etc/nginx/otclient/security-headers.conf;
+        add_header Cache-Control $otclient_asset_cache;
+    }
+
+    # Open: the TV launcher loads this image to check that the site is reachable.
+    location = /icon-180.png {
+        auth_basic off;
+    }
+
+    # The TV's way in: /enter/<secret>?... sets the cookie and opens the game
+    # with the same query string. Not logged, because the address is a secret.
+    # try_files hands over to @enter only after limit_req has run; `return`
+    # here would skip the limit.
+    location ^~ /enter/ {
+        auth_basic off;
+        access_log off;
+        error_log /dev/null;
+        limit_req zone=otclient_enter burst=10 nodelay;
+        try_files /.none @enter;
+    }
+    location @enter {
+        auth_basic off;
+        access_log off;
+        error_log /dev/null;
+        if ($otclient_enter_cookie = '') {
+            return 404;
+        }
+        include /etc/nginx/otclient/security-headers.conf;
+        add_header Cache-Control "no-store";
+        add_header Set-Cookie $otclient_enter_cookie;
+        return 302 /jamera.html$is_args$args;
     }
 
     # Game traffic to the proxy's /login and /game: the TV app uses wss://game.example/ws/...,
     # the web build defaults to the page's own origin (wss://game.example/login).
     location ~ ^/(ws/)?(login|game)$ {
-        proxy_pass http://127.0.0.1:8090/$2;
+        proxy_pass http://127.0.0.1:8090/$2$is_args$args;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
+        # The address nginx saw, replacing whatever the client claims. The
+        # proxy logs it and counts its limits by it.
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        # The proxy has no use for the site's credentials.
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
         proxy_buffering off;
         proxy_connect_timeout 5s;
         # The proxy drops sockets idle for 5 minutes; give it room to do so first.
@@ -73,16 +170,19 @@ server {
         proxy_send_timeout 10m;
     }
 
-    # Playtest results (?playtest=1). Remove this block if you do not run playtests.
-    location = /playtest {
-        limit_except POST { deny all; }
-        limit_req zone=otclient_post burst=20 nodelay;
-        proxy_pass http://127.0.0.1:8090;
-        proxy_set_header Host $host;
-    }
+    # Playtest results (?playtest=1). Also set PLAYTEST_FILE in the proxy's
+    # service: with NODE_ENV=production the proxy refuses them otherwise.
+    # location = /playtest {
+    #     limit_except POST { deny all; }
+    #     limit_req zone=otclient_guess burst=10 nodelay;
+    #     limit_req zone=otclient_post burst=20 nodelay;
+    #     proxy_pass http://127.0.0.1:8090;
+    #     proxy_set_header Host $host;
+    # }
     # Opt-in TV error reports, only when the proxy runs with TV_DIAGNOSTICS=1.
     # location ~ ^/tv/(log|report)$ {
     #     limit_except POST { deny all; }
+    #     limit_req zone=otclient_guess burst=10 nodelay;
     #     limit_req zone=otclient_post burst=20 nodelay;
     #     proxy_pass http://127.0.0.1:8090;
     # }

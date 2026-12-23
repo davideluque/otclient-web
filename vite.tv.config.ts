@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { tvLanServing } from './scripts/tv-lan-serving.mjs';
 
 export default defineConfig({
+  publicDir: process.env['OTCLIENT_PUBLIC_DIR'] || 'public', // see vite.config.ts
   plugins: [tvLanServing()],
   build: {
     target: ['chrome79', 'es2019'],

@@ -10,23 +10,51 @@ Description=OTClient WebSocket bridge
 After=network-online.target
 
 [Service]
+# Production mode requires WS_ALLOWED_ORIGINS, turns the connection limits on
+# and the development sinks off.
+Environment=NODE_ENV=production
 # Reachable only through nginx on this host.
 Environment=WS_HOST=127.0.0.1
 Environment=WS_PORT=8090
 Environment=WS_ALLOWED_ORIGINS=https://game.example
 Environment=OT_HOST=127.0.0.1
+# The ports the game server publishes on this host: loginProtocolPort and
+# gameProtocolPort in its config.lua, or the host side of its container ports.
+# Jamera serves the game on the login port too, so use 7171 for both there.
 Environment=OT_LOGIN_PORT=7171
-# Jamera serves the game on the login port too; use 7172 for servers with a separate game port.
-Environment=OT_GAME_PORT=7171
-# Playtest and telemetry files land in ~/.local/state/otclient.
+Environment=OT_GAME_PORT=7172
+# Limits and their production defaults (proxy/config.ts); 0 means unlimited.
+# Environment=WS_MAX_CONNECTIONS=200
+# Environment=WS_MAX_CONNECTIONS_PER_IP=20
+# Environment=WS_CONNECTS_PER_IP_PER_MINUTE=30
+# Environment=WS_LOGINS_PER_IP_PER_MINUTE=10
+# To collect playtest results, and enable the /playtest block in the nginx site:
+# Environment=PLAYTEST_FILE=%S/otclient/playtest.jsonl
 StateDirectory=otclient
 WorkingDirectory=%S/otclient
 # Use an absolute Node 24 path; nvm installs are not on the unit's PATH.
 ExecStart=/home/USER/.nvm/versions/node/v24.22.3/bin/node /var/www/game.example/current/proxy/server.cjs
 Restart=on-failure
 RestartSec=5
+# 78: a setting is wrong. Restarting would not help; see journalctl --user -u otclient-proxy.
+RestartPreventExitStatus=78
+TimeoutStopSec=5
+
+# Hardening that works in a user unit. Options that need a mount namespace
+# (ProtectSystem=, PrivateTmp= and similar) are left out: distributions that
+# restrict unprivileged user namespaces ignore them or refuse to start the
+# unit. MemoryDenyWriteExecute= would stop Node's JIT compiler.
 NoNewPrivileges=yes
-MemoryMax=256M
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+MemoryMax=512M
 TasksMax=64
 LimitNOFILE=4096
 

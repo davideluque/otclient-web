@@ -19,7 +19,7 @@ beforeAll(async () => {
   await writeFile(join(root, 'secret.txt'), 'secret');
   await writeFile(join(root, 'set/.hidden'), 'secret');
   await writeFile(join(root, 'set/manifest.json'), '{}');
-  await writeFile(join(root, 'set/sheet-12ab.png'), 'png');
+  await writeFile(join(root, 'set/sheet-0123456789abcdef.png'), 'png');
   const middleware = assets860Middleware(join(root, 'set'), '/play/') as
     (req: unknown, res: unknown, next: () => void) => void;
   server = createServer((req, res) => middleware(req, res, () => res.end('next')));
@@ -35,9 +35,22 @@ describe('/assets/860/ in dev and preview', () => {
   it('serves the manifest uncached and hashed files for good', async () => {
     const manifest = await fetch(`${origin}/play/assets/860/manifest.json?x=1`);
     expect([await manifest.text(), manifest.headers.get('cache-control')]).toEqual(['{}', 'no-store']);
-    const sheet = await fetch(`${origin}/play/assets/860/sheet-12ab.png`);
+    const sheet = await fetch(`${origin}/play/assets/860/sheet-0123456789abcdef.png`);
     expect(sheet.headers.get('content-type')).toBe('image/png');
     expect(sheet.headers.get('cache-control')).toContain('immutable');
+  });
+
+  it('has other files revalidated', async () => {
+    for (const name of ['sheet-1.png', 'notes.txt']) await writeFile(join(root, 'set', name), 'old');
+    for (const name of ['sheet-1.png', 'notes.txt']) {
+      const url = `${origin}/play/assets/860/${name}`;
+      const first = await fetch(url);
+      expect(first.headers.get('cache-control')).toBe('private, no-cache');
+      const headers = { 'If-None-Match': first.headers.get('etag')! };
+      expect((await fetch(url, { headers })).status).toBe(304);
+      await writeFile(join(root, 'set', name), 'newer');
+      expect(await (await fetch(url, { headers })).text()).toBe('newer');
+    }
   });
 
   it.each(['missing.png', '..%2fsecret.txt', '.hidden', 'sub', 'sub/x.png', ''])(

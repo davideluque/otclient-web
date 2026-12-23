@@ -10,6 +10,8 @@ import { loadEnv } from 'vite';
 const ROUTE = 'assets/860/';
 /** The set is one flat folder; anything else (dot files, sub folders, '..') does not exist. */
 const FILE_NAME = /^\w[\w-]*(?:\.\w+)+$/;
+/** Names that change with the content. */
+const HASHED_NAME = /^(?:things|items|sheet)-[0-9a-f]{16}\.\w+$/;
 const TYPES = { json: 'application/json', png: 'image/png' };
 
 export function assets860Middleware(directory, base = '/') {
@@ -28,8 +30,18 @@ export function assets860Middleware(directory, base = '/') {
     }
     res.setHeader('Content-Type', TYPES[name.split('.').pop()] ?? 'application/octet-stream');
     res.setHeader('Content-Length', info.size);
-    // Every name but the manifest's contains a hash of the content.
-    res.setHeader('Cache-Control', name === 'manifest.json' ? 'no-store' : 'private, max-age=31536000, immutable');
+    if (HASHED_NAME.test(name)) {
+      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    } else {
+      const etag = `W/"${info.size}-${Math.round(info.mtimeMs)}"`;
+      res.setHeader('Cache-Control', name === 'manifest.json' ? 'no-store' : 'private, no-cache');
+      res.setHeader('ETag', etag);
+      if (req.headers['if-none-match'] === etag) {
+        res.removeHeader('Content-Length');
+        res.statusCode = 304;
+        return res.end();
+      }
+    }
     if (req.method === 'HEAD') return res.end();
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
   };

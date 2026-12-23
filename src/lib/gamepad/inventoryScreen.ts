@@ -436,8 +436,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     } else {
       if (found) {
         add('cross', 'Move');
-        const verb = host.isContainer(found.item.id) ? 'Open' : host.needsTarget(found.item.id) ? 'Use with…' : host.useVerb(found.item.id) ?? 'Use';
-        add('square', verb);
+        const verb = host.isContainer(found.item.id) ? 'Open' : host.needsTarget(found.item.id) ? 'Use with…' : host.useVerb(found.item.id);
+        // The server refuses to use what is only worn: offer that for nothing you put on.
+        if (verb || host.wornIn(found.item.id) === null) add('square', verb ?? 'Use');
       }
       if (found || typeof cursor.place === 'number') add('triangle', 'More');
       add('circle', 'Back');

@@ -41,8 +41,10 @@ export function parseItemsXml(xml: string): Map<number, XmlItem> {
   const items = new Map<number, XmlItem>();
   let current: XmlItem | null = null;
   let depth = 0;
-  for (const [, closing, name, body, selfClosing] of xml.replace(/<!--[\s\S]*?-->/g, '')
-    .matchAll(/<(\/?)(item|attribute)\b((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g)) {
+  // Comments are matched as well, so that tags inside them are skipped.
+  for (const [, closing, name, body, selfClosing] of xml
+    .matchAll(/<!--[\s\S]*?-->|<(\/?)(item|attribute)\b((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g)) {
+    if (name === undefined) continue;
     if (name === 'item') {
       if (closing) { current = null; continue; }
       const attributes = xmlAttributes(body);
@@ -67,11 +69,13 @@ export function parseItemsXml(xml: string): Map<number, XmlItem> {
 
 // --- Lua, read as text ---
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const stripLuaComments = (text: string) => text.replace(/--\[\[[\s\S]*?\]\]/g, '').replace(/--[^\n]*/g, '');
 
 /** The text between the braces of `name = { ... }`, or null. */
 function luaTable(text: string, name: string): string | null {
-  const start = new RegExp(`(?:^|[^\\w.])${name.replace(/\./g, '\\.')}\\s*=\\s*\\{`).exec(text);
+  const start = new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*\\{`).exec(text);
   if (!start) return null;
   const from = start.index + start[0].length;
   let depth = 1;
@@ -102,8 +106,8 @@ function registeredActionIds(script: string, library: string, unresolved: (what:
   const ids = new Set<number>();
   const table = (name: string) => luaTable(script, name) ?? luaTable(library, name);
   const constant = (name: string): number | null => {
-    const match = new RegExp(`(?:^|[^\\w.])${name.replace(/\./g, '\\.')}\\s*=\\s*(\\d+)`).exec(script)
-      ?? new RegExp(`(?:^|[^\\w.])${name.replace(/\./g, '\\.')}\\s*=\\s*(\\d+)`).exec(library);
+    const match = new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*(\\d+)`).exec(script)
+      ?? new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*(\\d+)`).exec(library);
     return match && Number(match[1]);
   };
   const actions = new Set([...script.matchAll(/(\w+)\s*=\s*Action\(\)/g)].map((m) => m[1]));

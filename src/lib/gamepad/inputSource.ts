@@ -64,16 +64,17 @@ export function followInput(onChange: (pad: boolean) => void, tv: boolean, targe
  */
 export function padUseEdges(deadZone: number) {
   let held = new Set<string>();
-  let stick = false;
+  // One flag per stick: a held right stick must not hide a fresh left push.
+  let sticks: boolean[] = [];
   return {
     /** `pressed` are the controls down this frame; `sticks` the stick positions. */
-    sample(pressed: Iterable<string>, sticks: readonly (readonly [number, number])[]): boolean {
+    sample(pressed: Iterable<string>, positions: readonly (readonly [number, number])[]): boolean {
       const now = new Set(pressed);
-      const pushed = sticks.some(([x, y]) => Math.hypot(x, y) >= deadZone);
-      const edge = [...now].some(key => !held.has(key)) || pushed && !stick;
-      held = now; stick = pushed;
+      const pushed = positions.map(([x, y]) => Math.hypot(x, y) >= deadZone);
+      const edge = [...now].some(key => !held.has(key)) || pushed.some((on, i) => on && !sticks[i]);
+      held = now; sticks = pushed;
       return edge;
     },
-    reset() { held = new Set(); stick = false; },
+    reset() { held = new Set(); sticks = []; },
   };
 }

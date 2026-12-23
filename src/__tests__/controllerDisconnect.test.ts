@@ -1,0 +1,75 @@
+// @vitest-environment happy-dom
+// #717 review: input switching on unplug, per-stick edges and dialog cleanup.
+import { afterEach, expect, it, vi } from 'vitest';
+import { mountController } from '../lib/gamepad/runtime';
+import { familyListenerCount, resetButtonNames } from '../lib/gamepad/buttonNames';
+import { back, dialog } from '../lib/gamepad/focus';
+import { padUseEdges } from '../lib/gamepad/inputSource';
+
+let controller: ReturnType<typeof mountController> | undefined;
+afterEach(() => {
+  controller?.destroy();
+  controller = undefined;
+  document.body.replaceChildren();
+  localStorage.clear();
+  resetButtonNames();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function harness(pads: () => unknown[]) {
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  vi.stubGlobal('navigator', {getGamepads: pads});
+  return (time: number) => frame(time);
+}
+const pad = () => ({index:0, id:'Xbox Wireless Controller', mapping:'standard', connected:true, axes:[0,0,0,0],
+  buttons:Array.from({length:18}, () => ({pressed:false, value:0}))});
+
+it('a pad unplugged before the first frame leaves controller input on a computer', () => {
+  const tick = harness(() => []);
+  controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {firstPad:0});
+  expect(document.documentElement.classList.contains('pad-input')).toBe(true);
+  tick(0);
+  expect(document.documentElement.classList.contains('pad-input')).toBe(false);
+  expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+});
+
+it('a TV keeps the controller look when no pad is there yet', () => {
+  const tick = harness(() => []);
+  controller = mountController(true, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {firstPad:0});
+  tick(0);
+  expect(document.documentElement.classList.contains('pad-input')).toBe(true);
+});
+
+it('leaving the game closes the input tester through its cleanup', () => {
+  const connected = pad();
+  const tick = harness(() => [connected]);
+  controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {firstPad:0});
+  tick(0);
+  const before = familyListenerCount();
+  controller.showTester();
+  expect(familyListenerCount()).toBe(before + 1);
+  controller.leave(false);
+  expect(document.querySelector('[aria-label="Controller input tester"]')).toBeNull();
+  expect(familyListenerCount()).toBe(before);
+});
+
+it('backing out of the on-screen keyboard runs its close cleanups', () => {
+  const panel = dialog('Enter text');
+  panel.el.classList.add('pad-keyboard');
+  const cleanup = vi.fn();
+  panel.onClose(cleanup);
+  back(panel.el);
+  expect(panel.el.isConnected).toBe(false);
+  expect(cleanup).toHaveBeenCalledOnce();
+});
+
+it('each stick has its own edge: a held right stick does not hide a new left push', () => {
+  const edges = padUseEdges(.35);
+  const still: [number, number] = [0, 0];
+  expect(edges.sample([], [still, [1, 0]])).toBe(true);
+  expect(edges.sample([], [still, [1, 0]])).toBe(false); // mouse used meanwhile; right stick still held
+  expect(edges.sample([], [[0, -1], [1, 0]])).toBe(true); // the left stick starts to walk
+});

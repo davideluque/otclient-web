@@ -8,7 +8,7 @@ import { bindControllerWorld } from './worldControls';
 import { gestureLabel, gestureNames } from './gestures';
 import { buttonName, familyChoice, liveText, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { idle, mapFrame, transferPaneFocus } from './mapping';
-import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
+import { back, closeDialog, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
 import { followInput, padUseEdges } from './inputSource';
@@ -286,13 +286,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       stopWizard();
       profile = pad ? loadProfile(pad) : null;
       if (pad && disconnectedPad) closePadNotice();
-      // A TV asks the player to reconnect. A computer goes back to keyboard and mouse without a dialog.
-      if (!switching && hadPad && !pad && !tv) input.padLeft();
+      // A TV asks the player to reconnect. A computer goes back to keyboard and mouse without a dialog (below).
       if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
       padUse.reset();
       if (!rescue && !closedGame && !controllerPaused && pad && !profile) startCalibration();
       if (rescue) showRescue();
     }
+    // On a computer, no active pad means keyboard and mouse, even if it vanished before its first frame.
+    if (!pad && !switching && !tv && input.pad) input.padLeft();
     if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
     const ui = currentScope();
     const snapshot = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
@@ -454,7 +455,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
-    document.querySelectorAll('[data-pad-dialog]').forEach(el => el.remove());
+    document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
     reset();
     if (disconnected) networkNotice(reconnect, giveUp);

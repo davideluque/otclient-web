@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createNpcSettle, inCombat, nearestNpc, onlyNpcInEarshot, type NearbyNpc } from '../lib/gamepad/npcNearby';
+import { createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from '../lib/gamepad/npcNearby';
+import { onlyNpcInEarshot } from '../lib/npcEarshot';
 import { openNpcConversation, type HeardLine } from '../lib/gamepad/npcConversation';
 import { createShopPane } from '../lib/shopPane';
 import type { OpenShop } from '../lib/shop';

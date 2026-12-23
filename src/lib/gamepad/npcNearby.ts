@@ -9,8 +9,6 @@ import type { WirePosition } from '../net/common/types';
 export const TALK_RANGE = 2;
 /** The prompt appears from this far; beyond TALK_RANGE it asks to move closer. */
 export const PROMPT_RANGE = 3;
-/** The farthest any NPC hears: Lua NPCs, see TALK_RANGE. */
-const EARSHOT = 5;
 /** A change of the nearby NPC must hold this long before the prompt follows it. */
 export const NPC_PROMPT_SETTLE_MS = 400;
 /** Damage this recent keeps the combat HUD. */
@@ -56,15 +54,6 @@ export function nearestNpc(self: WirePosition, faced: WirePosition | null, creat
   if (!best) return null;
   const distance = steps(self, best);
   return { id:best.id, name:best.name, position:{x:best.x, y:best.y, z:best.z}, distance, canHear:distance <= TALK_RANGE };
-}
-
-/**
- * The one NPC that can have answered from here, or null when there is none
- * or more than one: then nothing on this side can tell who did.
- */
-export function onlyNpcInEarshot(self: WirePosition, creatures: Iterable<Spot>, isNpc: (id: number) => boolean): string | null {
-  const near = [...creatures].filter(c => c.z === self.z && c.name && isNpc(c.id) && steps(self, c) <= EARSHOT);
-  return near.length === 1 ? near[0].name : null;
 }
 
 /** A target, a monster close by or recent damage: the combat HUD stays. */

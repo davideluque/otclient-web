@@ -30,7 +30,7 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
-import { onlyNpcInEarshot } from '../gamepad/npcNearby';
+import { onlyNpcInEarshot } from '../npcEarshot';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';

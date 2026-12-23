@@ -9,7 +9,8 @@ const { connect, listen, createServer, sockets } = vi.hoisted(() => ({
 }));
 
 vi.mock('node:http', () => ({ createServer: () => ({ listen }) }));
-vi.mock('node:net', () => ({
+vi.mock('node:net', async (original) => ({
+  ...await original<typeof import('node:net')>(),
   createConnection: connect,
   createServer,
 }));

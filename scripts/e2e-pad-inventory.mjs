@@ -48,16 +48,16 @@ test('carry everything with the controller', async ({page}) => {
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(720);
 
-  // Choose ten of the forty with L2, pick them up and change your mind.
-  for (let i = 0; i < 30; i++) await tap(page,L2);
-  await expect(screen.locator('output')).toHaveText('10');
+  // Choose 35 of the forty with L2, pick them up and change your mind.
+  for (let i = 0; i < 5; i++) await tap(page,L2);
+  await expect(screen.locator('output')).toHaveText('35');
   await tap(page,A);
   await expect(hints).toContainText('Cancel');
   await tap(page,B); // Cancel keeps everything where it was.
   await expect(screen).toBeVisible();
   await expect(cell(pack,0).locator('b')).toHaveText('40');
 
-  // Take ten into the nested bag: opening it puts the cursor inside it.
+  // Take 35 into the nested bag: opening it puts the cursor inside it.
   await tap(page,RIGHT); await tap(page,RIGHT);
   await expect(hints).toContainText('Open');
   await tap(page,2);
@@ -65,13 +65,13 @@ test('carry everything with the controller', async ({page}) => {
   const bag = await screen.locator('.inv-cell.selected').getAttribute('data-place');
   await expect(filled(bag)).toHaveCount(1);
   await tap(page,L1);
-  for (let i = 0; i < 30; i++) await tap(page,L2);
+  for (let i = 0; i < 5; i++) await tap(page,L2);
   await tap(page,A);
   await tap(page,R1);
   await tap(page,A);
   await expect(filled(bag)).toHaveCount(2);
-  await expect(cell(pack,0).locator('b')).toHaveText('30');
-  await expect(cell(bag,0).locator('b')).toHaveText('10');
+  await expect(cell(pack,0).locator('b')).toHaveText('5');
+  await expect(cell(bag,0).locator('b')).toHaveText('35');
 
   // Eat with the square button.
   await tap(page,RIGHT);
@@ -103,6 +103,7 @@ test('carry everything with the controller', async ({page}) => {
   await expect(filled(pack)).toHaveCount(3);
 
   // "Use with…" aims without a pointer: a ring over the tiles, circle puts the item away.
+  await tap(page,R1); await tap(page,R1);
   await tap(page,3);
   await page.locator('.action-sheet').waitFor();
   await tap(page,DOWN);

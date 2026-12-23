@@ -140,6 +140,23 @@ describe('the NPC conversation panel', () => {
     expect(t.talk.el.hidden).toBe(false);
   });
 
+  it('also drops it when the refusal has no words of its own', () => {
+    const t = open();
+    t.hear({senderName:'Sam', text:'Ask me about the {sewers}.'});
+    t.button('Trade')?.click();
+    t.hear({senderName:'Sam', text:'Sorry, I do not sell anything.'});
+    expect(t.labels()).toEqual(['Sewers']);
+  });
+
+  it('a late greeting does not put its words over the answer to the next phrase', () => {
+    const t = open();
+    t.button('Trade')?.click();
+    t.hear({senderName:'Sam', text:'Hello! Ask me about {rats}.'});
+    expect(t.labels()).toEqual(['Trade']);
+    t.hear({senderName:'Sam', text:'I only trade {cheese}.'});
+    expect(t.labels()).toEqual(['Cheese']);
+  });
+
   it('○ is Bye: it says bye and closes, without a button of its own', () => {
     const t = open();
     expect(t.button('Bye')).toBeUndefined();
@@ -157,6 +174,7 @@ describe('the NPC conversation panel', () => {
     const key = (label: string) => [...keyboard?.querySelectorAll('button') ?? []].find(b => b.textContent === label)?.click();
     key('o'); key('i'); key('Done');
     expect(t.said).toEqual(['hi', 'oi']);
+    expect(document.activeElement).toBe(t.button('Trade')); // an answer is selected again
     expect(t.talk.el.isConnected).toBe(true);
   });
 

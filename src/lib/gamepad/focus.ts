@@ -131,9 +131,10 @@ export function dialog(title: string) {
 // entry from real gamepad edges even on browsers that ignore scripted click.
 let adjusting: HTMLInputElement | null = null;
 const gridOrigin = new WeakMap<HTMLElement, HTMLElement>();
-export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
+export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement, closed?: () => void): void {
   gridOrigin.set(scope,field);
   const panel = dialog(field.getAttribute('aria-label') || 'Enter text');
+  if (closed) panel.onClose(closed);
   const secret = field instanceof HTMLInputElement && field.type === 'password';
   const output = document.createElement('output');
   let value = field.value;

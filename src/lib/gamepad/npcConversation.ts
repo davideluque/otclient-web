@@ -78,6 +78,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   let said = '';
   let heardSince: string[] = [];
   let changedAt = -Infinity;
+  let offered: string[] = [];
   /** The player's lines the NPC has not answered yet, oldest first. */
   let waiting: { row: HTMLElement; at: number }[] = [];
 
@@ -109,21 +110,24 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     const now = performance.now();
     waiting = waiting.filter(own => now - own.at < REPLY_MS);
     const row = line(name, text, false);
+    const forLast = waiting.length <= 1;
     show(row, waiting.length > 1 ? waiting[0].row : undefined);
     waiting.shift();
     // It answered "trade" with words only.
     if (said === 'trade' && !waiting.length && !host.shopOpen?.()) trades = false;
+    // The late answer to an earlier phrase: the player has moved on from its words.
+    if (!forLast) return;
     heardSince.push(text);
     offer();
   }
   const unlisten = host.listen?.(heard => { if (heard.senderName === npc.name) hear(heard.text); });
 
   function offer() {
-    const words = npcAnswers(heardSince, said, trades);
-    const before = [...answers.children].map(button => button.textContent);
+    let words = npcAnswers(heardSince, said, trades);
+    // No new words to answer with: the last ones still work, but for a trade it refused.
+    if (!words.length) words = offered.filter(word => trades || word.toLowerCase() !== 'trade');
     const labels = words.map(word => word.charAt(0).toUpperCase() + word.slice(1));
-    // Nothing new to answer with: the last answers still work.
-    if (!words.length && before.length || labels.join('\n') === before.join('\n')) return;
+    if (words.join('\n') === offered.join('\n')) return;
     const typing = document.activeElement !== null && document.activeElement !== document.body
       && !panel.el.contains(document.activeElement);
     answers.replaceChildren();
@@ -131,7 +135,8 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
       const button = panel.button(labels[i], () => say(word.toLowerCase()), answers);
       button.className = 'gp-button';
     });
-    if (before.length) changedAt = performance.now();
+    if (offered.length) changedAt = performance.now();
+    offered = words;
     if (!typing) focus();
   }
   function focus() {
@@ -150,7 +155,12 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
       const text = field.value.trim();
       if (text) say(text);
     });
-    textEntry(panel.el, field);
+    const chosen = document.activeElement;
+    textEntry(panel.el, field, () => {
+      if (closed) return;
+      if (chosen instanceof HTMLElement && answers.contains(chosen)) chosen.focus({ preventScroll: true });
+      else focus();
+    });
   }
   function drawHints() {
     showHints(hints, buttonName, [[['cross'], 'Say'], [['triangle'], 'Type'], [['circle'], 'Bye']]);

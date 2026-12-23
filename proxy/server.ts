@@ -10,6 +10,7 @@ import * as http from 'node:http';
 import { handleTVReport } from './tvDiagnostics';
 import { handlePlaytest, playtestFile } from './playtest';
 import { controlReply, helloMessage, TurnaroundTracker, wantsProbe } from './latencyProbe';
+import { createProfile76 } from './turnaround76';
 import * as fs from 'node:fs';
 
 const WS_PORT = parseInt(process.env['WS_PORT'] ?? '8090', 10);
@@ -159,7 +160,7 @@ wss.on('connection', (ws: WebSocket, req) => {
   // ?probe=1 (client metrics mode): answer latency pings on this socket
   // and time server turnaround — see proxy/latencyProbe.ts. Null otherwise,
   // so the forwarding path below pays one null check per message.
-  const probe = wantsProbe(req.url) ? new TurnaroundTracker() : null;
+  const probe = wantsProbe(req.url) ? new TurnaroundTracker(createProfile76()) : null;
   const connectStart = performance.now();
   const tcp = net.createConnection({ host: OT_HOST, port: targetPort, noDelay: true });
 
@@ -183,7 +184,7 @@ wss.on('connection', (ws: WebSocket, req) => {
   // Forward TCP → WebSocket
   tcp.on('data', (data: Buffer) => {
     bumpIdle();
-    probe?.received(performance.now());
+    probe?.received(data, performance.now());
     if (ws.readyState === WebSocket.OPEN) {
       ws.send(data);
     }
@@ -198,16 +199,9 @@ wss.on('connection', (ws: WebSocket, req) => {
       if (reply && ws.readyState === WebSocket.OPEN) ws.send(reply);
       return;
     }
-    probe?.sent(performance.now());
-    if (tcp.writable) {
-      if (data instanceof ArrayBuffer) {
-        tcp.write(Buffer.from(data));
-      } else if (Array.isArray(data)) {
-        tcp.write(Buffer.concat(data));
-      } else {
-        tcp.write(data);
-      }
-    }
+    const bytes = data instanceof ArrayBuffer ? Buffer.from(data) : Array.isArray(data) ? Buffer.concat(data) : data;
+    probe?.sent(bytes, performance.now());
+    if (tcp.writable) tcp.write(bytes);
   });
 
   // Cleanup on close

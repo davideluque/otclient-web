@@ -19,6 +19,8 @@ export const LATENCY_WINDOW_MS = 10_000;
 export const LONG_FRAME_MS = 50;
 /** One vsync at 60 Hz: frame time below this costs nothing extra. */
 const VSYNC_MS = 1000 / 60;
+/** Fewer answered requests than this say nothing about the server's turnaround. */
+export const MIN_SERVER_SAMPLES = 5;
 
 type Data = Record<string, number | boolean | string>;
 
@@ -98,19 +100,26 @@ export function summarizeLatency(windows: readonly Data[]): LatencyBreakdown {
     };
   };
   const rtt = agg('rttN', 'rttP50', 'rttP90');
-  // srvN is the proxy's rolling window size, not new samples: count windows instead.
-  const srv = agg('srvN', 'srvP50', 'srvP90');
-  const srvWindows = windows.filter((d) => (num(d, 'srvN') ?? 0) > 0).length;
+  // srvN is the proxy's rolling sample count, not new samples per window: report the largest.
+  const serverN = Math.max(0, ...windows.map((d) => num(d, 'srvN') ?? 0));
+  const measured = agg('srvN', 'srvP50', 'srvP90');
+  const srv = serverN >= MIN_SERVER_SAMPLES ? { ...measured, n: serverN } : { p50: null, p90: null, n: serverN };
   const step = agg('stepN', 'stepP50', 'stepP90');
   const frame = agg(null, 'frameP50', 'frameP90');
   const jitters = windows.flatMap((d) => (num(d, 'stepJitter') === null ? [] : [num(d, 'stepJitter')!]));
   const longFrames = windows.reduce((a, d) => a + (num(d, 'longFrames') ?? 0), 0);
   const connects = windows.flatMap((d) => (num(d, 'connectMs') === null ? [] : [num(d, 'connectMs')!]));
 
+  // A step confirm contains the server turnaround, so a larger turnaround is mispaired.
+  const implausible = srv.p50 !== null && step.p50 !== null && srv.p50 > step.p50;
+  const serverP50 = implausible ? null : srv.p50;
+  const serverNote = implausible ? 'exceeds step confirm: not counted'
+    : srv.p50 === null && serverN > 0 ? `too few answered requests (under ${MIN_SERVER_SAMPLES})`
+      : `OT server turnaround${connects.length ? `, TCP connect ${r1(pct(connects, 50))} ms` : ''}`;
+
   const rows: LatencyBreakdown['rows'] = [
     { hop: 'TV ↔ proxy RTT', ...rtt, note: 'Wi-Fi + proxy host' },
-    { hop: 'proxy ↔ server', ...srv, n: srvWindows,
-      note: `OT server turnaround${connects.length ? `, TCP connect ${r1(pct(connects, 50))} ms` : ''}` },
+    { hop: 'proxy ↔ server', ...srv, note: serverNote },
     { hop: 'step confirm', ...step,
       note: jitters.length ? `walk from rest → confirmed, jitter ${r1(pct(jitters, 50))} ms` : 'walk from rest → confirmed' },
     { hop: 'frame time', ...frame, note: `${longFrames} frames ≥ ${LONG_FRAME_MS} ms` },
@@ -120,9 +129,11 @@ export function summarizeLatency(windows: readonly Data[]): LatencyBreakdown {
   // it adds beyond one vsync (its p90, since jank is in the tail).
   const parts: Array<[string, number]> = [];
   if (rtt.p50 !== null) parts.push(['TV ↔ proxy network (Wi-Fi / host)', rtt.p50]);
-  if (srv.p50 !== null) parts.push(['OT server turnaround', srv.p50]);
-  if (step.p50 !== null && rtt.p50 !== null && srv.p50 !== null) {
-    parts.push(['server walk scheduling / client tick (step minus rtt and server)', Math.max(0, step.p50 - rtt.p50 - srv.p50)]);
+  if (serverP50 !== null) parts.push(['OT server turnaround', serverP50]);
+  if (step.p50 !== null && rtt.p50 !== null) {
+    parts.push(serverP50 !== null
+      ? ['server walk scheduling / client tick (step minus rtt and server)', Math.max(0, step.p50 - rtt.p50 - serverP50)]
+      : ['server turnaround + walk scheduling / client tick (step minus rtt)', Math.max(0, step.p50 - rtt.p50)]);
   }
   if (frame.p90 !== null) parts.push(['device frame time (rendering)', Math.max(0, frame.p90 - VSYNC_MS)]);
   parts.sort((a, b) => b[1] - a[1]);

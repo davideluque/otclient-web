@@ -23,10 +23,11 @@ export const MAX_WAITING_STEPS = 3;
 /**
  * The server's step duration, exactly (otserv Creature::getStepDuration):
  * integer 1000 × groundSpeed / creatureSpeed, times `diagonalCost` after
- * a diagonal (lastStepCost; CreatureProtocol.diagonalStepCost). `groundSpeed` is the ground of the tile the step
- * ENTERS — the creature stands there while the server waits it out — and
- * the wire speed is already the server's clamped step speed. An unknown
- * ground counts as grass (150).
+ * a diagonal (lastStepCost; CreatureProtocol.diagonalStepCost).
+ * `groundSpeed` is the ground of the tile the step ENTERS — the creature
+ * stands there while the server waits it out — and the wire speed is
+ * already the server's clamped step speed. An unknown ground counts as
+ * grass (150).
  */
 export function serverStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean, diagonalCost = 2): number {
   if (creatureSpeed <= 0) return STEP_GLIDE_DEFAULT_MS;
@@ -60,13 +61,19 @@ const startOf = (s: PlaybackSample): number => s.startAt ?? s.at;
  * in a bunch, or a creature that is pushed mid-step, therefore play tile
  * by tile. Waiting steps are shortened until the creature is back on
  * schedule. Set once, on arrival: a glide on screen never changes speed.
+ * A teleport drops the steps still waiting and takes no time itself.
  */
 export function appendForwardSample(p: PlaybackBuffer, to: { x: number; y: number; z: number; at: number }, stepMs: number): void {
   const { samples } = p;
   const previous = samples[samples.length - 1];
   appendPlaybackSample(p, to, stepMs);
   const next = samples[samples.length - 1];
-  if (!previous || next === previous || next.stepMs === undefined || !isGlide(previous, next)) return;
+  if (!previous || next === previous || next.stepMs === undefined) return;
+  if (!isGlide(previous, next)) {
+    next.stepMs = 0;
+    p.samples = samples.filter((s) => s === next || startOf(s) <= next.at);
+    return;
+  }
   const waiting = samples.filter((s) => s !== next && startOf(s) > next.at).length;
   if (waiting >= MAX_WAITING_STEPS) {
     samples.splice(0, samples.length, { x: next.x, y: next.y, z: next.z, at: next.at });
@@ -102,7 +109,7 @@ export function forwardStateAt(
   const a = samples[i - 1];
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  if (!isGlide(a, b)) return { x: b.x, y: b.y, moving: false };
+  if (b.stepMs === 0 || !isGlide(a, b)) return { x: b.x, y: b.y, moving: false };
   const u = Math.min(1, (t - startOf(b)) / (b.stepMs ?? STEP_GLIDE_DEFAULT_MS));
   const state: PlaybackState = { x: a.x + dx * u, y: a.y + dy * u, moving: u < 1 };
   if (state.moving && i + 1 < samples.length) state.facing = directionFromStepDelta(dx, dy, 0);

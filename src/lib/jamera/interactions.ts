@@ -8,7 +8,7 @@ import type { GameWorld } from '../GameWorld';
 import { DatAttr, type ThingType } from '../dat';
 import { findWalkRoute } from './autowalk';
 import { TILE_SIZE } from '../../constants';
-import { screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer } from './screenSpace';
+import { screenToWorldPoint, screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer } from './screenSpace';
 import { ensureDragStyles, ensureHintStyles, showTapFeedback } from './tapFeedback';
 import { loadTapToWalk } from './interactionPreferences';
 import type { ObjectRoles } from './objectRoles';
@@ -131,6 +131,8 @@ export interface InteractionsOptions {
   onManualRoute?: () => void;
   /** Select/attack a tapped non-player creature through the combat binding. */
   onCreatureTap?: (creatureId: number) => void;
+  /** Id of the creature drawn at a world point, which may be off its server tile. */
+  creatureDrawnAt?: (x: number, y: number) => number | null;
   /**
    * Fires right after a 0x64 route leaves, with the route directions —
    * the pre-walk prediction chain animates the route from the send
@@ -405,6 +407,20 @@ export function bindInteractions(
     return null;
   }
 
+  /** The creature the player sees under the pointer when its server tile is another one. */
+  function displacedCreature(clientX: number, clientY: number): number | null {
+    const at = toCanvasSpace(canvas, app.screen, clientX, clientY);
+    const point = screenToWorldPoint(app, world, at.x, at.y, opts.getSelfRenderPos?.());
+    const id = opts.creatureDrawnAt?.(point.x, point.y) ?? null;
+    const creature = id === null ? undefined : world.getCreature(id);
+    if (!creature || (creature.x === Math.floor(point.x) && creature.y === Math.floor(point.y))) return null;
+    return id;
+  }
+
+  function creatureAtPointer(clientX: number, clientY: number): number | null {
+    return displacedCreature(clientX, clientY) ?? topCreatureAtTile(worldTileAtPointer(clientX, clientY));
+  }
+
   function directUseItem(position: WirePosition): (ThingRef & { verb: UseVerb | null }) | null {
     const tile = world.getTile(position.x, position.y, position.z);
     if (!tile) return null;
@@ -520,7 +536,7 @@ export function bindInteractions(
    */
   function smartTouchTap(clientX: number, clientY: number): void {
     const pointed = worldTileAtPointer(clientX, clientY);
-    const creatureId = topCreatureAtTile(pointed);
+    const creatureId = creatureAtPointer(clientX, clientY);
     if (creatureId !== null && opts.onCreatureTap) {
       showTapFeedback(clientX, clientY, 'attack');
       opts.onCreatureTap(creatureId);
@@ -625,7 +641,7 @@ export function bindInteractions(
 
   function fireTrade(clientX: number, clientY: number): void {
     const from = armedTrade;
-    const playerId = topCreatureAtTile(worldTileAtPointer(clientX, clientY));
+    const playerId = creatureAtPointer(clientX, clientY);
     cancelTrade();
     // Jamera allocates players from 0x1..., monsters from 0x4..., and
     // NPCs from 0x8.... Do not turn an accidental monster tap into a
@@ -652,6 +668,12 @@ export function bindInteractions(
 
   function useWithTile(position: WirePosition): boolean {
     return consumeUseWith(topStackThingAtTile(position));
+  }
+
+  function useWithAtPointer(clientX: number, clientY: number): void {
+    const creatureId = displacedCreature(clientX, clientY);
+    if (creatureId !== null) useWithCreature(creatureId);
+    else useWithTile(worldTileAtPointer(clientX, clientY));
   }
 
   function useWithBattleTarget(creatureId: number): boolean {
@@ -697,7 +719,7 @@ export function bindInteractions(
     const pointerType = (e as PointerEvent).pointerType;
     if (pointerType && pointerType !== 'mouse') return;
     if (armedUseWith) {
-      useWithTile(worldTileAtPointer(e.clientX, e.clientY));
+      useWithAtPointer(e.clientX, e.clientY);
       return;
     }
     if (armedTrade) {
@@ -876,7 +898,7 @@ export function bindInteractions(
     cancelPress(e);
     if (!wasTap) return;
     lastTouchTapAt = Date.now();
-    if (armedUseWith) useWithTile(worldTileAtPointer(e.clientX, e.clientY));
+    if (armedUseWith) useWithAtPointer(e.clientX, e.clientY);
     else if (armedTrade) fireTrade(e.clientX, e.clientY);
     else smartTouchTap(e.clientX, e.clientY);
   };

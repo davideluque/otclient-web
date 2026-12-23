@@ -12,7 +12,7 @@ import type { SpriteAtlas } from '../spriteAtlas';
 import { DESKTOP_SHEET_LIMITS, TV_SHEET_LIMITS } from '../webAssets/sheetStore';
 import type { SpriteStream, StreamStats } from '../webAssets/streamingAtlas';
 import { mountPictureProgress } from './pictureProgress';
-import { bindRenderer } from './renderer';
+import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
 import { classicSticksHint, leaveLootHint } from '../controllerHints';
@@ -972,6 +972,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         moveableIds: assetPipeline.moveableIds ?? undefined,
         objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.attackTarget(id),
+        creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of
         // (Codex review, #305).

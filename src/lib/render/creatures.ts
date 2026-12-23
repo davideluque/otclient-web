@@ -33,6 +33,23 @@ export interface CreatureDisplay {
   isSprite: boolean;
 }
 
+/**
+ * The topmost creature whose drawn tile covers world point (x, y) on floor
+ * `z`. While it glides, or walks late steps, that is not the tile the
+ * server has it on.
+ */
+export function creatureDrawnAt(
+  drawn: readonly CreatureDisplay[], posOf: (c: WorldCreature) => { x: number; y: number }, x: number, y: number, z: number,
+): WorldCreature | null {
+  for (let i = drawn.length - 1; i >= 0; i--) {
+    const { c, isSprite } = drawn[i];
+    if (!isSprite || c.z !== z) continue;
+    const at = posOf(c);
+    if (x >= at.x && x < at.x + 1 && y >= at.y && y < at.y + 1) return c;
+  }
+  return null;
+}
+
 interface CreatureSlot {
   /** Body sprites first, then the attack marker when shown. */
   node: Container;

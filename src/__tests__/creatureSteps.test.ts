@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GameProtocol as GameProtocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as GameProtocol86 } from '../lib/net/8.6/GameProtocol';
-import { GameWorld } from '../lib/GameWorld';
+import { GameWorld, type WorldCreature } from '../lib/GameWorld';
+import { creatureDrawnAt, type CreatureDisplay } from '../lib/render/creatures';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
@@ -177,12 +178,35 @@ describe('other creatures walk tile by tile', () => {
     expect(frames.find(({ t }) => t >= 1100 + RENDER_DELAY_MS)).toMatchObject({ x: 9, y: 4, moving: false });
   });
 
+  it('a teleport drops the waiting steps, and the next step glides from it at once', () => {
+    const frames = draw([
+      { at: 1000, x: 1, y: 0, stepMs: 700 }, { at: 1001, x: 2, y: 0, stepMs: 700 }, { at: 1002, x: 3, y: 0, stepMs: 700 },
+      // Next to (0, 0), the tile it is still leaving.
+      { at: 1100, x: 0, y: 1, stepMs: 700 }, { at: 1200, x: 1, y: 1, stepMs: 700 },
+    ]);
+    const at = (ms: number): Frame => frames.find(({ t }) => t >= ms + RENDER_DELAY_MS)!;
+    expect(at(1100)).toMatchObject({ x: 0, y: 1, moving: false });
+    expect(at(1200 + 350).x).toBeCloseTo(0.5, 1);
+    expect(at(1200 + 700)).toMatchObject({ x: 1, y: 1, moving: false });
+    expect(tilesVisited(frames.filter(({ t }) => t >= 1100 + RENDER_DELAY_MS))).toEqual(['0,1', '1,1']);
+  });
+
   it('is never more than a few tiles behind: a longer gap snaps to the newest tile', () => {
     const burst = (n: number): Step[] => Array.from({ length: n }, (_, i) => ({ at: 1000, x: i + 1, y: 0, stepMs: 400 }));
     const walked = MAX_WAITING_STEPS + 1;
     expect(tilesVisited(draw(burst(walked)))).toHaveLength(walked + 1);
     expect(tilesVisited(draw(burst(walked + 1)))).toEqual(['0,0', `${walked + 1},0`]);
   });
+});
+
+it('finds a creature where it is drawn, not where the server has it', () => {
+  const creature = { id: 7, x: 5, y: 5, z: 7 } as WorldCreature;
+  const drawn = [{ node: {}, baseX: 0, baseY: 0, c: creature, isSprite: true }] as unknown as CreatureDisplay[];
+  const at = (x: number, y: number, z = 7) => creatureDrawnAt(drawn, () => ({ x: 3.5, y: 5 }), x, y, z)?.id;
+  expect(at(3.6, 5.5)).toBe(7);
+  expect(at(4.4, 5.5)).toBe(7);
+  expect(at(5.5, 5.5)).toBeUndefined();
+  expect(at(3.6, 5.5, 6)).toBeUndefined();
 });
 
 describe('creatures that leave and enter the screen', () => {

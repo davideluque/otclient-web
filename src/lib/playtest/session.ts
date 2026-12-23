@@ -190,7 +190,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
       recorder.record('blood', 'fluid', { itemId, subtype, pattern });
     });
 
-    // fastwalk: other creatures' glides cut short by an early next move.
+    // fastwalk: moves of other creatures that arrive before the step time is over.
     const fastwalk = createFastwalkTracker((data) => recorder.record('fastwalk', 'step', data));
     setForwardStepObserver((step) => fastwalk.step(step));
 

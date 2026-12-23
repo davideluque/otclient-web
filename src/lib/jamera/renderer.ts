@@ -38,7 +38,7 @@ import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
-import { CreatureSprites, GLIDE_PAD, drawCreatures, type CreatureDisplay } from '../render/creatures';
+import { CreatureSprites, GLIDE_PAD, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
 import { reportMetric } from './metrics';
 import { spanBegin, spanEnd } from '../frameSpans';
@@ -76,6 +76,12 @@ let liveViewProbe: (() => { cells: ViewCell[]; pendingMs: number }) | null = nul
 /** Visible cells around the player and how long a tile revision has waited to paint. */
 export function liveViewCells(): { cells: ViewCell[]; pendingMs: number } | null {
   return liveViewProbe?.() ?? null;
+}
+
+let liveCreatureProbe: ((x: number, y: number) => number | null) | null = null;
+/** Id of the other creature drawn at a world point on the player's floor, for pointer hit-testing. */
+export function liveCreatureDrawnAt(x: number, y: number): number | null {
+  return liveCreatureProbe?.(x, y) ?? null;
 }
 
 /**
@@ -802,6 +808,12 @@ export function bindRenderer(
     return { cells, pendingMs };
   };
   liveViewProbe = viewProbe;
+  const creatureProbe = (x: number, y: number): number | null => {
+    const now = performance.now();
+    const others = movables.filter(({ c }) => c.id !== world.playerCreatureId);
+    return creatureDrawnAt(others, (c) => renderPosFor(c, now), x, y, world.playerZ)?.id ?? null;
+  };
+  liveCreatureProbe = creatureProbe;
 
   world.onChange = update;
   // Render immediately in case MapDescription has already populated the
@@ -812,6 +824,7 @@ export function bindRenderer(
   return () => {
     if (liveItemAnimation === itemAnimation) liveItemAnimation = null;
     if (liveViewProbe === viewProbe) liveViewProbe = null;
+    if (liveCreatureProbe === creatureProbe) liveCreatureProbe = null;
     itemAnimation.destroy();
     unbindScene?.();
     unsubscribeChat?.();

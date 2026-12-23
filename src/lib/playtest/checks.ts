@@ -239,6 +239,16 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     verdictHint: 'the readout matches the saved choice on both launches; report mismatches out of two',
     tvOnly: true,
   },
+  {
+    id: 'anypad',
+    issue: '#707',
+    title: 'Any controller on a computer',
+    steps: [
+      'On a computer, open the game without address options and press a button on an Xbox controller, by cable then by Bluetooth, in Chrome and one other browser',
+      'Walk, cast on every layer, talk, loot and open Settings. Move the mouse clearly, then press a button again',
+    ],
+    verdictHint: 'say which browsers and connections you tried; names on every screen match the pad, a light trigger touch does not cast, and the layout follows the last input',
+  },
 ];
 
 export function findCheck(id: string): PlaytestCheck | undefined {

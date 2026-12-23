@@ -17,12 +17,15 @@ import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
 import type { GameWorld } from '../GameWorld';
 import { openBindings } from './editor';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
+import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
 import './controller.css';
 
 export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, deviceChanged: () => void) {
   function relaunch(event: Event) {
-    if (String((event as CustomEvent).detail?.resetPad) !== 'true') return;
-    const url = new URL(location.href);
+    const detail = (event as CustomEvent).detail;
+    if (String(detail?.resetPad) !== 'true') return;
+    // The reload is this launch: carry its metrics flag, not the old page's (#692).
+    const url = new URL(withLaunchMetrics(location.href, launchAsksForMetrics(detail)));
     url.searchParams.set('reset-pad','1');
     location.replace(url.href);
   }

@@ -13,6 +13,7 @@ import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
 import { createSettingsPane, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
+import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
@@ -39,7 +40,6 @@ import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import { bindInteractions, type InteractionsHandle } from './interactions';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
-import { metricsForLaunch, saveDeviceSetting } from '../deviceSettings';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { expectedStepMs } from '../render/motion/forward';
@@ -172,6 +172,15 @@ if (import.meta.env.DEV && params.get('telemetry') !== '0' && proxyUrl) {
 // ?playtest=1: in-game checklist + measurements for hardware playtests,
 // saved by the proxy (src/lib/playtest/session.ts). Null when off.
 const playtest = startPlaytest(params, { proxyUrl, tv: tvMode, gamepad: padMode });
+
+// The launch's own metrics flag: a TV relaunch replaces it (#692), so read
+// `launchMetrics.requested`, not `params`, after load.
+const launchMetrics = bindLaunchMetrics({
+  initial: params.get('metrics'),
+  tv: tvMode,
+  inGame: () => teardownChat !== null,
+  setVisible: (on) => setMetricsVisible(on),
+});
 
 // ?metrics=1: split lag by hop. Pings the proxy over the game socket every
 // 5 s (it answers itself, with its view of server turnaround) for the
@@ -459,7 +468,7 @@ const login = mountLoginScreen(root, {
         section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',
         hint: 'Shows frame rate and walking delay on screen.',
         get: () => metricsOverlay !== null,
-        set: (on) => { saveDeviceSetting('showMetrics',on); setMetricsVisible(on); },
+        set: (on) => launchMetrics.setByPlayer(on),
       },
       {
         kind:'action', section:'Advanced', label:'Save diagnostics',
@@ -511,8 +520,9 @@ const login = mountLoginScreen(root, {
       ]),
     ]);
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
-    // a lag trace; otherwise the saved Show metrics choice applies.
-    setMetricsVisible(metricsForLaunch(params.get('metrics')));
+    // a lag trace; otherwise the saved Show metrics choice applies. A TV
+    // relaunch replaces the launch flag (launchMetrics.ts).
+    launchMetrics.enterGame();
     teardownStats = bindStats(client, document.body, [
       ...(padMode ? [
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },
@@ -567,7 +577,7 @@ const login = mountLoginScreen(root, {
       world,
       chat: teardownChat,
       battleVisible: () => teardownBattle?.visible ?? false,
-      metricsParam: params.get('metrics') === '1',
+      metricsParam: launchMetrics.requested,
       metricsOverlayVisible: metricsOverlay !== null,
     });
     if (import.meta.env.DEV) {

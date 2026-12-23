@@ -307,7 +307,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   // opens the Jamera shop window (Protocol76::sendShopWindow / sendShopGoods).
   const npcId = 0x80000001, npcName = 'Sam';
   let npc: { x: number; y: number; focused: boolean } | null = null;
-  /** `fixture npc hit`: something hits the player (health 150 → 120). */
+  /** `fixture npc hit` / `fixture npc poison`: the player loses 30 health to someone in view, or to a snake long gone. */
   let hitHealth = 150;
   const catalog = [
     { serverId: bagId, name: 'bag', buy: 4, sell: 2 },
@@ -585,7 +585,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (text === 'fixture loot damage' && lootFixture) {
           send(new FrameWriter().u8(0xa0).u16(75).u16(150).u16(350).u32(0).u16(1).u8(0)
-            .u16(30).u16(30).u8(0).u8(0).u8(100)); break;
+            .u16(30).u16(30).u8(0).u8(0).u8(100)
+            .u8(0xb4).u8(0x14).str('You lose 75 hitpoints due to an attack by Other player.')); break;
         }
         if (process.env.MOCK_PACING_FIXTURE === '1' && text === 'fixture record steps') {
           strip = true;
@@ -658,11 +659,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           placeNpc();
           break;
         }
-        if (text === 'fixture npc hit') {
-          // Protocol76::sendStats after damage.
+        if (text === 'fixture npc hit' || text === 'fixture npc poison') {
+          // Player::drainHealth: sendStats, then the damage line.
           hitHealth -= 30;
           send(new FrameWriter().u8(0xa0).u16(hitHealth).u16(185).u16(400).u32(4200).u16(8).u8(50)
-            .u16(35).u16(90).u8(2).u8(20).u8(100));
+            .u16(35).u16(90).u8(2).u8(20).u8(100)
+            .u8(0xb4).u8(0x14).str('You lose 30 hitpoints due to an attack by ' + (text.endsWith('hit') ? 'Other player.' : 'a snake.')));
           break;
         }
         if (text === 'fixture world read') {

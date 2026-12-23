@@ -8,6 +8,7 @@ import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
+import { describesCreature } from '../net/common/damageText';
 import { createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
 
 /** Who R3 talks to: the conversation opens with this NPC. */
@@ -322,7 +323,20 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (lastHp >= 0 && hp < lastHp) damagedAt = performance.now();
     lastHp = hp;
   }
+  /**
+   * Is the attacker a damage message names in view? A poison tick keeps naming
+   * the snake that bit the player, long after the player walked away from it.
+   */
+  function enemyInView(description: string): boolean {
+    for (const creature of world.getAllCreatures()) {
+      if (creature.id === world.playerCreatureId || creature.z !== world.playerZ || isNpc(creature.id)) continue;
+      // The world also keeps the dead and those just out of view for a moment.
+      if (creature.health <= 0 || !world.canSee(creature)) continue;
+      if (describesCreature(description, creature.name, isMonster(creature.id))) return true;
+    }
+    return false;
+  }
   /** A target, a monster close or recent damage, as of the last update. */
   const inFight = () => fighting;
-  return {press,use,options,update,promptAt,settledFacing,health,inFight,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {press,use,options,update,promptAt,settledFacing,health,inFight,enemyInView,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

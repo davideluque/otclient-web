@@ -165,6 +165,10 @@ test('taking damage in the shop drops the shop and conversation and gives walkin
   await expect.poll(() => focused(page)).toBe('Trade');
   await tap(page, 0);
   await expect(page.locator('.shop-pane')).toBeVisible();
+  // Poison keeps naming the snake that is long gone: the shop stays.
+  await sayRaw(page, 'fixture npc poison');
+  await expect.poll(() => page.evaluate(() => document.body.textContent.includes('attack by a snake'))).toBe(true);
+  await expect(page.locator('.shop-pane')).toBeVisible();
   // A hit lands: everything closes without a word, and the left stick walks again.
   await sayRaw(page, 'fixture npc hit');
   await expect(page.locator('.shop-pane')).toBeHidden();

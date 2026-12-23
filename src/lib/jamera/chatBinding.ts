@@ -49,6 +49,8 @@ export interface ChatBindingOptions {
    */
   onDeathMessage?: () => void;
   onSmallStatus?: (text: string) => void;
+  /** The server said that this attacker ("a snake") hurt the player. */
+  onHitBy?: (attacker: string) => void;
   /** Is an NPC of this name in view? Its {keywords} are then highlighted. */
   isNpc?: (name: string) => boolean;
   /**
@@ -188,6 +190,8 @@ export function bindChat(
     const route = routeServerText(messageClass);
     if (route.middle) gameMessages.show(messageClass, text);
     if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass, text)) opts.onSmallStatus(text);
+    const attacker = protocol.chat.damageAttacker(messageClass, text);
+    if (attacker) opts.onHitBy?.(attacker);
     if (messageClass === 'eventAdvance' && text === 'You are dead.') {
       try {
         opts.onDeathMessage?.();

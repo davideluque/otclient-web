@@ -1,3 +1,4 @@
+import { damageAttacker } from '../common/damageText';
 import type { PacketDispatcher } from '../common/PacketDispatcher';
 import { otservRsaModulus } from '../common/rsa';
 import type {
@@ -265,6 +266,7 @@ export class GameProtocol implements GameProtocolSpec {
       newPrivateChannelId: 0xffff,
       buildRequestChannels,
       isMoveRefusal,
+      damageAttacker,
       parseSpeak: parseCreatureSpeak,
       parseTextMessage,
       parseChannelOpen,

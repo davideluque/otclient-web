@@ -110,6 +110,22 @@ describe('several actions in one file', () => {
       a = Action()\nfunction a.onUse(p) end\na:id(131)\na:register()`)).toEqual({ food: [1130], ladders: [], unresolved: [] });
   });
 
+  it('reads each id from the loop around it, not from an earlier one', () => {
+    expect(extract(`local list = { 132, 133 }
+      local a = Action()\nfunction a.onUse(p) p:feed(1) end\nfor id = 130, 131 do a:id(id) end
+      local b = Action()\nfunction b.onUse() pos:moveUpstairs() end\nfor _, id in ipairs(list) do b:id(id) end`))
+      .toEqual({ food: [1130, 1131], ladders: [1132, 1133], unresolved: [] });
+  });
+
+  it('takes constants that are plain numbers, and reports computed ones', () => {
+    const up = (value: string) => extract(`local ID = ${value}
+      local a = Action()\nfunction a.onUse() pos:moveUpstairs() end\na:id(ID)`);
+    expect(up('130 -- the ladder')).toMatchObject({ ladders: [1130], unresolved: [] });
+    for (const value of ['130 + 1', '130\n + 1', '130 - 1', 'BASE', '130.5']) {
+      expect(up(value)).toMatchObject({ ladders: [], unresolved: ['scripts/a.lua: a:id(ID)'] });
+    }
+  });
+
   it('reports a shared helper instead of guessing', () => {
     expect(extract(`local function climb(pos) pos:moveUpstairs() end
       local a = Action()\nfunction a.onUse() climb(x) end\na:id(130)

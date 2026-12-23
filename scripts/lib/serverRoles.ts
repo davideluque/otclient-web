@@ -115,8 +115,8 @@ interface ScriptActions {
   users: (call: RegExp) => Set<ScriptAction> | null;
 }
 
-/** End of the function whose `function` keyword is at `start`, or -1. `code` has no strings. */
-function functionEnd(code: string, start: number): number {
+/** End of the block that the keyword at `start` (`function`, `do`) opens, or -1. `code` has no strings. */
+function blockEnd(code: string, start: number): number {
   let depth = 0;
   // `for` and `while` open their block with `do`.
   const words = /(?<![\w.:])(?:(function|if|do|repeat)|(end|until))\b/g;
@@ -131,10 +131,16 @@ function functionEnd(code: string, start: number): number {
 /** The actions one file registers with `<action>:id(...)`. `library` holds shared tables and constants. */
 function scriptActions(script: string, library: string, unresolved: (what: string) => void): ScriptActions {
   const table = (name: string) => luaTable(script, name) ?? luaTable(library, name);
+  /** A plain number only: the value of an expression is not worked out. */
   const constant = (name: string): number | null => {
-    const match = new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*(\\d+)`).exec(script)
-      ?? new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=\\s*(\\d+)`).exec(library);
-    return match && Number(match[1]);
+    const assignment = new RegExp(`(?:^|[^\\w.])${escapeRegExp(name)}\\s*=(?!=)\\s*`);
+    for (const text of [script, library]) {
+      const match = assignment.exec(text);
+      if (!match) continue;
+      const value = /^(\d+)(?![\w.])\s*(?![\s+*/%^<>=~]|-(?!-)|\.\.|and\b|or\b)/.exec(text.slice(match.index + match[0].length));
+      return value && Number(value[1]);
+    }
+    return null;
   };
   const code = script.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (text) => ' '.repeat(text.length));
 
@@ -149,7 +155,7 @@ function scriptActions(script: string, library: string, unresolved: (what: strin
   const functions: Array<{ from: number; to: number; action: ScriptAction | null }> = [];
   for (const m of code.matchAll(/(?<![\w.])(?:function\s+(\w+)\s*[.:]\s*\w+|(\w+)\.\w+\s*=\s*function)\s*\(/g)) {
     const from = m.index + m[0].indexOf('function');
-    const to = functionEnd(code, from);
+    const to = blockEnd(code, from);
     const variable = owner(m[1] ?? m[2], m.index);
     if (to < 0 || !variable) continue;
     functions.push({ from, to, action: variable.action });
@@ -167,29 +173,33 @@ function scriptActions(script: string, library: string, unresolved: (what: strin
     return found;
   };
 
+  const loops = [...code.matchAll(/for\s+(\w+)\s*(?:,\s*(\w+)\s*)?(?:in\s+i?pairs\(([\w.]+)\)|=\s*([\w.]+)\s*,\s*([\w.]+))\s*do\b/g)].map((m) => {
+    const to = blockEnd(code, m.index + m[0].length - 'do'.length);
+    return { from: m.index, to: to < 0 ? code.length : to, variables: [m[1], m[2]], table: m[3], first: m[4], last: m[5] };
+  });
+
   for (const call of script.matchAll(/(\w+):id\(((?:[^()]|\([^()]*\))*)\)/g)) {
     const ids = owner(call[1], call.index)?.action?.ids;
     if (!ids) continue;
-    const before = script.slice(0, call.index);
-    const loops = [...before.matchAll(/for\s+(\w+)\s*(?:,\s*(\w+)\s*)?in\s+i?pairs\(([\w.]+)\)\s*do/g)].reverse();
-    const ranges = [...before.matchAll(/for\s+(\w+)\s*=\s*([\w.]+)\s*,\s*([\w.]+)\s*do/g)].reverse();
+    // The innermost loop around the call that names the variable.
+    const loopOf = (name: string) =>
+      loops.findLast(({ from, to, variables }) => from < call.index && call.index < to && variables.includes(name));
     for (const argument of call[2].split(',').map((part) => part.trim())) {
       if (/^\d+$/.test(argument)) { ids.add(Number(argument)); continue; }
-      const range = ranges.find((m) => m[1] === argument);
-      if (range) {
-        const [first, last] = [range[2], range[3]].map((v) => /^\d+$/.test(v) ? Number(v) : constant(v));
+      const field = /^table\.unpack\((\w+)\.(\w+)\)$/.exec(argument);
+      const loop = loopOf(field ? field[1] : argument);
+      if (loop && !loop.table) {
+        const [first, last] = [loop.first, loop.last].map((v) => /^\d+$/.test(v) ? Number(v) : constant(v));
         if (first !== null && last !== null) {
           for (let id = first; id <= last; id++) ids.add(id);
           continue;
         }
       }
-      const field = /^table\.unpack\((\w+)\.(\w+)\)$/.exec(argument);
-      const loop = loops.find((m) => (field ? field[1] : argument) === m[1] || (field ? field[1] : argument) === m[2]);
-      const source = loop && table(loop[3]);
+      const source = loop?.table && table(loop.table);
       if (loop && source) {
         const found = field
           ? [...source.matchAll(new RegExp(`\\b${field[2]}\\s*=\\s*\\{([^}]*)\\}`, 'g'))].flatMap((m) => numbers(m[1]))
-          : argument === loop[1] ? tableKeys(source) : numbers(topLevel(source));
+          : argument === loop.variables[0] ? tableKeys(source) : numbers(topLevel(source));
         if (found.length > 0) { found.forEach((id) => ids.add(id)); continue; }
       }
       const value = /^[A-Za-z_][\w.]*$/.test(argument) && !loop ? constant(argument) : null;

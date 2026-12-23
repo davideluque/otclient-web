@@ -4,8 +4,10 @@
 import { DatAttr } from '../../src/lib/dat';
 import { OtbFlags, OtbGroups, type OtbItem } from '../../src/lib/otb';
 
-/** Sprite hashes of an item whose pictures are all empty (1x1 and 2x2 cells). */
-const BLANK_HASHES = new Set(['4b1b1c88ff2faf290ebc392b116d101c', 'c1db8a16fe29fbf869f2dd4bd94a498e']);
+/** Sprite hashes of an item whose pictures are all empty (one, two and four cells). */
+const BLANK_HASHES = new Set([
+  '4b1b1c88ff2faf290ebc392b116d101c', '79c06b5e53d2e403726289021edfeeb0', 'c1db8a16fe29fbf869f2dd4bd94a498e',
+]);
 
 export const hexHash = (hash: Uint8Array): string => [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
 

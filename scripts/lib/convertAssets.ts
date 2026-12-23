@@ -1,7 +1,7 @@
 // Turns the official client's appearances and sprite sheets into the file set
 // of docs/assets-860.md, following a server's items.otb where the two differ.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -32,7 +32,7 @@ class CellPool {
 
   constructor(path: string) {
     this.path = path;
-    this.file = openSync(path, 'w+', 0o600);
+    this.file = openSync(path, 'wx+', 0o600);
   }
   get size(): number { return this.known.size; }
 
@@ -163,7 +163,7 @@ export async function convertAssets(options: ConvertOptions): Promise<ConvertRes
   const catalog = parseCatalog(await readFile(join(officialDir, 'catalog-content.json'), 'utf8'));
   const appearances = parseAppearances(await readFile(join(officialDir, catalog.appearances)));
 
-  const pool = new CellPool(join(outDir, '.cells.tmp'));
+  const pool = new CellPool(join(outDir, `.cells-${randomUUID()}.tmp`));
   try {
     log(`Reading ${catalog.sheets.length} sprite sheets`);
     const placeholder = pool.add(placeholderCell());

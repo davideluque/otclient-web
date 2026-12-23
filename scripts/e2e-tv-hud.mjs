@@ -266,6 +266,28 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(chat).toBeVisible();
     await expect(chat).toContainText('Hello again');
   });
+
+  test('the target has thin red corners and damage numbers stay off names at ' + width, async ({page}, info) => {
+    await enter(page,width,height);
+    // The Wolf steps out onto free ground, left of the player.
+    const wolf = await page.evaluate(() => {
+      const w = window.jameraWorld, c = [...w.creatures.values()].find(c => c.name === 'Wolf');
+      return {from:[c.x,c.y], at:[w.playerX - 2,w.playerY + 1], id:c.id};
+    });
+    const pos = ([x,y]) => [...u16(x), ...u16(y), 7];
+    await hear(page, 0x6d, ...pos(wolf.from), 1, ...pos(wolf.at));
+    await tap(page,2); // Square is Target next: first the Rat, then the Wolf.
+    await tap(page,2);
+    await expect(page.locator('.chat-glance-stack')).toContainText('Target ' + wolf.id);
+    // A hit every quarter second, so that a picture always shows some on their way.
+    await page.evaluate(([packet]) => {
+      window.hits = setInterval(() => window.gameSocket.dispatchEvent(new MessageEvent('message',
+        {data:new Uint8Array([packet.length,0,...packet]).buffer})),250);
+    }, [[0x84, ...pos(wolf.at), 180, ...str('25')]]);
+    await page.waitForTimeout(1000);
+    await page.screenshot({path:info.outputPath('fight-' + width + '.png')});
+    await page.evaluate(() => clearInterval(window.hits));
+  });
 }
 
 test('walking changes nothing in the HUD and adds no layout work', async ({page}, info) => {

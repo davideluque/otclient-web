@@ -6,6 +6,8 @@ interface Entry {
   section: SettingsSection;
   label: string;
   hint?: string;
+  /** A hint that changes while the pane exists, e.g. with the controller's button names. */
+  getHint?: () => string;
   group?: string;
   visible?: () => boolean;
   getLabel?: () => string;
@@ -71,7 +73,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
 
   let section: SettingsSection = 'Display';
   let controllerInput = false;
-  let padLabels = {activate:'✕', back:'○', previous:'L1', next:'R1', reset:'△'};
+  // Filled in by the controller (settings-controller) before its first legend.
+  let padLabels = {activate:'', back:'', previous:'', next:'', reset:''};
   let sectionsShown: SettingsSection[] = [];
   let previousFocus: HTMLElement | null = null;
   const nav = new Map<SettingsSection,HTMLButtonElement>();
@@ -80,7 +83,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   const controls = new Map<SettingsEntry, {row: HTMLElement; focus(): void; sync(): void}>();
 
   function showHelp(entry?: SettingsEntry) {
-    help.textContent = entry?.hint ?? '';
+    help.textContent = entry?.getHint?.() ?? entry?.hint ?? '';
     legend.hidden = !controllerInput;
     const action = entry?.kind === 'toggle' ? 'Toggle' : entry?.kind === 'action' ? 'Open' : 'Change';
     legend.textContent = '';

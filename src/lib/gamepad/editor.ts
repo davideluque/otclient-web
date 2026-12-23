@@ -1,23 +1,26 @@
 import { namedActions, namedAction, bindingLabel } from './actions';
-import { turnBindings, gestureLabels, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
+import { turnBindings, gestureLabel, gestureNames, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
 import { SPELLS } from '../spells';
-import { glyphs, layers } from './bindings';
+import { hasTouchpad, layerNames, onFamilyChange, slotNames } from './buttonNames';
 import { dialog } from './focus';
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
 export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
   let selected = 0;
+  let view: () => void = () => {};
   let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
   function gestureGrid() {
     if (!gestures) return;
+    view = gestureGrid;
     panel.el.querySelectorAll('div,button').forEach(el => el.remove());
     panel.button('Back to slots', grid).dataset.padBack = '';
     const rows = document.createElement('div');
     rows.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center';
     panel.el.appendChild(rows);
-    for (const name of Object.keys(gestureLabels) as Gesture[]) {
-      rows.appendChild(document.createElement('strong')).textContent = gestureLabels[name];
+    // A pad without a touchpad (Xbox, Nintendo) hides that row.
+    for (const name of gestureNames.filter(name => name !== 'touchpad' || hasTouchpad())) {
+      rows.appendChild(document.createElement('strong')).textContent = gestureLabel(name);
       for (const edge of ['press','hold'] as const) {
         const binding = gestures[name][edge];
         const value = turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
@@ -27,7 +30,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
           selectedGesture = {name,edge};
           picker();
         }, rows);
-        button.setAttribute('aria-label',gestureLabels[name] + ' ' + text);
+        button.setAttribute('aria-label',gestureLabel(name) + ' ' + text);
         if (readOnly) button.setAttribute('aria-disabled', 'true');
         if (!readOnly && selectedGesture?.name === name && selectedGesture.edge === edge) button.focus();
       }
@@ -35,12 +38,14 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     if (readOnly || !selectedGesture) panel.el.querySelector('button')?.focus();
   }
   function grid() {
+    view = grid;
     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
     selectedGesture = null;
     const rows = document.createElement('div');
     rows.style.cssText = 'display:grid;grid-template-columns:5em repeat(6,1fr);align-items:center';
     panel.el.appendChild(rows);
-    layers.forEach((layer, l) => {
+    const glyphs = slotNames();
+    layerNames().forEach((layer, l) => {
       rows.appendChild(document.createElement('strong')).textContent = layer;
       glyphs.forEach((glyph, i) => {
         const index = l*6+i;
@@ -52,7 +57,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
         if (selected === index && !readOnly) b.focus();
       });
     });
-    if (gestures) panel.button('Stick and touchpad bindings', gestureGrid);
+    if (gestures) panel.button(hasTouchpad() ? 'Stick and touchpad bindings' : 'Stick bindings', gestureGrid);
     const close = panel.button('Close', () => {
       panel.close();
       if (returnTo?.isConnected) returnTo.focus();
@@ -61,6 +66,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     if (readOnly) close.focus();
   }
   function picker() {
+    view = () => {}; // The spell list names no buttons.
     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
     const target = selectedGesture;
     panel.button(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
@@ -98,5 +104,11 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     }
   }
   grid();
+  // Another pad family redraws the slot or stick view with its names at once.
+  const stop = onFamilyChange(() => {
+    if (!panel.el.isConnected) { stop(); return; }
+    view();
+  });
+  panel.onClose(stop);
   return panel;
 }

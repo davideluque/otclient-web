@@ -1,6 +1,6 @@
 import { spellByWords } from '../spells';
 import { namedAction } from './actions';
-import { turnBindings, defaultGestures, gestureLabels, type Gesture, type GestureBindings } from './gestures';
+import { turnBindings, defaultGestures, gestureNames, type Gesture, type GestureBindings } from './gestures';
 
 const classicKey = 'jamera.classicSticks';
 export function getClassicSticks(): boolean {
@@ -19,7 +19,7 @@ export function loadGestures(classic: boolean): GestureBindings {
   const bindings = defaultGestures(classic);
   try {
     const saved = JSON.parse(localStorage.getItem(key(classic)) ?? 'null');
-    for (const name of Object.keys(gestureLabels) as Gesture[]) {
+    for (const name of gestureNames) {
       const entry = saved?.[name];
       if (valid(entry?.press)) bindings[name].press = entry.press;
       if (valid(entry?.hold)) bindings[name].hold = entry.hold;
@@ -30,7 +30,7 @@ export function loadGestures(classic: boolean): GestureBindings {
 export function saveGestures(classic: boolean, bindings: GestureBindings): void {
   const defaults = defaultGestures(classic);
   const edits: Partial<Record<Gesture,Partial<GestureBindings[Gesture]>>> = {};
-  for (const name of Object.keys(gestureLabels) as Gesture[]) {
+  for (const name of gestureNames) {
     for (const edge of ['press','hold'] as const) {
       if (bindings[name][edge] === defaults[name][edge]) continue;
       (edits[name] ??= {})[edge] = bindings[name][edge];

@@ -1,14 +1,16 @@
+import type { Button } from './mapping';
 import { captureSource, hasNavigation, controls, type Profile, type Source, type Control, type RawPad } from './device';
-import { glyphs } from './bindings';
+import { buttonName } from './buttonNames';
 import { dialog } from './focus';
 
-const labels: Record<Control, string> = {
-  cross:glyphs[0], circle:glyphs[1], square:glyphs[2], triangle:glyphs[3], r1:'R1', r2:'R2',
-  l1:'L1', l2:'L2', l3:'L3', r3:'R3', options:'Options', create:'Create', touchpad:'Touchpad click',
-  up:'D-pad up', down:'D-pad down', left:'D-pad left', right:'D-pad right',
+const axes: Record<Exclude<Control, Button>, string> = {
   'leftX+':'left stick right', 'leftX-':'left stick left', 'leftY+':'left stick down', 'leftY-':'left stick up',
   'rightX+':'right stick right', 'rightX-':'right stick left', 'rightY+':'right stick down', 'rightY-':'right stick up',
 };
+function label(control: Control): string {
+  if (control in axes) return axes[control as keyof typeof axes];
+  return control === 'touchpad' ? buttonName('touchpad') + ' click' : buttonName(control as Button);
+}
 const first: Control[] = ['cross','circle','up','down','left','right','options'];
 const leftStick: Control[] = ['leftX+','leftX-','leftY+','leftY-'];
 
@@ -38,9 +40,9 @@ export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
     since = now;
     offer.textContent = '';
     finish.disabled = !hasNavigation(profile);
-    if (!finish.disabled) offer.textContent = 'Press the assigned ✕ again to finish now.';
+    if (!finish.disabled) offer.textContent = 'Press the assigned ' + buttonName('cross') + ' again to finish now.';
     help.textContent = (index+1) + ' of ' + order.length + ' · ' + (neutral
-      ? 'Press or fully move ' + labels[order[index]] + ', then release.'
+      ? 'Press or fully move ' + label(order[index]) + ', then release.'
       : 'Release every control and leave both sticks centered.');
   }
   function advance(source: Source | null) {
@@ -54,7 +56,8 @@ export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
       if (hasNavigation(profile)) { complete(profile); return; }
       index = 0;
       prompt();
-      offer.textContent = 'For navigation, assign ✕, ○, Options and four D-pad or left-stick directions. Cancel to use the remote.';
+      offer.textContent = 'For navigation, assign ' + ['cross','circle','options'].map(b => buttonName(b as Button)).join(', ')
+        + ' and four D-pad or left-stick directions. Cancel to use the remote.';
     } else prompt();
   }
   prompt();
@@ -104,7 +107,7 @@ export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
       return 'axis' in other && other.axis === learned.axis && Math.abs(other.active-learned.active) < .12;
     });
     if (duplicate === 'cross' && hasNavigation(profile)) { complete(profile); return; }
-    if (duplicate) offer.textContent = 'Already assigned. Try ' + labels[order[index]] + ' again.';
+    if (duplicate) offer.textContent = 'Already assigned. Try ' + label(order[index]) + ' again.';
     else advance(learned);
   } };
 }

@@ -60,7 +60,8 @@ it('offers skip on timeout and allows cancellation without saving', () => {
 
 it('advances past R2 when an untouched zero axis settles permanently at minus one', () => {
   const s = setup();
-  const labels = ['✕','○','□','△','R1','D-pad up','D-pad down','D-pad left','D-pad right','Options'];
+  // No pad family is known here, so prompts use position names (buttonNames.ts).
+  const labels = ['Bottom','Right','Left','Top','R1','D-pad up','D-pad down','D-pad left','D-pad right','Start'];
   let attempts = 0;
   while (!document.body.textContent?.includes('move R2,') && attempts++ < 24) {
     const index = labels.findIndex(label => document.body.textContent?.includes('move ' + label + ','));

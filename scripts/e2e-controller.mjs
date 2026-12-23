@@ -470,9 +470,9 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   checkpoint('Check R1, dismiss the tester and reopen it');
   await expect(panel.getByRole('button',{name:/Close/})).toBeFocused();
   await press(page,5);
-  await expect(panel.locator('output')).toContainText('r1: down');
+  await expect(panel.locator('output')).toContainText('R1: down');
   await press(page,5,false);
-  await expect(panel.locator('output')).toContainText('r1: up');
+  await expect(panel.locator('output')).toContainText('R1: up');
   await tap(page,9);
   await expect(panel).toBeVisible();
   // Options and ○ landing in the same frame close the tester.

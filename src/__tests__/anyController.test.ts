@@ -1,0 +1,217 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { followInput, MOUSE_TRAVEL_PX } from '../lib/gamepad/inputSource';
+import { createDevice } from '../lib/gamepad/device';
+import { BIG_SCREEN_MIN, layoutSetting, loadLayoutChoice, wantsBigScreen } from '../lib/screenLayout';
+import { mountBigScreen } from '../lib/tv/bigScreen';
+import { FULL_SCREEN_REFUSED, toggleFullScreen } from '../lib/jamera/fullScreen';
+import { createGameMenu } from '../lib/gameMenu';
+
+afterEach(() => {
+  localStorage.clear();
+  document.documentElement.className = '';
+  document.documentElement.removeAttribute('style');
+  document.body.replaceChildren();
+});
+
+function pointer(type: string, x: number, y: number, timeStamp: number) {
+  const event = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }) as unknown as PointerEvent;
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+  Object.defineProperty(event, 'type', { value: type });
+  return event;
+}
+
+describe('the screen follows the input used last', () => {
+  it('switches to the pad at once and back only on a click, a key or clear mouse travel', () => {
+    const target = new EventTarget() as Window;
+    const changes: boolean[] = [];
+    const input = followInput(pad => changes.push(pad), false, target);
+    expect(input.pad).toBe(false);
+    input.padUsed();
+    expect(input.pad).toBe(true);
+    // A slight touch of the mouse keeps the controller look.
+    target.dispatchEvent(pointer('pointermove', 100, 100, 1000));
+    target.dispatchEvent(pointer('pointermove', 110, 105, 1050));
+    expect(input.pad).toBe(true);
+    // Clear movement returns to the desktop.
+    target.dispatchEvent(pointer('pointermove', 110 + MOUSE_TRAVEL_PX, 105, 1100));
+    expect(input.pad).toBe(false);
+    input.padUsed();
+    target.dispatchEvent(pointer('pointerdown', 0, 0, 2000));
+    expect(input.pad).toBe(false);
+    input.padUsed();
+    // Synthetic keys (a script, not the player) do not count.
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    expect(input.pad).toBe(true);
+    expect(changes).toEqual([true, false, true, false, true]);
+    input.destroy();
+  });
+
+  it('slow drifting over many windows does not add up', () => {
+    const target = new EventTarget() as Window;
+    const input = followInput(() => {}, false, target);
+    input.padUsed();
+    for (let i = 0; i < 20; i++) target.dispatchEvent(pointer('pointermove', i * 10, 0, i * 500));
+    expect(input.pad).toBe(true);
+  });
+
+  it('a TV always shows the controller look', () => {
+    const target = new EventTarget() as Window;
+    const input = followInput(() => { throw Error('no change on a TV'); }, true, target);
+    target.dispatchEvent(pointer('pointerdown', 0, 0, 0));
+    expect(input.pad).toBe(true);
+  });
+});
+
+describe('controller support loads on the first press', () => {
+  it('connects the pad whose press loaded it on the first frame', () => {
+    const pad = { id: 'Xbox Wireless Controller', index: 2, connected: true, mapping: 'standard',
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] } as unknown as Gamepad;
+    const frames: (string | null)[] = [];
+    let tick: FrameRequestCallback = () => {};
+    const device = createDevice(selected => frames.push(selected?.id ?? null), () => [null, null, pad],
+      callback => { tick = callback; return 1; }, () => {}, 2);
+    tick(16);
+    expect(frames).toEqual(['Xbox Wireless Controller']);
+    device.destroy();
+  });
+
+  it('still waits for a press from any other pad', () => {
+    const pad = { id: 'Other', index: 0, connected: true, mapping: 'standard',
+      buttons: [{ pressed: false, value: 0 }], axes: [] } as unknown as Gamepad;
+    const frames: (string | null)[] = [];
+    let tick: FrameRequestCallback = () => {};
+    createDevice(selected => frames.push(selected?.id ?? null), () => [pad], callback => { tick = callback; return 1; }, () => {}, 3);
+    tick(16);
+    expect(frames).toEqual([null]);
+  });
+});
+
+describe('big-screen layout on a computer', () => {
+  it('Automatic needs the controller in use and a large window', () => {
+    const { width, height } = BIG_SCREEN_MIN;
+    expect(wantsBigScreen('auto', true, width, height)).toBe(true);
+    expect(wantsBigScreen('auto', false, 1920, 1080)).toBe(false);
+    expect(wantsBigScreen('auto', true, 900, 1080)).toBe(false);
+    expect(wantsBigScreen('big', false, 400, 300)).toBe(true);
+    expect(wantsBigScreen('desktop', true, 1920, 1080)).toBe(false);
+  });
+
+  it('follows the input, resizes and the Display choice, without TV margins', () => {
+    vi.stubGlobal('innerWidth', 1920);
+    vi.stubGlobal('innerHeight', 1080);
+    let pad = false;
+    const root = document.documentElement;
+    const screen = mountBigScreen(false, () => pad);
+    expect(root.classList.contains('tv-layout')).toBe(false);
+    pad = true; screen.update();
+    expect(root.classList.contains('tv-layout')).toBe(true);
+    expect(root.style.getPropertyValue('--game-inset-left')).toBe('0px');
+    vi.stubGlobal('innerWidth', 800);
+    window.dispatchEvent(new Event('resize'));
+    expect(root.classList.contains('tv-layout')).toBe(false);
+    expect(root.style.getPropertyValue('--game-inset-left')).toBe('');
+    const setting = layoutSetting(() => screen.update());
+    setting.set(1);
+    expect(loadLayoutChoice()).toBe('big');
+    expect(root.classList.contains('tv-layout')).toBe(true);
+    setting.set(2);
+    expect(setting.get()).toBe(2);
+    expect(root.classList.contains('tv-layout')).toBe(false);
+    screen.destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it('a TV keeps the layout whatever the choice', () => {
+    localStorage.setItem('jamera.display.layout', 'desktop');
+    mountBigScreen(true).update();
+    expect(document.documentElement.classList.contains('tv-layout')).toBe(true);
+  });
+});
+
+describe('Full screen from the game menu', () => {
+  it('names the keyboard shortcut when the browser refuses', async () => {
+    const tell = vi.fn();
+    const doc = { fullscreenElement: null, documentElement: { requestFullscreen: () => Promise.reject(Error('no gesture')) } } as unknown as Document;
+    toggleFullScreen(tell, doc);
+    await Promise.resolve(); await Promise.resolve();
+    expect(tell).toHaveBeenCalledWith(FULL_SCREEN_REFUSED);
+  });
+
+  it('leaves full screen when already there, and says so when unsupported', () => {
+    const tell = vi.fn();
+    const exitFullscreen = vi.fn(() => Promise.resolve());
+    toggleFullScreen(tell, { fullscreenElement: {}, exitFullscreen } as unknown as Document);
+    expect(exitFullscreen).toHaveBeenCalled();
+    toggleFullScreen(tell, { fullscreenElement: null, documentElement: {} } as unknown as Document);
+    expect(tell).toHaveBeenCalledWith(FULL_SCREEN_REFUSED);
+  });
+});
+
+it('game menu entries can appear once a controller is found', () => {
+  let found = false;
+  const menu = createGameMenu([{ label: 'Controller spells', onSelect: () => {}, visible: () => found }, { label: 'Settings', onSelect: () => {} }]);
+  const buttons = () => Array.from(menu.el.querySelectorAll<HTMLButtonElement>('.game-menu-pane button')).filter(b => !b.hidden).map(b => b.textContent);
+  expect(buttons()).toEqual(['Settings']);
+  found = true;
+  menu.open();
+  expect(buttons()).toEqual(['Controller spells', 'Settings']);
+});
+
+it('a light touch on an analog trigger does not count as a press', async () => {
+  const { normalize, standardProfile } = await import('../lib/gamepad/device');
+  const buttons = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 }));
+  const pad = { id: 'Xbox Wireless Controller', mapping: 'standard', buttons, axes: [0, 0, 0, 0] };
+  buttons[7] = { pressed: true, value: 0.2 }; // Chrome's pressed threshold is far lower than ours.
+  expect(normalize(pad, standardProfile()).pressed.has('r2')).toBe(false);
+  buttons[7] = { pressed: true, value: 0.8 };
+  expect(normalize(pad, standardProfile()).pressed.has('r2')).toBe(true);
+  buttons[7] = { pressed: true, value: 0 }; // A digital trigger that reports no travel.
+  expect(normalize(pad, standardProfile()).pressed.has('r2')).toBe(true);
+});
+
+describe('pad use is counted on new presses only (#717 review)', () => {
+  it('a held shoulder or stick does not switch back after the mouse moves', async () => {
+    const { padUseEdges } = await import('../lib/gamepad/inputSource');
+    const { DEAD_ZONE_FRACTION } = await import('../lib/joystick');
+    const edges = padUseEdges(DEAD_ZONE_FRACTION);
+    const still: [number, number] = [0, 0];
+    expect(edges.sample(['l1'], [still, still])).toBe(true);
+    expect(edges.sample(['l1'], [still, still])).toBe(false);
+    expect(edges.sample(['l1', 'cross'], [still, still])).toBe(true);
+    expect(edges.sample([], [[0, 0.4], still])).toBe(true); // 0.4 walks, so it counts
+    expect(edges.sample([], [[0, 0.4], still])).toBe(false);
+    expect(edges.sample([], [[0, 0.3], still])).toBe(false); // inside the dead zone
+    expect(edges.sample([], [still, [0.36, 0]])).toBe(true);
+  });
+
+  it('unplugging on a computer returns to keyboard and mouse', () => {
+    const target = new EventTarget() as Window;
+    const input = followInput(() => {}, false, target);
+    input.padUsed();
+    input.padLeft();
+    expect(input.pad).toBe(false);
+    const tv = followInput(() => {}, true, target);
+    tv.padLeft();
+    expect(tv.pad).toBe(true);
+  });
+});
+
+it('the binding editor redraws with the new names at once, and stops when closed (#717 review)', async () => {
+  const { openBindings } = await import('../lib/gamepad/editor');
+  const { defaultGestures } = await import('../lib/gamepad/gestures');
+  const { resetButtonNames, setDetectedPad } = await import('../lib/gamepad/buttonNames');
+  setDetectedPad('054c-0ce6-DualSense Wireless Controller');
+  const panel = openBindings(Array<string>(24).fill(''), () => {}, true, undefined, defaultGestures(false));
+  expect(panel.el.textContent).toContain('✕ —');
+  expect(panel.el.textContent).toContain('Stick and touchpad bindings');
+  setDetectedPad('Xbox Wireless Controller Extended Gamepad');
+  expect(panel.el.textContent).toContain('A —');
+  expect(panel.el.textContent).toContain('LB + LT');
+  expect(panel.el.textContent).not.toContain('touchpad');
+  panel.close();
+  const text = panel.el.textContent;
+  setDetectedPad('Pro Controller Extended Gamepad');
+  expect(panel.el.textContent).toBe(text);
+  resetButtonNames();
+});

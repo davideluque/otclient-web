@@ -1,6 +1,6 @@
 import { spellByWords, spellIconUrl } from '../spells';
 import { namedAction } from './actions';
-import { glyphs, layers } from './bindings';
+import { activeFamily, layerNames, slotNames } from './buttonNames';
 
 function ensureStyles() {
   if (document.getElementById('controller-hud-style')) return;
@@ -27,21 +27,26 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   prompt.className = 'controller-world-action';
   prompt.hidden = true;
   el.append(layerName, list, prompt);
-  const items = glyphs.map(() => list.appendChild(document.createElement('li')));
+  let names = {family:activeFamily(), layers:layerNames(), slots:slotNames()};
+  const items = names.slots.map(() => list.appendChild(document.createElement('li')));
   parent.appendChild(el);
   return { el, prompt(label: string) {
     if (prompt.textContent === label) return;
     prompt.textContent = label;
     prompt.hidden = !label;
   }, update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number) {
-    if (layerName.textContent !== layers[layer]) layerName.textContent = layers[layer];
+    // A different pad family redraws every slot with its own button names.
+    const family = activeFamily();
+    const renamed = family !== names.family;
+    if (renamed) names = {family, layers:layerNames(), slots:slotNames()};
+    if (layerName.textContent !== names.layers[layer]) layerName.textContent = names.layers[layer];
     items.forEach((item, i) => {
       const words = bindings[layer * 6 + i] || '';
-      if (item.dataset.words !== words) {
+      if (item.dataset.words !== words || renamed) {
         const command = namedAction(words);
         const spell = spellByWords(words);
         const icon = spell && spellIconUrl(spell);
-        item.replaceChildren(glyphs[i] + ' ');
+        item.replaceChildren(names.slots[i] + ' ');
         if (icon) {
           const image = document.createElement('img');
           image.src = icon;

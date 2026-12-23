@@ -1,22 +1,11 @@
-import './tv.css';
 import type { SettingsChoice } from '../settingsPane';
-import { HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize, type HudSize } from '../hudSize';
-const HUD_DEFAULT: HudSize = 2;
+import { bigScreenSizeSettings } from '../screenLayout';
+import { mountBigScreen } from './bigScreen';
 
+/** Running on a TV: the big-screen layout plus what only a TV needs, the 5% overscan margins. */
 export function configureTV(): SettingsChoice[] {
-  const root = document.documentElement;
-  const key = 'jamera.tv.textSize';
-  let size = 2;
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved === '1' || saved === '3') size = Number(saved);
-  } catch { /* Storage is optional. */ }
-  root.dataset.tvTextSize = String(size);
-  let hudSize = HUD_DEFAULT;
-  try { hudSize = parseHudSize(localStorage.getItem(HUD_SIZE_KEY)); } catch { /* Storage is optional. */ }
-  const applyHud = () => root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
-  applyHud();
-  document.documentElement.classList.add('tv-layout');
+  const settings = bigScreenSizeSettings(() => true);
+  mountBigScreen(true);
   const resize = () => {
     const style = document.documentElement.style;
     for (const side of ['top','bottom']) style.setProperty('--game-inset-' + side, Math.round(innerHeight * .05) + 'px');
@@ -24,24 +13,7 @@ export function configureTV(): SettingsChoice[] {
   };
   resize();
   window.addEventListener('resize', resize);
-  const options = ['Small','Medium','Large'].map((label,i)=>({label,value:i+1}));
-  return [{
-    kind:'choice', section:'Display', label:'Text size', defaultValue:2,
-    options, get: () => size,
-    set(value) {
-      size = value;
-      root.dataset.tvTextSize = String(size);
-      try { localStorage.setItem(key,String(size)); } catch { /* Session only. */ }
-    },
-  }, {
-    kind:'choice', section:'Display', label:'Health and mana bars', defaultValue:HUD_DEFAULT,
-    options, get: () => hudSize,
-    set(value) {
-      hudSize = parseHudSize(String(value));
-      applyHud();
-      try { localStorage.setItem(HUD_SIZE_KEY,String(hudSize)); } catch { /* Session only. */ }
-    },
-  }];
+  return settings;
 }
 
 export function rememberField(name: 'account' | 'password', label: string): void {

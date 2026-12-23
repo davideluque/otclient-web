@@ -1,5 +1,6 @@
 import { Direction } from '../player';
 import { markSyntheticBack } from '../syntheticBack';
+import { buttonName, liveText } from './buttonNames';
 
 const dialogs = [
   'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
@@ -91,6 +92,15 @@ export function neighbour(rects: readonly DOMRect[], index: number, dir: Directi
   return winner;
 }
 
+const dialogCleanups = new WeakMap<HTMLElement, (() => void)[]>();
+/** Remove a pad dialog and run its onClose cleanups, whoever closes it. */
+export function closeDialog(el: Element): void {
+  el.remove();
+  if (!(el instanceof HTMLElement)) return;
+  const cleanups = dialogCleanups.get(el);
+  if (cleanups) for (const cleanup of cleanups.splice(0)) cleanup();
+}
+
 export function dialog(title: string) {
   const el = document.createElement('section');
   el.dataset.padDialog = '';
@@ -108,7 +118,12 @@ export function dialog(title: string) {
     parent.appendChild(b);
     return b;
   };
-  return { el, button, close: () => el.remove() };
+  const cleanups: (() => void)[] = [];
+  dialogCleanups.set(el, cleanups);
+  return { el, button,
+    /** Run when the dialog closes, e.g. to stop following button-name changes. */
+    onClose(cleanup: () => void) { cleanups.push(cleanup); },
+    close: () => closeDialog(el) };
 }
 
 // A webOS keyboard may require a trusted activation event. Provide text
@@ -180,7 +195,8 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
   }
   draw();
   const hint = document.createElement('p');
-  hint.textContent = numeric ? '□ Delete · Options Done · ○ Cancel' : '□ Delete · △ Space · Options Done · ○ Cancel';
+  panel.onClose(liveText(hint, () => [[buttonName('square'),'Delete'], ...numeric ? [] : [[buttonName('triangle'),'Space']],
+    [buttonName('options'),'Done'], [buttonName('circle'),'Cancel']].map(pair => pair.join(' ')).join(' · ')));
   panel.el.appendChild(hint);
 
 }
@@ -284,7 +300,7 @@ export function back(scope: HTMLElement | null, fromPad = true): void {
   }
   const close = scope.querySelector<HTMLButtonElement>('[data-pad-back],button[aria-label^="Close" i],.action-sheet .cancel,.death-dialog .continue,.trade-actions button:not(.accept)');
   if (close) { close.click(); return; }
-  if (scope.matches('.pad-keyboard')) { scope.remove(); return; }
+  if (scope.matches('.pad-keyboard')) { closeDialog(scope); return; }
   if (scope.matches('.game-menu-pane')) { document.querySelector<HTMLElement>('.game-menu-backdrop')?.click(); return; }
   document.dispatchEvent(markSyntheticBack(new KeyboardEvent('keydown', { key:'Escape', code:'Escape', bubbles:true, cancelable:true })));
 }

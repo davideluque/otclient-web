@@ -9,6 +9,8 @@
 export interface GameMenuItem {
   label: string;
   onSelect: () => void;
+  /** Checked each time the menu opens, e.g. controller entries once a pad is found. */
+  visible?: () => boolean;
 }
 
 export interface GameMenuHandle {
@@ -79,7 +81,11 @@ export function createGameMenu(items: GameMenuItem[], parent: HTMLElement = docu
   el.append(btn, backdrop, pane);
   parent.appendChild(el);
 
-  const open = (): void => { pane.classList.add('open'); backdrop.classList.add('open'); };
+  let shown: GameMenuItem[] = [];
+  const open = (): void => {
+    shown.forEach((item, i) => { (pane.children[i] as HTMLElement).hidden = !!item.visible && !item.visible(); });
+    pane.classList.add('open'); backdrop.classList.add('open');
+  };
   const close = (): void => { pane.classList.remove('open'); backdrop.classList.remove('open'); };
 
   btn.addEventListener('click', () => {
@@ -89,6 +95,7 @@ export function createGameMenu(items: GameMenuItem[], parent: HTMLElement = docu
   backdrop.addEventListener('click', close);
 
   function setItems(next: GameMenuItem[]): void {
+    shown = next;
     pane.replaceChildren();
     for (const item of next) {
       const b = document.createElement('button');
@@ -98,6 +105,7 @@ export function createGameMenu(items: GameMenuItem[], parent: HTMLElement = docu
         close();
         item.onSelect();
       });
+      b.hidden = !!item.visible && !item.visible();
       pane.appendChild(b);
     }
   }

@@ -1,5 +1,6 @@
 import { Direction } from '../player';
 import type { Snapshot } from './mapping';
+import { arrows, buttonName, combo } from './buttonNames';
 
 export const GESTURE_HOLD_MS = 450;
 const stick = ['stickNorth','stickEast','stickSouth','stickWest'] as const;
@@ -12,15 +13,24 @@ export const turnBindings = [
 const physical = ['l3','r3','touchpad', ...stick] as const;
 type Physical = typeof physical[number];
 export type Gesture = Physical | 'l1L3' | 'l1R3';
-export const gestureLabels: Record<Gesture,string> = {
-  l3:'L3', r3:'R3', touchpad:'Touchpad', l1L3:'L1 + L3', l1R3:'L1 + R3',
-  stickNorth:'Right stick ↑', stickEast:'Right stick →', stickSouth:'Right stick ↓', stickWest:'Right stick ←',
-};
+export const gestureNames: readonly Gesture[] = ['l3','r3','touchpad','l1L3','l1R3','stickNorth','stickEast','stickSouth','stickWest'];
+/** The drawn name of a gesture for the active pad family. */
+export function gestureLabel(gesture: Gesture): string {
+  switch (gesture) {
+    case 'l1L3': return combo('l1','l3');
+    case 'l1R3': return combo('l1','r3');
+    case 'stickNorth': return 'Right stick ' + arrows.up;
+    case 'stickEast': return 'Right stick ' + arrows.right;
+    case 'stickSouth': return 'Right stick ' + arrows.down;
+    case 'stickWest': return 'Right stick ' + arrows.left;
+    default: return buttonName(gesture);
+  }
+}
 export interface GestureBinding { press: string; hold: string }
 export type GestureBindings = Record<Gesture,GestureBinding>;
 export function defaultGestures(classic: boolean): GestureBindings {
   const result = {} as GestureBindings;
-  for (const key of Object.keys(gestureLabels) as Gesture[]) result[key] = {press:'',hold:''};
+  for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
   result.l1R3.press = 'action:focus-pane';
   if (classic) {

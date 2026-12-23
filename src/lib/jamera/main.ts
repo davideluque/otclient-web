@@ -65,6 +65,13 @@ import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } fr
 import { startPlaytest } from '../playtest/session';
 import { createProxyProbe } from '../net/common/proxyProbe';
 import { reportMetric } from './metrics';
+import type { BigScreen } from '../tv/bigScreen';
+import { bigScreenSizeSettings, hidesTouchControls, layoutSetting, loadLayoutChoice } from '../screenLayout';
+import { toggleFullScreen } from './fullScreen';
+
+// Settings → Controller → Button names. The order matches buttonNames.familyChoices.
+const familyChoiceOrder = ['auto', 'playstation', 'xbox', 'nintendo'] as const;
+const familyOptions = ['Automatic', 'PlayStation', 'Xbox', 'Nintendo'];
 
 let settingsPane: SettingsPaneHandle | null = null;
 enableDiagnosticsDownload(() => settingsPane?.refresh());
@@ -77,8 +84,22 @@ if (!root) {
 const params = new URLSearchParams(window.location.search);
 const tvFlag = params.get('tv');
 const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.userAgent));
-const padMode = tvMode || params.get('gamepad') === '1';
+// ?gamepad=1 (and a TV) load controller support up front. Otherwise it
+// loads on a pad's first button press (#707); ?gamepad=0 turns that off.
+const padFlag = params.get('gamepad');
+const padMode = tvMode || padFlag === '1';
 let controller: Controller | null = null;
+let bigScreen: Promise<BigScreen> | null = null;
+/** The big-screen layout on a computer: styles load the first time it may be wanted. */
+function updateBigScreen() {
+  if (tvMode) return;
+  if (!bigScreen) {
+    if (!controller && loadLayoutChoice() !== 'big') return;
+    bigScreen = import('../tv/bigScreen').then(({ mountBigScreen }) => mountBigScreen(false, () => controller?.padInput ?? false));
+  }
+  void bigScreen.then(screen => { screen.update(); settingsPane?.refresh(); });
+}
+updateBigScreen();
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
   const protocol = client.getProtocol();
   return {
@@ -108,7 +129,7 @@ let removedThisSession = false;
 // Issue #474: a server that drops the player's creature but keeps the socket
 // open would otherwise strand the player on an empty world.
 let teardownSelfRemoval: (() => void) | null = null;
-if (padMode) {
+function loadController(firstPad?: number) {
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => {
       if (login.client.getState() === 'character_list') login.client.disconnect();
@@ -119,9 +140,22 @@ if (padMode) {
     },
     () => teardownChat?.presentation.openFull(),
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
-    () => settingsPane?.refresh());
+    () => settingsPane?.refresh(), {firstPad, inputChanged: updateBigScreen});
     if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
+    updateBigScreen();
+    settingsPane?.refresh();
   });
+}
+if (padMode) loadController();
+else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
+  // Browsers announce a pad once it is touched, so players without one download nothing extra.
+  // The event can also come from stick drift: only a pad with a button down is the one in use.
+  const first = (event: Event) => {
+    window.removeEventListener('gamepadconnected', first);
+    const pad = (event as GamepadEvent).gamepad;
+    loadController(pad?.buttons.some(b => b.value > .5 || b.pressed && !b.value) ? pad.index : undefined);
+  };
+  window.addEventListener('gamepadconnected', first);
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
 let tvSettings: SettingsChoice[] = [];
@@ -332,7 +366,7 @@ const login = mountLoginScreen(root, {
     soundSettings?.destroy();
     soundSettings = bindSoundSettings(
       tvMode, () => ({x: world.playerX, y: world.playerY, z: world.playerZ}),
-      character?.worldName ?? '', () => settingsPane?.refresh(), padMode,
+      character?.worldName ?? '', () => settingsPane?.refresh(), () => controller !== null,
     );
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
@@ -347,12 +381,12 @@ const login = mountLoginScreen(root, {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
     }, () => readManualDirection() !== null);
-    teardownCombat = bindCombat(client, world, padMode, teardownCombatModes, channelLists);
+    teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists);
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
-      onSmallStatus: padMode ? text => controller?.refuseLoot(text) : undefined,
+      onSmallStatus: text => controller?.refuseLoot(text),
       channelLists,
     });
     teardownInventory?.destroy();
@@ -426,9 +460,16 @@ const login = mountLoginScreen(root, {
     // current session even across re-logins.
     settingsPane?.destroy();
     settingsPane = createSettingsPane([
-      ...(padMode ? [
+      // Controller entries appear once a pad is connected, whenever support loaded.
+      ...[
+        {kind:'choice' as const, section:'Controller' as const, defaultValue:0, label:'Button names',
+          hint:'Automatic follows the controller in use. Choose one if the names look wrong.',
+          options:familyOptions.map((label,value) => ({value,label})), visible: () => !!controller?.hasDevice,
+          get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
+          set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Classic sticks',
-          visible: () => !!controller?.hasDevice, hint:'R3 targets the next monster and L3 stops attacking.',
+          visible: () => !!controller?.hasDevice,
+          getHint: () => controller ? controller.buttonName('r3') + ' targets the next monster and ' + controller.buttonName('l3') + ' stops attacking.' : '',
           get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Leave loot on damage',
           visible: () => !!controller?.hasDevice, hint:'Return both spell buttons to combat when health drops.',
@@ -447,18 +488,19 @@ const login = mountLoginScreen(root, {
           {label:'Forget this controller',run:()=>controller?.forgetCurrent()},
         ].map(action => ({...action,kind:'action' as const,section:'Controller' as const,group:'Set up',
           visible:()=>!!controller?.hasDevice})),
-      ] : []),
-      ...(tvMode ? [
-        { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance',
+      ],
+      // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
+      ...[
+        { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance', visible: hidesTouchControls,
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', get: () => teardownCombatModes?.modes.state.chase ?? false,
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls, get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', hint: 'Prevent attacks on other players.',
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: hidesTouchControls, hint: 'Prevent attacks on other players.',
           get: () => teardownCombatModes?.modes.state.secure ?? true,
           set: (on: boolean) => teardownCombatModes?.update({secure:on}) },
-      ] : []),
+      ],
       {kind:'toggle', section:'Combat', defaultValue:true, label:'Pause chase when walking',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
@@ -475,7 +517,7 @@ const login = mountLoginScreen(root, {
         get: () => teardownMinimap?.visible ?? false,
         set: (on) => teardownMinimap?.setVisible(on),
       },
-      ...tvSettings.slice().reverse(),
+      ...(tvMode ? tvSettings : [...bigScreenSizeSettings(), layoutSetting(updateBigScreen)]).slice().reverse(),
       ...soundSettings.entries,
       {
         kind: 'toggle',
@@ -549,11 +591,12 @@ const login = mountLoginScreen(root, {
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     teardownStats = bindStats(client, document.body, [
-      ...(padMode ? [
+      ...[
         { label: 'Controller spells', onSelect: () => controller?.showEditor() },
         { label:'Focus next pane',onSelect:()=>controller?.focusPane() },
         { label: 'Close containers', onSelect: () => teardownContainers?.closeAll() },
-      ] : []),
+      ].map(item => ({...item, visible: () => controller !== null})),
+      ...(tvMode ? [] : [{ label: 'Full screen', onSelect: () => toggleFullScreen(text => teardownChat?.showGameMessage('consoleOrange', text)) }]),
       { label: 'Inventory', onSelect: () => teardownInventory?.toggle() },
       { label: 'Chat', onSelect: () => teardownChat?.presentation.openFull() },
       { label: 'Battle', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
@@ -596,7 +639,7 @@ const login = mountLoginScreen(root, {
           // refuses, frames keep arriving and logoutIntent lapses.
         },
       },
-    ], padMode ? hp => controller?.health(hp) : undefined);
+    ], hp => controller?.health(hp));
     controller?.stampMenu();
     playtest?.enterGame({
       world,
@@ -862,7 +905,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
       () => teardownCombat?.targetId ?? 0,
-      padMode && client ? (root, selfMoving) => {
+      client ? (root, selfMoving) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
           controller.bindLoot(client,teardownContainers.manager,

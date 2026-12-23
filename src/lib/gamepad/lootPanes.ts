@@ -1,3 +1,4 @@
+import { buttonName, combo } from './buttonNames';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
 import type { ContainerManager, OpenContainer } from '../containers';
 import type { ThingRef } from '../jamera/interactions';
@@ -153,8 +154,12 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   return {
     get focused() { return selected !== null; },
     get activeKey() { return selected !== null ? keyFor(selected) : null; },
-    get legend() { return 'D-pad Select · ✕ Take · Hold ✕ Actions · Create Take all · ○ Leave · Hold ○ Close' +
-      (selected !== null && manager.get(selected)?.hasParent ? ' · L1 + ○ Parent' : ''); },
+    get legend() {
+      const take = buttonName('cross'), leave = buttonName('circle');
+      return 'D-pad Select · ' + take + ' Take · Hold ' + take + ' Actions · ' + buttonName('create') + ' Take all · '
+        + leave + ' Leave · Hold ' + leave + ' Close'
+        + (selected !== null && manager.get(selected)?.hasParent ? ' · ' + combo('l1','circle') + ' Parent' : '');
+    },
     keys:() => manager.list.map(c => keyFor(c.id)),
     focus(key:string) { const c = manager.list.find(c => keyFor(c.id) === key); if (c) select(c.id); },
     leave,

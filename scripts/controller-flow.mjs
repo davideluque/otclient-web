@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 // These functions are also serialized into Chromium 79 by Puppeteer 2.
 export function fakeController() {
   const pad = {
-    id: 'Test standard controller', index: 0, mapping:'standard', connected: true,
+    // A real DualSense id: button names follow the pad family (buttonNames.ts).
+    id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, mapping:'standard', connected: true,
     buttons: Array.from({length:18}, () => ({value:0, pressed:false})), axes:[0,0,0,0],
   };
   window.surfaceScans = 0;
@@ -198,12 +199,18 @@ export async function controllerFlow(page, url, production = false, interruptedL
     await press(page,index,false);
   }
   if (!production) {
+    // On a computer, unplugging returns to keyboard and mouse without a blocking dialog (#707).
     await press(page,15);
     await page.evaluate(() => { window.testPad.connected = false; });
-    await until(() => page.evaluate(() => !!document.querySelector('[aria-label^="Controller disconnected"]')), 'disconnect notice');
+    await until(() => page.evaluate(() => !document.documentElement.classList.contains('pad-input')), 'desktop input after unplug');
+    assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label^="Controller disconnected"]')), false);
     await page.evaluate(() => { window.testPad.connected = true; });
     await press(page,15,false); await tap(page,9);
-    await until(() => page.evaluate(() => !document.querySelector('[aria-label^="Controller disconnected"]')), 'controller retry');
+    await until(() => page.evaluate(() => document.documentElement.classList.contains('pad-input')), 'controller resumes');
+    // The waking Options press may open the game menu (or be spent selecting the pad): leave it closed.
+    await delay(300);
+    if (await page.evaluate(() => !!document.querySelector('.game-menu-pane.open'))) await tap(page,9);
+    await until(() => page.evaluate(() => !document.querySelector('.game-menu-pane.open')), 'game menu closed');
   }
   if (production) {
     await until(() => page.evaluate(() => Array.from(document.body.children).some(e => /^fps \d+/m.test(e.textContent) && /atlas [1-9]/.test(e.textContent) && /repaint [0-9]+ms/.test(e.textContent))), 'renderer metrics');

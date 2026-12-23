@@ -7,7 +7,8 @@ import type { startMusic } from '../audio/player';
 const key = 'jamera.audio.v1';
 const defaultVolume = 12;
 
-export function bindSoundSettings(tv: boolean, position: () => WirePosition, world: string, refresh = () => {}, controller = tv) {
+export function bindSoundSettings(tv: boolean, position: () => WirePosition, world: string, refresh = () => {},
+  controller: boolean | (() => boolean) = tv) {
   const values = {music: defaultVolume, effects: 0, mute: !tv};
   const validVolume = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;

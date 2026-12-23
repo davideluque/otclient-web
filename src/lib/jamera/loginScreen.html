@@ -27,6 +27,15 @@
   .jamera-login > :not([hidden]) ~ p:not([hidden]) { margin-top: calc(1rem + 1em); }
   .jamera-login form > :not([hidden]) ~ :not([hidden]),
   .jamera-login .characters > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
+  /* While reconnecting, only its own message (and the diagnostics link) is on screen. */
+  .jamera-login.reconnecting > :not(.reconnect-panel):not([data-diagnostic-report]) { display: none; }
+  .jamera-login .reconnect-panel[hidden] { display: none; }
+  .jamera-login .reconnect-panel { max-width: min(40rem, 90vw); text-align: center; }
+  .jamera-login .reconnect-panel h2 { font-size: 2.2rem; color: #ffdc68; }
+  .jamera-login .reconnect-panel p { margin-top: 0.8rem; font-size: 1.3rem; line-height: 1.35; white-space: pre-line; }
+  .jamera-login .reconnect-panel .progress { font-size: 1.6rem; font-weight: 600; color: #fff; }
+  .jamera-login .reconnect-panel button { margin: 1.2rem 0.5rem 0; padding: 0.6rem 1.4rem; font-size: 1.3rem; }
+  .jamera-login .reconnect-panel .hint { font-size: 1.05rem; color: #b8b8b8; }
   .jamera-login h1 { font-size: 1.4rem; color: #9a9a9a; }
   .jamera-login form {
     display: flex; flex-direction: column;
@@ -72,8 +81,14 @@
   <button type="submit">Log in</button>
 </form>
 <button type="button" data-role="server" hidden></button>
-<button type="button" data-role="reconnect" hidden>Reconnect</button>
-<button type="button" data-role="give-up" hidden>Return to login</button>
+<section class="reconnect-panel" data-role="reconnect-panel" role="group" aria-label="Connection lost" hidden>
+  <h2>Connection lost</h2>
+  <p data-role="reconnect-reason" role="status"></p>
+  <p class="progress" data-role="reconnect-progress"></p>
+  <button type="button" data-role="try-now">Try now</button>
+  <button type="button" data-role="give-up">Return to login</button>
+  <p class="hint" data-role="reconnect-hint"></p>
+</section>
 <div class="status" data-role="status">Idle.</div>
 <button type="button" data-role="cancel-queue" hidden>Cancel queue</button>
 <div class="error" data-role="error"></div>

@@ -31,7 +31,11 @@ If the app offers **Live server** and **Local server**, it opens the marked one 
 
 Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. The D-pad highlights account and password fields. Press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Number fields open a number pad. The QWERTY keyboard has Shift and a separate Symbols page. Press □ to delete, △ for a space, Options to finish or ○ to cancel. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. Saving the account and saving the password are separate choices on this TV.
 
-After an unexpected game connection loss, choose **Reconnect** to return to the same character, or **Retry** to go back to login. Manual retries wait one then two seconds after failures.
+After an unexpected connection loss the game goes back to the same character by itself. **Connection lost** shows the reason, the attempt and a countdown. It tries at once, then after 1, 2, 4, 8 and every 15 seconds, for about two minutes.
+
+- **Try now** (selected, ✕) skips the wait. **Return to login** (or ○) stops. For the first second and a half the controller cannot choose Return to login, so a button you were pressing in the game does nothing.
+- After the last attempt, after a login block, or when you had not played for 10 minutes, it waits for you to choose **Reconnect**.
+- A wrong password, a ban or a similar refusal stops at the login form with the server's text. Logging out and dying never reconnect.
 
 | During play | What happens |
 |---|---|

@@ -248,11 +248,13 @@ test('sleeping controller and closed game can both be dismissed with no pad', as
   await page.waitForTimeout(150); await unplug();
   await page.getByRole('button',{name:'Continue without controller'}).click();
   await expect(disconnected).toHaveCount(0);
-  await page.evaluate(() => window.dropMockSession());
-  const network = page.getByRole('dialog',{name:/Game connection closed/});
+  await page.evaluate(() => window.dropMockSession(true));
+  const network = page.getByRole('group',{name:'Connection lost'});
   await expect(network).toBeVisible();
+  // Back is ignored while a press may still be meant for the game.
+  await page.waitForTimeout(1600);
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:461,bubbles:true})));
-  await expect(network).toHaveCount(0);
+  await expect(network).toBeHidden();
   await expect(page.getByLabel('Account number')).toBeVisible();
 });
 
@@ -543,11 +545,11 @@ if (process.env.TV_STRESS === '1') for (const rate of [4,6]) {
 
 test('TV relaunch probes the host and ends a silent game session', async ({page}) => {
   await fallbackSession(page);
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent('webOSRelaunch')));
+  await page.evaluate(() => { window.mockOffline = true; document.dispatchEvent(new CustomEvent('webOSRelaunch')); });
   await expect(page.getByText('Checking game connection…')).toBeVisible();
   // This mock sends no periodic server pings. An idle socket stays silent.
-  await expect(page.getByRole('dialog',{name:/Game connection closed/})).toBeVisible({timeout:18000});
-  await page.getByRole('button',{name:'Retry'}).click();
+  await expect(page.getByRole('group',{name:'Connection lost'})).toBeVisible({timeout:18000});
+  await page.getByRole('button',{name:'Return to login'}).click();
   await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
 });
 

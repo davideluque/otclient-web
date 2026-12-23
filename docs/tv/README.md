@@ -66,6 +66,7 @@ On a fresh Linux test host, install Playwright’s software-browser prerequisite
 
 - Any Node manager works. With asdf, run commands with `ASDF_NODEJS_VERSION` set to an installed Node 24.
 - Run `npx playwright install --only-shell chromium` once before `npm run tv:smoke` on a new machine.
+- After standby the app checks the game connection for up to 12 seconds and, if it is gone, reconnects by itself (see [CONTROLS](CONTROLS.md)). On 8.60 it also notices a silent network loss after about 15 seconds, because that server pings every five. 7.6 servers wait for the connection to close.
 - On macOS with the firewall on, Node must accept incoming connections, or the TV's requests to the HTTP and WS ports are silently dropped in stealth mode. Remove the exception after the session if you do not want it permanent.
 - After `npm run tv:build`, close and relaunch the app with `ares-launch -d "$TV_DEVICE" --close org.otclient.tv` and `npm run tv:launch`. If the app stays in the background, open OTClient from TV Home.
 - `npm run tv:serve` already runs the proxy. Do not start `npm run proxy` or `proxy:jamera` alongside it, since both use the WS port.

@@ -6,7 +6,6 @@ import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
 import type { GameClient } from '../net/common/GameClient';
-import { OutputPacket } from '../net/common/OutputPacket';
 import type { WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
@@ -133,9 +132,7 @@ let removedThisSession = false;
 let teardownSelfRemoval: (() => void) | null = null;
 function loadController(firstPad?: number) {
   void import('../gamepad/runtime').then(({ mountController }) => {
-    controller = mountController(tvMode, () => {
-      if (login.client.getState() === 'character_list') login.client.disconnect();
-    }, text => {
+    controller = mountController(tvMode, () => login.back(), text => {
       // Controller phrases can carry a typed /pt verdict; keep it local.
       if (teardownChat?.manager.handleLocalCommand(text)) return;
       login.client.send(login.client.getProtocol().chat.buildSay(text));
@@ -263,16 +260,14 @@ const login = mountLoginScreen(root, {
     assetPipeline.load();
     return assetPipeline.ready();
   },
-  onReconnectStart: () => controller?.dismissNetworkNotice(),
   // Context creation is one long task (~130 ms on a desktop CPU, several
   // times that on a TV). Run it, and the atlas upload, while the login
   // handshake and the character pick are in flight instead of at entry.
   // A task of its own: the status line paints first, and an autologin
   // that starts during this module's evaluation finds its state ready.
   onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
-  autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
-  onLeaveGame: (reconnect, giveUp) => {
+  onLeaveGame: (reconnecting) => {
     soundSettings?.destroy();
     soundSettings = undefined;
     if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
@@ -286,7 +281,7 @@ const login = mountLoginScreen(root, {
       window.dispatchEvent(new Event('tv-world-left'));
       document.querySelector('.tv-render-error')?.remove();
     }
-    controller?.leave(!(logoutIntent?.pending ?? false) && !diedThisSession, reconnect, giveUp);
+    controller?.leave(!reconnecting && !(logoutIntent?.pending ?? false) && !diedThisSession);
     removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;
@@ -1045,9 +1040,7 @@ function startPingLoop(client: GameClient): void {
       return;
     }
     try {
-      const packet = new OutputPacket();
-      packet.addU8(client.getProtocol().clientOpcodes.Ping);
-      client.send(packet);
+      client.ping();
     } catch (err) {
       debugConsole?.warn('[jamera] ping failed:', (err as Error).message);
     }

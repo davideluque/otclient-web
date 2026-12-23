@@ -242,11 +242,12 @@ export async function checkLayout(page, info, width, height) {
   await safe(page.getByRole('dialog',{name:'Controller recovery'}));
   await shot('remote-recovery');
   await page.keyboard.press('Escape');
-  await page.evaluate(() => window.dropMockSession());
-  const closed = page.getByRole('dialog',{name:/Game connection closed/});
+  await page.evaluate(() => window.dropMockSession(true));
+  const closed = page.getByRole('group',{name:'Connection lost'});
   await safe(closed);
   await shot('connection-closed');
-  await closed.getByRole('button',{name:'Retry'}).click();
+  await closed.getByRole('button',{name:'Return to login'}).click();
+  await page.evaluate(() => { window.mockOffline = false; });
   await page.getByLabel('Account number').fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
@@ -259,7 +260,7 @@ export async function checkLayout(page, info, width, height) {
   await page.evaluate(() => window.dropMockSession());
   await expect(page.getByLabel('Account number')).toBeVisible();
   await safe(page.locator('.death-card'));
-  await expect(closed).toHaveCount(0);
+  await expect(closed).toBeHidden();
   await page.reload();
   await page.waitForSelector('.tv-button-guide');
   await page.evaluate(() => { setTimeout(() => { throw Error('Layout check'); }); });

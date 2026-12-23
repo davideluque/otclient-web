@@ -61,7 +61,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `settings-look` (TV) | From the sofa, change a choice and slider in Display, use L1/R1 and reset with △. Count clipped rows, lost focus and unreadable labels. |
 | `padloot` (TV) | Open a corpse with the pad and immediately hold ✕ when its first slot is marked. Report whether Actions opened on that first hold. Count missed and duplicate takes over five stacks, then take damage while selecting a slot. Report whether combat controls returned on that hit. |
 | `interact` (TV, formerly `padtile`) | Face a door and a ladder, then stand over a corpse. Try R3 on all three and hold for options. Count missed actions out of three, text prompts while walking and flashes after each press. Expect zero walking prompts and one flash per use. |
-| `reconnect` (TV) | After a drop, reconnect with the pad. Report the number of attempts to return to the same character. |
+| `reconnect` (TV) | After a drop, wait: the game reconnects by itself. Report the attempt number it showed and whether you returned to the same character. |
 | `padhold` (TV) | In the default layout, tap L3 to acquire a target and hold L3 for one second to clear it. Repeat five times. Report missed or doubled actions out of ten, then verify Classic R3 and L3. |
 | `padaction` (TV) | Your verdict only: controller slots for Target next monster and Stop attacking. |
 | `metrics` (TV) | At game entry: whether `metrics=1` was in the launch URL and whether the readout is showing. Relaunch without the flag once with Show metrics off and once with it on, then compare the two entries. |

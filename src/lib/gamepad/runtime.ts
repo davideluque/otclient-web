@@ -287,22 +287,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     button.dataset.padBack = '';
     button.focus();
   }
-  function dismissNetworkNotice() {
-    if (!closedGame) return;
-    closedGame.close();
-    closedGame = null;
-    reset();
-  }
-  function networkNotice(reconnect?: () => void, giveUp?: () => void) {
+  /** The game ended and nothing brings it back. While reconnecting, the login screen speaks for itself. */
+  function networkNotice() {
     const panel = dialog('Game connection closed. Retry to return to login.');
     closedGame = panel;
     const retry = panel.button('Retry', () => {
-      giveUp?.();
       panel.close(); closedGame = null; reset();
       if (id && !profile && !controllerPaused) startCalibration();
-    });
-    if (reconnect) panel.button('Reconnect', () => {
-      reconnect();
     });
     retry.dataset.padBack = '';
     retry.focus();
@@ -516,7 +507,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     state = state.mode === 'pane' ? transferPaneFocus(state,snapshot,now)
       : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures,bendWalk);
   }
-  function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
+  function leave(notice: boolean) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
@@ -526,7 +517,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
     reset();
-    if (disconnected) networkNotice(reconnect, giveUp);
+    if (notice) networkNotice();
   }
   return { get heldDirection() { return state.held; }, get blocksMovement() { return !!currentScope() || document.hidden; },
     stillHolding(dir: WalkDirection) {
@@ -597,7 +588,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     get padInput() { return input.pad; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
     showSpellTip() { spellTip.showAgain(); },
-    useStandard, forgetCurrent, leave, dismissNetworkNotice, showEditor, startCalibration, showTester, stampMenu,
+    useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); input.destroy();
       document.documentElement.classList.remove('tv-modal-open', 'pad-input');

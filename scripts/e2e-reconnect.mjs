@@ -20,7 +20,24 @@ async function drop(page, reason = 'fixture drop session') {
   await expect(page.locator('.jamera-login')).toBeVisible();
 }
 
+/** Decide what happens to each account login: pass, stay silent, or close with a proxy code. */
+async function gateLogins(page) {
+  const gate = { mode: 'pass', logins: 0 };
+  await page.routeWebSocket(/\/login(\?|$)/, route => {
+    gate.logins++;
+    if (gate.mode === 'pass') route.connectToServer();
+    else if (gate.mode !== 'silent') setTimeout(() => route.close(gate.mode), 50);
+  });
+  return gate;
+}
+const LIMIT = { code: 1013, reason: 'limit reached' };
+const lost = page => page.getByRole('group', { name: 'Connection lost' });
+const inGame = page => expect(page.locator('.jamera-login')).toBeHidden();
+/** The controller cannot leave the message for its first moment. */
+const pastStrayPress = page => page.waitForTimeout(1600);
+
 test('login field lifetime across visibility changes, an actual drop, logout and account edits', async ({page}) => {
+  const gate = await gateLogins(page);
   await enter(page);
   const existingPassword = () => page.getByLabel('Password',{exact:true}).evaluate(el => el.value === 'mock-session-only');
   expect(await existingPassword()).toBe(true);
@@ -30,30 +47,39 @@ test('login field lifetime across visibility changes, an actual drop, logout and
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
   });
   expect(await existingPassword()).toBe(true);
+  gate.mode = LIMIT;
   await drop(page);
+  await expect(lost(page)).toBeVisible();
+  await page.getByRole('button',{name:'Return to login'}).click();
+  gate.mode = 'pass';
   expect(await existingPassword()).toBe(true);
   await page.getByLabel('Account number').fill('2');
-  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
+  await expect(lost(page)).toBeHidden();
   expect(await existingPassword()).toBe(true);
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
   await page.locator('.game-menu-btn').click();
+  const before = gate.logins;
   await page.getByRole('button',{name:'Log out',exact:true}).click();
   await expect(page.locator('.jamera-login')).toBeVisible();
   expect(await existingPassword()).toBe(true);
-  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await expect(lost(page)).toBeHidden();
+  expect(gate.logins).toBe(before);
   await page.reload();
   expect(await existingPassword()).toBe(false);
 });
 
 test('an unexpected loss offers a report on the recovery screen and reconnect clears it', async ({page}) => {
+  const gate = await gateLogins(page);
   await enter(page);
+  gate.mode = LIMIT;
   await drop(page);
   const link = page.locator('.jamera-login').getByRole('link', {name:'Save diagnostics'});
   await expect(link).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
   expect(download.suggestedFilename()).toMatch(/diagnostic/);
-  await page.getByRole('button',{name:'Reconnect'}).click();
+  gate.mode = 'pass';
   await expect(page.locator('.game-menu-btn')).toBeVisible();
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
   await page.locator('.game-menu-btn').click();
@@ -62,135 +88,162 @@ test('an unexpected loss offers a report on the recovery screen and reconnect cl
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
 });
 
-test('mock drop reconnects to the second character originally selected', async ({page}) => {
+test('a drop returns to the second character originally selected without a press', async ({page}) => {
   await enter(page,'46811');
-  await drop(page);
-  await page.getByRole('button',{name:/Reconnect/}).click({timeout:4000});
-  await expect(page.locator('.jamera-login')).toBeHidden();
+  const dropped = page.waitForEvent('websocket', ws => ws.url().endsWith('/game'));
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+  await page.locator('.full-chat-input-row input').fill('fixture drop session');
+  await page.locator('.full-chat-input-row button').click();
+  await dropped;
+  await inGame(page);
   await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId)?.name === 'Trinity');
 });
 
-
-test('a refusal backs off and stops after three attempts without storing the credential', async ({page}) => {
-  await enter(page,'46803');
-  await drop(page,'fixture refuse reconnect');
-  const retry = page.getByRole('button',{name:'Reconnect',exact:true});
-  for (let i = 0; i < 3; i++) {
-    await retry.click();
-    if (i < 2) {
-      await expect(page.getByText('Mock login refused.')).toBeVisible();
-      await expect(retry).toBeDisabled();
-      await expect(retry).toBeEnabled();
-    }
-  }
-  await expect(page.getByText(/Reconnect attempts exhausted/)).toBeVisible();
-  await expect(retry).toHaveCount(0);
+test('a busy proxy is retried with a countdown and plain words, without storing the credential', async ({page}) => {
+  const gate = await gateLogins(page);
+  await enter(page);
+  gate.mode = LIMIT;
+  await drop(page);
+  await expect(lost(page)).toContainText('Too many connections to the server');
+  await expect(lost(page)).toContainText(/Reconnecting in \d+ s \(attempt [3-9]\)/, {timeout:8000});
   expect(await page.evaluate(() => [localStorage,sessionStorage].every(storage =>
     Object.values(storage).every(value => !value.includes('mock-session-only'))))).toBe(true);
+  gate.mode = {code:1011,reason:'target'};
+  await page.getByRole('button',{name:'Try now'}).click();
+  await expect(lost(page)).toContainText('The game server is not available');
+  gate.mode = 'pass';
+  const before = gate.logins;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await inGame(page);
+  expect(gate.logins).toBe(before + 1);
 });
 
-test('controller Reconnect returns to the same character and subsequent deliberate logout stays logged out', async ({page}) => {
+test('a final login refusal stops at the form with the server text', async ({page}) => {
+  const gate = await gateLogins(page);
+  await enter(page,'46803');
+  await drop(page,'fixture refuse reconnect');
+  await expect(page.getByText('Mock login refused.')).toBeVisible();
+  await expect(lost(page)).toBeHidden();
+  await expect(page.getByRole('button',{name:'Log in'})).toBeEnabled();
+  await page.waitForTimeout(2500);
+  expect(gate.logins).toBe(2);
+});
+
+test('a controller alone waits, tries now, returns to login and stays logged out after logout', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);
+  const gate = await gateLogins(page);
   await enter(page,'46804',true);
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,10);
+  gate.mode = LIMIT;
   await drop(page);
-  await select(page,'[data-pad-dialog]', 'Reconnect');
-  await expect(page.locator('.jamera-login')).toBeHidden();
+  const tryNow = page.getByRole('button',{name:'Try now'});
+  await expect(tryNow).toBeFocused();
+  const box = await lost(page).boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  expect(box.y + box.height).toBeLessThanOrEqual(720);
+  // Back pressed as the connection drops belongs to the game.
+  await tap(page,1);
+  await expect(lost(page)).toBeVisible();
+  await expect(lost(page)).toContainText(/attempt [4-9]/, {timeout:9000});
+  gate.mode = 'pass';
+  await tap(page,0);
+  await inGame(page);
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
+  gate.mode = LIMIT;
+  await page.evaluate(() => window.dropMockSession());
+  await expect(lost(page)).toBeVisible();
+  await pastStrayPress(page);
+  await select(page,'.jamera-login','Return to login');
+  await expect(lost(page)).toBeHidden();
+  await expect(page.getByRole('button',{name:'Log in'})).toBeEnabled();
+  gate.mode = 'pass';
+  await select(page,'.jamera-login','Log in');
+  await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await inGame(page);
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Log out',exact:true}).click();
   await expect(page.locator('.jamera-login')).toBeVisible();
-  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
+  await expect(lost(page)).toBeHidden();
+});
+
+test('a button held through the drop presses nothing', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await page.addInitScript(fakeController);
+  const gate = await gateLogins(page);
+  await enter(page,'46806',true);
+  await page.waitForFunction(() => window.padPolls > 2);
+  await tap(page,10);
+  gate.mode = 'silent';
+  await page.evaluate(() => { window.testPad.buttons[0] = {pressed:true,value:1}; window.testPad.timestamp++; });
+  await page.evaluate(() => window.dropMockSession());
+  await expect(lost(page)).toContainText('attempt 1');
+  await pastStrayPress(page);
+  await expect(lost(page)).toContainText('attempt 1');
+  expect(gate.logins).toBe(2);
 });
 
 test.describe('touchscreen', () => {
   test.use({hasTouch:true,isMobile:true});
-  test('a close delivered just after the page becomes visible still reconnects once', async ({page}) => {
-    let games = 0;
-    page.on('websocket', ws => { if (ws.url().endsWith('/game')) games++; });
+  test('returning to the page tries at once', async ({page}) => {
+    const gate = await gateLogins(page);
     await page.addInitScript(fakeController);
     await enter(page,'46807',false,true);
+    gate.mode = LIMIT;
+    await page.evaluate(() => window.dropMockSession());
+    await expect(lost(page)).toContainText(/Reconnecting in \d+ s \(attempt 4\)/, {timeout:9000});
+    gate.mode = 'pass';
+    const before = gate.logins;
     await page.evaluate(() => {
       Object.defineProperty(document,'hidden',{value:true,configurable:true});
       document.dispatchEvent(new Event('visibilitychange'));
       Object.defineProperty(document,'hidden',{value:false,configurable:true});
       document.dispatchEvent(new Event('visibilitychange'));
-      window.dropMockSession();
     });
-    await expect.poll(() => games).toBe(2);
-    await expect(page.locator('.jamera-login')).toBeHidden();
-    await expect(page.getByRole('dialog',{name:/Game connection closed/})).toHaveCount(0);
-    await page.evaluate(() => window.dropMockSession());
-    await expect(page.getByRole('dialog',{name:/Game connection closed/})).toBeVisible();
-    expect(games).toBe(2);
-  });
-
-  test('returning to the page makes only one automatic attempt',async ({page}) => {
-    let logins = 0;
-    page.on('websocket', ws => { if (ws.url().endsWith('/login')) logins++; });
-    await enter(page,'46805');
-    await drop(page,'fixture refuse reconnect');
-    const visible = () => page.evaluate(() => {
-      Object.defineProperty(document,'hidden',{value:true,configurable:true});
-      document.dispatchEvent(new Event('visibilitychange'));
-      Object.defineProperty(document,'hidden',{value:false,configurable:true});
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await visible();
-    await expect(page.getByText('Mock login refused.')).toBeVisible();
-    await expect(page.getByRole('button',{name:'Reconnect'})).toBeEnabled();
-    await visible();
-    await page.waitForTimeout(250);
-    expect(logins).toBe(2);
+    await inGame(page);
+    expect(gate.logins).toBe(before + 1);
   });
 });
 
-
-test('a game-handshake refusal during TV reconnect leaves the backoff and exit on screen', async ({page}) => {
+test('a final game-login refusal during TV reconnect stops at the form with the server text', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);
   await enter(page,'46808',true);
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,10);
   await drop(page,'fixture refuse game reconnect');
-  await select(page,'[data-pad-dialog]','Reconnect');
   await expect(page.getByText('Mock character refused.')).toBeVisible();
-  await expect(page.getByRole('dialog',{name:/Game connection closed/})).toHaveCount(0);
-  await select(page,'.jamera-login','Return to login');
-  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
+  await expect(lost(page)).toBeHidden();
+  await expect(page.getByRole('button',{name:'Log in'})).toBeEnabled();
 });
 
 test('give up while the login request is awaiting a character list never re-enters a game', async ({page}) => {
-  let games = 0, logins = 0, held;
+  let games = 0;
   page.on('websocket', ws => { if (ws.url().endsWith('/game')) games++; });
-  await page.routeWebSocket(/\/login$/, route => {
-    if (++logins === 1) { route.connectToServer(); return; }
-    held = route;
-  });
+  const gate = await gateLogins(page);
   await enter(page,'46809');
+  gate.mode = 'silent';
   await drop(page);
-  await page.getByRole('button',{name:'Reconnect'}).click();
-  await expect.poll(() => Boolean(held)).toBe(true);
+  await expect.poll(() => gate.logins).toBe(2);
   await page.getByRole('button',{name:'Return to login'}).click();
   await expect(page.getByRole('button',{name:'Log in'})).toBeEnabled();
-  await expect(page.getByRole('button',{name:'Reconnect'})).toHaveCount(0);
+  await expect(lost(page)).toBeHidden();
   expect(games).toBe(1);
 });
-
 
 test('cancelling a queued reconnect returns to the login form and disarms every retry', async ({page}) => {
   let gameConnections = 0;
   page.on('websocket', ws => { if (ws.url().endsWith('/game')) gameConnections++; });
   await enter(page, '46810');
   await drop(page);
-  await page.getByRole('button', {name: 'Reconnect', exact: true}).click();
   await expect(page.getByRole('button', {name: 'Cancel queue'})).toBeVisible();
   await page.getByRole('button', {name: 'Cancel queue'}).click();
   await expect(page.getByRole('button', {name: 'Log in'})).toBeEnabled();
-  await expect(page.getByRole('button', {name: 'Reconnect', exact: true})).toHaveCount(0);
-  await expect(page.getByRole('button', {name: 'Return to login'})).toHaveCount(0);
+  await expect(lost(page)).toBeHidden();
   await page.waitForTimeout(4500);
   expect(gameConnections).toBe(2); // initial admission and queued reconnect
 });

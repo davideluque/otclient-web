@@ -71,6 +71,16 @@ describe('bindCombatModes', () => {
     expect(second.sent[0]).toEqual([0xa0, 3, 0, 1]);
   });
 
+  it('does not count the login sync as something the player did', () => {
+    const { client } = makeClient();
+    const send = vi.spyOn(client, 'send');
+    const binding = bindCombatModes(client);
+    expect(send).toHaveBeenLastCalledWith(expect.anything(), false);
+    btn('fight').click();
+    expect(send).toHaveBeenLastCalledWith(expect.anything(), true);
+    binding.destroy();
+  });
+
   it('falls back to safe defaults when persisted combat modes are invalid', () => {
     localStorage.setItem('jamera.combatModes', JSON.stringify({ fightMode: 0, chase: 'yes', secure: 'no' }));
     const { client, sent } = makeClient();

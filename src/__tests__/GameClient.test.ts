@@ -22,7 +22,7 @@ class MockWebSocket {
   sent: unknown[] = [];
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
 
   constructor(url: string) {
@@ -40,9 +40,9 @@ class MockWebSocket {
     this.readyState = MockWebSocket.CLOSED;
   }
 
-  emitClose(): void {
+  emitClose(code = 1006, reason = ''): void {
     this.readyState = MockWebSocket.CLOSED;
-    this.onclose?.();
+    this.onclose?.({ code, reason } as CloseEvent);
   }
 
   send(data: unknown): void {

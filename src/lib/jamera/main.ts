@@ -6,7 +6,6 @@ import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
 import type { GameClient } from '../net/common/GameClient';
-import { OutputPacket } from '../net/common/OutputPacket';
 import type { WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
@@ -58,7 +57,7 @@ import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
 import { spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
-import { defaultProxyUrl, resolveProxyOverride } from './proxyUrl';
+import { resolveProxyOverride, resolveServer, switchedServerUrl } from './proxyUrl';
 import { parseRsaModulus } from '../net/createProtocol';
 import { resolveClientVersion } from '../clientVersion';
 import { isDevServer } from '../devServer';
@@ -133,9 +132,7 @@ let removedThisSession = false;
 let teardownSelfRemoval: (() => void) | null = null;
 function loadController(firstPad?: number) {
   void import('../gamepad/runtime').then(({ mountController }) => {
-    controller = mountController(tvMode, () => {
-      if (login.client.getState() === 'character_list') login.client.disconnect();
-    }, text => {
+    controller = mountController(tvMode, () => login.back(), text => {
       // Controller phrases can carry a typed /pt verdict; keep it local.
       if (teardownChat?.manager.handleLocalCommand(text)) return;
       login.client.send(login.client.getProtocol().chat.buildSay(text));
@@ -159,7 +156,16 @@ else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
   };
   window.addEventListener('gamepadconnected', first);
 }
+// An explicit ?proxy= also names the diagnostics sinks (TV logs, telemetry, playtest).
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
+const server = resolveServer({
+  search: window.location.search,
+  location: window.location,
+  isDev: import.meta.env.DEV,
+  liveServer: import.meta.env.VITE_LIVE_SERVER as string | undefined,
+  localServer: import.meta.env.VITE_LOCAL_SERVER as string | undefined,
+  storage: deviceStorage(),
+});
 let tvSettings: Explained<SettingsChoice>[] = [];
 let soundSettings: ReturnType<typeof bindSoundSettings> | undefined;
 if (tvMode) {
@@ -189,14 +195,15 @@ const rendererPreference = params.get('renderer') === 'webgpu' ? 'webgpu' : 'web
 const selfMotionMode = resolveSelfMotionMode(params.get('selfmotion'));
 // Dev-server convenience: land straight in the game on every reload so
 // changes are visible immediately. ?autologin=0 opts out (e.g. to test
-// the login form itself); production builds never auto-login.
-const autoLogin = import.meta.env.DEV && params.get('autologin') !== '0'
+// the login form itself); production builds never auto-login, and neither
+// does the live server.
+const autoLogin = import.meta.env.DEV && server.selected === 'local' && params.get('autologin') !== '0'
   ? { account: 1, password: '1' }
   : undefined;
 // Dev telemetry: stream walk/render events to the proxy's /telemetry
 // sink (same host/port as the game bridge) for offline aggregation.
-// ?telemetry=0 opts out; production builds never stream.
-if (import.meta.env.DEV && params.get('telemetry') !== '0' && proxyUrl) {
+// ?telemetry=0 opts out; production builds and the live server never stream.
+if (import.meta.env.DEV && server.selected === 'local' && params.get('telemetry') !== '0' && proxyUrl) {
   // Diagnostics must never take the game down: a throwing init (e.g. a
   // secure-context-only API on plain http) would kill the whole module
   // graph from top level — exactly the failure telemetry exists to see.
@@ -235,7 +242,11 @@ const proxyProbe = params.get('metrics') === '1'
   : undefined;
 
 const login = mountLoginScreen(root, {
-  proxyUrl,
+  proxyUrl: server.url,
+  server: server.canSwitch ? {
+    selected: server.selected,
+    change: () => window.location.replace(switchedServerUrl(window.location.href, server.selected)),
+  } : undefined,
   proxyProbe,
   clientVersion,
   profileVersion,
@@ -249,16 +260,14 @@ const login = mountLoginScreen(root, {
     assetPipeline.load();
     return assetPipeline.ready();
   },
-  onReconnectStart: () => controller?.dismissNetworkNotice(),
   // Context creation is one long task (~130 ms on a desktop CPU, several
   // times that on a TV). Run it, and the atlas upload, while the login
   // handshake and the character pick are in flight instead of at entry.
   // A task of its own: the status line paints first, and an autologin
   // that starts during this module's evaluation finds its state ready.
   onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
-  autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
-  onLeaveGame: (reconnect, giveUp) => {
+  onLeaveGame: (reconnecting) => {
     soundSettings?.destroy();
     soundSettings = undefined;
     if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
@@ -272,7 +281,7 @@ const login = mountLoginScreen(root, {
       window.dispatchEvent(new Event('tv-world-left'));
       document.querySelector('.tv-render-error')?.remove();
     }
-    controller?.leave(!(logoutIntent?.pending ?? false) && !diedThisSession, reconnect, giveUp);
+    controller?.leave(!reconnecting && !(logoutIntent?.pending ?? false) && !diedThisSession);
     removedThisSession = false;
     logoutIntent?.dispose();
     logoutIntent = null;
@@ -436,7 +445,7 @@ const login = mountLoginScreen(root, {
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();
-    const mapWorld = exploredMapKey(proxyUrl ?? defaultProxyUrl(), character);
+    const mapWorld = exploredMapKey(server.url, character);
     teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
@@ -1031,9 +1040,7 @@ function startPingLoop(client: GameClient): void {
       return;
     }
     try {
-      const packet = new OutputPacket();
-      packet.addU8(client.getProtocol().clientOpcodes.Ping);
-      client.send(packet);
+      client.ping();
     } catch (err) {
       debugConsole?.warn('[jamera] ping failed:', (err as Error).message);
     }
@@ -1041,6 +1048,11 @@ function startPingLoop(client: GameClient): void {
 
   sendPing();
   pingIntervalId = setInterval(sendPing, PING_INTERVAL_MS);
+}
+
+/** localStorage, or null where the browser refuses it. */
+function deviceStorage(): Storage | null {
+  try { return window.localStorage; } catch { return null; }
 }
 
 /**

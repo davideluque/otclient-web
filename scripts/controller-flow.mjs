@@ -33,8 +33,10 @@ export function fakeController() {
     }
     constructor(url, protocols) {
       super(url, protocols);
+      // Automatic reconnects fail like a dead network until mockOffline is cleared.
+      if (window.mockOffline) this.close();
       if (new URL(url).pathname !== '/game') return;
-      window.dropMockSession = () => this.close();
+      window.dropMockSession = (offline = false) => { window.mockOffline = offline; this.close(); };
       let pending = new Uint8Array(0);
       this.addEventListener('message', event => {
         let bytes = new Uint8Array(event.data);
@@ -242,9 +244,11 @@ export async function controllerFlow(page, url, production = false, interruptedL
     assert.equal(await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:461,bubbles:true,cancelable:true}))),false);
     await until(() => page.evaluate(() => !document.querySelector('.game-menu-pane.open')), 'remote Back');
     if (onWorldReady) await onWorldReady();
-    await page.evaluate(() => window.dropMockSession());
-    await until(() => page.evaluate(() => !!document.querySelector('[aria-label^="Game connection closed"]')), 'connection retry');
-    await tap(page,0);
+    await page.evaluate(() => window.dropMockSession(true));
+    await until(() => page.evaluate(() => !document.querySelector('[data-role="reconnect-panel"]').hidden), 'reconnect screen');
+    // Back leaves it once a press can no longer be meant for the game.
+    await delay(1600);
+    await tap(page,1);
     assert.equal(await page.evaluate(() => document.querySelector('.jamera-login').hidden || !!document.querySelector('.controller-hud')),false);
     return baseline;
   }

@@ -3,6 +3,7 @@ import type { InputPacket } from '../common/InputPacket';
 import { otservRsaModulus, RSA_BLOCK_SIZE, rsaEncrypt } from '../common/rsa';
 import type { XteaKey } from '../common/xtea';
 import type { GameChallenge, LoginQueue } from '../common/types';
+import { refusalClassifier } from '../common/reconnect';
 import { ClientOp, ServerOp } from './opcodes';
 
 /**
@@ -144,3 +145,23 @@ export function readQueue(packet: InputPacket): LoginQueue | null {
   packet.skip(1);
   return { message: packet.getString(), seconds: packet.getU8() };
 }
+
+/**
+ * Refusals that pass by themselves (protocolgame.cpp ProtocolGame::login,
+ * connect and onRecvFirstMessage; protocollogin.cpp). First lines only.
+ */
+const TEMPORARY_REFUSALS = [
+  'You are already logging in.',
+  'You are already logged in.',
+  'Character data is still being saved. Please try again in a few seconds.',
+  'Login timed out waiting for save to complete.',
+  'The game is just going down.',
+  'Server is currently closed.',
+  'Gameworld is starting up. Please wait.',
+  // The dropped session is still online.
+  'You may only login with one character',
+];
+/** The brute-force limiter's five-minute block (LoginAttemptLimiter). */
+const LOGIN_BLOCK = 'Too many failed login attempts. Please try again later.';
+
+export const classifyRefusal = refusalClassifier(TEMPORARY_REFUSALS, LOGIN_BLOCK);

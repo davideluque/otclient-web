@@ -87,6 +87,16 @@ npm run assets:placeholder -- <server>/data <out dir>
 
 Both refuse to write into a git work tree. `npm run assets:roles -- <server>/data <out.json>` writes only what the server does with its items (stairs, doors, food, names); the other two commands include it. [Asset format and details](docs/assets-860.md)
 
+### Live and local server
+
+Set `VITE_LIVE_SERVER=wss://game.example/ws` in the git-ignored `.env.local` and the client connects there by default. A **Server: Live / Local** button on the login screen changes to the local proxy and back. The device remembers the choice, and a controller can use the button. `?server=local` and `?server=live` do the same from the address bar. They only choose between the configured addresses.
+
+- Without `VITE_LIVE_SERVER`, a dev server uses only the local proxy (`VITE_LOCAL_SERVER`, by default `:8090` of the page's host) and shows no button.
+- A production build uses its own origin as the live server. It shows the button only on a device that has opened `?server=local` once, so other players never see it. Clearing the site's data hides it again.
+- A valid `?proxy=` wins over both and hides the button.
+- Automatic login and development telemetry run only against the local server.
+- A page served by your dev server reaches the live proxy only if the proxy allows that page's origin (`WS_ALLOWED_ORIGINS`) and no site password blocks it. Otherwise open the hosted page itself.
+
 ## Playing from your phone (same Wi‑Fi)
 
 In dev the client points its bridge at `:8090` of **whatever host loaded the

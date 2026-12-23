@@ -1,4 +1,4 @@
-import { reconnectDelay } from '../net/common/reconnect';
+import { createReconnector, type ReconnectStatus } from '../net/common/reconnect';
 import { GameClient } from '../net/common/GameClient';
 import type { GameClientState, GameClientEvents } from '../net/common/GameClient';
 import type { CharacterInfo } from '../net/common/types';
@@ -6,7 +6,7 @@ import type { ProxyProbePort } from '../net/common/proxyProbe';
 import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
-import { defaultProxyUrl } from './proxyUrl';
+import { defaultProxyUrl, type ServerName } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
 import templateHtml from './loginScreen.html?raw';
@@ -28,6 +28,9 @@ export interface MountOptions {
    * page's own origin (wss://) in production.
    */
   proxyUrl?: string;
+
+  /** Show the server button: which server is selected, and how to change to the other one. */
+  server?: { selected: ServerName; change: () => void };
 
   /**
    * Tibia client version sent in the login packet. Canonical 7.6 servers
@@ -66,13 +69,12 @@ export interface MountOptions {
    * Invoked when the session leaves the game world (in_game → anything
    * else, e.g. a kick or disconnect). Pair with onEnterGame to tear down
    * per-session UI — input, chat, HUD — instead of leaving it mounted
-   * over the re-shown login screen.
+   * over the re-shown login screen. `reconnecting`: the login screen is
+   * bringing the player back and says so itself.
    */
-  onLeaveGame?: (reconnect?: () => void, giveUp?: () => void) => void;
-  /** Distinguish an interrupted game from a handshake or an intentional exit. */
+  onLeaveGame?: (reconnecting: boolean) => void;
+  /** Whether the session that just ended was interrupted, not left on purpose (logout, death). */
   allowReconnect?: () => boolean;
-  autoReconnectOnVisibility?: boolean;
-  onReconnectStart?: () => void;
 
   /**
    * Awaited before entering the game world (character select). Use it to
@@ -96,6 +98,8 @@ export interface MountOptions {
 export interface MountedScreen {
   /** The live GameClient — exposed so tests and follow-up wire-up can use it. */
   client: GameClient;
+  /** Controller or remote Back: out of the reconnect screen or the character list. */
+  back(): void;
   /** Tears down the screen DOM and disconnects the client. */
   unmount(): void;
 }
@@ -117,6 +121,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
   const ui = createLoginScreenUi(profile.accountKind);
   root.appendChild(ui.container);
+  const server = opts.server;
+  if (server) {
+    ui.server.textContent = server.selected === 'live' ? 'Server: Live' : 'Server: Local';
+    ui.server.hidden = false;
+    ui.server.addEventListener('click', server.change);
+  }
 
   // Handlers close over `client`, but `client` takes `events` at
   // construction. Build events empty, hand it over, then populate — the
@@ -136,75 +146,76 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
   let selectedCharacter: CharacterInfo | null = null;
   let selectionGeneration = 0;
-  let offered = false;
-  let retrying = false;
-  let failures = 0;
-  let resumed = false;
-  // A backgrounded mobile browser can dispatch the deferred socket close just
-  // after visibilitychange. Later, unrelated foreground drops stay manual.
-  const resumeGraceMs = 1500;
-  let visibleUntil = 0;
-  let wasHidden = document.hidden;
-  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The player's last sign of life outside the game: logging in, a retry, or returning to the page. */
+  let presentAt = Date.now();
+  let lossReason = '';
+  let panelShownAt = 0;
+  const reconnector = createReconnector({
+    attempt: reconnect,
+    abort: () => client.disconnect(),
+    changed: (status) => { showReconnect(status); },
+    idleMs: () => Date.now() - Math.max(presentAt, client.lastActionAt),
+  });
+  function showReconnect(status: ReconnectStatus): void {
+    const shown = !ui.reconnectPanel.hidden;
+    // The waiting list has its own countdown and Cancel button in the form.
+    const hidden = status.phase === 'idle' || client.getState() === 'queued';
+    ui.reconnectPanel.hidden = hidden;
+    ui.container.classList.toggle('reconnecting', !hidden);
+    if (hidden) return;
+    const text = reconnectText(status, lossReason, selectedCharacter?.name ?? '', navigator.onLine === false);
+    ui.reconnectReason.textContent = text.reason;
+    ui.reconnectProgress.textContent = text.progress;
+    ui.reconnectHint.textContent = text.hint;
+    ui.tryNow.textContent = text.button;
+    if (shown) return;
+    panelShownAt = Date.now();
+    ui.tryNow.focus();
+  }
   function forgetSelection(): void {
-    clearTimeout(retryTimer);
     selectionGeneration++;
-    visibleUntil = 0;
     selectedCharacter = null;
-    offered = retrying = resumed = false;
-    failures = 0;
-    ui.reconnect.hidden = ui.giveUp.hidden = true;
+    reconnector.cancel();
   }
   function giveUp(): void {
-    const cancelConnection = retrying;
+    const connecting = reconnector.phase === 'trying';
     forgetSelection();
-    if (cancelConnection) client.disconnect();
-  }
-  function offerReconnect(): void {
-    const delay = reconnectDelay(failures);
-    retrying = false;
-    if (delay === null) {
-      forgetSelection();
-      showError(ui, 'Reconnect attempts exhausted. Log in to try again.');
-      return;
-    }
-    offered = true;
-    ui.reconnect.hidden = ui.giveUp.hidden = false;
-    ui.reconnect.disabled = delay > 0;
-    if (delay) retryTimer = setTimeout(() => { ui.reconnect.disabled = false; }, delay);
+    if (connecting) client.disconnect();
   }
   function reconnect(): void {
-    if (client.getState() !== 'disconnected' || !offered || retrying || !selectedCharacter || ui.reconnect.disabled) return;
     const parsed = parseLoginAccount(ui.accountInput.value, profile.accountKind);
     if (!parsed.ok || !client.isCurrentAccount(parsed.account) || !ui.passwordInput.value) {
       giveUp();
       return;
     }
-    visibleUntil = 0;
-    opts.onReconnectStart?.();
-    retrying = true;
-    offered = false;
-    ui.reconnect.disabled = true;
     clearError(ui);
     void client.login(parsed.account, ui.passwordInput.value);
   }
-  function resume(): void {
-    if (document.hidden) {
-      wasHidden = true;
-      visibleUntil = 0;
+  function wake(): void {
+    if (document.hidden) return;
+    presentAt = Date.now();
+    reconnector.wake();
+  }
+  const online = (): void => { reconnector.wake(); };
+  const offline = (): void => { reconnector.refresh(); };
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('pageshow', wake);
+  window.addEventListener('online', online);
+  window.addEventListener('offline', offline);
+  ui.tryNow.addEventListener('click', () => {
+    presentAt = Date.now();
+    reconnector.tryNow();
+  });
+  ui.giveUp.addEventListener('click', (event) => {
+    // A walk or spell pressed as the connection drops must not leave the session.
+    // Pad and keyboard presses arrive without a pointer (detail 0).
+    if (event.detail === 0 && Date.now() - panelShownAt < STRAY_PRESS_MS) {
+      ui.tryNow.focus();
       return;
     }
-    if (!wasHidden) return;
-    wasHidden = false;
-    visibleUntil = performance.now() + resumeGraceMs;
-    if (!resumed && offered && !ui.reconnect.disabled) {
-      resumed = true;
-      reconnect();
-    }
-  }
-  if (opts.autoReconnectOnVisibility) document.addEventListener('visibilitychange', resume);
-  ui.reconnect.addEventListener('click', reconnect);
-  ui.giveUp.addEventListener('click', giveUp);
+    giveUp();
+    clearError(ui);
+  });
   ui.form.addEventListener('input', giveUp);
   let queueTimer: ReturnType<typeof setInterval> | undefined;
   function stopCountdown(): void {
@@ -234,29 +245,33 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   events.onStateChange = (state) => {
     stopCountdown();
     applyClientStateToLoginScreen(ui, state);
+    ui.server.hidden = !server || state !== 'disconnected';
     if (state === 'logging_in') opts.onLoginStart?.();
     if (state === 'disconnected') {
       selectionGeneration++;
       disarmAutoCharacterPick();
     }
+    if (state === 'queued') reconnector.queued();
+    if (state === 'entering_game') reconnector.progress();
     if (state === 'in_game') {
-      retrying = offered = resumed = false;
-      failures = 0;
-      ui.reconnect.hidden = ui.giveUp.hidden = true;
+      reconnector.entered();
       opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
-      if (opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value) offerReconnect();
-      else forgetSelection();
-      opts.onLeaveGame?.(offered ? reconnect : undefined, giveUp);
-      if (offered && visibleUntil > performance.now() && !document.hidden) {
-        resumed = true;
-        visibleUntil = 0;
-        queueMicrotask(reconnect);
+      const reconnecting = Boolean(opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value);
+      opts.onLeaveGame?.(reconnecting);
+      if (reconnecting) {
+        lossReason = client.failure?.text ?? 'The connection to the server was lost.';
+        reconnector.lost();
+      } else forgetSelection();
+    } else if (state === 'disconnected' && reconnector.phase === 'trying') {
+      const failure = client.failure;
+      // Only the player can fix a final refusal: back to the form, which shows the server's text.
+      if (failure?.refusal === 'final') forgetSelection();
+      else {
+        lossReason = failure?.text ?? 'The server did not answer in time.';
+        reconnector.failed(failure?.refusal);
       }
-    } else if (state === 'disconnected' && retrying) {
-      failures++;
-      offerReconnect();
     }
     lastState = state;
   };
@@ -280,12 +295,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         // without a full re-login; the next state transition re-applies the
         // state-driven disabling anyway.
         if (generation !== selectionGeneration) return;
-        if (retrying) client.disconnect();
+        if (reconnector.phase === 'trying') client.disconnect();
         showError(ui, (err as Error).message);
         setCharacterSelectionDisabled(ui, false);
       }
     };
-    if (retrying) {
+    if (reconnector.phase === 'trying') {
       const same = characters.find(c => c.name === selectedCharacter?.name && c.worldName === selectedCharacter.worldName);
       if (same) void select(same);
       else {
@@ -320,6 +335,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (client.getState() !== 'disconnected') return;
 
     giveUp();
+    presentAt = Date.now();
     const parsedAccount = parseLoginAccount(ui.accountInput.value, profile.accountKind);
     if (!parsedAccount.ok) {
       disarmAutoCharacterPick();
@@ -346,8 +362,15 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
   return {
     client,
+    back() {
+      if (!ui.reconnectPanel.hidden) ui.giveUp.click();
+      else if (client.getState() === 'character_list') client.disconnect();
+    },
     unmount() {
-      document.removeEventListener('visibilitychange', resume);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('pageshow', wake);
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
       forgetSelection();
       client.disconnect();
       ui.container.remove();
@@ -357,7 +380,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
 interface UiHandles {
   container: HTMLElement;
-  reconnect: HTMLButtonElement;
+  server: HTMLButtonElement;
+  reconnectPanel: HTMLElement;
+  reconnectReason: HTMLElement;
+  reconnectProgress: HTMLElement;
+  reconnectHint: HTMLElement;
+  tryNow: HTMLButtonElement;
   giveUp: HTMLButtonElement;
   form: HTMLFormElement;
   accountInput: HTMLInputElement;
@@ -388,7 +416,12 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
 
   return {
     container,
-    reconnect: container.querySelector('[data-role=reconnect]')!,
+    server: container.querySelector('[data-role=server]')!,
+    reconnectPanel: container.querySelector('[data-role=reconnect-panel]')!,
+    reconnectReason: container.querySelector('[data-role=reconnect-reason]')!,
+    reconnectProgress: container.querySelector('[data-role=reconnect-progress]')!,
+    reconnectHint: container.querySelector('[data-role=reconnect-hint]')!,
+    tryNow: container.querySelector('[data-role=try-now]')!,
     giveUp: container.querySelector('[data-role=give-up]')!,
     form: container.querySelector('form')!,
     accountInput,
@@ -400,6 +433,26 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
     characterListEl: container.querySelector('[data-role="characters"]') as HTMLElement,
   };
 }
+
+/** How long after the reconnect screen appears a button press may still be meant for the game. */
+const STRAY_PRESS_MS = 1500;
+
+/** The words on the reconnect screen. */
+function reconnectText(status: ReconnectStatus, reason: string, character: string, offline: boolean) {
+  const back = `Choose Reconnect to go back to ${character}, or Return to login.`;
+  if (status.phase === 'stopped') {
+    const progress = status.stopped === 'away' ? 'You were away for a while, so the game did not reconnect by itself.'
+      : status.stopped === 'blocked' ? 'Wait a few minutes before you try again.' : 'Could not reconnect.';
+    return { reason: offline ? OFFLINE : reason, progress, hint: back, button: 'Reconnect' };
+  }
+  const progress = status.phase === 'waiting' && status.seconds > 0
+    ? `Reconnecting in ${status.seconds} s (attempt ${status.attempt})` : `Reconnecting… (attempt ${status.attempt})`;
+  return {
+    reason: offline ? OFFLINE : reason, progress, button: 'Try now',
+    hint: `The game takes ${character} back by itself. Choose Try now to skip the wait.`,
+  };
+}
+const OFFLINE = 'This device has no network connection.';
 
 const STATE_LABELS: Record<GameClientState, string> = {
   disconnected: 'Disconnected.',

@@ -221,8 +221,8 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     id: 'reconnect',
     issue: '#468',
     title: 'Return after a connection drop',
-    steps: ['After a connection drop or a standby disconnect, choose Reconnect with the pad'],
-    verdictHint: 'you return to the same character without typing; report the number of attempts',
+    steps: ['Unplug the network for half a minute while playing, or put the TV in standby, and wait without pressing anything'],
+    verdictHint: 'you return to the same character without typing; report the attempt number it showed',
     tvOnly: true,
   },
   {

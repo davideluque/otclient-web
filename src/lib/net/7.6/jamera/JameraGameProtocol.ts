@@ -3,6 +3,7 @@ import type { ChatChannelInfo, LoginProtocol, ProtocolConfig, ShopProtocol } fro
 import { GameProtocol } from '../GameProtocol';
 import { JameraServerOp, JameraClientOp } from './opcodes';
 import { readQueue } from './loginQueue';
+import { classifyRefusal } from './refusals';
 import {
   parseShopOpen,
   parseShopGoods,
@@ -33,7 +34,7 @@ export class JameraGameProtocol extends GameProtocol {
   constructor(config: Partial<ProtocolConfig> = {}) {
     super(config);
     // `declare` emits no field, so the base object is still in place here.
-    (this as { login: LoginProtocol }).login = { ...this.login, readQueue };
+    (this as { login: LoginProtocol }).login = { ...this.login, readQueue, classifyRefusal };
   }
 
   override registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {

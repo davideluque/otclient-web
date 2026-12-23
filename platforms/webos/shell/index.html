@@ -3,6 +3,8 @@
 <style>
 body { margin: 8%; background: #16191b; color: #f8f6ef; font: 28px system-ui,sans-serif }
 button { padding: .5em 1.5em; font: inherit } button:focus { outline: 4px solid gold }
+#servers button { margin-right: 1em }
 </style>
-<h1>OTClient</h1><p id="message">Waiting for the host setting…</p><button autofocus>Retry</button>
+<h1>OTClient</h1><p id="message">Waiting for the host setting…</p><button id="retry" autofocus>Retry</button>
+<div id="servers" hidden><button data-server="live">Live server</button><button data-server="local">Local server</button></div>
 <script src="config.js"></script><script src="destination.js"></script><script src="launch.js"></script></html>

@@ -33,9 +33,9 @@ function load(): Partial<CombatModesState> {
 }
 
 export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void, readHeld?: () => boolean): CombatModesBindingHandle {
-  const send = (state: CombatModesState): void => {
+  const send = (state: CombatModesState, fromPlayer = true): void => {
     try {
-      client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure));
+      client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure), fromPlayer);
       telemetry('fight-modes', { ...state });
     } catch (e) {
       debugConsole?.warn('[jamera] fight modes send failed:', e instanceof Error ? e.message : e);
@@ -72,7 +72,7 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
     initial: load(),
     onChange: (state, changed) => commit(state, changed === 'chase'),
   }, parent);
-  send(modes.state);
+  send(modes.state, false);
 
   function suppressChase(): boolean {
     restoreOnRelease = false;

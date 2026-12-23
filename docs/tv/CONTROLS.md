@@ -22,12 +22,20 @@ The family comes from the name the browser reports for the pad (its vendor: Sony
 
 **Big-screen layout.** On a computer, while the controller is the input in use and the window is at least 1200 × 650, the game takes the TV look: larger text and HUD, the button guide and controller focus, with no TV margins. A click, a key or a clear mouse movement brings back the desktop layout; a slight touch of the mouse does not. **Settings → Display → Screen layout** chooses Automatic, Big screen or Desktop. The touch joystick, spell bar and combat bar stay unless the controller is the input in use, so Big screen on a phone keeps them. **Full screen** in the game menu asks the browser for full screen; browsers may refuse it from a controller button, and the game then names the keyboard shortcut (F11, or Ctrl+Cmd+F on a Mac). Standby handling, the 5% margins and the LG remote keys stay TV only.
 
+**Server button.** When two servers are configured, **Server: Live** or **Server: Local** appears under **Log in**. Move to it and press ✕ to change server. It is hidden while you are connected. If the browser stops seeing the controller after the change, press any button once.
+
 ## On the TV
+
+If the app offers **Live server** and **Local server**, it opens the marked one after two seconds. Move with the D-pad or left stick to stop the countdown, then press ✕ (or OK on the remote).
 
 
 Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. The D-pad highlights account and password fields. Press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Number fields open a number pad. The QWERTY keyboard has Shift and a separate Symbols page. Press □ to delete, △ for a space, Options to finish or ○ to cancel. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. Saving the account and saving the password are separate choices on this TV.
 
-After an unexpected game connection loss, choose **Reconnect** to return to the same character, or **Retry** to go back to login. Manual retries wait one then two seconds after failures.
+After an unexpected connection loss the game goes back to the same character by itself. **Connection lost** shows the reason, the attempt and a countdown. It tries at once, then after 1, 2, 4, 8 and every 15 seconds, for about two minutes.
+
+- **Try now** (selected, ✕) skips the wait. **Return to login** (or ○) stops. For the first second and a half the controller cannot choose Return to login, so a button you were pressing in the game does nothing.
+- After the last attempt, after a login block, or when you had not played for 10 minutes, it waits for you to choose **Reconnect**.
+- A wrong password, a ban or a similar refusal stops at the login form with the server's text. Logging out and dying never reconnect.
 
 | During play | What happens |
 |---|---|

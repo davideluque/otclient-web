@@ -65,6 +65,34 @@ describe('mountLoginScreen', () => {
     expect(status?.textContent).toBe('Idle.');
   });
 
+  it('has a neutral heading and no server button unless one is offered', () => {
+    expect(root.querySelector('h1')?.textContent).toBe('OTClient');
+    expect(root.querySelector<HTMLButtonElement>('[data-role="server"]')!.hidden).toBe(true);
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onStateChange?.('disconnected');
+    expect(root.querySelector<HTMLButtonElement>('[data-role="server"]')!.hidden).toBe(true);
+  });
+
+  it('offers the server button only while disconnected', () => {
+    const other = document.createElement('div');
+    const change = vi.fn();
+    const screen = mountLoginScreen(other, { server: { selected: 'live', change } });
+    const button = other.querySelector<HTMLButtonElement>('[data-role="server"]')!;
+    expect(button.textContent).toBe('Server: Live');
+    expect(button.hidden).toBe(false);
+    for (const state of ['logging_in', 'character_list', 'queued', 'entering_game'] as const) {
+      // @ts-expect-error reaching into private events
+      screen.client.events.onStateChange?.(state);
+      expect(button.hidden).toBe(true);
+    }
+    // @ts-expect-error reaching into private events
+    screen.client.events.onStateChange?.('disconnected');
+    expect(button.hidden).toBe(false);
+    button.click();
+    expect(change).toHaveBeenCalledOnce();
+    screen.unmount();
+  });
+
   it('returns a GameClient and disconnects it on unmount', () => {
     expect(mounted.client.getState()).toBe('disconnected');
   });
@@ -387,5 +415,136 @@ describe('mountLoginScreen account kinds', () => {
     expect(config.clientVersion).toBe(860);
     expect(config.rsaModulus).toBe(12345n);
     mounted.unmount();
+  });
+});
+
+describe('reconnect screen', () => {
+  const CHAR = { name: 'Trinity', worldName: 'W', worldIp: '127.0.0.1', worldPort: 7172 };
+  let root: HTMLElement;
+  let mounted: ReturnType<typeof mountLoginScreen>;
+  let interrupted: boolean;
+  let login: ReturnType<typeof vi.spyOn>;
+  let failure: { text: string; refusal?: 'later' | 'blocked' | 'final' } | null;
+  const panel = () => root.querySelector<HTMLElement>('[data-role="reconnect-panel"]')!;
+  const button = (role: string) => root.querySelector<HTMLButtonElement>(`[data-role="${role}"]`)!;
+  function state(next: string) {
+    // @ts-expect-error driving private state for the test
+    mounted.client.state = next;
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onStateChange?.(next);
+  }
+  function refuse(text: string, refusal?: 'later' | 'blocked' | 'final') {
+    failure = { text, refusal };
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onLoginError?.(text);
+    state('disconnected');
+  }
+  async function play() {
+    state('character_list');
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onCharacterList?.([CHAR], 0, '');
+    root.querySelector<HTMLButtonElement>('[data-role="characters"] button')?.click();
+    await Promise.resolve();
+    state('in_game');
+  }
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    interrupted = true;
+    failure = null;
+    login = vi.spyOn(GameClient.prototype, 'login').mockImplementation(async () => { state('logging_in'); });
+    vi.spyOn(GameClient.prototype, 'selectCharacter').mockResolvedValue();
+    vi.spyOn(GameClient.prototype, 'isCurrentAccount').mockReturnValue(true);
+    vi.spyOn(GameClient.prototype, 'failure', 'get').mockImplementation(() => failure);
+    root = document.createElement('div');
+    document.body.appendChild(root);
+    mounted = mountLoginScreen(root, { allowReconnect: () => interrupted });
+    root.querySelector<HTMLInputElement>('input[name="account"]')!.value = '1';
+    root.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'pw';
+    await play();
+  });
+  afterEach(() => {
+    mounted.unmount();
+    root.remove();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('reconnects by itself, shows the reason and countdown, and goes away in the game', async () => {
+    failure = { text: 'The server stopped answering.' };
+    state('disconnected');
+    expect(panel().hidden).toBe(false);
+    expect(panel().textContent).toContain('The server stopped answering.');
+    expect(document.activeElement).toBe(button('try-now'));
+    vi.advanceTimersByTime(0);
+    expect(login).toHaveBeenCalledExactlyOnceWith('1', 'pw');
+    refuse('You are already logged in.', 'later');
+    expect(panel().textContent).toContain('Reconnecting in 1 s (attempt 2)');
+    vi.advanceTimersByTime(1000);
+    expect(login).toHaveBeenCalledTimes(2);
+    await play();
+    expect(panel().hidden).toBe(true);
+  });
+
+  it('stops at the form with the server text for a final refusal', () => {
+    state('disconnected');
+    vi.advanceTimersByTime(0);
+    refuse('Account name or password is not correct.', 'final');
+    expect(panel().hidden).toBe(true);
+    expect(root.querySelector('[data-role="error"]')!.textContent).toBe('Account name or password is not correct.');
+    vi.advanceTimersByTime(300_000);
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reconnect after a logout or a death', () => {
+    interrupted = false;
+    state('disconnected');
+    vi.advanceTimersByTime(300_000);
+    expect(panel().hidden).toBe(true);
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it('ignores a press meant for the game, then lets Back return to the login form', () => {
+    state('disconnected');
+    mounted.back();
+    expect(panel().hidden).toBe(false);
+    vi.advanceTimersByTime(0);
+    refuse('Busy', 'later');
+    vi.advanceTimersByTime(1600);
+    mounted.back();
+    expect(panel().hidden).toBe(true);
+    vi.advanceTimersByTime(300_000);
+    expect(login).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the waiting list and its Cancel button through network changes', () => {
+    state('disconnected');
+    vi.advanceTimersByTime(0);
+    state('queued');
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onQueue?.({ message: 'You are at place 3.', seconds: 60 });
+    for (const change of ['offline', 'online']) {
+      window.dispatchEvent(new Event(change));
+      expect(panel().hidden).toBe(true);
+      expect(root.querySelector('.reconnecting')).toBeNull();
+      expect(button('cancel-queue').hidden).toBe(false);
+    }
+    state('entering_game');
+    expect(button('cancel-queue').hidden).toBe(true);
+    expect(panel().hidden).toBe(false);
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when this device is offline and tries as soon as it is back', () => {
+    state('disconnected');
+    vi.advanceTimersByTime(0);
+    refuse('Cannot reach the server.');
+    vi.advanceTimersByTime(1000);
+    refuse('Cannot reach the server.');
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    window.dispatchEvent(new Event('offline'));
+    expect(panel().textContent).toContain('no network connection');
+    onLine.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    expect(login).toHaveBeenCalledTimes(3);
   });
 });

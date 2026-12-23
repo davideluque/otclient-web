@@ -47,7 +47,7 @@ export default defineConfig({
     {
       command: 'npm run proxy',
       cwd: root,
-      env: { ...mock860Ports, WS_ALLOWED_ORIGINS: 'http://127.0.0.1:15180', OT_HOST: '127.0.0.1', WS_PORT: '28090',
+      env: { ...mock860Ports, WS_ALLOWED_ORIGINS: 'http://127.0.0.1:15180', OT_HOST: '127.0.0.1', WS_HOST: '127.0.0.1', WS_PORT: '28090',
         TELEMETRY_FILE: resolve(root, 'test-results/telemetry-860.jsonl') },
       port: 28090,
     },
@@ -55,7 +55,7 @@ export default defineConfig({
       command: 'npm run proxy',
       cwd: root,
       env: { ...mockPorts, TV_DIAGNOSTICS: '1', WS_ALLOWED_ORIGINS: 'http://127.0.0.1:15180',
-        TV_REPORT_DIR: resolve(root, 'test-results/tv-diagnostics'), OT_HOST: '127.0.0.1', WS_PORT: '18090',
+        TV_REPORT_DIR: resolve(root, 'test-results/tv-diagnostics'), OT_HOST: '127.0.0.1', WS_HOST: '127.0.0.1', WS_PORT: '18090',
         PLAYTEST_FILE: resolve(root, 'test-results/playtest/results.jsonl') },
       port: 18090,
     },
@@ -64,7 +64,8 @@ export default defineConfig({
         ? 'npm exec -- vite preview --config vite.tv.config.ts --host 127.0.0.1 --port 15180 --strictPort'
         : 'npm run dev -- --host 127.0.0.1 --port 15180 --strictPort',
       cwd: root,
-      env: { VITE_RSA_MODULUS: rsaKey.modulus },
+      // Pages without ?proxy= choose between these two (e2e-server-switch.mjs).
+      env: { VITE_RSA_MODULUS: rsaKey.modulus, VITE_LIVE_SERVER: 'ws://127.0.0.1:18090', VITE_LOCAL_SERVER: 'ws://127.0.0.1:28090' },
       url: 'http://127.0.0.1:15180/jamera.html',
     },
   ],

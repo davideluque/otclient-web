@@ -101,7 +101,7 @@ To compare regions without an account there, use public per-region test endpoint
 
 The playtest tooling from #679 splits each step's delay by hop ([playtest.md](playtest.md#latency-breakdown-which-hop-costs-the-lag)).
 
-- **LG TV against the hosted site:** package the TV app for the site (`TV_ORIGIN=https://<site> npm run tv:package && npm run tv:install`, see [tv/README.md](tv/README.md#play-without-the-mac)). Then launch with `npm run tv:play -- --playtest --metrics`. On the Mac's own server, the same command gives a local baseline.
+- **LG TV against the hosted site:** package the TV app for the site (`TV_ORIGIN=https://<site> npm run tv:package && npm run tv:install`, see [tv/README.md](tv/README.md#play-without-the-mac)). Then launch with `TV_ORIGIN=https://<site> npm run tv:launch -- --live --playtest --metrics`. On the Mac's own server, `npm run tv:play -- --playtest --metrics` gives a local baseline.
 - **Phone or desktop browser:** open `https://<site>/jamera.html?playtest=1&metrics=1`.
 - Walk for a few minutes, including single steps from standing still, then fight together.
 - The hosted proxy saves results only when `PLAYTEST_FILE` is set in its service and the `/playtest` block in the nginx site is enabled. The template suggests `~/.local/state/otclient/playtest.jsonl`. Copy the file to a checkout and run `npm run playtest:report -- <file>`, or run `npm run playtest:report` where the proxy runs.

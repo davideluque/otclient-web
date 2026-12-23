@@ -19,10 +19,11 @@ export class Connection {
   private readonly frameMode: FrameMode;
   private codec: FrameCodec;
   private onPacket: PacketHandler | null = null;
-  private onClose: (() => void) | null = null;
+  private onClose: ((code: number) => void) | null = null;
   private onError: ((err: string) => void) | null = null;
   private onControl: ((text: string) => void) | null = null;
   private receiveBuffer = new Uint8Array(0);
+  private heard = false;
 
   private proxyUrl: string;
 
@@ -36,7 +37,8 @@ export class Connection {
     this.onPacket = handler;
   }
 
-  setCloseHandler(handler: () => void): void {
+  /** `handler` gets the WebSocket close code (1006 when the link just broke). */
+  setCloseHandler(handler: (code: number) => void): void {
     this.onClose = handler;
   }
 
@@ -51,6 +53,13 @@ export class Connection {
    */
   setControlHandler(handler: ((text: string) => void) | null): void {
     this.onControl = handler;
+  }
+
+  /** Whether game bytes arrived since the last call. A flag keeps the cost per packet to one store. */
+  takeHeard(): boolean {
+    const heard = this.heard;
+    this.heard = false;
+    return heard;
   }
 
   /** Send a probe control message as a text frame (never reaches the game server). */
@@ -93,11 +102,12 @@ export class Connection {
         reject(new Error(msg));
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         if (this.ws !== ws) return;
         this.ws = null;
         this.receiveBuffer = new Uint8Array(0);
-        this.onClose?.();
+        if (event.code) debugConsole?.info(`[net] closed: ${event.code} ${event.reason}`);
+        this.onClose?.(event.code);
       };
 
       ws.onmessage = (event: MessageEvent) => {
@@ -107,6 +117,7 @@ export class Connection {
           this.onControl?.(event.data);
           return;
         }
+        this.heard = true;
         this.handleData(new Uint8Array(event.data as ArrayBuffer));
       };
     });

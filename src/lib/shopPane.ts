@@ -98,6 +98,8 @@ export function createShopPane(
   let selected: Record<ShopSide, string | null> = { buy: null, sell: null };
   let amount = 1;
   let held = 0;
+  /** The player chose what to sell: the selection stays there. */
+  let picked = false;
   /** Where the selected entry stood while the player still had it, or -1. */
   let soldAt = -1;
   let openedAt = 0;
@@ -173,6 +175,7 @@ export function createShopPane(
   function select(item: ShopItem | undefined): void {
     if (!item || keyOf(item) === selected[side]) return;
     selected[side] = keyOf(item);
+    if (side === 'sell') picked = true;
     if (side === 'sell') soldAt = owned(item) ? entries.indexOf(item) : -1;
     setAmount(1);
     reveal();
@@ -322,6 +325,8 @@ export function createShopPane(
       const left = entries.filter(owned);
       if (left.length) { selected.sell = keyOf(left[Math.min(soldAt, left.length - 1)]); amount = 1; }
     }
+    // The server tells what the player owns after it opened the shop: start on that.
+    else if (selling && !owned(selling) && !picked) selected.sell = null;
     if (!current()) {
       selected[side] = entries.length ? keyOf(entries[0]) : null;
       amount = 1;
@@ -353,6 +358,7 @@ export function createShopPane(
         openedAt = performance.now();
         side = next.items.some(item => item.buyPrice > 0) || !next.items.length ? 'buy' : 'sell';
         selected = { buy: null, sell: null };
+        picked = false;
       }
       title.textContent = next.npcName;
       el.setAttribute('aria-label', next.npcName);

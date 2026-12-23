@@ -1,4 +1,5 @@
 import {setItemAnimationFrame, type AnimatedSprite} from '../tileRenderer';
+import {inSpan} from '../frameSpans';
 
 // The 7.6 assets do not store per-phase durations. Match the offline viewer.
 const FRAME_MS = 500;
@@ -28,7 +29,7 @@ export function createLiveTileAnimation() {
       if (!sprites.size) stop();
       else if (timer === undefined) {
         tick();
-        timer = setInterval(tick, FRAME_MS);
+        timer = setInterval(() => inSpan('itemAnim', tick), FRAME_MS);
       }
     },
     destroy() {

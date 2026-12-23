@@ -3,6 +3,7 @@ import type { WirePosition } from '../net/common/types';
 import { createMinimap, minimapIndexToRgb, type MinimapHandle } from '../minimap';
 import { DatAttr, type ThingType } from '../dat';
 import type { GameWorld } from '../GameWorld';
+import { inSpan } from '../frameSpans';
 
 /** Capture changed tile colours in batches. The minimap paints from one-byte
  * chunk data independently of live tiles and IndexedDB availability.
@@ -92,7 +93,7 @@ export function bindMinimap(
   function hidden() { if (document.hidden) save(); }
   document.addEventListener('visibilitychange',hidden);
   window.addEventListener('pagehide',save);
-  const timer = setInterval(() => {
+  const timer = setInterval(() => inSpan('minimap', () => {
     capture();
     if (storage && visible) {
       for (const x of [world.playerX-28,world.playerX+28]) for (const y of [world.playerY-28,world.playerY+28]) {
@@ -108,7 +109,7 @@ export function bindMinimap(
     }
     if (storage && Date.now() - lastFlush >= FLUSH_MS) { lastFlush = Date.now(); void storage.flush(); }
     if (storage?.active) storage.release(explored.trim(MAX_RESIDENT_CHUNKS,chunkKey(world.playerX,world.playerY,world.playerZ)));
-  }, REFRESH_MS);
+  }), REFRESH_MS);
 
   return {
     minimap,

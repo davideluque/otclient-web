@@ -56,7 +56,8 @@ import { createKeyboard } from '../keyboard';
 import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
-import { Application, type TextureSource } from 'pixi.js';
+import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
+import { spanBegin, spanEnd } from '../frameSpans';
 import { defaultProxyUrl, resolveProxyOverride } from './proxyUrl';
 import { parseRsaModulus } from '../net/createProtocol';
 import { resolveClientVersion } from '../clientVersion';
@@ -222,7 +223,8 @@ const launchMetrics = bindLaunchMetrics({
 // ?metrics=1: split lag by hop. Pings the proxy over the game socket every
 // 5 s (it answers itself, with its view of server turnaround) for the
 // overlay and the playtest latency breakdown. Off otherwise.
-const proxyProbe = params.get('metrics') === '1'
+const metricsRequested = params.get('metrics') === '1';
+const proxyProbe = metricsRequested
   ? createProxyProbe({
     onSample: (sample) => {
       reportMetric('proxyRtt', sample.rttMs);
@@ -766,6 +768,12 @@ function attachPixiApp(app: Application): Application {
   // Cover-zoom + debounced resize/orientation tracking; the app is a
   // page-lifetime singleton so the binding never needs tearing down.
   bindViewportCover(app);
+  if (metricsRequested) {
+    // Long-frame attribution (#690): bracket Pixi's own render listener
+    // (UPDATE_PRIORITY.LOW) so its time counts as `render`.
+    app.ticker.add(() => spanBegin('render'), null, UPDATE_PRIORITY.LOW + 1);
+    app.ticker.add(() => spanEnd(), null, UPDATE_PRIORITY.LOW - 1);
+  }
   app.start();
   return app;
 }
@@ -802,7 +810,12 @@ function uploadAtlasPages(app: Application, atlas: SpriteAtlas): void {
   const next = (): void => {
     const source = sources.shift();
     if (!source) return;
-    if (!source.destroyed) textures.initSource?.(source);
+    spanBegin('upload');
+    try {
+      if (!source.destroyed) textures.initSource?.(source);
+    } finally {
+      spanEnd();
+    }
     if (sources.length > 0) window.setTimeout(next, ATLAS_PAGE_UPLOAD_GAP_MS);
   };
   window.setTimeout(next, ATLAS_PAGE_UPLOAD_GAP_MS);

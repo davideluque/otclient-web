@@ -23,6 +23,7 @@ import { createFastwalkTracker, createFollowTracker, createTapTracker, summarize
 import { createLatencyWindow, LATENCY_WINDOW_MS, type ProxySample } from './latency';
 import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from './recorder';
 import { observeMetrics } from '../jamera/metrics';
+import { createFrameSpans, createLongFrameTracker, setFrameSpans } from '../frameSpans';
 
 export { PLAYTEST_CHANNEL_ID };
 const SENDER = 'Playtest';
@@ -34,6 +35,8 @@ const IDLE_WINDOW_MS = 10_000;
 const POLL_MS = 1000;
 const BLACK_GAP_MS = 5000;
 const BLACK_MAX_EVENTS = 200;
+/** Long-frame events per game entry, so a stalled device cannot flood the sink. */
+const LONG_FRAME_MAX_EVENTS = 1000;
 
 export interface PlaytestStartOptions {
   proxyUrl: string | null | undefined;
@@ -204,16 +207,33 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
       if (data && !document.hidden) recorder.record('latency', 'window', data);
     }, LATENCY_WINDOW_MS));
 
+    // longframe (#690, metrics mode): each frame ≥ 50 ms with the time
+    // every subsystem spent since the previous frame (src/lib/frameSpans.ts).
+    const spans = ctx.metricsParam ? createFrameSpans() : null;
+    setFrameSpans(spans);
+    const longFrames = spans ? createLongFrameTracker(spans) : null;
+    const memory = (performance as { memory?: { usedJSHeapSize: number } }).memory;
+    let longFrameEvents = 0;
+
     // idle: frame cadence and animated scenery over 10 s windows standing still.
     let frames: number[] = [];
     let lastFrame = performance.now();
     const frame = (now: number): void => {
       frames.push(now - lastFrame);
       latency.frame(now - lastFrame);
+      const long = longFrames?.frame(now - lastFrame, memory?.usedJSHeapSize ?? 0);
+      if (long && !document.hidden && longFrameEvents < LONG_FRAME_MAX_EVENTS) {
+        longFrameEvents++;
+        recorder.record('latency', 'longframe', long);
+      }
       lastFrame = now;
       rafId = requestAnimationFrame(frame);
     };
-    rafId = requestAnimationFrame((now) => { lastFrame = now; rafId = requestAnimationFrame(frame); });
+    rafId = requestAnimationFrame((now) => {
+      lastFrame = now;
+      longFrames?.frame(0, memory?.usedJSHeapSize ?? 0); // drop game-entry work
+      rafId = requestAnimationFrame(frame);
+    });
     const position = (): string => `${world.playerX},${world.playerY},${world.playerZ},${world.selfSteps}`;
     let windowStart = performance.now();
     let windowPos = position();
@@ -295,6 +315,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
         for (const t of timers) clearInterval(t);
         unobserve();
         cancelAnimationFrame(rafId);
+        if (spans) setFrameSpans(null);
         setConfirmStepObserver(null);
         setFluidPatternObserver(null);
         setForwardStepObserver(null);

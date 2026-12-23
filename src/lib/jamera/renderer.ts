@@ -38,6 +38,7 @@ import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
 import { CreatureSprites, GLIDE_PAD, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
 import { reportMetric } from './metrics';
+import { spanBegin, spanEnd } from '../frameSpans';
 import type { CreatureStep, ViewCell } from '../playtest/instruments';
 
 
@@ -370,6 +371,15 @@ export function bindRenderer(
   let rafId = 0;
 
   const update = (): void => {
+    spanBegin('update');
+    try {
+      updateScene();
+    } finally {
+      spanEnd();
+    }
+  };
+
+  const updateScene = (): void => {
     const now = performance.now();
     world.pruneEffects(now);
 
@@ -524,6 +534,7 @@ export function bindRenderer(
           : [];
       if (belowToRebuild.length > 0 || aboveToRebuild.length > 0 || rebuildAllAbove) {
         const repaintStart = performance.now();
+        spanBegin('repaint');
         for (const [z, floor] of floors) {
           if (drawnBelow.includes(z) || drawnAbove.includes(z)) continue;
           floor.destroy();
@@ -574,6 +585,7 @@ export function bindRenderer(
         // A floor may have entered or left the visible stack.
         tileLayoutRev++;
         // Tile rebuild cost — the phone-CPU half of the lag decomposition.
+        spanEnd();
         reportMetric('repaint', performance.now() - repaintStart);
       }
       // Sync even when no drawn floor was dirty: the global counter also
@@ -594,12 +606,14 @@ export function bindRenderer(
     const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}`;
     const target = getTargetId?.() ?? 0;
     if (ck !== creatureKey || target !== paintedTarget) {
+      spanBegin('creatures');
       const layers = new Map([...floors].map(([z, floor]) => [z, floor.container]));
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
         now, selfPlateLayer, target, creatureSprites,
       );
+      spanEnd();
       creatureKey = ck;
       paintedTarget = target;
     }
@@ -611,6 +625,7 @@ export function bindRenderer(
     const lk = ambientColor === 0xffffff ? 'off'
       : `${paintedTileRevision}:${creatureKey}:${ambientColor}`;
     if (lk !== lightKey) {
+      spanBegin('light');
       if (lk === 'off') {
         dropLightLayer(root);
       } else {
@@ -683,10 +698,13 @@ export function bindRenderer(
         }
       }
       lightKey = lk;
+      spanEnd();
     }
 
+    spanBegin('effects');
     drawEffects(now);
     combatTexts.update(world, now);
+    spanEnd();
     glide(now);
   };
 

@@ -151,6 +151,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   let chase = false;
   let chaseTarget = 0;
   let chaseTimer: ReturnType<typeof setInterval> | undefined;
+  let combatTimer: ReturnType<typeof setInterval> | undefined;
   function followTarget(): void {
     if (!chase || !chaseTarget) return;
     const targetY = SPAWN.y + (chaseTarget === 0x40000001 ? 2 : 4);
@@ -601,6 +602,25 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
             updates.u8(0x69).pos(SPAWN.x, SPAWN.y, SPAWN.z - 1).u16(105).u16(0xff00);
           }
           send(updates);
+          break;
+        }
+        if (text === 'fixture combat' && !combatTimer) {
+          // Perf harness (scripts/perf-long-frames.mjs): a running fight next
+          // to the player — a missile, a hit effect, a damage number and
+          // health bars every 600 ms until the connection closes.
+          let round = 0;
+          combatTimer = setInterval(() => {
+            round++;
+            const rat = { x: SPAWN.x, y: SPAWN.y + 2, z: SPAWN.z };
+            send(new FrameWriter()
+              .u8(0x85).pos(player.x, player.y, player.z).pos(rat.x, rat.y, rat.z).u8(1 + (round % 4))
+              .u8(0x83).pos(rat.x, rat.y, rat.z).u8(1 + (round % 12))
+              .u8(0x84).pos(rat.x, rat.y, rat.z).u8(180).str(String(5 + (round % 20)))
+              .u8(0x8c).u32(0x40000001).u8(100 - (round % 50))
+              .u8(0xa0).u16(150 - (round % 30)).u16(185).u16(400).u32(4200 + round).u16(8).u8(50)
+              .u16(35).u16(90).u8(2).u8(20).u8(100));
+          }, 600);
+          socket.once('close', () => clearInterval(combatTimer));
           break;
         }
         if (text === 'fixture night') {

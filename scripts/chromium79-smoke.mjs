@@ -42,6 +42,9 @@ try {
         await select(page,'.game-menu-pane.open','Settings');
         await page.waitForSelector('.settings-pane.open');
         // Real Chromium 79 traverses Display with the same mapped controls as the TV.
+        // Settings opens on the section list: down to Display, right into it.
+        await tapStick(page,13);
+        await tapStick(page,15);
         for (let step=0; step<3; step++) await tapStick(page,13);
         await tapStick(page,15);
         await page.waitForFunction(() => document.activeElement.textContent === 'Fixed');

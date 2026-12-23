@@ -1,5 +1,5 @@
 import type { WirePosition } from '../net/common/types';
-import type { SettingsEntry, SettingsSlider } from '../settingsPane';
+import type { Explained, ExplainedSettingsEntry, SettingsSlider } from '../settingsPane';
 import { createSoundOutput } from './soundOutput';
 import { showStorageNotice } from '../storageNotice';
 import type { startMusic } from '../audio/player';
@@ -68,12 +68,12 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition, wor
     try { localStorage.setItem(key, JSON.stringify(values)); } catch { /* Session settings still apply. */ }
     void update(true);
   }
-  const volume: SettingsSlider = {
-    kind: 'slider', section: 'Sound', label: 'Music volume', min: 0, max: 100, unit: '%', defaultValue: defaultVolume,
+  const volume: Explained<SettingsSlider> = {
+    kind: 'slider', section: 'Sound', label: 'Music volume', min: 0, max: 100, unit: '%', defaultValue: defaultVolume, obvious: true,
     get: () => values.music,
     set(value) { values.music = value; save(); },
   };
-  const entries: SettingsEntry[] = [
+  const entries: ExplainedSettingsEntry[] = [
     {
       kind: 'toggle', section: 'Sound', label: 'Music', defaultValue: tv,
       hint: 'Music follows you between towns, the wilderness and dungeons.',

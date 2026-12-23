@@ -11,7 +11,13 @@ export interface GameMenuItem {
   onSelect: () => void;
   /** Checked each time the menu opens, e.g. controller entries once a pad is found. */
   visible?: () => boolean;
+  /** One plain sentence under the label for an entry whose name is not enough. */
+  hint?: string;
+  /** Marks an entry whose name says everything; see ExplainedMenuItem. */
+  obvious?: true;
 }
+/** A menu entry the game shows: it has a hint, or is marked obvious. */
+export type ExplainedMenuItem = GameMenuItem & ({hint: string} | {obvious: true});
 
 export interface GameMenuHandle {
   readonly el: HTMLElement;
@@ -53,6 +59,7 @@ function ensureStyles(): void {
       flex: none;
     }
     .game-menu-pane button:active { background: rgba(255,255,255,0.12); }
+    .game-menu-hint { display: block; margin-top: 3px; color: #a9a8a0; font-size: 0.72rem; line-height: 1.25; }
     .game-menu-backdrop {
       position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.4);
       z-index: 39; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
@@ -101,6 +108,14 @@ export function createGameMenu(items: GameMenuItem[], parent: HTMLElement = docu
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = item.label;
+      if (item.hint) {
+        // The label stays the button's name; the hint describes it.
+        b.setAttribute('aria-label', item.label);
+        const hint = document.createElement('span');
+        hint.className = 'game-menu-hint';
+        hint.textContent = item.hint;
+        b.appendChild(hint);
+      }
       b.addEventListener('click', () => {
         close();
         item.onSelect();

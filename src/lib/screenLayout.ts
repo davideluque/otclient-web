@@ -5,7 +5,7 @@
  * so the first load stays small: tv/bigScreen.ts brings the styles when
  * the layout is first wanted.
  */
-import type { SettingsChoice } from './settingsPane';
+import type { Explained, SettingsChoice } from './settingsPane';
 import { HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize, type HudSize } from './hudSize';
 
 export type LayoutChoice = 'auto' | 'big' | 'desktop';
@@ -36,7 +36,7 @@ export const isBigScreen = (): boolean => document.documentElement.classList.con
 export const hidesTouchControls = (): boolean => isBigScreen() && document.documentElement.classList.contains('pad-input');
 
 /** Settings → Display → Screen layout, on a computer. */
-export function layoutSetting(changed: (choice: LayoutChoice) => void): SettingsChoice {
+export function layoutSetting(changed: (choice: LayoutChoice) => void): Explained<SettingsChoice> {
   return {
     kind: 'choice', section: 'Display', label: 'Screen layout', defaultValue: 0,
     hint: 'Automatic uses the big-screen layout while a controller is in use and the window is large.',
@@ -51,7 +51,7 @@ export function layoutSetting(changed: (choice: LayoutChoice) => void): Settings
 }
 
 /** Text and HUD size in the big-screen layout. Shown only while it is on. */
-export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): SettingsChoice[] {
+export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Explained<SettingsChoice>[] {
   const root = document.documentElement;
   const key = 'jamera.tv.textSize';
   let size = 2;
@@ -67,7 +67,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Set
   applyHud();
   const options = ['Small', 'Medium', 'Large'].map((label, i) => ({ label, value: i + 1 }));
   return [{
-    kind: 'choice', section: 'Display', label: 'Text size', defaultValue: 2, visible,
+    kind: 'choice', section: 'Display', label: 'Text size', defaultValue: 2, visible, obvious: true,
     options, get: () => size,
     set(value) {
       size = value;
@@ -75,7 +75,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Set
       try { localStorage.setItem(key, String(size)); } catch { /* Session only. */ }
     },
   }, {
-    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: 2, visible,
+    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: 2, visible, obvious: true,
     options, get: () => hudSize,
     set(value) {
       hudSize = parseHudSize(String(value));

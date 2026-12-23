@@ -18,7 +18,7 @@ export type Mode = 'game' | 'ui' | 'pane';
 export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
   | 'focus-pane' | 'quick-chat' | PaneAction | {paneMove:Direction}
-  | { turn: Direction } | { cast: string } | { focus: Direction };
+  | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
   leftBlocked?: boolean;
@@ -225,7 +225,8 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     else if (edge('circle')) actions.push('back');
     else if (edge('cross')) actions.push('activate');
     else if (direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {
-      actions.push({ focus: direction });
+      // A held direction repeats; menus such as Settings treat a repeat differently from a new press.
+      actions.push(direction === prev.direction ? { focus: direction, repeat: true } : { focus: direction });
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
     }
   } else if (edge('options')) actions.push('menu');

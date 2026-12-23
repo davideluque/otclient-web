@@ -364,7 +364,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if ('cast' in action) combat?.cast(action.cast);
         else if ('turn' in action) turn(action.turn);
         else if ('paneMove' in action) { if (!recentRemote(arrowKeys[action.paneMove])) focusedPane?.move(action.paneMove); }
-        else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus);
+        else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
@@ -429,7 +429,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
       if (surface) {
         e.preventDefault(); e.stopImmediatePropagation();
-        if (!rangeOK || !e.repeat) focusAction(surface, rangeOK ? 'activate' : direction as 0|1|2|3, false);
+        if (!rangeOK || !e.repeat) focusAction(surface, rangeOK ? 'activate' : direction as 0|1|2|3, false, e.repeat);
       }
     }
   }

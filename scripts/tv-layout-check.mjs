@@ -61,12 +61,14 @@ export async function checkLayout(page, info, width, height) {
   }
   async function checkHudSizes() {
     await menu('Settings');
+    await page.getByRole('tab',{name:'Display',exact:true}).click(); // Settings opens on the section list
     const sizes = page.getByRole('group',{name:'Health and mana bars'});
     await expect(sizes.getByRole('button',{name:'Medium'})).toHaveAttribute('aria-pressed','true');
     await page.getByRole('button',{name:'Close settings'}).click();
     const heights = {};
     for (const [size,label] of [[2,'Medium'],[3,'Large'],[1,'Small']]) {
       await menu('Settings');
+      await page.getByRole('tab',{name:'Display',exact:true}).click(); // Settings opens on the section list
       await sizes.getByRole('button',{name:label}).click();
       await expect(sizes.getByRole('button',{name:label})).toHaveAttribute('aria-pressed','true');
       await page.getByRole('button',{name:'Close settings'}).click();
@@ -76,6 +78,7 @@ export async function checkLayout(page, info, width, height) {
     expect(heights[2]).toBeLessThan(heights[3]);
     expect(await page.evaluate(() => localStorage.getItem('jamera.tv.hudSize'))).toBe('1');
     await menu('Settings');
+    await page.getByRole('tab',{name:'Display',exact:true}).click(); // Settings opens on the section list
     await sizes.getByRole('button',{name:'Medium'}).click();
     await page.getByRole('button',{name:'Close settings'}).click();
   }
@@ -133,6 +136,7 @@ export async function checkLayout(page, info, width, height) {
   await shot('menu');
   await page.locator('.game-menu-pane').getByText('Settings',{exact:true}).click();
   await safe(page.locator('.settings-panel'));
+  await page.getByRole('tab',{name:'Display',exact:true}).click();
   await expect(page.locator('.game-metrics')).toBeHidden();
   await expect(page.getByText('Tap to walk',{exact:true})).toHaveCount(0);
   const textSize = page.getByRole('group',{name:'Text size'});

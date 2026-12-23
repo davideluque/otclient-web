@@ -47,7 +47,21 @@ After an unexpected game connection loss, choose **Reconnect** to return to the 
 
 **Classic sticks** in Settings restores immediate R3 target and L3 stop. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 
-In menus, ✕ selects and ○ goes back. In Settings, up/down moves between rows and left/right changes a choice or slider. ✕ activates, △ resets the current value, and L1/R1 switches sections. ○ goes back to the section list, then closes Settings. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+In menus, ✕ selects and ○ goes back. Settings opens on the list of sections (Combat first on the TV), with the panel on the right previewing the selected one. The side that does not have focus is dimmed, and an arrow on the section shows the way in.
+
+| In Settings | Button | Does |
+|---|---|---|
+| Section list | Up / Down | Moves between sections; the panel follows |
+| Section list | Right or ✕ | Enters the section, on the row you last used there during this visit |
+| Section list | ○ | Closes Settings |
+| Switch or action row | Left | Returns to the section list |
+| Choice row | Left / Right | Previous / next option; left on the first option returns to the list. ✕ cycles through all options |
+| Slider row | Left / Right | Changes the value. Holding left stops at the minimum; a new press of left there returns to the list |
+| Any row | ○ | Returns to the section list |
+| Any row | △ | Resets that option |
+| Anywhere | L1 / R1 | Previous / next section, as a shortcut |
+
+The remote's arrow keys and a keyboard follow the same table. The strip under the options explains the focused one in up to two lines; the legend below it names the buttons for that row. Returning from calibration, the button test or Controller spells lands on the row it was opened from. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
 
 | Game menu | What you can do |
 |---|---|
@@ -58,7 +72,7 @@ In menus, ✕ selects and ○ goes back. In Settings, up/down moves between rows
 | Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
-| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. |
+| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. Options that are not obvious explain themselves in the strip under the list. |
 | Log out | Leave the current game. |
 
 The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).

@@ -15,6 +15,7 @@ for (const tv of [0,1]) {
     await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
     await page.locator('.game-menu-btn').click();
     await page.locator('.game-menu-pane').getByRole('button',{name:'Settings',exact:true}).click();
+    await page.getByRole('tab',{name:'Display',exact:true}).click();
     const day = page.getByRole('group',{name:'Day and night'});
     const follow = day.getByRole('button',{name:'Follow the game'});
     const level = page.getByRole('slider', {name:'Brightness',exact:true});

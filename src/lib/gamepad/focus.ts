@@ -243,10 +243,10 @@ function focusFromPad(scope: HTMLElement, item: HTMLElement) {
   target.focus({ preventScroll: true });
 }
 
-export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true): void {
+export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true, repeat = false): void {
   if (scope.matches('.settings-pane')) {
     const command = action === 'activate' ? action : ['up','right','down','left'][action];
-    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:command,pad:fromPad}}));
+    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:command,pad:fromPad,repeat}}));
     return;
   }
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);

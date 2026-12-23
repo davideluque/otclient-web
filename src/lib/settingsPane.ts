@@ -6,8 +6,10 @@ interface Entry {
   section: SettingsSection;
   label: string;
   hint?: string;
-  /** A hint that changes while the pane exists, e.g. with the controller's button names. */
+  /** A hint that changes while the pane exists, e.g. with the controller's button names or the selected option. */
   getHint?: () => string;
+  /** Marks an option whose name says everything; see ExplainedSettingsEntry. */
+  obvious?: true;
   group?: string;
   visible?: () => boolean;
   getLabel?: () => string;
@@ -27,6 +29,16 @@ interface SettingsAction extends Entry {
   kind: 'action'; getValue?: () => string; run(button:HTMLButtonElement): void;
 }
 export type SettingsEntry = SettingsToggle | SettingsSlider | SettingsChoice | SettingsAction;
+export type Explained<T> = T extends unknown ? T & ({hint: string} | {getHint: () => string} | {obvious: true}) : never;
+/**
+ * An option the game shows: it explains itself in one plain sentence, or its
+ * name alone is clear and it says so with `obvious: true`. A new option with
+ * neither does not type-check.
+ */
+export type ExplainedSettingsEntry = Explained<SettingsEntry>;
+export function hintOf(entry: SettingsEntry): string {
+  return entry.getHint?.() ?? entry.hint ?? '';
+}
 export interface SettingsPaneHandle {
   readonly el: HTMLElement;
   open(): void;
@@ -75,30 +87,55 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   let controllerInput = false;
   // Filled in by the controller (settings-controller) before its first legend.
   let padLabels = {activate:'', back:'', previous:'', next:'', reset:''};
+  // A mouse or finger picks either side directly, so only buttons and keys dim the other side.
+  let pointerInput = false;
+  let legendShown = false;
   let sectionsShown: SettingsSection[] = [];
   let previousFocus: HTMLElement | null = null;
+  // The row last focused in each section during this visit, where going back in lands.
+  const lastRow = new Map<SettingsSection,SettingsEntry>();
   const nav = new Map<SettingsSection,HTMLButtonElement>();
   const visible = (entry: SettingsEntry) => !entry.visible || entry.visible();
   const active = () => entries.filter(entry => entry.section === section && visible(entry));
   const controls = new Map<SettingsEntry, {row: HTMLElement; focus(): void; sync(): void}>();
 
   function showHelp(entry?: SettingsEntry) {
-    help.textContent = entry?.getHint?.() ?? entry?.hint ?? '';
-    legend.hidden = !controllerInput;
-    const action = entry?.kind === 'toggle' ? 'Toggle' : entry?.kind === 'action' ? 'Open' : 'Change';
+    help.textContent = entry ? hintOf(entry) : '';
+    const onTab = tabs.contains(document.activeElement);
+    el.dataset.focus = pointerInput ? '' : onTab ? 'sections' : panel.contains(document.activeElement) ? 'options' : '';
+    if (controllerInput) legendShown = true;
+    // Once shown, the legend only turns invisible: hiding it would resize the list under
+    // a mouse press, and the release would then land on another row.
+    legend.hidden = !legendShown;
+    legend.style.visibility = controllerInput ? '' : 'hidden';
     legend.textContent = '';
-    if (!controllerInput) return;
+    if (!legendShown) return;
     function keys(labels:string[], description:string) {
       const group = element('span','');
       for (const key of labels) group.appendChild(element('kbd','',key));
       group.append(description);
       legend.appendChild(group);
     }
+    // The main way first: right goes into a section and left comes back out; L1 / R1 is the shortcut.
+    if (onTab) {
+      keys([tabsAcross() ? '↓' : '→', padLabels.activate], 'Open');
+      keys([padLabels.previous, padLabels.next], 'Section');
+      keys([padLabels.back], 'Close');
+      return;
+    }
     if (entry?.kind === 'slider') keys(['←','→'],'Adjust');
-    else keys([padLabels.activate], entry ? action : 'Open');
+    else if (entry?.kind === 'choice') keys(['←','→'],'Change');
+    else keys([padLabels.activate], entry?.kind === 'toggle' ? 'Toggle' : 'Open');
+    keys(entry?.kind === 'slider' || entry?.kind === 'choice' ? [padLabels.back] : ['←', padLabels.back], 'Sections');
     keys([padLabels.previous, padLabels.next], 'Section');
     if (entry && entry.kind !== 'action') keys([padLabels.reset],'Reset this one');
-    keys([padLabels.back], 'Back');
+  }
+  /** On a phone the sections are a row of tabs above the options. */
+  function tabsAcross() {
+    const [first, second] = Array.from(nav.values()).filter(tab => !tab.hidden);
+    if (!first || !second) return false;
+    const a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
+    return b.left > a.left && Math.abs(b.top - a.top) < Math.max(1, a.height / 2);
   }
   function reset(entry: SettingsEntry) {
     if (entry.kind === 'toggle') entry.set(entry.defaultValue);
@@ -136,11 +173,16 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     if (first) controls.get(first)?.focus();
     else closeButton.focus();
   }
+  function enterSection() {
+    const remembered = lastRow.get(section);
+    if (remembered && active().includes(remembered)) controls.get(remembered)?.focus();
+    else firstRow();
+  }
   function select(name: SettingsSection, where: 'tab' | 'row') {
     section = name;
     refresh();
     list.scrollTop = 0;
-    if (where === 'row') firstRow();
+    if (where === 'row') enterSection();
     else nav.get(name)?.focus();
   }
   const icons: Record<SettingsSection,string> = {
@@ -247,8 +289,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         const text = entry.getLabel?.() ?? entry.label;
         label.textContent = text;
         target.setAttribute('aria-label',text);
-        hint.textContent = entry.hint ?? '';
-        hint.hidden = !entry.hint;
+        hint.textContent = hintOf(entry);
+        hint.hidden = !hint.textContent;
         update();
       },
     });
@@ -262,34 +304,69 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     if (previousFocus?.isConnected && !previousFocus.closest('.game-menu-pane:not(.open)') && previousFocus.getClientRects().length) previousFocus.focus();
     else document.querySelector<HTMLElement>('.game-menu-btn')?.focus();
   }
-  function navigate(action: string) {
+  /** Whether left still has a value to step back to on this row. */
+  function canStepLeft(entry: SettingsEntry) {
+    if (entry.kind === 'choice') return entry.options.findIndex(option => option.value === entry.get()) > 0;
+    if (entry.kind === 'slider') return entry.get() > entry.min;
+    return false;
+  }
+  /**
+   * One command from the controller, the TV remote or the arrow keys.
+   * `repeat` marks a held direction: holding left stops at the first value,
+   * and only a new press goes back to the section list.
+   */
+  function navigate(action: string, repeat = false) {
     const onTab = tabs.contains(document.activeElement);
     const entry = focusedEntry();
-    if (action === 'back') {
-      if (onTab) close(); else nav.get(section)?.focus();
-    } else if (action === 'previous' || action === 'next' || onTab && (action === 'up' || action === 'down')) {
-      const delta = action === 'previous' || action === 'up' ? -1 : 1;
+    const across = onTab && tabsAcross();
+    const stepSection = (delta: number) => {
       const i = (sectionsShown.indexOf(section) + delta + sectionsShown.length) % sectionsShown.length;
       if (sectionsShown[i]) select(sectionsShown[i], onTab ? 'tab' : 'row');
-    } else if (onTab && (action === 'activate' || action === 'right')) firstRow();
-    else if (entry) {
+    };
+    if (action === 'back') {
+      if (onTab) close(); else nav.get(section)?.focus();
+    } else if (action === 'previous' || action === 'next') stepSection(action === 'previous' ? -1 : 1);
+    else if (onTab) {
+      if (action === 'activate' || action === (across ? 'down' : 'right')) enterSection();
+      else if (across ? action === 'left' || action === 'right' : action === 'up' || action === 'down') {
+        stepSection(action === 'left' || action === 'up' ? -1 : 1);
+      }
+    } else if (entry) {
       if (action === 'up' || action === 'down') {
         const rows = active();
         const i = rows.indexOf(entry) + (action === 'up' ? -1 : 1);
         controls.get(rows[Math.max(0,Math.min(rows.length-1,i))])?.focus();
       } else if (action === 'reset') { reset(entry); refresh(); if (entry.kind === 'choice') controls.get(entry)?.focus(); }
+      else if (action === 'left' && !canStepLeft(entry)) { if (!repeat) nav.get(section)?.focus(); }
       else if (entry.kind === 'choice' && ['activate','right','left'].includes(action)) {
         const i = entry.options.findIndex(option => option.value === entry.get());
-        const next = entry.options[(i + (action === 'left' ? -1 : 1) + entry.options.length) % entry.options.length];
-        entry.set(next.value); refresh(); controls.get(entry)?.focus();
+        const n = entry.options.length;
+        // ✕ cycles through every option; left and right stop at either end.
+        const next = action === 'activate' ? (i + 1) % n : Math.max(0, Math.min(n - 1, i + (action === 'left' ? -1 : 1)));
+        if (next !== i) { entry.set(entry.options[next].value); refresh(); }
+        controls.get(entry)?.focus();
       } else if (entry.kind === 'slider' && (action === 'left' || action === 'right')) {
         const delta = (entry.step ?? 1) * (action === 'left' ? -1 : 1);
         entry.set(Math.min(entry.max,Math.max(entry.min,entry.get()+delta))); refresh();
       } else if (action === 'activate' && document.activeElement instanceof HTMLElement) document.activeElement.click();
-    } else if (action === 'activate' && document.activeElement instanceof HTMLElement) document.activeElement.click();
+    } else if (action === 'left' && panel.contains(document.activeElement)) nav.get(section)?.focus();
+    else if (action === 'activate' && document.activeElement instanceof HTMLElement) document.activeElement.click();
   }
-  el.addEventListener('focusin', () => showHelp(focusedEntry()));
-  el.addEventListener('pointerdown', () => { controllerInput = false; showHelp(focusedEntry()); });
+  el.addEventListener('focusin', () => {
+    const entry = focusedEntry();
+    if (entry) lastRow.set(entry.section, entry);
+    showHelp(entry);
+  });
+  // A mouse pointing at a row explains it without having to click it first.
+  list.addEventListener('pointerover', event => {
+    if (event.pointerType !== 'mouse') return;
+    const row = (event.target as Element).closest('.settings-row');
+    const entry = entries.find(item => controls.get(item)?.row === row);
+    const shown = entry ?? focusedEntry();
+    help.textContent = shown ? hintOf(shown) : '';
+  });
+  list.addEventListener('pointerleave', () => showHelp(focusedEntry()));
+  el.addEventListener('pointerdown', () => { controllerInput = false; pointerInput = true; showHelp(focusedEntry()); });
   el.addEventListener('click', () => {
     // A click on a label or empty panel can move focus to body, outside the modal.
     if (el.classList.contains('open') && document.activeElement === document.body) firstRow();
@@ -300,9 +377,10 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     showHelp(focusedEntry());
   });
   el.addEventListener('settings-input', event => {
-    const detail = (event as CustomEvent<{action:string; pad:boolean}>).detail;
+    const detail = (event as CustomEvent<{action:string; pad:boolean; repeat?:boolean}>).detail;
     controllerInput = detail.pad;
-    navigate(detail.action);
+    pointerInput = false;
+    navigate(detail.action, detail.repeat);
     showHelp(focusedEntry());
   });
   const commands: Record<string,string> = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'activate',Escape:'back'};
@@ -327,17 +405,19 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     }
     event.preventDefault();
     event.stopPropagation();
-    controllerInput = false;
-    navigate(action);
+    controllerInput = pointerInput = false;
+    navigate(action, event.repeat);
     showHelp(focusedEntry());
   });
   closeButton.addEventListener('click',close);
   refresh();
   return {el, refresh, close, open() {
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    controllerInput = false;
+    controllerInput = pointerInput = legendShown = false;
+    lastRow.clear();
     el.classList.add('open');
     refresh();
-    firstRow();
+    // Settings opens on the section list, previewing the first section, like a console menu.
+    select(sectionsShown[0] ?? section,'tab');
   }, destroy() { el.remove(); }};
 }

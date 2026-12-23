@@ -368,8 +368,10 @@ export class GameClient {
    * — silent no-ops would hide the most common caller bug (firing
    * packets before the login handshake completes). The connection's frame
    * codec encrypts automatically once the login packet has carried the key.
+   * Pass `fromPlayer: false` for what the client sends by itself, so it does
+   * not make an absent player look present (`lastActionAt`).
    */
-  send(packet: OutputPacket): boolean {
+  send(packet: OutputPacket, fromPlayer = true): boolean {
     if (this.state !== 'in_game') {
       recordFailure('Packet send failed');
       throw new Error(`Cannot send packet: client state is ${this.state}`);
@@ -381,7 +383,7 @@ export class GameClient {
       recordFailure('Packet send failed');
       throw new Error('Cannot send packet: game connection is not initialized');
     }
-    this.lastAction = Date.now();
+    if (fromPlayer) this.lastAction = Date.now();
     return this.gameConn.send(packet);
   }
 

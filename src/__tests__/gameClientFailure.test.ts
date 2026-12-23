@@ -11,7 +11,7 @@ class FakeSocket {
   binaryType = '';
   readyState = 1;
   onopen: (() => void) | null = null;
-  onmessage: ((event: { data: ArrayBuffer }) => void) | null = null;
+  onmessage: ((event: { data: ArrayBuffer | string }) => void) | null = null;
   onerror: (() => void) | null = null;
   onclose: ((event: { code: number; reason: string }) => void) | null = null;
   constructor() { FakeSocket.last = this; }
@@ -104,6 +104,16 @@ describe('silent connections', () => {
     expect(events.onDisconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('does not count the proxy latency replies as the server answering', async () => {
+    const { client, socket } = await enter(quick());
+    socket.frame(PING);
+    for (let i = 0; i < 7; i++) {
+      vi.advanceTimersByTime(3000);
+      socket.onmessage?.({ data: '{"pong":1}' });
+    }
+    expect(client.getState()).toBe('disconnected');
+  });
+
   it('does not judge a server that has never pinged', async () => {
     const { client, socket } = await enter(quick());
     socket.frame(0x0a);
@@ -123,6 +133,7 @@ describe('silent connections', () => {
     const { client, socket } = await enter(quick());
     socket.frame(PING);
     client.ping();
+    client.send(client.getProtocol().actions.buildFightModes(2, false, true), false);
     expect(client.lastActionAt).toBe(0);
     client.send(client.getProtocol().actions.buildLogout());
     expect(client.lastActionAt).toBe(Date.now());

@@ -55,7 +55,7 @@ export class Connection {
     this.onControl = handler;
   }
 
-  /** Whether anything arrived since the last call. A flag keeps the cost per packet to one store. */
+  /** Whether game bytes arrived since the last call. A flag keeps the cost per packet to one store. */
   takeHeard(): boolean {
     const heard = this.heard;
     this.heard = false;
@@ -112,12 +112,12 @@ export class Connection {
 
       ws.onmessage = (event: MessageEvent) => {
         if (this.ws !== ws) return;
-        this.heard = true;
         // Text frames are proxy control messages, never game bytes.
         if (typeof event.data === 'string') {
           this.onControl?.(event.data);
           return;
         }
+        this.heard = true;
         this.handleData(new Uint8Array(event.data as ArrayBuffer));
       };
     });

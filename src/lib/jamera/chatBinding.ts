@@ -70,9 +70,9 @@ export function bindChat(
   const manager = new ChatManager();
   const gameMessages = createGameMessageOverlay(parent);
 
-  const send = (packet: Parameters<GameClient['send']>[0]): void => {
+  const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
     try {
-      client.send(packet);
+      client.send(packet, fromPlayer);
     } catch (e) {
       debugConsole?.warn('[jamera] chat send failed:', e instanceof Error ? e.message : e);
     }
@@ -178,7 +178,7 @@ export function bindChat(
   });
   // Join the tabs shown from login, so talk in them reaches the server and
   // the server relays the channel to this player.
-  for (const channel of protocol.chat.publicChannels) send(protocol.chat.buildOpenChannel(channel.id));
+  for (const channel of protocol.chat.publicChannels) send(protocol.chat.buildOpenChannel(channel.id), false);
 
   dispatcher.on(op.TextMessage, (p) => {
     const { messageClass, text } = protocol.chat.parseTextMessage(p);

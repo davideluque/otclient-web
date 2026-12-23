@@ -73,5 +73,12 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 html:not(.pad-input) .gp-hints { display:none }
 
 .gp-button { flex:none; min-height:44px; padding:0 calc(18*var(--gp-u)); background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px }
+/* As strong as the page's own focus ring, which it replaces. */
+.gp-panel .gp-button:focus, .pad-active .gp-panel .gp-button:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
 .gp-button:disabled { opacity:.5 }
 .pad-input .gp-touch { display:none }
+
+/* Who is talking stands out, what the server tells you steps back. */
+.msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
+div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
+.npc-word { color:var(--gp-gold); font-weight:700 }

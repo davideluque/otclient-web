@@ -407,6 +407,7 @@ const login = mountLoginScreen(root, {
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: text => controller?.refuseLoot(text),
+      isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       channelLists,
     });
     teardownInventory?.destroy();
@@ -1010,7 +1011,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
-            {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null, close: () => teardownShop?.close()});
+            {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null, close: () => teardownShop?.close()},
+            names => teardownChat?.manager.setQuietSpeakers(names));
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world),
             client.getProtocol().creature.isPlayerId);

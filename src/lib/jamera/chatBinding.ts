@@ -49,6 +49,8 @@ export interface ChatBindingOptions {
    */
   onDeathMessage?: () => void;
   onSmallStatus?: (text: string) => void;
+  /** Is an NPC of this name in view? Its {keywords} are then highlighted. */
+  isNpc?: (name: string) => boolean;
   /**
    * Shared channel-list reply queue (the host delivers each ChannelsDialog
    * to it). Without one, the channel picker's request still goes out but
@@ -153,6 +155,7 @@ export function bindChat(
   dispatcher.on(op.CreatureSpeak, (p) => {
     const msg = protocol.chat.parseSpeak(p);
     if (msg.channelId !== undefined) msg.channelId = toTab(msg.channelId);
+    if (msg.position && opts.isNpc?.(msg.senderName)) msg.fromNpc = true;
     manager.handleMessage(msg);
   });
   dispatcher.on(op.ChannelOpen, (p) => {
@@ -195,6 +198,7 @@ export function bindChat(
     if (!route.history) return;
     manager.handleMessage({
       senderName: 'Server',
+      system: true,
       messageType: 'say',
       text,
       timestamp: Date.now(),

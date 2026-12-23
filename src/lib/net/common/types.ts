@@ -231,6 +231,10 @@ export interface ChatMessage {
    * in the middle of the screen (see chat/serverTextRouting.ts).
    */
   inPreview?: boolean;
+  /** Client-side only. An NPC said it: words in {brackets} are its keywords. */
+  fromNpc?: boolean;
+  /** Client-side only. The server tells the player something; nobody is talking. */
+  system?: boolean;
 }
 
 export interface ChatChannelInfo {

@@ -1,4 +1,5 @@
 import type { ChatChannelInfo, ChatMessage, SpeakKind } from '../net/common/types';
+import { plainNpcText } from './npcKeywords';
 import type { NpcChatContext } from './npcContext';
 
 export type ChatPresentationMode = 'glance' | 'quick' | 'full';
@@ -32,6 +33,8 @@ const SPEECH_MS_PER_CHAR = 60;
 const SPEECH_MIN_DURATION_MS = 3000;
 /** Stacked-lines cap per speaker (OTClient's deque holds 10). */
 const MAX_SPEECH_LINES = 10;
+/** NPCs say goodbye about a second after the player does. */
+const QUIET_TAIL_MS = 2500;
 const MAX_MESSAGES_PER_CHANNEL = 200;
 /** Immediate duplicate 0xAA speech echoes are transport noise, not a second cast. */
 const DUPLICATE_SPEECH_MS = 250;
@@ -76,6 +79,7 @@ export class ChatManager {
   private _unreadCount = 0;
   private _presentationMode: ChatPresentationMode = 'glance';
   private _npcContext: NpcChatContext | null = null;
+  private quiet: { names: string[]; until: number } | null = null;
   private scrollPositions = new Map<string, number>();
   private localCommand: ((text: string) => boolean) | null = null;
   private nextPrivateChannelId = FIRST_PRIVATE_CHANNEL_ID;
@@ -281,8 +285,19 @@ export class ChatManager {
     return () => this.channelListeners.delete(listener);
   }
 
+  /**
+   * Leave what these people say here out of the preview and off the map: the
+   * conversation panel shows it. `null` ends it, a moment later so the goodbyes stay out too.
+   */
+  setQuietSpeakers(names: string[] | null, now = Date.now()): void {
+    if (names) this.quiet = { names, until: Infinity };
+    else if (this.quiet) this.quiet.until = now + QUIET_TAIL_MS;
+  }
+
   handleMessage(msg: ChatMessage): void {
     if (this.isDuplicateSpeech(msg)) return;
+    const quiet = !!msg.position && !!this.quiet && Date.now() < this.quiet.until && this.quiet.names.includes(msg.senderName);
+    if (quiet) msg.inPreview = false;
     const channelId = this.channelIdForMessage(msg);
     this.ensureChannelForMessage(msg, channelId);
     const channel = this.channels.get(channelId);
@@ -297,7 +312,7 @@ export class ChatManager {
       if (tab && tab !== channel) this.appendMessage(tab, msg);
     }
 
-    if (msg.position && this.hasSpeechBubbleMessageType(msg.messageType)) {
+    if (!quiet && msg.position && this.hasSpeechBubbleMessageType(msg.messageType)) {
       this.addSpeechBubble(msg, msg.position);
     }
 
@@ -382,9 +397,10 @@ export class ChatManager {
   private addSpeechBubble(msg: ChatMessage, position: SpeechPosition): void {
     const duration = this.speechBubbleDurationMs(msg);
     const existing = this.activeBubbleFor(msg);
+    const text = msg.fromNpc ? plainNpcText(msg.text) : msg.text;
 
     if (existing) {
-      this.appendLineToBubble(existing, msg.text);
+      this.appendLineToBubble(existing, text);
       this.moveBubbleTo(existing, position);
       this.extendBubbleLifetime(existing, msg.timestamp + duration);
       return;
@@ -392,7 +408,7 @@ export class ChatManager {
 
     this._speechBubbles.push({
       senderName: msg.senderName,
-      text: msg.text,
+      text,
       messageType: msg.messageType,
       x: position.x,
       y: position.y,

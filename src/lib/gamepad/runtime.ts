@@ -86,7 +86,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
-    shop?: NpcShopHost} | null = null;
+    shop?: NpcShopHost; quiet?: (names: string[] | null) => void} | null = null;
   let conversation: Conversation | null = null;
   let lastHp = -1;
   /**
@@ -116,10 +116,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** R3 on an NPC: the conversation panel greets it and keeps the replies one press away (#694). */
   const talk = (npc: TalkTarget) => {
     if (conversation?.el.isConnected && conversation.npc.id === npc.id) {
-      conversation.el.querySelector<HTMLButtonElement>('button')?.focus();
+      conversation.focus();
       return;
     }
     conversation?.close();
+    const self = chatWorld?.world.getCreature(chatWorld.world.playerCreatureId)?.name;
+    chatWorld?.quiet?.([npc.name, ...self ? [self] : []]);
     conversation = openNpcConversation(npc, {
       say,
       listen: chatWorld?.listen,
@@ -131,6 +133,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (!world || !creature || creature.z !== world.playerZ) return null;
         return Math.max(Math.abs(creature.x - world.playerX), Math.abs(creature.y - world.playerY));
       },
+      closed: () => chatWorld?.quiet?.(null),
       ended: message => { worldHint = message; hintUntil = performance.now() + 2500; },
     });
   };
@@ -558,10 +561,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     /**
      * The world Quick chat searches for a nearby NPC to talk to, the chat
-     * lines the NPC conversation shows, and the NPC shop (whose it is; close it).
+     * lines the NPC conversation shows, the NPC shop (whose it is; close it), and
+     * whose lines the chat preview leaves out while the conversation shows them.
      */
     bindChat(world: GameWorld, isNpc: (id: number) => boolean, listen?: (listener: (line: HeardLine) => void) => () => void,
-      shop?: NpcShopHost) { chatWorld = {world,isNpc,listen,shop}; },
+      shop?: NpcShopHost, quiet?: (names: string[] | null) => void) { chatWorld = {world,isNpc,listen,shop,quiet}; },
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);

@@ -85,7 +85,6 @@ export function createChatUI(
       height: 6.5em; flex: none; overflow-y: auto; padding: 6px 8px;
     }
     .chat-messages .msg { margin: 2px 0; line-height: 1.4; }
-    .chat-messages .msg .sender { color: #9a9a9a; font-weight: bold; }
     .chat-messages .msg .text { color: #ddd; }
     .chat-messages .msg .timestamp { color: #555; font-size: 0.7rem; margin-right: 4px; }
     .chat-input-row {

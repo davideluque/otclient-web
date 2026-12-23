@@ -460,7 +460,7 @@ describe('GameClient.selectCharacter', () => {
     const character = {
       name: 'Trinity',
       worldName: 'Jamera',
-      worldIp: '172.25.0.3',
+      worldIp: '192.0.2.3',
       worldPort: 7172,
     };
     // selectCharacter creates gameConn synchronously, then awaits

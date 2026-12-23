@@ -17,12 +17,12 @@ describe('telemetry', () => {
 
   it('derives the HTTP sink from the proxy WS url and flushes a full batch', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-    initTelemetry('ws://100.64.199.111:8090/?x=1');
+    initTelemetry('ws://192.0.2.10:8090/?x=1');
 
     for (let i = 0; i < 60; i++) telemetry('walk-send', { dir: 1 });
     expect(fetchSpy).toHaveBeenCalled();
     const [url, init] = fetchSpy.mock.calls.at(-1)!;
-    expect(url).toBe('http://100.64.199.111:8090/telemetry');
+    expect(url).toBe('http://192.0.2.10:8090/telemetry');
     const batch = JSON.parse(String(init!.body));
     expect(Array.isArray(batch)).toBe(true);
     const sends = batch.filter((e: { name: string }) => e.name === 'walk-send');

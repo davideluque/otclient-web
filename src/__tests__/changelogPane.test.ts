@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { createChangelogPane } from '../lib/changelogPane';
-import { CHANGELOG } from '../lib/changelog';
+import { CHANGELOG, CHANGELOG_FILES, sortChangelog } from '../lib/changelog';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -61,5 +61,30 @@ describe('createChangelogPane', () => {
     // Newest first (dates non-increasing).
     const dates = CHANGELOG.map((e) => e.date);
     expect([...dates].sort().reverse()).toEqual(dates);
+    // Every entry file is shipped, once.
+    expect(CHANGELOG.length).toBe(Object.keys(CHANGELOG_FILES).length);
+    const texts = CHANGELOG.map((e) => e.text);
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+
+  it('names each entry file after its date', () => {
+    for (const [path, entry] of Object.entries(CHANGELOG_FILES)) {
+      expect(path).toMatch(/^\.\/entries\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.ts$/);
+      expect(path.slice('./entries/'.length, './entries/'.length + 10)).toBe(entry.date);
+      if (entry.order !== undefined) expect(Number.isInteger(entry.order)).toBe(true);
+    }
+  });
+
+  it('sorts entries by date, then order, then file name', () => {
+    const sorted = sortChangelog({
+      './entries/2026-01-01-old.ts': { date: '2026-01-01', text: 'old' },
+      './entries/2026-01-02-b.ts': { date: '2026-01-02', order: 2, text: 'second' },
+      './entries/2026-01-02-a.ts': { date: '2026-01-02', order: 1, text: 'first' },
+      './entries/2026-01-02-z.ts': { date: '2026-01-02', text: 'new, unnumbered' },
+      './entries/2026-01-02-y.ts': { date: '2026-01-02', text: 'new, unnumbered too' },
+    });
+    expect(sorted.map((e) => e.text)).toEqual(
+      ['new, unnumbered too', 'new, unnumbered', 'first', 'second', 'old']);
+    expect(sorted[0]).toEqual({ date: '2026-01-02', text: 'new, unnumbered too' });
   });
 });

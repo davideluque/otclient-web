@@ -152,9 +152,9 @@ Settings/persistence: #507, #509 (overlap with #570 / #573).
 - Read `CLAUDE.md`: 7.6 wire specifics in `src/lib/net/7.6/`, 8.60 in
   `src/lib/net/8.6/`, shared code in `src/lib/net/common/` via
   `GameProtocol`. Ask "would 8.x reuse this unchanged?".
-- Every player-visible change adds a line at the top of
-  `src/lib/changelog.ts` dated with the merge date; on rebase conflicts keep
-  both sides and drop exact duplicates.
+- Every player-visible change adds one new file in
+  `src/lib/changelog/entries/` named `<YYYY-MM-DD>-<short-slug>.ts` with the
+  merge date; never edit other entries (no more changelog rebase conflicts).
 - No BigInt literals in `src/lib` (TV is Chromium 79 / ES2019).
 - Never commit keys, `.env` or credentials; the mock RSA key is generated
   at runtime.

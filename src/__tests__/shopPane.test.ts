@@ -103,6 +103,23 @@ describe('the shop with a controller', () => {
     expect(t.text('.total')).toContain('You have none');
   });
 
+  it('starts on the first thing the player owns, also when the server tells that later', () => {
+    const items = shop().items.map(item => ({ ...item, buyPrice: 0 })); // Only buys: opens on Sell.
+    const t = open({ items, goods: new Map() });
+    expect(t.selected()).toBe('Torch');
+    t.pane.update(shop({ items, goods: new Map([[4, 1]]) }));
+    expect(t.selected()).toBe('Sword');
+  });
+
+  it('stays on the entry the player went to, owned or not', () => {
+    const items = shop().items.map(item => ({ ...item, buyPrice: 0 }));
+    const t = open({ items, goods: new Map() });
+    t.press('down');
+    expect(t.selected()).toBe('Anvil');
+    t.pane.update(shop({ items, goods: new Map([[4, 1]]) }));
+    expect(t.selected()).toBe('Anvil');
+  });
+
   it('keeps the selection and amount when the server sends new numbers', () => {
     const t = open();
     t.press('down'); t.press('r2'); t.press('r2');

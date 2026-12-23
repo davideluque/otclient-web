@@ -13,6 +13,8 @@ import {
   type SpriteLocation,
 } from './atlas';
 import { buildCreatureIndex } from './player';
+import type { SheetPriority } from './webAssets/sheetStore';
+import type { SpriteStream } from './webAssets/streamingAtlas';
 import {
   createAtlasTextures,
   getSpriteTexture,
@@ -35,7 +37,11 @@ import {
  * re-parsing — the renderer will need it for outfit rendering.
  */
 export interface SpriteAtlas {
-  get(spriteId: number): Texture | null;
+  /**
+   * `priority` only matters where sprites load on demand (webAssets/sheetStore.ts):
+   * the texture is then transparent until its picture arrives.
+   */
+  get(spriteId: number, priority?: SheetPriority): Texture | null;
   atlasTextures: AtlasTextures;
   layout: Map<number, SpriteLocation>;
   datIndex: Map<number, ThingType>;
@@ -51,6 +57,8 @@ export interface SpriteAtlas {
   effectIndex: Map<number, ThingType>;
   /** 1-based missile id (the 0x85 wire byte) → missile ThingType. */
   missileIndex: Map<number, ThingType>;
+  /** Set when sprites load on demand. The page and layout maps above are empty then. */
+  stream?: SpriteStream;
 }
 
 /** O(1) id → ThingType lookup, same shape as buildCreatureIndex. */

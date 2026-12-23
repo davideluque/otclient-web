@@ -68,6 +68,7 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 .gp-key.round { width:calc(28*var(--gp-u)); padding:0; border-radius:50% }
 .gp-hints { display:flex; flex:none; align-items:center; overflow:hidden; margin:calc(8*var(--gp-u)) 0 0; color:var(--gp-soft);
   font-size:calc(19*var(--gp-u)); white-space:nowrap }
+.gp-hints span { cursor:pointer }
 .gp-hints .gp-key { margin-right:calc(6*var(--gp-u)) }
 .gp-hints span:not(.gp-key) { margin-right:calc(22*var(--gp-u)) }
 html:not(.pad-input) .gp-hints { display:none }

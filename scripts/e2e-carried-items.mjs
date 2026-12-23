@@ -31,6 +31,15 @@ for (const tv of [false, true]) {
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
     await menu.click();
     await page.locator('.game-menu-pane').getByRole('button', {name:'Inventory',exact:true}).click();
+    if (tv) {
+      // The controller screen, worked with the TV remote's pointer: its hint line can be clicked.
+      const screen = page.locator('.inventory-screen');
+      await expect(screen.locator('.gp-tabs').getByRole('button', {name:'My backpack'})).toBeVisible();
+      await screen.locator('.gp-hints').getByText('Back', {exact:true}).click();
+      await expect(screen).toHaveCount(0);
+      await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
+      return;
+    }
     const backpackSlot = page.locator('.inventory-pane .slot.filled');
     await backpackSlot.click();
     const backpack = page.locator('.container-pane .name').filter({hasText:'My backpack'});

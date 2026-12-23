@@ -21,6 +21,21 @@ export function keyBadge(name: string): HTMLElement {
   return key;
 }
 
+const PRESSED: Partial<Record<PanelButton, PadInput>> = {
+  cross: 'activate', circle: 'back', square: 'square', triangle: 'triangle', l1: 'l1', r1: 'r1', l2: 'l2', r2: 'r2',
+};
+/** A TV remote's pointer has no buttons to press: clicking a hint does what its button does. */
+function pressOnClick(el: HTMLElement, button: PanelButton): void {
+  const input = PRESSED[button];
+  if (!input) return;
+  el.addEventListener('mousedown', event => event.preventDefault()); // The selected answer keeps the focus.
+  el.addEventListener('click', () => {
+    const untaken = el.closest('[data-pad-input]')?.dispatchEvent(
+      new CustomEvent<PadInputDetail>('pad-input', { cancelable: true, detail: { input, repeat: false } }));
+    if (untaken && input === 'activate') (document.activeElement as HTMLElement | null)?.click();
+  });
+}
+
 export type Hint = readonly [buttons: readonly PanelButton[], label: string];
 /** The panel's single line of button hints; empty without a controller. */
 export function showHints(line: HTMLElement, name: PanelButtonName | null, hints: readonly Hint[]): void {
@@ -29,7 +44,13 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
   for (const [buttons, label] of hints) {
     const text = document.createElement('span');
     text.textContent = label;
-    line.append(...buttons.map(button => keyBadge(name(button))), text);
+    const keys = buttons.map(button => {
+      const key = keyBadge(name(button));
+      pressOnClick(key, button);
+      return key;
+    });
+    pressOnClick(text, buttons[buttons.length - 1]);
+    line.append(...keys, text);
   }
 }
 

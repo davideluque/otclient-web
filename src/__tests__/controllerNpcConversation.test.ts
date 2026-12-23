@@ -95,6 +95,16 @@ describe('the NPC conversation panel', () => {
     return {talk, said, ended, unlisten, closed, button, hear, labels, log, press};
   }
 
+  it('says the selected answer and says goodbye when the hints are clicked with a pointer', () => {
+    const t = open();
+    const hint = (label: string) => [...t.talk.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;
+    t.button('Trade')!.focus();
+    hint('Say').click();
+    hint('Bye').click();
+    expect(t.said).toEqual(['hi', 'trade', 'bye']);
+    expect(t.closed).toHaveBeenCalled();
+  });
+
   it('says hi, shows only what this NPC answers and offers its words first', () => {
     const t = open();
     expect(t.said).toEqual(['hi']);

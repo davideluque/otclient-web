@@ -174,7 +174,7 @@ export async function checkLayout(page, info, width, height) {
   await expect(page.getByRole('tab',{name:'Display'})).toBeFocused();
   await page.keyboard.press('Escape');
   for (const [label,selector,passive] of [
-    ['Skills','.skill-pane',true],['Inventory','.inventory-pane',true],['Battle','.battle-list',true],
+    ['Skills','.skill-pane',true],['Inventory','.inventory-screen'],['Battle','.battle-list',true],
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],['Hotkeys','.spell-customizer'],
     ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test the buttons','[data-pad-dialog]'],
   ]) {
@@ -185,6 +185,7 @@ export async function checkLayout(page, info, width, height) {
       await page.getByRole('button',{name:label,exact:true}).click();
     } else await menu(label);
     await expect(page.locator(selector)).toBeVisible();
+    if (label === 'Inventory') await safe(page.locator(selector));
     if (label === 'Chat' || label === 'Changelog') {
       const card = page.locator(label === 'Chat' ? '.full-chat-card' : '.changelog-card');
       await safe(card);

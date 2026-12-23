@@ -175,6 +175,18 @@ describe('inventory screen', () => {
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
+  it('does what the button does when a hint is clicked with a pointer', () => {
+    const t = setup();
+    const hint = (label: string) => [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;
+    point(t.screen.el, '0', 1);
+    hint('Move').click();
+    expect(t.hints()).toContain('Cancel');
+    hint('Cancel').click();
+    expect(t.hints()).toContain('Move');
+    hint('Back').click();
+    expect(document.querySelector('.inventory-screen')).toBeNull();
+  });
+
   it('forgets a backpack window that never came before its number is used again', () => {
     const t = setup({}, false);
     const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 6000);

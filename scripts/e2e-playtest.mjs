@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import { installClock } from './test-clock.mjs';
 import { parseLines, summarize } from './playtest-report.mjs';
 
 // Matches the proxy webServer's PLAYTEST_FILE in playwright.config.mjs.
@@ -17,7 +18,7 @@ async function resultsSince(from) {
 
 test('playtest mode lists the checks, keeps /pt local and saves verdicts and taps on the host', async ({ page }) => {
   const started = Date.now();
-  await page.clock.install();
+  await installClock(page);
   const sent = [];
   await page.routeWebSocket('**/game', (socket) => {
     const server = socket.connectToServer();

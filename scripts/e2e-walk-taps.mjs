@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { fakeController, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
+import { installClock } from './test-clock.mjs';
 
 test('ten short D-pad taps from rest produce ten confirmed east steps', async ({page}) => {
   await page.setViewportSize({width:1280, height:720});
   // Fixed times avoid racing a delayed Playwright command on software WebGL.
-  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+  await installClock(page, { time: new Date('2030-01-01T00:00:00Z') });
   await page.addInitScript(fakeController);
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({body}));
@@ -44,7 +45,7 @@ test('ten short D-pad taps from rest produce ten confirmed east steps', async ({
 
 test('road taps held past 300 ms still walk one tile each (#449)', async ({page}) => {
   await page.setViewportSize({width:1280, height:720});
-  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+  await installClock(page, { time: new Date('2030-01-01T00:00:00Z') });
   await page.addInitScript(fakeController);
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({body}));

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
+import { installClock } from './test-clock.mjs';
 
 test('a confirmed turn that replaces a queued east step keeps the camera continuous', async ({ page }) => {
   // Hold one early move until the next intent arrives, as Jamera's single
@@ -18,7 +19,7 @@ test('a confirmed turn that replaces a queued east step keeps the camera continu
     });
   });
   // Fixed times avoid racing a delayed Playwright command on software WebGL.
-  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+  await installClock(page, { time: new Date('2030-01-01T00:00:00Z') });
   await page.setViewportSize({ width: 1280, height: 720 });
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({ body }));

@@ -22,6 +22,8 @@ import { calibrate } from './calibration';
 import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
 import type { GameWorld } from '../GameWorld';
 import { openBindings } from './editor';
+import { openPadLayout } from './padLayout';
+import { createSpellSetsTip } from './spellSetsTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
 import './controller.css';
@@ -147,7 +149,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number, worldPrompt = '') {
     hud?.prompt(now < hintUntil && worldHint ? worldHint : pane && !ui ? pane.legend : worldPrompt);
   }
-  let sheet: ReturnType<typeof openBindings> | null = null;
+  let sheet: ReturnType<typeof openPadLayout> | null = null;
+  /** The one-time tip about the L1 / L2 spell sets (#695). */
+  const spellTip = createSpellSetsTip();
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
   let closedGame: ReturnType<typeof dialog> | null = null;
@@ -309,7 +313,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function showSheet() {
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
-    else if (!currentScope()) sheet = openBindings(words, () => {}, true, repeatSlots, gestures);
+    else if (!currentScope()) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures); }
   }
   function settingsLegend(scope: HTMLElement | null) {
     if (!scope?.matches('.settings-pane') || !profile) return;
@@ -453,6 +457,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
       showPrompt(pane, ui, now, prompt);
       hud.update(next.layer, words, combat.cooldownUntil, now);
+      // Taught once, never in a fight or over a menu, pane or the input of another device.
+      hud.tip(spellTip.update({calm: input.pad && !!snapshot && !ui && !pane && !worldActions?.inFight(), layer: next.layer, now}));
     }
   }, undefined, undefined, undefined, options.firstPad);
   function keydown(e: KeyboardEvent) {
@@ -589,6 +595,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     buttonName,
     /** The controller is the input used last (always on a TV). */
     get padInput() { return input.pad; },
+    /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
+    showSpellTip() { spellTip.showAgain(); },
     useStandard, forgetCurrent, leave, dismissNetworkNotice, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); input.destroy();

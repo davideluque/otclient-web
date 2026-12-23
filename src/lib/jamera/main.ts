@@ -491,6 +491,8 @@ const login = mountLoginScreen(root, {
             run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
           {label:'Test the buttons',hint:'See what the game receives when you press each button.',
             run:(button:HTMLButtonElement)=>controller?.showTester(button)},
+          {label:'Show the spell sets tip again',hint:'Explains again how to reach your other spells and the full layout.',
+            run:()=>controller?.showSpellTip()},
           {label:'Spells that repeat while held',hint:'Choose which spells keep casting while you hold their button.',
             run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
           {label:'Use standard mapping',hint:'Goes back to the normal button layout and drops your calibration.',

@@ -680,10 +680,12 @@ test('a right-stick assignment and Classic sticks use their distinct targets', a
   await tap(page,10);
   await expect.poll(targets).toEqual([1073741825,0,1073741826,0]);
   await page.setViewportSize({width:1280,height:720});
+  // Create's pad picture (#695) shows the sticks as now bound: Classic R3, and Classic's own
+  // right stick (the east push was reassigned in the standard layout only).
   await tap(page,8);
-  await select(page,'[data-pad-dialog]','Stick and touchpad bindings');
-  await select(page,'[data-pad-dialog]','Right stick ← Hold · Empty');
-  const last = page.getByRole('button',{name:'Right stick ← Hold · Empty'});
-  await expect(last).toBeFocused();
-  await expect(last).toBeInViewport();
+  const layout = page.locator('[aria-label="Controller layout"]');
+  await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Target next monster');
+  await expect(layout.locator('[data-area="rdir"] p').nth(1)).toHaveText('→ Face east');
+  await expect(layout.locator('[data-area="rdir"]')).toBeInViewport({ratio:1});
+  await expect(layout.getByRole('button',{name:'Close',exact:true})).toBeFocused();
 });

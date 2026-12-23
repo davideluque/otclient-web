@@ -2,7 +2,7 @@
 // game screen can explain controller options without loading the controller code.
 // Button names come from the controller in use (gamepad/buttonNames.ts), never written here.
 
-type ButtonName = (button: 'l3' | 'r3' | 'cross' | 'circle') => string;
+type ButtonName = (button: 'l1' | 'r1' | 'l3' | 'r3' | 'cross' | 'circle') => string;
 
 /**
  * What Classic sticks changes, in the words a player uses. It follows
@@ -17,4 +17,9 @@ export function classicSticksHint(name: ButtonName): string {
 /** Leave loot on damage: the two pane buttons go back to their spells. */
 export function leaveLootHint(name: ButtonName): string {
   return 'If you are hit while looting, ' + name('cross') + ' and ' + name('circle') + ' go back to casting spells.';
+}
+
+/** The NPC shop window's controller legend (#694): move, switch Buy / Sell, choose an amount, close. */
+export function shopLegendHint(name: ButtonName): string {
+  return 'D-pad Move · ' + name('l1') + ' Buy · ' + name('r1') + ' Sell · ' + name('cross') + ' Amount · ' + name('circle') + ' Close';
 }

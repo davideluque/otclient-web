@@ -2,16 +2,19 @@ import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { ShopItem } from '../net/common/types';
 import { ShopManager } from '../shop';
-import { createShopPane, type ShopPaneHandle, type ShopPaneOptions, type ShopSide } from '../shopPane';
+import { createShopPane, isRepeatedActivation, padInput, type ShopPaneHandle, type ShopPaneOptions, type ShopSide } from '../shopPane';
 import { showActionSheet, type ActionSheetHandle, type ActionSheetAction } from '../actionSheet';
 
 export interface ShopBindingHandle {
   readonly manager: ShopManager;
+  /** Close the window as ✕ would (sends the close request); nothing open, nothing sent. */
+  close(): void;
   destroy(): void;
 }
 
 export interface ShopBindingOptions {
   renderThumb?: ShopPaneOptions['renderThumb'];
+  padLegend?: ShopPaneOptions['padLegend'];
 }
 
 /** Server-side bound (SHOPMODULE_MAX_WINDOW_AMOUNT); requests above it are rejected. */
@@ -48,6 +51,19 @@ export function bindShop(
     sheet?.close();
     sheet = null;
   };
+  // Enter/Space currently held. A sheet opened by a press still held must not
+  // take that same press (or its key repeat) as "Buy 1": it needs a fresh press.
+  const held = new Set<string>();
+  const activationKey = (key: string) => key === 'Enter' || key === ' ';
+  const onKeyDown = (e: KeyboardEvent): void => { if (activationKey(e.key)) held.add(e.key); };
+  const onKeyUp = (e: KeyboardEvent): void => { held.delete(e.key); };
+  const onBlur = (): void => held.clear();
+  let closeWindow: () => void = () => {};
+  if (parent) {
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+  }
 
   if (parent) {
     const send = (packet: Parameters<GameClient['send']>[0]): void => {
@@ -57,14 +73,17 @@ export function bindShop(
         debugConsole?.warn('[jamera] shop send failed:', e instanceof Error ? e.message : e);
       }
     };
+    closeWindow = () => {
+      if (!manager.current) return;
+      send(shop.buildClose());
+      // The server clears the session silently (no 0x7C echo) — drop
+      // the window locally.
+      manager.close();
+    };
     pane = createShopPane(parent, {
       renderThumb: opts.renderThumb,
-      onClose: () => {
-        send(shop.buildClose());
-        // The server clears the session silently (no 0x7C echo) — drop
-        // the window locally.
-        manager.close();
-      },
+      padLegend: opts.padLegend,
+      onClose: () => closeWindow(),
       onItemTap: (side: ShopSide, item: ShopItem, ownedCount: number) => {
         const unitPrice = side === 'buy' ? item.buyPrice : item.sellPrice;
         const cap = side === 'sell' ? Math.min(ownedCount, MAX_AMOUNT) : MAX_AMOUNT;
@@ -78,7 +97,20 @@ export function bindShop(
             : shop.buildSell(item.serverId, item.subType, amount)),
         }));
         closeSheet();
-        sheet = showActionSheet({ title: item.name, actions, parent });
+        // Closing the sheet, by choice or ○, hands controller focus back to the entry.
+        // Keys already down when the sheet opened belong to the press that opened it.
+        const stale = new Set(held);
+        const release = (e: KeyboardEvent): void => { stale.delete(e.key); };
+        window.addEventListener('keyup', release, true);
+        sheet = showActionSheet({ title: item.name, actions, parent, onClose: () => {
+          window.removeEventListener('keyup', release, true);
+          pane?.refocus();
+        } });
+        const sheetEl = sheet.el;
+        sheetEl.addEventListener('keydown', (e) => {
+          if (isRepeatedActivation(e) || activationKey(e.key) && stale.has(e.key)) { e.preventDefault(); e.stopPropagation(); }
+        }, true);
+        if (padInput()) sheetEl.querySelector('button')?.focus();
       },
     });
     unsubscribe = manager.subscribe(() => {
@@ -101,7 +133,11 @@ export function bindShop(
 
   return {
     manager,
+    close: () => closeWindow(),
     destroy: () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
       dispatcher.off(ShopOpen);
       dispatcher.off(ShopGoods);
       dispatcher.off(ShopClose);

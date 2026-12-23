@@ -203,3 +203,54 @@ describe('ShopManager', () => {
     expect(manager.current?.money).toBe(42);
   });
 });
+
+describe('bindShop with a held key (#720 review)', () => {
+  const enter = (repeat: boolean) => new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+  function openSheet() {
+    const { client, dispatcher, send } = makeClient();
+    const binding = bindShop(client, document.body);
+    dispatcher.dispatch(new InputPacket(shopOpenFrame().toArrayBuffer()));
+    dispatcher.dispatch(new InputPacket(shopGoodsFrame(1000, [[2120, 4]]).toArrayBuffer()));
+    const row = document.querySelector<HTMLButtonElement>('.shop-pane .row')!;
+    return { binding, send, row };
+  }
+
+  it('a repeated Enter never opens the amount sheet or confirms an amount', () => {
+    const { binding, row } = openSheet();
+    expect(row.dispatchEvent(enter(true))).toBe(false); // repeat on the row: no click
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    row.click(); // the first, real press opens the sheet while Enter is still down
+    const buy = document.querySelector<HTMLButtonElement>('.action-sheet button')!;
+    expect(buy.textContent).toContain('Buy 1');
+    expect(buy.dispatchEvent(enter(true))).toBe(false);
+    // Still the same press: a non-repeat keydown before any keyup is refused too.
+    expect(buy.dispatchEvent(enter(false))).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    expect(buy.dispatchEvent(enter(false))).toBe(true); // a fresh press may confirm
+    binding.destroy();
+    document.body.replaceChildren();
+  });
+
+  it('a sheet opened with nothing held accepts the next Enter', () => {
+    const { binding, row } = openSheet();
+    row.click();
+    const buy = document.querySelector<HTMLButtonElement>('.action-sheet button')!;
+    expect(buy.dispatchEvent(enter(false))).toBe(true);
+    binding.destroy();
+    document.body.replaceChildren();
+  });
+
+  it('close() sends the close request and drops the window and its sheet', () => {
+    const { binding, send, row } = openSheet();
+    row.click();
+    send.mockClear();
+    binding.close();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(binding.manager.current).toBeNull();
+    expect(document.querySelector('.action-sheet')).toBeNull();
+    binding.close(); // nothing open: nothing sent
+    expect(send).toHaveBeenCalledTimes(1);
+    binding.destroy();
+    document.body.replaceChildren();
+  });
+});

@@ -47,6 +47,16 @@ export function registerWireSkips(dispatcher: PacketDispatcher, protocol: GamePr
     for (let i = 0; i < count; i++) { p.skip(1); p.getString(); p.getString(); p.skip(2); }
   });
   // NPC trade (sendShop :4064, AddShopItem :7417; sendSaleItemList :4140).
+  // TODO(#694): the controller conversation and shop (gamepad/npcConversation.ts,
+  // shopBinding.ts) only reach 7.6 through `GameProtocol.shop`, which 8.60 does
+  // not provide yet, so Trade opens nothing here. To support it, expose a
+  // `shop` on the 8.60 GameProtocol with its own wire layout, which differs from
+  // the Jamera one: 0x7A has no NPC name, a U8 count and per item U16 clientId,
+  // U8 subType, name, U32 weight, U32 buy, U32 sell; 0x7B carries U8 counts;
+  // purchase (C->S 0x7A) adds U8 ignoreCapacity and U8 buyWithBackpacks. Talking
+  // also differs: TFS 8.60 NPCs hear TALKTYPE_PRIVATE_PN (4) on the NPCs channel
+  // (Game::playerSpeakToNpc) and answer with TALKTYPE_PRIVATE_NP (5), so `say`
+  // would need to address the NPC channel for the conversation to be heard.
   dispatcher.on(ServerOp.NpcShopOpen, (p) => {
     const count = p.getU8();
     for (let i = 0; i < count; i++) { p.skip(2 + 1); p.getString(); p.skip(4 + 4 + 4); }

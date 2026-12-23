@@ -4,7 +4,11 @@ import type { WalkDirection } from '../net/common/types';
 import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
 import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
-import { bindControllerWorld } from './worldControls';
+import { bindControllerWorld, type TalkTarget } from './worldControls';
+import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
+
+/** The NPC shop as the controller sees it: whose window is open, and closing it. */
+export interface NpcShopHost { owner(): string | null; close(): void }
 import { gestureLabel, gestureNames } from './gestures';
 import { buttonName, familyChoice, liveText, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { idle, mapFrame, transferPaneFocus } from './mapping';
@@ -72,7 +76,27 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let state = idle();
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
-  let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean} | null = null;
+  let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
+    shop?: NpcShopHost} | null = null;
+  let conversation: Conversation | null = null;
+  let lastHp = -1;
+  /**
+   * Taking damage while talking or trading (#720 review): drop the amount
+   * sheet, the shop and the conversation without saying anything, so the
+   * pad is back on walking and spells at once.
+   */
+  function leaveTradeOnDamage(hp: number) {
+    const hurt = lastHp >= 0 && hp < lastHp;
+    lastHp = hp;
+    if (!hurt) return;
+    const shopOpen = chatWorld?.shop?.owner() != null;
+    if (!conversation && !shopOpen) return;
+    conversation?.close(); conversation = null;
+    if (shopOpen) chatWorld?.shop?.close();
+    worldHint = 'Under attack: left the conversation.';
+    hintUntil = performance.now() + 2500;
+    dirty = true;
+  }
   let lootPanes: ReturnType<typeof bindLootPanes> | null = null;
   const panes: PaneParticipant[] = [];
   const activePane = () => panes.find(pane => pane.activeKey !== null);
@@ -80,8 +104,26 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   try { exitOnDamage = localStorage.getItem('jamera.padLootExitOnDamage') !== 'off'; } catch { /* session setting */ }
   let hintUntil = 0;
   let worldHint = '';
-  /** R3 on an NPC: greet it and keep the usual replies one press away. */
-  const talk = (name: string) => { say('hi'); openQuickChat(say,fullChat,name || null); };
+  /** R3 on an NPC: the conversation panel greets it and keeps the replies one press away (#694). */
+  const talk = (npc: TalkTarget) => {
+    if (conversation?.el.isConnected && conversation.npc.id === npc.id) {
+      conversation.el.querySelector<HTMLButtonElement>('button')?.focus();
+      return;
+    }
+    conversation?.close();
+    conversation = openNpcConversation(npc, {
+      say,
+      listen: chatWorld?.listen,
+      shopOwner: chatWorld?.shop ? () => chatWorld?.shop?.owner() ?? null : undefined,
+      distance: id => {
+        const world = chatWorld?.world;
+        const creature = world?.getCreature(id);
+        if (!world || !creature || creature.z !== world.playerZ) return null;
+        return Math.max(Math.abs(creature.x - world.playerX), Math.abs(creature.y - world.playerY));
+      },
+      ended: message => { worldHint = message; hintUntil = performance.now() + 2500; },
+    });
+  };
   function interactionLabel(layer: number, binding: string) {
     for (const name of gestureNames) {
       const l1 = (layer & 1) !== 0;
@@ -308,6 +350,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (tester && !tester.el.isConnected) tester = null;
     if (tester && ui === tester.el) tester.update(snapshot);
     lootPanes?.checkReach();
+    if (conversation && !conversation.el.isConnected) conversation = null;
+    conversation?.update();
     const focusedPane = activePane();
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
@@ -331,6 +375,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         settingsLegend(ui);
         const action = {l1:'previous',r1:'next',triangle:'reset'}[shortcut];
         ui.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
+        return;
+      }
+    }
+    // L1 and R1 switch the shop between Buy and Sell.
+    if (ui?.matches('.shop-pane') && state.connected && state.mode === next.mode) {
+      const shortcut = (['l1','r1'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
+      if (shortcut) {
+        state = next;
+        ui.querySelector<HTMLButtonElement>('[data-shop-side="' + (shortcut === 'l1' ? 'buy' : 'sell') + '"]')?.click();
         return;
       }
     }
@@ -452,6 +505,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
+    conversation?.close(); conversation = null;
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -481,8 +535,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       try { localStorage.setItem('jamera.controller.highlightTile', String(on)); } catch { /* Applied for this session. */ }
     },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
-    /** The world Quick chat searches for a nearby NPC to talk to. */
-    bindChat(world: GameWorld, isNpc: (id: number) => boolean) { chatWorld = {world,isNpc}; },
+    /**
+     * The world Quick chat searches for a nearby NPC to talk to, the chat
+     * lines the NPC conversation shows, and the NPC shop (whose it is; close it).
+     */
+    bindChat(world: GameWorld, isNpc: (id: number) => boolean, listen?: (listener: (line: HeardLine) => void) => () => void,
+      shop?: NpcShopHost) { chatWorld = {world,isNpc,listen,shop}; },
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
@@ -506,7 +564,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       try {localStorage.setItem('jamera.padLootExitOnDamage',on ? 'on' : 'off');} catch { /* session setting */ }
     },
     refuseLoot(reason:string) { lootPanes?.refused(reason); },
-    health(hp:number) { lootPanes?.health(hp,exitOnDamage); },
+    health(hp:number) { lootPanes?.health(hp,exitOnDamage); worldActions?.health(hp); leaveTradeOnDamage(hp); },
     get classicSticks() { return classic; },
     changeClassic(on: boolean) {
       classic = on;

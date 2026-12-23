@@ -12,6 +12,7 @@ import {
   FORWARD_STEP_MAX_MS,
   FORWARD_STEP_MIN_MS,
   expectedStepMs,
+  serverStepMs,
   forwardStateAt,
 } from '../lib/render/motion/forward';
 import type { PlaybackSample } from '../lib/render/motion/types';
@@ -85,14 +86,20 @@ describe('playbackPosAt (playout buffer)', () => {
 });
 
 describe('expectedStepMs (server step-duration formula)', () => {
-  it('matches otserv getStepDuration: 1000 × ground / speed', () => {
-    // NPC base speed 110 on grass (ground speed 150) ≈ 1364ms/tile.
-    expect(expectedStepMs(110, 150, false)).toBe(1364);
-    expect(expectedStepMs(220, 150, false)).toBe(682);
+  it('matches otserv getStepDuration: integer 1000 × ground / speed', () => {
+    // NPC base speed 110 on grass (ground speed 150): 150000 / 110 = 1363.6 → 1363 ms/tile.
+    expect(expectedStepMs(110, 150, false)).toBe(1363);
+    expect(expectedStepMs(220, 150, false)).toBe(681);
+    expect(serverStepMs(220, 100, false)).toBe(454);
   });
 
-  it('doubles on diagonal steps', () => {
-    expect(expectedStepMs(220, 150, true)).toBe(1364);
+  it('doubles the truncated tile time on diagonal steps (lastStepCost = 2)', () => {
+    expect(expectedStepMs(220, 150, true)).toBe(1362);
+  });
+
+  it('serverStepMs is unbounded, so a very fast player glides at the server pace', () => {
+    expect(serverStepMs(1500, 100, false)).toBe(66);
+    expect(serverStepMs(0, 150, false)).toBe(STEP_GLIDE_DEFAULT_MS);
   });
 
   it('clamps degenerate values instead of freezing or teleporting', () => {

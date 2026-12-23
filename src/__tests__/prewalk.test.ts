@@ -10,6 +10,7 @@ import {
   flushPrewalk,
   prewalkActiveStep,
   prewalkContinuation,
+  prewalkRoundTrip,
   prewalkStateAt,
   settlePrewalk,
   type PrewalkState,
@@ -45,7 +46,7 @@ describe('beginStep + prewalkStateAt', () => {
   it('chains a banked lookahead step at the previous glide END, not its send time', () => {
     const pw = createPrewalk();
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
-    // The controller banks the second send 140ms after the first.
+    // The controller banks the second send before the first step ends.
     beginStep(pw, ANCHOR, Direction.East, 1140, SLOW_STEP_MS);
     // Still crossing the first tile.
     expect(prewalkStateAt(pw, 1500)?.x).toBeLessThan(101);
@@ -134,51 +135,143 @@ describe('confirmStep', () => {
   });
 });
 
-describe('confirmStep catch-up (duration drift correction)', () => {
-  it('an on-time confirmation (glide already ended) leaves the timing alone', () => {
+describe('confirmStep timing: a confirmation dates the START of a step (#450)', () => {
+  /** Time a round trip with one step from rest, then rest again. */
+  function measured(rtt = 60): PrewalkState {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.West, 0, SLOW_STEP_MS);
+    confirmStep(pw, { x: 99, y: 200, z: 7 }, rtt);
+    settlePrewalk(pw, 5000, RENDER_DELAY_MS);
+    expect(pw.steps).toHaveLength(0);
+    return pw;
+  }
+
+  it('a step from rest keeps its full glide when the confirmation lands a round trip later', () => {
     const pw = createPrewalk();
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
-    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1000 + SLOW_STEP_MS + 40);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1060);
+    expect(pw.steps[0]).toMatchObject({ startAt: 1000, stepMs: SLOW_STEP_MS, confirmed: true });
+    expect(prewalkRoundTrip(pw)).toBe(60);
+    expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS / 2)?.x).toBeCloseTo(100.5, 5);
+  });
+
+  it('a held walk glides every tile over the full step duration', () => {
+    // 454 ms road, 60 ms round trip, each lookahead sent 105 ms before
+    // its step ends: the server starts step k at 454·k on this clock.
+    const pw = createPrewalk();
+    const events: Array<[number, () => void]> = [];
+    for (let k = 0; k < 4; k++) {
+      events.push([k === 0 ? 0 : 454 * k - 105, () => beginStep(pw, ANCHOR, Direction.East, k === 0 ? 0 : 454 * k - 105, 454)]);
+      events.push([454 * k + 60, () => confirmStep(pw, { x: 101 + k, y: 200, z: 7 }, 454 * k + 60)]);
+    }
+    events.sort((x, y) => x[0] - y[0]);
+    for (let t = 0; t < 4 * 454; t += 8) {
+      while (events.length > 0 && events[0][0] <= t) events.shift()![1]();
+      expect(prewalkStateAt(pw, t)?.x).toBeCloseTo(100 + t / 454, 5);
+    }
+  });
+
+  it('a confirmation dating the step well before its glide pulls the glide in without moving the character', () => {
+    const pw = measured();
+    beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
+    beginStep(pw, ANCHOR, Direction.East, 1500, SLOW_STEP_MS); // chained at 1680
+    // A haste: the server started the second step at 1440, not 1680.
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1060);
+    const before = prewalkStateAt(pw, 1500)!;
+    confirmStep(pw, { x: 102, y: 200, z: 7 }, 1500);
+    expect(prewalkStateAt(pw, 1500)?.x).toBeCloseTo(before.x, 5);
+    // The first glide, still running, finishes in the catch-up window
+    // without moving the character; the second follows to the server's end.
+    expect(pw.steps[0].startAt + pw.steps[0].stepMs).toBeCloseTo(1500 + PREWALK_CATCHUP_MS, 5);
+    expect(pw.steps[1]).toMatchObject({ startAt: 1620, stepMs: 1440 + SLOW_STEP_MS - 1620 });
+  });
+
+  it('a slow effect ending mid-step does not leave the camera tiles behind (#688)', () => {
+    // 3000 ms step from rest at 0 (20 ms RTT); speed rises to 454 ms at 100.
+    const pw = measured(20);
+    beginStep(pw, ANCHOR, Direction.East, 0 + 10_000, 3000);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 10_020);
+    beginStep(pw, ANCHOR, Direction.East, 10_349, 454); // lookahead, chained at 13000
+    confirmStep(pw, { x: 102, y: 200, z: 7 }, 10_474); // server started it at 10454
+    beginStep(pw, ANCHOR, Direction.East, 10_803, 454);
+    confirmStep(pw, { x: 103, y: 200, z: 7 }, 10_928);
+    const at = prewalkStateAt(pw, 11_000)!;
+    // Server: on 103 since 10908. Prediction gliding into 103, not still on 100.
+    expect(at.x).toBeGreaterThan(102);
+    expect(at.x).toBeLessThanOrEqual(103);
+  });
+
+  it('a mid-glide pull-in keeps the rendered position and shifts the chained steps', () => {
+    const pw = measured(200);
+    beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
+    beginStep(pw, ANCHOR, Direction.East, 1500, SLOW_STEP_MS); // chained at 1680
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1200);
+    beginStep(pw, ANCHOR, Direction.East, 1600, SLOW_STEP_MS); // chained at 2360
+    // The second step's confirmation at 1750 dates it to 1550: 130 ms lag.
+    const before = prewalkStateAt(pw, 1750)!;
+    confirmStep(pw, { x: 102, y: 200, z: 7 }, 1750);
+    expect(prewalkStateAt(pw, 1750)?.x).toBeCloseTo(before.x, 5);
+    const second = pw.steps[1];
+    expect(second.startAt + second.stepMs).toBeCloseTo(2360 - 130, 5);
+    expect(pw.steps[2].startAt).toBeCloseTo(2360 - 130, 5);
+  });
+
+  it('jitter within the tolerance is not lag', () => {
+    const pw = measured();
+    beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
+    pw.steps[0].fromRest = false;
+    // The confirmation arrives 30 ms faster than the measured round trip.
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1030);
     expect(pw.steps[0]).toMatchObject({ startAt: 1000, stepMs: SLOW_STEP_MS });
   });
 
-  it('an early confirmation compresses the rest of the glide without moving the character', () => {
-    const pw = createPrewalk();
-    beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
-    // The server finished the step at 1450 — our 680ms guess was ~230ms
-    // too slow (wrong ground, a haste). The rendered position at the
-    // confirmation instant must not jump…
-    const u = 450 / SLOW_STEP_MS;
-    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1450);
-    expect(prewalkStateAt(pw, 1450)?.x).toBeCloseTo(100 + u, 5);
-    // …but the remainder finishes within the catch-up window instead of
-    // dragging the lag into every chained step.
-    expect(prewalkStateAt(pw, 1450 + PREWALK_CATCHUP_MS))
-      .toEqual({ x: 101, y: 200, moving: false });
-  });
-
-  it('chained steps shift up by the time the compression saved', () => {
-    const pw = createPrewalk();
-    beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
-    beginStep(pw, ANCHOR, Direction.East, 1140, SLOW_STEP_MS); // starts at 1680
-    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1300);
-    // First glide now ends at 1300 + 120 = 1420; the lookahead follows
-    // immediately instead of waiting out the stale 1680.
-    expect(pw.steps[1].startAt).toBe(1420);
-    expect(prewalkStateAt(pw, 1420 + SLOW_STEP_MS / 2)?.x).toBeCloseTo(101.5, 5);
-  });
-
-  it('a confirmation beating the glide start dashes the tile in the window', () => {
+  it('nothing is pulled in before a round trip is measured', () => {
     const pw = createPrewalk();
     beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
     beginStep(pw, ANCHOR, Direction.East, 1140, SLOW_STEP_MS);
-    // Both confirmations arrive in one delivery burst at 1500.
-    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1500);
-    confirmStep(pw, { x: 102, y: 200, z: 7 }, 1500);
-    // The second glide hadn't started; it dashes from its own tile and
-    // the whole chain is done a window later, not at the stale 2360.
-    expect(prewalkStateAt(pw, 1500 + 2 * PREWALK_CATCHUP_MS))
-      .toEqual({ x: 102, y: 200, moving: false });
+    pw.steps[0].fromRest = false;
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1050);
+    confirmStep(pw, { x: 102, y: 200, z: 7 }, 1100);
+    expect(pw.steps.map((s) => s.startAt)).toEqual([1000, 1680]);
+  });
+
+  it('the round trip is the smallest recent sample, so a slow outlier never invents lag', () => {
+    const pw = createPrewalk();
+    for (const [i, rtt] of [60, 400, 70].entries()) {
+      const t = 10_000 * (i + 1);
+      beginStep(pw, ANCHOR, Direction.East, t, SLOW_STEP_MS);
+      confirmStep(pw, { x: 101, y: 200, z: 7 }, t + rtt);
+      flushPrewalk(pw);
+    }
+    expect(prewalkRoundTrip(pw)).toBe(60);
+  });
+});
+
+describe('beginStep server queue timing', () => {
+  it('a move sent in the last 50 ms of a step starts 50 ms after its send (scheduler floor)', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
+    beginStep(pw, ANCHOR, Direction.East, 1000 + SLOW_STEP_MS - 20, SLOW_STEP_MS);
+    expect(pw.steps[1].startAt).toBe(1000 + SLOW_STEP_MS + 30);
+  });
+
+  it('a move sent after the step ended starts at its send', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 1000, SLOW_STEP_MS);
+    confirmStep(pw, { x: 101, y: 200, z: 7 }, 1060);
+    beginStep(pw, ANCHOR, Direction.East, 1000 + SLOW_STEP_MS + 10, SLOW_STEP_MS);
+    expect(pw.steps.at(-1)!.startAt).toBe(1000 + SLOW_STEP_MS + 10);
+  });
+
+  it('a diagonal waits 1.5× the remainder, but at least the floor', () => {
+    const pw = createPrewalk();
+    beginStep(pw, ANCHOR, Direction.East, 1000, 400);
+    beginStep(pw, ANCHOR, 4 as WalkDirection, 1200, 800);
+    expect(pw.steps[1].startAt).toBe(1200 + 300);
+    const pw2 = createPrewalk();
+    beginStep(pw2, ANCHOR, Direction.East, 1000, 400);
+    beginStep(pw2, ANCHOR, 4 as WalkDirection, 1390, 800);
+    expect(pw2.steps[1].startAt).toBe(1390 + 50);
   });
 });
 
@@ -304,17 +397,18 @@ describe('beginRoute (tap-to-walk prediction)', () => {
       .toEqual({ x: 102, y: 201, moving: false });
   });
 
-  it('asks stepMsFrom per departure tile, flagging diagonals', () => {
+  it('asks stepMsInto per entered tile, flagging diagonals', () => {
     const pw = createPrewalk();
     const asked: Array<{ x: number; y: number; diagonal: boolean }> = [];
     // east, then north-east (an escape move in a real route).
-    beginRoute(pw, ANCHOR, [1, 4], 1000, (from, diagonal) => {
-      asked.push({ x: from.x, y: from.y, diagonal });
+    beginRoute(pw, ANCHOR, [1, 4], 1000, (to, diagonal) => {
+      asked.push({ x: to.x, y: to.y, diagonal });
       return diagonal ? 2 * SLOW_STEP_MS : SLOW_STEP_MS;
     });
+    // The server holds each tile for the ground of the tile just entered.
     expect(asked).toEqual([
-      { x: 100, y: 200, diagonal: false },
-      { x: 101, y: 200, diagonal: true },
+      { x: 101, y: 200, diagonal: false },
+      { x: 102, y: 199, diagonal: true },
     ]);
     // The diagonal lands one tile north-east over its doubled duration.
     expect(prewalkStateAt(pw, 1000 + SLOW_STEP_MS * 3))

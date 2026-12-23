@@ -41,3 +41,45 @@ test('ten short D-pad taps from rest produce ten confirmed east steps', async ({
     expect(await page.evaluate(() => window.jameraWorld.playerX)).toBe(100 + step);
   }
 });
+
+test('road taps held past 300 ms still walk one tile each (#449)', async ({page}) => {
+  await page.setViewportSize({width:1280, height:720});
+  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+  await page.addInitScript(fakeController);
+  for (const [name, body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/' + name, route => route.fulfill({body}));
+  }
+  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password', {exact:true}).fill('1');
+  await page.getByRole('button', {name:'Log in'}).click();
+  await page.getByRole('button', {name:/Trinity/}).click();
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.locator('.full-chat-input-row input').fill('fixture record steps');
+  await page.locator('.full-chat-input-row button').click();
+  await page.locator('.full-chat-close').click();
+  // x = 100 is road (ground speed 100): 454 ms a tile walking north.
+  await page.waitForFunction(() => window.jameraWorld.getTile(100, 99, 7)?.items[0]?.id === 101);
+  await tap(page, 10);
+  await page.clock.pauseAt(new Date('2030-01-01T01:00:00Z'));
+  async function setNorth(pressed) {
+    await page.evaluate(pressed => {
+      const north = window.testPad.buttons[12];
+      north.pressed = pressed;
+      north.value = Number(pressed);
+    }, pressed);
+  }
+  for (let step = 1; step <= 5; step++) {
+    // The lookahead is decided ~349 ms into a 454 ms step; until then a
+    // release is a tap. The old fixed rule walked a second tile here.
+    await setNorth(true);
+    await page.clock.runFor(320);
+    await setNorth(false);
+    await page.clock.runFor(32);
+    await expect.poll(() => page.evaluate(() => window.jameraWorld.playerY)).toBe(100 - step);
+    await page.waitForTimeout(700);
+    await page.clock.fastForward(700);
+    expect(await page.evaluate(() => window.jameraWorld.playerY)).toBe(100 - step);
+  }
+});

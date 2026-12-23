@@ -236,10 +236,10 @@ test('no button keeps a focus ring after a menu closes', async ({page}) => {
   await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
   await expect.poll(ringed).toEqual([]);
   // Every button on the game screen, also after a remote or a mouse chose it.
-  const checked = await page.evaluate(() => [...document.querySelectorAll('button')].filter(button => {
+  const checked = await page.evaluate(() => [...document.querySelectorAll('button')].flatMap(button => {
     button.focus();
-    return document.activeElement === button;
-  }).map(button => [button.className, getComputedStyle(button).outlineStyle]));
+    return document.activeElement === button ? [[button.className, getComputedStyle(button).outlineStyle]] : [];
+  }));
   expect(checked.length).toBeGreaterThan(0);
   expect(checked.filter(([,outline]) => outline !== 'none')).toEqual([]);
   // In a menu the ring is back.

@@ -36,6 +36,66 @@ describe('createKeyboard', () => {
     expect(kb.heldDirection).toBeNull();
   });
 
+  it('hands over keys pressed and released between two looks, in order and once', () => {
+    kb = createKeyboard();
+    press('ArrowRight');
+    release('ArrowRight');
+    expect(kb.heldDirection).toBeNull();
+    press('ArrowUp');
+    release('ArrowUp');
+    expect(kb.takeTaps()).toEqual([Direction.East, Direction.North]);
+    expect(kb.takeTaps()).toEqual([]);
+  });
+
+  it('tells a tap before a press from a direction rolled through', () => {
+    kb = createKeyboard();
+    press('ArrowRight');
+    release('ArrowRight');
+    press('ArrowRight');
+    expect(kb.heldDirection).toBe(Direction.East);
+    expect(kb.takeTaps()).toEqual([Direction.East]);
+    release('ArrowRight');
+
+    press('ArrowRight');
+    press('ArrowUp');
+    release('ArrowRight');
+    expect(kb.takeTaps()).toEqual([]);
+    release('ArrowUp');
+
+    press('Numpad9');
+    press('ArrowUp');
+    release('Numpad9');
+    expect(kb.takeTaps()).toEqual([Diagonal.NorthEast]);
+  });
+
+  it('keeps only a few taps nobody asks for', () => {
+    kb = createKeyboard();
+    for (let i = 0; i < 100; i++) {
+      press('ArrowRight');
+      release('ArrowRight');
+    }
+    expect(kb.takeTaps()).toHaveLength(4);
+  });
+
+  it('does not repeat a press that was already seen while held', () => {
+    kb = createKeyboard();
+    press('ArrowRight');
+    expect(kb.takeTaps()).toEqual([]);
+    release('ArrowRight');
+    expect(kb.takeTaps()).toEqual([]);
+  });
+
+  it('forgets an unseen tap when the window loses focus or the key becomes a turn', () => {
+    kb = createKeyboard({ onTurn: () => {} });
+    press('ArrowRight');
+    release('ArrowRight');
+    window.dispatchEvent(new Event('blur'));
+    expect(kb.takeTaps()).toEqual([]);
+    press('ArrowRight');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', ctrlKey: true, repeat: true }));
+    expect(kb.takeTaps()).toEqual([]);
+  });
+
   it('numpad corners walk diagonally, by physical key whatever Num Lock says', () => {
     kb = createKeyboard();
     const corners: Array<[string, number]> = [

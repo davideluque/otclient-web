@@ -42,6 +42,36 @@ describe('createWalkController (one-step lookahead)', () => {
     } finally { walker.destroy(); }
   });
 
+  it('walks every tap it never saw held, also right after a held press the same way', () => {
+    const { client, world, sent } = makeFakes();
+    let held: Direction | null = Direction.East;
+    let taps: WalkDirection[] = [];
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, stepMs: () => 100,
+      canRepeat: dir => held === dir,
+      takeTaps: () => taps.splice(0),
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.MoveEast]);
+      // One stall: East released, tapped again, then North tapped.
+      held = null;
+      taps = [Direction.East, Direction.North];
+      for (let i = 0; i < 4; i++) {
+        world.selfSteps = sent.length;
+        vi.advanceTimersByTime(400);
+      }
+      expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveEast, ClientOp.MoveNorth]);
+      // Tapped, then pressed again and still held: the tap walks first.
+      held = Direction.South;
+      taps = [Direction.East];
+      vi.advanceTimersByTime(25);
+      world.selfSteps = sent.length;
+      vi.advanceTimersByTime(400);
+      expect(sent.slice(3, 5)).toEqual([ClientOp.MoveEast, ClientOp.MoveSouth]);
+    } finally { walker.destroy(); }
+  });
+
   it('banks exactly one lookahead move and never a third', () => {
     const { client, world, sent } = makeFakes();
     let held: Direction | null = Direction.East;

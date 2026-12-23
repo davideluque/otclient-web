@@ -46,9 +46,19 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
 
 // --- Keyboard input handler ---
 
+/** Unseen taps kept, for a reader that comes late or never. */
+const MAX_TAPS = 4;
+
 export interface KeyboardHandle {
   /** The currently held movement direction (diagonals included), or null. */
   readonly heldDirection: WalkDirection | null;
+  /**
+   * The directions of keys pressed and released since the last call, in order,
+   * without those rolled through on the way to another key.
+   * A page that stalls longer than a tap gets both events at once, and
+   * `heldDirection` never shows it. Call this at every look at the input.
+   */
+  takeTaps(): WalkDirection[];
   /** Remove all listeners. */
   destroy(): void;
 }
@@ -82,6 +92,10 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // Ordered stack of pressed movement keys — most recent at end.
   const moveStack: string[] = [];
 
+  // Keys pressed since the last takeTaps, and those of them released again.
+  const unseen = new Set<string>();
+  let taps: WalkDirection[] = [];
+
   function recalcDirection() {
     // Walk the stack from most recent → oldest. First match wins.
     for (let i = moveStack.length - 1; i >= 0; i--) {
@@ -103,6 +117,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
     if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow') && action.dir < 4) {
       e.preventDefault();
+      unseen.delete(e.code);
       onKeyUp(e);
       if (!e.repeat) opts.onTurn(action.dir as Direction);
       return;
@@ -110,6 +125,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     if (action.type === 'move') {
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);
+        unseen.add(e.code);
         moveStack.push(e.code);
       }
       recalcDirection();
@@ -126,6 +142,13 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     heldKeys.delete(e.code);
     const idx = moveStack.indexOf(e.code);
     if (idx !== -1) moveStack.splice(idx, 1);
+    const action = bindings[e.code];
+    // Rolled through on the way to another key, a straight direction is not a tap.
+    // A diagonal is always deliberate.
+    if (unseen.delete(e.code) && action?.type === 'move' && (moveStack.length === 0 || action.dir >= 4)) {
+      taps.push(action.dir);
+      if (taps.length > MAX_TAPS) taps.shift();
+    }
     recalcDirection();
   }
 
@@ -133,6 +156,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // directions when alt-tabbing or switching apps.
   function onBlur() {
     heldKeys.clear();
+    unseen.clear();
+    taps = [];
     moveStack.length = 0;
     heldDirection = null;
   }
@@ -143,6 +168,12 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   return {
     get heldDirection() { return heldDirection; },
+    takeTaps() {
+      const taken = taps;
+      taps = [];
+      unseen.clear();
+      return taken;
+    },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

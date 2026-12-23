@@ -89,9 +89,18 @@ With **Pause chase when walking** enabled, the left stick, D-pad, keyboard or to
 
 ### Loot a corpse
 
-Face the corpse and tap Interact to open it, or hold Interact and select **Loot all** to empty it and close its window. A gold border marks the open pane and selected slot. The D-pad moves that marker. Tap ✕ to take the entire stack. Hold ✕ for **Take some…**, **Use** (eat food), **Open** (nested bags), **Look** or **Drop**. **Create** takes the contents one item at a time. A full backpack stops the transfer and the server explains why on screen.
+Facing a corpse, the prompt shows two lines: `R3 · Open` and `Hold R3 · Loot all`. Tap R3 to open it. Hold R3 and choose **Loot all** (the first entry) to empty it and close its window.
 
-Tap ○ to leave the window open, hold ○ to close it, or use L1 + ○ inside a nested bag to go up. L1 + R3 focuses the next open pane. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Taking damage gives the two pane buttons back to combat immediately. You can turn that off in Settings under **Leave loot on damage**.
+The open window explains itself. A gold border marks the active window and the selected slot; the D-pad moves the slot. Under the items the window shows:
+
+- what the selected slot holds, as far as the client knows (it knows item numbers, not names): **Stack of 5**, **Bag**, **Food**, **Something to read** or **Item**;
+- the main buttons: **✕ Take** (the whole stack), **Create · Take all** (one item at a time), **○ Back to game** (leaves the window open);
+- the secondary ones: **Hold ✕ · More** (named after its first choice: **Take some** for a stack, **Open** for a bag, **Eat** for food, **Read**), with **Look**, **Drop** and **Use with…** in the same menu; **Hold ○ · Close**; and **L1 + ○ · Up a level** inside a nested bag;
+- with several windows open, **Window 1 of 2** and the button that switches (L1 + R3 by default, or your own binding for **Focus next pane**).
+
+An empty window says **Empty** and offers only **Hold ○ · Close**. After a take, the HUD says **Taken.** once the server has moved the item, or shows the server's reason instead (for example **You cannot put more objects in this container.**). A full backpack also stops Take all. If the server closes the window, the HUD says **The container closed.**
+
+While a window has focus, the HUD line reads **✕ and ○ act on the container, not spells**. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Taking damage gives ✕ and ○ back to spells immediately. You can turn that off in Settings under **Leave loot on damage**.
 
 With Classic sticks, L3 stops and R3 selects a monster even on the L1 spell layer. Use **Focus next pane** in the game menu or assign a different binding to it.
 

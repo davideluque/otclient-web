@@ -37,6 +37,8 @@ import type { ObjectRoles } from './objectRoles';
  */
 export interface InteractionsHandle {
   describeTile(position: WirePosition): TileActions;
+  /** The certain result of using this item, or null when Use is unknown. */
+  useVerbOf(itemId: number): UseVerb | null;
   /** Use a reachable container or tap-useable item; never start a walk. */
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
@@ -892,7 +894,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useTile, lookAtTile, pickUpTile, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, lookAtTile, pickUpTile, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     armUseWith, armTileUseWith,
     cancelUseWith,

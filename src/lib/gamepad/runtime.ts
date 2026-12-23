@@ -135,6 +135,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     for (let i=0; i<6; i++) if (words[offset+i] === binding) return slotNames()[i];
     return '';
   }
+  /** The player's current gesture for a binding (its drawn name), or "" when nothing triggers it. */
+  function gestureFor(binding: string) {
+    for (const name of gestureNames) {
+      if (gestures[name].press === binding) return gestureLabel(name);
+      if (gestures[name].hold === binding) return 'Hold ' + gestureLabel(name);
+    }
+    return '';
+  }
   let hud: ReturnType<typeof createControllerHUD> | null = null;
   function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number, worldPrompt = '') {
     hud?.prompt(now < hintUntil && worldHint ? worldHint : pane && !ui ? pane.legend : worldPrompt);
@@ -546,10 +554,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       worldActions = bindControllerWorld(...args);
     },
     bindLoot(...args: [Parameters<typeof bindLootPanes>[0], Parameters<typeof bindLootPanes>[1],
-      Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>]) {
+      Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>,
+      useVerb?: (itemId: number) => string | null]) {
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
-        beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()));
+        beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()),
+        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]});
       panes.push(lootPanes);
     },
     expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {

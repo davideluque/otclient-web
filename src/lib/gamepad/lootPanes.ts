@@ -1,4 +1,5 @@
-import { buttonName, combo } from './buttonNames';
+import { buttonName, combo, onFamilyChange } from './buttonNames';
+import { lootFocusHint } from '../controllerHints';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
 import type { ContainerManager, OpenContainer } from '../containers';
 import type { ThingRef } from '../jamera/interactions';
@@ -16,8 +17,17 @@ const BACKPACK = inventorySlotPosition(PLAYER_BACKPACK_SLOT);
 const WINDOW_ACK_MS = 5000;
 const keyFor = (id: number) => 'container:' + id;
 
+/** What the help on the focused window names beyond the fixed pane buttons (#699). */
+export interface LootPaneLabels {
+  /** The player's current binding for "next pane", the focus-pane combo by default; empty when unbound. */
+  nextPane?: () => string;
+  /** What Use certainly does with a carried item (Open, Eat, Read…), or null when unknown. */
+  useVerb?: (itemId: number) => string | null;
+}
+
 export function bindLootPanes(client: GameClient, manager: ContainerManager, player: () => WirePosition,
-  isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void, focusChanged?: () => void) {
+  isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void, focusChanged?: () => void,
+  labels: LootPaneLabels = {}) {
   const protocol = client.getProtocol();
   const quantityOf = (item:MapTileItem) => isStackable(item.id) ? Math.max(1,item.count ?? 1) : 1;
   const origins = new Map<number,{position:WirePosition; window:OpenContainer}>();
@@ -34,6 +44,9 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   let quantity: ReturnType<typeof dialog> | null = null;
   let markedWindow: HTMLElement | null = null;
   let markedSlot: HTMLElement | null = null;
+  let help: HTMLElement | null = null;
+  /** A single take waits for the server: "Taken" only once the item left the window. */
+  let pendingTake: {id:number; item:MapTileItem; expires:number} | null = null;
   function send(packet: Parameters<GameClient['send']>[0]): boolean {
     try { client.send(packet); return true; }
     catch { notice('Action failed. Check the game connection.'); return false; }
@@ -56,20 +69,87 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
         closed:'Container closed.',timeout:'No more items moved. Check your backpack and the server message.'};
       notice(messages[result]);
     });
+  function take(id:number, index:number, item:MapTileItem, count:number) {
+    if (moveItem(id,index,item,count,BACKPACK)) pendingTake = {id,item,expires:performance.now()+WINDOW_ACK_MS};
+  }
+  /** The verb Hold ✕ offers first for this item: the one the player would look for. */
+  function itemVerb(item:MapTileItem): string | null {
+    if (isContainer(item.id)) return 'Open';
+    if (quantityOf(item) > 1) return 'Take some';
+    const verb = labels.useVerb?.(item.id);
+    return verb && verb !== 'Use' ? verb : null;
+  }
+  function describe(item:MapTileItem | undefined): string {
+    if (!item) return 'Empty slot';
+    // The client knows item numbers, not names: say what it can tell for certain.
+    const verb = labels.useVerb?.(item.id);
+    const kind = isContainer(item.id) ? 'Bag' : verb === 'Eat' ? 'Food' : verb === 'Read' ? 'Something to read' : 'Item';
+    return quantityOf(item) > 1 ? 'Stack of ' + quantityOf(item) : kind;
+  }
+  function renderHelp(container:OpenContainer): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'pad-loot-help';
+    const line = (className:string, ...parts:Array<string | Node>) => {
+      const row = el.appendChild(document.createElement('div'));
+      row.className = className;
+      row.append(...parts);
+      return row;
+    };
+    const badge = (text:string) => {
+      const key = document.createElement('kbd');
+      key.className = 'pad-badge';
+      key.textContent = text;
+      return key;
+    };
+    const entry = (list:HTMLElement, hold:boolean, keys:string, what:string) => {
+      const item = list.appendChild(document.createElement('li'));
+      item.append(...(hold ? ['Hold '] : []), badge(keys), ' ' + what);
+    };
+    const open = manager.list;
+    if (open.length > 1) {
+      const next = labels.nextPane?.() ?? '';
+      const index = [...open].sort((a,b) => a.id - b.id).indexOf(container);
+      line('pad-loot-switch', 'Window ' + (index + 1) + ' of ' + open.length, ...(next ? [' · ', badge(next), ' Next'] : []));
+    }
+    const main = document.createElement('ul');
+    main.className = 'pad-loot-main';
+    const minor = document.createElement('ul');
+    minor.className = 'pad-loot-minor';
+    if (!container.items.length) {
+      line('pad-loot-item', 'Empty');
+      entry(main, true, buttonName('circle'), 'Close');
+    } else {
+      line('pad-loot-item', describe(container.items[slot]));
+      entry(main, false, buttonName('cross'), 'Take');
+      entry(main, false, buttonName('create'), 'Take all');
+      entry(main, false, buttonName('circle'), 'Back to game');
+      const item = container.items[slot];
+      const verb = item ? itemVerb(item) : null;
+      entry(minor, true, buttonName('cross'), verb ? verb + ', more' : 'More');
+      entry(minor, true, buttonName('circle'), 'Close');
+    }
+    if (container.hasParent) entry(minor, false, combo('l1','circle'), 'Up a level');
+    el.append(main);
+    if (minor.childElementCount) el.append(minor);
+    return el;
+  }
   function dismiss() { sheet?.close(); quantity?.close(); sheet = null; quantity = null; }
   function paint() {
     markedWindow?.removeAttribute('data-pad-focused'); markedSlot?.removeAttribute('data-pad-slot');
-    markedWindow = null; markedSlot = null;
+    help?.remove();
+    markedWindow = null; markedSlot = null; help = null;
     if (selected === null) return;
     markedWindow = document.querySelector<HTMLElement>('.container-pane [data-container-id="'+selected+'"]');
     markedSlot = markedWindow?.querySelectorAll<HTMLElement>('.cell')[slot] ?? null;
     markedWindow?.setAttribute('data-pad-focused','');
     markedSlot?.setAttribute('data-pad-slot','');
+    const container = manager.get(selected);
+    if (markedWindow && container) help = markedWindow.appendChild(renderHelp(container));
     markedSlot?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
   function leave() {
     const hadFocus = selected !== null;
-    pressedItem = null; dismiss(); selected = null; selectedWindow = undefined; selectedItem = undefined; slot = 0;
+    pressedItem = null; pendingTake = null; dismiss(); selected = null; selectedWindow = undefined; selectedItem = undefined; slot = 0;
     paint();
     if (hadFocus) focusChanged?.();
   }
@@ -105,9 +185,18 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       if (selected === id && selectedWindow === request.previous) select(id);
     }
     for (const [id,origin] of origins) if (manager.get(id) !== origin.window) origins.delete(id);
+    if (pendingTake) {
+      const window = manager.get(pendingTake.id);
+      if (!window || pendingTake.expires <= now) pendingTake = null;
+      else if (!window.items.includes(pendingTake.item)) { pendingTake = null; notice('Taken.'); }
+    }
     if (selected === null) return;
     const container = manager.get(selected);
-    if (!container || container !== selectedWindow) { leave(); return; }
+    if (!container || container !== selectedWindow) {
+      // The player's own Close and walking away leave first; anything else closed it for them.
+      if (!container) notice('The container closed.');
+      leave(); return;
+    }
     slot = Math.min(slot,Math.max(0,container.items.length-1));
     const item = container.items[slot];
     if (item !== selectedItem) dismiss();
@@ -115,6 +204,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     paint();
   }
   const off = manager.subscribe(changed);
+  const stopNames = onFamilyChange(paint);
   function takeSome(id:number, index:number, item:MapTileItem) {
     dismiss();
     const panel = dialog('Take some');
@@ -128,16 +218,17 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     };
     panel.button('Fewer',() => change(-1));
     panel.button('More',() => change(1)).focus();
-    panel.button('Take',() => { moveItem(id,index,item,count,BACKPACK); dismiss(); });
+    panel.button('Take',() => { take(id,index,item,count); dismiss(); });
     panel.button('Cancel',dismiss).dataset.padBack = '';
   }
   function options(id:number, index:number, item:MapTileItem) {
     dismiss();
     const from = {position:containerSlotPosition(id,index),thingId:item.id,stackPos:index};
     const use = carriedItemUse(client,from,isContainer(item.id),() => id);
-    const actions:ActionSheetAction[] = [{label:'Take',onSelect:() => { moveItem(id,index,item,quantityOf(item),BACKPACK); }}];
+    const actions:ActionSheetAction[] = [{label:'Take',onSelect:() => { take(id,index,item,quantityOf(item)); }}];
     if (quantityOf(item) > 1) actions.push({label:'Take some…',onSelect:() => takeSome(id,index,item)});
-    actions.push({label:use.label,onSelect:() => {
+    const verb = labels.useVerb?.(item.id);
+    actions.push({label:!isContainer(item.id) && (verb === 'Eat' || verb === 'Read') ? verb : use.label,onSelect:() => {
       const window = manager.get(id);
       if (window && isContainer(item.id)) replacements.set(id,{previous:window,itemId:item.id,expires:performance.now()+WINDOW_ACK_MS});
       use.onSelect();
@@ -154,12 +245,8 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   return {
     get focused() { return selected !== null; },
     get activeKey() { return selected !== null ? keyFor(selected) : null; },
-    get legend() {
-      const take = buttonName('cross'), leave = buttonName('circle');
-      return 'D-pad Select · ' + take + ' Take · Hold ' + take + ' Actions · ' + buttonName('create') + ' Take all · '
-        + leave + ' Leave · Hold ' + leave + ' Close'
-        + (selected !== null && manager.get(selected)?.hasParent ? ' · ' + combo('l1','circle') + ' Parent' : '');
-    },
+    // The full help sits on the window itself; the HUD only says the spell buttons moved there.
+    get legend() { return lootFocusHint(buttonName); },
     keys:() => manager.list.map(c => keyFor(c.id)),
     focus(key:string) { const c = manager.list.find(c => keyFor(c.id) === key); if (c) select(c.id); },
     leave,
@@ -183,7 +270,11 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       }
     },
     refused(reason:string) {
-      if (loot.active === null) return;
+      if (loot.active === null) {
+        if (pendingTake && pendingTake.expires > performance.now()) notice(reason);
+        pendingTake = null;
+        return;
+      }
       loot.refuse();
       notice('Take all stopped. ' + reason);
     },
@@ -218,9 +309,9 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
         if (send(protocol.containers.buildUp(id))) replacements.set(id,{previous:container,expires:performance.now()+WINDOW_ACK_MS});
       }
       else if (action === 'pane:take-all') loot.start(id);
-      else if (container.items[slot] && action === 'pane:use') moveItem(id,slot,container.items[slot],quantityOf(container.items[slot]),BACKPACK);
+      else if (container.items[slot] && action === 'pane:use') take(id,slot,container.items[slot],quantityOf(container.items[slot]));
       else if (container.items[slot] && action === 'pane:options') options(id,slot,container.items[slot]);
     },
-    destroy() { leave(); loot.destroy(); off(); pending.clear(); origins.clear(); replacements.clear(); },
+    destroy() { leave(); loot.destroy(); off(); stopNames(); pending.clear(); origins.clear(); replacements.clear(); },
   };
 }

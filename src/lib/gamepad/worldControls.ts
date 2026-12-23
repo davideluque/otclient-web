@@ -265,7 +265,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (still && target?.verb && target.hint?.binding === 'action:interact' && label) {
       shownKey = target.key;
       const name = target.verb === 'Talk' ? npcName(target) : '';
-      return label + ' · ' + (target.verb === 'Talk' ? name ? 'Talk to ' + name : 'Talk' : target.verb);
+      const line = label + ' · ' + (target.verb === 'Talk' ? name ? 'Talk to ' + name : 'Talk' : target.verb);
+      // A corpse or chest also names the hold that empties it (#699): the same entry the hold menu lists first.
+      const hold = target.verb === 'Open' && target.tile.use === 'open' && target.tile.inReach && containerOpened ? bindingLabel('action:tile-options') : '';
+      return hold ? line + '\n' + hold + ' · Loot all' : line;
     }
     if (!target?.hint && target?.tile.walkOnTransition && still) {
       return 'Walk onto ' + target.tile.walkOnTransition;

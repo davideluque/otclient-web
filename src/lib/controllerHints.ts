@@ -23,3 +23,8 @@ export function leaveLootHint(name: ButtonName): string {
 export function shopLegendHint(name: ButtonName): string {
   return 'D-pad Move · ' + name('l1') + ' Buy · ' + name('r1') + ' Sell · ' + name('cross') + ' Amount · ' + name('circle') + ' Close';
 }
+
+/** The HUD line while a container has focus (#699): the two spell buttons now act on it. */
+export function lootFocusHint(name: ButtonName): string {
+  return name('cross') + ' and ' + name('circle') + ' act on the container, not spells';
+}

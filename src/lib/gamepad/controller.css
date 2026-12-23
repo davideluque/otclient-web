@@ -25,6 +25,19 @@
 .pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }
 .pad-active .controller-world-action { max-width: min(560px, 48vw); }
 
+/* #699: the focused container window explains itself, compactly: it must stay clear of
+   the chat below and the character to the right at every TV text size. */
+.pad-loot-help { max-width:16em; margin-top:6px; color:#e8e2cc; font:.75rem/1.25 system-ui,sans-serif; }
+.pad-loot-help ul { list-style:none; margin:0; padding:0 }
+.pad-loot-help li { margin-top:2px; white-space:nowrap }
+.pad-loot-help .pad-loot-item { color:#ffda62; font-weight:600; overflow-wrap:anywhere }
+.pad-loot-help .pad-loot-switch { color:#c8c2ad; margin-bottom:2px; overflow-wrap:anywhere }
+.pad-loot-help .pad-loot-main li { font-size:1.05em; font-weight:600 }
+.pad-loot-help .pad-loot-minor { color:#c8c2ad; font-size:.9em }
+.pad-badge { display:inline-block; min-width:1.3em; padding:0 .3em; border:1px solid #b9b39f; border-radius:.65em;
+  background:#383c42; color:#fff; font:inherit; font-weight:700; text-align:center; line-height:1.25 }
+.tv-layout .pad-loot-help { font-size:.62rem }
+
 /* #707: on a computer the screen follows the input used last. The button
    guide belongs to the big-screen layout; the pad HUD to pad play. */
 html:not(.tv-layout) .tv-button-guide { display:none }

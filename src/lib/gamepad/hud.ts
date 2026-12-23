@@ -13,6 +13,7 @@ function ensureStyles() {
   .pad-active:not(.tv-layout) .controller-hud { bottom:calc(170px + var(--game-inset-bottom,0px)) }
   .controller-hud ul { display:grid; grid-template-columns:repeat(3,1fr); gap:2px 12px; list-style:none; margin:0; padding:0 }
   .controller-hud img { width:1.4em; height:1.4em; vertical-align:middle; margin:0 .2em; image-rendering:pixelated }
+  .controller-world-action { white-space:pre-line }
   .controller-hud li[data-cooling="true"] { opacity:.55; text-decoration:line-through }
   `;
   document.head.appendChild(style);

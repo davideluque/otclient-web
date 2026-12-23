@@ -397,3 +397,17 @@ describe('an NPC close by but not in front (#694)', () => {
     t.controls.destroy();
   });
 });
+
+it('names Open and the Loot all hold on a reachable corpse (#699), and only Open without a hold binding', () => {
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
+    getCreature: () => ({direction: 1}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
+  const interactions = { describeTile: () => ({inReach:true, sceneryPrompt:true, use:'open', useVerb:'Open', creatureId:null}),
+    useTile: () => true } as unknown as InteractionsHandle;
+  const controls = bindControllerWorld(new Container(), world, interactions, () => false,
+    {attackTarget: vi.fn(), followTarget: vi.fn()} as unknown as CombatBindingHandle, vi.fn(), () => false);
+  const label = (binding: string) => binding === 'action:interact' ? 'R3' : binding === 'action:tile-options' ? 'Hold R3' : '';
+  expect(controls.update(true, label, false, false, 1000)).toBe('R3 · Open\nHold R3 · Loot all');
+  expect(controls.update(true, b => b === 'action:interact' ? 'R3' : '', false, false, 1100)).toBe('R3 · Open');
+  controls.destroy();
+});

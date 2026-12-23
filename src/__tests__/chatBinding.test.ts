@@ -103,6 +103,23 @@ describe('bindChat', () => {
     binding.destroy();
   });
 
+  it('keeps damage lines out of the fight: history only, and the attack is still reported', () => {
+    const { client, dispatcher } = makeClient();
+    const onHitBy = vi.fn();
+    const binding = bindChat(client, document.body, { onHitBy });
+    const lines = ['A troll loses 8 hitpoints due to your attack.', 'You lose 1 hitpoint due to an attack by a snake.',
+      'You lose 5 mana blocking an attack by a troll.', 'You lose 3 hitpoints.'];
+    for (const line of lines) textMessage(dispatcher, TextMessageClass.EventDefault, line);
+
+    expect(binding.manager.getChannel(0)!.messages.map((m) => m.text)).toEqual(lines);
+    expect(middleText()).toBe('');
+    expect(glanceText()).not.toContain('hitpoint');
+    expect(onHitBy.mock.calls).toEqual([['a snake']]);
+    textMessage(dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
+    expect(middleText()).toContain('You are poisoned.');
+    binding.destroy();
+  });
+
   it('does not let server lines push what people said out of the preview', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);

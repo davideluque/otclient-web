@@ -8,6 +8,13 @@ import type { TextMessageKind } from './types';
  */
 const HIT = /^You lose \S+ hitpoints? due to an attack by (.+?)\.(?: \(.*\))?$/;
 
+/** A line about somebody losing health or mana. The number over the creature says the same. */
+const LOSS = /^(?:You lose|.+ loses) \S+ (?:hitpoints?|mana)\b/;
+
+export function isDamageLine(messageClass: TextMessageKind, text: string): boolean {
+  return (messageClass === 'eventDefault' || messageClass === 'statusDefault') && LOSS.test(text);
+}
+
 export function damageAttacker(messageClass: TextMessageKind, text: string): string | null {
   if (messageClass !== 'eventDefault' && messageClass !== 'statusDefault') return null;
   return HIT.exec(text)?.[1] ?? null;

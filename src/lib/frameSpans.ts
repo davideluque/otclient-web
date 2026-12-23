@@ -55,9 +55,16 @@ export interface FrameSpanTotals {
   count: Uint16Array;
 }
 
+/** What begin returns and end takes: the span's stack depth, or -1. */
+export type SpanToken = number;
+
 export interface FrameSpans {
-  begin(phase: FramePhase): void;
-  end(): void;
+  begin(phase: FramePhase): SpanToken;
+  /**
+   * Close the span `token` opened, and any span opened inside it that a
+   * throw left open. A token already closed is ignored.
+   */
+  end(token: SpanToken): void;
   /** Totals since the previous take (a view reused by the next take). */
   take(): FrameSpanTotals;
 }
@@ -75,25 +82,27 @@ export function createFrameSpans(now: () => number = () => performance.now()): F
   const stackStart = new Float64Array(MAX_DEPTH);
   const stackChild = new Float64Array(MAX_DEPTH);
   let depth = 0;
-  // Spans deeper than MAX_DEPTH are not timed but still balance end().
-  let overflow = 0;
+  const pop = (t: number): void => {
+    depth--;
+    const total = t - stackStart[depth];
+    const i = stackPhase[depth];
+    ms[i] += Math.max(0, total - stackChild[depth]);
+    if (count[i] < 0xffff) count[i]++;
+    if (depth > 0) stackChild[depth - 1] += total;
+  };
   return {
     begin(phase) {
-      if (depth >= MAX_DEPTH) { overflow++; return; }
+      // Spans deeper than MAX_DEPTH are not timed; their end is a no-op.
+      if (depth >= MAX_DEPTH) return -1;
       stackPhase[depth] = PHASE_INDEX[phase];
       stackStart[depth] = now();
       stackChild[depth] = 0;
-      depth++;
+      return depth++;
     },
-    end() {
-      if (overflow > 0) { overflow--; return; }
-      if (depth === 0) return;
-      depth--;
-      const total = now() - stackStart[depth];
-      const i = stackPhase[depth];
-      ms[i] += Math.max(0, total - stackChild[depth]);
-      if (count[i] < 0xffff) count[i]++;
-      if (depth > 0) stackChild[depth - 1] += total;
+    end(token) {
+      if (token < 0 || token >= depth) return;
+      const t = now();
+      while (depth > token) pop(t);
     },
     take() {
       outMs.set(ms);
@@ -106,28 +115,43 @@ export function createFrameSpans(now: () => number = () => performance.now()): F
 }
 
 let active: FrameSpans | null = null;
+const watchers = new Set<(on: boolean) => void>();
 
 /** Install (or remove) the collector the producers report to. */
 export function setFrameSpans(next: FrameSpans | null): void {
+  const was = active !== null;
   active = next;
+  if (was !== (next !== null)) for (const w of watchers) w(next !== null);
 }
 
-export function spanBegin(phase: FramePhase): void {
-  active?.begin(phase);
+/**
+ * Follow whether a collector is installed (called now and on each change),
+ * for producers that hook in only while one is, like the Pixi render
+ * timers. Returns the remover.
+ */
+export function watchFrameSpans(watcher: (on: boolean) => void): () => void {
+  watchers.add(watcher);
+  watcher(active !== null);
+  return () => { watchers.delete(watcher); };
 }
 
-export function spanEnd(): void {
-  active?.end();
+/** Open a span; pass the token to spanEnd, in a finally. -1 when not collecting. */
+export function spanBegin(phase: FramePhase): SpanToken {
+  return active ? active.begin(phase) : -1;
+}
+
+export function spanEnd(token: SpanToken): void {
+  if (token >= 0) active?.end(token);
 }
 
 /** Run `fn` as one span; a plain call while no collector is installed. */
 export function inSpan<T>(phase: FramePhase, fn: () => T): T {
   if (!active) return fn();
-  active.begin(phase);
+  const token = active.begin(phase);
   try {
     return fn();
   } finally {
-    active?.end();
+    spanEnd(token);
   }
 }
 

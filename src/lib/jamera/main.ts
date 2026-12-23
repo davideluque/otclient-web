@@ -57,7 +57,7 @@ import type { Direction } from '../player';
 import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
-import { spanBegin, spanEnd } from '../frameSpans';
+import { spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
 import { defaultProxyUrl, resolveProxyOverride } from './proxyUrl';
 import { parseRsaModulus } from '../net/createProtocol';
 import { resolveClientVersion } from '../clientVersion';
@@ -218,13 +218,13 @@ const launchMetrics = bindLaunchMetrics({
   tv: tvMode,
   inGame: () => teardownChat !== null,
   setVisible: (on) => setMetricsVisible(on),
+  onRequested: (on) => playtest?.metricsRequested(on),
 });
 
 // ?metrics=1: split lag by hop. Pings the proxy over the game socket every
 // 5 s (it answers itself, with its view of server turnaround) for the
 // overlay and the playtest latency breakdown. Off otherwise.
-const metricsRequested = params.get('metrics') === '1';
-const proxyProbe = metricsRequested
+const proxyProbe = params.get('metrics') === '1'
   ? createProxyProbe({
     onSample: (sample) => {
       reportMetric('proxyRtt', sample.rttMs);
@@ -752,6 +752,31 @@ function ensurePixiApp(): Promise<Application> {
   return pixiPromise;
 }
 
+/**
+ * Long-frame attribution (#690): while a span collector is installed
+ * (playtest in metrics mode, which a TV relaunch can switch), bracket
+ * Pixi's own render listener (UPDATE_PRIORITY.LOW) so its time counts as
+ * `render`. Without one the ticker carries no extra listeners.
+ */
+function timePixiRender(app: Application): void {
+  let span = -1;
+  const begin = (): void => {
+    spanEnd(span); // a render that threw last frame
+    span = spanBegin('render');
+  };
+  const end = (): void => {
+    spanEnd(span);
+    span = -1;
+  };
+  watchFrameSpans((on) => {
+    app.ticker.remove(begin);
+    app.ticker.remove(end);
+    if (!on) return;
+    app.ticker.add(begin, null, UPDATE_PRIORITY.LOW + 1);
+    app.ticker.add(end, null, UPDATE_PRIORITY.LOW - 1);
+  });
+}
+
 /** Show the canvas and start rendering. Idempotent. */
 function attachPixiApp(app: Application): Application {
   if (pixiAttached) return app;
@@ -768,12 +793,7 @@ function attachPixiApp(app: Application): Application {
   // Cover-zoom + debounced resize/orientation tracking; the app is a
   // page-lifetime singleton so the binding never needs tearing down.
   bindViewportCover(app);
-  if (metricsRequested) {
-    // Long-frame attribution (#690): bracket Pixi's own render listener
-    // (UPDATE_PRIORITY.LOW) so its time counts as `render`.
-    app.ticker.add(() => spanBegin('render'), null, UPDATE_PRIORITY.LOW + 1);
-    app.ticker.add(() => spanEnd(), null, UPDATE_PRIORITY.LOW - 1);
-  }
+  timePixiRender(app);
   app.start();
   return app;
 }
@@ -810,11 +830,11 @@ function uploadAtlasPages(app: Application, atlas: SpriteAtlas): void {
   const next = (): void => {
     const source = sources.shift();
     if (!source) return;
-    spanBegin('upload');
+    const span = spanBegin('upload');
     try {
       if (!source.destroyed) textures.initSource?.(source);
     } finally {
-      spanEnd();
+      spanEnd(span);
     }
     if (sources.length > 0) window.setTimeout(next, ATLAS_PAGE_UPLOAD_GAP_MS);
   };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createFrameSpans, createLongFrameTracker, formatLongFrames, inSpan, setFrameSpans, spanBegin, spanEnd,
-  summarizeLongFrames, FRAME_PHASES,
+  summarizeLongFrames, watchFrameSpans, FRAME_PHASES, type FramePhase,
 } from '../lib/frameSpans';
 // @ts-expect-error -- plain .mjs script without types
 import { summarize } from '../../scripts/playtest-report.mjs';
@@ -11,23 +11,29 @@ function clock(): { now: () => number; advance: (ms: number) => void } {
   return { now: () => t, advance: (ms) => { t += ms; } };
 }
 
+function timed(spans: ReturnType<typeof createFrameSpans>, c: ReturnType<typeof clock>, phase: FramePhase, ms: number): void {
+  const token = spans.begin(phase);
+  c.advance(ms);
+  spans.end(token);
+}
+
 const phaseMs = (ms: Float64Array, phase: string): number => ms[FRAME_PHASES.indexOf(phase as never)];
 
 describe('createFrameSpans', () => {
   it('times nested spans exclusively', () => {
     const c = clock();
     const spans = createFrameSpans(c.now);
-    spans.begin('packets');
+    const packets = spans.begin('packets');
     c.advance(5);
-    spans.begin('update');
+    const update = spans.begin('update');
     c.advance(3);
-    spans.begin('repaint');
+    const repaint = spans.begin('repaint');
     c.advance(20);
-    spans.end();
+    spans.end(repaint);
     c.advance(2);
-    spans.end();
+    spans.end(update);
     c.advance(1);
-    spans.end();
+    spans.end(packets);
     const t = spans.take();
     expect(phaseMs(t.ms, 'packets')).toBe(6);
     expect(phaseMs(t.ms, 'update')).toBe(5);
@@ -35,16 +41,17 @@ describe('createFrameSpans', () => {
     expect(t.count[FRAME_PHASES.indexOf('repaint')]).toBe(1);
   });
 
-  it('resets on take and ignores an unmatched end', () => {
+  it('resets on take and ignores a stale or unknown token', () => {
     const c = clock();
     const spans = createFrameSpans(c.now);
-    spans.end();
-    spans.begin('render');
-    c.advance(4);
-    spans.end();
-    spans.begin('render');
-    c.advance(4);
-    spans.end();
+    spans.end(0);
+    spans.end(-1);
+    for (let i = 0; i < 2; i++) {
+      const r = spans.begin('render');
+      c.advance(4);
+      spans.end(r);
+      spans.end(r);
+    }
     const first = spans.take();
     expect(phaseMs(first.ms, 'render')).toBe(8);
     expect(first.count[FRAME_PHASES.indexOf('render')]).toBe(2);
@@ -52,15 +59,33 @@ describe('createFrameSpans', () => {
     expect(phaseMs(second.ms, 'render')).toBe(0);
   });
 
-  it('balances spans past the depth limit', () => {
+  it('closes spans a throw left open when their parent ends', () => {
     const c = clock();
     const spans = createFrameSpans(c.now);
-    for (let i = 0; i < 20; i++) spans.begin('update');
-    c.advance(10);
-    for (let i = 0; i < 20; i++) spans.end();
-    spans.begin('light');
+    const update = spans.begin('update');
+    c.advance(2);
+    spans.begin('creatures'); // drawCreatures threw: its end never ran
+    c.advance(5);
+    spans.end(update);
+    const light = spans.begin('light');
+    expect(light).toBe(0); // the stack is empty again
     c.advance(3);
-    spans.end();
+    spans.end(light);
+    const t = spans.take();
+    expect(phaseMs(t.ms, 'update')).toBe(2);
+    expect(phaseMs(t.ms, 'creatures')).toBe(5);
+    expect(phaseMs(t.ms, 'light')).toBe(3);
+  });
+
+  it('does not time spans past the depth limit', () => {
+    const c = clock();
+    const spans = createFrameSpans(c.now);
+    const tokens = Array.from({ length: 20 }, () => spans.begin('update'));
+    c.advance(10);
+    for (const token of tokens.reverse()) spans.end(token);
+    const light = spans.begin('light');
+    c.advance(3);
+    spans.end(light);
     const t = spans.take();
     expect(phaseMs(t.ms, 'update')).toBe(10);
     expect(phaseMs(t.ms, 'light')).toBe(3);
@@ -70,8 +95,8 @@ describe('createFrameSpans', () => {
 describe('global span hooks', () => {
   it('are no-ops without a collector and report to one when installed', () => {
     expect(inSpan('minimap', () => 7)).toBe(7);
-    spanBegin('walk');
-    spanEnd();
+    expect(spanBegin('walk')).toBe(-1);
+    spanEnd(-1);
     const c = clock();
     const spans = createFrameSpans(c.now);
     setFrameSpans(spans);
@@ -85,6 +110,19 @@ describe('global span hooks', () => {
       setFrameSpans(null);
     }
   });
+
+  it('tell watchers when a collector comes and goes', () => {
+    const seen: boolean[] = [];
+    const stop = watchFrameSpans((on) => seen.push(on));
+    const spans = createFrameSpans();
+    setFrameSpans(spans);
+    setFrameSpans(spans);
+    setFrameSpans(null);
+    stop();
+    setFrameSpans(spans);
+    setFrameSpans(null);
+    expect(seen).toEqual([false, true, false]);
+  });
 });
 
 describe('createLongFrameTracker', () => {
@@ -92,19 +130,11 @@ describe('createLongFrameTracker', () => {
     const c = clock();
     const spans = createFrameSpans(c.now);
     const tracker = createLongFrameTracker(spans);
-    spans.begin('render');
-    c.advance(8);
-    spans.end();
+    timed(spans, c, 'render', 8);
     expect(tracker.frame(16.7, 1000)).toBeNull();
-    spans.begin('repaint');
-    c.advance(40);
-    spans.end();
-    spans.begin('render');
-    c.advance(10);
-    spans.end();
-    spans.begin('render');
-    c.advance(2);
-    spans.end();
+    timed(spans, c, 'repaint', 40);
+    timed(spans, c, 'render', 10);
+    timed(spans, c, 'render', 2);
     expect(tracker.frame(66.7, 2000)).toEqual({ ms: 66.7, repaint: 40, render: 12, renderN: 2, other: 14.7, top: 'repaint' });
   });
 
@@ -113,9 +143,7 @@ describe('createLongFrameTracker', () => {
     const spans = createFrameSpans(c.now);
     const tracker = createLongFrameTracker(spans);
     tracker.frame(16, 8 * 1024 * 1024);
-    spans.begin('render');
-    c.advance(5);
-    spans.end();
+    timed(spans, c, 'render', 5);
     expect(tracker.frame(80, 6 * 1024 * 1024)).toEqual({ ms: 80, render: 5, other: 75, gcKB: 2048, top: 'gc' });
     expect(tracker.frame(80, 6 * 1024 * 1024)).toEqual({ ms: 80, other: 80, top: 'other' });
   });

@@ -72,6 +72,15 @@ describe('launch metrics flag (#692)', () => {
     metrics.destroy();
   });
 
+  it('reports each relaunch flag so long-frame timing can follow it (#690)', () => {
+    const seen: boolean[] = [];
+    const metrics = bindLaunchMetrics({ initial: null, tv: true, inGame: () => inGame, setVisible, onRequested: (on) => seen.push(on) });
+    relaunch({ metrics: true });
+    relaunch({});
+    expect(seen).toEqual([true, false]);
+    metrics.destroy();
+  });
+
   it('shows the readout when the open app is relaunched with --metrics', () => {
     const metrics = bind(null);
     metrics.enterGame();

@@ -200,11 +200,11 @@ export class GameClient {
         return;
       }
       if (this.state === 'entering_game' && !this.admitFirstGameFrame(packet)) return;
-      spanBegin('packets');
+      const span = spanBegin('packets');
       try {
         this.dispatcher.dispatch(packet);
       } finally {
-        spanEnd();
+        spanEnd(span);
       }
     });
 

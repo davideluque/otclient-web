@@ -23,7 +23,9 @@ import { createFastwalkTracker, createFollowTracker, createTapTracker, summarize
 import { createLatencyWindow, LATENCY_WINDOW_MS, type ProxySample } from './latency';
 import { createPlaytestRecorder, playtestEndpoint, type PlaytestRecorder } from './recorder';
 import { observeMetrics } from '../jamera/metrics';
-import { createFrameSpans, createLongFrameTracker, setFrameSpans } from '../frameSpans';
+import {
+  createFrameSpans, createLongFrameTracker, setFrameSpans, type FrameSpans, type LongFrameTracker,
+} from '../frameSpans';
 
 export { PLAYTEST_CHANNEL_ID };
 const SENDER = 'Playtest';
@@ -70,6 +72,8 @@ export interface Playtest {
   handleChat(text: string): boolean;
   /** A proxy probe answer (metrics mode): feeds the latency breakdown. */
   proxyLatency(sample: ProxySample): void;
+  /** A TV relaunch turned the metrics flag on or off: start or stop long-frame attribution. */
+  metricsRequested(on: boolean): void;
 }
 
 export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOptions): Playtest | null {
@@ -88,6 +92,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
 
   let game: {
     ctx: PlaytestGameContext; stop: () => void; tap: ReturnType<typeof createTapTracker>;
+    setMetrics: (on: boolean) => void;
     follow: ReturnType<typeof createFollowTracker>;
     latency: ReturnType<typeof createLatencyWindow>;
   } | null = null;
@@ -209,9 +214,16 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
 
     // longframe (#690, metrics mode): each frame ≥ 50 ms with the time
     // every subsystem spent since the previous frame (src/lib/frameSpans.ts).
-    const spans = ctx.metricsParam ? createFrameSpans() : null;
-    setFrameSpans(spans);
-    const longFrames = spans ? createLongFrameTracker(spans) : null;
+    // A TV relaunch can switch metrics mid-game (#692): setMetrics follows.
+    let spans: FrameSpans | null = null;
+    let longFrames: LongFrameTracker | null = null;
+    const setMetrics = (on: boolean): void => {
+      if (on === (spans !== null)) return;
+      spans = on ? createFrameSpans() : null;
+      longFrames = spans ? createLongFrameTracker(spans) : null;
+      setFrameSpans(spans);
+    };
+    setMetrics(ctx.metricsParam);
     const memory = (performance as { memory?: { usedJSHeapSize: number } }).memory;
     let longFrameEvents = 0;
 
@@ -301,6 +313,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
 
     game = {
       ctx,
+      setMetrics,
       follow,
       latency,
       tap: {
@@ -315,7 +328,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
         for (const t of timers) clearInterval(t);
         unobserve();
         cancelAnimationFrame(rafId);
-        if (spans) setFrameSpans(null);
+        setMetrics(false);
         setConfirmStepObserver(null);
         setFluidPatternObserver(null);
         setForwardStepObserver(null);
@@ -341,5 +354,6 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     walkBlocked: (gate) => game?.tap.blocked(gate),
     handleChat,
     proxyLatency: (sample) => game?.latency.proxy(sample),
+    metricsRequested: (on) => game?.setMetrics(on),
   };
 }

@@ -124,6 +124,8 @@ export class GameWorld {
   /** Packets being dispatched (0 or 1) and whether one changed the world. */
   private changeBatch = 0;
   private changePending = false;
+  /** Creatures moved since the last onChange inside the current packet. */
+  private readonly movedThisPacket = new Set<number>();
   /**
    * Callback when a 0x6C removes the player's own creature. Teleports and
    * surface-to-underground steps also do this and re-add the player right
@@ -352,14 +354,33 @@ export class GameWorld {
     else this.onChange?.();
   }
 
+  /** Deliver a deferred onChange now, mid-packet. */
+  private flushChange(): void {
+    if (!this.changePending) return;
+    this.changePending = false;
+    this.movedThisPacket.clear();
+    this.onChange?.();
+  }
+
+  /**
+   * Before a creature (or the player) moves: when it already moved earlier
+   * in this packet, deliver that move first. The renderer samples one
+   * position per onChange; two steps folded into one read as a teleport.
+   */
+  private beforeMove(id: number): void {
+    if (this.changeBatch === 0) return;
+    if (this.movedThisPacket.has(id)) this.flushChange();
+    this.movedThisPacket.add(id);
+  }
+
   registerHandlers(dispatcher: PacketDispatcher): void {
     this.dispatcher = dispatcher;
     dispatcher.setPacketBounds({
       begin: () => { this.changeBatch++; },
       end: () => {
-        if (--this.changeBatch > 0 || !this.changePending) return;
-        this.changePending = false;
-        this.onChange?.();
+        if (--this.changeBatch > 0) return;
+        this.flushChange();
+        this.movedThisPacket.clear();
       },
     });
     const op = this.protocol.serverOpcodes;
@@ -399,6 +420,9 @@ export class GameWorld {
    * character); snap to it so the client doesn't stay mid-turn.
    */
   private handleCancelWalk(packet: InputPacket): void {
+    // A step confirmed earlier in this packet must reach the renderer's
+    // pre-walk reconciliation before the cancel drops the prediction.
+    this.flushChange();
     const { direction } = this.protocol.player.parseCancelWalk(packet);
     const wc = this.creatures.get(this.playerCreatureId);
     if (wc) wc.direction = direction;
@@ -754,6 +778,8 @@ export class GameWorld {
   }
 
   private handleMapDescription(packet: InputPacket): void {
+    // A teleport after moves in the same packet: show those moves first.
+    if (this.movedThisPacket.size > 0) this.flushChange();
     // The initial 0x64 frame is prefixed with the player's position; later
     // movement updates (0x65-0x68) are not.
     const pos = this.protocol.map.parsePosition(packet);
@@ -825,6 +851,10 @@ export class GameWorld {
   }
 
   private handlePlayerMove(packet: InputPacket, direction: CardinalMove): void {
+    // The column half of a diagonal and the resync slices after a floor
+    // change complete a move already in progress: never split them.
+    const continues = this.snapSelfSync || (this.diagonalOrigin !== null && (direction === 'east' || direction === 'west'));
+    if (!continues) this.beforeMove(this.playerCreatureId);
     const previousPosition = this.playerPosition();
     const delta = PLAYER_STEP_DELTA[direction];
     this.playerX += delta.dx;
@@ -913,6 +943,7 @@ export class GameWorld {
    * true coordinate while topping up the shifted view edge.
    */
   private handleFloorChange(packet: InputPacket, dz: -1 | 1): void {
+    this.beforeMove(this.playerCreatureId);
     const oldX = this.playerX;
     const oldY = this.playerY;
     const oldZ = this.playerZ;
@@ -990,6 +1021,8 @@ export class GameWorld {
       const at = fromTile.things[event.fromStack]?.kind === 'creature'
         ? event.fromStack
         : fromTile.things.findIndex((t) => t.kind === 'creature');
+      const mover = fromTile.things[at];
+      if (mover?.kind === 'creature') this.beforeMove(mover.creature.id);
       const entry = this.removeAtStackPos(fromTile, at);
       if (!entry || entry.kind !== 'creature') {
         this.notifyChange();

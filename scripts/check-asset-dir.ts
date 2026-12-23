@@ -1,0 +1,54 @@
+// Refuses an asset directory that would break the live game: an unreadable
+// manifest, a missing or empty file, or an 8.60 file name without a content
+// hash (nginx lets browsers keep those files for a year).
+//   node scripts/check-asset-dir.ts <directory> <860|760>
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import process from 'node:process';
+import { pathToFileURL } from 'node:url';
+
+const HASHED = /-[0-9a-f]{8,}\.[a-z0-9]+$/;
+
+/** Problems found, empty when the directory can be published. */
+export function assetProblems(dir: string, set: string): string[] {
+  let manifest: {
+    format?: unknown; things?: unknown; items?: unknown;
+    sheets?: { files?: unknown }; files?: { dat?: unknown; spr?: unknown };
+  } | null;
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  } catch {
+    return ['manifest.json is missing or not valid JSON'];
+  }
+  let names: unknown[];
+  if (manifest?.format === 'otc-web-1') {
+    const sheets = manifest.sheets?.files;
+    if (!Array.isArray(sheets) || !sheets.length) return ['manifest.json lists no sprite sheets'];
+    names = [manifest.things, manifest.items, ...sheets];
+  } else if (set === '860') {
+    return ['manifest.json is not in the converted format otc-web-1'];
+  } else {
+    names = [manifest?.files?.dat, manifest?.files?.spr];
+  }
+  const problems: string[] = [];
+  for (const name of names) {
+    if (typeof name !== 'string' || !/^[\w.-]+$/.test(name)) {
+      problems.push(`manifest.json has an invalid file name: ${JSON.stringify(name)}`);
+      continue;
+    }
+    if (set === '860' && !HASHED.test(name)) problems.push(`${name} has no content hash in its name`);
+    if (!statSync(join(dir, name), { throwIfNoEntry: false })?.size) problems.push(`${name} is missing or empty`);
+  }
+  return problems;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [dir, set] = process.argv.slice(2);
+  const problems = assetProblems(dir, set);
+  if (problems.length) {
+    console.error(`${dir} cannot be published:`);
+    for (const problem of problems.slice(0, 10)) console.error(`- ${problem}`);
+    if (problems.length > 10) console.error(`- and ${problems.length - 10} more`);
+    process.exit(1);
+  }
+}

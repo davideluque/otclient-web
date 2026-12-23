@@ -18,11 +18,11 @@ map $http_user_agent $otclient_build {
     default web;
     ~Web0S  tv;
 }
-# 8.60 asset files have a content hash in their name, so they never change.
-# The manifest that lists them does, and so do the unhashed 7.6 files.
+# Asset files with a content hash in their name never change. The manifest that
+# lists them does, and so does any file without a hash.
 map $uri $otclient_asset_cache {
     default "private, no-cache";
-    "~^/assets/860/(?!manifest\.json$)" "private, max-age=31536000, immutable";
+    "~^/assets/860/[^/]+-[0-9a-f]{8,}\.[a-z0-9]+$" "private, max-age=31536000, immutable";
 }
 map $http_upgrade $connection_upgrade {
     default upgrade;

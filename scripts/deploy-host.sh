@@ -43,10 +43,7 @@ esac
 assets="$DEPLOY_ROOT/shared/assets/$asset_set"
 if [[ -n "$asset_source" ]]; then
   [[ -d "$asset_source" ]] || { echo "Asset directory $asset_source does not exist." >&2; exit 1; }
-  node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$asset_source/manifest.json" 2>/dev/null || {
-    echo "$asset_source has no readable manifest.json." >&2
-    exit 1
-  }
+  node scripts/check-asset-dir.ts "$asset_source" "$asset_set" || exit 1
   if [[ "$asset_set" == 860 ]] && git -C "$asset_source" rev-parse --git-dir >/dev/null 2>&1; then
     echo "$asset_source is inside a git checkout. Move the private Tibia files out of it." >&2
     exit 1

@@ -43,7 +43,7 @@ export class ConnectionLimits {
     const entry = this.entries.get(key) ?? { active: 0, connects: [], logins: [] };
     this.entries.delete(key);
     this.entries.set(key, entry);
-    this.evict();
+    this.evict(key);
     expire(entry.connects, now);
     expire(entry.logins, now);
 
@@ -68,11 +68,11 @@ export class ConnectionLimits {
     if (!entry.active && !entry.connects.length && !entry.logins.length) this.entries.delete(key);
   }
 
-  private evict(): void {
+  private evict(current: string): void {
     if (this.entries.size <= this.maxEntries) return;
     // Entries with open connections must stay; maxConnections bounds those.
     for (const [key, entry] of this.entries) {
-      if (entry.active) continue;
+      if (entry.active || key === current) continue;
       this.entries.delete(key);
       return;
     }

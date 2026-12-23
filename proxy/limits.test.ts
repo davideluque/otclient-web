@@ -45,4 +45,12 @@ describe('ConnectionLimits', () => {
     expect(l.size).toBeLessThanOrEqual(50);
     expect(l.admit('connected', false, 1000)).toMatch(/your network/);
   });
+
+  it('keeps counting a new address when every remembered one is active', () => {
+    const limits = new ConnectionLimits(
+      { maxConnections: 0, maxConnectionsPerIp: 1, connectsPerIpPerMinute: 0, loginsPerIpPerMinute: 0 }, 1);
+    expect(limits.admit('a', false, 0)).toBeNull();
+    expect(limits.admit('b', false, 0)).toBeNull();
+    expect(limits.admit('b', false, 0)).toBe('too many connections from your network');
+  });
 });

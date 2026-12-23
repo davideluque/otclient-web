@@ -82,7 +82,7 @@ DEPLOY_ROOT=/var/www/game.example ASSETS_860_DIR=/path/to/converted-assets scrip
 
 The script never uses sudo and refuses uncommitted changes unless `ALLOW_DIRTY=1`. It:
 
-1. Stops if the asset directory is missing, has no `manifest.json` or is inside a git checkout.
+1. Stops if the asset directory is missing, incomplete or inside a git checkout. Every file that `manifest.json` names must be there.
 2. Builds the web and TV clients for protocol 8.60. Set `VITE_CLIENT_VERSION` for another one.
 3. Writes `releases/<sha>/{web,tv,proxy}`. Tibia files are never part of a build or a release.
 4. Copies the Tibia files once to `shared/assets/860/`, new files first and `manifest.json` last.

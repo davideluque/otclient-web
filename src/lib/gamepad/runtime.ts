@@ -6,7 +6,7 @@ import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openInventoryScreen, type InventoryHost, type InventoryScreen } from './inventoryScreen';
-import { openUseWithAim, type UseWithAim } from './useWithAim';
+import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
@@ -95,16 +95,18 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let inventory: InventoryScreen | null = null;
   /** Aims an item that "Use with…" armed, from whichever pane. */
   let aim: UseWithAim | null = null;
-  let aimAt: { root: Parameters<typeof bindControllerWorld>[0]; world: GameWorld; interactions: Parameters<typeof bindControllerWorld>[2] } | null = null;
+  let aimDone: (() => void) | null = null;
+  let aimAt: { root: Parameters<typeof bindControllerWorld>[0]; world: GameWorld; interactions: Parameters<typeof bindControllerWorld>[2]; reach(): Reach } | null = null;
   function followAim() {
     aim?.update();
+    if (aimDone && !aim && !aimAt?.interactions.useWithArmed) { const done = aimDone; aimDone = null; done(); }
     if (aim || !aimAt?.interactions.useWithArmed || !input.pad || currentScope()) return;
     const { root, world, interactions } = aimAt;
     const item = interactions.useWithItem;
     for (const pane of panes) pane.leave();
     aim = openUseWithAim(root, world, interactions, {
       itemName: item === null ? null : inventoryHost?.nameOf(item) ?? null, targetId: combat?.targetId ?? 0,
-      facing: world.getCreature(world.playerCreatureId)?.direction ?? null, onClose: () => { aim = null; },
+      facing: world.getCreature(world.playerCreatureId)?.direction ?? null, reach: aimAt.reach, onClose: () => { aim = null; },
     });
   }
   /** The press that opened the inventory also closes it: the world's gestures rest while a panel is open. */
@@ -117,7 +119,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
     for (const pane of panes) pane.leave();
-    inventory = openInventoryScreen({ ...inventoryHost, closed: () => { inventory = null; } });
+    const host = inventoryHost;
+    inventory = openInventoryScreen({ ...host, closed: () => { inventory = null; },
+      armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } });
   }
   /**
    * Taking damage while talking or trading (#720 review): drop the amount
@@ -574,7 +578,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
     inventory?.close(); inventory = null; inventoryHost = null;
-    aim?.close(); aim = null; aimAt = null;
+    aim?.close(); aim = null; aimAt = null; aimDone = null;
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -615,7 +619,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
       aim?.close();
-      aimAt = { root: args[0], world: args[1], interactions: args[2] };
+      aimAt = { root: args[0], world: args[1], interactions: args[2], reach: () => inventoryHost?.visibleTiles?.() ?? { left: 7, right: 7, top: 5, bottom: 5 } };
     },
     bindLoot(...args: [Parameters<typeof bindLootPanes>[0], Parameters<typeof bindLootPanes>[1],
       Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>,

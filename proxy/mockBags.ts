@@ -80,8 +80,9 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
       if (count < item.count) item.count -= count;
       if ('slot' in from) { if (moved === item) worn.delete(from.slot!); wear(from.slot!); }
       else if (from.list === floor) {
-        floor.splice(from.index!, 1);
-        send(frame().u8(0x6c).pos(tile.x, tile.y, tile.z).u8(from.index! + 1));
+        const at = from.index! + 1;
+        if (moved === item) floor.splice(from.index!, 1);
+        send(moved === item ? frame().u8(0x6c).pos(tile.x, tile.y, tile.z).u8(at) : write(frame().u8(0x6b).pos(tile.x, tile.y, tile.z).u8(at), item));
       } else {
         const { list, index } = from as { list: Item[]; index: number };
         if (moved === item) list.splice(index, 1);

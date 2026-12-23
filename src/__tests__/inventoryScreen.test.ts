@@ -7,7 +7,7 @@ import type { MapTileItem, WirePosition } from '../lib/net/common/types';
 const BAG = 1, SWORD = 2, GOLD = 3, FOOD = 4;
 
 function setup(over: Partial<InventoryHost> = {}, open = true) {
-  const containers = new ContainerManager();
+  const containers = over.containers ?? new ContainerManager();
   const equipment = new Map<number, MapTileItem>([[3, { id: BAG }]]);
   const sent: unknown[][] = [];
   const log = (kind: string) => (...args: unknown[]) => [kind, ...args];
@@ -39,7 +39,8 @@ function setup(over: Partial<InventoryHost> = {}, open = true) {
   const press = (input: string, repeat = false) =>
     screen.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat } }));
   const tab = () => screen.el.querySelector('.gp-tabs [aria-pressed=true]')?.textContent;
-  return { screen, containers, equipment, sent, floor, show, press, tab, hints: () => screen.el.querySelector('.gp-hints')?.textContent ?? '' };
+  const wear = () => worn.forEach(run => run());
+  return { screen, wear, containers, equipment, sent, floor, show, press, tab, hints: () => screen.el.querySelector('.gp-hints')?.textContent ?? '' };
 }
 /** Moves the cursor by tapping a slot: the test page has no layout to steer through. */
 const point = (el: HTMLElement, place: string, index: number) =>
@@ -64,6 +65,15 @@ describe('inventory screen', () => {
     expect(t.sent).toHaveLength(1);
     t.show(0, []);
     expect(t.sent.at(-1)).toEqual(['close', 0]);
+  });
+
+  it('leaves a window alone that opened under its number much later', () => {
+    vi.useFakeTimers();
+    const t = setup({}, false);
+    vi.advanceTimersByTime(6000);
+    t.press('back');
+    t.show(0, [], 'chest');
+    expect(t.sent.map(p => p[0])).toEqual(['use']);
   });
 
   it('leaves a container the player had open alone', () => {
@@ -149,8 +159,20 @@ describe('inventory screen', () => {
     expect(t.sent).toHaveLength(1);
     containers.close(0); // The server closes the open window instead.
     expect(t.sent.map(p => p[0])).toEqual(['use', 'use']);
+    t.show(t.sent[1][4] as number, [{ id: GOLD, count: 1 }]);
+    expect(t.tab()).toBe('Backpack');
     t.press('back');
-    expect(document.querySelector('.inventory-screen')).toBeNull();
+    expect(t.sent.map(p => p[0])).toEqual(['use', 'use']); // It stays open, as the player had it.
+  });
+
+  it('sends loot to the worn backpack after the old one was dropped', () => {
+    const t = setup();
+    t.equipment.set(3, { id: BAG });
+    t.wear();
+    t.show(5, [{ id: SWORD }], 'dead rat');
+    point(t.screen.el, '5', 0);
+    t.press('activate'); t.press('activate');
+    expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
   it('drops nothing when another bag took the slot while the choices were open', () => {
@@ -201,8 +223,10 @@ describe('inventory screen', () => {
     point(t.screen.el, '0', 2);
     expect(t.hints()).toContain('Use with');
     t.press('square');
-    expect(armUseWith).toHaveBeenCalledWith({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
+    expect(armUseWith.mock.calls[0][0]).toEqual({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
     expect(t.sent).toEqual([]);
+    armUseWith.mock.calls[0][1]();
+    expect(t.sent).toEqual([['close', 0]]);
     expect(t.screen.el.isConnected).toBe(false);
   });
 

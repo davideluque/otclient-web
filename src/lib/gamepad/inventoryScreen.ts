@@ -26,9 +26,12 @@ export interface InventoryHost {
   nameOf(itemId: number): string | null;
   /** What Use certainly does (Open, Eat, Read…), or null when unknown. */
   useVerb(itemId: number): string | null;
+  /** Tiles from the player to the edges of the screen, for aiming. */
+  visibleTiles?(): { left: number; right: number; top: number; bottom: number };
   /** Use needs a target: ropes, runes, potions. */
   needsTarget(itemId: number): boolean;
-  armUseWith(from: ThingRef): void;
+  /** `done` runs when the item was used or put away. */
+  armUseWith(from: ThingRef, done: () => void): void;
   closed?(): void;
 }
 
@@ -224,9 +227,12 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   }
   function useWith(spot: Spot, ref: ThingRef): void {
     // The item is addressed through its window: that has to stay open until it is used.
-    if (typeof spot.place === 'number') opened.delete(spot.place);
+    const bag = typeof spot.place === 'number' && opened.delete(spot.place) ? spot.place : null;
+    const window = bag === null ? undefined : containers.get(bag);
     close();
-    host.armUseWith(ref);
+    host.armUseWith(ref, () => {
+      if (bag !== null && containers.get(bag) === window) send(protocol.containers.buildClose(bag));
+    });
   }
   function more(): void {
     if (carried) return;
@@ -453,6 +459,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       for (const id of opening.keys()) { opened.delete(id); mine.delete(id); }
       opening.clear();
       openPack();
+      if (pack !== null) opened.delete(pack); // The player had it open: it stays open afterwards.
     }
     if (pack !== null && !containers.get(pack) && !opening.has(pack)) pack = null;
     for (const id of opened) if (!containers.get(id) && !opening.has(id)) { opened.delete(id); mine.delete(id); }
@@ -466,7 +473,12 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     el.remove();
     document.documentElement.classList.remove('inventory-open');
     const shut = () => {
-      for (const id of opened) if (containers.get(id)) { opened.delete(id); opening.delete(id); send(protocol.containers.buildClose(id)); }
+      for (const id of opened) {
+        // An answer that never came: by now the window can be somebody else's.
+        const asked = opening.get(id);
+        if (asked && asked.expires < performance.now()) { opened.delete(id); opening.delete(id); }
+        else if (containers.get(id)) { opened.delete(id); opening.delete(id); send(protocol.containers.buildClose(id)); }
+      }
     };
     shut();
     // A bag asked for a moment ago still arrives: it closes then.
@@ -478,7 +490,13 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   }
 
   const stopContainers = containers.subscribe(windowsChanged);
-  const stopWorn = host.subscribeEquipment(render);
+  let wornPack = host.equipment.get(PLAYER_BACKPACK_SLOT);
+  const stopWorn = host.subscribeEquipment(() => {
+    // Another backpack, or none: the open window is no longer where loot goes.
+    const now = host.equipment.get(PLAYER_BACKPACK_SLOT);
+    if (now !== wornPack) { wornPack = now; if (pack !== null) mine.delete(pack); pack = maybePack = null; }
+    render();
+  });
   const stopNames = onFamilyChange(render);
   document.documentElement.classList.add('inventory-open');
   document.body.appendChild(el);
@@ -487,9 +505,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   function openPack(): void {
     if (openAt({ place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) }, false)) pack = [...opening.keys()].pop() ?? null;
   }
-  const worn = host.equipment.get(PLAYER_BACKPACK_SLOT);
-  if (worn) {
-    maybePack = containers.list.find(c => c.itemId === worn.id && !c.hasParent)?.id ?? null;
+  if (wornPack) {
+    const { id } = wornPack;
+    maybePack = containers.list.find(c => c.itemId === id && !c.hasParent)?.id ?? null;
     openPack();
   }
   render();

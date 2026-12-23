@@ -13,7 +13,7 @@ import { DESKTOP_SHEET_LIMITS, TV_SHEET_LIMITS } from '../webAssets/sheetStore';
 import type { SpriteStream, StreamStats } from '../webAssets/streamingAtlas';
 import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
-import { bindViewportCover } from './viewport';
+import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
 import { classicSticksHint, leaveLootHint } from '../controllerHints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
@@ -1023,6 +1023,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               floorItem: interactions.floorItem, useVerb: interactions.useVerbOf, armUseWith: interactions.armUseWith,
               renderThumb: (id, count = 0) => atlas.stream ? atlas.stream.thumbnail(id, count) : renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, count),
               capacity: () => teardownStats?.capacity ?? null,
+              visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),
               needsTarget: id => attr(id, DatAttr.MultiUse) === true,
               isContainer: id => attr(id, DatAttr.Container) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
               wornIn: id => {

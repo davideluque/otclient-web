@@ -14,8 +14,8 @@ export interface UseWithAim {
   close(): void;
 }
 
-/** How far the ring can go from the player: what the screen shows. */
-const REACH_X = 8, REACH_Y = 6;
+/** Tiles from the centre of the player's tile to the edges of the screen. */
+export interface Reach { left: number; right: number; top: number; bottom: number }
 
 /**
  * "Use with…" on a controller (#749): the D-pad moves a ring over the tiles,
@@ -23,7 +23,7 @@ const REACH_X = 8, REACH_Y = 6;
  * there and ○ puts it away. It starts on the likeliest target.
  */
 export function openUseWithAim(root: Container, world: GameWorld, interactions: InteractionsHandle, options: {
-  itemName: string | null; targetId: number; facing: number | null; onClose(): void;
+  itemName: string | null; targetId: number; facing: number | null; reach(): Reach; onClose(): void;
 }): UseWithAim {
   const el = document.createElement('section');
   el.className = 'gp-panel use-with-aim';
@@ -44,7 +44,13 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
   let creatureId: number | null = null;
   let tile: WirePosition = { x: world.playerX, y: world.playerY, z: world.playerZ };
   const self = world.playerCreatureId;
-  const near = (p: WirePosition) => p.z === world.playerZ && Math.abs(p.x - world.playerX) <= REACH_X && Math.abs(p.y - world.playerY) <= REACH_Y;
+  /** The nearest tile that is on the screen as a whole. */
+  function onScreen(p: WirePosition): WirePosition {
+    const { left, right, top, bottom } = options.reach();
+    const clamp = (value: number, before: number, after: number) => Math.max(-Math.max(0, Math.floor(before - .5)), Math.min(Math.max(0, Math.floor(after - .5)), value));
+    return { x: world.playerX + clamp(p.x - world.playerX, left, right), y: world.playerY + clamp(p.y - world.playerY, top, bottom), z: world.playerZ };
+  }
+  const near = (p: WirePosition) => { const seen = onScreen(p); return p.z === seen.z && p.x === seen.x && p.y === seen.y; };
   /** You first, then the creatures around from near to far. */
   const creatures = () => world.getAllCreatures().filter(c => c.id === self || near(c))
     .sort((a, b) => Number(b.id === self) - Number(a.id === self)
@@ -61,9 +67,7 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
     const creature = creatureId === null ? undefined : world.getCreature(creatureId);
     if (creatureId !== null && (!creature || !near(creature))) creatureId = null;
     else if (creature) tile = { x: creature.x, y: creature.y, z: creature.z };
-    // Walking on with the last step: the ring stays within the screen.
-    tile = { x: Math.max(world.playerX - REACH_X, Math.min(world.playerX + REACH_X, tile.x)),
-      y: Math.max(world.playerY - REACH_Y, Math.min(world.playerY + REACH_Y, tile.y)), z: world.playerZ };
+    tile = onScreen(tile);
     if (ring.x !== tile.x * TILE_SIZE || ring.y !== tile.y * TILE_SIZE) {
       ring.position.set(tile.x * TILE_SIZE, tile.y * TILE_SIZE);
       world.onChange?.();

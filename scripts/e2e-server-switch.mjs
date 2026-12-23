@@ -124,6 +124,11 @@ test('the TV launcher skips the choice with one server or a launch from the comp
   await launcher(page, {local:null});
   const shown = [];
   await page.exposeFunction('launcherStatus', text => { shown.push(text); });
+  // A report still under way is lost when the page leaves, so the server answers after it.
+  await page.route('https://game.example/**', async route => {
+    await expect.poll(() => shown.length).toBeGreaterThan(0);
+    await route.fallback();
+  });
   await page.addInitScript(() => {
     if (location.protocol !== 'file:') return;
     document.addEventListener('DOMContentLoaded', () => {

@@ -1,3 +1,4 @@
+import { bindSoundSettings } from './soundSettings';
 import type { Controller } from '../gamepad/runtime';
 import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
@@ -122,6 +123,7 @@ if (padMode) {
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
 let tvSettings: SettingsChoice[] = [];
+let soundSettings: ReturnType<typeof bindSoundSettings> | undefined;
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
   void import('../tv/setup').then(({ configureTV, rememberField }) => {
@@ -203,6 +205,8 @@ const login = mountLoginScreen(root, {
   autoReconnectOnVisibility: !tvMode && window.matchMedia('(pointer: coarse)').matches,
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onLeaveGame: (reconnect, giveUp) => {
+    soundSettings?.destroy();
+    soundSettings = undefined;
     if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
       // The login screen has just become visible. Keep its recovery actions together.
       recordFailure('Connection unavailable');
@@ -273,7 +277,7 @@ const login = mountLoginScreen(root, {
     // login screen after a logout/kick.
     changelogPane?.close();
   },
-  onEnterGame: (client) => {
+  onEnterGame: (client, character) => {
     dismissDiagnostics();
     screenWakeLock?.destroy();
     screenWakeLock = bindScreenWakeLock();
@@ -307,6 +311,10 @@ const login = mountLoginScreen(root, {
     startPingLoop(client);
     assetPipeline.load();
     const world = bindGameWorld(client);
+    soundSettings = bindSoundSettings(
+      tvMode, () => ({x: world.playerX, y: world.playerY, z: world.playerZ}),
+      character?.worldName ?? '', () => settingsPane?.refresh(), padMode,
+    );
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
       removedThisSession = true;
@@ -445,6 +453,7 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownMinimap?.setVisible(on),
       },
       ...tvSettings.slice().reverse(),
+      ...soundSettings.entries,
       {
         kind: 'toggle',
         section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',

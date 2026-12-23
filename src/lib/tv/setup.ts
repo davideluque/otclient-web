@@ -1,9 +1,9 @@
-import type { SettingsChoice } from '../settingsPane';
+import type { Explained, SettingsChoice } from '../settingsPane';
 import { bigScreenSizeSettings } from '../screenLayout';
 import { mountBigScreen } from './bigScreen';
 
 /** Running on a TV: the big-screen layout plus what only a TV needs, the 5% overscan margins. */
-export function configureTV(): SettingsChoice[] {
+export function configureTV(): Explained<SettingsChoice>[] {
   const settings = bigScreenSizeSettings(() => true);
   mountBigScreen(true);
   const resize = () => {

@@ -36,7 +36,8 @@ describe('controller mapping', () => {
     frame([], 'ui');
     expect(frame(['right','r3'], 'ui').actions).toEqual([{focus: Direction.East}]);
     expect(frame(['right'], 'ui', 250).actions).toEqual([]);
-    expect(frame(['right'], 'ui', 380).actions).toEqual([{focus: Direction.East}]);
+    // A held direction is marked as a repeat, so Settings can tell it from a new press.
+    expect(frame(['right'], 'ui', 380).actions).toEqual([{focus: Direction.East, repeat: true}]);
     expect(frame(['cross'], 'ui').actions).toEqual(['activate']);
     expect(frame(['circle'], 'ui').actions).toEqual(['back']);
     frame([], 'ui');

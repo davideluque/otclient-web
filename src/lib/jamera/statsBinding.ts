@@ -1,6 +1,6 @@
 import { createHud, type HudHandle } from '../hud';
 import { createSkillPane, SKILL_NAMES, type SkillPaneHandle } from '../skillPane';
-import { createGameMenu, type GameMenuHandle, type GameMenuItem } from '../gameMenu';
+import { createGameMenu, type ExplainedMenuItem, type GameMenuHandle } from '../gameMenu';
 import type { GameClient } from '../net/common/GameClient';
 import type { PlayerSkills } from '../net/common/types';
 
@@ -30,7 +30,7 @@ const WIRE_TO_PANE: ReadonlyArray<{ key: keyof PlayerSkills; name: (typeof SKILL
 export function bindStats(
   client: GameClient,
   parent: HTMLElement = document.body,
-  extraMenuItems: GameMenuItem[] = [],
+  extraMenuItems: ExplainedMenuItem[] = [],
   onHealth?: (health: number) => void,
 ): StatsBindingHandle {
   const protocol = client.getProtocol();
@@ -76,6 +76,7 @@ export function bindStats(
   const menu: GameMenuHandle = createGameMenu([
     {
       label: 'Skills',
+      obvious: true,
       onSelect: () => {
         paneOpen = !paneOpen;
         pane?.setVisible(paneOpen);

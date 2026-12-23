@@ -363,7 +363,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await expect(page.locator('.combat-modes')).toBeHidden();
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await tapStick(page,4); // L1: Display → Combat, staying in the settings.
+  await tapStick(page,15); // Settings opens on the section list at Combat; right goes in.
   const stance = page.getByRole('group',{name:'Fight stance'});
   await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
   await tapStick(page,15);
@@ -459,7 +459,8 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   await expect(menu.getByRole('button',{name:'Controller spells'})).toBeVisible();
   await expect(menu.getByRole('button',{name:'Close containers'})).toBeVisible();
   await select(page,'.game-menu-pane','Settings');
-  await tap(page,5); // R1: Display → Controller.
+  await tap(page,5); await tap(page,5); // R1 twice: Combat → Display → Controller on the section list.
+  await tap(page,15); // right goes into Controller.
   const testButtons = page.getByRole('button',{name:'Test the buttons'});
   while (!await testButtons.evaluate(el => el === document.activeElement)) {
     await tap(page,13);

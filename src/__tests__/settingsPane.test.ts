@@ -63,6 +63,8 @@ describe('createSettingsPane', () => {
 
     pane.open();
     const back = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));
+    expect(document.activeElement).toBe(sw('X'));
     back();
     expect(el.classList.contains('open')).toBe(true);
     expect(document.activeElement?.getAttribute('role')).toBe('tab');
@@ -94,6 +96,7 @@ it('keeps focus on a visible row when a device disconnects', () => {
     {kind:'toggle',section:'Controller',label:'Classic sticks',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
   ]);
   pane.open();
+  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'right',pad:true}}));
   pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'next',pad:true}}));
   expect(document.activeElement).toBe(sw('Classic sticks'));
   connected = false;
@@ -105,6 +108,7 @@ it('keeps focus on a visible row when a device disconnects', () => {
 it('shows the left and right controls in the slider legend', () => {
   const pane = createSettingsPane([{kind:'slider',section:'Display',label:'Brightness',defaultValue:100,min:0,max:100,step:5,get:()=>100,set:()=>{}}]);
   pane.open();
+  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'right',pad:true}}));
   pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'left',pad:true}}));
   expect(pane.el.querySelector('.settings-legend')?.textContent).toContain('←→');
   expect(pane.el.querySelector('.settings-legend')?.textContent).not.toContain('✕Change');
@@ -132,6 +136,7 @@ it('moves focus to the default option after a controller reset so Space keeps it
   const input = (action: string) => pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
   try {
     pane.open();
+    input('right'); // into Display
     input('right');
     expect(size).toBe(3);
     expect(document.activeElement).toBe(option('Large'));

@@ -12,7 +12,8 @@ import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
-import { createSettingsPane, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
+import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
+import { classicSticksHint } from '../gamepad/hints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
@@ -158,7 +159,7 @@ else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
   window.addEventListener('gamepadconnected', first);
 }
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
-let tvSettings: SettingsChoice[] = [];
+let tvSettings: Explained<SettingsChoice>[] = [];
 let soundSettings: ReturnType<typeof bindSoundSettings> | undefined;
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
@@ -459,7 +460,8 @@ const login = mountLoginScreen(root, {
     // through the teardownCombat reference keeps them pointing at the
     // current session even across re-logins.
     settingsPane?.destroy();
-    settingsPane = createSettingsPane([
+    // Every option explains itself in one sentence or is marked obvious (ExplainedSettingsEntry).
+    const settingsEntries: ExplainedSettingsEntry[] = [
       // Controller entries appear once a pad is connected, whenever support loaded.
       ...[
         {kind:'choice' as const, section:'Controller' as const, defaultValue:0, label:'Button names',
@@ -469,51 +471,61 @@ const login = mountLoginScreen(root, {
           set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Classic sticks',
           visible: () => !!controller?.hasDevice,
-          getHint: () => controller ? controller.buttonName('r3') + ' targets the next monster and ' + controller.buttonName('l3') + ' stops attacking.' : '',
+          getHint: () => classicSticksHint(button => controller?.buttonName(button) ?? button.toUpperCase()),
           get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Leave loot on damage',
-          visible: () => !!controller?.hasDevice, hint:'Return both spell buttons to combat when health drops.',
+          visible: () => !!controller?.hasDevice,
+          getHint: () => 'If you are hit while looting, ' + (controller?.buttonName('cross') ?? '✕') + ' and ' + (controller?.buttonName('circle') ?? '○') + ' go back to casting spells.',
           get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Bend the walk with the right stick',
           visible:()=>!!controller?.hasDevice, hint:'While walking, pushing the right stick sideways walks diagonally instead of choosing where to look.',
           get:()=>controller?.bendWalk ?? false, set:(on:boolean)=>controller?.setBendWalk(on)},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Highlight the tile I can interact with',
-          visible:()=>!!controller?.hasDevice, get:()=>controller?.highlightTile ?? false,
+          visible:()=>!!controller?.hasDevice, hint:'Keeps an outline on the door, ladder or corpse you would use.',
+          get:()=>controller?.highlightTile ?? false,
           set:(on:boolean)=>controller?.setHighlightTile(on)},
         ...[
-          {label:'Calibrate controller',run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
-          {label:'Test the buttons',run:(button:HTMLButtonElement)=>controller?.showTester(button)},
-          {label:'Spells that repeat while held',run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
-          {label:'Use standard mapping',run:()=>controller?.useStandard()},
-          {label:'Forget this controller',run:()=>controller?.forgetCurrent()},
+          {label:'Calibrate controller',hint:'Use this if a button or stick does the wrong thing.',
+            run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
+          {label:'Test the buttons',hint:'See what the game receives when you press each button.',
+            run:(button:HTMLButtonElement)=>controller?.showTester(button)},
+          {label:'Spells that repeat while held',hint:'Choose which spells keep casting while you hold their button.',
+            run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
+          {label:'Use standard mapping',hint:'Goes back to the normal button layout and drops your calibration.',
+            run:()=>controller?.useStandard()},
+          {label:'Forget this controller',hint:'Deletes what is saved for this controller. You set it up again next time.',
+            run:()=>controller?.forgetCurrent()},
         ].map(action => ({...action,kind:'action' as const,section:'Controller' as const,group:'Set up',
           visible:()=>!!controller?.hasDevice})),
       ],
       // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
       ...[
         { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance', visible: hidesTouchControls,
+          hint: 'Offensive hits harder, Defensive blocks more, Balanced is in between.',
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls, get: () => teardownCombatModes?.modes.state.chase ?? false,
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls,
+          hint: 'Your character walks after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: hidesTouchControls, hint: 'Prevent attacks on other players.',
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: hidesTouchControls, hint: 'Stops you from attacking other players by accident.',
           get: () => teardownCombatModes?.modes.state.secure ?? true,
           set: (on: boolean) => teardownCombatModes?.update({secure:on}) },
       ],
       {kind:'toggle', section:'Combat', defaultValue:true, label:'Pause chase when walking',
+        hint:'When you move, your character stops chasing until you pick a target again.',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
       {
         kind: 'toggle',
         section: 'Combat', defaultValue: false, label: 'Keep attacking the nearest monster',
-        hint: 'Same switch as the ⚔ circle on the combat bar.',
+        hint: 'When a monster dies, the next closest one is attacked automatically.',
         get: () => teardownCombat?.attacking ?? false,
         set: (on) => teardownCombat?.setAttacking(on),
       },
       {
         kind: 'toggle',
-        section: 'Display' as const, defaultValue:true, label: 'Minimap',
+        section: 'Display' as const, defaultValue:true, label: 'Minimap', obvious: true,
         get: () => teardownMinimap?.visible ?? false,
         set: (on) => teardownMinimap?.setVisible(on),
       },
@@ -522,12 +534,13 @@ const login = mountLoginScreen(root, {
       {
         kind: 'toggle',
         section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',
-        hint: 'Shows frame rate and walking delay on screen.',
+        hint: 'Shows frame rate and walking delay on screen. Only useful for finding problems.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
       {
         kind:'action', section:'Advanced', label:'Save diagnostics',
+        hint:'Saves a report to send when something goes wrong.',
         getValue:() => {
           const count = diagnosticsCount();
           return count + (count === 1 ? ' recorded entry' : ' recorded entries');
@@ -544,7 +557,8 @@ const login = mountLoginScreen(root, {
       {
         kind: 'choice', section: 'Display', defaultValue:1, label:'Day and night',
         options:[{value:1,label:'Follow the game'},{value:0,label:'Fixed'}],
-        hint:'Nights are dark and days are bright, as the server sets them.',
+        getHint: () => loadLightMode() === 'follow' ? 'Follow the game: nights get dark and days are bright.'
+          : 'Fixed: the world keeps the same brightness day and night.',
         get: () => loadLightMode() === 'follow' ? 1 : 0,
         set: (follow) => {
           saveLightMode(follow === 1 ? 'follow' : 'fixed');
@@ -555,6 +569,8 @@ const login = mountLoginScreen(root, {
         kind: 'slider',
         section: 'Display' as const, defaultValue:100, label: 'Night darkness',
         getLabel: () => loadLightMode() === 'follow' ? 'Night darkness' : 'Brightness',
+        getHint: () => loadLightMode() === 'follow' ? 'How dark nights get: 100% is as dark as the game makes them, 0% keeps them bright.'
+          : 'How bright the world is: higher is brighter.',
         min: 0,
         max: 100,
         step: 5,
@@ -585,25 +601,29 @@ const login = mountLoginScreen(root, {
           sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
         },
       },
-    ]);
+    ];
+    settingsPane = createSettingsPane(settingsEntries);
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
     // a lag trace; otherwise the saved Show metrics choice applies. A TV
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     teardownStats = bindStats(client, document.body, [
       ...[
-        { label: 'Controller spells', onSelect: () => controller?.showEditor() },
-        { label:'Focus next pane',onSelect:()=>controller?.focusPane() },
-        { label: 'Close containers', onSelect: () => teardownContainers?.closeAll() },
+        { label: 'Controller spells', hint: 'Choose what each controller button casts.', onSelect: () => controller?.showEditor() },
+        { label:'Focus next pane', hint:'Moves the controller to the next open backpack or corpse.', onSelect:()=>controller?.focusPane() },
+        { label: 'Close containers', obvious: true as const, onSelect: () => teardownContainers?.closeAll() },
       ].map(item => ({...item, visible: () => controller !== null})),
-      ...(tvMode ? [] : [{ label: 'Full screen', onSelect: () => toggleFullScreen(text => teardownChat?.showGameMessage('consoleOrange', text)) }]),
-      { label: 'Inventory', onSelect: () => teardownInventory?.toggle() },
-      { label: 'Chat', onSelect: () => teardownChat?.presentation.openFull() },
-      { label: 'Battle', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
-      { label: 'Outfit', onSelect: () => outfits?.request() },
-      { label: 'VIP', onSelect: () => teardownVip?.list.open() },
+      ...(tvMode ? [] : [{ label: 'Full screen', obvious: true as const, onSelect: () => toggleFullScreen(text => teardownChat?.showGameMessage('consoleOrange', text)) }]),
+      { label: 'Inventory', obvious: true, onSelect: () => teardownInventory?.toggle() },
+      { label: 'Chat', obvious: true, onSelect: () => teardownChat?.presentation.openFull() },
+      { label: 'Battle', hint: 'Shows or hides the list of creatures around you.', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
+      { label: 'Outfit', obvious: true, onSelect: () => outfits?.request() },
+      { label: 'VIP', hint: 'Your friends list: see who is online.', onSelect: () => teardownVip?.list.open() },
       {
         label: 'Hotkeys',
+        // With a controller the touch combat bar is not on screen; point to the pad's own editor.
+        hint: tvMode ? 'Spells for touch play. Use Controller spells for the controller.'
+          : 'Choose the three spells on the combat bar.',
         onSelect: () => {
           spellCustomizer ??= createSpellCustomizer({
             initial: loadSpellSlots(),
@@ -615,9 +635,10 @@ const login = mountLoginScreen(root, {
           spellCustomizer.open();
         },
       },
-      { label: 'Settings', onSelect: () => settingsPane?.open() },
+      { label: 'Settings', obvious: true, onSelect: () => settingsPane?.open() },
       {
         label: 'Changelog',
+        obvious: true,
         onSelect: () => {
           // Page-lifetime, lazily created: it's informational, not
           // session state — no teardown needed on logout.
@@ -627,6 +648,7 @@ const login = mountLoginScreen(root, {
       },
       {
         label: 'Log out',
+        obvious: true,
         onSelect: () => {
           try {
             client.send(client.getProtocol().actions.buildLogout());

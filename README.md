@@ -73,18 +73,19 @@ The login screen uses the Jamera profile (`761`) unless `VITE_CLIENT_VERSION` na
 | `760` | 760 | `assets/760` | canonical OT 7.6 servers; **Jamera rejects this login** |
 | `860` | 860 | `assets/860` | TFS 1.8 Downgrade 8.60 |
 
-`760` used to mean only "the 7.6 asset folder"; it now selects the canonical 7.6 protocol, so keep `761` (or leave the variable unset) for Jamera. Unknown values fall back to `761`. On a running dev server (`npm run dev`), a known `?version=` overrides `VITE_CLIENT_VERSION` (and `?rsaModulus=` overrides `VITE_RSA_MODULUS`). Static builds ignore both, including builds made in development mode, so a link cannot mix one profile's assets with another's protocol. Asset bundles cached offline under an older key (for example `761`) are moved to the new key on the next launch. See `.env.example`. An 8.60 build needs its own `public/assets/860/` (Tibia.dat, Tibia.spr, items.otb and a manifest); none ships with the repository, and git ignores the folder. Without them, entering the game shows a missing-assets error.
+`760` used to mean only "the 7.6 asset folder"; it now selects the canonical 7.6 protocol, so keep `761` (or leave the variable unset) for Jamera. Unknown values fall back to `761`. On a running dev server (`npm run dev`), a known `?version=` overrides `VITE_CLIENT_VERSION` (and `?rsaModulus=` overrides `VITE_RSA_MODULUS`). Static builds ignore both, including builds made in development mode, so a link cannot mix one profile's assets with another's protocol. Asset bundles cached offline under an older key (for example `761`) are moved to the new key on the next launch. See `.env.example`. The 8.60 asset set is private and lives outside the repository.
 
-Two commands help with an 8.60 server. Both only read and write local files:
+### 8.60 assets
+
+A script converts the official client's files once into the set the 8.60 client loads. Point the dev and preview servers at the result with `OTCLIENT_ASSETS_860` in `.env.local`:
 
 ```bash
-# Flat-colour stand-ins for Tibia.dat/.spr that agree with the server's items.otb, for testing
-npm run assets:placeholder -- <server>/data/items/items.otb public/assets/860
-# What the server does with its items (stairs, doors, food, names), read from items.xml and the Lua scripts
-npm run assets:roles -- <server>/data public/assets/860/roles.json
+npm run assets:convert -- <official dir> <server>/data <out dir>
+# or, without the game files, flat-colour drawings in the same format
+npm run assets:placeholder -- <server>/data <out dir>
 ```
 
-`assets:roles` adds itself to the `manifest.json` next to its output. Without it an 8.60 client still works, but it does not know stairs, doors or food: such an `items.otb` does not mark them.
+Both refuse to write into a git work tree. `npm run assets:roles -- <server>/data <out.json>` writes only what the server does with its items (stairs, doors, food, names); the other two commands include it. [Asset format and details](docs/assets-860.md)
 
 ## Playing from your phone (same Wi‑Fi)
 

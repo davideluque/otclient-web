@@ -1203,9 +1203,10 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     client,
     world,
     getHeldDirection: () => {
-      const dir = readManualDirection();
+      const tap = keyboard.takeTap();
+      const dir = readManualDirection() ?? (settingsPane?.el.classList.contains('open') ? null : tap);
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
-      playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
+      playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null || (tap !== null && dir === tap) ? 'key' : 'pad');
       return dir;
     },
     // Joystick and keyboard directions update on input events. The pad is mapped once per frame.

@@ -36,6 +36,34 @@ describe('createKeyboard', () => {
     expect(kb.heldDirection).toBeNull();
   });
 
+  it('hands over a key pressed and released between two looks, once', () => {
+    kb = createKeyboard();
+    press('ArrowRight');
+    release('ArrowRight');
+    expect(kb.heldDirection).toBeNull();
+    expect(kb.takeTap()).toBe(Direction.East);
+    expect(kb.takeTap()).toBeNull();
+  });
+
+  it('does not repeat a press that was already seen while held', () => {
+    kb = createKeyboard();
+    press('ArrowRight');
+    expect(kb.takeTap()).toBeNull();
+    release('ArrowRight');
+    expect(kb.takeTap()).toBeNull();
+  });
+
+  it('forgets an unseen tap when the window loses focus or the key becomes a turn', () => {
+    kb = createKeyboard({ onTurn: () => {} });
+    press('ArrowRight');
+    release('ArrowRight');
+    window.dispatchEvent(new Event('blur'));
+    expect(kb.takeTap()).toBeNull();
+    press('ArrowRight');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', ctrlKey: true, repeat: true }));
+    expect(kb.takeTap()).toBeNull();
+  });
+
   it('numpad corners walk diagonally, by physical key whatever Num Lock says', () => {
     kb = createKeyboard();
     const corners: Array<[string, number]> = [

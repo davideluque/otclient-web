@@ -49,6 +49,12 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
 export interface KeyboardHandle {
   /** The currently held movement direction (diagonals included), or null. */
   readonly heldDirection: WalkDirection | null;
+  /**
+   * The direction of a key pressed and released since the last call, or null.
+   * A page that stalls longer than a tap gets both events at once, and
+   * `heldDirection` never shows it. Call this at every look at the input.
+   */
+  takeTap(): WalkDirection | null;
   /** Remove all listeners. */
   destroy(): void;
 }
@@ -82,6 +88,10 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // Ordered stack of pressed movement keys — most recent at end.
   const moveStack: string[] = [];
 
+  // Keys pressed since the last takeTap, and the last of those released again.
+  const unseen = new Set<string>();
+  let tap: WalkDirection | null = null;
+
   function recalcDirection() {
     // Walk the stack from most recent → oldest. First match wins.
     for (let i = moveStack.length - 1; i >= 0; i--) {
@@ -103,6 +113,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
     if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow') && action.dir < 4) {
       e.preventDefault();
+      unseen.delete(e.code);
       onKeyUp(e);
       if (!e.repeat) opts.onTurn(action.dir as Direction);
       return;
@@ -110,6 +121,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     if (action.type === 'move') {
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);
+        unseen.add(e.code);
         moveStack.push(e.code);
       }
       recalcDirection();
@@ -124,6 +136,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   function onKeyUp(e: KeyboardEvent) {
     if (!heldKeys.has(e.code)) return;
     heldKeys.delete(e.code);
+    const action = bindings[e.code];
+    if (unseen.delete(e.code) && action?.type === 'move') tap = action.dir;
     const idx = moveStack.indexOf(e.code);
     if (idx !== -1) moveStack.splice(idx, 1);
     recalcDirection();
@@ -133,6 +147,8 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // directions when alt-tabbing or switching apps.
   function onBlur() {
     heldKeys.clear();
+    unseen.clear();
+    tap = null;
     moveStack.length = 0;
     heldDirection = null;
   }
@@ -143,6 +159,12 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   return {
     get heldDirection() { return heldDirection; },
+    takeTap() {
+      const taken = tap;
+      tap = null;
+      unseen.clear();
+      return taken;
+    },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

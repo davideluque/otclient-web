@@ -97,9 +97,10 @@ test('the pre-walk glides each tile over the time the server holds it there (#45
     // The prediction glides into x for exactly that long (no catch-up dash).
     expect(glides[x], `glide into ${x}`).toEqual({ startAt: expect.any(Number), stepMs: ms });
     if (i > 0 && glides[steps[i - 1].x]) {
-      // Predicted starts are spaced like the server's executed steps.
+      // Predicted starts are spaced like the server's executed steps. Page and mock run in
+      // two processes: a stall of a busy runner is tens of ms, the wrong ground's speed 227 ms.
       const predicted = glides[x].startAt - glides[steps[i - 1].x].startAt;
-      expect(Math.abs(predicted - (steps[i].at - steps[i - 1].at))).toBeLessThanOrEqual(40);
+      expect(Math.abs(predicted - (steps[i].at - steps[i - 1].at))).toBeLessThanOrEqual(100);
     }
   }
 });

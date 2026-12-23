@@ -220,3 +220,31 @@ test('controller picks up an available ground item from tile actions', async ({p
   await select(page,'.action-sheet-backdrop','Pick up');
   await page.waitForFunction(() => !window.jameraWorld.getTile(100,100,7).items.some(i => i.id === 113));
 });
+
+test('no button keeps a focus ring after a menu closes', async ({page}) => {
+  await enter(page,1280,720,'fixture world use');
+  // Buttons on the game screen, not in a menu, that draw a ring.
+  const ringed = () => page.evaluate(() => [...document.querySelectorAll('button')]
+    .filter(button => button.getClientRects().length && getComputedStyle(button).outlineStyle !== 'none')
+    .map(button => button.className || button.textContent));
+  await tap(page,9);
+  await expect(page.locator('.game-menu-pane.open')).toBeVisible();
+  await select(page,'.game-menu-pane','Settings');
+  await expect(page.locator('.settings-pane.open')).toBeVisible();
+  await tap(page,9);
+  await expect(page.locator('.settings-pane.open')).toHaveCount(0);
+  await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
+  await expect.poll(ringed).toEqual([]);
+  // Every button on the game screen, also after a remote or a mouse chose it.
+  const checked = await page.evaluate(() => [...document.querySelectorAll('button')].flatMap(button => {
+    button.focus();
+    return document.activeElement === button ? [[button.className, getComputedStyle(button).outlineStyle]] : [];
+  }));
+  expect(checked.length).toBeGreaterThan(0);
+  expect(checked.filter(([,outline]) => outline !== 'none')).toEqual([]);
+  // In a menu the ring is back.
+  await tap(page,9);
+  await expect(page.locator('.game-menu-pane.open')).toBeVisible();
+  await tap(page,13);
+  expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)).toBe('solid');
+});

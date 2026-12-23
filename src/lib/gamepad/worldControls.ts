@@ -322,7 +322,14 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (lastHp >= 0 && hp < lastHp) damagedAt = performance.now();
     lastHp = hp;
   }
+  /** Somebody in view can have done the damage. Alone it was poison, fire or the like. */
+  function enemyInView(): boolean {
+    for (const creature of world.getAllCreatures()) {
+      if (creature.id !== world.playerCreatureId && creature.z === world.playerZ && !isNpc(creature.id)) return true;
+    }
+    return false;
+  }
   /** A target, a monster close or recent damage, as of the last update. */
   const inFight = () => fighting;
-  return {press,use,options,update,promptAt,settledFacing,health,inFight,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {press,use,options,update,promptAt,settledFacing,health,inFight,enemyInView,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

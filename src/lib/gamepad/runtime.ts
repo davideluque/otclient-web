@@ -124,14 +124,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } });
   }
   /**
-   * Taking damage while talking or trading (#720 review): drop the amount
+   * Being attacked while talking or trading (#720 review): drop the amount
    * sheet, the shop and the conversation without saying anything, so the
    * pad is back on walking and spells at once.
    */
-  function leaveTradeOnDamage(hp: number) {
+  function leaveTradeOnDamage(hp: number, attacked: boolean) {
     const hurt = lastHp >= 0 && hp < lastHp;
     lastHp = hp;
-    if (!hurt) return;
+    if (!hurt || !attacked) return;
     if (inventory && exitOnDamage) {
       inventory.close();
       worldHint = 'Under attack: closed the inventory.';
@@ -650,7 +650,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       try {localStorage.setItem('jamera.padLootExitOnDamage',on ? 'on' : 'off');} catch { /* session setting */ }
     },
     refuseLoot(reason:string) { lootPanes?.refused(reason); },
-    health(hp:number) { lootPanes?.health(hp,exitOnDamage); worldActions?.health(hp); leaveTradeOnDamage(hp); },
+    health(hp:number) {
+      // Poison ticks for a minute: it must not keep a player from the potion in the backpack.
+      const attacked = worldActions?.enemyInView() ?? true;
+      lootPanes?.health(hp,exitOnDamage && attacked); worldActions?.health(hp); leaveTradeOnDamage(hp,attacked);
+    },
     mana(value: number | null) { hudState.mana = value; },
     get classicSticks() { return classic; },
     changeClassic(on: boolean) {

@@ -51,6 +51,21 @@ it('puts the prompt under its tile, or above it where it would cover the player'
   expect(at(0, {creatureId:42})).toEqual([100.5, 98.1, true]); // Clear of the monster's name too.
 });
 
+it('sees who can have hurt the player: monsters and players on this floor, not NPCs', () => {
+  const creatures: Array<{id: number; z: number}> = [{id:1, z:7}];
+  const world = { playerX:100, playerY:100, playerZ:7, playerCreatureId:1, getCreature: () => ({direction:1}),
+    getAllCreatures: () => creatures, onChange: vi.fn() } as unknown as GameWorld;
+  const controls = bindControllerWorld(new Container(), world, {describeTile: () => ({})} as unknown as InteractionsHandle, id => id === 42,
+    {} as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id < 10);
+  const seen = (id: number, z = 7) => { creatures.splice(1, 1, {id, z}); return controls.enemyInView(); };
+  expect(controls.enemyInView()).toBe(false);
+  expect(seen(70)).toBe(false);
+  expect(seen(42, 8)).toBe(false);
+  expect(seen(42)).toBe(true);
+  expect(seen(2)).toBe(true);
+  controls.destroy();
+});
+
 it('names the attack R3 will make on a monster', () => {
   const {controls, frame} = setup({creatureId:42, sceneryPrompt:true, use:'open'});
   expect(frame(1000)).toBe('R3 · Attack');

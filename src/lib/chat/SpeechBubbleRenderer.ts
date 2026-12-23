@@ -15,6 +15,8 @@ function makeStyle(fill: string): TextStyle {
     fill,
     stroke: { color: '#000000', width: 2 },
     wordWrap: true,
+    // One endless word must not make a texture larger than a TV can hold.
+    breakWords: true,
     wordWrapWidth: 150,
     align: 'center',
   });

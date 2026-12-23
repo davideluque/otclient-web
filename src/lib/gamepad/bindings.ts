@@ -2,15 +2,15 @@ import { loadSpellSlots, spellByWords } from '../spells';
 import { namedAction } from './actions';
 import { slots } from './mapping';
 
-export const glyphs = ['✕','○','□','△','R1','R2'];
-export const layers = ['Base', 'L1', 'L2', 'L1 + L2'];
+/** Four layers of six slots. Names come from buttonNames: slotNames() and layerNames(). */
+export const LAYER_COUNT = 4;
 const key = 'jamera.controllerSpells';
 // The pad sends a bare incantation, so spells that need a spoken argument stay empty.
 const castable = (word: string): string => spellByWords(word)?.parameter ? '' : word;
 export function loadBindings(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (Array.isArray(value) && value.length === layers.length * slots.length) {
+    if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) {
       return value.map(word => typeof word === 'string' && (spellByWords(word) || namedAction(word)) ? castable(word) : '');
     }
   } catch { /* Use the current touch slots on first use or invalid data. */ }
@@ -22,7 +22,7 @@ export function saveBindings(value: string[]): void {
 
 const repeatKey = 'jamera.controllerRepeat';
 export function loadRepeatSlots(): boolean[] {
-  const count = layers.length * slots.length;
+  const count = LAYER_COUNT * slots.length;
   try {
     const values = JSON.parse(localStorage.getItem(repeatKey) ?? 'null');
     if (Array.isArray(values) && values.length === count && values.every(v => typeof v === 'boolean')) return values;

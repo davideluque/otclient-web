@@ -1,4 +1,5 @@
 import { dialog } from './focus';
+import { combo, liveText } from './buttonNames';
 import { buttons, type Snapshot } from './mapping';
 
 export function describePad(pad: Snapshot | null) {
@@ -18,7 +19,8 @@ export function openInputTester(returnTo?: HTMLElement) {
     panel.close();
     if (returnTo?.isConnected) returnTo.focus();
   }
-  const button = panel.button('Close · Options + ○',close);
+  const button = panel.button('',close);
+  liveText(button, () => 'Close · ' + combo('options','circle'));
   button.dataset.padBack = '';
   button.focus();
   return { ...panel, close, update(snapshot: Snapshot | null) {

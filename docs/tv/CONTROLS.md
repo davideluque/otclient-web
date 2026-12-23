@@ -1,5 +1,30 @@
 # Playing with a DualSense
 
+These pages use PlayStation names. Any controller works: actions belong to a button's **position**, and the game draws the names of the pad in use.
+
+## Other controllers and computers
+
+On a computer, plug in a controller and press any button. Controller support loads then (players without one download nothing extra), and the press already connects it. No address options are needed; `?gamepad=0` turns this off and `?gamepad=1` loads it up front. Keyboard and mouse keep working. Unplugging returns to the keyboard and mouse; pressing a button again resumes.
+
+| Position | PlayStation | Xbox | Nintendo | Unknown pad |
+|---|---|---|---|---|
+| Bottom | ✕ | A | B | Bottom |
+| Right | ○ | B | A | Right |
+| Left | □ | X | Y | Left |
+| Top | △ | Y | X | Top |
+| Shoulders | L1 R1 | LB RB | L R | L1 R1 |
+| Triggers | L2 R2 | LT RT | ZL ZR | L2 R2 |
+| Stick press | L3 R3 | LS RS | LS RS | L3 R3 |
+| Left centre button | Create | View | − | Select |
+| Right centre button | Options | Menu | + | Start |
+
+The family comes from the name the browser reports for the pad (its vendor: Sony, Microsoft or Nintendo). With two controllers, names follow the one pressed last. If the names look wrong, for example when Steam presents a PlayStation pad as an Xbox one, choose **Settings → Controller → Button names**: Automatic, PlayStation, Xbox or Nintendo. The manual choice wins. Xbox and Nintendo pads have no touchpad, so its binding row is hidden. Saved spell layouts carry over between families. The Xbox, PS and Home buttons belong to the system.
+
+**Big-screen layout.** On a computer, while the controller is the input in use and the window is at least 1200 × 650, the game takes the TV look: larger text and HUD, the button guide and controller focus, with no TV margins. A click, a key or a clear mouse movement brings back the desktop layout; a slight touch of the mouse does not. **Settings → Display → Screen layout** chooses Automatic, Big screen or Desktop. **Full screen** in the game menu asks the browser for full screen; browsers may refuse it from a controller button, and the game then names the keyboard shortcut (F11, or Ctrl+Cmd+F on a Mac). Standby handling, the 5% margins and the LG remote keys stay TV only.
+
+## On the TV
+
+
 Press and release any button on the paired pad. On the login screen, move the focus ring with the D-pad or left stick and press ✕ to select. The D-pad highlights account and password fields. Press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Number fields open a number pad. The QWERTY keyboard has Shift and a separate Symbols page. Press □ to delete, △ for a space, Options to finish or ○ to cancel. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. Saving the account and saving the password are separate choices on this TV.
 
 After an unexpected game connection loss, choose **Reconnect** to return to the same character, or **Retry** to go back to login. Manual retries wait one then two seconds after failures.

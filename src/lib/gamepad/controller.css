@@ -24,3 +24,8 @@
 .pad-active .container-pane [data-pad-focused] { border: 2px solid #ffda62; }
 .pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }
 .pad-active .controller-world-action { max-width: min(560px, 48vw); }
+
+/* #707: on a computer the screen follows the input used last. The button
+   guide belongs to the big-screen layout; the pad HUD to pad play. */
+html:not(.tv-layout) .tv-button-guide { display:none }
+html.pad-active:not(.pad-input) .controller-hud { display:none }

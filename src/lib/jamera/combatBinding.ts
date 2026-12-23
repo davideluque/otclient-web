@@ -70,10 +70,12 @@ function slotSpells(): BarSpell[] {
   });
 }
 
-export function bindCombat(client: GameClient, world: GameWorld, restrictTargets = false,
+export function bindCombat(client: GameClient, world: GameWorld, restrict: boolean | (() => boolean) = false,
   chase?: { readonly movementRevision?: number; beforeTarget(): void; deliberateTarget(): void; stopChase(): void },
   channelLists?: ChannelListRequests): CombatBindingHandle {
   const protocol = client.getProtocol();
+  // A controller that loads mid-session starts restricting targets to monsters then.
+  const restrictTargets = () => typeof restrict === 'function' ? restrict() : restrict;
   let attacking = false;
   let currentTarget = 0;
   let stopBeforeSelection = false;
@@ -177,7 +179,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
     const queued = queuedTarget;
     queuedTarget = null;
     if (!queued) return;
-    const valid = battleCandidates(world, restrictTargets ? protocol.creature.isMonsterId : undefined)
+    const valid = battleCandidates(world, restrictTargets() ? protocol.creature.isMonsterId : undefined)
       .some(candidate => candidate.id === queued.id);
     if (valid) submitTarget(queued.id, queued.deliberate && queued.movementRevision === chase?.movementRevision);
     else setTarget(0);
@@ -225,7 +227,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrictTargets
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
   const attackTarget = (id: number): boolean => {
-    const include = restrictTargets ? protocol.creature.isMonsterId : undefined;
+    const include = restrictTargets() ? protocol.creature.isMonsterId : undefined;
     if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return false;
     if (currentTarget === id) {
       setAttacking(false); // tap the engaged target again = stop

@@ -68,7 +68,10 @@ export function normalize(pad: RawPad, profile: Profile): Snapshot {
     if (!src) return 0;
     if ('button' in src) {
       const b = rawButtons[src.button];
-      return b?.pressed ? 1 : b?.value ?? 0;
+      if (!b) return 0;
+      // Browsers mark an analog trigger pressed at a light touch (#707): read its travel.
+      if ((control === 'l2' || control === 'r2') && b.value > 0) return b.value;
+      return b.pressed ? 1 : b.value;
     }
     const raw = axes[src.axis] ?? src.neutral;
     // A hat encodes positions on ONE axis. Two cardinal positions on the
@@ -122,7 +125,7 @@ export function saveProfile(id: string, profile: Profile | 'standard'): void {
 
 export function createDevice(onFrame: (pad: Gamepad | null, time: number, switching: boolean) => void,
   read: () => (Gamepad | null)[] = () => navigator.getGamepads?.() ?? [],
-  request = requestAnimationFrame, cancel = cancelAnimationFrame) {
+  request = requestAnimationFrame, cancel = cancelAnimationFrame, firstPad?: number) {
   // Gamepad objects may be mutated in place. Remember button levels, never the snapshot.
   const activity = new Map<number,{id:string; held:boolean[]; lastPress:number; frame:number}>();
   let frame = 0, sequence = 0;
@@ -141,7 +144,10 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
       if (!pad?.connected) continue;
       let entry = activity.get(pad.index);
       if (!entry || entry.id !== pad.id) {
-        entry = {id:pad.id,held:[],lastPress:0,frame};
+        // The press that loaded controller support happened before the first frame.
+        const loadedBy = pad.index === firstPad;
+        if (loadedBy) firstPad = undefined;
+        entry = {id:pad.id,held:[],lastPress:loadedBy ? ++sequence : 0,frame};
         activity.set(pad.index,entry);
       }
       entry.frame = frame;

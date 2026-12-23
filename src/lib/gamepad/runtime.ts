@@ -5,12 +5,13 @@ import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from '
 import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld } from './worldControls';
-import { gestureLabels, type Gesture } from './gestures';
-import { glyphs } from './bindings';
+import { gestureLabel, gestureNames } from './gestures';
+import { buttonName, familyChoice, liveText, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { idle, mapFrame, transferPaneFocus } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
+import { followInput } from './inputSource';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
 import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
@@ -20,7 +21,15 @@ import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
 import './controller.css';
 
-export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, deviceChanged: () => void) {
+export interface ControllerOptions {
+  /** The pad whose press loaded controller support: it is connected at once. */
+  firstPad?: number;
+  /** The controller became, or stopped being, the input in use. */
+  inputChanged?: (pad: boolean) => void;
+}
+
+export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, deviceChanged: () => void,
+  options: ControllerOptions = {}) {
   function relaunch(event: Event) {
     const detail = (event as CustomEvent).detail;
     if (String(detail?.resetPad) !== 'true') return;
@@ -34,6 +43,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     document.addEventListener('webOSRelaunch', relaunch);
   }
   document.documentElement.classList.add('pad-active');
+  const input = followInput(pad => {
+    document.documentElement.classList.toggle('pad-input', pad);
+    if (!pad) reset();
+    options.inputChanged?.(pad);
+  }, tv);
+  document.documentElement.classList.toggle('pad-input', input.pad);
   const hint = document.createElement('p');
   hint.textContent = typeof navigator.getGamepads === 'function'
     ? 'Press and release a controller button to connect.'
@@ -65,14 +80,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** R3 on an NPC: greet it and keep the usual replies one press away. */
   const talk = (name: string) => { say('hi'); openQuickChat(say,fullChat,name || null); };
   function interactionLabel(layer: number, binding: string) {
-    for (const name of Object.keys(gestures) as Gesture[]) {
+    for (const name of gestureNames) {
       const l1 = (layer & 1) !== 0;
       if (l1 && (name === 'r3' || name === 'l3') || !l1 && (name === 'l1R3' || name === 'l1L3')) continue;
-      if (gestures[name].press === binding) return gestureLabels[name];
-      if (gestures[name].hold === binding) return 'Hold ' + gestureLabels[name];
+      if (gestures[name].press === binding) return gestureLabel(name);
+      if (gestures[name].hold === binding) return 'Hold ' + gestureLabel(name);
     }
     const offset = layer*6;
-    for (let i=0; i<6; i++) if (words[offset+i] === binding) return glyphs[i];
+    for (let i=0; i<6; i++) if (words[offset+i] === binding) return slotNames()[i];
     return '';
   }
   let hud: ReturnType<typeof createControllerHUD> | null = null;
@@ -119,21 +134,18 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let retryOnPress = false;
   let rescue: ReturnType<typeof dialog> | null = null;
 
-  const guide = tv ? document.createElement('aside') : null;
-  if (guide) {
-    guide.className = 'tv-button-guide';
-    guide.textContent = 'D-pad Navigate   ·   ✕ Select   ·   ○ Back';
-    document.body.appendChild(guide);
-  }
+  // Drawn in the big-screen layout only (controller.css hides it elsewhere).
+  const guide = document.createElement('aside');
+  guide.className = 'tv-button-guide';
+  liveText(guide, () => 'D-pad Navigate   ·   ' + buttonName('cross') + ' Select   ·   ' + buttonName('circle') + ' Back');
+  document.body.appendChild(guide);
   const observer = observeSurfaces(() => { dirty = true; });
   function currentScope() {
     if (dirty) {
       scope = topSurface();
       dirty = false;
-      if (guide) {
-        guide.hidden = !scope || scope.matches('.settings-pane');
-        document.documentElement.classList.toggle('tv-modal-open', !!scope);
-      }
+      guide.hidden = !scope || scope.matches('.settings-pane');
+      document.documentElement.classList.toggle('tv-modal-open', !!scope);
     }
     return scope;
   }
@@ -248,12 +260,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function settingsLegend(scope: HTMLElement | null) {
     if (!scope?.matches('.settings-pane') || !profile) return;
-    const glyphs = ['✕','○','□','△','L1','R1','L2','R2','Create','Options','L3','R3','↑','↓','←','→'];
+    // Name the position the action is bound to; an unassigned one shows a dash.
     function label(key: 'cross'|'circle'|'l1'|'r1'|'triangle') {
-      const source = profile?.[key];
-      if (!source) return '—';
-      if ('axis' in source) return 'Axis ' + (source.axis+1);
-      return glyphs[source.button] ?? 'Button ' + (source.button+1);
+      return profile?.[key] ? buttonName(key) : '—';
     }
     scope.dispatchEvent(new CustomEvent('settings-controller',{detail:{
       activate:label('cross'),back:label('circle'),previous:label('l1'),next:label('r1'),reset:label('triangle'),
@@ -265,6 +274,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if ((pad?.id ?? null) !== id) {
       const hadPad = id !== null;
       id = pad?.id ?? null;
+      setDetectedPad(id);
       deviceChanged();
       hint.hidden = id !== null;
       stopWizard();
@@ -275,9 +285,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (rescue) showRescue();
     }
     if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
+    if (pad && !input.pad && pad.buttons.some(b => b.pressed)) input.padUsed();
     if (wizard && pad) { wizard.sample(pad, now); return; }
     const ui = currentScope();
     const snapshot = !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
+    if (snapshot && !input.pad && (snapshot.pressed.size || Math.max(...snapshot.left.map(Math.abs), ...snapshot.right.map(Math.abs)) > .5)) {
+      input.padUsed();
+    }
     if (snapshot && ui?.matches('.full-chat') && Math.abs(snapshot.right[1]) > .35) {
       const history = ui.querySelector<HTMLElement>('.full-chat-messages');
       if (history) history.scrollTop += snapshot.right[1] * Math.min(50, now - lastSample) * .7;
@@ -371,7 +385,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       showPrompt(pane, ui, now, prompt);
       hud.update(next.layer, words, combat.cooldownUntil, now);
     }
-  });
+  }, undefined, undefined, undefined, options.firstPad);
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
       e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope(), false);
@@ -493,10 +507,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       reset();
     },
     get hasDevice() { return id !== null; },
+    /** Settings → Controller → Button names: Automatic or one family. */
+    get buttonNames(): FamilyChoice { return familyChoice(); },
+    setButtonNames(choice: FamilyChoice) { setFamilyChoice(choice); },
+    buttonName,
+    /** The controller is the input used last (always on a TV). */
+    get padInput() { return input.pad; },
     useStandard, forgetCurrent, leave, dismissNetworkNotice, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
-      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide?.remove();
-      if (tv) document.documentElement.classList.remove('tv-modal-open');
+      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); input.destroy();
+      document.documentElement.classList.remove('tv-modal-open', 'pad-input');
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);

@@ -1,5 +1,6 @@
 import { Direction } from '../player';
 import { markSyntheticBack } from '../syntheticBack';
+import { buttonName, liveText } from './buttonNames';
 
 const dialogs = [
   'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
@@ -180,7 +181,8 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
   }
   draw();
   const hint = document.createElement('p');
-  hint.textContent = numeric ? '□ Delete · Options Done · ○ Cancel' : '□ Delete · △ Space · Options Done · ○ Cancel';
+  liveText(hint, () => [[buttonName('square'),'Delete'], ...numeric ? [] : [[buttonName('triangle'),'Space']],
+    [buttonName('options'),'Done'], [buttonName('circle'),'Cancel']].map(pair => pair.join(' ')).join(' · '));
   panel.el.appendChild(hint);
 
 }

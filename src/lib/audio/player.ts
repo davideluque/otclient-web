@@ -5,7 +5,7 @@ import { crossfade, moodAt, watchMood, type Mood, type Zone } from './music';
 interface Track {file:string; credit:string}
 type Playlists = Record<Mood,Track[]>;
 export function startMusic(position:() => WirePosition, volume:() => number, world:string, credit:(text:string)=>void,
-  controller = false, output = createSoundOutput(false), blocked = () => {}) {
+  controller: boolean | (() => boolean) = false, output = createSoundOutput(false), blocked = () => {}) {
   const base = new URL('audio/',document.baseURI);
   const abort = new AbortController();
   const {channels,context,primer} = output;
@@ -117,7 +117,7 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
   const timer = setInterval(() => {
     if (document.hidden) return;
     if (playlists) watcher.update(moodAt(position(),zones));
-    if (!controller) return;
+    if (!(typeof controller === 'function' ? controller() : controller)) return;
     let down = false;
     try {
       down = Array.from(navigator.getGamepads?.() ?? []).some(pad => pad?.buttons.some(button => button.pressed));

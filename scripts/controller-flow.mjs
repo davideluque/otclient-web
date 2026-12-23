@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 // These functions are also serialized into Chromium 79 by Puppeteer 2.
 export function fakeController() {
   const pad = {
-    id: 'Test standard controller', index: 0, mapping:'standard', connected: true,
+    // A real DualSense id: button names follow the pad family (buttonNames.ts).
+    id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, mapping:'standard', connected: true,
     buttons: Array.from({length:18}, () => ({value:0, pressed:false})), axes:[0,0,0,0],
   };
   window.surfaceScans = 0;

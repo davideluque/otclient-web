@@ -469,7 +469,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
   }, undefined, undefined, undefined, options.firstPad);
   function keydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
+    if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {
       e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope(), false);
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();

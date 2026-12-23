@@ -70,6 +70,16 @@ describe('the shop with a controller', () => {
     expect(t.selected()).toBe('Torch');
   });
 
+  it('an amount chosen for buying never becomes one for selling', () => {
+    const t = open();
+    t.press('r1'); // both tabs have a selection now
+    t.press('l1');
+    t.press('down'); t.press('r2'); t.press('r2');
+    t.press('r1');
+    expect(t.selected()).toBe('Torch');
+    expect(t.text('output')).toBe('1');
+  });
+
   it('says why something cannot be bought and does not try', () => {
     const t = open();
     t.press('down'); t.press('down');
@@ -130,6 +140,27 @@ describe('the shop with touch or a mouse', () => {
     pane.update(shop());
     expect(pane.el.querySelector('.gp-key')).toBeNull();
     expect(document.activeElement).toBe(document.body);
+    pane.destroy();
+  });
+});
+
+describe('the shop from a keyboard', () => {
+  it('keeps focus on the tabs, and a held Enter on the button trades once', () => {
+    const onTrade = vi.fn();
+    const pane = createShopPane(document.body, { onTrade });
+    pane.update(shop());
+    const sell = pane.el.querySelector<HTMLButtonElement>('[data-shop-side=sell]')!;
+    sell.focus();
+    sell.click();
+    expect(document.activeElement).toBe(sell);
+    expect(sell.tabIndex).toBe(0);
+    const confirm = pane.el.querySelector<HTMLButtonElement>('.confirm')!;
+    confirm.focus();
+    confirm.click();
+    pane.update(shop({ money: 101 }));
+    expect(document.activeElement).toBe(confirm);
+    expect(confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }))).toBe(false);
+    expect(onTrade).toHaveBeenCalledTimes(1);
     pane.destroy();
   });
 });

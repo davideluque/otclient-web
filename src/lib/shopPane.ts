@@ -68,7 +68,9 @@ function ensureStyles(): void {
     .shop-pane .total { display: flex; align-items: center; flex: none; min-height: calc(40 * var(--gp-u)); margin-top: calc(6 * var(--gp-u)); }
     .shop-pane .total b { margin-left: .8em; color: var(--gp-gold); white-space: nowrap; }
     .shop-pane .total .gp-button { margin-left: .8em; }
-    @media (max-width: 480px) { .shop-pane .weight { display: none; } }
+    .shop-pane .summary { display: flex; flex: 1; min-width: 0; align-items: center; }
+    /* On a phone the selected row keeps its name: weight and price are in the total below. */
+    @media (max-width: 480px) { .shop-pane .weight, .shop-pane .row[aria-selected=true] .price { display: none; } }
   `;
   document.head.appendChild(style);
 }
@@ -117,12 +119,24 @@ export function createShopPane(
   close.addEventListener('click', () => opts.onClose?.());
 
   const tabs = make('div', 'gp-tabs', el);
+  const tabButtons = (['buy', 'sell'] as const).map(tabSide => {
+    const tab = make('button', '', tabs) as HTMLButtonElement;
+    tab.type = 'button';
+    tab.textContent = tabSide === 'buy' ? 'Buy' : 'Sell';
+    tab.dataset.shopSide = tabSide;
+    tab.addEventListener('click', () => setSide(tabSide));
+    return tab;
+  });
   const list = make('div', 'gp-list', el);
   list.tabIndex = 0;
   list.dataset.gpList = '';
   list.setAttribute('role', 'listbox');
   list.addEventListener('scroll', () => updateFade(list));
   const total = make('div', 'total', el);
+  const summary = make('div', 'summary', total);
+  const confirm = make('button', 'gp-button gp-touch confirm', total) as HTMLButtonElement;
+  confirm.type = 'button';
+  confirm.addEventListener('click', () => trade());
   const hints = make('p', 'gp-hints', el);
 
   const keyOf = (item: ShopItem): string => item.serverId + ':' + item.subType;
@@ -171,6 +185,7 @@ export function createShopPane(
   function setSide(next: ShopSide): void {
     if (side === next) return;
     side = next;
+    amount = 1; // an amount chosen for buying is not one for selling
     fill();
   }
   function trade(): void {
@@ -193,6 +208,10 @@ export function createShopPane(
       default: return;
     }
     event.preventDefault();
+  });
+  // Holding Enter or Space on a button clicks it over and over: one press, one trade.
+  el.addEventListener('keydown', event => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLButtonElement) event.preventDefault();
   });
   // A keyboard on the focused list works like the pad. A held Enter never trades twice.
   list.addEventListener('keydown', event => {
@@ -224,18 +243,12 @@ export function createShopPane(
       strong.textContent = value;
       target.replaceChildren(label, strong);
     }
-    tabs.replaceChildren();
-    if (name) tabs.append(keyBadge(name('l1')));
-    for (const tabSide of ['buy', 'sell'] as const) {
-      const tab = make('button', '', tabs) as HTMLButtonElement;
-      tab.type = 'button';
-      tab.tabIndex = -1;
-      tab.textContent = tabSide === 'buy' ? 'Buy' : 'Sell';
-      tab.dataset.shopSide = tabSide;
-      tab.setAttribute('aria-pressed', String(side === tabSide));
-      tab.addEventListener('click', () => setSide(tabSide));
+    for (const badge of tabs.querySelectorAll('.gp-key')) badge.remove();
+    if (name) {
+      tabs.prepend(keyBadge(name('l1')));
+      tabs.append(keyBadge(name('r1')));
     }
-    if (name) tabs.append(keyBadge(name('r1')));
+    for (const tab of tabButtons) tab.setAttribute('aria-pressed', String(tab.dataset.shopSide === side));
 
     const item = current();
     if (item) amount = Math.min(amount, most(item));
@@ -247,18 +260,16 @@ export function createShopPane(
     }
     list.setAttribute('aria-label', side === 'buy' ? 'For sale' : 'Buys from you');
 
-    total.replaceChildren();
+    summary.replaceChildren();
+    confirm.hidden = !item;
     if (item) {
       const problem = obstacle(item);
-      const label = make('span', problem ? 'gp-label gp-danger' : 'gp-label', total);
+      const label = make('span', problem ? 'gp-label gp-danger' : 'gp-label', summary);
       label.textContent = problem ?? 'Total for ' + amount;
-      if (!problem && item.weight) make('span', 'gp-soft', total).textContent = ounces(item.weight * amount);
-      if (!problem) make('b', 'sum', total).textContent = gold(priceOf(item) * amount);
-      const confirm = make('button', 'gp-button gp-touch confirm', total) as HTMLButtonElement;
-      confirm.type = 'button';
+      if (!problem && item.weight) make('span', 'gp-soft', summary).textContent = ounces(item.weight * amount);
+      if (!problem) make('b', 'sum', summary).textContent = gold(priceOf(item) * amount);
       confirm.textContent = side === 'buy' ? 'Buy' : 'Sell';
       confirm.disabled = problem !== null;
-      confirm.addEventListener('click', trade);
     }
     showHints(hints, name, [
       ...item && !obstacle(item) ? [[['cross'], side === 'buy' ? 'Buy' : 'Sell']] as const : [],

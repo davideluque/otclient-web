@@ -5,6 +5,8 @@ import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from '
 import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
+import { openInventoryScreen, type InventoryHost, type InventoryScreen } from './inventoryScreen';
+import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
@@ -89,6 +91,38 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     shop?: NpcShopHost; quiet?: (names: string[] | null) => void} | null = null;
   let conversation: Conversation | null = null;
   let lastHp = -1;
+  let inventoryHost: InventoryHost | null = null;
+  let inventory: InventoryScreen | null = null;
+  /** Aims an item that "Use with…" armed, from whichever pane. */
+  let aim: UseWithAim | null = null;
+  let aimDone: (() => void) | null = null;
+  let aimAt: { root: Parameters<typeof bindControllerWorld>[0]; world: GameWorld; interactions: Parameters<typeof bindControllerWorld>[2]; reach(): Reach } | null = null;
+  function followAim() {
+    aim?.update();
+    if (aimDone && !aim && !aimAt?.interactions.useWithArmed) { const done = aimDone; aimDone = null; done(); }
+    if (aim || !aimAt?.interactions.useWithArmed || !input.pad || currentScope()) return;
+    const { root, world, interactions } = aimAt;
+    const item = interactions.useWithItem;
+    for (const pane of panes) pane.leave();
+    aim = openUseWithAim(root, world, interactions, {
+      itemName: item === null ? null : inventoryHost?.nameOf(item) ?? null, targetId: combat?.targetId ?? 0,
+      facing: world.getCreature(world.playerCreatureId)?.direction ?? null, reach: aimAt.reach, onClose: () => { aim = null; },
+    });
+  }
+  /** The press that opened the inventory also closes it: the world's gestures rest while a panel is open. */
+  function inventoryPressed(now: ReadonlySet<string>, before: ReadonlySet<string>): boolean {
+    const l1 = now.has('l1');
+    return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
+      && gestures[button === 'touchpad' ? button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
+  }
+  function showInventory() {
+    if (inventory) { inventory.close(); return; }
+    if (!inventoryHost) return;
+    for (const pane of panes) pane.leave();
+    const host = inventoryHost;
+    inventory = openInventoryScreen({ ...host, closed: () => { inventory = null; },
+      armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } });
+  }
   /**
    * Taking damage while talking or trading (#720 review): drop the amount
    * sheet, the shop and the conversation without saying anything, so the
@@ -98,6 +132,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const hurt = lastHp >= 0 && hp < lastHp;
     lastHp = hp;
     if (!hurt) return;
+    if (inventory && exitOnDamage) {
+      inventory.close();
+      worldHint = 'Under attack: closed the inventory.';
+      hintUntil = performance.now() + 2500;
+    }
     const shopOpen = chatWorld?.shop?.isOpen() === true;
     if (!conversation && !shopOpen) return;
     conversation?.close(); conversation = null;
@@ -369,6 +408,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     lootPanes?.checkReach();
     if (conversation && !conversation.el.isConnected) conversation = null;
     conversation?.update();
+    inventory?.update(now);
+    followAim();
     const focusedPane = activePane();
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
@@ -394,6 +435,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         ui.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
         return;
       }
+    }
+    if (inventory && ui === inventory.el && state.connected && state.mode === next.mode && inventoryPressed(next.pressed, state.pressed)) {
+      state = next;
+      inventory.close();
+      return;
     }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
@@ -458,6 +504,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();
+      else if (action === 'inventory') { if (!ui) showInventory(); }
       else if (action === 'phrases') openPhrases(say,fullChat);
       else if (action === 'quick-chat') openQuickChat(say,fullChat,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null);
     }
@@ -530,6 +577,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
+    inventory?.close(); inventory = null; inventoryHost = null;
+    aim?.close(); aim = null; aimAt = null; aimDone = null;
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -569,6 +618,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
+      aim?.close();
+      aimAt = { root: args[0], world: args[1], interactions: args[2], reach: () => inventoryHost?.visibleTiles?.() ?? { left: 7, right: 7, top: 5, bottom: 5 } };
     },
     bindLoot(...args: [Parameters<typeof bindLootPanes>[0], Parameters<typeof bindLootPanes>[1],
       Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>,
@@ -579,6 +630,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]});
       panes.push(lootPanes);
     },
+    /** What the inventory screen works with, for as long as the player is in the game. */
+    bindInventory(host: InventoryHost) { inventoryHost = host; },
+    showInventory,
     expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {
       lootPanes?.expectWorld(id,position,all,itemId);
     },

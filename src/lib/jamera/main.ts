@@ -13,7 +13,7 @@ import { DESKTOP_SHEET_LIMITS, TV_SHEET_LIMITS } from '../webAssets/sheetStore';
 import type { SpriteStream, StreamStats } from '../webAssets/streamingAtlas';
 import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
-import { bindViewportCover } from './viewport';
+import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
 import { classicSticksHint, leaveLootHint } from '../controllerHints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
@@ -642,7 +642,7 @@ const login = mountLoginScreen(root, {
         { label: 'Close containers', obvious: true as const, onSelect: () => teardownContainers?.closeAll() },
       ].map(item => ({...item, visible: () => controller !== null})),
       ...(tvMode ? [] : [{ label: 'Full screen', obvious: true as const, onSelect: () => toggleFullScreen(text => teardownChat?.showGameMessage('consoleOrange', text)) }]),
-      { label: 'Inventory', obvious: true, onSelect: () => teardownInventory?.toggle() },
+      { label: 'Inventory', obvious: true, onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Chat', obvious: true, onSelect: () => teardownChat?.presentation.openFull() },
       { label: 'Battle', hint: 'Shows or hides the list of creatures around you.', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
       { label: 'Outfit', obvious: true, onSelect: () => outfits?.request() },
@@ -1014,6 +1014,26 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
             {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null, close: () => teardownShop?.close()},
             names => teardownChat?.manager.setQuietSpeakers(names));
+          if (teardownInventory) {
+            const attr = (id: number, name: DatAttr) => atlas.datIndex.get(id)?.attrs.get(name);
+            const interactions = teardownInteractions;
+            controller.bindInventory({
+              client, containers: teardownContainers.manager, equipment: teardownInventory.items, subscribeEquipment: teardownInventory.subscribeItems,
+              player: () => ({x:world.playerX,y:world.playerY,z:world.playerZ}),
+              floorItem: interactions.floorItem, useVerb: interactions.useVerbOf, armUseWith: interactions.armUseWith,
+              renderThumb: (id, count = 0) => atlas.stream ? atlas.stream.thumbnail(id, count) : renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, count),
+              capacity: () => teardownStats?.capacity ?? null,
+              visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),
+              needsTarget: id => attr(id, DatAttr.MultiUse) === true,
+              isContainer: id => attr(id, DatAttr.Container) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
+              wornIn: id => {
+                const slot = attr(id, DatAttr.Cloth);
+                // 0 is a two-handed weapon: it goes in the weapon hand.
+                return typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
+              },
+              nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
+            });
+          }
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world),
             client.getProtocol().creature.isPlayerId);

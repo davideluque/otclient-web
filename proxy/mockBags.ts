@@ -1,0 +1,101 @@
+import type { FrameWriter } from './mockWorld';
+
+interface Item { id: number; count: number; inside?: Item[] }
+type Send = (frame: FrameWriter) => void;
+
+const BAG = 106, FOOD = 107, LOOSE = 113, STACK = 114;
+const CAPACITY = 8;
+
+/**
+ * What the player wears, carries and has on the floor, for the inventory
+ * screen's browser test. Moves follow the server's rules: a new item goes to
+ * the front of a container, equal stacks merge, a bag takes what is put on it.
+ */
+export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }) {
+  const nested: Item[] = [{ id: LOOSE, count: 1 }];
+  const pack: Item[] = [{ id: STACK, count: 40 }, { id: FOOD, count: 1 }, { id: BAG, count: 1, inside: nested }];
+  const worn = new Map<number, Item>([[3, { id: BAG, count: 1, inside: pack }]]);
+  const windows = new Map<number, Item[]>();
+  /** One tile east of where the player stood: ground at stack position 0. */
+  const start = player();
+  const tile = { x: start.x + 1, y: start.y, z: start.z };
+  const floor: Item[] = [];
+  const write = (w: FrameWriter, item: Item) => { w.u16(item.id); if (item.id === STACK) w.u8(item.count); return w; };
+  const each = (list: Item[], run: (id: number) => void) => { for (const [id, open] of windows) if (open === list) run(id); };
+
+  function show(id: number, list: Item[], name: string): void {
+    windows.set(id, list);
+    const w = frame().u8(0x6e).u8(id).u16(BAG).str(name).u8(CAPACITY).u8(0).u8(list.length);
+    for (const item of list) write(w, item);
+    send(w);
+  }
+  function insert(list: Item[], item: Item): void {
+    list.unshift(item);
+    each(list, id => send(write(frame().u8(0x70).u8(id), item)));
+  }
+  function wear(slot: number): void {
+    const item = worn.get(slot);
+    send(item ? write(frame().u8(0x78).u8(slot), item) : frame().u8(0x79).u8(slot));
+  }
+  function dropOn(item: Item): void {
+    floor.unshift(item);
+    send(write(frame().u8(0x6a).pos(tile.x, tile.y, tile.z), item));
+  }
+  /** The list and index (or worn slot) an address names. */
+  function find(x: number, y: number, z: number, stack: number) {
+    if (x !== 0xffff) return x === tile.x && y === tile.y ? { list: floor, index: stack - 1 } : null;
+    if (y & 0x40) { const list = windows.get(y & 0x0f); return list ? { list, index: z } : null; }
+    return { slot: y };
+  }
+  wear(3);
+  dropOn({ id: LOOSE, count: 1 });
+
+  return {
+    use(p: Buffer): void {
+      const at = find(p.readUInt16LE(1), p.readUInt16LE(3), p[5], p[8]);
+      const item = at && ('slot' in at ? worn.get(at.slot!) : at.list![at.index!]);
+      if (!item || item.id !== p.readUInt16LE(6)) return;
+      if (item.inside) show(p[9], item.inside, item.inside === pack ? 'backpack' : 'bag');
+      else if (item.id === FOOD && at && 'list' in at) {
+        at.list!.splice(at.index!, 1);
+        each(at.list!, id => send(frame().u8(0x72).u8(id).u8(at.index!)));
+      }
+    },
+    close(id: number): void { windows.delete(id); send(frame().u8(0x6f).u8(id)); },
+    move(p: Buffer): void {
+      const from = find(p.readUInt16LE(1), p.readUInt16LE(3), p[5], p[8]);
+      const to = find(p.readUInt16LE(9), p.readUInt16LE(11), p[13], 1);
+      const count = p[14];
+      const item = from && ('slot' in from ? worn.get(from.slot!) : from.list![from.index!]);
+      if (!from || !to || !item || item.id !== p.readUInt16LE(6) || count < 1 || count > item.count) return;
+      const target = 'slot' in to ? worn.get(to.slot!) : to.list![to.index!];
+      const into = target?.inside ?? ('list' in to ? to.list! : null);
+      const merge = target && target !== item && target.id === STACK && item.id === STACK && target.count + count <= 100 ? target : null;
+      if (target === item || item.inside && into === item.inside || into && into.length >= CAPACITY && !merge || !into && target && !merge) {
+        send(frame().u8(0xb4).u8(0x17).str('There is not enough room.'));
+        return;
+      }
+      // Take it away.
+      const moved: Item = count < item.count ? { ...item, count } : item;
+      if (count < item.count) item.count -= count;
+      if ('slot' in from) { if (moved === item) worn.delete(from.slot!); wear(from.slot!); }
+      else if (from.list === floor) {
+        const at = from.index! + 1;
+        if (moved === item) floor.splice(from.index!, 1);
+        send(moved === item ? frame().u8(0x6c).pos(tile.x, tile.y, tile.z).u8(at) : write(frame().u8(0x6b).pos(tile.x, tile.y, tile.z).u8(at), item));
+      } else {
+        const { list, index } = from as { list: Item[]; index: number };
+        if (moved === item) list.splice(index, 1);
+        each(list, id => send(moved === item ? frame().u8(0x72).u8(id).u8(index) : write(frame().u8(0x71).u8(id).u8(index), item)));
+      }
+      // Put it down.
+      if (merge && 'list' in to) {
+        merge.count += count;
+        const list = to.list!;
+        each(list, id => send(write(frame().u8(0x71).u8(id).u8(list.indexOf(merge)), merge)));
+      } else if (into === floor) dropOn(moved);
+      else if (into) insert(into, moved);
+      else if ('slot' in to) { worn.set(to.slot!, moved); wear(to.slot!); }
+    },
+  };
+}

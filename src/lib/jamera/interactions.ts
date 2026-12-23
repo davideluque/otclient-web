@@ -3,7 +3,7 @@ import { getPlayArea } from './viewport';
 import { debugConsole } from '../debugConsole';
 import type { Application } from 'pixi.js';
 import type { GameClient } from '../net/common/GameClient';
-import type { WalkDirection, WirePosition } from '../net/common/types';
+import type { MapTileItem, WalkDirection, WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import { DatAttr, type ThingType } from '../dat';
 import { findWalkRoute } from './autowalk';
@@ -43,6 +43,8 @@ export interface InteractionsHandle {
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
   pickUpTile(position: WirePosition): boolean;
+  /** The top item of a tile in reach, when it can be moved. */
+  floorItem(position: WirePosition): (ThingRef & { count: number; item: Readonly<MapTileItem> }) | null;
   /** 0x85 — rotate the tile's top item; only when the .dat marks it Rotatable. */
   rotateTile(position: WirePosition): boolean;
   /** Consume an armed use-with, even when the target disappeared. */
@@ -50,6 +52,8 @@ export interface InteractionsHandle {
   useWithCreature(creatureId: number): boolean;
   /** True while crosshair use-with is waiting for a target. */
   readonly useWithArmed: boolean;
+  /** The item id that waits for a target, or null. */
+  readonly useWithItem: number | null;
   /**
    * Battle list choice while use-with is armed: apply the item to that
    * creature (0x84 for monsters, the tile path for players, which the
@@ -451,7 +455,7 @@ export function bindInteractions(
     return true;
   }
 
-  function pickupItem(position: WirePosition): (ThingRef & {count: number}) | null {
+  function pickupItem(position: WirePosition): (ThingRef & {count: number; item: Readonly<MapTileItem>}) | null {
     if (!opts.moveableIds || !isWithinReach(position)) return null;
     const tile = world.getTile(position.x, position.y, position.z);
     if (!tile) return null;
@@ -459,7 +463,7 @@ export function bindInteractions(
     if (stackPos === null) return null;
     const thing = tile.things[stackPos];
     if (thing.kind !== 'item' || !opts.moveableIds.has(thing.item.id)) return null;
-    return {position, thingId: thing.item.id, stackPos, count: thing.item.count ?? 1};
+    return {position, thingId: thing.item.id, stackPos, count: thing.item.count ?? 1, item: thing.item};
   }
 
   function describeTile(position: WirePosition): TileActions {
@@ -916,8 +920,9 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, lookAtTile, pickUpTile, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, lookAtTile, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
+    get useWithItem() { return armedUseWith?.thingId ?? null; },
     armUseWith, armTileUseWith,
     cancelUseWith,
     armTrade,

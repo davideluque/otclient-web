@@ -192,3 +192,25 @@ describe('second review: 0xB5 also comes from routes, and queued moves are repla
     }
   });
 });
+
+describe('very fast walking', () => {
+  // From about 80 ms round trip on, the server's own 50 ms wait for a queued move sets the pace.
+  it.each([139, 125, 111, 100])('walks at the server pace with %i ms steps', step => {
+    const s = server({ oneWay: 20, ground: () => step });
+    s.hold(Direction.East, 0, 4000);
+    vi.advanceTimersByTime(4000);
+    const running = s.execs.filter(e => e.at > 1000);
+    const pace = (running[running.length - 1].at - running[0].at) / (running.length - 1);
+    expect(pace).toBeLessThan(step * 1.03);
+  });
+
+  it.each([139, 100])('a tap of up to 130 ms is one %i ms step, wherever it falls between ticks', step => {
+    for (let start = 0; start < 25; start += 5) {
+      const s = server({ oneWay: 20, ground: () => step });
+      s.hold(Direction.East, start, start + 130);
+      vi.advanceTimersByTime(1000);
+      expect(s.execs).toHaveLength(1);
+      s.done();
+    }
+  });
+});

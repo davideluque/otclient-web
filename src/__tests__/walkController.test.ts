@@ -62,11 +62,13 @@ describe('createWalkController (one-step lookahead)', () => {
         vi.advanceTimersByTime(400);
       }
       expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveEast, ClientOp.MoveNorth]);
-      // Rolled through on the way to a held direction: not a tap.
+      // Tapped, then pressed again and still held: the tap walks first.
       held = Direction.South;
       taps = [Direction.East];
       vi.advanceTimersByTime(25);
-      expect(sent.slice(3)).toEqual([ClientOp.MoveSouth]);
+      world.selfSteps = sent.length;
+      vi.advanceTimersByTime(400);
+      expect(sent.slice(3, 5)).toEqual([ClientOp.MoveEast, ClientOp.MoveSouth]);
     } finally { walker.destroy(); }
   });
 

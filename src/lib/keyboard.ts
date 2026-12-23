@@ -46,11 +46,15 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
 
 // --- Keyboard input handler ---
 
+/** Unseen taps kept, for a reader that comes late or never. */
+const MAX_TAPS = 4;
+
 export interface KeyboardHandle {
   /** The currently held movement direction (diagonals included), or null. */
   readonly heldDirection: WalkDirection | null;
   /**
-   * The directions of keys pressed and released since the last call, in order.
+   * The directions of keys pressed and released since the last call, in order,
+   * without those rolled through on the way to another key.
    * A page that stalls longer than a tap gets both events at once, and
    * `heldDirection` never shows it. Call this at every look at the input.
    */
@@ -136,10 +140,15 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   function onKeyUp(e: KeyboardEvent) {
     if (!heldKeys.has(e.code)) return;
     heldKeys.delete(e.code);
-    const action = bindings[e.code];
-    if (unseen.delete(e.code) && action?.type === 'move') taps.push(action.dir);
     const idx = moveStack.indexOf(e.code);
     if (idx !== -1) moveStack.splice(idx, 1);
+    const action = bindings[e.code];
+    // Rolled through on the way to another key, a straight direction is not a tap.
+    // A diagonal is always deliberate.
+    if (unseen.delete(e.code) && action?.type === 'move' && (moveStack.length === 0 || action.dir >= 4)) {
+      taps.push(action.dir);
+      if (taps.length > MAX_TAPS) taps.shift();
+    }
     recalcDirection();
   }
 

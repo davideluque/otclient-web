@@ -47,6 +47,36 @@ describe('createKeyboard', () => {
     expect(kb.takeTaps()).toEqual([]);
   });
 
+  it('tells a tap before a press from a direction rolled through', () => {
+    kb = createKeyboard();
+    press('ArrowRight');
+    release('ArrowRight');
+    press('ArrowRight');
+    expect(kb.heldDirection).toBe(Direction.East);
+    expect(kb.takeTaps()).toEqual([Direction.East]);
+    release('ArrowRight');
+
+    press('ArrowRight');
+    press('ArrowUp');
+    release('ArrowRight');
+    expect(kb.takeTaps()).toEqual([]);
+    release('ArrowUp');
+
+    press('Numpad9');
+    press('ArrowUp');
+    release('Numpad9');
+    expect(kb.takeTaps()).toEqual([Diagonal.NorthEast]);
+  });
+
+  it('keeps only a few taps nobody asks for', () => {
+    kb = createKeyboard();
+    for (let i = 0; i < 100; i++) {
+      press('ArrowRight');
+      release('ArrowRight');
+    }
+    expect(kb.takeTaps()).toHaveLength(4);
+  });
+
   it('does not repeat a press that was already seen while held', () => {
     kb = createKeyboard();
     press('ArrowRight');

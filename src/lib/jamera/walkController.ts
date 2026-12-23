@@ -191,9 +191,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       }
       press = held === null ? null : { dir: held, sentAt: null };
     }
-    // Presses the page was too busy to see held. The same rule applies: one
-    // rolled through on the way to a direction held now is not a tap.
-    const taps = opts.takeTaps?.().filter((tap) => held === null || isDiagonal(tap)) ?? [];
+    // Presses the page was too busy to see held came before the one held now.
+    const taps = opts.takeTaps?.() ?? [];
     if (taps.length > 0) owed = [...owed, ...taps].slice(-MAX_OWED_TAPS);
     // Owed taps go first, in order; then the held press's own move.
     const firstMove = owed.length === 0 && press !== null && press.sentAt === null;

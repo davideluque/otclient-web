@@ -43,6 +43,8 @@ interface CreatureSlot {
   outfitBody: boolean;
   /** Outfit whose other poses were already asked for (streamed sprites). */
   preparedLook: string;
+  /** The picture it should show is still loading (streamed sprites). */
+  poseMissing: boolean;
   shown?: { lookId: string; pose: CreaturePose };
   marker: Graphics | null;
   markerKey: string;
@@ -68,7 +70,7 @@ export class CreatureSprites {
     let slot = this.slots.get(id);
     if (!slot || slot.node.destroyed) {
       slot = {
-        node: new Container(), bodyKey: '', bodyCount: 0, outfitBody: false, preparedLook: '', marker: null, markerKey: '', seen: 0,
+        node: new Container(), bodyKey: '', bodyCount: 0, outfitBody: false, preparedLook: '', poseMissing: false, marker: null, markerKey: '', seen: 0,
       };
       this.slots.set(id, slot);
     }
@@ -91,6 +93,13 @@ export class CreatureSprites {
       for (const child of node.children) if (child instanceof Sprite) use(child.texture);
       if (shown) use(shown.pose.texture);
     }
+  }
+
+  /** Creatures of the last pass whose picture is still loading. */
+  posesMissing(): number {
+    let count = 0;
+    for (const { poseMissing } of this.slots.values()) if (poseMissing) count++;
+    return count;
   }
 
   /** Redraw creatures that look like an item whose picture has loaded. */
@@ -280,13 +289,15 @@ function updateCreatureNode(
   const { node } = slot;
   let bodyKey = creatureBodyKey(c, animationPhase);
   if (bodyKey !== slot.bodyKey) {
+    slot.poseMissing = false;
     if (c.outfit && c.outfit.lookType !== 0) {
       let pieces: SpritePiece[];
       if (atlas.stream) {
         const streamed = streamedPieces(slot, c, atlas.stream, animationPhase, isSelf, onPlayerFloor);
         pieces = streamed.pieces;
         // Look again on the next pass while the picture is on its way.
-        if (!streamed.complete) bodyKey = '';
+        slot.poseMissing = !streamed.complete;
+        if (slot.poseMissing) bodyKey = '';
       } else {
         pieces = outfitPieces(c, atlas, tintedCache, animationPhase) ?? [];
       }

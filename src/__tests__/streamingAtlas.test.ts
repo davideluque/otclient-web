@@ -8,7 +8,7 @@ import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/8.6/GameProtocol';
 import { CreatureSprites, drawCreatures } from '../lib/render/creatures';
 import { TileFloor } from '../lib/render/tileFloor';
-import { spriteIndex } from '../lib/tileRenderer';
+import { setItemAnimationFrame, spriteIndex, type AnimatedSprite } from '../lib/tileRenderer';
 import { CELLS_PER_SHEET } from '../lib/webAssets/manifest';
 import { missingTexture } from '../lib/webAssets/placeholder';
 import { SheetPriority, type LoadedSheet } from '../lib/webAssets/sheetStore';
@@ -78,16 +78,18 @@ function draw(atlas: ReturnType<typeof setup>['atlas'], c: WorldCreature, nodes 
 }
 
 const viewOf = (over: Partial<SceneView> = {}): SceneView => (
-  { visit: () => {}, texturesReady: () => {}, posesReady: () => {}, ...over }
+  { visit: () => {}, posesMissing: () => 0, texturesReady: () => {}, posesReady: () => {}, ...over }
 );
 
 it('loads nothing before something needs it, then swaps the picture into the same texture', async () => {
   const { atlas, load, settle } = setup(things, sprites);
   const ready = vi.fn();
-  atlas.stream.bindScene(viewOf({ texturesReady: ready }));
+  const shown: Texture[] = [];
+  atlas.stream.bindScene(viewOf({ visit: (use) => shown.forEach((t) => use(t, SheetPriority.Visible)), texturesReady: ready }));
   await settle();
   expect(load).not.toHaveBeenCalled();
   const texture = atlas.get(1)!;
+  shown.push(texture);
   expect(texture.source).toBe(Texture.EMPTY.source);
   expect(texture.frame.width).toBe(32);
   await settle();
@@ -215,4 +217,86 @@ it('bounds the memory of creature pictures', async () => {
     await settle();
   }
   expect(atlas.stream.stats.poseBytes).toBeLessThanOrEqual(20 * 32 * 32 * 4);
+});
+
+it('lets go of evicted textures: the shared empty source does not keep listening for them', async () => {
+  const cells = Array.from({ length: CELLS_PER_SHEET * 4 }, () => solid(1, 2, 3));
+  const { atlas, settle } = setup(custom({ items: [{ groups: [{ spriteIds: [1] }] }] }), cells, { textures: 1 });
+  const before = Texture.EMPTY.source.listenerCount('resize');
+  const textures = [0, 1, 2, 3].map((sheet) => sheet * CELLS_PER_SHEET + 1);
+  for (let round = 0; round < 3; round++) for (const sprite of textures) {
+    atlas.get(sprite);
+    await settle();
+  }
+  expect(atlas.stream.stats.evictions).toBeGreaterThan(5);
+  expect(Texture.EMPTY.source.listenerCount('resize')).toBe(before);
+});
+
+it('counts only what the scene lacks now, not a creature that has left', async () => {
+  const never = () => new Promise<LoadedSheet>(() => {});
+  const { atlas } = setup(things, sprites, { load: never });
+  const nodes = new CreatureSprites();
+  const tile = atlas.get(sprites.length + 1)!; // the placeholder: nothing to load
+  atlas.stream.bindScene(viewOf({
+    visit: (use) => { use(tile, SheetPriority.Visible); nodes.visitTextures((t) => use(t, SheetPriority.Visible)); },
+    posesMissing: () => nodes.posesMissing(),
+  }));
+  draw(atlas, creature({}, { id: 2 }), nodes);
+  atlas.stream.sceneDrawn();
+  expect(atlas.stream.firstPicture()).toEqual({ ready: 0, needed: 1 });
+  (world as unknown as { creatures: Map<number, WorldCreature> }).creatures.clear();
+  drawCreatures(world, atlas, new Map([[7, new Container()]]), new Map(), new Map(), () => false, 0, null, 0, nodes);
+  atlas.stream.sceneDrawn();
+  expect(atlas.stream.firstPicture()).toBeNull();
+  expect(atlas.stream.stats.firstPictureMs).not.toBeNull();
+});
+
+it('completes the first picture of a new session that needs nothing new', async () => {
+  const { atlas, settle } = setup(things, sprites);
+  const texture = atlas.get(1)!;
+  const shown: Texture[] = [texture];
+  const view = viewOf({ visit: (use) => shown.forEach((t) => use(t, SheetPriority.Visible)) });
+  atlas.stream.bindScene(view);
+  await settle();
+  // Logged in again, every sheet still on the GPU. An empty scene is no picture yet.
+  shown.length = 0;
+  const done = vi.fn();
+  atlas.stream.onFirstPicture = done;
+  atlas.stream.bindScene(view);
+  atlas.stream.sceneDrawn();
+  expect(atlas.stream.stats.firstPictureMs).toBeNull();
+  shown.push(texture);
+  atlas.stream.sceneDrawn();
+  expect(done).toHaveBeenCalledTimes(1);
+  expect(atlas.stream.stats.firstPictureMs).not.toBeNull();
+});
+
+it('shows the empty phases of an animation as nothing, and holds the picture while a phase loads', async () => {
+  const animation = { async: false, startPhase: 0, loopCount: 0, durations: [[100, 100], [100, 100], [100, 100]] as Array<[number, number]> };
+  const cells = Array.from({ length: CELLS_PER_SHEET + 1 }, () => solid(1, 2, 3));
+  const second = CELLS_PER_SHEET + 1; // on another sheet
+  let arrive = () => {};
+  const { atlas, settle } = setup(custom({ items: [
+    { groups: [{ phases: 3, animation, spriteIds: [0, 1, 0] }] },
+    { groups: [{ phases: 3, animation, spriteIds: [1, second, 0] }] },
+    { groups: [{ phases: 3, animation, spriteIds: [0, 0, 0] }] },
+  ] }), cells, {
+    load: (sheet) => sheet === 0 ? Promise.resolve({ image: image(), bytes: 1 })
+      : new Promise((resolve) => { arrive = () => resolve({ image: image(), bytes: 1 }); }),
+  });
+  const animated = new Set<AnimatedSprite>();
+  const floor = new TileFloor(atlas.datIndex, atlas.get, animated);
+  floor.update([100, 101, 102].map((clientId, i) => ({ x: 100 + i, y: 100, z: 7, flags: 0, items: [{ clientId }] })));
+  await settle();
+  expect(animated.size).toBe(2);
+  const [blink, two] = [...animated];
+  const phases = (item: AnimatedSprite) => [0, 100, 200].map((now) => {
+    setItemAnimationFrame(item, 0, now);
+    return item.sprite.texture;
+  });
+  expect(phases(blink)).toEqual([Texture.EMPTY, atlas.get(1), Texture.EMPTY]);
+  expect(phases(two)).toEqual([atlas.get(1), atlas.get(1), Texture.EMPTY]);
+  arrive();
+  await settle();
+  expect(phases(two)[1]).toBe(atlas.get(second));
 });

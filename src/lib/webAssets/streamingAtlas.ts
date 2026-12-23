@@ -25,6 +25,8 @@ import {
 export interface SceneView {
   /** Report every texture the scene refers to, with how urgent it is. */
   visit(use: (texture: Texture, priority: SheetPriority) => void): void;
+  /** How many creatures in the scene are waiting for a picture. */
+  posesMissing(): number;
   /** These textures have just got their picture. */
   texturesReady(textures: ReadonlySet<Texture>): void;
   /** A creature picture that was missing can be drawn now. */
@@ -61,6 +63,8 @@ export interface SpriteStream {
   contextRestored(): void;
   /** Connect a scene. Its first complete picture is timed from here. */
   bindScene(view: SceneView): () => void;
+  /** Tiles or creatures were drawn: the first picture may be complete, even without loading anything. */
+  sceneDrawn(): void;
   /** The painted region moved: reorder what is still waiting. */
   viewMoved(): void;
   /** Null while loading (`posesReady` follows) and for a creature with no picture. */
@@ -253,14 +257,24 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     if (view && firstPictureMs === null) pictureStartedAt ??= now();
   }
 
-  const pictureOutstanding = (): number => {
-    let count = store.outstanding(SheetPriority.OtherFloor);
-    posesWanted.forEach((priority) => { if (priority <= SheetPriority.OtherFloor) count++; });
-    return count;
-  };
+  /** Sheets and creature pictures the scene on screen lacks now. Null before it shows anything. */
+  function pictureOutstanding(): number | null {
+    if (!view) return null;
+    let drawn = false;
+    const missing = new Set<number>();
+    view.visit((texture, priority) => {
+      if (priority > SheetPriority.OtherFloor) return;
+      drawn = true;
+      if (texture instanceof SheetTexture && !store.isOnGpu(texture.sheet)) missing.add(texture.sheet);
+    });
+    const count = missing.size + view.posesMissing();
+    return drawn || count > 0 ? count : null;
+  }
 
   function checkFirstPicture(): void {
-    if (pictureStartedAt === null || firstPictureMs !== null || pictureOutstanding() > 0) return;
+    if (firstPictureMs !== null || pictureOutstanding() !== 0) return;
+    // After a reconnect everything can be there already, and nothing was requested.
+    pictureStartedAt ??= now();
     firstPictureMs = now() - pictureStartedAt;
     stream.onFirstPicture?.(firstPictureMs);
     if (commonRequested) return;
@@ -428,6 +442,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       firstPictureMs = null;
       return () => { if (view === next) view = null; };
     },
+    sceneDrawn: checkFirstPicture,
     viewMoved: () => store.refresh(() => {
       view?.visit((texture, priority) => { if (texture instanceof SheetTexture) store.wantTexture(texture.sheet, priority); });
     }),
@@ -449,6 +464,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     firstPicture: () => {
       if (pictureStartedAt === null || firstPictureMs !== null) return null;
       const outstanding = pictureOutstanding();
+      if (outstanding === null) return null;
       pictureNeeded = Math.max(pictureNeeded, outstanding);
       return { ready: pictureNeeded - outstanding, needed: pictureNeeded };
     },

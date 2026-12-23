@@ -224,6 +224,7 @@ export function bindRenderer(
         if (child instanceof Sprite) use(child.texture, SheetPriority.Visible);
       }
     },
+    posesMissing: () => creatureSprites.posesMissing(),
     texturesReady: (textures) => {
       for (const floor of floors.values()) floor.refreshTextures(textures);
       creatureSprites.refreshTextures(textures);
@@ -669,6 +670,8 @@ export function bindRenderer(
       spanEnd(creaturesSpan);
       creatureKey = ck;
       paintedTarget = target;
+      // Every tile repaint changes the key as well.
+      stream?.sceneDrawn();
     }
 
     // ── Light overlay: server world light × brightness preference ──

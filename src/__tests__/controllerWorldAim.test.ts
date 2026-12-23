@@ -52,3 +52,9 @@ it('uses only the tile underfoot when the server has not supplied a cardinal fac
   expect(aim.position).toEqual(self);
   expect(describe.mock.calls).toEqual([[self]]);
 });
+
+it('waits while the faced tile is not loaded instead of falling back to food underfoot', () => {
+  const aim = chooseInteractionTile(self,Direction.North,p => p.y === self.y
+    ? {...ground,use:'use',useVerb:'Eat',useTarget:{thingId:3588,stackPos:1}} : {...ground,loaded:false},isMonster);
+  expect(aim.verb).toBeNull();
+});

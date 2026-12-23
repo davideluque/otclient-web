@@ -72,9 +72,10 @@ function holdHint(choice: TileChoice): InteractionAim['hint'] {
 
 export function choiceKey(choice: TileChoice): string {
   const {x,y,z} = choice.position;
+  const item = choice.method === 'look' && choice.tile.lookTarget ? choice.tile.lookTarget : choice.tile.useTarget;
   const target = choice.method === 'attack' ? 'c' + choice.monsterId
     : choice.method === 'talk' ? 'c' + choice.npcId
-    : choice.tile.useTarget ? choice.tile.useTarget.thingId + '@' + choice.tile.useTarget.stackPos : '';
+    : item ? item.thingId + '@' + item.stackPos : '';
   return [x,y,z,choice.verb ?? '-',target].join(':');
 }
 
@@ -98,6 +99,8 @@ export function chooseInteractionTile(self: WirePosition, direction: number,
   }
   const frontPosition = facingTile(self, direction);
   const front = inspectTile(frontPosition, describe(frontPosition), aimRules, false);
+  // Before the faced tile arrives, R3 waits rather than guessing from underfoot.
+  if (front.tile.loaded === false) return finish({...front, verb:null, method:null, rank:Rank.None}, null);
   const underfoot = inspectTile(self, describe(self), aimRules, true);
   if (front.verb === 'Attack') {
     const escape = underfoot.verb === 'Climb' && front.monsterId === aimRules.targetId;

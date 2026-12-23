@@ -131,11 +131,12 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0) {
     creatureId:null, ...tiles[p.x + ',' + p.y]}) as TileActions;
   const useTile = vi.fn(() => true), lookAtTile = vi.fn(() => true), attackTarget = vi.fn(() => true);
   const interactions = { describeTile: describe, useTile, lookAtTile } as unknown as InteractionsHandle;
+  const combat = {attackTarget, targetId};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
-    {attackTarget, targetId} as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id === 5);
+    combat as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id === 5);
   const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, () => 'R3', false, false, now); };
   const at = (now: number) => clock.mockReturnValue(now);
-  return {controls, world, tiles, frame, at, useTile, lookAtTile, attackTarget};
+  return {controls, world, tiles, frame, at, useTile, lookAtTile, attackTarget, combat};
 }
 
 it('acts with the same decision the prompt names, for every kind of verb', () => {
@@ -221,5 +222,59 @@ it('offers the other tile’s action on hold: a door in front keeps Climb underf
   expect(sheetLabels()).toEqual(expect.arrayContaining(['Open', 'Look', 'Climb underfoot']));
   [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Climb underfoot')!.click();
   expect(t.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
+  t.controls.destroy();
+});
+
+// #713 review fixes.
+const ladderUnder = {'100,100': {use:'use' as const, useVerb:'Climb' as const, useTarget:{thingId:9, stackPos:1}}};
+
+it('acts on the decision captured when R3 went down, not one that appeared before release', () => {
+  const t = live({'101,100': {creatureId:42}, ...ladderUnder}, 42);
+  expect(t.frame(400)).toBe('R3 · Climb');
+  t.controls.press();
+  t.combat.targetId = 0;              // the target died between press and release
+  expect(t.frame(450)).toBe('R3 · Attack');
+  t.at(460);
+  t.controls.use();
+  expect(t.attackTarget).not.toHaveBeenCalled();
+  expect(t.useTile).not.toHaveBeenCalled();
+  t.at(1200);
+  t.controls.press();
+  t.controls.use();
+  expect(t.attackTarget).toHaveBeenCalledWith(42);
+  t.controls.destroy();
+});
+
+it('a hold-menu Use does nothing once the object it named has changed', () => {
+  const t = live({'101,100': {use:'open', useVerb:'Open', useTarget:{thingId:9, stackPos:1}}});
+  t.frame(400);
+  t.controls.options();
+  t.tiles['101,100'] = {use:'use', useVerb:'Eat', useTarget:{thingId:12, stackPos:1}};
+  t.world.tileRevision++;
+  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Open')!.click();
+  expect(t.useTile).not.toHaveBeenCalled();
+  t.controls.destroy();
+});
+
+it('R3 on the monster already attacked keeps attacking; only hold offers Stop attack', () => {
+  const t = live({'101,100': {creatureId:42}}, 42);
+  expect(t.frame(400)).toBe('R3 · Attack');
+  t.controls.use();
+  expect(t.attackTarget).not.toHaveBeenCalled();
+  t.controls.options();
+  expect(sheetLabels()).toContain('Stop attack');
+  expect(sheetLabels()).not.toContain('Attack');
+  t.controls.destroy();
+});
+
+it('eats one item per quick double press even when the next food is a different item', () => {
+  const t = live({'101,100': {use:'use', useVerb:'Eat', useTarget:{thingId:12, stackPos:1}}});
+  t.frame(400);
+  t.controls.use();
+  t.tiles['101,100'] = {use:'use', useVerb:'Eat', useTarget:{thingId:13, stackPos:1}};
+  t.world.tileRevision++;
+  t.frame(500);
+  t.controls.use();
+  expect(t.useTile).toHaveBeenCalledTimes(1);
   t.controls.destroy();
 });

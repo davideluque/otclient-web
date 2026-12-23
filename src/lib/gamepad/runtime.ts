@@ -58,7 +58,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let hintUntil = 0;
   let worldHint = '';
   /** R3 on an NPC: greet it and keep the usual replies one press away. */
-  const talk = () => { say('hi'); openPhrases(say,fullChat); };
+  const talk = (name: string) => { say('hi'); openQuickChat(say,fullChat,name || null); };
   function interactionLabel(layer: number, binding: string) {
     for (const name of Object.keys(gestures) as Gesture[]) {
       const l1 = (layer & 1) !== 0;
@@ -315,6 +315,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         return;
       }
     }
+    // A tap fires on release; the decision it carries out is the one shown when R3 went down.
+    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && !activePane()) worldActions?.press();
     state = next;
     for (const action of next.actions) {
       if (tester && ui === tester.el) {

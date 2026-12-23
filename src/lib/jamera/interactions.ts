@@ -80,6 +80,10 @@ export interface TileActions {
   useTarget?: { thingId: number; stackPos: number } | null;
   /** The thing Look describes is a sign, blackboard or other distance-readable. */
   readable?: boolean;
+  /** That readable thing, so a press can check it is still the same sign. */
+  lookTarget?: { thingId: number; stackPos: number } | null;
+  /** False when the client has no copy of the tile yet (absent = loaded). */
+  loaded?: boolean;
   canPickUp: boolean;
   canUseWith: boolean;
   canLook: boolean;
@@ -297,8 +301,18 @@ export function bindInteractions(
   function isTapUseable(itemId: number): boolean {
     return (opts.useableIds?.has(itemId) ?? false)
       || itemForcesUse(itemId)
-      || itemLooksDirectUse(itemId)
-      || (opts.objectRoles?.food.has(itemId) ?? false);
+      || itemLooksDirectUse(itemId);
+  }
+
+  /** The item the server's ground Use lands on, when it is food: touch and
+   *  mouse eat only that, never food buried under something else. */
+  function serverUsedFood(position: WirePosition): ThingRef | null {
+    if (!opts.objectRoles?.food.size) return null;
+    const tile = world.getTile(position.x, position.y, position.z);
+    const stackPos = tile ? world.groundUseStackPos(tile, hasServerAction) : null;
+    const thing = stackPos === null ? null : tile!.things[stackPos];
+    if (thing?.kind !== 'item' || !opts.objectRoles?.food.has(thing.item.id)) return null;
+    return { position, thingId: thing.item.id, stackPos: stackPos! };
   }
 
   /** The client's copy of Actions::hasAction for bottom objects: which ones
@@ -337,15 +351,16 @@ export function bindInteractions(
 
   /** Tile::getTopThing, which 7.6 Look answers for regardless of stackpos:
    *  the top creature, else the first down item, else the last top item. */
-  function lookTargetItemId(position: WirePosition): number | null {
+  function lookTargetItem(position: WirePosition): { thingId: number; stackPos: number } | null {
     const tile = world.getTile(position.x, position.y, position.z);
     if (!tile) return null;
-    let lastTop: number | null = null;
-    for (const thing of tile.things) {
+    let lastTop: { thingId: number; stackPos: number } | null = null;
+    for (let i = 0; i < tile.things.length; i++) {
+      const thing = tile.things[i];
       if (thing.kind === 'creature') return null;
-      const order = orderOf(thing.item.id);
-      if (order >= 4) return thing.item.id;
-      lastTop = thing.item.id;
+      const found = { thingId: thing.item.id, stackPos: i };
+      if (orderOf(thing.item.id) >= 4) return found;
+      lastTop = found;
     }
     return lastTop;
   }
@@ -384,7 +399,8 @@ export function bindInteractions(
     const thing = tile.things[stackPos];
     if (thing.kind !== 'item') return null;
     const verb = useVerbOf(thing.item.id);
-    if (!verb && !isTapUseable(thing.item.id)) return null;
+    // A sign is read with Look, but its map action may still answer a Use (hold menu).
+    if (!verb && !isTapUseable(thing.item.id) && !opts.objectRoles?.distRead.has(thing.item.id)) return null;
     return { position, thingId: thing.item.id, stackPos, verb };
   }
 
@@ -427,11 +443,14 @@ export function bindInteractions(
       }
     }
     const lens = useable && datIndex?.get(useable.thingId)?.attrs.get(DatAttr.LensHelp);
-    const lookId = lookTargetItemId(position);
+    const look = lookTargetItem(position);
+    const readable = look !== null && (opts.objectRoles?.distRead.has(look.thingId) ?? false);
     return {
+      loaded: world.getTile(position.x, position.y, position.z) !== undefined,
       useVerb: useable?.verb ?? null,
       useTarget: useable ? { thingId: useable.thingId, stackPos: useable.stackPos } : null,
-      readable: lookId !== null && (opts.objectRoles?.distRead.has(lookId) ?? false),
+      readable,
+      lookTarget: readable ? look : null,
       inReach: isWithinReach(position),
       walkOnTransition,
       sceneryPrompt: !!useable && (isContainerItem(useable.thingId) ||
@@ -502,6 +521,12 @@ export function bindInteractions(
     if (isFloorChange) {
       showTapFeedback(clientX, clientY, 'walk');
       walkTo(clientX, clientY);
+      return;
+    }
+    const food = serverUsedFood(pointed);
+    if (food && isWithinReach(pointed)) {
+      showTapFeedback(clientX, clientY, 'use');
+      sendUseItem(food);
       return;
     }
     if (tileHasItem(pointed, isTapUseable)) {
@@ -673,6 +698,11 @@ export function bindInteractions(
     // the joystick for stepping onto loot).
     const isFixedDirectUse = (id: number): boolean => itemForcesUse(id) || itemLooksDirectUse(id);
     const pointed = worldTileAtPointer(e.clientX, e.clientY);
+    const food = serverUsedFood(pointed);
+    if (food && isWithinReach(pointed)) {
+      sendUseItem(food);
+      return;
+    }
     if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
       useItemAtTile(pointed, isFixedDirectUse);
       return;

@@ -24,6 +24,7 @@ const WALL = 1050;            // a fixed, blocking bottom object without a scrip
 const LADDER = 1948;          // 1386
 const SIGN = 2012;            // 1429, standing sign
 const HANGING_SIGN = 2023;    // 1440, hangs on a wall
+const SIGN_2 = 2024;          // 1441, the other hanging sign
 const BLACKBOARD = 2598;      // 1811, readable (writable) blackboard
 const BUSH_FULL = 3699;       // 2785, scripted
 const BUSH_EMPTY = 3700;      // 2786
@@ -42,6 +43,7 @@ const dat: [number, [number, number | boolean][]][] = [
   [LADDER, [[A.OnBottom, true], [A.ForceUse, true], [A.NotMoveable, true], [A.LensHelp, 1100]]],
   [SIGN, [[A.OnBottom, true], [A.NotWalkable, true], [A.NotMoveable, true], [A.LensHelp, 1111]]],
   [HANGING_SIGN, [[A.NotMoveable, true], [A.Hangable, true]]],
+  [SIGN_2, [[A.NotMoveable, true], [A.Hangable, true]]],
   [BLACKBOARD, [[A.Writable, 200], [A.NotMoveable, true], [A.LensHelp, 1111]]],
   [BUSH_FULL, [[A.OnBottom, true], [A.NotWalkable, true], [A.NotMoveable, true]]],
   [BUSH_EMPTY, [[A.OnBottom, true], [A.NotWalkable, true], [A.NotMoveable, true]]],
@@ -60,6 +62,7 @@ const otbItems: [server: number, client: number, group: number, flags: number][]
   [1386, LADDER, 0, OtbFlags.AlwaysOnTop],
   [1429, SIGN, 0, OtbFlags.BlockSolid | OtbFlags.AlwaysOnTop | DIST_READ],
   [1440, HANGING_SIGN, 0, OtbFlags.Hangable | DIST_READ],
+  [1441, SIGN_2, 0, OtbFlags.Hangable | DIST_READ],
   [1811, BLACKBOARD, 0, OtbFlags.Readable | DIST_READ],
   [2785, BUSH_FULL, 0, OtbFlags.BlockSolid | OtbFlags.AlwaysOnTop],
   [2786, BUSH_EMPTY, 0, OtbFlags.BlockSolid | OtbFlags.AlwaysOnTop],
@@ -205,6 +208,17 @@ describe('the R3 rule (#703)', () => {
       aim.api.destroy();
     });
   }
+
+  it('names the hanging sign itself in the decision and offers Use on hold', () => {
+    const aim = decide(Direction.North, [WALL, HANGING_SIGN], []);
+    expect(aim.verb).toBe('Read');
+    expect(aim.key).toContain(String(HANGING_SIGN));
+    expect(aim.tile.use).toBe('use');
+    const blank = decide(Direction.North, [WALL, SIGN_2], []);
+    expect(blank.key).not.toBe(aim.key);
+    aim.api.destroy();
+    blank.api.destroy();
+  });
 
   it('uses the tile underfoot only while the server facing is diagonal', () => {
     const aim = decide(7, [], [LADDER]);

@@ -36,7 +36,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let cached: InteractionAim | null = null;
   /** The decision the prompt names right now (null while no prompt shows). */
   let shownKey: string | null = null;
-  let lastAct = { key:'', at:-Infinity };
+  let lastAct = { key:'', verb:'', at:-Infinity };
+  /** The decision captured when R3 went down; undefined when no press is pending. */
+  let armedKey: string | null | undefined;
   // Without a player test nothing counts as an NPC, so R3 never talks to a player.
   const isNpc = (id: number) => !!isPlayer && id !== world.playerCreatureId && !isMonster(id) && !isPlayer(id);
   function aim() {
@@ -60,23 +62,34 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function act(choice: TileChoice, talk?: (name: string) => void): boolean {
     const {position} = choice;
     switch (choice.method) {
-      case 'attack': return choice.monsterId !== null && combat.attackTarget(choice.monsterId);
+      // Already attacking it: keep attacking. attackTarget would toggle the attack off.
+      case 'attack': return choice.monsterId !== null &&
+        (combat.targetId === choice.monsterId || combat.attackTarget(choice.monsterId));
       case 'talk': if (!talk) return false; talk(npcName(choice)); return true;
       case 'use': return interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
       case 'look': return interactions.lookAtTile(position);
       default: return false;
     }
   }
+  /** R3 went down: remember what the prompt promised at that moment. */
+  function press() {
+    armedKey = shownKey ?? aim()?.key ?? null;
+  }
   function use(talk?: (name: string) => void): string {
+    const expected = armedKey === undefined ? shownKey : armedKey;
+    armedKey = undefined;
     const target = aim();
     if (!target?.verb) return 'Nothing to do here';
-    // The world changed since the prompt was drawn: send nothing; the next frame redraws it.
-    if (shownKey !== null && shownKey !== target.key) return '';
+    // The world changed since the press began or the prompt was drawn: send
+    // nothing; the next frame redraws the prompt.
+    if (expected !== null && expected !== target.key) return '';
     const now = performance.now();
-    // One action per quick double press: never open-then-close or eat twice.
-    if (lastAct.key === target.key && now - lastAct.at < DOUBLE_PRESS_MS) return '';
+    // One action per quick double press: never open-then-close or eat twice,
+    // even when the next press would land on a different item of food.
+    if (now - lastAct.at < DOUBLE_PRESS_MS &&
+      (lastAct.key === target.key || lastAct.verb === 'Eat' && target.verb === 'Eat')) return '';
     if (!act(target, talk)) return '';
-    lastAct = { key:target.key, at:now };
+    lastAct = { key:target.key, verb:target.verb, at:now };
     flash = target.position;
     flashUntil = now + 180;
     pulse.position.set(flash.x * TILE_SIZE, flash.y * TILE_SIZE);
@@ -86,6 +99,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     return '';
   }
   function options(talk?: (name: string) => void) {
+    armedKey = undefined; // a hold is not a tap
     const target = aim();
     if (!target) return;
     const {position,tile,monsterId} = target;
@@ -105,13 +119,21 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         if (interactions.describeTile(position).creatureId === npcId) talk(npcName(target));
       }});
     }
-    if (tile.use && tile.inReach) entries.push({label:tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'),
-      onSelect:() => interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId))});
+    if (tile.use && tile.inReach) {
+      const named = tile.useTarget;
+      entries.push({label:tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'), onSelect:() => {
+        // Only the object the menu named: a moved corpse must not turn into eating what lay under it.
+        const now = interactions.describeTile(position).useTarget;
+        if (named && now?.thingId === named.thingId && now.stackPos === named.stackPos) {
+          interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
+        }
+      }});
+    }
     if (tile.canUseWith) entries.push({label:'Use with…',onSelect:() => interactions.armTileUseWith(position)});
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
     if (tile.canRotate) entries.push({label:'Rotate',onSelect:() => interactions.rotateTile(position)});
     if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});
-    if (monsterId !== null) entries.push({label:'Attack',onSelect:() => {
+    if (monsterId !== null) entries.push({label:combat.targetId === monsterId ? 'Stop attack' : 'Attack',onSelect:() => {
       if (interactions.describeTile(position).creatureId === monsterId && isMonster(monsterId)) combat.attackTarget(monsterId);
     }});
     if (party) {
@@ -177,5 +199,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     return '';
   }
-  return {use,options,update,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {press,use,options,update,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

@@ -228,3 +228,40 @@ describe('subTypeServerIds', () => {
     expect(ids).toEqual(new Set([100, 101, 102]));
   });
 });
+
+describe('item attributes', () => {
+  /** One item node carrying raw attributes: [type, payload bytes]. */
+  function otbWith(attrs: Array<[number, number[]]>): ArrayBuffer {
+    const node = [0, 0, 0, 0, 0];
+    for (const [type, payload] of attrs) {
+      node.push(type);
+      pushU16(node, payload.length);
+      node.push(...payload);
+    }
+    return new Uint8Array([0, 0, 0, 0, NODE_START, ...buildRootData(),
+      NODE_START, ...escapeBytes(node), NODE_END, NODE_END]).buffer;
+  }
+  const hash = Array.from({ length: 16 }, (_, i) => 0xf0 + i);
+  const modern: Array<[number, number[]]> = [
+    [0x10, [100, 0]], [0x11, [200, 0]], [0x20, hash], [0x21, [51, 0]],
+    [0x22, [1, 0]], [0x23, [2, 0]], [0x2a, [7, 0, 215, 0]], [0x2b, [2]],
+    [0x2d, [44, 1]], [0x12, [0x61, 0x78, 0x65]],
+  ];
+
+  it('reads the attributes of an 8.60 OTB that carries sprite hashes', () => {
+    expect(parseOtb(otbWith(modern)).items[0]).toEqual({
+      flags: 0, group: 0, serverId: 100, clientId: 200, minimapColor: 51,
+      lightLevel: 7, lightColor: 215, topOrder: 2, wareId: 300, name: 'axe',
+    });
+  });
+
+  it('keeps the sprite hash only on request', () => {
+    expect([...parseOtb(otbWith(modern), { spriteHashes: true }).items[0].spriteHash!]).toEqual(hash);
+  });
+
+  it('skips the server-only attributes of a 7.6 OTB', () => {
+    const otb = parseOtb(otbWith([[0x10, [100, 0]], [0x11, [101, 0]], [0x14, [150, 0]],
+      [0x17, [0, 0, 0, 0, 0, 0, 0x49, 0x40]], [0x15, [3, 0]], [0x16, [8, 0]], [0x1b, [0, 0]]]));
+    expect(otb.items[0]).toEqual({ flags: 0, group: 0, serverId: 100, clientId: 101, speed: 150 });
+  });
+});

@@ -13,9 +13,9 @@ export function damageAttacker(messageClass: TextMessageKind, text: string): str
   return HIT.exec(text)?.[1] ?? null;
 }
 
-/** Does the server's description ("a snake", "Trinity") mean the creature of this name? */
-export function describesCreature(description: string, name: string): boolean {
+/** Does the server's description mean the creature of this name? Only monsters get an article: "a snake", but "Trinity". */
+export function describesCreature(description: string, name: string, monster: boolean): boolean {
   const wanted = name.toLowerCase();
   const said = description.toLowerCase();
-  return said === wanted || said.replace(/^(?:an?|the) /, '') === wanted;
+  return said === wanted || monster && said.replace(/^(?:an?|the) /, '') === wanted;
 }

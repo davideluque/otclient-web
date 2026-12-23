@@ -17,8 +17,9 @@ describe('damageAttacker', () => {
 });
 
 it('matches a description with the creature name, article or not', () => {
-  expect(describesCreature('an orc', 'Orc')).toBe(true);
-  expect(describesCreature('The Old Widow', 'The Old Widow')).toBe(true);
-  expect(describesCreature('Trinity', 'Trinity')).toBe(true);
-  expect(describesCreature('an orc warlord', 'Orc')).toBe(false);
+  expect(describesCreature('an orc', 'Orc', true)).toBe(true);
+  expect(describesCreature('The Old Widow', 'The Old Widow', true)).toBe(true);
+  expect(describesCreature('Trinity', 'Trinity', false)).toBe(true);
+  expect(describesCreature('an orc warlord', 'Orc', true)).toBe(false);
+  expect(describesCreature('a snake', 'Snake', false)).toBe(false); // A player called Snake.
 });

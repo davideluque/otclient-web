@@ -329,8 +329,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
    */
   function enemyInView(description: string): boolean {
     for (const creature of world.getAllCreatures()) {
-      if (creature.id !== world.playerCreatureId && creature.z === world.playerZ && !isNpc(creature.id) &&
-        describesCreature(description, creature.name)) return true;
+      if (creature.id === world.playerCreatureId || creature.z !== world.playerZ || isNpc(creature.id)) continue;
+      // The world also keeps the dead and those just out of view for a moment.
+      if (creature.health <= 0 || !world.canSee(creature)) continue;
+      if (describesCreature(description, creature.name, isMonster(creature.id))) return true;
     }
     return false;
   }

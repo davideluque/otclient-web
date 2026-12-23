@@ -3,7 +3,6 @@ html.tv-layout {font-size:calc(14px + .55vw);
 /* Touch controls give way only to a controller in use: Big screen on a phone keeps them (#707). */
 .tv-layout.pad-input .joystick,.tv-layout.pad-input .spell-bar,.tv-layout.pad-input .chat-open-btn {display:none!important}
 .tv-layout .jamera-login {padding:5vh 5vw;overflow:auto}
-.tv-layout .chat-glance-stack {max-width:32vw}
 .tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:22rem;max-width:85vw}
 .tv-layout .jamera-login input,.tv-layout .jamera-login button {font-size:1rem;margin:.18rem 0}
 .tv-layout .jamera-login label {font-size:.85rem}
@@ -47,8 +46,6 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-layout .full-chat {padding-bottom:13vh}
 .tv-layout .full-chat-card {width:76vw}
 .tv-layout .changelog-card {max-height:73vh}
-
-.tv-layout .chat-glance-stack {left:calc(var(--game-inset-left) + .5rem);bottom:calc(var(--game-inset-bottom) + .5rem);top:auto}
 
 .tv-layout .quick-chat.landscape {box-sizing:border-box;top:5vh!important;left:5vw!important;bottom:13vh!important;
   height:auto!important;padding:.5rem;width:48vw;max-width:none}

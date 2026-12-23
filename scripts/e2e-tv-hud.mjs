@@ -247,6 +247,27 @@ test('mouse play keeps the menu button and the small minimap at the left', async
   await expect(page.locator('.minimap .close-btn')).toBeVisible();
 });
 
+for (const [width,height] of [[1280,720],[1920,1080]]) {
+  test('the chat preview goes away when nobody talks and returns with a new line at ' + width, async ({page}, info) => {
+    await enter(page,width,height);
+    const say = (name,text) => hear(page, 0xaa, ...str(name), 1, ...u16(100), ...u16(100), 7, ...str(text));
+    const chat = page.locator('.chat-glance-stack');
+    await say('Other player','Anyone for a hunt? The bridge north of town is full of trolls again.');
+    await say('Wolf','Grrr');
+    await expect(chat).toContainText('Anyone for a hunt?');
+    await page.waitForTimeout(400);
+    await page.screenshot({path:info.outputPath('chat-' + width + '.png')});
+    const b = await box(chat);
+    expect(b.x).toBeGreaterThanOrEqual(width * .05 - 1);
+    expect(b.y + b.height).toBeLessThanOrEqual(height * .95 + 1);
+    expect(overlap(b, await box(page.locator('.controller-hud')))).toBe(false);
+    await expect(chat).toBeHidden({timeout:12000});
+    await say('Other player','Hello again');
+    await expect(chat).toBeVisible();
+    await expect(chat).toContainText('Hello again');
+  });
+}
+
 test('walking changes nothing in the HUD and adds no layout work', async ({page}, info) => {
   test.setTimeout(120_000);
   await enter(page,1280,720);

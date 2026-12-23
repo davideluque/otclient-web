@@ -34,6 +34,10 @@ export class TileIndex<T extends { x: number; y: number; z: number }> {
     if (!floor.size) this.floors.delete(z);
   }
 
+  *values(): Generator<T> {
+    for (const floor of this.floors.values()) for (const row of floor.values()) yield* row.values();
+  }
+
   *region(x1: number, y1: number, x2: number, y2: number, z: number): Generator<T> {
     const floor = this.floors.get(z);
     if (!floor) return;

@@ -546,7 +546,8 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (lootFixture && payload[1] === corpseId) {
           corpseId = null; send(new FrameWriter().u8(0x6f).u8(payload[1])); break;
         }
-        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
+        if (carriedFixture && payload[1] === backpackWindow) backpackWindow = null;
+        if (carriedFixture || process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
         break;
       case 0x96: { // say → echo back as creature speech
         // Channel talk (0x05: U16 channel, text) echoes into that channel as

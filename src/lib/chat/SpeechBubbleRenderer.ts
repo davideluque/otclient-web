@@ -1,5 +1,6 @@
-import { Container, Text, TextStyle } from 'pixi.js';
+import { Container, TextStyle, type Text } from 'pixi.js';
 import type { ChatManager, SpeechBubble } from './ChatManager';
+import { createWorldText } from '../render/worldText';
 import { TILE_SIZE } from '../../constants';
 
 // Classic Tibia on-screen text colors (OTClient statictext.cpp):
@@ -14,6 +15,8 @@ function makeStyle(fill: string): TextStyle {
     fill,
     stroke: { color: '#000000', width: 2 },
     wordWrap: true,
+    // One endless word must not make a texture larger than a TV can hold.
+    breakWords: true,
     wordWrapWidth: 150,
     align: 'center',
   });
@@ -80,7 +83,7 @@ export class SpeechBubbleRenderer {
 
     // Add new sprites
     while (this.sprites.length < bubbles.length) {
-      const text = new Text({ text: '', style: PLAYER_STYLE });
+      const text = createWorldText({ text: '', style: PLAYER_STYLE });
       // Bottom-center anchor: appended lines grow the text UPWARD from
       // its spot above the nameplate, the classic says-stack.
       text.anchor.set(0.5, 1);

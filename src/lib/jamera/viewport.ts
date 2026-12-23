@@ -1,5 +1,6 @@
 import { readPlayArea, type PlayArea } from '../safeArea';
 import type { Application } from 'pixi.js';
+import { setWorldTextScale } from '../render/worldText';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
 import { TILE_SIZE } from '../../constants';
 
@@ -141,6 +142,7 @@ export function bindViewportCover(app: Application): () => void {
     app.canvas.style.left = `${left}px`;
     app.canvas.style.top = `${top}px`;
     app.stage.scale.set(zoom);
+    setWorldTextScale(zoom * app.renderer.resolution);
     window.dispatchEvent(new Event(VIEWPORT_EVENT));
   };
 

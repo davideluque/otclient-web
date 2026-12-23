@@ -37,24 +37,69 @@ test('a numpad 9 tap is one north-east step and nothing follows', async ({page})
   await expect.poll(() => position(page)).toEqual([100, 100]);
 });
 
-test('the right stick bends a held D-pad walk diagonally and letting go walks straight', async ({page}) => {
+const setPad = (page, {up = false, left = [0, 0], right = [0, 0]}) => page.evaluate(([up, left, right]) => {
+  const button = window.testPad.buttons[12];
+  button.pressed = up;
+  button.value = Number(up);
+  [window.testPad.axes[0], window.testPad.axes[1]] = left;
+  [window.testPad.axes[2], window.testPad.axes[3]] = right;
+}, [up, left, right]);
+const facing = page => page.evaluate(() => window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId).direction);
+
+test('the right stick rolled in circles leaves a held D-pad walk straight, and the walk ends facing it', async ({page}) => {
   await enterWorld(page);
-  const setPad = (up, rightX) => page.evaluate(([up, rightX]) => {
-    const button = window.testPad.buttons[12];
-    button.pressed = up;
-    button.value = Number(up);
-    window.testPad.axes[2] = rightX;
-  }, [up, rightX]);
+  await setPad(page, {up:true});
+  let degrees = 0;
+  const roll = setInterval(() => {
+    degrees = (degrees + 30) % 360;
+    const r = degrees * Math.PI / 180;
+    void setPad(page, {up:true, right:[Math.sin(r), -Math.cos(r)]}).catch(() => {});
+  }, 50);
+  try {
+    await expect.poll(async () => (await position(page))[1], {timeout: 10_000}).toBeLessThanOrEqual(96);
+  } finally {
+    clearInterval(roll);
+  }
+  expect((await position(page))[0]).toBe(100);
+  // Let go of the walk with the right stick held east: the character stops and faces east.
+  await setPad(page, {right:[1, 0]});
+  await expect.poll(() => facing(page)).toBe(1);
+  const [x, y] = await position(page);
+  await page.waitForTimeout(1200);
+  expect(await position(page)).toEqual([x, y]);
+});
+
+test('the left stick walks diagonally on purpose, and straight with a wobble', async ({page}) => {
+  await enterWorld(page);
+  // 30° off north is still north.
+  await setPad(page, {left:[.5, -.866]});
+  await expect.poll(async () => (await position(page))[1], {timeout: 10_000}).toBeLessThanOrEqual(98);
+  expect((await position(page))[0]).toBe(100);
+  await setPad(page, {});
+  await page.waitForTimeout(800);
+  const [startX, startY] = await position(page);
+  // Pushed into the north-east corner: north-east, every step.
+  await setPad(page, {left:[.707, -.707]});
+  await expect.poll(async () => (await position(page))[1], {timeout: 10_000}).toBeLessThanOrEqual(startY - 2);
+  await setPad(page, {});
+  await page.waitForTimeout(1600);
+  const [x, y] = await position(page);
+  expect(x - startX).toBe(startY - y);
+});
+
+test('with "Bend the walk" on, the right stick bends a held D-pad walk diagonally and letting go walks straight', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.controller.bendWalk', 'true'));
+  await enterWorld(page);
   // Up with the right stick pushed right: north-east, every step.
-  await setPad(true, 1);
+  await setPad(page, {up:true, right:[1, 0]});
   await expect.poll(async () => (await position(page))[1], {timeout: 10_000}).toBeLessThanOrEqual(98);
   const [steeredX, steeredY] = await position(page);
   expect(steeredX - 100).toBe(100 - steeredY);
   // Let the stick go: straight north from the next step on. At most the
   // one diagonal already sent when the stick returned still walks.
-  await setPad(true, 0);
+  await setPad(page, {up:true});
   await expect.poll(async () => (await position(page))[1], {timeout: 10_000}).toBeLessThanOrEqual(steeredY - 3);
-  await setPad(false, 0);
+  await setPad(page, {});
   const [x] = await position(page);
   expect(x).toBeGreaterThanOrEqual(steeredX);
   expect(x).toBeLessThanOrEqual(steeredX + 1);

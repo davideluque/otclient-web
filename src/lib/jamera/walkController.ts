@@ -28,7 +28,7 @@ import type { WalkDirection } from '../net/common/types';
  * queued move includes time waiting for the tile, so it cannot measure RTT.
  * The same rule drives the pad, keyboard and joystick.
  *
- * Diagonals (numpad corners, right-stick steering) cost what the server
+ * Diagonals (numpad corners, left-stick corners, optional right-stick bending) cost what the server
  * charges (creature.cpp): the step occupies its tile for twice the
  * ground time (lastStepCost = 2), and one requested while a step is
  * still running waits 1.5× the remainder (getWalkDelay). The lookahead

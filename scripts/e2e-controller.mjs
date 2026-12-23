@@ -532,6 +532,16 @@ test('TV relaunch probes the host and ends a silent game session', async ({page}
   await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
 });
 
+test('TV relaunch without --metrics removes the readout a --metrics launch showed (#692)', async ({page}) => {
+  await fallbackSession(page);
+  await expect(page.locator('.game-metrics')).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('webOSRelaunch', {detail:{origin:location.origin}})));
+  await expect(page.locator('.game-metrics')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('metrics')).toBe(false);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('webOSRelaunch', {detail:{metrics:true}})));
+  await expect(page.locator('.game-metrics')).toBeVisible();
+});
+
 test('rolling a calibrated hat from north to northeast walks east', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await fallbackSession(page);

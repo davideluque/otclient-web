@@ -301,7 +301,8 @@ export class ChatManager {
       this.addSpeechBubble(msg, msg.position);
     }
 
-    this.bumpUnread();
+    // Lines kept out of the preview were already shown mid-screen: not unread.
+    if (msg.inPreview !== false) this.bumpUnread();
     for (const listener of this.messageListeners) listener(msg);
   }
 

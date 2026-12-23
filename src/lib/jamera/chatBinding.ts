@@ -6,13 +6,16 @@ import { createChatPresentation, type ChatPresentationHandle } from '../chat/Cha
 import type { NpcChatContext } from '../chat/npcContext';
 import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
+import { routeServerText } from '../chat/serverTextRouting';
 import { createGameMessageOverlay } from './gameMessageOverlay';
 import { loadSpellSlots, spellByWords } from '../spells';
 
 /**
  * Wires the chat stack to a live game session: server speak packets
- * (0xAA) land in the ChatManager, server text messages (0xB4 — login
- * MOTD, status lines) land in the default channel as "Server", channel
+ * (0xAA) land in the ChatManager, server text messages (0xB4 — status
+ * lines, console text) go to the middle overlay or the left preview by
+ * kind (chat/serverTextRouting.ts) and, mostly, the default channel's
+ * history as "Server", channel
  * open/close packets keep tabs in sync, and the input box sends through
  * the client. Registered after registerWireSkips so these handlers
  * override the discard consumers per opcode.
@@ -179,7 +182,8 @@ export function bindChat(
 
   dispatcher.on(op.TextMessage, (p) => {
     const { messageClass, text } = protocol.chat.parseTextMessage(p);
-    gameMessages.show(messageClass, text);
+    const route = routeServerText(messageClass);
+    if (route.middle) gameMessages.show(messageClass, text);
     if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass, text)) opts.onSmallStatus(text);
     if (messageClass === 'eventAdvance' && text === 'You are dead.') {
       try {
@@ -188,11 +192,13 @@ export function bindChat(
         debugConsole?.warn('[jamera] death handler failed:', e instanceof Error ? e.message : e);
       }
     }
+    if (!route.history) return;
     manager.handleMessage({
       senderName: 'Server',
       messageType: 'say',
       text,
       timestamp: Date.now(),
+      ...(route.preview ? {} : { inPreview: false }),
     });
   });
 

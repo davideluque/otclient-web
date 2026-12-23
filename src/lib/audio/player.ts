@@ -5,7 +5,7 @@ import { crossfade, moodAt, watchMood, type Mood, type Zone } from './music';
 interface Track {file:string; credit:string}
 type Playlists = Record<Mood,Track[]>;
 export function startMusic(position:() => WirePosition, volume:() => number, world:string, credit:(text:string)=>void,
-  controller = false, output = createSoundOutput(false)) {
+  controller = false, output = createSoundOutput(false), blocked = () => {}) {
   const base = new URL('audio/',document.baseURI);
   const abort = new AbortController();
   const {channels,context,primer} = output;
@@ -35,7 +35,8 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
         if (error instanceof DOMException && error.name === 'NotSupportedError' && c.el.src === source) {
           c.el.dispatchEvent(new Event('error'));
         }
-        // Autoplay denial can be retried on the next gesture.
+        // The browser wants a gesture first: retry on the next press and say so once.
+        if (error instanceof DOMException && error.name === 'NotAllowedError' && c.el.src !== primer && !disposed) blocked();
       });
     }
   }

@@ -2,20 +2,56 @@
   "tracks": {
     "town": [
       {
-        "file": "silence.mp3?mood=town",
-        "credit": "Original silent placeholder, CC0 1.0"
+        "file": "town-old-tower-inn.mp3",
+        "credit": "Medieval: The Old Tower Inn by RandomMind · CC0",
+        "author": "RandomMind",
+        "source": "https://opengameart.org/content/medieval-the-old-tower-inn",
+        "licence": "CC0 1.0",
+        "downloaded": "2026-12-23"
+      },
+      {
+        "file": "town-theme-rpg.mp3",
+        "credit": "Town Theme RPG by cynicmusic (Pixelsphere) · CC0",
+        "author": "cynicmusic",
+        "source": "https://opengameart.org/content/town-theme-rpg",
+        "licence": "CC0 1.0",
+        "downloaded": "2026-12-23"
       }
     ],
     "wilderness": [
       {
-        "file": "silence.mp3?mood=wilderness",
-        "credit": "Original silent placeholder, CC0 1.0"
+        "file": "wilderness-exploration.mp3",
+        "credit": "Medieval: Exploration by RandomMind · CC0",
+        "author": "RandomMind",
+        "source": "https://opengameart.org/content/medieval-exploration",
+        "licence": "CC0 1.0",
+        "downloaded": "2026-12-23"
+      },
+      {
+        "file": "wilderness-grasslands.mp3",
+        "credit": "GrassLands Theme by DST · CC0",
+        "author": "DST",
+        "source": "https://opengameart.org/content/grasslands-theme",
+        "licence": "CC0 1.0",
+        "downloaded": "2026-12-23"
       }
     ],
     "dungeon": [
       {
-        "file": "silence.mp3?mood=dungeon",
-        "credit": "Original silent placeholder, CC0 1.0"
+        "file": "dungeon-ambience.mp3",
+        "credit": "Dungeon Ambience by yd · CC0",
+        "author": "yd",
+        "source": "https://opengameart.org/content/dungeon-ambience",
+        "licence": "CC0 1.0",
+        "downloaded": "2026-12-23"
+      },
+      {
+        "file": "dungeon-dark-forest.mp3",
+        "credit": "Dark Forest Theme by cynicmusic (Pixelsphere) · CC0",
+        "author": "cynicmusic",
+        "source": "https://opengameart.org/content/dark-forest-theme",
+        "licence": "CC0 1.0",
+        "downloaded": "2026-12-23"
       }
     ]
   },

@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {expect,test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 
@@ -38,7 +39,7 @@ async function traceMusic(page) {
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
       const result = play.call(this);
-      const source = this.src.startsWith('data:') ? 'primer' : new URL(this.src).search;
+      const source = this.src.startsWith('data:') ? 'primer' : new URL(this.src).pathname;
       report('play',{source});
       result.catch(error => report('play rejected',{source,reason:error.name}));
       return result;
@@ -54,9 +55,11 @@ async function traceMusic(page) {
   return timeline;
 }
 
+// The walk checks the shipped manifest, so a renamed or missing track fails here.
+const manifest = JSON.parse(readFileSync(new URL('../public/audio/music.json',import.meta.url),'utf8'));
 const streamFor = mood => request => {
-  const url = new URL(request.url());
-  return url.pathname.endsWith('/silence.mp3') && url.searchParams.get('mood') === mood;
+  const file = new URL(request.url()).pathname.split('/audio/')[1];
+  return manifest.tracks[mood].some(track => track.file === file);
 };
 
 test('music stays unloaded when off or muted across login',async({page}) => {

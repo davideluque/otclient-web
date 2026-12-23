@@ -100,3 +100,94 @@ it('saves music and effects volume while muted without creating media or fetchin
     expect(fetch).not.toHaveBeenCalled();
   } finally {settings.destroy();}
 });
+
+it('retries a refused start on the next press and reports each refusal',async () => {
+  let allowed = false;
+  class GuardedAudio extends FakeAudio {
+    override play() {
+      if (!allowed && !this.src.startsWith('data:')) return Promise.reject(new DOMException('Needs a gesture','NotAllowedError'));
+      return super.play();
+    }
+  }
+  vi.stubGlobal('Audio',GuardedAudio);
+  const blocked = vi.fn();
+  const music = startMusic(position,()=>12,'Mock',vi.fn(),true,undefined,blocked);
+  try {
+    await vi.advanceTimersByTimeAsync(3200);
+    const track = channels.find(ch => ch.src.endsWith('.mp3'))!;
+    expect(track.paused).toBe(true);
+    expect(blocked).toHaveBeenCalledOnce();
+    document.dispatchEvent(new KeyboardEvent('keydown'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(blocked).toHaveBeenCalledTimes(2);
+    allowed = true;
+    document.dispatchEvent(new KeyboardEvent('keydown'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(track.paused).toBe(false);
+  } finally {music.destroy();}
+});
+
+it('pauses while the TV is in standby or the tab is hidden and resumes after',async () => {
+  let hidden = false;
+  const original = Object.getOwnPropertyDescriptor(Document.prototype,'hidden');
+  Object.defineProperty(document,'hidden',{configurable:true,get:() => hidden});
+  const music = startMusic(position,()=>12,'Mock',vi.fn());
+  try {
+    await vi.advanceTimersByTimeAsync(3200);
+    const track = channels.find(ch => ch.src.endsWith('.mp3'))!;
+    track.onplaying?.();
+    expect(track.paused).toBe(false);
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(channels.every(ch => ch.paused)).toBe(true);
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(track.paused).toBe(false);
+  } finally {
+    music.destroy();
+    Reflect.deleteProperty(document,'hidden');
+    if (original) Object.defineProperty(Document.prototype,'hidden',original);
+  }
+});
+
+it('leaves nothing playing after the session ends, so a new session plays one track',async () => {
+  const first = bindSoundSettings(true,position,'Mock');
+  await vi.dynamicImportSettled();
+  await vi.advanceTimersByTimeAsync(3200);
+  expect(channels.some(ch => !ch.paused && ch.src.endsWith('.mp3'))).toBe(true);
+  first.destroy();
+  expect(channels.every(ch => ch.paused)).toBe(true);
+  const firstSession = channels.length;
+  const second = bindSoundSettings(true,position,'Mock');
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(3200);
+    expect(channels.slice(0,firstSession).every(ch => ch.paused)).toBe(true);
+    expect(channels.filter(ch => !ch.paused && ch.src.endsWith('.mp3'))).toHaveLength(1);
+  } finally {second.destroy();}
+});
+
+it('tells the player once to press OK when the TV refuses to start music',async () => {
+  class RefusingAudio extends FakeAudio {
+    override play() {
+      return this.src.startsWith('data:') ? super.play() : Promise.reject(new DOMException('Needs a gesture','NotAllowedError'));
+    }
+  }
+  vi.stubGlobal('Audio',RefusingAudio);
+  const shown: string[] = [];
+  const watcher = new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node instanceof HTMLElement && node.classList.contains('storage-notice')) shown.push(node.textContent ?? '');
+    }
+  });
+  watcher.observe(document.body,{childList:true});
+  const settings = bindSoundSettings(true,position,'Mock');
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(3200);
+    document.dispatchEvent(new KeyboardEvent('keydown'));
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+    expect(shown).toEqual(['Press OK on the remote to start the music.']);
+  } finally {watcher.disconnect();settings.destroy();document.querySelector('.storage-notice')?.remove();}
+});

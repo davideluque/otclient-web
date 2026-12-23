@@ -120,6 +120,10 @@ After Developer Mode setup, `npm run tv:deploy` builds, installs and launches th
 
 Add `&playtest=1` to the game URL, for example `http://<host>:5173/jamera.html?proxy=ws://<host>:8090&playtest=1`, or run `npm run tv:launch -- --playtest` on the TV. You get an in-game checklist of fixes to try. Report each with `/pt <check> ok` or `/pt <check> bad <what you saw>`. Restart the proxy first. It saves the results to `.local/playtest/results.jsonl`, and `npm run playtest:report` summarizes them. [Playtest guide](docs/playtest.md)
 
+## Hosting
+
+To run the game on a Linux server so phones and the TV can play with your computer off, follow the [hosting guide](docs/hosting.md). [Where to host it](docs/hosting-where.md) compares regions and free tiers for players in Denmark and Spain.
+
 ## Project structure
 
 ```

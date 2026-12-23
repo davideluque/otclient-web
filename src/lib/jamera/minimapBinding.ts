@@ -30,8 +30,9 @@ export function bindMinimap(
   let visible = true;
   const explored = new ExploredMap();
   const storage = worldKey ? bindMapStorage(worldKey,explored) : null;
-  const pending = new Map<number,WirePosition>();
-  const record = (p: WirePosition) => { pending.set((p.z*65536+p.y)*65536+p.x,p); };
+  /** Locations to re-read on the next capture; `removed` marks ones the server explicitly emptied. */
+  const pending = new Map<number,{p: WirePosition; removed: boolean}>();
+  const record = (p: WirePosition, removed = false) => { pending.set((p.z*65536+p.y)*65536+p.x,{p,removed}); };
   world.onMapTileChanged = record;
   for (const tile of world.knownTiles()) record(tile);
 
@@ -74,16 +75,18 @@ export function bindMinimap(
   function capture() {
     if (!datIndex()) return;
     if (world.playerCreatureId && (world.playerX !== lastX || world.playerY !== lastY || world.playerZ !== lastZ)) captureViewport();
-    for (const p of pending.values()) {
+    for (const {p,removed} of pending.values()) {
       const items = world.getTile(p.x,p.y,p.z)?.items;
       // A tile the server has not sent is unknown, not black: never overwrite what was explored.
-      if (!items) continue;
+      // One the server explicitly emptied is known to be bare, so it paints black like before.
+      if (!items) { if (removed) explored.set(p.x,p.y,p.z,0); continue; }
       let color: number | null = null;
       for (let i=items.length-1;i>=0 && color===null;i--) color = itemColor(items[i].id);
       explored.set(p.x,p.y,p.z,color ?? 0);
     }
     pending.clear();
   }
+  let paintedKey = '';
   let lastFlush = Date.now();
   function save() { capture(); lastFlush = Date.now(); void storage?.flush(); }
   function hidden() { if (document.hidden) save(); }
@@ -96,7 +99,13 @@ export function bindMinimap(
         if (x >= 0 && y >= 0 && x <= 65535 && y <= 65535) void storage.load(chunkKey(x,y,world.playerZ));
       }
     }
-    if (visible) minimap.refresh();
+    // Repaint only when the picture can differ: the center moved or an explored colour
+    // changed (a captured tile, a chunk loaded from storage, a forget). Each repaint is a
+    // canvas upload, so an identical one every 400 ms is wasted work.
+    if (visible) {
+      const key = `${world.playerX}:${world.playerY}:${world.playerZ}:${explored.revision}`;
+      if (key !== paintedKey) { paintedKey = key; minimap.refresh(); }
+    }
     if (storage && Date.now() - lastFlush >= FLUSH_MS) { lastFlush = Date.now(); void storage.flush(); }
     if (storage?.active) storage.release(explored.trim(MAX_RESIDENT_CHUNKS,chunkKey(world.playerX,world.playerY,world.playerZ)));
   }, REFRESH_MS);

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FLUSH_MS, bindMinimap } from '../lib/jamera/minimapBinding';
 import { DatAttr, type ThingType } from '../lib/dat';
@@ -78,5 +79,34 @@ describe('explored map storage', () => {
     expect(writes.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(writes.mock.calls.length).toBeLessThanOrEqual(4);
     binding.destroy();
+  });
+});
+
+describe('explored map storage round trip', () => {
+  it('repaints colours loaded from storage although no tile or position changed', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+    const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+    const first = bindMinimap(makeWorld(), () => datIndex, document.body, 'w');
+    await vi.advanceTimersByTimeAsync(400);
+    await settle();
+    first.destroy(); // flushes the captured viewport
+    await settle();
+
+    // Back in the same world: the server has not sent these tiles yet, and the player stands still.
+    const world = { ...makeWorld(), getTile: () => undefined } as unknown as GameWorld;
+    const second = bindMinimap(world, () => datIndex, document.body, 'w');
+    const refresh = vi.spyOn(second.minimap, 'refresh');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+      await settle();
+      expect(refresh).toHaveBeenCalledTimes(2);
+    });
+    second.destroy();
   });
 });

@@ -51,6 +51,8 @@ type Updates = Map<number,Map<number,number>>;
 export class ExploredMap {
   private chunks = new Map<number,Uint8Array>();
   private dirty: Updates = new Map();
+  /** Bumps whenever a painted colour can differ: a cell changed, a stored chunk loaded, or the map cleared. */
+  revision = 0;
 
   get(x: number,y: number,z: number): number | null {
     if (x < 0 || y < 0 || x > 65535 || y > 65535) return null;
@@ -64,12 +66,14 @@ export class ExploredMap {
     if (!cells) { cells = new Uint8Array(CELLS).fill(UNSEEN); this.chunks.set(key,cells); }
     if (cells[index] === color) return;
     cells[index] = color;
+    this.revision++;
     let changes = this.dirty.get(key);
     if (!changes) { changes = new Map(); this.dirty.set(key,changes); }
     changes.set(index,color);
   }
 
   load(key: number, cells: Uint8Array): void {
+    this.revision++;
     const live = this.chunks.get(key);
     if (!live) { this.chunks.set(key,cells); return; }
     for (let i=0; i<CELLS; i++) if (live[i] === UNSEEN) live[i] = cells[i];
@@ -91,7 +95,7 @@ export class ExploredMap {
     return changes;
   }
 
-  clear(): void { this.chunks.clear(); this.dirty.clear(); }
+  clear(): void { this.chunks.clear(); this.dirty.clear(); this.revision++; }
 
   /** Drop clean chunks farthest from `center` until at most `max` remain. Returns the dropped keys. */
   trim(max: number, center: number): number[] {
@@ -135,7 +139,8 @@ export function bindMapStorage(world: string, map: ExploredMap) {
   let ready = false;
   const epochKey = [world,-1];
   let serial: Promise<void> = database.then(db => new Promise<void>(resolve => {
-    if (!db) { resolve(); return; }
+    // No database this session: stop asking, so loads return straight away instead of queueing.
+    if (!db) { disabled = true; resolve(); return; }
     ready = true;
     try {
       const read = db.transaction('chunks').objectStore('chunks').get(epochKey);
@@ -157,20 +162,25 @@ export function bindMapStorage(world: string, map: ExploredMap) {
     if (disabled || requested.has(key)) return;
     requested.add(key);
     const version = generation;
+    // Every path that did not read the chunk unmarks it so a later tick asks again. A key left
+    // marked was never re-read that session and its explored tiles stayed black (#625). A newer
+    // generation already cleared the set, so a stale load must not touch it.
+    const retry = () => { if (version === generation) requested.delete(key); };
     await serial;
     const db = await database;
-    if (!db || disabled || version !== generation) return;
+    if (!db || disabled || version !== generation) { retry(); return; }
     try {
       const store = db.transaction('chunks').objectStore('chunks');
       const marker = store.get(epochKey);
       const read = store.get([world,key]);
       read.onsuccess = () => {
+        // reconcileEpoch clears `requested` itself when another tab forgot this world.
         if (version !== generation || !reconcileEpoch(marker.result) || !(read.result instanceof Uint8Array)) return;
         const cells = decodeChunk(read.result);
         if (cells) map.load(key,cells);
       };
-      read.onerror = () => requested.delete(key);
-    } catch { requested.delete(key); }
+      read.onerror = retry;
+    } catch { retry(); }
   }
 
   function flush() {

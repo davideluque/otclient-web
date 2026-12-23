@@ -478,16 +478,6 @@ const login = mountLoginScreen(root, {
       ...tvSettings.slice().reverse(),
       ...soundSettings.entries,
       {
-        kind: 'action', section: 'Display' as const, label: 'Forget explored map',
-        hint: 'Clears the minimap colours saved on this device for this world.',
-        run: () => {
-          const sheet = showActionSheet({title:'Forget the explored map for this world?',actions:[
-            {label:'Forget map',onSelect:() => teardownMinimap?.forget()},
-          ]});
-          sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
-        },
-      },
-      {
         kind: 'toggle',
         section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',
         hint: 'Shows frame rate and walking delay on screen.',
@@ -542,6 +532,17 @@ const login = mountLoginScreen(root, {
         set: (on: boolean) => screenWakeLock?.setEnabled(on),
       }
       ]),
+      // Last in Display: a rare, destructive action stays out of the way of everyday choices.
+      {
+        kind: 'action', section: 'Display' as const, label: 'Forget explored map',
+        hint: 'Clears the minimap colours saved on this device for this world.',
+        run: () => {
+          const sheet = showActionSheet({title:'Forget the explored map for this world?',actions:[
+            {label:'Forget map',onSelect:() => teardownMinimap?.forget()},
+          ]});
+          sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
+        },
+      },
     ]);
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
     // a lag trace; otherwise the saved Show metrics choice applies. A TV

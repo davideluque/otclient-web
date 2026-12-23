@@ -77,11 +77,17 @@ describe('bindMinimap', () => {
 });
 
 describe('bindMinimap refresh', () => {
-  it('skips a timer repaint until the center, a tile or the .dat changes', () => {
+  it('skips a timer repaint until the center or an explored colour changes', () => {
     vi.useFakeTimers();
     try {
-      const world = { playerX: 10, playerY: 20, playerZ: 7, tileRevision: 0, getTile: () => undefined };
-      const binding = bindMinimap(world as unknown as GameWorld, () => new Map());
+      const ground = { id: 1, attrs: new Map([[DatAttr.MinimapColor, 24]]) } as unknown as ThingType;
+      const stone = { id: 2, attrs: new Map([[DatAttr.MinimapColor, 86]]) } as unknown as ThingType;
+      const tile = { x: 10, y: 20, z: 7, items: [{ id: 1 }] };
+      const world = {
+        playerX: 10, playerY: 20, playerZ: 7, playerCreatureId: 0, tileRevision: 0,
+        knownTiles: () => [tile], getTile: (x: number, y: number) => (x === 10 && y === 20 ? tile : undefined),
+      } as unknown as GameWorld & { playerX: number; tileRevision: number; onMapTileChanged?: (p: object, removed: boolean) => void };
+      const binding = bindMinimap(world, () => new Map([[1, ground], [2, stone]]));
       const refresh = vi.spyOn(binding.minimap, 'refresh');
       const repaints = (): number => {
         refresh.mockClear();
@@ -92,9 +98,43 @@ describe('bindMinimap refresh', () => {
       expect(repaints()).toBe(0);
       world.playerX++;
       expect(repaints()).toBe(1);
+      // A tile change that leaves its minimap colour alone (a creature stepping on it) repaints nothing.
       world.tileRevision++;
+      world.onMapTileChanged?.(tile, false);
+      expect(repaints()).toBe(0);
+      tile.items = [{ id: 2 }];
+      world.onMapTileChanged?.(tile, false);
       expect(repaints()).toBe(1);
       expect(repaints()).toBe(0);
+      binding.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('paints an explicitly emptied tile black but keeps one the server never resent', () => {
+    vi.useFakeTimers();
+    try {
+      const ground = { id: 1, attrs: new Map([[DatAttr.MinimapColor, 24]]) } as unknown as ThingType;
+      const tiles = new Map([['10,20', { x: 10, y: 20, z: 7, items: [{ id: 1 }] }], ['11,20', { x: 11, y: 20, z: 7, items: [{ id: 1 }] }]]);
+      const world = {
+        playerX: 10, playerY: 20, playerZ: 7, playerCreatureId: 0,
+        knownTiles: () => tiles.values(), getTile: (x: number, y: number) => tiles.get(x + ',' + y),
+      } as unknown as GameWorld & { onMapTileChanged?: (p: object, removed: boolean) => void };
+      const binding = bindMinimap(world, () => new Map([[1, ground]]));
+      vi.advanceTimersByTime(400);
+      const colorAt = vi.fn();
+      vi.spyOn(binding.minimap, 'refresh').mockImplementation(colorAt);
+      // Gone from the live map without a removal: still explored, nothing to repaint.
+      tiles.delete('11,20');
+      world.onMapTileChanged?.({ x: 11, y: 20, z: 7 }, false);
+      vi.advanceTimersByTime(400);
+      expect(colorAt).not.toHaveBeenCalled();
+      // The server emptied it: the colour changes to black.
+      tiles.delete('10,20');
+      world.onMapTileChanged?.({ x: 10, y: 20, z: 7 }, true);
+      vi.advanceTimersByTime(400);
+      expect(colorAt).toHaveBeenCalledTimes(1);
       binding.destroy();
     } finally {
       vi.useRealTimers();

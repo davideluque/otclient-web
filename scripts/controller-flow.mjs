@@ -207,9 +207,9 @@ export async function controllerFlow(page, url, production = false, interruptedL
     await page.evaluate(() => { window.testPad.connected = true; });
     await press(page,15,false); await tap(page,9);
     await until(() => page.evaluate(() => document.documentElement.classList.contains('pad-input')), 'controller resumes');
-    // That Options press opened the game menu; Options closes it again.
-    await until(() => page.evaluate(() => !!document.querySelector('.game-menu-pane.open')), 'game menu after resume');
-    await tap(page,9);
+    // The waking Options press may open the game menu (or be spent selecting the pad): leave it closed.
+    await delay(300);
+    if (await page.evaluate(() => !!document.querySelector('.game-menu-pane.open'))) await tap(page,9);
     await until(() => page.evaluate(() => !document.querySelector('.game-menu-pane.open')), 'game menu closed');
   }
   if (production) {

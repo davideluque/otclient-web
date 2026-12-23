@@ -1,4 +1,4 @@
-import { dialog } from './focus';
+import { closeDialog, dialog } from './focus';
 import { buttonName, liveText } from './buttonNames';
 import { PROMPT_RANGE } from './npcNearby';
 import type { TalkTarget } from './worldControls';
@@ -42,6 +42,8 @@ const MAX_LINES = 8;
  */
 export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Conversation {
   const name = npc.name || 'NPC';
+  /** The Type… field's label; the on-screen keyboard it opens is titled with it. */
+  const fieldLabel = 'Say to ' + name;
   const panel = dialog('Talk to ' + name);
   panel.el.classList.add('npc-talk');
   const log = document.createElement('div');
@@ -77,6 +79,10 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     closed = true;
     unlisten?.();
     stopLegend?.();
+    // The keyboard is its own body-level dialog: close it too (with its #717 cleanup), or it keeps blocking walking.
+    for (const keyboard of document.querySelectorAll('.pad-keyboard')) {
+      if (keyboard.getAttribute('aria-label') === fieldLabel) closeDialog(keyboard);
+    }
     panel.close();
   }
   function choices() {
@@ -102,7 +108,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     const field = document.createElement('input');
     field.type = 'text';
     field.maxLength = 255;
-    field.setAttribute('aria-label','Say to ' + name);
+    field.setAttribute('aria-label', fieldLabel);
     content.appendChild(field);
     const row = document.createElement('div');
     row.className = 'phrase-buttons';

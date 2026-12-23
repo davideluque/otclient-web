@@ -238,3 +238,23 @@ describe('shop focus follows real pad input (#720 review)', () => {
     pane.destroy();
   });
 });
+
+describe('closing the conversation from outside (#720 review)', () => {
+  it('also closes the on-screen keyboard opened from Type…, through its cleanup', async () => {
+    const { dialog } = await import('../lib/gamepad/focus');
+    const talk = openNpcConversation({id:70, name:'Sam'}, {say: () => {}, distance: () => 1});
+    [...talk.el.querySelectorAll('button')].find(b => b.textContent === 'Type…')?.click();
+    // focus.ts textEntry titles the keyboard with the field's label (happy-dom has no layout to drive it).
+    const label = talk.el.querySelector('input')?.getAttribute('aria-label') ?? '';
+    const keyboard = dialog(label);
+    keyboard.el.classList.add('pad-keyboard');
+    const cleanup = vi.fn();
+    keyboard.onClose(cleanup);
+    const other = dialog('Phrase text');
+    other.el.classList.add('pad-keyboard'); // someone else's keyboard is left alone
+    talk.close();
+    expect(keyboard.el.isConnected).toBe(false);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(other.el.isConnected).toBe(true);
+  });
+});

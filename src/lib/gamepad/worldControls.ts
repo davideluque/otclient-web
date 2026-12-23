@@ -140,6 +140,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const expected = armedKey === undefined ? shownKey : armedKey;
     armedKey = undefined;
     const target = decide();
+    // The faced tile has not arrived: R3 waits silently (#713), whatever NPC is about.
+    if (target?.tile.loaded === false) return '';
     if (!target?.verb) return nearby && !fighting ? 'Move closer to talk to ' + nearby.name : 'Nothing to do here';
     // The world changed since the press began or the prompt was drawn: send
     // nothing; the next frame redraws the prompt.
@@ -269,7 +271,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       return 'Walk onto ' + target.tile.walkOnTransition;
     }
     // Never offer Talk where the NPC cannot hear it.
-    if (still && playing && nearby && !nearby.canHear && !fighting && !target?.verb) return 'Move closer to talk to ' + nearby.name;
+    if (still && playing && nearby && !nearby.canHear && !fighting && !target?.verb && target?.tile.loaded !== false) {
+      return 'Move closer to talk to ' + nearby.name;
+    }
     return '';
   }
   /** Where the character faces once its step has finished, or null while it is still moving. */

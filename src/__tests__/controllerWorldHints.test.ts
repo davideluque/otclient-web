@@ -356,9 +356,14 @@ describe('an NPC close by but not in front (#694)', () => {
     const t = live({'101,100': {loaded:false}}, 0, [npcAt(102, 101)]);
     expect(settled(t)).toBe('');
     const talk = vi.fn();
-    t.controls.use(talk);
+    expect(t.controls.use(talk)).toBe('');
     expect(talk).not.toHaveBeenCalled();
     t.controls.destroy();
+    vi.restoreAllMocks();
+    const far = live({'101,100': {loaded:false}}, 0, [npcAt(103, 100)]);
+    expect(settled(far)).toBe('');
+    expect(far.controls.use(talk)).toBe('');
+    far.controls.destroy();
   });
 
   it('lets a door in front win and offers the NPC on hold', () => {

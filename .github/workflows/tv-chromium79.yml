@@ -22,6 +22,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run tv:build
+      - run: npm run check:public -- dist-tv
       - name: Install legacy driver outside the checkout
         run: npm install --prefix "$RUNNER_TEMP/legacy" puppeteer@2.0.0
       - name: Exercise both TV resolutions

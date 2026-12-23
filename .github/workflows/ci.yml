@@ -22,6 +22,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The repository and the site are public: no Tibia files, no secrets.
+      - run: npm run check:public
       - run: npm run lint
       - run: npm run build
       - run: npm run typecheck:proxy

@@ -89,6 +89,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   let padLabels = {activate:'', back:'', previous:'', next:'', reset:''};
   // A mouse or finger picks either side directly, so only buttons and keys dim the other side.
   let pointerInput = false;
+  let legendShown = false;
   let sectionsShown: SettingsSection[] = [];
   let previousFocus: HTMLElement | null = null;
   // The row last focused in each section during this visit, where going back in lands.
@@ -102,9 +103,13 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     help.textContent = entry ? hintOf(entry) : '';
     const onTab = tabs.contains(document.activeElement);
     el.dataset.focus = pointerInput ? '' : onTab ? 'sections' : panel.contains(document.activeElement) ? 'options' : '';
-    legend.hidden = !controllerInput;
+    if (controllerInput) legendShown = true;
+    // Once shown, the legend only turns invisible: hiding it would resize the list under
+    // a mouse press, and the release would then land on another row.
+    legend.hidden = !legendShown;
+    legend.style.visibility = controllerInput ? '' : 'hidden';
     legend.textContent = '';
-    if (!controllerInput) return;
+    if (!legendShown) return;
     function keys(labels:string[], description:string) {
       const group = element('span','');
       for (const key of labels) group.appendChild(element('kbd','',key));
@@ -408,7 +413,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   refresh();
   return {el, refresh, close, open() {
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    controllerInput = pointerInput = false;
+    controllerInput = pointerInput = legendShown = false;
     lastRow.clear();
     el.classList.add('open');
     refresh();

@@ -313,3 +313,16 @@ it('dims the other side only for buttons and keys, not for a mouse or finger', (
   pad('right');
   expect(pane.el.dataset.focus).toBe('options');
 });
+
+it('keeps the legend\'s space when a mouse takes over, so a press and its release hit the same row', () => {
+  const {pane, pad} = setup();
+  pane.open();
+  const legend = pane.el.querySelector<HTMLElement>('.settings-legend')!;
+  expect(legend.hidden).toBe(true);
+  pad('right');
+  expect(legend.hidden).toBe(false);
+  expect(legend.style.visibility).toBe('');
+  pane.el.dispatchEvent(new Event('pointerdown'));
+  expect(legend.hidden).toBe(false);
+  expect(legend.style.visibility).toBe('hidden');
+});

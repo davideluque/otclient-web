@@ -36,21 +36,23 @@ describe('createKeyboard', () => {
     expect(kb.heldDirection).toBeNull();
   });
 
-  it('hands over a key pressed and released between two looks, once', () => {
+  it('hands over keys pressed and released between two looks, in order and once', () => {
     kb = createKeyboard();
     press('ArrowRight');
     release('ArrowRight');
     expect(kb.heldDirection).toBeNull();
-    expect(kb.takeTap()).toBe(Direction.East);
-    expect(kb.takeTap()).toBeNull();
+    press('ArrowUp');
+    release('ArrowUp');
+    expect(kb.takeTaps()).toEqual([Direction.East, Direction.North]);
+    expect(kb.takeTaps()).toEqual([]);
   });
 
   it('does not repeat a press that was already seen while held', () => {
     kb = createKeyboard();
     press('ArrowRight');
-    expect(kb.takeTap()).toBeNull();
+    expect(kb.takeTaps()).toEqual([]);
     release('ArrowRight');
-    expect(kb.takeTap()).toBeNull();
+    expect(kb.takeTaps()).toEqual([]);
   });
 
   it('forgets an unseen tap when the window loses focus or the key becomes a turn', () => {
@@ -58,10 +60,10 @@ describe('createKeyboard', () => {
     press('ArrowRight');
     release('ArrowRight');
     window.dispatchEvent(new Event('blur'));
-    expect(kb.takeTap()).toBeNull();
+    expect(kb.takeTaps()).toEqual([]);
     press('ArrowRight');
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', ctrlKey: true, repeat: true }));
-    expect(kb.takeTap()).toBeNull();
+    expect(kb.takeTaps()).toEqual([]);
   });
 
   it('numpad corners walk diagonally, by physical key whatever Num Lock says', () => {

@@ -51,6 +51,8 @@ export interface WalkControllerOptions {
   world: GameWorld;
   /** Currently held direction across all input devices, or null. */
   getHeldDirection: () => WalkDirection | null;
+  /** Presses that came and went between two ticks, in order. Read once per tick, after getHeldDirection. */
+  takeTaps?: () => WalkDirection[];
   /** Recheck a held input just before sending its next move between input frames. */
   canRepeat?: (dir: WalkDirection) => boolean;
   /**
@@ -189,6 +191,10 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       }
       press = held === null ? null : { dir: held, sentAt: null };
     }
+    // Presses the page was too busy to see held. The same rule applies: one
+    // rolled through on the way to a direction held now is not a tap.
+    const taps = opts.takeTaps?.().filter((tap) => held === null || isDiagonal(tap)) ?? [];
+    if (taps.length > 0) owed = [...owed, ...taps].slice(-MAX_OWED_TAPS);
     // Owed taps go first, in order; then the held press's own move.
     const firstMove = owed.length === 0 && press !== null && press.sentAt === null;
     const dir = owed[0] ?? press?.dir ?? null;

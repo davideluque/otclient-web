@@ -50,11 +50,11 @@ export interface KeyboardHandle {
   /** The currently held movement direction (diagonals included), or null. */
   readonly heldDirection: WalkDirection | null;
   /**
-   * The direction of a key pressed and released since the last call, or null.
+   * The directions of keys pressed and released since the last call, in order.
    * A page that stalls longer than a tap gets both events at once, and
    * `heldDirection` never shows it. Call this at every look at the input.
    */
-  takeTap(): WalkDirection | null;
+  takeTaps(): WalkDirection[];
   /** Remove all listeners. */
   destroy(): void;
 }
@@ -88,9 +88,9 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // Ordered stack of pressed movement keys — most recent at end.
   const moveStack: string[] = [];
 
-  // Keys pressed since the last takeTap, and the last of those released again.
+  // Keys pressed since the last takeTaps, and those of them released again.
   const unseen = new Set<string>();
-  let tap: WalkDirection | null = null;
+  let taps: WalkDirection[] = [];
 
   function recalcDirection() {
     // Walk the stack from most recent → oldest. First match wins.
@@ -137,7 +137,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     if (!heldKeys.has(e.code)) return;
     heldKeys.delete(e.code);
     const action = bindings[e.code];
-    if (unseen.delete(e.code) && action?.type === 'move') tap = action.dir;
+    if (unseen.delete(e.code) && action?.type === 'move') taps.push(action.dir);
     const idx = moveStack.indexOf(e.code);
     if (idx !== -1) moveStack.splice(idx, 1);
     recalcDirection();
@@ -148,7 +148,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   function onBlur() {
     heldKeys.clear();
     unseen.clear();
-    tap = null;
+    taps = [];
     moveStack.length = 0;
     heldDirection = null;
   }
@@ -159,9 +159,9 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   return {
     get heldDirection() { return heldDirection; },
-    takeTap() {
-      const taken = tap;
-      tap = null;
+    takeTaps() {
+      const taken = taps;
+      taps = [];
       unseen.clear();
       return taken;
     },

@@ -186,7 +186,7 @@ export async function checkLayout(page, info, width, height) {
   await expect(page.locator('.settings-pane')).toBeHidden();
   for (const [label,selector,passive] of [
     ['Skills','.skill-pane',true],['Inventory','.inventory-screen'],['Battle','.battle-list',true],
-    ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],['Hotkeys','.spell-customizer'],
+    ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],
     ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test the buttons','[data-pad-dialog]'],
   ]) {
     const settingsTool = label === 'Calibrate controller' || label === 'Test the buttons';

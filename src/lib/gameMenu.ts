@@ -1,23 +1,19 @@
 /**
- * Game menu — hamburger button that slides in a pane of menu entries.
- * Self-contained component (joystick.ts pattern). This is the planned
- * future home for what the temporary top-right Dev panel does today:
- * contextual entries (skills, settings, dev toggles, logout) living in
- * one mobile-friendly surface.
+ * Game menu (#748) — the hamburger button (Options on a controller) opens a
+ * short list of names at the right edge, related entries together. It fits one
+ * screen; on a small phone the list fades out where it goes on.
+ * Self-contained component (joystick.ts pattern).
  */
+import { onPadChange, padInput, showHints, updateFade, watchFade, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
 
 export interface GameMenuItem {
   label: string;
   onSelect: () => void;
   /** Checked each time the menu opens, e.g. controller entries once a pad is found. */
   visible?: () => boolean;
-  /** One plain sentence under the label for an entry whose name is not enough. */
-  hint?: string;
-  /** Marks an entry whose name says everything; see ExplainedMenuItem. */
-  obvious?: true;
+  /** Neighbours with the same group stay together; a thin line separates groups. */
+  group?: string;
 }
-/** A menu entry the game shows: it has a hint, or is marked obvious. */
-export type ExplainedMenuItem = GameMenuItem & ({hint: string} | {obvious: true});
 
 export interface GameMenuHandle {
   readonly el: HTMLElement;
@@ -36,40 +32,65 @@ function ensureStyles(): void {
   style.textContent = `
     .game-menu-btn {
       position: fixed; top: calc(8px + var(--game-inset-top, env(safe-area-inset-top, 0px))); right: calc(8px + var(--game-inset-right, env(safe-area-inset-right, 0px)));
-      width: 40px; height: 40px; border-radius: 10px;
-      background: rgba(22,22,22,0.9); color: #e0e0e0;
-      border: 1px solid #9a9a9a; font-size: 1.1rem;
+      width: 40px; height: 40px; border-radius: 4px;
+      background: var(--gp-raised); color: var(--gp-text);
+      border: 2px solid var(--gp-frame); font-size: 1.1rem;
       z-index: 41; cursor: pointer; touch-action: manipulation;
     }
-    .game-menu-pane {
-      position: fixed; top: 0; right: 0; bottom: 0; width: min(75vw, 260px);
-      background: rgba(20,20,20,0.98); color: #e0e0e0;
-      border-left: 1px solid #9a9a9a;
-      font-family: system-ui, sans-serif; font-size: 0.84rem;
-      z-index: 40; padding: calc(56px + var(--game-inset-top, env(safe-area-inset-top, 0px))) var(--game-inset-right, env(safe-area-inset-right, 0px)) calc(12px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) 0;
-      transform: translateX(100%); transition: transform 0.2s ease;
-      display: flex; flex-direction: column;
-      overflow-y: auto;
+    /* The look is ui/gamePanel.css. */
+    .game-menu-pane.gp-panel {
+      display: none; top: 0; right: 0; bottom: 0; width: min(75vw, 280px); z-index: 40;
+      border-width: 0 0 0 2px; border-radius: 0;
+      padding: calc(8px + var(--game-inset-top, env(safe-area-inset-top, 0px))) calc(12px + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(12px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) 12px;
     }
-    .game-menu-pane.open { transform: translateX(0); }
-    .game-menu-pane button {
-      background: none; border: none; color: #e0e0e0; text-align: left;
-      padding: 12px 18px; font-size: 0.84rem; cursor: pointer;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-      flex: none;
+    .game-menu-pane.gp-panel.open { display: flex; }
+    .game-menu-pane .gp-head { min-height: 40px; align-items: center; }
+    /* On its own line: beside the title it would cut that off. */
+    .tv-build-stamp { flex: none; padding: 0 calc(8*var(--gp-u)); color: var(--gp-soft); font-size: calc(14*var(--gp-u)); line-height: 1.2; font-weight: 500; white-space: nowrap; }
+    .game-menu-list { display: flex; flex-direction: column; margin-top: 6px; }
+    .game-menu-list button {
+      flex: 0 0 auto; box-sizing: border-box; min-height: 44px; padding: 0 12px; overflow: hidden;
+      background: none; border: 2px solid transparent; border-radius: 3px; text-align: left; white-space: nowrap; text-overflow: ellipsis;
     }
-    .game-menu-pane button:active { background: rgba(255,255,255,0.12); }
-    .game-menu-hint { display: block; margin-top: 3px; color: #a9a8a0; font-size: 0.72rem; line-height: 1.25; }
+    .game-menu-list button[hidden] { display: none; }
+    .game-menu-list .starts-group { margin-top: 13px; position: relative; overflow: visible; }
+    .game-menu-list .starts-group::before { content: ''; position: absolute; left: 10px; right: 10px; top: -9px; border-top: 1px solid var(--gp-divider); }
+    .game-menu-list button:active { background: var(--gp-raised); }
+    .pad-active .game-menu-pane .game-menu-list button:focus, .game-menu-pane .game-menu-list button:focus {
+      outline: none !important; background: var(--gp-selected-fill); border-color: var(--gp-selected); color: #fff;
+    }
     .game-menu-backdrop {
       position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.4);
-      z-index: 39; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+      z-index: 39; opacity: 0; pointer-events: none;
     }
     .game-menu-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    /* TV: inside the 5% margins, and low enough rows for every entry at each text size. */
+    .tv-layout .game-menu-btn { z-index: 39; }
+    .tv-layout .game-menu-pane.gp-panel {
+      top: 5vh; right: 5vw; bottom: auto; max-height: 90vh; width: calc(330*var(--gp-u));
+      border-width: 2px; border-radius: 4px; padding: calc(10*var(--gp-u)) calc(14*var(--gp-u));
+    }
+    .tv-layout .game-menu-pane .gp-head { min-height: 0; padding: 0 calc(8*var(--gp-u)); }
+    .tv-layout .game-menu-list { margin-top: calc(4*var(--gp-u)); }
+    .tv-layout .game-menu-list button { flex: 0 1 calc(42*var(--gp-u)); min-height: calc(30*var(--gp-u)); padding: 0 calc(10*var(--gp-u)); }
+    .tv-layout .game-menu-list .starts-group { margin-top: calc(9*var(--gp-u)); }
+    .tv-layout .game-menu-list .starts-group::before { top: calc(-6*var(--gp-u)); }
+    /* Big screen chosen on a phone keeps rows for a finger. */
+    @media (max-width: 899px), (max-height: 499px) {
+      .tv-layout .game-menu-list button { flex: 0 0 auto; min-height: 44px; }
+    }
+    .game-menu-pane .gp-hints { padding: 0 calc(8*var(--gp-u)); }
   `;
   document.head.appendChild(style);
 }
 
-export function createGameMenu(items: GameMenuItem[], parent: HTMLElement = document.body): GameMenuHandle {
+export function createGameMenu(
+  items: GameMenuItem[],
+  parent: HTMLElement = document.body,
+  /** The names of the pad in use, for the line of hints. */
+  buttonName: () => PanelButtonName | null = () => null,
+): GameMenuHandle {
   ensureStyles();
 
   const el = document.createElement('div');
@@ -83,48 +104,86 @@ export function createGameMenu(items: GameMenuItem[], parent: HTMLElement = docu
   backdrop.className = 'game-menu-backdrop';
 
   const pane = document.createElement('div');
-  pane.className = 'game-menu-pane';
+  pane.className = 'game-menu-pane gp-panel';
+  const head = document.createElement('div');
+  head.className = 'gp-head';
+  const title = document.createElement('div');
+  title.className = 'gp-title';
+  title.textContent = 'Menu';
+  head.appendChild(title);
+  const list = document.createElement('div');
+  list.className = 'game-menu-list gp-list';
+  const hints = document.createElement('div');
+  hints.className = 'gp-hints';
+  pane.append(head, list, hints);
 
   el.append(btn, backdrop, pane);
   parent.appendChild(el);
 
   let shown: GameMenuItem[] = [];
+  const isOpen = () => pane.classList.contains('open');
+  function drawHints(): void {
+    showHints(hints, padInput() ? buttonName() : null, [[['cross'], 'Select'], [['circle'], 'Back']]);
+  }
+  /** Which entries there are, and where a group begins, depend on what is visible now. */
+  function arrange(): void {
+    let previous: GameMenuItem | null = null;
+    shown.forEach((item, i) => {
+      const button = list.children[i] as HTMLElement;
+      button.hidden = !!item.visible && !item.visible();
+      if (button.hidden) return;
+      button.classList.toggle('starts-group', previous !== null && previous.group !== item.group);
+      previous = item;
+    });
+  }
+  function selectFirst(): void {
+    list.querySelector<HTMLElement>('button:not([hidden])')?.focus({ preventScroll: true });
+    list.scrollTop = 0;
+  }
   const open = (): void => {
-    shown.forEach((item, i) => { (pane.children[i] as HTMLElement).hidden = !!item.visible && !item.visible(); });
+    arrange();
+    drawHints();
     pane.classList.add('open'); backdrop.classList.add('open');
+    list.scrollTop = 0;
+    updateFade(list);
+    // A finger or mouse needs no selected entry.
+    if (padInput() || document.documentElement.classList.contains('tv-layout')) {
+      selectFirst();
+    }
   };
   const close = (): void => { pane.classList.remove('open'); backdrop.classList.remove('open'); };
 
-  btn.addEventListener('click', () => {
-    if (pane.classList.contains('open')) close();
-    else open();
-  });
+  btn.addEventListener('click', () => { if (isOpen()) close(); else open(); });
   backdrop.addEventListener('click', close);
+  hints.addEventListener('pad-input', event => {
+    if ((event as CustomEvent<PadInputDetail>).detail.input !== 'back') return;
+    event.preventDefault();
+    close();
+  });
+  const stopPad = onPadChange(() => {
+    if (!isOpen()) return;
+    const selected = document.activeElement;
+    arrange(); // An entry can belong to the controller or to touch only.
+    drawHints();
+    if (selected instanceof HTMLElement && selected.hidden) selectFirst();
+  });
+  const stopFade = watchFade(list);
 
   function setItems(next: GameMenuItem[]): void {
     shown = next;
-    pane.replaceChildren();
-    for (const item of next) {
+    list.replaceChildren(...next.map(item => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = item.label;
-      if (item.hint) {
-        // The label stays the button's name; the hint describes it.
-        b.setAttribute('aria-label', item.label);
-        const hint = document.createElement('span');
-        hint.className = 'game-menu-hint';
-        hint.textContent = item.hint;
-        b.appendChild(hint);
-      }
       b.addEventListener('click', () => {
         close();
         item.onSelect();
       });
-      b.hidden = !!item.visible && !item.visible();
-      pane.appendChild(b);
-    }
+      return b;
+    }));
+    arrange();
   }
   setItems(items);
 
-  return { el, open, close, setItems, destroy: () => el.remove() };
+  return { el, open, close, setItems, destroy: () => { stopPad(); stopFade(); el.remove(); } };
 }

@@ -223,7 +223,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const label = document.createElement('small');
     label.className = 'tv-build-stamp';
     label.textContent = 'Build ' + stamp;
-    menu.appendChild(label);
+    menu.insertBefore(label, menu.querySelector('.game-menu-list'));
   }
   let scope: HTMLElement | null = null;
   let dirty = true;

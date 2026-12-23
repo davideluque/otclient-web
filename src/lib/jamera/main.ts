@@ -68,6 +68,7 @@ import { isDevServer } from '../devServer';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
+import { padInput } from '../ui/gamePanel';
 import { createProxyProbe } from '../net/common/proxyProbe';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
@@ -635,23 +636,21 @@ const login = mountLoginScreen(root, {
     // a lag trace; otherwise the saved Show metrics choice applies. A TV
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
+    const withPad = () => controller !== null;
     teardownStats = bindStats(client, document.body, [
-      ...[
-        { label: 'Controller spells', hint: 'Choose what each controller button casts.', onSelect: () => controller?.showEditor() },
-        { label:'Focus next pane', hint:'Moves the controller to the next open backpack or corpse.', onSelect:()=>controller?.focusPane() },
-        { label: 'Close containers', obvious: true as const, onSelect: () => teardownContainers?.closeAll() },
-      ].map(item => ({...item, visible: () => controller !== null})),
-      ...(tvMode ? [] : [{ label: 'Full screen', obvious: true as const, onSelect: () => toggleFullScreen(text => teardownChat?.showGameMessage('consoleOrange', text)) }]),
-      { label: 'Inventory', obvious: true, onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
-      { label: 'Chat', obvious: true, onSelect: () => teardownChat?.presentation.openFull() },
-      { label: 'Battle', hint: 'Shows or hides the list of creatures around you.', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
-      { label: 'Outfit', obvious: true, onSelect: () => outfits?.request() },
-      { label: 'VIP', hint: 'Your friends list: see who is online.', onSelect: () => teardownVip?.list.open() },
+      { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
+      { label: 'Outfit', group: 'character', onSelect: () => outfits?.request() },
+      { label: 'Battle', group: 'panes', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
+      { label: 'Focus next pane', group: 'panes', visible: withPad, onSelect: () => controller?.focusPane() },
+      { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
+      { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFull() },
+      { label: 'VIP', group: 'people', onSelect: () => teardownVip?.list.open() },
+      { label: 'Controller spells', group: 'setup', visible: withPad, onSelect: () => controller?.showEditor() },
       {
         label: 'Hotkeys',
-        // With a controller the touch combat bar is not on screen; point to the pad's own editor.
-        hint: tvMode ? 'Spells for touch play. Use Controller spells for the controller.'
-          : 'Choose the three spells on the combat bar.',
+        group: 'setup',
+        // The three spells of the touch combat bar, which a controller in use hides.
+        visible: () => !padInput(),
         onSelect: () => {
           spellCustomizer ??= createSpellCustomizer({
             initial: loadSpellSlots(),
@@ -663,10 +662,11 @@ const login = mountLoginScreen(root, {
           spellCustomizer.open();
         },
       },
-      { label: 'Settings', obvious: true, onSelect: () => settingsPane?.open() },
+      { label: 'Settings', group: 'setup', onSelect: () => settingsPane?.open() },
+      { label: 'Full screen', group: 'setup', visible: () => !tvMode, onSelect: () => toggleFullScreen(text => teardownChat?.showGameMessage('consoleOrange', text)) },
       {
         label: 'Changelog',
-        obvious: true,
+        group: 'game',
         onSelect: () => {
           // Page-lifetime, lazily created: it's informational, not
           // session state — no teardown needed on logout.
@@ -676,7 +676,7 @@ const login = mountLoginScreen(root, {
       },
       {
         label: 'Log out',
-        obvious: true,
+        group: 'game',
         onSelect: () => {
           try {
             client.send(client.getProtocol().actions.buildLogout());
@@ -689,7 +689,7 @@ const login = mountLoginScreen(root, {
           // refuses, frames keep arriving and logoutIntent lapses.
         },
       },
-    ], stats => { controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh(); });
+    ], stats => { controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh(); }, () => controller?.buttonName ?? null);
     controller?.stampMenu();
     playtest?.enterGame({
       world,

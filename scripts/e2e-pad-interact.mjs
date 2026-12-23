@@ -242,9 +242,12 @@ test('no button keeps a focus ring after a menu closes', async ({page}) => {
   }));
   expect(checked.length).toBeGreaterThan(0);
   expect(checked.filter(([,outline]) => outline !== 'none')).toEqual([]);
-  // In a menu the ring is back.
+  // In a menu the selected entry is marked, once: by its own border, not also by a ring.
   await tap(page,9);
   await expect(page.locator('.game-menu-pane.open')).toBeVisible();
   await tap(page,13);
-  expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)).toBe('solid');
+  expect(await page.evaluate(() => {
+    const style = getComputedStyle(document.activeElement);
+    return [style.borderColor, style.outlineStyle];
+  })).toEqual(['rgb(108, 178, 255)','none']);
 });

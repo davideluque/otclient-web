@@ -13,7 +13,6 @@ const selectable = 'button:enabled,input:enabled,textarea:enabled,select:enabled
 function visible(el: HTMLElement): boolean {
   return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 }
-// A closed menu is translated off screen and still has a layout rectangle.
 const surfaces = dialogs + ',.jamera-login,.game-menu-pane';
 const openSurfaces = dialogs + ',.jamera-login:not([hidden]),.game-menu-pane.open';
 export function observeSurfaces(changed: () => void) {

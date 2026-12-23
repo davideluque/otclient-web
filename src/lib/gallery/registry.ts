@@ -177,7 +177,7 @@ export const ENTRIES: GalleryEntry[] = [
   {
     name: 'Game menu',
     description:
-      'Hamburger button (top-right) sliding in a contextual menu pane — '
+      'Hamburger button (top-right) opening the game menu — '
       + 'the one mobile surface. In-game it hosts: Inventory, Chat, '
       + 'Battle, VIP, Spells, Settings, Changelog, Log out.',
     mount({ knobs, log }) {

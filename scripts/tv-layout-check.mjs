@@ -155,7 +155,6 @@ export async function checkLayout(page, info, width, height) {
   await page.keyboard.press('ArrowRight');
   await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
   await safe(page.locator('.settings-panel'));
-  await page.getByRole('tab',{name:'Display',exact:true}).click();
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowDown');
   await safe(page.locator(':focus'));

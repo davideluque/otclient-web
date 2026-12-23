@@ -6,6 +6,7 @@ import type { ProxyProbePort } from './proxyProbe';
 import { generateXteaKey, type XteaKey } from './xtea';
 import type { InputPacket } from './InputPacket';
 import { OutputPacket } from './OutputPacket';
+import { spanBegin, spanEnd } from '../../frameSpans';
 import type {
   GameProtocol,
   CharacterInfo,
@@ -199,7 +200,12 @@ export class GameClient {
         return;
       }
       if (this.state === 'entering_game' && !this.admitFirstGameFrame(packet)) return;
-      this.dispatcher.dispatch(packet);
+      const span = spanBegin('packets');
+      try {
+        this.dispatcher.dispatch(packet);
+      } finally {
+        spanEnd(span);
+      }
     });
 
     this.gameConn.setCloseHandler(() => {

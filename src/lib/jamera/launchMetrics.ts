@@ -34,6 +34,8 @@ export interface LaunchMetricsOptions {
   /** Whether the game world is showing (the readout exists only in game). */
   inGame(): boolean;
   setVisible(on: boolean): void;
+  /** A relaunch set the flag (on) or cleared it (off). */
+  onRequested?(on: boolean): void;
   target?: Document;
 }
 
@@ -58,6 +60,7 @@ export function bindLaunchMetrics(opts: LaunchMetricsOptions): LaunchMetricsHand
       history.replaceState(history.state, '', withLaunchMetrics(location.href, asks));
     } catch { /* The address only matters for a later reload. */ }
     if (opts.inGame()) opts.setVisible(metricsForLaunch(flag));
+    opts.onRequested?.(asks);
   };
   if (opts.tv) target.addEventListener('webOSRelaunch', relaunch);
 

@@ -1,6 +1,7 @@
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import { reportMetric } from './metrics';
+import { inSpan } from '../frameSpans';
 import { telemetry } from './telemetry';
 import type { GameWorld } from '../GameWorld';
 import { stepDestination } from '../render/motion/prewalk';
@@ -253,7 +254,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     opts.onStepSent?.(dir, now);
   };
 
-  const timer = setInterval(tick, tickMs);
+  const timer = setInterval(() => inSpan('walk', tick), tickMs);
 
   return {
     destroy: () => clearInterval(timer),

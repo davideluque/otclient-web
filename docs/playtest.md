@@ -90,3 +90,30 @@ Every playtest session records a `[latency]` block in 10-second windows. Launch 
 | frame time | Every animation frame on the device, walking or not. Only the time beyond one 60 Hz vsync counts toward the verdict. | Rendering on the TV. Compare with the stress scene in [docs/tv/PERF.md](tv/PERF.md). |
 
 Without `--metrics`, or with a proxy older than the probe, the two proxy rows show `-` and the verdict says so. With `--metrics` the on-screen readout also shows a `net proxy … server …` line.
+
+## Long frames: what ran in a frame of 50 ms or more
+
+With `--playtest --metrics` the client also times its main subsystems with cheap nested timers (`src/lib/frameSpans.ts`) and records every frame of 50 ms or more with the time each one took since the previous frame. `npm run playtest:report` prints them as a `[longframes]` block:
+
+```
+[longframes] What ran in each frame ≥ 50 ms (exclusive ms per phase; other = GC, layout, GPU, idle)
+    41 frames ≥ 50 ms (max 216.6 ms); dominant: other 39, render 2
+    phase      frames  total ms    mean     max
+    other          41    1845.8      45   133.4
+    render         41       553    13.5    31.2
+    packets         5      95.4    19.1    72.5
+    update         41      43.8     1.1     6.5
+    ...
+```
+
+(A minute of `scripts/perf-long-frames.mjs` at 4× CPU throttling. On this software GPU the untimed time is mostly the GPU process.)
+
+| Phase | What it covers |
+|---|---|
+| packets | Server packets parsed and applied to the world, without the renderer work they trigger. |
+| update, repaint, creatures, light, effects | The renderer: its own bookkeeping, tile floors rebuilt, the creature layer, the night overlay, and effects with combat text. |
+| render | Pixi drawing the scene and submitting it to the GPU. |
+| minimap, itemAnim, walk, upload | The minimap refresh, the 500 ms animated-scenery step, the walk-controller tick, and atlas pages uploaded outside a render. |
+| other | Time no timer covers: garbage collection (`gcKB` in the event when the heap shrank), HUD layout and paint, the compositor and GPU, and waiting for vsync. |
+
+`dominant` names the biggest phase of each long frame (`gc` when untimed time dominates right after a heap drop). To reproduce on a computer, `scripts/perf-long-frames.mjs` replays a TV session on the mock server under CPU throttling; its header has the command.

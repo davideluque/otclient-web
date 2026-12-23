@@ -83,6 +83,9 @@ export interface WorldCreature extends CreatureMarkers {
  * Maintains the live game world state: tiles, creatures, and player position.
  * Registers handlers on the PacketDispatcher to receive server updates.
  */
+/** touch() key for the player's position and the map window around it. */
+const SELF_POSITION = -1;
+
 export class GameWorld {
   private tiles = new TileIndex<MapTile>();
 
@@ -115,8 +118,20 @@ export class GameWorld {
    */
   selfSteps = 0;
 
-  /** Callback when map or creatures change. */
+  /**
+   * Callback when map or creatures change. Fires once per server packet,
+   * after all of its messages: a packet moving thirty creatures used to
+   * run thirty renderer updates in one task (#690).
+   */
   onChange: (() => void) | null = null;
+  /** Packets being dispatched (0 or 1) and whether one changed the world. */
+  private changeBatch = 0;
+  private changePending = false;
+  /**
+   * Creatures (by id) and the player's position (SELF_POSITION) changed
+   * since the last onChange inside the current packet.
+   */
+  private readonly touched = new Set<number>();
   /**
    * Callback when a 0x6C removes the player's own creature. Teleports and
    * surface-to-underground steps also do this and re-add the player right
@@ -339,8 +354,56 @@ export class GameWorld {
     return removed.kind === 'creature' ? removed.creature : undefined;
   }
 
+  /** onChange now, or at the end of the packet being dispatched. */
+  private notifyChange(): void {
+    if (this.changeBatch > 0) this.changePending = true;
+    else this.onChange?.();
+  }
+
+  /** Deliver a deferred onChange now, mid-packet. */
+  private flushChange(): void {
+    this.touched.clear();
+    if (!this.changePending) return;
+    this.changePending = false;
+    this.onChange?.();
+  }
+
+  /**
+   * Called by every handler BEFORE it changes anything (revision counters
+   * included) with the creatures it is about to change, and SELF_POSITION
+   * when it moves the player or the map. When any of them already changed
+   * earlier in this packet, that change is delivered first: the renderer
+   * samples one state per onChange, so two changes of one creature folded
+   * together lose a glide, a revision or a step origin. Changes to
+   * different creatures still share one onChange.
+   */
+  private touch(...keys: number[]): void {
+    if (this.changeBatch === 0) return;
+    if (keys.some((k) => this.touched.has(k))) this.flushChange();
+    for (const k of keys) this.touched.add(k);
+  }
+
+  /** Mark keys touched without flushing (the second half of one move). */
+  private touchQuietly(...keys: number[]): void {
+    if (this.changeBatch === 0) return;
+    for (const k of keys) this.touched.add(k);
+  }
+
+  private static creatureIds(tiles: Iterable<MapTile>): number[] {
+    const ids: number[] = [];
+    for (const tile of tiles) for (const c of tile.creatures) ids.push(c.id);
+    return ids;
+  }
+
   registerHandlers(dispatcher: PacketDispatcher): void {
     this.dispatcher = dispatcher;
+    dispatcher.setPacketBounds({
+      begin: () => { this.changeBatch++; },
+      end: () => {
+        if (--this.changeBatch > 0) return;
+        this.flushChange();
+      },
+    });
     const op = this.protocol.serverOpcodes;
     dispatcher.on(op.MapDescription, (p) => this.handleMapDescription(p));
     dispatcher.on(op.MoveNorth, (p) => this.handlePlayerMove(p, 'north'));
@@ -379,13 +442,16 @@ export class GameWorld {
    */
   private handleCancelWalk(packet: InputPacket): void {
     const { direction } = this.protocol.player.parseCancelWalk(packet);
+    // A step confirmed earlier in this packet must reach the renderer's
+    // pre-walk reconciliation before the cancel drops the prediction.
+    this.touch(SELF_POSITION, this.playerCreatureId);
     const wc = this.creatures.get(this.playerCreatureId);
     if (wc) wc.direction = direction;
     const tile = this.getTile(this.playerX, this.playerY, this.playerZ);
     const tc = tile?.creatures.find((c) => c.id === this.playerCreatureId);
     if (tc) tc.direction = direction;
     this.creatureRevision++;
-    this.onChange?.();
+    this.notifyChange();
     this.onCancelWalk?.(direction);
   }
 
@@ -393,28 +459,28 @@ export class GameWorld {
   private handleMagicEffect(packet: InputPacket): void {
     const ev = this.protocol.effects.parseMagicEffect(packet);
     this.magicEffects.push({ ...ev, startedAt: performance.now() });
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x84 — floating text (damage/heal numbers) at a position. */
   private handleAnimatedText(packet: InputPacket): void {
     const ev = this.protocol.effects.parseAnimatedText(packet);
     this.animatedTexts.push({ ...ev, startedAt: performance.now() });
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x85 — a projectile flies between two positions. */
   private handleDistanceShot(packet: InputPacket): void {
     const ev = this.protocol.effects.parseDistanceShot(packet);
     this.distanceShots.push({ ...ev, startedAt: performance.now() });
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x86 — flash a square around a creature (attack target). */
   private handleCreatureSquare(packet: InputPacket): void {
     const ev = this.protocol.effects.parseCreatureSquare(packet);
     this.targetSquare = { ...ev, until: performance.now() + TARGET_SQUARE_TTL_MS };
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -441,7 +507,7 @@ export class GameWorld {
   /** 0x82 — ambient light: the server's day/night cycle. */
   private handleWorldLight(packet: InputPacket): void {
     this.worldLight = this.protocol.map.parseWorldLight(packet);
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8D — a creature's emitted light changed (torch lit/burned out). */
@@ -449,20 +515,22 @@ export class GameWorld {
     const ev = this.protocol.creature.parseLight(packet);
     const wc = this.creatures.get(ev.creatureId);
     if (!wc) return; // unknown creature — nothing on screen changes
+    this.touch(ev.creatureId);
     wc.lightLevel = ev.lightLevel;
     wc.lightColor = ev.lightColor;
     this.creatureRevision++;
-    this.onChange?.();
+    this.notifyChange();
   }
 
   private updateMarkers({creatureId, markers}: CreatureMarkerUpdate): void {
     const creature = this.creatures.get(creatureId);
     if (!creature) return;
+    this.touch(creatureId);
     Object.assign(creature, markers);
     const onTile = this.getTile(creature.x, creature.y, creature.z)?.creatures.find(c => c.id === creatureId);
     if (onTile) Object.assign(onTile, markers);
     this.creatureRevision++;
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** Minimap queues changed locations. Colour resolution and storage happen on its timer.
@@ -564,19 +632,23 @@ export class GameWorld {
   private handleTileUpdate(packet: InputPacket): void {
     const pos = this.protocol.map.parsePosition(packet);
     const tile = this.protocol.map.parseTileReplace(packet, pos);
+    const old = this.getTile(pos.x, pos.y, pos.z);
+    this.touch(...GameWorld.creatureIds(old ? [old] : []), ...GameWorld.creatureIds(tile ? [tile] : []));
     if (!tile) {
       this.tiles.delete(pos.x, pos.y, pos.z);
       this.bumpTileRevision(pos, true);
-      this.onChange?.();
+      this.notifyChange();
       return;
     }
     this.setTile(tile);
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x6A — a thing (item or creature) appeared on a tile. */
   private handleTileAddThing(packet: InputPacket): void {
     const pos = this.protocol.map.parsePosition(packet);
+    const thing = this.protocol.map.parseTileAdd(packet);
+    if (thing.kind === 'creature') this.touch(thing.creature.id);
     // Mutate the existing tile in place rather than routing through
     // setTile: setTile re-registers every creature on the tile, which
     // would overwrite health/speed/outfit updates applied to the
@@ -587,7 +659,6 @@ export class GameWorld {
       this.tiles.set(tile);
     }
 
-    const thing = this.protocol.map.parseTileAdd(packet);
     if (thing.kind === 'creature') {
       const creature = thing.creature;
       this.insertCreature(tile, creature);
@@ -600,7 +671,7 @@ export class GameWorld {
       this.insertItem(tile, thing.item);
     }
     this.bumpTileRevision(pos);
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -612,19 +683,21 @@ export class GameWorld {
     const { stackPos, change } = this.protocol.map.parseTileTransform(packet);
     if (change.kind === 'turn') {
       const turn = change;
+      this.touch(turn.creatureId);
       const wc = this.creatures.get(turn.creatureId);
       if (wc) wc.direction = turn.direction;
       this.creatureRevision++;
       const tile = this.getTile(pos.x, pos.y, pos.z);
       const tc = tile?.creatures.find((c) => c.id === turn.creatureId);
       if (tc) tc.direction = turn.direction;
-      this.onChange?.();
+      this.notifyChange();
       return;
     }
     if (change.kind === 'creature') {
       // 8.x re-describes a creature in place (e.g. a refreshed guild
       // emblem): swap the stack entry, keeping server order.
       const creature = change.creature;
+      this.touch(creature.id);
       let tile = this.getTile(pos.x, pos.y, pos.z);
       if (!tile) {
         tile = { x: pos.x, y: pos.y, z: pos.z, things: [], items: [], creatures: [] };
@@ -641,7 +714,7 @@ export class GameWorld {
       this.rememberCreatureAt(creature, pos);
       this.creatureRevision++;
       this.bumpTileRevision(pos);
-      this.onChange?.();
+      this.notifyChange();
       return;
     }
     const item = change.item;
@@ -658,7 +731,7 @@ export class GameWorld {
       GameWorld.syncTileViews(tile);
       this.bumpTileRevision(pos);
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -672,6 +745,8 @@ export class GameWorld {
     const pos = this.protocol.map.parsePosition(packet);
     const stackPos = packet.getU8();
     const tile = this.getTile(pos.x, pos.y, pos.z);
+    const target = tile?.things[stackPos];
+    if (target?.kind === 'creature') this.touch(target.creature.id);
     if (tile) {
       const removed = this.removeAtStackPos(tile, stackPos);
       if (removed?.kind === 'creature') {
@@ -681,23 +756,25 @@ export class GameWorld {
       }
       this.bumpTileRevision(pos);
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8C — creature health percent changed. */
   private handleCreatureHealth(packet: InputPacket): void {
     const ev = this.protocol.creature.parseHealth(packet);
+    this.touch(ev.creatureId);
     const wc = this.creatures.get(ev.creatureId);
     if (wc) {
       wc.health = ev.healthPercent;
       this.creatureRevision++;
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8E — creature outfit changed (or went invisible: lookType 0). */
   private handleCreatureOutfit(packet: InputPacket): void {
     const ev = this.protocol.creature.parseOutfit(packet);
+    this.touch(ev.creatureId);
     const wc = this.creatures.get(ev.creatureId);
     if (wc) {
       wc.outfit = {
@@ -706,15 +783,16 @@ export class GameWorld {
       };
       this.creatureRevision++;
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8F — creature speed changed. */
   private handleCreatureSpeed(packet: InputPacket): void {
     const ev = this.protocol.creature.parseSpeed(packet);
+    this.touch(ev.creatureId);
     const wc = this.creatures.get(ev.creatureId);
     if (wc) wc.speed = ev.speed;
-    this.onChange?.();
+    this.notifyChange();
   }
 
   private handleSelfAppear(packet: InputPacket): void {
@@ -736,20 +814,17 @@ export class GameWorld {
     // The initial 0x64 frame is prefixed with the player's position; later
     // movement updates (0x65-0x68) are not.
     const pos = this.protocol.map.parsePosition(packet);
+    // 18x14 visible area around the player, across all visible floors.
+    const tiles = this.protocol.map.parseDescription(
+      packet, pos.x - VIEWPORT_WEST, pos.y - VIEWPORT_NORTH, pos.x + VIEWPORT_EAST, pos.y + VIEWPORT_SOUTH, pos.z,
+    );
+    this.touch(SELF_POSITION, this.playerCreatureId, ...GameWorld.creatureIds(tiles));
     this.playerX = pos.x;
     this.playerY = pos.y;
     this.playerZ = pos.z;
-
-    // 18x14 visible area around the player, across all visible floors.
-    const startX = this.playerX - VIEWPORT_WEST;
-    const startY = this.playerY - VIEWPORT_NORTH;
-    const endX = this.playerX + VIEWPORT_EAST;
-    const endY = this.playerY + VIEWPORT_SOUTH;
-
-    const tiles = this.protocol.map.parseDescription(packet, startX, startY, endX, endY, this.playerZ);
     for (const tile of tiles) this.setTile(tile);
     this.forgetOutOfViewCreatures();
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -804,18 +879,23 @@ export class GameWorld {
   }
 
   private handlePlayerMove(packet: InputPacket, direction: CardinalMove): void {
+    // The column half of a diagonal and the resync slices after a floor
+    // change complete a move already in progress: never split them.
+    const continues = this.snapSelfSync || (this.diagonalOrigin !== null && (direction === 'east' || direction === 'west'));
     const previousPosition = this.playerPosition();
     const delta = PLAYER_STEP_DELTA[direction];
-    this.playerX += delta.dx;
-    this.playerY += delta.dy;
-
-    const bounds = this.visibleSliceAfterPlayerMove(direction);
+    const bounds = this.visibleSliceAfterPlayerMove(direction, this.playerX + delta.dx, this.playerY + delta.dy);
     const tiles = this.protocol.map.parseDescription(
       packet,
       bounds.x1, bounds.y1,
       bounds.x2, bounds.y2,
       this.playerZ,
     );
+    const keys = [SELF_POSITION, this.playerCreatureId, ...GameWorld.creatureIds(tiles)];
+    if (continues) this.touchQuietly(...keys);
+    else this.touch(...keys);
+    this.playerX += delta.dx;
+    this.playerY += delta.dy;
     for (const tile of tiles) this.setTile(tile);
     const vertical = direction === 'north' || direction === 'south';
     const stepOrigin = !vertical && this.diagonalOrigin ? this.diagonalOrigin : undefined;
@@ -838,7 +918,7 @@ export class GameWorld {
     }
     if (!this.snapSelfSync && !diagonalFollows) {
       this.forgetOutOfViewCreatures();
-      this.onChange?.();
+      this.notifyChange();
     }
   }
 
@@ -846,36 +926,17 @@ export class GameWorld {
     return { x: this.playerX, y: this.playerY, z: this.playerZ };
   }
 
-  private visibleSliceAfterPlayerMove(direction: CardinalMove): TileSliceBounds {
+  /** The slice a step reveals, around the player's position after the step. */
+  private visibleSliceAfterPlayerMove(direction: CardinalMove, x: number, y: number): TileSliceBounds {
     switch (direction) {
       case 'north':
-        return {
-          x1: this.playerX - VIEWPORT_WEST,
-          y1: this.playerY - VIEWPORT_NORTH,
-          x2: this.playerX + VIEWPORT_EAST,
-          y2: this.playerY - VIEWPORT_NORTH,
-        };
+        return { x1: x - VIEWPORT_WEST, y1: y - VIEWPORT_NORTH, x2: x + VIEWPORT_EAST, y2: y - VIEWPORT_NORTH };
       case 'east':
-        return {
-          x1: this.playerX + VIEWPORT_EAST,
-          y1: this.playerY - VIEWPORT_NORTH,
-          x2: this.playerX + VIEWPORT_EAST,
-          y2: this.playerY + VIEWPORT_SOUTH,
-        };
+        return { x1: x + VIEWPORT_EAST, y1: y - VIEWPORT_NORTH, x2: x + VIEWPORT_EAST, y2: y + VIEWPORT_SOUTH };
       case 'south':
-        return {
-          x1: this.playerX - VIEWPORT_WEST,
-          y1: this.playerY + VIEWPORT_SOUTH,
-          x2: this.playerX + VIEWPORT_EAST,
-          y2: this.playerY + VIEWPORT_SOUTH,
-        };
+        return { x1: x - VIEWPORT_WEST, y1: y + VIEWPORT_SOUTH, x2: x + VIEWPORT_EAST, y2: y + VIEWPORT_SOUTH };
       case 'west':
-        return {
-          x1: this.playerX - VIEWPORT_WEST,
-          y1: this.playerY - VIEWPORT_NORTH,
-          x2: this.playerX - VIEWPORT_WEST,
-          y2: this.playerY + VIEWPORT_SOUTH,
-        };
+        return { x1: x - VIEWPORT_WEST, y1: y - VIEWPORT_NORTH, x2: x - VIEWPORT_WEST, y2: y + VIEWPORT_SOUTH };
     }
   }
 
@@ -922,10 +983,9 @@ export class GameWorld {
       }
     }
 
-    if (floors.length > 0) {
-      const tiles = this.protocol.map.parseFloorStream(packet, startX, startY, floors, 18, 14);
-      for (const tile of tiles) this.setTile(tile);
-    }
+    const tiles = floors.length > 0 ? this.protocol.map.parseFloorStream(packet, startX, startY, floors, 18, 14) : [];
+    this.touch(SELF_POSITION, this.playerCreatureId, ...GameWorld.creatureIds(tiles));
+    for (const tile of tiles) this.setTile(tile);
 
     this.playerX = oldX - dz; // up: +1, down: -1 (covered offset)
     this.playerY = oldY - dz;
@@ -939,7 +999,7 @@ export class GameWorld {
         this.snapSelfSync = false;
         this.floorChangeNotifyPending = false;
         this.forgetOutOfViewCreatures();
-        this.onChange?.();
+        this.notifyChange();
       });
     }
     const selfC = this.creatures.get(this.playerCreatureId);
@@ -960,18 +1020,22 @@ export class GameWorld {
   private handleCreatureMove(packet: InputPacket): void {
     const event = this.protocol.creature.parseMove(packet);
     const fromTile = this.getTile(event.fromX, event.fromY, event.fromZ);
+    // fromStack indexes the wire-ordered stack directly. If it doesn't
+    // land on a creature (a desync we shouldn't see with the exact stack
+    // model), fall back to the tile's first creature rather than dropping
+    // the move.
+    const at = !fromTile ? -1 : fromTile.things[event.fromStack]?.kind === 'creature'
+      ? event.fromStack
+      : fromTile.things.findIndex((t) => t.kind === 'creature');
+    const mover = fromTile?.things[at];
+    if (mover?.kind === 'creature') {
+      this.touch(mover.creature.id, ...(mover.creature.id === this.playerCreatureId ? [SELF_POSITION] : []));
+    }
     this.creatureRevision++;
     if (fromTile && fromTile.creatures.length > 0) {
-      // fromStack indexes the wire-ordered stack directly. If it
-      // doesn't land on a creature (a desync we shouldn't see with the
-      // exact stack model), fall back to the tile's first creature
-      // rather than dropping the move.
-      const at = fromTile.things[event.fromStack]?.kind === 'creature'
-        ? event.fromStack
-        : fromTile.things.findIndex((t) => t.kind === 'creature');
       const entry = this.removeAtStackPos(fromTile, at);
       if (!entry || entry.kind !== 'creature') {
-        this.onChange?.();
+        this.notifyChange();
         return;
       }
       const creature = entry.creature;
@@ -999,6 +1063,6 @@ export class GameWorld {
         this.insertCreature(toTile, creature);
       }
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 }

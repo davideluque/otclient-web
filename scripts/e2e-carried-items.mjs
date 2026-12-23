@@ -37,7 +37,8 @@ for (const tv of [false, true]) {
       await expect(screen.locator('.gp-tabs').getByRole('button', {name:'My backpack'})).toBeVisible();
       await screen.locator('.gp-hints').getByText('Back', {exact:true}).click();
       await expect(screen).toHaveCount(0);
-      await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
+      // The list form waits while the backpack's window still closes.
+      await expect(page.locator('.container-pane .name')).toHaveText(['Nested bag']);
       return;
     }
     const backpackSlot = page.locator('.inventory-pane .slot.filled');

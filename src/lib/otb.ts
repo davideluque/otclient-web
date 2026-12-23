@@ -271,8 +271,10 @@ export function floorChangeClientIds(otb: OtbFile): Set<number> {
   return ids;
 }
 
-/** The 7.6 OTB node-type groups this client cares about (itemloader.h). */
+/** The OTB node-type groups this client cares about (itemloader.h). Only 7.6 files use Door. */
 export const OtbGroups = {
+  Ground: 1,
+  Container: 2,
   Splash: 11,
   Fluid: 12,
   Door: 13,

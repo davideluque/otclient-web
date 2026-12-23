@@ -9,7 +9,7 @@ const { connect, sockets } = vi.hoisted(() => ({
 }));
 
 vi.mock('node:http', () => ({ createServer: () => ({ listen: vi.fn() }) }));
-vi.mock('node:net', () => ({ createConnection: connect }));
+vi.mock('node:net', async (original) => ({ ...await original<typeof import('node:net')>(), createConnection: connect }));
 vi.mock('ws', () => ({
   WebSocket: { OPEN: 1 },
   WebSocketServer: class {

@@ -20,10 +20,12 @@ COPY --from=build /out/server.cjs ./proxy/server.cjs
 # `docker run` users should map host.docker.internal to host-gateway.
 ENV OT_HOST=host.docker.internal
 ENV WS_PORT=8090
-# Telemetry (dev tooling) appends to this file; default it under /tmp so the
-# non-root user can write it even with a read-only root filesystem. Production
-# never proxies /telemetry, so this stays empty there.
-ENV TELEMETRY_FILE=/tmp/telemetry.jsonl
+# Requires WS_ALLOWED_ORIGINS, turns the connection limits on and the
+# development sinks off (proxy/config.ts).
+ENV NODE_ENV=production
+# A reverse proxy on the host reaches this container from the Docker gateway,
+# not from loopback. Set WS_TRUSTED_PROXIES to that address, or every player
+# is logged and limited as one.
 EXPOSE 8090
 
 # Run as the image's built-in unprivileged user.

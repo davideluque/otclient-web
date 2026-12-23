@@ -30,6 +30,7 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
+import { nearestNpc } from '../gamepad/npcNearby';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
@@ -450,6 +451,8 @@ const login = mountLoginScreen(root, {
       renderThumb,
       // Button names come from the controller once it has loaded, never imported up front.
       padLegend: () => controller ? shopLegendHint(controller.buttonName) : null,
+      npcName: () => controller?.talkingTo ?? nearestNpc({x:world.playerX,y:world.playerY,z:world.playerZ}, null,
+        world.getAllCreatures(), client.getProtocol().creature.isNpcId, 5)?.name ?? null,
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();

@@ -32,12 +32,12 @@ describe('8.6 registerWireSkips frame integrity', () => {
     { name: 'InventorySet :5546', opcode: ServerOp.InventorySet, write: (o) => { o.addU8(1); o.addU16(WALL); } },
     { name: 'TradeRequest :4241', opcode: ServerOp.TradeRequest, write: (o) => { o.addString('Bob'); o.addU8(1); o.addU16(GOLD); o.addU8(3); } },
     { name: 'TradeClose :4280', opcode: ServerOp.TradeClose, write: () => {} },
-    { name: 'NpcShopOpen :4064/AddShopItem :7417', opcode: ServerOp.NpcShopOpen, write: (o) => {
+    { name: 'ShopOpen :4064/AddShopItem :7417', opcode: ServerOp.ShopOpen, write: (o) => {
       o.addU8(2);
       for (const id of [WALL, GOLD]) { o.addU16(id); o.addU8(0); o.addString('thing'); o.addU32(1500); o.addU32(10); o.addU32(5); }
     } },
-    { name: 'NpcShopGoods :4140', opcode: ServerOp.NpcShopGoods, write: (o) => { o.addU32(1234); o.addU8(2); o.addU16(WALL); o.addU8(1); o.addU16(GOLD); o.addU8(255); } },
-    { name: 'NpcShopClose :4133', opcode: ServerOp.NpcShopClose, write: () => {} },
+    { name: 'ShopGoods :4140', opcode: ServerOp.ShopGoods, write: (o) => { o.addU32(1234); o.addU8(2); o.addU16(WALL); o.addU8(1); o.addU16(GOLD); o.addU8(255); } },
+    { name: 'ShopClose :4133', opcode: ServerOp.ShopClose, write: () => {} },
     { name: 'WorldLight :7275', opcode: ServerOp.WorldLight, write: (o) => { o.addU8(250); o.addU8(215); } },
     { name: 'MagicEffect :4577', opcode: ServerOp.MagicEffect, write: (o) => { addPos(o, 1, 2, 7); o.addU16(13); } },
     { name: 'AnimatedText :6822', opcode: ServerOp.AnimatedText, write: (o) => { addPos(o, 1, 2, 7); o.addU8(180); o.addString('15'); } },

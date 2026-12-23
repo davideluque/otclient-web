@@ -534,6 +534,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       bendWalk = on;
       try { localStorage.setItem('jamera.controller.bendWalk', String(on)); } catch { /* Applied for this session. */ }
     },
+    /** The NPC in the open conversation, or null. */
+    get talkingTo() { return conversation?.npc.name ?? null; },
     get highlightTile() { return highlightTile; },
     setHighlightTile(on: boolean) {
       highlightTile = on;

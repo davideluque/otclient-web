@@ -9,6 +9,10 @@ export const ClientOp = {
   ...ClientOp76,
   // parseEnableSharedPartyExperience :3242 (dispatched at :1968)
   EnableSharedPartyExperience: 0xa8,
+  // parsePlayerPurchase :3101, parsePlayerSale :3113, playerCloseShop :1833
+  ShopBuy: 0x7a,
+  ShopSell: 0x7b,
+  ShopClose: 0x7c,
   RequestQuestLog: 0xf0,
   RequestQuestLine: 0xf1,
 } as const;
@@ -22,11 +26,9 @@ export const ServerOp = {
   // sendFYIBox :4663
   FYIBox: 0x15,
   // NPC trade: sendShop :4064, sendSaleItemList :4140, sendCloseShop :4133.
-  // Not named ShopOpen/ShopGoods/ShopClose: those select the Jamera shop UI,
-  // whose wire layout differs.
-  NpcShopOpen: 0x7a,
-  NpcShopGoods: 0x7b,
-  NpcShopClose: 0x7c,
+  ShopOpen: 0x7a,
+  ShopGoods: 0x7b,
+  ShopClose: 0x7c,
   // sendCreatureWalkthrough :3512
   CreatureWalkthrough: 0x92,
   // sendTutorial :3601, sendAddMarker :3609 (Lua only, ungated)

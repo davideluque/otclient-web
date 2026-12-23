@@ -25,9 +25,9 @@ export class ShopManager {
   }
 
   /** 0x7A — open (or replace) the shop window. */
-  open(event: ShopOpenEvent): void {
+  open(event: ShopOpenEvent, fallbackName = 'Shop'): void {
     this.shop = {
-      npcName: event.npcName,
+      npcName: event.npcName ?? fallbackName,
       items: event.items,
       money: this.shop?.money ?? 0,
       goods: this.shop?.goods ?? new Map(),

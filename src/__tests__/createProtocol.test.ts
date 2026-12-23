@@ -36,7 +36,7 @@ describe('resolveProtocolProfile', () => {
     expect(protocol.config).toMatchObject({
       version: 860, clientVersion: 860, useRSA: true, framing: 'xtea-checksum', gameChallenge: true,
     });
-    expect(protocol.shop).toBeUndefined();
+    expect(protocol.shop).toBeDefined();
     expect(protocol.serverOpcodes.ShopOpen).toBeUndefined();
     expect(protocol.login.readGameChallenge).toBeTypeOf('function');
   });

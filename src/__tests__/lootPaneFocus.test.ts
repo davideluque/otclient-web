@@ -31,11 +31,11 @@ it('focuses only a matching controller-opened corpse and forgets it on server cl
   pane.destroy();
 });
 
-it('leaves focus and keeps the pane on a health drop, with a reversible preference', () => {
+it('leaves focus and keeps the pane on an attack, with a reversible preference', () => {
   const {pane,open,manager,notice} = setup();
-  open(2); pane.focus('container:2'); pane.health(100,true); pane.health(95,false);
+  open(2); pane.focus('container:2'); pane.attacked(false);
   expect(pane.focused).toBe(true);
-  pane.health(94,true);
+  pane.attacked(true);
   expect(pane.focused).toBe(false);
   expect(manager.get(2)).toBeDefined();
   expect(notice).toHaveBeenCalledWith(expect.stringContaining('damage'));
@@ -87,9 +87,8 @@ it('treats a filled vial as one item even when its fluid subtype is greater than
 
 it('damage cancels background Loot all without closing the same window after a later manual Take all', () => {
   const {pane,manager,pos,open,send} = setup();
-  pane.health(100,true);
   pane.expectWorld(2,pos,true,101); open(2); expect(pane.focused).toBe(false);
-  pane.health(99,true);
+  pane.attacked(true);
   manager.removeItem(2,0);
   pane.focus('container:2'); pane.action('pane:take-all'); manager.removeItem(2,0);
   expect(send.mock.calls.map(([p])=>p.toUint8Array()[0])).toEqual([0x78,0x78]);

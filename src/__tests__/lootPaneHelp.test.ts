@@ -139,9 +139,9 @@ it('the player closing it says nothing extra', () => {
 
 it('damage while looting drops the help and forgets a pending take', () => {
   const {pane,manager,open,notice} = setup();
-  open(2); pane.health(100,true); pane.focus('container:2');
+  open(2); pane.focus('container:2');
   pane.armPrimary(); pane.action('pane:use');
-  pane.health(90,true);
+  pane.attacked(true);
   expect(document.querySelector('.pad-loot-help')).toBeNull();
   expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('damage'));
   manager.removeItem(2,0);

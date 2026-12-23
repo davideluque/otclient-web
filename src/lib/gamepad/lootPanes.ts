@@ -38,7 +38,6 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   let slot = 0;
   let pressedItem: {container:OpenContainer;slot:number;item:MapTileItem | undefined} | null = null;
   let selectedItem: MapTileItem | undefined;
-  let lastHealth: number | null = null;
   let autoClose: number | null = null;
   let sheet: ActionSheetHandle | null = null;
   let quantity: ReturnType<typeof dialog> | null = null;
@@ -278,15 +277,14 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       loot.refuse();
       notice('Take all stopped. ' + reason);
     },
-    health(hp:number, exitOnDamage:boolean) {
+    attacked(exitOnDamage:boolean) {
       for (const [id,request] of pending) if (request.expires <= performance.now()) pending.delete(id);
-      if (exitOnDamage && lastHealth !== null && hp < lastHealth && (selected !== null || loot.active !== null || pending.size)) {
+      if (exitOnDamage && (selected !== null || loot.active !== null || pending.size)) {
         pending.clear();
         autoClose = null;
         loot.cancel();
         leave(); notice('Took damage. Combat controls restored.');
       }
-      lastHealth = hp;
     },
     move(direction:Direction) {
       if (selected === null) return;

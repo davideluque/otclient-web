@@ -811,6 +811,8 @@ export interface ChatProtocol {
   parsePrivateChannelOpen(packet: InputPacket): string;
   /** Small server status messages include action refusals. */
   isMoveRefusal(messageClass: TextMessageKind, text: string): boolean;
+  /** The attacker a damage message names, as the server describes it; null for any other message. */
+  damageAttacker(messageClass: TextMessageKind, text: string): string | null;
   parseSpeak(packet: InputPacket): ChatMessage;
   parseTextMessage(packet: InputPacket): TextMessageEvent;
   parseChannelOpen(packet: InputPacket): ChatChannelInfo;

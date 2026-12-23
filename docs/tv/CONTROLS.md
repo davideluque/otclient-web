@@ -111,7 +111,7 @@ The open window explains itself. A gold border marks the active window and the s
 
 An empty window says **Empty** and offers only **Hold ○ · Close**. After a take, the HUD says **Taken.** once the server has moved the item, or shows the server's reason instead (for example **You cannot put more objects in this container.**). A full backpack also stops Take all. If the server closes the window, the HUD says **The container closed.**
 
-While a window has focus, the HUD line reads **✕ and ○ act on the container, not spells**. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Being hit gives ✕ and ○ back to spells immediately; poison or fire does not, as long as no monster or other player is in view. You can turn that off in Settings under **Leave loot on damage**.
+While a window has focus, the HUD line reads **✕ and ○ act on the container, not spells**. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Being hit gives ✕ and ○ back to spells immediately; poison or fire does not, unless whoever caused it is still in view. You can turn that off in Settings under **Leave loot on damage**.
 
 With Classic sticks, L3 stops and R3 selects a monster even on the L1 spell layer. Use **Focus next pane** in the game menu or assign a different binding to it.
 

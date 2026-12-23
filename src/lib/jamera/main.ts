@@ -407,6 +407,7 @@ const login = mountLoginScreen(root, {
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: text => controller?.refuseLoot(text),
+      onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       channelLists,
     });

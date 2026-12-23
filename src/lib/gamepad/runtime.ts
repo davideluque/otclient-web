@@ -90,7 +90,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
     shop?: NpcShopHost; quiet?: (names: string[] | null) => void} | null = null;
   let conversation: Conversation | null = null;
-  let lastHp = -1;
   let inventoryHost: InventoryHost | null = null;
   let inventory: InventoryScreen | null = null;
   /** Aims an item that "Use with…" armed, from whichever pane. */
@@ -128,10 +127,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
    * sheet, the shop and the conversation without saying anything, so the
    * pad is back on walking and spells at once.
    */
-  function leaveTradeOnDamage(hp: number, attacked: boolean) {
-    const hurt = lastHp >= 0 && hp < lastHp;
-    lastHp = hp;
-    if (!hurt || !attacked) return;
+  function leaveTradeOnAttack() {
     if (inventory && exitOnDamage) {
       inventory.close();
       worldHint = 'Under attack: closed the inventory.';
@@ -650,10 +646,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       try {localStorage.setItem('jamera.padLootExitOnDamage',on ? 'on' : 'off');} catch { /* session setting */ }
     },
     refuseLoot(reason:string) { lootPanes?.refused(reason); },
-    health(hp:number) {
-      // Poison ticks for a minute: it must not keep a player from the potion in the backpack.
-      const attacked = worldActions?.enemyInView() ?? true;
-      lootPanes?.health(hp,exitOnDamage && attacked); worldActions?.health(hp); leaveTradeOnDamage(hp,attacked);
+    health(hp:number) { worldActions?.health(hp); },
+    /**
+     * An attacker in view gives the pad back to walking and spells. Poison
+     * ticks for a minute: it must not keep a player from the potion in the backpack.
+     */
+    hitBy(attacker:string) {
+      if (!worldActions?.enemyInView(attacker)) return;
+      lootPanes?.attacked(exitOnDamage); leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },
     get classicSticks() { return classic; },

@@ -51,18 +51,22 @@ it('puts the prompt under its tile, or above it where it would cover the player'
   expect(at(0, {creatureId:42})).toEqual([100.5, 98.1, true]); // Clear of the monster's name too.
 });
 
-it('sees who can have hurt the player: monsters and players on this floor, not NPCs', () => {
-  const creatures: Array<{id: number; z: number}> = [{id:1, z:7}];
+it('counts an attack only while the named attacker is in view on this floor', () => {
+  const creatures: Array<{id: number; z: number; name: string}> = [{id:1, z:7, name:'Me'}, {id:2, z:7, name:'Trinity'}];
   const world = { playerX:100, playerY:100, playerZ:7, playerCreatureId:1, getCreature: () => ({direction:1}),
     getAllCreatures: () => creatures, onChange: vi.fn() } as unknown as GameWorld;
   const controls = bindControllerWorld(new Container(), world, {describeTile: () => ({})} as unknown as InteractionsHandle, id => id === 42,
     {} as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id < 10);
-  const seen = (id: number, z = 7) => { creatures.splice(1, 1, {id, z}); return controls.enemyInView(); };
-  expect(controls.enemyInView()).toBe(false);
-  expect(seen(70)).toBe(false);
-  expect(seen(42, 8)).toBe(false);
-  expect(seen(42)).toBe(true);
-  expect(seen(2)).toBe(true);
+  // A bystander in town does not turn the poison of a snake far away into an attack.
+  expect(controls.enemyInView('a snake')).toBe(false);
+  expect(controls.enemyInView('Trinity')).toBe(true);
+  expect(controls.enemyInView('Me')).toBe(false);
+  creatures[2] = {id:42, z:8, name:'Snake'};
+  expect(controls.enemyInView('a snake')).toBe(false);
+  creatures[2].z = 7;
+  expect(controls.enemyInView('a snake')).toBe(true);
+  creatures[3] = {id:70, z:7, name:'Sam'};
+  expect(controls.enemyInView('Sam')).toBe(false);
   controls.destroy();
 });
 

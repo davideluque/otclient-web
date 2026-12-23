@@ -286,8 +286,8 @@ export class ChatManager {
   }
 
   /**
-   * Leave what these people say here out of the preview: the conversation
-   * panel shows it. `null` ends it, a moment later so the goodbyes stay out too.
+   * Leave what these people say here out of the preview and off the map: the
+   * conversation panel shows it. `null` ends it, a moment later so the goodbyes stay out too.
    */
   setQuietSpeakers(names: string[] | null, now = Date.now()): void {
     if (names) this.quiet = { names, until: Infinity };
@@ -296,7 +296,8 @@ export class ChatManager {
 
   handleMessage(msg: ChatMessage): void {
     if (this.isDuplicateSpeech(msg)) return;
-    if (msg.position && this.quiet && Date.now() < this.quiet.until && this.quiet.names.includes(msg.senderName)) msg.inPreview = false;
+    const quiet = !!msg.position && !!this.quiet && Date.now() < this.quiet.until && this.quiet.names.includes(msg.senderName);
+    if (quiet) msg.inPreview = false;
     const channelId = this.channelIdForMessage(msg);
     this.ensureChannelForMessage(msg, channelId);
     const channel = this.channels.get(channelId);
@@ -311,7 +312,7 @@ export class ChatManager {
       if (tab && tab !== channel) this.appendMessage(tab, msg);
     }
 
-    if (msg.position && this.hasSpeechBubbleMessageType(msg.messageType)) {
+    if (!quiet && msg.position && this.hasSpeechBubbleMessageType(msg.messageType)) {
       this.addSpeechBubble(msg, msg.position);
     }
 

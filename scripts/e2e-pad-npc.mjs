@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, select, tap } from './controller-flow.mjs';
+import { fakeController, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // #694: with only the controller, walk up to an NPC, see the prompt, talk,
@@ -99,6 +99,9 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await insideSafeArea(page, '.npc-talk');
   await expect(talk.locator('.npc-talk-log')).toContainText('Sam: Hello, Trinity!');
   await expect.poll(() => focused(page)).toBe('Trade');
+  await expect(talk.locator('.gp-hints')).toBeVisible();
+  await expect(page.locator('.tv-button-guide')).toBeHidden(); // one line of hints only
+  await expect(page.locator('.chat-glance-stack')).not.toContainText('Hello, Trinity!'); // said once, in the panel
 
   // ✕ on Trade: the shop opens with its first entry selected.
   await tap(page, 0);
@@ -143,7 +146,7 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await page.waitForTimeout(700); // past the double-press window
   await r3(page);
   await expect(talk).toBeVisible();
-  await select(page, '.npc-talk', 'No');
+  await sayRaw(page, 'no'); // the fixture NPC leaves on this
   await expect(talk).toHaveCount(0);
   await expect(page.locator(prompt)).toHaveText('Sam is too far away to talk.');
 });

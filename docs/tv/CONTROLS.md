@@ -115,7 +115,7 @@ With Classic sticks, L3 stops and R3 selects a monster even on the L1 spell laye
 
 ## Talking to NPCs
 
-R3 on an NPC opens the conversation and says `hi`. What the NPC answers shows above large choices: **Trade**, **Yes**, **No**, **Bye** and **Type…**. The panel stays open between phrases. ○ is **Bye**: it says `bye` and closes. The panel also closes when the NPC walks more than three tiles away. Taking damage closes the shop and the conversation at once, without saying anything, so you can walk and fight straight away. If another NPC's shop opens instead (two shopkeepers close together can both answer), the conversation ends and that shop stays open under its owner's name.
+R3 on an NPC opens the conversation and says `hi`. The words the NPC reacts to are highlighted in its answer and become buttons, with the first one selected: ✕ says it. When the NPC answers, its new words take their place. **Yes** and **No** appear when it asks a yes/no question, and **Trade** stays last until the NPC turns out not to trade. △ opens the keyboard for anything else. ○ says `bye` and closes. The panel stays open between phrases, and the chat behind it leaves the same lines out. The panel also closes when the NPC walks more than three tiles away. Taking damage closes the shop and the conversation at once, without saying anything, so you can walk and fight straight away. If another NPC's shop opens instead (two shopkeepers close together can both answer), the conversation ends and that shop stays open under its owner's name.
 
 **Trade** opens the NPC's shop with the first item focused and the conversation steps aside until the shop closes. In the shop:
 

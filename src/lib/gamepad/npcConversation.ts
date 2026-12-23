@@ -39,7 +39,7 @@ export interface Conversation {
   close(): void;
 }
 
-const MAX_LINES = 6;
+const MAX_LINES = 4;
 /** An NPC that has not answered a phrase by then is not going to. */
 const REPLY_MS = 3000;
 /** New answers take the place of the old ones: a press already on its way must not pick one unseen. */
@@ -131,7 +131,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
       const button = panel.button(labels[i], () => say(word.toLowerCase()), answers);
       button.className = 'gp-button';
     });
-    changedAt = performance.now();
+    if (before.length) changedAt = performance.now();
     if (!typing) focus();
   }
   function focus() {

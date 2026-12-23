@@ -1,3 +1,4 @@
+import { watchFade } from './ui/gamePanel';
 import { SPELLS, SPELL_SLOT_COUNT, spellByWords, spellIconUrl, type SpellDef } from './spells';
 import { makeDraggable } from './draggable';
 
@@ -31,30 +32,30 @@ function ensureStyles(): void {
     .spell-customizer {
       position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60;
       display: none; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.55); font-family: system-ui, sans-serif;
+      background: rgba(0,0,0,0.55); font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum";
     }
     .spell-customizer.open { display: flex; }
     .spell-customizer .card {
-      width: min(92vw, 380px); background: rgba(20,20,20,0.98); color: #e0e0e0;
-      border: 1px solid #555; border-radius: 12px; overflow: hidden;
+      width: min(92vw, 380px); background: var(--gp-surface); color: var(--gp-text);
+      border: 1px solid var(--gp-frame); border-radius: 4px; overflow: hidden;
       display: flex; flex-direction: column; max-height: min(80vh, 560px);
     }
     .spell-customizer .head {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 14px; border-bottom: 1px solid #333; font-weight: bold;
+      padding: 10px 14px; border-bottom: 1px solid var(--gp-divider); font-size: 1.15rem; font-weight: 700; color: var(--gp-gold); font-family: var(--gp-title-font);
     }
     .spell-customizer .head button {
-      background: none; border: none; color: #888; font-size: 1rem;
+      background: none; border: none; color: var(--gp-soft); font-size: 1rem;
       cursor: pointer; padding: 2px 6px;
     }
-    .spell-customizer .hint { padding: 8px 14px 0; color: #888; font-size: 0.75rem; }
+    .spell-customizer .hint { padding: 8px 14px 0; color: var(--gp-soft); font-size: 0.84rem; }
     .spell-customizer .rows { padding: 8px 10px 12px; display: flex; flex-direction: column; }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .spell-customizer .rows > * + * { margin-top: 8px; }
     .spell-customizer .slot, .spell-customizer .pick {
       display: flex; align-items: center; width: 100%;
-      background: #1c1c1c; border: 1px solid #555; border-radius: 10px;
-      color: #e0e0e0; padding: 10px 12px; cursor: pointer; text-align: left;
+      background: var(--gp-raised); border: 1px solid var(--gp-frame); border-radius: 4px;
+      color: var(--gp-text); padding: 10px 12px; cursor: pointer; text-align: left;
     }
     .spell-customizer .slot > * + *, .spell-customizer .pick > * + * { margin-left: 10px; }
     .spell-customizer .icon {
@@ -66,19 +67,19 @@ function ensureStyles(): void {
       width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated;
     }
     .spell-customizer .name { flex: 1; }
-    .spell-customizer .words { color: #888; font-size: 0.75rem; }
+    .spell-customizer .words { color: var(--gp-soft); font-size: 0.84rem; }
     .spell-customizer .picker {
       display: none; flex-direction: column;
-      overflow-y: auto; padding: 8px 10px 12px;
+      padding: 8px 10px 12px;
     }
     .spell-customizer .picker > * + * { margin-top: 6px; }
     .spell-customizer .group {
-      color: #888; font-size: 0.72rem; text-transform: uppercase;
+      color: var(--gp-soft); font-size: 0.81rem; text-transform: uppercase;
       letter-spacing: 0.08em; padding: 6px 4px 0;
     }
     .spell-customizer .pick:disabled { cursor: default; opacity: 0.65; }
     .spell-customizer .pick.assigned { border-color: #9a9a9a; }
-    .spell-customizer .pick .in-slot { color: #9a9a9a; font-size: 0.72rem; }
+    .spell-customizer .pick .in-slot { color: var(--gp-soft); font-size: 0.81rem; }
     .spell-customizer.picking .rows, .spell-customizer.picking .hint { display: none; }
     .spell-customizer.picking .picker { display: flex; }
   `;
@@ -121,7 +122,7 @@ export function createSpellCustomizer(
       <div class="head"><span class="title">Hotkeys</span><button type="button" aria-label="Close">✕</button></div>
       <div class="hint">Tap a slot, then pick its spell. Picking a spell that is on another slot swaps them.</div>
       <div class="rows"></div>
-      <div class="picker"></div>
+      <div class="picker gp-list"></div>
     </div>
   `;
   parent.appendChild(el);
@@ -133,6 +134,7 @@ export function createSpellCustomizer(
   const titleEl = el.querySelector('.title') as HTMLElement;
   const rowsEl = el.querySelector('.rows') as HTMLElement;
   const pickerEl = el.querySelector('.picker') as HTMLElement;
+  const stopFade = watchFade(pickerEl);
   const slotButtons: HTMLButtonElement[] = [];
   let pickingSlot = -1;
 
@@ -258,6 +260,7 @@ export function createSpellCustomizer(
     close,
     destroy: () => {
       document.removeEventListener('keydown', onKeyDown);
+      stopFade();
       stopDragging();
       el.remove();
     },

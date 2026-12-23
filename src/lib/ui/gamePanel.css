@@ -90,6 +90,14 @@ html:not(.pad-input) .gp-hints { display:none }
 .gp-field { box-sizing:border-box; min-height:44px; padding:0 calc(12*var(--gp-u)); background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:var(--gp-text); font:inherit }
 .pad-input .gp-touch { display:none }
 
+/* Buttons and fields do not take over the font of the pane they are in. */
+.battle-list button, .vip-list button, .vip-list input, .full-chat button, .full-chat input, .spell-customizer button { font-family:inherit; font-weight:inherit }
+
+/* A plain slider in the panel colours (Outfit). */
+.gp-range { height:44px; margin:0; appearance:none; -webkit-appearance:none; background:transparent }
+.gp-range::-webkit-slider-runnable-track { box-sizing:border-box; height:calc(8*var(--gp-u)); background:var(--gp-sunken); border:1px solid var(--gp-key-edge); border-radius:2px }
+.gp-range::-webkit-slider-thumb { -webkit-appearance:none; width:calc(10*var(--gp-u)); height:calc(20*var(--gp-u)); margin-top:calc(-7*var(--gp-u)); background:var(--gp-text); border:0; border-radius:2px }
+
 /* Who is talking stands out, what the server tells you steps back. */
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
 div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }

@@ -1,3 +1,4 @@
+import { watchFade } from '../ui/gamePanel';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { InputPacket } from '../net/common/InputPacket';
@@ -27,32 +28,32 @@ function ensureStyles(): void {
     .trade-pane {
       position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
       z-index: 40; width: min(360px, calc(100vw - 24px)); padding: 10px;
-      border: 1px solid #9a9a9a; border-radius: 10px;
-      background: rgba(22,22,22,.96); color: #eee;
-      font: .75rem system-ui, sans-serif; user-select: none;
+      border: 1px solid var(--gp-frame); border-radius: 4px;
+      background: var(--gp-surface); color: var(--gp-text);
+      font: 500 .85rem var(--gp-font); font-feature-settings: "lnum","tnum"; user-select: none;
     }
-    .trade-pane .trade-head { cursor: grab; font-weight: 700; padding: 2px 2px 9px; }
+    .trade-pane .trade-head { cursor: grab; font: 700 1.15rem var(--gp-title-font); color: var(--gp-gold); padding: 2px 2px 9px; }
     .trade-pane .trade-offers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .trade-pane .trade-offer { min-width: 0; }
-    .trade-pane .trade-name { color: #d7c786; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trade-pane .trade-name { color: var(--gp-text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .trade-pane .trade-grid {
       display: grid; grid-template-columns: repeat(3, 42px); gap: 4px;
-      margin-top: 5px; max-height: 142px; overflow: auto;
+      margin-top: 5px; max-height: 142px;
     }
     .trade-pane .trade-item {
       position: relative; width: 42px; height: 42px; padding: 0;
-      border: 1px solid #777; border-radius: 5px; background: rgba(0,0,0,.45);
-      color: #ddd; font-size: .55rem; cursor: pointer;
+      border: 1px solid var(--gp-frame); border-radius: 5px; background: var(--gp-sunken);
+      color: var(--gp-text); font-size: 0.62rem; cursor: pointer;
     }
     .trade-pane .trade-item canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
     .trade-pane .trade-count { position: absolute; right: 2px; bottom: 1px; color: white; text-shadow: 0 1px #000; }
-    .trade-pane .trade-empty { color: #888; padding: 12px 0; }
+    .trade-pane .trade-empty { color: var(--gp-soft); padding: 12px 0; }
     .trade-pane .trade-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .trade-pane .trade-actions > * + * { margin-left: 8px; }
     .trade-pane .trade-actions button {
-      min-height: 34px; padding: 0 14px; border: 1px solid #777; border-radius: 7px;
-      background: #333; color: #eee; font: inherit; cursor: pointer;
+      min-height: 34px; padding: 0 14px; border: 1px solid var(--gp-frame); border-radius: 4px;
+      background: var(--gp-raised); color: var(--gp-text); font: inherit; cursor: pointer;
     }
     .trade-pane .trade-actions .accept { border-color: #6d965c; background: #294326; }
     .trade-pane .trade-actions .accept:disabled { opacity: .45; cursor: default; }
@@ -73,6 +74,8 @@ export function bindTrade(
   let own: TradeOffer | null = null;
   let counter: TradeOffer | null = null;
   let pane: HTMLElement | null = null;
+  let stopFades: (() => void)[] = [];
+  const stopFading = () => { stopFades.forEach(stop => stop()); stopFades = []; };
   let stopDrag: (() => void) | null = null;
 
   const send = (packet: Parameters<GameClient['send']>[0]): void => {
@@ -86,6 +89,7 @@ export function bindTrade(
   const parseOffer = (packet: InputPacket): TradeOffer => protocol.trade.parseOffer(packet);
 
   const closePane = (): void => {
+    stopFading();
     stopDrag?.();
     stopDrag = null;
     pane?.remove();
@@ -107,7 +111,8 @@ export function bindTrade(
       return section;
     }
     const grid = document.createElement('div');
-    grid.className = 'trade-grid';
+    grid.className = 'trade-grid gp-list';
+    stopFades.push(watchFade(grid));
     offer.items.forEach((item, index) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -131,6 +136,7 @@ export function bindTrade(
 
   const render = (): void => {
     const isNew = pane === null;
+    stopFading();
     if (!pane) {
       pane = document.createElement('div');
       pane.className = 'trade-pane';

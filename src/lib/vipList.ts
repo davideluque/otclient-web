@@ -2,6 +2,7 @@
  * VIP list — friends with online status (menu → VIP). Pure component:
  * entries in, add/remove intents out; the binding owns the wire.
  */
+import { watchFade } from './ui/gamePanel';
 import { makeDraggable } from './draggable';
 
 export interface VipEntry {
@@ -33,29 +34,29 @@ function ensureStyles(): void {
     .vip-list {
       position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60;
       display: none; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.55); font-family: system-ui, sans-serif;
+      background: rgba(0,0,0,0.55); font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum";
     }
     .vip-list.open { display: flex; }
     .vip-list .card {
       width: min(92vw, 360px); max-height: min(70vh, 480px);
-      background: rgba(20,20,20,0.98); color: #e0e0e0;
-      border: 1px solid #555; border-radius: 12px;
+      background: var(--gp-surface); color: var(--gp-text);
+      border: 1px solid var(--gp-frame); border-radius: 4px;
       display: flex; flex-direction: column; overflow: hidden;
     }
     .vip-list .head {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 14px; border-bottom: 1px solid #333; font-weight: bold;
+      padding: 10px 14px; border-bottom: 1px solid var(--gp-divider); font-size: 1.15rem; font-weight: 700; color: var(--gp-gold); font-family: var(--gp-title-font);
     }
     .vip-list .head button {
-      background: none; border: none; color: #888; font-size: 1rem;
+      background: none; border: none; color: var(--gp-soft); font-size: 1rem;
       cursor: pointer; padding: 2px 6px;
     }
-    .vip-list .rows { flex: 1; overflow-y: auto; padding: 6px 10px; }
-    .vip-list .empty { color: #777; text-align: center; padding: 14px 0; font-size: 0.85rem; }
+    .vip-list .rows { padding: 6px 10px; }
+    .vip-list .empty { color: var(--gp-soft); text-align: center; padding: 14px 0; font-size: 0.95rem; }
     .vip-list .row {
       display: flex; align-items: center;
-      padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,0.06);
-      font-size: 0.82rem;
+      padding: 7px 4px; border-bottom: 1px solid var(--gp-divider);
+      font-size: 0.92rem;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .vip-list .row > * + * { margin-left: 8px; }
@@ -64,26 +65,27 @@ function ensureStyles(): void {
       background: #555;
     }
     .vip-list .row.online .dot { background: #00bc00; }
-    .vip-list .row .name { flex: 1; }
+    .vip-list .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .vip-list .row.online .name { color: #fff; }
     .vip-list .row .remove {
-      background: none; border: none; color: #777; cursor: pointer;
-      font-size: 0.85rem; padding: 2px 6px;
+      flex: none; background: none; border: none; color: var(--gp-soft); cursor: pointer;
+      font-size: 0.95rem; padding: 2px 6px;
     }
     .vip-list .row .remove:hover { color: #fff; }
     .vip-list .add-row {
-      display: flex; padding: 8px 10px; border-top: 1px solid #333;
+      display: flex; padding: 8px 10px; border-top: 1px solid var(--gp-divider);
     }
     .vip-list .add-row > * + * { margin-left: 6px; }
     .vip-list .add-row input {
-      flex: 1; background: #111; color: #eee; border: 1px solid #444;
-      border-radius: 6px; padding: 8px 10px;
+      flex: 1; background: var(--gp-sunken); color: var(--gp-text); border: 1px solid var(--gp-frame);
+      border-radius: 4px; padding: 8px 10px;
       font-size: 16px; /* iOS focus auto-zoom floor */
       outline: none;
     }
     .vip-list .add-row button {
-      background: #2e2e2e; color: #fff; border: 1px solid #777;
-      border-radius: 6px; padding: 8px 14px; cursor: pointer;
+      font-size: 0.95rem;
+      background: var(--gp-raised); color: #fff; border: 1px solid var(--gp-frame);
+      border-radius: 4px; padding: 8px 14px; cursor: pointer;
     }
   `;
   document.head.appendChild(style);
@@ -96,7 +98,7 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
   el.innerHTML = `
     <div class="card">
       <div class="head"><span>VIP</span><button type="button" aria-label="Close">✕</button></div>
-      <div class="rows"></div>
+      <div class="rows gp-list"></div>
       <div class="add-row">
         <input type="text" placeholder="Add player by name..." autocomplete="off" maxlength="32" />
         <button type="button">Add</button>
@@ -110,6 +112,7 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
   const stopDragging = makeDraggable(card, head);
 
   const rowsEl = el.querySelector('.rows') as HTMLElement;
+  const stopFade = watchFade(rowsEl);
   const inputEl = el.querySelector('.add-row input') as HTMLInputElement;
   const addBtn = el.querySelector('.add-row button') as HTMLButtonElement;
 
@@ -181,6 +184,7 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
     close,
     destroy: () => {
       document.removeEventListener('keydown', onKeyDown);
+      stopFade();
       stopDragging();
       el.remove();
     },

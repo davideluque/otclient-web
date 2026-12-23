@@ -13,7 +13,7 @@ import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
-import { classicSticksHint } from '../controllerHints';
+import { classicSticksHint, leaveLootHint } from '../controllerHints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
@@ -471,11 +471,11 @@ const login = mountLoginScreen(root, {
           set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Classic sticks',
           visible: () => !!controller?.hasDevice,
-          getHint: () => classicSticksHint(button => controller?.buttonName(button) ?? button.toUpperCase()),
+          getHint: () => controller ? classicSticksHint(controller.buttonName) : '',
           get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Leave loot on damage',
           visible: () => !!controller?.hasDevice,
-          getHint: () => 'If you are hit while looting, ' + (controller?.buttonName('cross') ?? '✕') + ' and ' + (controller?.buttonName('circle') ?? '○') + ' go back to casting spells.',
+          getHint: () => controller ? leaveLootHint(controller.buttonName) : '',
           get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Bend the walk with the right stick',
           visible:()=>!!controller?.hasDevice, hint:'While walking, pushing the right stick sideways walks diagonally instead of choosing where to look.',

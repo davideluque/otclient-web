@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsEntry } from '../lib/settingsPane';
 import { createGameMenu, type ExplainedMenuItem } from '../lib/gameMenu';
 import { defaultGestures } from '../lib/gamepad/gestures';
-import { classicSticksHint } from '../lib/controllerHints';
+import { classicSticksHint, leaveLootHint } from '../lib/controllerHints';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -27,6 +27,8 @@ function setup() {
     {kind:'toggle',section:'Advanced',label:'Show metrics',defaultValue:false,get:()=>false,set:()=>{}},
   ];
   const pane = createSettingsPane(entries);
+  // The controller names its buttons before the first legend.
+  pane.el.dispatchEvent(new CustomEvent('settings-controller',{detail:{activate:'✕', back:'○', previous:'L1', next:'R1', reset:'△'}}));
   const pad = (action: string, repeat = false) =>
     pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true,repeat}}));
   const key = (name: string, repeat = false) =>
@@ -287,7 +289,7 @@ describe('Settings explanations', () => {
     const words: Record<string,string> = {
       'action:next':'targets', 'action:stop':'stops attacking', 'action:interact':'uses what is in front of you',
     };
-    const hint = classicSticksHint();
+    const hint = classicSticksHint(button => button.toUpperCase());
     const [off, on] = hint.split('On:');
     for (const [part, classic] of [[on, true], [off, false]] as const) {
       const gestures = defaultGestures(classic);
@@ -298,6 +300,7 @@ describe('Settings explanations', () => {
     expect(defaultGestures(true).r3.press).not.toBe('action:interact');
     expect(on).toContain('R3 no longer opens doors');
     expect(classicSticksHint(button => button === 'r3' ? 'RS' : 'LS')).toContain('On: RS targets and LS stops attacking');
+    expect(leaveLootHint(button => ({cross:'A', circle:'B'})[button as 'cross'])).toBe('If you are hit while looting, A and B go back to casting spells.');
   });
 });
 

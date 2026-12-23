@@ -117,6 +117,22 @@ describe('several actions in one file', () => {
       .toEqual({ food: [1130, 1131], ladders: [1132, 1133], unresolved: [] });
   });
 
+  it('takes the values of a table, never its keys, and reports values that are no plain numbers', () => {
+    const loop = (table: string) => extract(`local LIST = ${table}
+      local a = Action()\nfunction a.onUse() pos:moveUpstairs() end\nfor _, id in pairs(LIST) do a:id(id) end`);
+    const inline = (table: string) => extract(`local a = Action()
+      function a.onUse() pos:moveUpstairs() end\nfor _, id in pairs(${table}) do a:id(id) end`);
+    for (const read of [loop, inline]) {
+      expect(read('{[130] = 131}')).toMatchObject({ ladders: [1131], unresolved: [] });
+      expect(read('{ 130, 132, }')).toMatchObject({ ladders: [1130, 1132], unresolved: [] });
+      expect(read('{ 130, BASE + 131, [132] = "133", {133} }')).toMatchObject({
+        ladders: [1130], unresolved: ['scripts/a.lua: a:id(id), where id is BASE + 131, "133", {133}'],
+      });
+    }
+    expect(extract(`local a = Action()\nfunction a.onUse() pos:moveUpstairs() end
+      for id in pairs({[130] = 131}) do a:id(id) end`)).toMatchObject({ ladders: [1130], unresolved: [] });
+  });
+
   it('takes constants that are plain numbers, and reports computed ones', () => {
     const up = (value: string) => extract(`local ID = ${value}
       local a = Action()\nfunction a.onUse() pos:moveUpstairs() end\na:id(ID)`);

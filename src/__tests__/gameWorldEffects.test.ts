@@ -42,6 +42,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('GameWorld change notifications (#690)', () => {
+  it('fire once per packet, after its last message, and once per packet in a burst', () => {
+    const { world, dispatcher } = makeWorld();
+    const seen: Array<[number, number]> = [];
+    world.onChange = () => { seen.push([world.magicEffects.length, world.worldLight.level]); };
+    const packet = (): InputPacket => {
+      const out = new OutputPacket();
+      for (const effect of [1, 2, 3]) {
+        out.addU8(0x83);
+        out.addPosition(100, 200, 7);
+        out.addU8(effect);
+      }
+      addTrailingWorldLight(out);
+      return new InputPacket(out.toArrayBuffer());
+    };
+    dispatcher.dispatch(packet());
+    expect(seen).toEqual([[3, 40]]);
+    dispatcher.dispatch(packet());
+    expect(seen).toEqual([[3, 40], [6, 40]]);
+  });
+});
+
 describe('GameWorld combat-effect packets', () => {
   it('0x83 stores a magic effect and consumes the frame exactly', () => {
     const { world, dispatcher } = makeWorld();
@@ -60,7 +82,7 @@ describe('GameWorld combat-effect packets', () => {
       { x: 100, y: 200, z: 7, effectId: 13, startedAt: 5000 },
     ]);
     expectTrailingParsed(world);
-    expect(changes).toBe(2); // one per opcode in the frame
+    expect(changes).toBe(1); // once per packet, after its last opcode (#690)
   });
 
   it('0x84 stores an animated text and consumes the frame exactly', () => {

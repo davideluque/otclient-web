@@ -115,8 +115,15 @@ export class GameWorld {
    */
   selfSteps = 0;
 
-  /** Callback when map or creatures change. */
+  /**
+   * Callback when map or creatures change. Fires once per server packet,
+   * after all of its messages: a packet moving thirty creatures used to
+   * run thirty renderer updates in one task (#690).
+   */
   onChange: (() => void) | null = null;
+  /** Packets being dispatched (0 or 1) and whether one changed the world. */
+  private changeBatch = 0;
+  private changePending = false;
   /**
    * Callback when a 0x6C removes the player's own creature. Teleports and
    * surface-to-underground steps also do this and re-add the player right
@@ -339,8 +346,22 @@ export class GameWorld {
     return removed.kind === 'creature' ? removed.creature : undefined;
   }
 
+  /** onChange now, or at the end of the packet being dispatched. */
+  private notifyChange(): void {
+    if (this.changeBatch > 0) this.changePending = true;
+    else this.onChange?.();
+  }
+
   registerHandlers(dispatcher: PacketDispatcher): void {
     this.dispatcher = dispatcher;
+    dispatcher.setPacketBounds({
+      begin: () => { this.changeBatch++; },
+      end: () => {
+        if (--this.changeBatch > 0 || !this.changePending) return;
+        this.changePending = false;
+        this.onChange?.();
+      },
+    });
     const op = this.protocol.serverOpcodes;
     dispatcher.on(op.MapDescription, (p) => this.handleMapDescription(p));
     dispatcher.on(op.MoveNorth, (p) => this.handlePlayerMove(p, 'north'));
@@ -385,7 +406,7 @@ export class GameWorld {
     const tc = tile?.creatures.find((c) => c.id === this.playerCreatureId);
     if (tc) tc.direction = direction;
     this.creatureRevision++;
-    this.onChange?.();
+    this.notifyChange();
     this.onCancelWalk?.(direction);
   }
 
@@ -393,28 +414,28 @@ export class GameWorld {
   private handleMagicEffect(packet: InputPacket): void {
     const ev = this.protocol.effects.parseMagicEffect(packet);
     this.magicEffects.push({ ...ev, startedAt: performance.now() });
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x84 — floating text (damage/heal numbers) at a position. */
   private handleAnimatedText(packet: InputPacket): void {
     const ev = this.protocol.effects.parseAnimatedText(packet);
     this.animatedTexts.push({ ...ev, startedAt: performance.now() });
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x85 — a projectile flies between two positions. */
   private handleDistanceShot(packet: InputPacket): void {
     const ev = this.protocol.effects.parseDistanceShot(packet);
     this.distanceShots.push({ ...ev, startedAt: performance.now() });
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x86 — flash a square around a creature (attack target). */
   private handleCreatureSquare(packet: InputPacket): void {
     const ev = this.protocol.effects.parseCreatureSquare(packet);
     this.targetSquare = { ...ev, until: performance.now() + TARGET_SQUARE_TTL_MS };
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -441,7 +462,7 @@ export class GameWorld {
   /** 0x82 — ambient light: the server's day/night cycle. */
   private handleWorldLight(packet: InputPacket): void {
     this.worldLight = this.protocol.map.parseWorldLight(packet);
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8D — a creature's emitted light changed (torch lit/burned out). */
@@ -452,7 +473,7 @@ export class GameWorld {
     wc.lightLevel = ev.lightLevel;
     wc.lightColor = ev.lightColor;
     this.creatureRevision++;
-    this.onChange?.();
+    this.notifyChange();
   }
 
   private updateMarkers({creatureId, markers}: CreatureMarkerUpdate): void {
@@ -462,7 +483,7 @@ export class GameWorld {
     const onTile = this.getTile(creature.x, creature.y, creature.z)?.creatures.find(c => c.id === creatureId);
     if (onTile) Object.assign(onTile, markers);
     this.creatureRevision++;
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** Minimap queues changed locations. Colour resolution and storage happen on its timer.
@@ -567,11 +588,11 @@ export class GameWorld {
     if (!tile) {
       this.tiles.delete(pos.x, pos.y, pos.z);
       this.bumpTileRevision(pos, true);
-      this.onChange?.();
+      this.notifyChange();
       return;
     }
     this.setTile(tile);
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x6A — a thing (item or creature) appeared on a tile. */
@@ -600,7 +621,7 @@ export class GameWorld {
       this.insertItem(tile, thing.item);
     }
     this.bumpTileRevision(pos);
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -618,7 +639,7 @@ export class GameWorld {
       const tile = this.getTile(pos.x, pos.y, pos.z);
       const tc = tile?.creatures.find((c) => c.id === turn.creatureId);
       if (tc) tc.direction = turn.direction;
-      this.onChange?.();
+      this.notifyChange();
       return;
     }
     if (change.kind === 'creature') {
@@ -641,7 +662,7 @@ export class GameWorld {
       this.rememberCreatureAt(creature, pos);
       this.creatureRevision++;
       this.bumpTileRevision(pos);
-      this.onChange?.();
+      this.notifyChange();
       return;
     }
     const item = change.item;
@@ -658,7 +679,7 @@ export class GameWorld {
       GameWorld.syncTileViews(tile);
       this.bumpTileRevision(pos);
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -681,7 +702,7 @@ export class GameWorld {
       }
       this.bumpTileRevision(pos);
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8C — creature health percent changed. */
@@ -692,7 +713,7 @@ export class GameWorld {
       wc.health = ev.healthPercent;
       this.creatureRevision++;
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8E — creature outfit changed (or went invisible: lookType 0). */
@@ -706,7 +727,7 @@ export class GameWorld {
       };
       this.creatureRevision++;
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /** 0x8F — creature speed changed. */
@@ -714,7 +735,7 @@ export class GameWorld {
     const ev = this.protocol.creature.parseSpeed(packet);
     const wc = this.creatures.get(ev.creatureId);
     if (wc) wc.speed = ev.speed;
-    this.onChange?.();
+    this.notifyChange();
   }
 
   private handleSelfAppear(packet: InputPacket): void {
@@ -749,7 +770,7 @@ export class GameWorld {
     const tiles = this.protocol.map.parseDescription(packet, startX, startY, endX, endY, this.playerZ);
     for (const tile of tiles) this.setTile(tile);
     this.forgetOutOfViewCreatures();
-    this.onChange?.();
+    this.notifyChange();
   }
 
   /**
@@ -838,7 +859,7 @@ export class GameWorld {
     }
     if (!this.snapSelfSync && !diagonalFollows) {
       this.forgetOutOfViewCreatures();
-      this.onChange?.();
+      this.notifyChange();
     }
   }
 
@@ -939,7 +960,7 @@ export class GameWorld {
         this.snapSelfSync = false;
         this.floorChangeNotifyPending = false;
         this.forgetOutOfViewCreatures();
-        this.onChange?.();
+        this.notifyChange();
       });
     }
     const selfC = this.creatures.get(this.playerCreatureId);
@@ -971,7 +992,7 @@ export class GameWorld {
         : fromTile.things.findIndex((t) => t.kind === 'creature');
       const entry = this.removeAtStackPos(fromTile, at);
       if (!entry || entry.kind !== 'creature') {
-        this.onChange?.();
+        this.notifyChange();
         return;
       }
       const creature = entry.creature;
@@ -999,6 +1020,6 @@ export class GameWorld {
         this.insertCreature(toTile, creature);
       }
     }
-    this.onChange?.();
+    this.notifyChange();
   }
 }

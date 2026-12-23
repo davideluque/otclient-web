@@ -113,6 +113,6 @@ test('long frames in a scripted session', async ({ page }) => {
   };
   console.log(JSON.stringify({ ...result, attribution: undefined }));
   for (const line of formatLongFrames(attribution)) console.log('  ' + line);
-  if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(result, null, 1));
+  if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ ...result, longFrames: long }, null, 1));
   expect(frames.length).toBeGreaterThan(0);
 });

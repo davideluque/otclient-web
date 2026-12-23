@@ -63,3 +63,24 @@ it('can await and cancel the next inbound frame without replacing opcode handler
   expect(observed).toHaveBeenCalledOnce();
   expect(handled).toHaveBeenCalledTimes(3);
 });
+
+describe('packet bounds (#690)', () => {
+  it('wrap each packet, a throw or an unknown opcode included', () => {
+    const d = new PacketDispatcher();
+    const log: string[] = [];
+    d.setPacketBounds({ begin: () => log.push('begin'), end: () => log.push('end') });
+    d.on(1, () => log.push('one'));
+    d.on(2, () => { throw new Error('bad'); });
+    d.dispatch(makePacket(1, 1));
+    expect(() => d.dispatch(makePacket(1, 2))).toThrow('bad');
+    d.dispatch(makePacket(1, 0x7f, 1));
+    expect(log).toEqual([
+      'begin', 'one', 'one', 'end',
+      'begin', 'one', 'end',
+      'begin', 'one', 'end',
+    ]);
+    d.setPacketBounds(null);
+    d.dispatch(makePacket(1));
+    expect(log.at(-1)).toBe('one');
+  });
+});

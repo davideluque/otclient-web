@@ -4,6 +4,11 @@ import type { InputPacket } from './InputPacket';
 
 export type OpcodeHandler = (packet: InputPacket) => void;
 
+export interface PacketBounds {
+  begin(): void;
+  end(): void;
+}
+
 export class PacketDispatcher {
   private frameListeners = new Set<() => void>();
 
@@ -19,6 +24,16 @@ export class PacketDispatcher {
 
   private handlers = new Map<number, OpcodeHandler>();
   private defaultHandler: OpcodeHandler | null = null;
+  private bounds: PacketBounds | null = null;
+
+  /**
+   * Called around every packet's handlers, a throw included. Replaces any
+   * previous bounds, like on(): the live GameWorld batches its change
+   * notifications per packet with it.
+   */
+  setPacketBounds(bounds: PacketBounds | null): void {
+    this.bounds = bounds;
+  }
 
   on(opcode: number, handler: OpcodeHandler): void {
     this.handlers.set(opcode, handler);
@@ -48,6 +63,16 @@ export class PacketDispatcher {
       this.frameListeners.clear();
       for (const listener of listeners) listener();
     }
+    const bounds = this.bounds;
+    bounds?.begin();
+    try {
+      this.dispatchOpcodes(packet);
+    } finally {
+      bounds?.end();
+    }
+  }
+
+  private dispatchOpcodes(packet: InputPacket): void {
     while (packet.bytesLeft > 0) {
       const opcode = packet.getU8();
       const handler = this.handlers.get(opcode);

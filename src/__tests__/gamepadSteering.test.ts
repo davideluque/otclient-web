@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DIAGONAL_ENTER, DIAGONAL_LEAVE, STEER_PUSH, STEER_RELEASE, diagonalOf, idle, mapFrame, steerSide, walkFromStick,
+  CORNER_HOLD, STEER_PUSH, STEER_RELEASE, diagonalOf, idle, mapFrame, steerSide, walkFromStick,
   type Button, type Mapping, type Mode,
 } from '../lib/gamepad/mapping';
 import { defaultGestures } from '../lib/gamepad/gestures';
@@ -11,11 +11,11 @@ const NE = 4, SE = 5, SW = 6, NW = 7;
 const N = Direction.North, E = Direction.East, S = Direction.South, W = Direction.West;
 type Stick = [number, number];
 
-/** Drives mapFrame one frame at a time with buttons, the right stick and the left stick. */
-function pad(gestures = defaultGestures(false), bend = false) {
+/** Drives mapFrame one frame at a time with buttons, the right stick and the left stick. `clock.now` is the time. */
+function pad(gestures = defaultGestures(false), bend = false, clock = { now: 0 }) {
   let state = mapFrame(idle(), { pressed: new Set(), left: [0, 0], right: [0, 0] }, 'game', [], 0, undefined, gestures, bend);
   return (buttons: Button[], right: Stick = [0, 0], left: Stick = [0, 0], mode: Mode = 'game', words: string[] = []) => {
-    state = mapFrame(state, { pressed: new Set(buttons), left, right }, mode, words, 0, undefined, gestures, bend);
+    state = mapFrame(state, { pressed: new Set(buttons), left, right }, mode, words, clock.now, undefined, gestures, bend);
     return state;
   };
 }
@@ -24,10 +24,11 @@ const polar = (degrees: number, size = 1): Stick => {
   return [Math.sin(r) * size, -Math.cos(r) * size];
 };
 const turns = (state: Mapping) => state.actions.filter(a => typeof a === 'object' && 'turn' in a);
-/** The left stick pushed toward each of the eight walk directions. */
-const eight: [WalkDirection, Stick][] = [
-  [N, [0, -1]], [E, [1, 0]], [S, [0, 1]], [W, [-1, 0]],
-  [NE, polar(45)], [SE, polar(135)], [SW, polar(225)], [NW, polar(315)],
+/** The left stick pushed toward each walk direction. */
+const four: [WalkDirection, Stick][] = [[N, [0, -1]], [E, [1, 0]], [S, [0, 1]], [W, [-1, 0]]];
+/** Two neighbouring D-pad directions and the diagonal they mean. */
+const corners: [WalkDirection, Button[]][] = [
+  [NE, ['up', 'right']], [SE, ['down', 'right']], [SW, ['down', 'left']], [NW, ['up', 'left']],
 ];
 
 describe('diagonalOf', () => {
@@ -41,40 +42,110 @@ describe('diagonalOf', () => {
   });
 });
 
-describe('walkFromStick: the left stick walks in eight directions', () => {
-  it.each(eight)('walks %i with the stick at %j', (walk, stick) => {
+describe('walkFromStick: the left stick walks in four directions', () => {
+  it.each(four)('walks %i with the stick at %j', (walk, stick) => {
     expect(walkFromStick(stick, null)).toBe(walk);
   });
 
-  it('rests inside the dead zone, so a worn stick off centre neither walks nor turns', () => {
+  it('never walks diagonally, wherever the stick is and whatever it did before', () => {
+    for (const before of [null, N, E, S, W]) {
+      for (const size of [.36, .6, 1]) {
+        for (let degrees = 0; degrees < 360; degrees++) {
+          expect([N, E, S, W]).toContain(walkFromStick(polar(degrees, size), before));
+        }
+      }
+    }
+  });
+
+  it('rests inside the dead zone, so a worn stick off centre neither walks nor keeps walking', () => {
     expect(walkFromStick([.2, -.2], null)).toBeNull();
-    expect(walkFromStick([.3, 0], N)).toBeNull();
+    expect(walkFromStick([.2, 0], N)).toBeNull();
   });
 
-  it('keeps the straight zones wider than the diagonals', () => {
-    // 30° off north is nearer the diagonal than the axis, and still walks straight.
-    expect(walkFromStick(polar(30), null)).toBe(N);
-    expect(walkFromStick(polar(45 - DIAGONAL_ENTER + 1), null)).toBe(NE);
+  it('a light push does not flicker between walking and standing', () => {
+    let walk: Direction | null = null;
+    const seen: (Direction | null)[] = [];
+    for (const size of [.3, .36, .33, .36, .3, .34]) { walk = walkFromStick([0, -size], walk); seen.push(walk); }
+    expect(seen).toEqual([null, N, N, N, N, N]);
   });
 
-  it('needs a margin to enter a diagonal and another to leave it', () => {
-    const between = 45 - (DIAGONAL_ENTER + DIAGONAL_LEAVE) / 2;
-    expect(walkFromStick(polar(between), N)).toBe(N);
-    expect(walkFromStick(polar(between), NE)).toBe(NE);
-    expect(walkFromStick(polar(45 - DIAGONAL_LEAVE - 1), NE)).toBe(N);
-  });
-
-  it('never slips into a diagonal while walking straight with a wobble', () => {
-    let walk: WalkDirection | null = N;
-    for (let degrees = -30; degrees <= 30; degrees += 2) {
-      walk = walkFromStick(polar(degrees, .8), walk);
+  it('stays steady with a thumb that wobbles across the corner', () => {
+    let walk: Direction | null = N;
+    for (let i = 0; i < 40; i++) {
+      walk = walkFromStick(polar(i % 2 ? 53 : 35, .8), walk);
       expect(walk).toBe(N);
     }
+  });
+
+  it('rolling a full circle turns exactly once per side, in order', () => {
+    const seen: (Direction | null)[] = [];
+    let walk: Direction | null = N;
+    for (let degrees = 0; degrees <= 360; degrees += 3) {
+      const next = walkFromStick(polar(degrees), walk);
+      if (next !== walk) seen.push(next);
+      walk = next;
+    }
+    expect(seen).toEqual([E, S, W, N]);
+  });
+});
+
+describe('the D-pad walks diagonally with two directions held together', () => {
+  it.each(corners)('walks %i with %j', (walk, buttons) => {
+    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    expect(frame([buttons[0]]).held).toBeLessThan(4);
+    const first = frame([buttons[0]]).held;
+    clock.now = 1000;
+    expect(frame(buttons).held).toBe(first);
+    clock.now += CORNER_HOLD - 1;
+    expect(frame(buttons).held).toBe(first);
+    clock.now += 1;
+    expect(frame(buttons).held).toBe(walk);
+    clock.now += 5000;
+    expect(frame(buttons).held).toBe(walk);
+  });
+
+  it('starts diagonally at once when both are pressed together from standing', () => {
+    expect(pad()(['up', 'right']).held).toBe(NE);
+  });
+
+  it('a thumb rolling from up to right turns without a diagonal step', () => {
+    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    const seen: (WalkDirection | null)[] = [];
+    for (const buttons of [['up'], ['up', 'right'], ['up', 'right'], ['right'], ['right']] as Button[][]) {
+      seen.push(frame(buttons).held);
+      clock.now += 30;
+    }
+    expect(seen).toEqual([N, N, N, E, E]);
+  });
+
+  it('releasing both, one a moment later, ends the diagonal without a straight step', () => {
+    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    frame(['up', 'right']);
+    clock.now = 500;
+    expect(frame(['up']).held).toBe(NE);
+    clock.now = 530;
+    expect(frame([]).held).toBeNull();
+  });
+
+  it('keeping one of them walks straight on', () => {
+    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    frame(['up', 'right']);
+    clock.now = 500;
+    frame(['up']);
+    clock.now += CORNER_HOLD;
+    expect(frame(['up']).held).toBe(N);
+  });
+
+  it('opposite directions on a worn pad keep the walk that was going', () => {
+    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    frame(['right']);
+    clock.now = 500;
+    expect(frame(['left', 'right']).held).toBe(E);
   });
 });
 
 describe('each stick has one job (#705)', () => {
-  it.each(eight)('rolling the right stick in full circles does not change a %i walk', (walk, left) => {
+  it.each(four)('rolling the right stick in full circles does not change a %i walk', (walk, left) => {
     const frame = pad();
     for (let turn = 0; turn < 2; turn++) {
       for (let degrees = 0; degrees < 360; degrees += 15) {

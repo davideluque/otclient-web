@@ -91,7 +91,7 @@ export interface WalkControllerHandle {
 
 /** Executing + one server-queued lookahead. Never more. */
 const MAX_OUTSTANDING = 2;
-/** Minimum spacing between a send and its lookahead follow-up; a tick under the step when steps are shorter. */
+/** Minimum spacing between a send and its lookahead follow-up. */
 const PREQUEUE_AFTER_MS = 140;
 /** Initial estimate until a send from rest is confirmed. */
 const INITIAL_RTT_MS = 60;
@@ -223,7 +223,10 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       if (!firstMove && owed.length === 0 && opts.canRepeat && !opts.canRepeat(dir)) return;
     } else if (!firstMove && owed.length === 0) {
       // Lookahead for the held press: never inside a tap's duration.
-      if (now - lastSentAt < Math.min(PREQUEUE_AFTER_MS, lastDuration > 0 ? Math.max(tickMs, lastDuration - tickMs) : Infinity)) return block('spacing');
+      // Once the press is clearly a hold, steps shorter than that keep the server's pace.
+      const holding = press !== null && press.sentAt !== lastSentAt && lastDuration > 0;
+      const spacing = holding ? Math.min(PREQUEUE_AFTER_MS, Math.max(tickMs, lastDuration - tickMs)) : PREQUEUE_AFTER_MS;
+      if (now - lastSentAt < spacing) return block('spacing');
       const lead = 100 + (roundTrip ?? INITIAL_RTT_MS) / 2 + Math.max(tickMs, 2 * deviation);
       // Preserve the measured #449 one-step window for ordinary 300 ms taps.
       const tapWindow = Math.min(300, lastDuration - 150);

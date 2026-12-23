@@ -204,10 +204,13 @@ describe('very fast walking', () => {
     expect(pace).toBeLessThan(step * 1.03);
   });
 
-  it.each([139, 100])('a 60 ms tap is one %i ms step', step => {
-    const s = server({ oneWay: 20, ground: () => step });
-    s.hold(Direction.East, 0, 60);
-    vi.advanceTimersByTime(1000);
-    expect(s.execs).toHaveLength(1);
+  it.each([139, 100])('a tap of up to 130 ms is one %i ms step, wherever it falls between ticks', step => {
+    for (let start = 0; start < 25; start += 5) {
+      const s = server({ oneWay: 20, ground: () => step });
+      s.hold(Direction.East, start, start + 130);
+      vi.advanceTimersByTime(1000);
+      expect(s.execs).toHaveLength(1);
+      s.done();
+    }
   });
 });

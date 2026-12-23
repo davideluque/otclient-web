@@ -934,7 +934,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
           controller.bindLoot(client,teardownContainers.manager,
             () => ({x:world.playerX,y:world.playerY,z:world.playerZ}), id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Container) === true,
-            id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from));
+            id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from),
+            id => teardownInteractions?.useVerbOf(id) ?? null);
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),

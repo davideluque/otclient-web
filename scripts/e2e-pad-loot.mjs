@@ -6,6 +6,8 @@ import {installClock} from './test-clock.mjs';
 
 const marker = '.container-pane [data-pad-slot]';
 const prompt = '.controller-world-action';
+const help = '.container-pane [data-pad-focused] .pad-loot-help';
+const corpsePrompt = /^R3 · Open\s+Hold R3 · Loot all$/;
 async function neutral(page) {
   await page.evaluate(() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 }
@@ -43,7 +45,8 @@ async function start(page,w=1280,h=720,full=false,checkpoint) {
   await page.evaluate(()=> {window.testPad.axes[3] = -1;});
   // First establish the server-confirmed turn. Before this packet, south's Use is correct.
   await expect.poll(()=>page.evaluate(()=>window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId).direction)).toBe(0);
-  await expect(page.locator(prompt)).toHaveText('R3 · Open');
+  // #699: both ways to open a corpse, on two lines.
+  await expect(page.locator(prompt)).toHaveText(corpsePrompt);
   await page.evaluate(()=> {window.testPad.axes[3] = 0;});
   await neutral(page);
 }
@@ -64,7 +67,24 @@ async function holdSheet(page,index) {
 async function open(page) {
   await short(page,11);
   await expect(page.locator(marker)).toHaveText('5');
-  await expect(page.locator(prompt)).toContainText('Create Take all');
+  await expect(page.locator(help)).toContainText('Stack of 5');
+  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Take\s*Create Take all\s*○ Back to game/);
+  await expect(page.locator(prompt)).toHaveText('✕ and ○ act on the container, not spells');
+}
+const overlaps = (a,b) => a.x < b.x+b.width && b.x < a.x+a.width && a.y < b.y+b.height && b.y < a.y+a.height;
+/** The help stays on screen and off the items, the character and the chat (#699). */
+async function helpClear(page,width,height) {
+  const box = await page.locator(help).boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(width*.05-2); expect(box.y).toBeGreaterThanOrEqual(height*.05-2);
+  expect(box.x+box.width).toBeLessThanOrEqual(width*.95+2); expect(box.y+box.height).toBeLessThanOrEqual(height*.95+2);
+  for (const cell of await page.locator('.container-pane [data-pad-focused] .cell').all()) expect(overlaps(box,await cell.boundingBox())).toBe(false);
+  const chat = await page.locator('.chat-glance-stack').boundingBox();
+  if (chat) expect(overlaps(box,chat)).toBe(false);
+  // The character stands in the middle tile of the map canvas.
+  const canvas = await page.locator('canvas').first().boundingBox();
+  const tile = canvas.height/11;
+  const self = {x:canvas.x+canvas.width/2-tile,y:canvas.y+canvas.height/2-tile,width:tile*2,height:tile*2};
+  expect(overlaps(box,self)).toBe(false);
 }
 
 test.afterEach(async ({page},info) => {
@@ -98,11 +118,17 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
           if (selected === focused) return;
           focused = selected;
           window.lootFocusChanges.push({selected, guide:document.querySelector('.controller-world-action').textContent,
+            help:document.querySelector('.pad-loot-help')?.textContent ?? null,
             polls:window.padPolls,time:performance.now(),container:document.querySelector('[data-pad-focused]')?.getAttribute('data-container-id')});
         }).observe(document.body,{subtree:true,attributes:true,childList:true,attributeFilter:['data-pad-slot']});
       });
     }
     await open(page);
+    for (const size of ['1','2','3']) {
+      await page.evaluate(size => { document.documentElement.dataset.tvTextSize = size; },size);
+      await neutral(page);
+      await helpClear(page,width,height);
+    }
     for(const selector of [marker,prompt]) {
       const r=await page.locator(selector).boundingBox();
       expect(r.x).toBeGreaterThanOrEqual(width*.05-2); expect(r.y).toBeGreaterThanOrEqual(height*.05-2);
@@ -113,9 +139,11 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       await expect(page.locator(marker)).toHaveCount(0);
       const changes = await page.evaluate(()=>window.lootFocusChanges);
       expect(changes).toHaveLength(2);
-      expect(changes[0]).toMatchObject({selected:true,guide:expect.stringContaining('Create Take all')});
+      expect(changes[0]).toMatchObject({selected:true,guide:expect.stringContaining('act on the container'),
+        help:expect.stringContaining('Take all')});
       expect(changes[1].selected).toBe(false);
-      expect(changes[1].guide).not.toContain('Create Take all');
+      expect(changes[1].guide).not.toContain('act on the container');
+      expect(changes[1].help).toBeNull();
       return;
     }
     checkpoint('Hold Cross and navigate the stack amount dialog');
@@ -125,6 +153,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(page.locator('[data-pad-dialog] output')).toHaveText('2');
     await select(page,'[data-pad-dialog]','Take');
     await expect(page.locator(marker)).toHaveText('3');
+    await expect(page.locator(prompt)).toHaveText('Taken.');
     checkpoint('Take the remaining stack and use the food');
     await short(page,0);
     await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
@@ -140,9 +169,12 @@ test('nested bags reuse their window and can return to the parent, leave or clos
     await start(page);
     await open(page);
     await short(page,15); await short(page,15);
+    await expect(page.locator(help+' .pad-loot-item')).toHaveText('Bag');
+    await expect(page.locator(help+' .pad-loot-minor')).toContainText('Hold ✕ Open, more');
     await holdSheet(page,0);
     await select(page,'.action-sheet-backdrop','Open');
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
+    await expect(page.locator(help+' .pad-loot-minor')).toContainText('L1 + ○ Up a level');
     await press(page,4); await short(page,1); await press(page,4,false);
     await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
     await short(page,1);
@@ -168,6 +200,7 @@ test('Loot all empties and closes the corpse without taking focus; a full backpa
   await short(page,8);
   await expect(page.locator('.game-message-overlay')).toContainText('You cannot put more objects in this container.');
   await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
+  await expect(page.locator(prompt)).not.toHaveText('Taken.');
   // Leave time for a mistaken retry, then inspect actual server replies.
   await expect(page.locator(prompt)).toContainText(/stopped|No more items/);
   // Refusals show mid-screen only and stay out of chat history (#702): count the wire replies.
@@ -185,6 +218,7 @@ test('left stick and spell work while looting, damage frees controls, and walkin
   await sayThroughChat(page,'fixture loot damage');
   await expect(page.locator(prompt)).toContainText('damage');
   await expect(page.locator(marker)).toHaveCount(0);
+  await expect(page.locator('.pad-loot-help')).toHaveCount(0);
   await expect(page.locator('.container-pane .window')).toHaveCount(1);
   await press(page,4); await short(page,11); await press(page,4,false);
   await expect(page.locator(marker)).toHaveCount(1);

@@ -145,7 +145,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await page.waitForFunction(() => window.jameraWorld.getTile(100,101,7).items.some(i => i.id === 112));
     checkpoint('Face north and await the underfoot prompt');
     await face(page,0); // Another player is north. The corpse underfoot wins.
-    await expect(prompt).toHaveText('R3 · Open');
+    // A corpse also names the hold that loots it (#699).
+    await expect(prompt).toHaveText(/^R3 · Open\s+Hold R3 · Loot all$/);
     checkpoint('Hold R3 and check the tile actions');
     const actions = await sheet(page);
     await expect(actions.getByRole('button',{name:'Attack'})).toHaveCount(0);

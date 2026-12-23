@@ -5,6 +5,7 @@ import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from '
 import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
+import { openInventoryScreen, type InventoryHost, type InventoryScreen } from './inventoryScreen';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
@@ -89,6 +90,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     shop?: NpcShopHost; quiet?: (names: string[] | null) => void} | null = null;
   let conversation: Conversation | null = null;
   let lastHp = -1;
+  let inventoryHost: InventoryHost | null = null;
+  let inventory: InventoryScreen | null = null;
+  function showInventory() {
+    if (inventory) { inventory.close(); return; }
+    if (!inventoryHost) return;
+    for (const pane of panes) pane.leave();
+    inventory = openInventoryScreen({ ...inventoryHost, closed: () => { inventory = null; } });
+  }
   /**
    * Taking damage while talking or trading (#720 review): drop the amount
    * sheet, the shop and the conversation without saying anything, so the
@@ -98,6 +107,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const hurt = lastHp >= 0 && hp < lastHp;
     lastHp = hp;
     if (!hurt) return;
+    if (inventory && exitOnDamage) {
+      inventory.close();
+      worldHint = 'Under attack: closed the inventory.';
+      hintUntil = performance.now() + 2500;
+    }
     const shopOpen = chatWorld?.shop?.isOpen() === true;
     if (!conversation && !shopOpen) return;
     conversation?.close(); conversation = null;
@@ -369,6 +383,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     lootPanes?.checkReach();
     if (conversation && !conversation.el.isConnected) conversation = null;
     conversation?.update();
+    inventory?.update(now);
     const focusedPane = activePane();
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
@@ -458,6 +473,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();
+      else if (action === 'inventory') { if (!ui) showInventory(); }
       else if (action === 'phrases') openPhrases(say,fullChat);
       else if (action === 'quick-chat') openQuickChat(say,fullChat,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null);
     }
@@ -530,6 +546,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
+    inventory?.close(); inventory = null; inventoryHost = null;
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -579,6 +596,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]});
       panes.push(lootPanes);
     },
+    /** What the inventory screen works with, for as long as the player is in the game. */
+    bindInventory(host: InventoryHost) { inventoryHost = host; },
+    showInventory,
     expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {
       lootPanes?.expectWorld(id,position,all,itemId);
     },

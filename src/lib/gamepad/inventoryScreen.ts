@@ -1,0 +1,458 @@
+import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
+import type { ContainerManager, OpenContainer } from '../containers';
+import type { ThingRef } from '../jamera/interactions';
+import type { GameClient } from '../net/common/GameClient';
+import type { MapTileItem, WirePosition } from '../net/common/types';
+import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import { keepInView, keyBadge, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
+import { buttonName, onFamilyChange } from './buttonNames';
+
+/** What the screen needs from the game; the rules of what fits where stay with the server. */
+export interface InventoryHost {
+  client: GameClient;
+  containers: ContainerManager;
+  /** Worn items by wire slot (1 head … 10 ammo). */
+  equipment: ReadonlyMap<number, Readonly<MapTileItem>>;
+  subscribeEquipment(listener: () => void): () => void;
+  player(): WirePosition;
+  /** The item on top of a tile next to the player that can be picked up, or null. */
+  floorItem(position: WirePosition): (ThingRef & { count: number }) | null;
+  renderThumb(itemId: number, count?: number): HTMLCanvasElement | null;
+  capacity(): number | null;
+  isContainer(itemId: number): boolean;
+  isStackable(itemId: number): boolean;
+  /** The wire slot this item is worn in, or null when it is not worn or unknown. */
+  wornIn(itemId: number): number | null;
+  nameOf(itemId: number): string | null;
+  /** What Use certainly does (Open, Eat, Read…), or null when unknown. */
+  useVerb(itemId: number): string | null;
+  armUseWith(from: ThingRef): void;
+  closed?(): void;
+}
+
+export interface InventoryScreen {
+  readonly el: HTMLElement;
+  /** Once per frame: follows what lies on the floor. */
+  update(now: number): void;
+  close(): void;
+}
+
+/** The equipment cross, row by row; 0 is a gap. */
+const WORN_GRID = [2, 1, 3, 6, 4, 5, 9, 7, 10, 0, 8, 0];
+const WORN_NAMES: Record<number, string> = {
+  1: 'Head', 2: 'Necklace', 3: 'Backpack', 4: 'Body', 5: 'Right hand', 6: 'Left hand', 7: 'Legs', 8: 'Feet', 9: 'Ring', 10: 'Ammunition',
+};
+const FLOOR_COLUMNS = 3, WORN_COLUMNS = 3, CONTAINER_COLUMNS = 5;
+/** As many open containers as fit beside the equipment. */
+const SHOWN = 3;
+const FLOOR_MS = 200;
+/** The server opens a bag well within this, or not at all. */
+const OPEN_MS = 5000;
+
+/** Where the cursor can be: `worn`, `floor`, or an open container by window id. */
+type Place = 'worn' | 'floor' | number;
+interface Spot { place: Place; index: number }
+interface Carried { from: Spot; ref: ThingRef; item: Readonly<MapTileItem>; amount: number }
+
+/**
+ * Everything the player wears, carries and stands next to, on one screen
+ * (#749, #464). ✕ picks an item up and puts it down; picking up moves the
+ * cursor to the likeliest place for it, so wearing, taking off and looting
+ * are two presses on the same button. Afterwards the cursor is back where
+ * the item came from, ready for the next one.
+ */
+export function openInventoryScreen(host: InventoryHost): InventoryScreen {
+  const { client, containers } = host;
+  const protocol = client.getProtocol();
+  const el = document.createElement('section');
+  el.className = 'gp-panel inventory-screen';
+  el.dataset.padInput = '';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Inventory');
+  const make = (tag: string, className: string, parent: HTMLElement): HTMLElement => {
+    const created = document.createElement(tag);
+    created.className = className;
+    parent.appendChild(created);
+    return created;
+  };
+  const head = make('div', 'gp-head', el);
+  make('h2', 'gp-title', head).textContent = 'Inventory';
+  const capacity = make('span', 'gp-amount capacity', head);
+  const tabs = make('div', 'gp-tabs', el);
+  const body = make('div', 'inv-body', el);
+  body.tabIndex = 0;
+  body.dataset.gpList = '';
+  const info = make('div', 'inv-info', el);
+  const hints = make('p', 'gp-hints', el);
+
+  let closed = false;
+  let sheet: ActionSheetHandle | null = null;
+  let cursor: Spot = { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
+  let carried: Carried | null = null;
+  let amount = 0;
+  let held = 0;
+  let floorAt = 0;
+  let floorSeen = '';
+  /** Windows this screen opened: they close with it. */
+  const opened = new Set<number>();
+  /** Windows of bags the player carries, not of a corpse or a depot. */
+  const mine = new Set<number>();
+  let pack: number | null = null;
+  /** Waiting for the server to open these windows; the cursor follows a bag the player opened. */
+  const opening = new Map<number, { follow: boolean; expires: number }>();
+
+  const send = (packet: Parameters<GameClient['send']>[0]): boolean => {
+    try { return client.send(packet) !== false; } catch { return false; }
+  };
+  const places = (): Place[] => ['worn', 'floor', ...containers.list.map(c => c.id)];
+  const columnsOf = (place: Place) => place === 'worn' ? WORN_COLUMNS : place === 'floor' ? FLOOR_COLUMNS : CONTAINER_COLUMNS;
+  const sizeOf = (place: Place): number => {
+    if (place === 'worn') return WORN_GRID.length;
+    if (place === 'floor') return 9;
+    const container = containers.get(place);
+    return container ? Math.max(container.capacity, container.items.length) : 0;
+  };
+  function floorPosition(index: number): WirePosition {
+    const self = host.player();
+    return { x: self.x + index % 3 - 1, y: self.y + Math.floor(index / 3) - 1, z: self.z };
+  }
+  /** The item at a spot and how the server addresses it. */
+  function itemAt({ place, index }: Spot): { ref: ThingRef; item: Readonly<MapTileItem> } | null {
+    if (place === 'worn') {
+      const slot = WORN_GRID[index], item = host.equipment.get(slot);
+      return item ? { item, ref: { position: inventorySlotPosition(slot), thingId: item.id, stackPos: slot } } : null;
+    }
+    if (place === 'floor') {
+      const thing = host.floorItem(floorPosition(index));
+      return thing ? { ref: thing, item: { id: thing.thingId, count: thing.count } } : null;
+    }
+    const item = containers.get(place)?.items[index];
+    return item ? { item, ref: { position: containerSlotPosition(place, index), thingId: item.id, stackPos: index } } : null;
+  }
+  const countOf = (item: Readonly<MapTileItem>) => host.isStackable(item.id) ? Math.max(1, item.count ?? 1) : 1;
+  function destination({ place, index }: Spot): WirePosition {
+    if (place === 'worn') return inventorySlotPosition(WORN_GRID[index]);
+    return place === 'floor' ? floorPosition(index) : containerSlotPosition(place, index);
+  }
+  function describe(item: Readonly<MapTileItem>): string {
+    const name = host.nameOf(item.id);
+    if (name) return name.charAt(0).toUpperCase() + name.slice(1);
+    const verb = host.useVerb(item.id);
+    return host.isContainer(item.id) ? 'Bag' : verb === 'Eat' ? 'Food' : verb === 'Read' ? 'Something to read' : 'Item';
+  }
+  function placeName(place: Place): string {
+    if (place === 'worn') return 'Equipment';
+    if (place === 'floor') return 'Floor';
+    const name = containers.get(place)?.name ?? '';
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+
+  /** The likeliest place for an item just picked up. */
+  function suggest(from: Spot, item: Readonly<MapTileItem>): Spot {
+    const slot = host.wornIn(item.id);
+    if (typeof from.place === 'number' && mine.has(from.place)) {
+      const worn = slot === null || slot === PLAYER_BACKPACK_SLOT && host.equipment.has(slot) ? -1 : WORN_GRID.indexOf(slot);
+      return worn >= 0 ? { place: 'worn', index: worn } : from;
+    }
+    const target = pack === null ? undefined : containers.get(pack);
+    if (!target || from.place === pack) return { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
+    const pile = host.isStackable(item.id) ? target.items.findIndex(other => other.id === item.id && countOf(other) < 100) : -1;
+    return { place: target.id, index: pile >= 0 ? pile : target.items.length < target.capacity ? target.items.length : 0 };
+  }
+
+  function openAt(spot: Spot, follow: boolean): boolean {
+    const found = itemAt(spot);
+    if (!found) return false;
+    const id = containers.nextFreeId();
+    if (id === null || containers.get(id)) return false;
+    if (!send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, id))) return false;
+    opening.set(id, { follow, expires: performance.now() + OPEN_MS });
+    opened.add(id);
+    if (spot.place === 'worn' || typeof spot.place === 'number' && mine.has(spot.place)) mine.add(id); else mine.delete(id);
+    return true;
+  }
+
+  function primary(): void {
+    if (!carried) {
+      const found = itemAt(cursor);
+      if (!found) return;
+      const from = cursor;
+      carried = { from, ref: found.ref, item: found.item, amount: Math.min(amount || countOf(found.item), countOf(found.item)) };
+      cursor = suggest(from, found.item);
+      render();
+      return;
+    }
+    const { from, ref, item, amount: count } = carried;
+    const now = itemAt(from);
+    carried = null;
+    const home = from.place === cursor.place && from.index === cursor.index;
+    // The list can have shifted under a carried item: send nothing rather than something else.
+    const still = now && now.ref.thingId === ref.thingId && (from.place === 'floor' || now.item === item);
+    if (!home && still) {
+      send(protocol.actions.buildMoveThing(now.ref.position, ref.thingId, now.ref.stackPos, destination(cursor), count));
+    }
+    cursor = from;
+    render();
+  }
+  function use(): void {
+    const found = itemAt(cursor);
+    if (!found || carried) return;
+    if (host.isContainer(found.item.id)) { openAt(cursor, true); return; }
+    send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
+  }
+  function more(): void {
+    if (carried) return;
+    const found = itemAt(cursor);
+    const container = typeof cursor.place === 'number' ? containers.get(cursor.place) : undefined;
+    const actions: ActionSheetAction[] = [];
+    if (found) {
+      const { ref, item } = found, spot = cursor;
+      const still = (run: () => void) => () => { if (itemAt(spot)?.ref.thingId === ref.thingId) run(); };
+      actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
+      actions.push({ label: 'Use with…', onSelect: still(() => {
+        // The item is addressed through its window: that has to stay open until it is used.
+        if (typeof spot.place === 'number') opened.delete(spot.place);
+        close();
+        host.armUseWith(ref);
+      }) });
+      if (spot.place !== 'floor') {
+        const count = Math.min(amount || countOf(item), countOf(item));
+        actions.push({ label: count > 1 ? 'Drop ' + count : 'Drop',
+          onSelect: still(() => send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, host.player(), count))) });
+      }
+    }
+    if (container?.hasParent) actions.push({ label: 'Up a level', onSelect: () => send(protocol.containers.buildUp(container.id)) });
+    if (container) actions.push({ label: 'Close ' + placeName(container.id), onSelect: () => send(protocol.containers.buildClose(container.id)) });
+    if (!actions.length) return;
+    sheet = showActionSheet({ title: found ? describe(found.item) : placeName(cursor.place), actions, onClose: () => { sheet = null; if (!closed) body.focus(); } });
+    sheet.el.querySelector('button')?.focus();
+  }
+
+  function moveTo(next: Spot): void {
+    if (next.place === cursor.place && next.index === cursor.index) return;
+    cursor = next;
+    if (!carried) amount = 0;
+    render();
+  }
+  function jump(by: 1 | -1): void {
+    const all = places();
+    const place = all[(all.indexOf(cursor.place) + by + all.length) % all.length];
+    moveTo({ place, index: firstIn(place) });
+  }
+  function firstIn(place: Place): number {
+    if (place === 'floor') {
+      for (let i = 0; i < 9; i++) if (itemAt({ place, index: i })) return i;
+      return 4;
+    }
+    return place === 'worn' ? WORN_GRID.indexOf(1) : 0;
+  }
+  /** The nearest slot in a direction, across the sections as they stand on screen. */
+  function step(dx: number, dy: number): void {
+    const cells = [...body.querySelectorAll<HTMLElement>('.inv-cell')];
+    const here = cells.find(cell => cell.classList.contains('selected'));
+    if (!here) return;
+    const origin = here.getBoundingClientRect();
+    let best: HTMLElement | null = null, cost = Infinity;
+    for (const cell of cells) {
+      const rect = cell.getBoundingClientRect();
+      const along = (rect.left - origin.left) * dx + (rect.top - origin.top) * dy;
+      const across = Math.abs((rect.left - origin.left) * dy) + Math.abs((rect.top - origin.top) * dx);
+      if (along < 1) continue;
+      const total = along + across * 3;
+      if (total < cost) { cost = total; best = cell; }
+    }
+    if (best) moveTo({ place: readPlace(best.dataset.place ?? 'worn'), index: Number(best.dataset.index) });
+  }
+  const readPlace = (value: string): Place => value === 'worn' || value === 'floor' ? value : Number(value);
+
+  function changeAmount(by: 1 | -1, repeat: boolean): void {
+    held = repeat ? held + 1 : 0;
+    const max = carried ? countOf(carried.item) : countOf(itemAt(cursor)?.item ?? { id: 0 });
+    if (max < 2) return;
+    const next = stepAmount(carried ? carried.amount : amount || max, by, max, held);
+    if (carried) carried.amount = next; else amount = next;
+    drawInfo();
+  }
+
+  el.addEventListener('pad-input', event => {
+    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
+    event.preventDefault();
+    switch (input) {
+      case 'up': step(0, -1); break;
+      case 'down': step(0, 1); break;
+      case 'left': step(-1, 0); break;
+      case 'right': step(1, 0); break;
+      case 'l1': jump(-1); break;
+      case 'r1': jump(1); break;
+      case 'l2': changeAmount(-1, repeat); break;
+      case 'r2': changeAmount(1, repeat); break;
+      case 'activate': if (!repeat) primary(); break;
+      case 'square': use(); break;
+      case 'triangle': more(); break;
+      case 'back':
+        if (carried) { cursor = carried.from; carried = null; render(); } else close();
+    }
+  });
+
+  function cell(spot: Spot): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'inv-cell';
+    if (spot.place === 'worn' && !WORN_GRID[spot.index]) { box.className = 'inv-gap'; return box; }
+    box.dataset.place = String(spot.place);
+    box.dataset.index = String(spot.index);
+    const isCursor = spot.place === cursor.place && spot.index === cursor.index;
+    box.classList.toggle('selected', isCursor);
+    box.addEventListener('click', () => { if (isCursor || carried) { cursor = spot; primary(); } else moveTo(spot); });
+    const lifted = carried && carried.from.place === spot.place && carried.from.index === spot.index;
+    const found = itemAt(spot);
+    if (spot.place === 'floor' && spot.index === 4) box.classList.add('here');
+    if (found) picture(box, found.item, lifted ? countOf(found.item) - (carried?.amount ?? 0) : countOf(found.item), !!lifted);
+    if (isCursor && carried) picture(box, carried.item, carried.amount, false, 'carried');
+    return box;
+  }
+  function picture(box: HTMLElement, item: Readonly<MapTileItem>, count: number, lifted: boolean, extra = ''): void {
+    const holder = make('span', 'inv-item ' + extra + (lifted && count < 1 ? ' lifted' : ''), box);
+    const thumb = host.renderThumb(item.id, item.count);
+    if (thumb) holder.appendChild(thumb); else holder.textContent = '#' + item.id;
+    if (count > 1) make('b', '', holder).textContent = String(count);
+  }
+  function section(place: Place, parent: HTMLElement): void {
+    const box = make('section', 'inv-section', parent);
+    const title = make('h3', '', box);
+    title.textContent = placeName(place);
+    const container: OpenContainer | undefined = typeof place === 'number' ? containers.get(place) : undefined;
+    if (container) make('span', '', title).textContent = container.items.length + ' of ' + container.capacity;
+    const grid = make('div', 'inv-grid gp-list', box);
+    grid.style.gridTemplateColumns = 'repeat(' + columnsOf(place) + ', auto)';
+    for (let index = 0; index < sizeOf(place); index++) grid.appendChild(cell({ place, index }));
+  }
+
+  function render(): void {
+    if (closed) return;
+    const all = places();
+    if (!all.includes(cursor.place)) cursor = { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
+    if (carried && !all.includes(carried.from.place)) carried = null;
+    cursor.index = Math.min(cursor.index, Math.max(0, sizeOf(cursor.place) - 1));
+
+    tabs.replaceChildren(keyBadge(buttonName('l1')));
+    for (const place of all) {
+      const tab = make('button', '', tabs) as HTMLButtonElement;
+      tab.type = 'button';
+      tab.tabIndex = -1;
+      tab.textContent = placeName(place);
+      tab.setAttribute('aria-pressed', String(place === cursor.place));
+      tab.addEventListener('click', () => { moveTo({ place, index: firstIn(place) }); body.focus(); });
+    }
+    tabs.append(keyBadge(buttonName('r1')));
+
+    const ids = containers.list.map(c => c.id);
+    const at = typeof cursor.place === 'number' ? ids.indexOf(cursor.place) : 0;
+    const first = Math.max(0, Math.min(at - SHOWN + 1, ids.length - SHOWN));
+    body.replaceChildren();
+    const own = make('div', 'inv-own', body);
+    section('worn', own);
+    section('floor', own);
+    for (const id of ids.slice(first, first + SHOWN)) section(id, body);
+    for (const grid of body.querySelectorAll<HTMLElement>('.inv-grid')) {
+      const chosen = grid.querySelector<HTMLElement>('.selected');
+      if (chosen && grid.scrollHeight > grid.clientHeight) keepInView(grid, chosen); else updateFade(grid);
+    }
+    const free = host.capacity();
+    capacity.hidden = free === null;
+    const strong = document.createElement('b');
+    strong.textContent = free + ' oz';
+    capacity.replaceChildren('Capacity ', strong);
+    drawInfo();
+  }
+
+  /** The line about the selected item, its amount between the two buttons that change it, and what the buttons do. */
+  function drawInfo(): void {
+    info.replaceChildren();
+    const found = itemAt(cursor);
+    const subject = carried?.item ?? found?.item;
+    const label = make('span', 'gp-label', info);
+    if (carried) label.textContent = 'Moving ' + describe(carried.item).toLowerCase();
+    else if (subject) label.textContent = describe(subject);
+    else label.textContent = cursor.place === 'worn' ? WORN_NAMES[WORN_GRID[cursor.index]] + ': empty'
+      : cursor.place === 'floor' ? cursor.index === 4 ? 'Floor under you' : 'Floor next to you' : 'Empty';
+    const max = subject ? countOf(subject) : 1;
+    if (max > 1) {
+      const stepper = make('span', 'gp-stepper', info);
+      stepper.append(keyBadge(buttonName('l2')));
+      make('output', '', stepper).textContent = String(carried ? carried.amount : amount || max);
+      stepper.append(keyBadge(buttonName('r2')));
+    }
+    const line: Hint[] = [];
+    const add = (button: PanelButton, text: string) => line.push([[button], text]);
+    if (carried) {
+      const home = carried.from.place === cursor.place && carried.from.index === cursor.index;
+      const bag = found && host.isContainer(found.item.id) && cursor.place !== 'floor';
+      add('cross', home ? 'Put back' : bag ? 'Put inside' : cursor.place === 'floor' ? 'Drop here' : cursor.place === 'worn' ? 'Wear' : 'Put here');
+      add('circle', 'Cancel');
+    } else {
+      if (found) {
+        add('cross', 'Move');
+        const verb = host.isContainer(found.item.id) ? 'Open' : host.useVerb(found.item.id) ?? 'Use';
+        add('square', verb);
+      }
+      if (found || typeof cursor.place === 'number') add('triangle', 'More');
+      add('circle', 'Back');
+    }
+    showHints(hints, buttonName, line);
+  }
+
+  function windowsChanged(): void {
+    for (const [id, { follow, expires }] of opening) {
+      if (expires < performance.now()) { opening.delete(id); continue; }
+      if (!containers.get(id)) continue;
+      opening.delete(id);
+      if (follow) cursor = { place: id, index: 0 };
+      else if (cursor.place === 'worn' && !carried) cursor = { place: id, index: 0 };
+    }
+    if (pack !== null && !containers.get(pack) && !opening.has(pack)) pack = null;
+    for (const id of opened) if (!containers.get(id) && !opening.has(id)) { opened.delete(id); mine.delete(id); }
+    render();
+  }
+  function close(): void {
+    if (closed) return;
+    closed = true;
+    stopContainers(); stopWorn(); stopNames();
+    sheet?.close();
+    el.remove();
+    document.documentElement.classList.remove('inventory-open');
+    const shut = () => {
+      for (const id of opened) if (containers.get(id)) { opened.delete(id); opening.delete(id); send(protocol.containers.buildClose(id)); }
+    };
+    shut();
+    // A bag asked for a moment ago still arrives: it closes then.
+    if (opening.size) {
+      const stop = containers.subscribe(shut);
+      setTimeout(stop, OPEN_MS);
+    }
+    host.closed?.();
+  }
+
+  const stopContainers = containers.subscribe(windowsChanged);
+  const stopWorn = host.subscribeEquipment(render);
+  const stopNames = onFamilyChange(render);
+  document.documentElement.classList.add('inventory-open');
+  document.body.appendChild(el);
+  // The backpack is what this screen is for: open it unless it already is.
+  const worn = host.equipment.get(PLAYER_BACKPACK_SLOT);
+  const already = worn && containers.list.find(c => c.itemId === worn.id && !c.hasParent);
+  if (already) { pack = already.id; mine.add(pack); cursor = { place: pack, index: 0 }; }
+  else if (worn && openAt({ place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) }, false)) pack = [...opening.keys()][0];
+  render();
+  body.focus();
+
+  return {
+    el,
+    update(now) {
+      if (closed || now - floorAt < FLOOR_MS) return;
+      floorAt = now;
+      const seen = Array.from({ length: 9 }, (_, i) => { const thing = host.floorItem(floorPosition(i)); return thing ? thing.thingId + 'x' + thing.count + '@' + thing.stackPos : ''; }).join();
+      if (seen !== floorSeen) { floorSeen = seen; render(); }
+    },
+    close,
+  };
+}

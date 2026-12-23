@@ -5,6 +5,7 @@ export const namedActions = [
   {id:'action:tile-options', action:'tile-options', label:'Tile actions'},
   {id:'action:next', action:'next', label:'Target next monster'},
   {id:'action:stop', action:'stop', label:'Stop attacking'},
+  {id:'action:inventory', action:'inventory', label:'Inventory'},
   {id:'action:quick-chat', action:'quick-chat', label:'Quick chat'},
 ] as const;
 

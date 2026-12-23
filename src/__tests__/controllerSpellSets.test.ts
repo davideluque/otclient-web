@@ -145,7 +145,7 @@ describe('the full layout (Create)', () => {
     expect(area(panel, 'r1')).toEqual(['R1', '·utamo vita', 'L1Target next monster', 'L2—', 'L1 + L2—']);
     expect(area(panel, 'rstick')).toEqual(['R3', 'Press · Interact with tile', 'Hold · Tile actions', 'L1 + R3 · Focus next pane']);
     expect(area(panel, 'rdir')).toEqual(['Right stick', '↑ Face north', '→ Face east', '↓ Face south', '← Face west']);
-    expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Target next monster', 'Hold · Stop attacking']);
+    expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Target next monster', 'Hold · Stop attacking', 'L1 + L3 · Inventory']);
     expect(area(panel, 'centre')).toContain('Create · This layout');
     expect(document.activeElement?.textContent).toBe('Close');
     panel.close();

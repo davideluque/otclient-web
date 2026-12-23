@@ -25,6 +25,7 @@ import {
   FrameWriter, GROUND_ID, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, lanes, moveOpcodes, stress, writeMapArea,
   writeStepSlices, writeCreature76,
 } from './mockWorld';
+import { mockBags } from './mockBags';
 import { startMock860 } from './mock860';
 
 /** Channel list the mock offers (jamera enums.h ids and chat.cpp names). */
@@ -167,6 +168,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   // receiving a use packet with the carried thing's actual virtual address.
   const bagId = 106, foodId = 107, corpseWindow = 3;
   let carriedFixture = false;
+  let bags: ReturnType<typeof mockBags> | null = null;
   let foodInCorpse = true;
   let backpackWindow: number | null = null;
   let lootFixture = false;
@@ -431,10 +433,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x14: socket.end(); break; // deliberate logout
       case 0x8c: lookWorldItem(payload); break;
       case 0x82:
+        if (bags) { bags.use(payload); break; }
         if (payload.length === 10 && payload.readUInt16LE(1) === 0xffff) useCarriedItem(payload);
         else useWorldItem(payload);
         break;
       case 0x78:
+        if (bags) { bags.move(payload); break; }
         if (moveLoot(payload)) break;
         if (worldFixture && payload.length === 15 && payload[14] === 1 && payload.readUInt16LE(1) === 100 && payload.readUInt16LE(3) === 100
           && payload[5] === 7 && payload.readUInt16LE(6) === 113 && payload[8] === 2
@@ -538,6 +542,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
         break;
       case 0x87:
+        if (bags) { bags.close(payload[1]); break; }
         if (lootFixture && payload[1] === corpseId) {
           corpseId = null; send(new FrameWriter().u8(0x6f).u8(payload[1])); break;
         }
@@ -642,6 +647,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           foodInCorpse = true;
           send(new FrameWriter().u8(0x78).u8(3).u16(bagId));
           fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
+          break;
+        }
+        if (text === 'fixture inventory') {
+          bags = mockBags(send, () => new FrameWriter(), () => player);
           break;
         }
         if (text === 'fixture npc') {

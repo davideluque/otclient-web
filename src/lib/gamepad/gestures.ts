@@ -33,6 +33,7 @@ export function defaultGestures(classic: boolean): GestureBindings {
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
   result.l1R3.press = 'action:focus-pane';
+  result.touchpad.press = 'action:inventory';
   if (classic) {
     result.r3.press = 'action:next';
     result.l3.press = result.l1L3.press = 'action:stop';
@@ -40,6 +41,7 @@ export function defaultGestures(classic: boolean): GestureBindings {
   } else {
     result.r3 = {press:'action:interact', hold:'action:tile-options'};
     result.l3 = {press:'action:next', hold:'action:stop'};
+    result.l1L3.press = 'action:inventory'; // Also on pads without a touchpad.
   }
   return result;
 }

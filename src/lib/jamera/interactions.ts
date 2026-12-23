@@ -43,6 +43,8 @@ export interface InteractionsHandle {
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
   pickUpTile(position: WirePosition): boolean;
+  /** The top item of a tile in reach, when it can be moved. */
+  floorItem(position: WirePosition): (ThingRef & { count: number }) | null;
   /** 0x85 — rotate the tile's top item; only when the .dat marks it Rotatable. */
   rotateTile(position: WirePosition): boolean;
   /** Consume an armed use-with, even when the target disappeared. */
@@ -916,7 +918,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, lookAtTile, pickUpTile, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, lookAtTile, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     armUseWith, armTileUseWith,
     cancelUseWith,

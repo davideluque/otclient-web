@@ -27,9 +27,9 @@ describe('asset directory check before a deploy', () => {
     expect(assetProblems(dir, '860')).toHaveLength(1);
     manifest({});
     expect(assetProblems(dir, '860')).toHaveLength(1);
-    expect(assetProblems(dir, '760')).toHaveLength(2);
+    expect(assetProblems(dir, '760')).toHaveLength(3);
     manifest(null);
-    expect(assetProblems(dir, '760')).toHaveLength(2);
+    expect(assetProblems(dir, '760')).toHaveLength(3);
     manifest({ ...converted, sheets: { files: [] } });
     expect(assetProblems(dir, '860')).toEqual(['manifest.json lists no sprite sheets']);
   });
@@ -55,9 +55,11 @@ describe('asset directory check before a deploy', () => {
   });
 
   it('keeps accepting plain 7.6 files', () => {
-    manifest({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr' } });
+    manifest({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb' } });
     put('Tibia.dat');
     put('Tibia.spr');
+    expect(assetProblems(dir, '760')).toEqual(['items.otb is missing or empty']);
+    put('items.otb');
     expect(assetProblems(dir, '760')).toEqual([]);
   });
 });

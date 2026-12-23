@@ -13,7 +13,7 @@ const HASHED = /-[0-9a-f]{8,}\.[a-z0-9]+$/;
 export function assetProblems(dir: string, set: string): string[] {
   let manifest: {
     format?: unknown; things?: unknown; items?: unknown;
-    sheets?: { files?: unknown }; files?: { dat?: unknown; spr?: unknown };
+    sheets?: { files?: unknown }; files?: { dat?: unknown; spr?: unknown; otb?: unknown };
   } | null;
   try {
     manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
@@ -28,7 +28,7 @@ export function assetProblems(dir: string, set: string): string[] {
   } else if (set === '860') {
     return ['manifest.json is not in the converted format otc-web-1'];
   } else {
-    names = [manifest?.files?.dat, manifest?.files?.spr];
+    names = [manifest?.files?.dat, manifest?.files?.spr, manifest?.files?.otb];
   }
   const problems: string[] = [];
   for (const name of names) {

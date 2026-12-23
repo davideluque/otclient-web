@@ -132,21 +132,28 @@ export function buildDatIndex(dat: DatFile): Map<number, ThingType> {
   return index;
 }
 
+/** One outfit sprite cell: its texture and stage position. */
+export interface SpritePiece {
+  texture: Texture;
+  x: number;
+  y: number;
+}
+
 /**
- * Render the player at its current world coordinate facing its current
- * direction. Handles creatures with multi-tile footprints (width/height > 1,
- * like dragons) and stacked layers (base outfit + colour overlay). Returns
- * null if the creature lookType isn't in the loaded .dat or no sprites
- * resolve — caller should skip adding a child in that case.
+ * The outfit cells renderPlayer draws, in paint order, without creating
+ * display objects. Null when the outfit is unknown. Callers that keep a
+ * creature's sprites between frames compare and reassign these, and pass
+ * a memoised `spriteTexture` so an unchanged cell keeps its texture.
  */
-export function renderPlayer(
+export function playerSpritePieces(
   player: PlayerState,
   creatureIndex: Map<number, ThingType>,
   atlasTextures: AtlasTextures,
   atlasPages: AtlasPages,
   layout: Map<number, SpriteLocation>,
   tintedCache: TintedTextureCache,
-): Container | null {
+  spriteTexture: (spriteId: number) => Texture | null = (id) => getSpriteTexture(id, atlasTextures, layout),
+): SpritePiece[] | null {
   const creature = creatureIndex.get(player.outfit.lookType);
   if (!creature) return null;
 
@@ -156,9 +163,7 @@ export function renderPlayer(
   const hasMask = fg.layers >= 2;
   const displacement = readPixelDisplacement(creature);
 
-  const container = new Container();
-  let drew = false;
-
+  const pieces: SpritePiece[] = [];
   // Sprite index layout: (((((phase*patZ + 0)*patY + 0)*patX + dir)*layers + layer)*height + h)*width + w
   // We pick the (h, w) anchor cell pair per piece, and either compose the
   // tinted layer-0 + layer-1 outfit (when layers >= 2) or just draw layer 0.
@@ -176,19 +181,45 @@ export function renderPlayer(
         const maskSpriteId = fg.spriteIds[maskIdx] ?? 0;
         texture = resolveTintedTexture(baseSpriteId, maskSpriteId, player, atlasPages, layout, tintedCache);
       } else {
-        texture = getSpriteTexture(baseSpriteId, atlasTextures, layout);
+        texture = spriteTexture(baseSpriteId);
       }
       if (!texture) continue;
 
-      const sprite = new Sprite(texture);
-      sprite.x = (player.x - w) * TILE_SIZE - displacement.x;
-      sprite.y = (player.y - h) * TILE_SIZE - displacement.y;
-      container.addChild(sprite);
-      drew = true;
+      pieces.push({
+        texture,
+        x: (player.x - w) * TILE_SIZE - displacement.x,
+        y: (player.y - h) * TILE_SIZE - displacement.y,
+      });
     }
   }
+  return pieces;
+}
 
-  return drew ? container : null;
+/**
+ * Render the player at its current world coordinate facing its current
+ * direction. Handles creatures with multi-tile footprints (width/height > 1,
+ * like dragons) and stacked layers (base outfit + colour overlay). Returns
+ * null if the creature lookType isn't in the loaded .dat or no sprites
+ * resolve — caller should skip adding a child in that case.
+ */
+export function renderPlayer(
+  player: PlayerState,
+  creatureIndex: Map<number, ThingType>,
+  atlasTextures: AtlasTextures,
+  atlasPages: AtlasPages,
+  layout: Map<number, SpriteLocation>,
+  tintedCache: TintedTextureCache,
+): Container | null {
+  const pieces = playerSpritePieces(player, creatureIndex, atlasTextures, atlasPages, layout, tintedCache);
+  if (!pieces || pieces.length === 0) return null;
+  const container = new Container();
+  for (const piece of pieces) {
+    const sprite = new Sprite(piece.texture);
+    sprite.x = piece.x;
+    sprite.y = piece.y;
+    container.addChild(sprite);
+  }
+  return container;
 }
 
 function resolveTintedTexture(

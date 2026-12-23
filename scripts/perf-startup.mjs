@@ -45,6 +45,8 @@ test('startup timeline', async ({ page }) => {
   await page.getByLabel('Account number').fill('1');
   await page.getByRole('textbox', { name: 'Password' }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: /Trinity/ }).waitFor();
+  const characterClick = await page.evaluate(() => performance.now());
   await page.getByRole('button', { name: /Trinity/ }).click();
   await page.waitForFunction(() => window.__worldReady, null, { timeout: 180000 });
   const after = await page.evaluate(async () => {
@@ -55,7 +57,8 @@ test('startup timeline', async ({ page }) => {
   writeFileSync((process.env.OUT || 'perf') + '.post.cpuprofile', JSON.stringify((await client.send('Profiler.stop')).profile));
   const resources = await page.evaluate(() => performance.getEntriesByType('resource').filter(e => /assets\/760\/(Tibia|items)/.test(e.name)).map(e => ({ name: e.name.split('/').pop(), start: Math.round(e.startTime), end: Math.round(e.responseEnd), transfer: e.transferSize })));
   const result = { resources, label: LABEL, rate: RATE, nav, loginVisible: Math.round(loginVisible), maxLoopLagOnLoginScreen: probe,
-    longTasksBeforeLogin: ltBeforeLogin, loginClick: Math.round(clickAt), worldReady: after.ready, secondFrame: after.frame,
+    longTasksBeforeLogin: ltBeforeLogin, loginClick: Math.round(clickAt), characterClick: Math.round(characterClick),
+    worldReady: after.ready, secondFrame: after.frame,
     longTasksAfterLogin: after.lt.filter(([s]) => s >= clickAt), errors };
   console.log(JSON.stringify(result));
   writeFileSync(process.env.OUT || 'perf-result.json', JSON.stringify(result, null, 1));

@@ -56,6 +56,13 @@ export interface MountOptions {
   onEnterGame?: (client: GameClient, character: CharacterInfo | null) => void;
 
   /**
+   * Invoked when a login request starts (state `logging_in`). The player
+   * has finished typing, and the handshake and character pick still
+   * follow, so this is the moment to warm up anything game entry needs.
+   */
+  onLoginStart?: () => void;
+
+  /**
    * Invoked when the session leaves the game world (in_game → anything
    * else, e.g. a kick or disconnect). Pair with onEnterGame to tear down
    * per-session UI — input, chat, HUD — instead of leaving it mounted
@@ -227,6 +234,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   events.onStateChange = (state) => {
     stopCountdown();
     applyClientStateToLoginScreen(ui, state);
+    if (state === 'logging_in') opts.onLoginStart?.();
     if (state === 'disconnected') {
       selectionGeneration++;
       disarmAutoCharacterPick();

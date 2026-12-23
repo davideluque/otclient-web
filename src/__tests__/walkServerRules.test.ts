@@ -67,7 +67,8 @@ function server(o: Options) {
     blocked: (dir) => !!o.blocked?.(stepDestination({ ...pos, z: 7 }, NAMES.indexOf(dir) as WalkDirection)),
     onCancel: () => {
       const wire = facing;
-      later(() => { walker.cancel(wire); cancelPrewalk(pw); });
+      // The reworked controller ignores the facing (0xB5 names no move).
+      later(() => { (walker.cancel as (facing?: WalkDirection) => void)(wire); cancelPrewalk(pw); });
     },
   });
   const walker = createWalkController({
@@ -190,5 +191,58 @@ describe('second review: 0xB5 also comes from routes, and queued moves are repla
       expect(x).toBeGreaterThanOrEqual(prev);
       prev = x;
     }
+  });
+});
+
+describe('lookahead rework (#449): replays that need the controller changes', () => {
+  it('holding into a wall while facing elsewhere stays quiet (25 ms cancel RTT)', () => {
+    const s = server({ oneWay: 12, facing: Direction.North, blocked: (p) => p.x === 101 });
+    s.hold(Direction.East, 0, 2000);
+    s.runTo(300);
+    expect(dirs(s.sends)).toEqual([Direction.East]);
+    s.runTo(2000);
+    // About one retry per step, never one per round trip.
+    expect(s.sends.length).toBeLessThanOrEqual(6);
+    expect(s.execs).toEqual([]);
+    s.done();
+  });
+
+  it('a server-driven diagonal holds its tile twice as long: two taps during it both walk', () => {
+    const s = server({ oneWay: 10 });
+    s.at(0, () => s.mock.walkRoute(['northeast'])); // executes at 454, occupies 908 ms
+    s.runTo(500);
+    expect(dirs(s.execs)).toEqual(['northeast']);
+    s.hold(Direction.East, 954, 1004);
+    s.hold(Direction.South, 1104, 1154);
+    s.runTo(3500);
+    expect(dirs(s.execs)).toEqual(['northeast', 'east', 'south']);
+    s.done();
+  });
+
+  it('after a teleport a silently replaced move does not stall walking until a timeout', () => {
+    const s = server({ oneWay: 10, blocked: (p) => p.x === 301 && p.y === 299 });
+    s.at(10, () => s.teleport({ x: 300, y: 300 }));
+    s.hold(Direction.East, 40, 60);
+    s.hold(Direction.North, 70, 500);
+    s.hold(Direction.South, 500, 900);
+    s.runTo(3000);
+    const south = s.sends.find((e) => e.dir === Direction.South);
+    expect(south?.at).toBeLessThan(1000);
+    expect(s.execs.some((e) => e.dir === 'south')).toBe(true);
+    s.done();
+  });
+
+  it('a route failure with nothing in flight quiets no direction', () => {
+    const s = server({ oneWay: 10, blocked: (p) => p.x === 100 });
+    s.hold(Direction.East, 0, 30); // walks to 101 at 35
+    s.at(1046, () => s.mock.walkRoute(['west'])); // fails at 1500 (west of 101 is x = 100)
+    s.hold(Direction.East, 1525, 1575);
+    s.hold(Direction.North, 1575, 1700);
+    s.runTo(3500);
+    const tap = s.sends.filter((e) => e.at > 1500);
+    expect(tap[0]).toEqual({ dir: Direction.East, at: expect.any(Number) });
+    expect(tap[0].at).toBeLessThanOrEqual(1550);
+    expect(dirs(s.execs)).toEqual(['east', 'east', 'north']);
+    s.done();
   });
 });

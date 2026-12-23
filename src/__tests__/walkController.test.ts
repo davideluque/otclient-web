@@ -52,10 +52,12 @@ describe('createWalkController (one-step lookahead)', () => {
     vi.advanceTimersByTime(30);
     expect(sent).toEqual([ClientOp.MoveEast]); // first send, immediate
 
-    // The lookahead goes out only after the prequeue spacing…
-    vi.advanceTimersByTime(100);
+    // The lookahead waits until it must leave to reach the server before
+    // the first step's last 50 ms (300 ms fallback step: 195 ms after the
+    // first send, less a tick and the jitter margin)…
+    vi.advanceTimersByTime(150);
     expect(sent).toHaveLength(1);
-    vi.advanceTimersByTime(60);
+    vi.advanceTimersByTime(50);
     expect(sent).toHaveLength(2);
 
     // …and with two outstanding, nothing more is sent.
@@ -85,13 +87,17 @@ describe('createWalkController (one-step lookahead)', () => {
     const walker = createWalkController({
       client, world, getHeldDirection: () => Direction.East, tickMs: 25,
     });
-    vi.advanceTimersByTime(200); // first + lookahead out
+    vi.advanceTimersByTime(250); // first + lookahead out
     expect(sent).toHaveLength(2);
 
     world.selfSteps = 2; // both confirmations arrive together
     vi.advanceTimersByTime(30);
-    expect(sent).toHaveLength(2); // an ACK doesn't restart the send clock
-    vi.advanceTimersByTime(100);
+    // An ACK doesn't send on its own: the next move still waits for the
+    // end of the step the lookahead started (325–625 ms on the send clock).
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(200);
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(50);
     expect(sent).toHaveLength(3);
 
     walker.destroy();
@@ -104,7 +110,7 @@ describe('createWalkController (one-step lookahead)', () => {
       client, world, getHeldDirection: () => Direction.East, tickMs: 25,
       onStepSent: (dir, now) => reported.push({ dir, now }),
     });
-    vi.advanceTimersByTime(200); // first + lookahead out
+    vi.advanceTimersByTime(250); // first + lookahead out
     expect(sent).toHaveLength(2);
     expect(reported).toHaveLength(2);
     expect(reported.every((r) => r.dir === Direction.East)).toBe(true);
@@ -115,8 +121,8 @@ describe('createWalkController (one-step lookahead)', () => {
     world.selfSteps = 2;
     vi.advanceTimersByTime(30);
     expect(reported).toHaveLength(2);
-    vi.advanceTimersByTime(100);
-    expect(reported).toHaveLength(3); // spaced refill reported too
+    vi.advanceTimersByTime(250);
+    expect(reported).toHaveLength(3); // the next lookahead is reported too
 
     walker.destroy();
   });
@@ -127,8 +133,8 @@ describe('createWalkController (one-step lookahead)', () => {
       client, world, getHeldDirection: () => Direction.North, tickMs: 25, stepTimeoutMs: 300,
     });
 
-    vi.advanceTimersByTime(200);
-    expect(sent).toHaveLength(2); // first + lookahead, никто confirmed
+    vi.advanceTimersByTime(250);
+    expect(sent).toHaveLength(2); // first + lookahead, none confirmed
 
     // No confirmation (blocked tile): after the timeout the controller
     // flushes both and tries fresh instead of wedging.
@@ -166,15 +172,17 @@ describe('createWalkController (one-step lookahead)', () => {
 });
 
 describe('createWalkController cancel (server 0xB5)', () => {
-  it('flushes the pipeline and suppresses re-sends into the wall for 250ms', () => {
+  it('clears each rejected send and suppresses re-sends into the wall for 250ms', () => {
     const { client, world, sent } = makeFakes();
     const walker = createWalkController({
       client, world, getHeldDirection: () => Direction.East, tickMs: 25,
     });
 
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(250);
     expect(sent).toHaveLength(2); // first + lookahead, none confirmed
 
+    // The server rejects both moves, one 0xB5 each.
+    walker.cancel();
     walker.cancel();
     // Still held into the wall: quiet — no send→0xB5→send loop…
     vi.advanceTimersByTime(200);
@@ -196,7 +204,7 @@ describe('createWalkController cancel (server 0xB5)', () => {
 
     vi.advanceTimersByTime(30);
     expect(sent).toEqual([0x6a]);
-    walker.cancel(Direction.North);
+    walker.cancel();
     // Still held into the wall: quiet for the whole suppression window…
     vi.advanceTimersByTime(240);
     expect(sent).toEqual([0x6a]);
@@ -207,27 +215,42 @@ describe('createWalkController cancel (server 0xB5)', () => {
     walker.destroy();
   });
 
-  it('suppresses the wire direction, not a newer lookahead direction', () => {
+  it('a cancel answers the oldest send: a newer move already on its way is not sent again (#688)', () => {
+    // 40 ms RTT, 454 ms road: east into a wall at 0, north pressed at 25.
+    // East's 0xB5 lands after north left; the server still walks north.
     const { client, world, sent } = makeFakes();
     let held: Direction | null = Direction.East;
     const walker = createWalkController({
-      client, world, getHeldDirection: () => held, tickMs: 25,
+      client, world, getHeldDirection: () => held, tickMs: 25, stepMs: () => 454,
     });
 
-    vi.advanceTimersByTime(150); // first send goes out east
+    vi.advanceTimersByTime(25); // east
     held = Direction.North;
-    vi.advanceTimersByTime(50); // lookahead goes out north
-    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(25); // north
+    expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveNorth]);
+    walker.cancel(); // 0xB5 carries the facing, not the wall
+    vi.advanceTimersByTime(25);
+    world.playerY--; world.selfSteps++; // north walks
+    vi.advanceTimersByTime(15);
+    held = null; // a 65 ms tap
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveNorth]);
 
-    // The wall was east — the 0xB5 carries east even though the last
-    // SENT direction was north. North must not be stalled.
-    walker.cancel(Direction.East);
-    vi.advanceTimersByTime(30);
-    expect(sent).toHaveLength(2); // ordinary minimum spacing still applies
-    vi.advanceTimersByTime(100);
-    expect(sent).toHaveLength(3);
-    expect(sent[2]).toBe(ClientOp.MoveNorth);
+    walker.destroy();
+  });
 
+  it('suppresses the rejected direction even when 0xB5 reports another facing (#688)', () => {
+    const { client, world, sent } = makeFakes();
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.East, tickMs: 25, stepMs: () => 454,
+    });
+    vi.advanceTimersByTime(25);
+    for (let t = 0; t < 8; t++) {
+      // Every send into the wall is rejected 25 ms later, facing north.
+      if (sent.length > t) walker.cancel();
+      vi.advanceTimersByTime(25);
+    }
+    expect(sent).toEqual([ClientOp.MoveEast]); // quiet for the 250 ms window
     walker.destroy();
   });
 
@@ -238,9 +261,10 @@ describe('createWalkController cancel (server 0xB5)', () => {
       client, world, getHeldDirection: () => held, tickMs: 25,
     });
 
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(250);
     expect(sent).toHaveLength(2);
 
+    walker.cancel();
     walker.cancel();
     held = Direction.North; // turned away from the wall: a new press
     vi.advanceTimersByTime(30);
@@ -315,8 +339,11 @@ it.each([150, 240, 500])('retains the executed cadence for a held direction at a
 
 describe('terrain and measured link latency determine the follow-up window', () => {
   it.each([
+    // The first send leaves at 25 ms and walks on arrival, so the one-way
+    // delay shifts its step and the follow-up's arrival alike: only the
+    // terrain moves the follow-up (end − 50 ms floor − tick − 30 ms margin).
     { stepMs: 240, rtt: 10, secondAt: 175 }, { stepMs: 240, rtt: 60, secondAt: 175 },
-    { stepMs: 500, rtt: 10, secondAt: 400 }, { stepMs: 500, rtt: 60, secondAt: 375 },
+    { stepMs: 500, rtt: 10, secondAt: 425 }, { stepMs: 500, rtt: 60, secondAt: 425 },
   ])('delays the next send on $stepMs ms terrain with a $rtt ms first ACK', ({stepMs, rtt, secondAt}) => {
     const { client, world, sent } = makeFakes();
     const walker = createWalkController({
@@ -437,7 +464,7 @@ describe('manual diagonal steps (#504)', () => {
       onStepSent: () => { setTimeout(() => { world.selfSteps++; }, 30); },
     });
     try {
-      vi.advanceTimersByTime(200); // first north out, lookahead banked
+      vi.advanceTimersByTime(240); // first north out, lookahead banked
       expect(sent).toEqual([ClientOp.MoveNorth, ClientOp.MoveNorth]);
       held = NE; // the right stick flicks while both moves are still outstanding
       vi.advanceTimersByTime(25);
@@ -468,4 +495,134 @@ describe('manual diagonal steps (#504)', () => {
       expect(Math.max(...gaps)).toBeLessThanOrEqual(600 + 50);
     } finally { walker.destroy(); server.destroy(); }
   });
+});
+
+describe('the lookahead is decided near the end of the step (#449)', () => {
+  /** The real controller against the Jamera pacing mock; durations by destination tile. */
+  function run(opts: { stepMs: (x: number) => number; oneWay: number; held: (t: number) => Direction | null; ms: number }) {
+    const { client, world } = makeFakes();
+    const executed: Array<{ x: number; at: number }> = [];
+    let serverX = world.playerX;
+    const server = createMockWalker((_dir, at) => {
+      serverX++;
+      executed.push({ x: serverX, at });
+      setTimeout(() => { world.playerX++; world.selfSteps++; }, opts.oneWay);
+    }, () => opts.stepMs(serverX));
+    const t0 = performance.now();
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => opts.held(performance.now() - t0),
+      stepMs: (tile) => opts.stepMs(tile.x),
+      onStepSent: () => { setTimeout(() => server.request('east'), opts.oneWay); },
+    });
+    try {
+      vi.advanceTimersByTime(opts.ms);
+    } finally { walker.destroy(); server.destroy(); }
+    return executed;
+  }
+
+  it.each([
+    { stepMs: 300, hold: 165 }, { stepMs: 454, hold: 315 }, { stepMs: 681, hold: 540 },
+  ])('a $hold ms tap at a $stepMs ms step walks one tile', ({ stepMs, hold }) => {
+    for (const oneWay of [5, 30, 60]) {
+      for (const phase of [1, 12, 24]) {
+        const steps = run({
+          stepMs: () => stepMs, oneWay, ms: hold + phase + 2000,
+          held: (t) => t >= phase && t < phase + hold ? Direction.East : null,
+        });
+        expect({ oneWay, phase, steps: steps.length }).toEqual({ oneWay, phase, steps: 1 });
+      }
+    }
+  });
+
+  it('a hold just past the decision point walks on without a pause', () => {
+    // 454 ms step: the decision is at 454 − 50 − 25 − 30 = 349 ms.
+    const steps = run({ stepMs: () => 454, oneWay: 30, ms: 3000, held: (t) => t < 380 ? Direction.East : null });
+    expect(steps).toHaveLength(2);
+    expect(steps[1].at - steps[0].at).toBe(454);
+  });
+
+  it.each([5, 40, 90])('a held walk across road and grass waits exactly each entered tile, %i ms one way', (oneWay) => {
+    // Odd x is grass (681 ms at speed 220), even x is road (454 ms): the
+    // server holds each tile for the ground of the tile just entered.
+    const ground = (x: number): number => (x % 2 ? 681 : 454);
+    const steps = run({ stepMs: ground, oneWay, ms: 6000, held: () => Direction.East });
+    expect(steps.length).toBeGreaterThanOrEqual(9);
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i].at - steps[i - 1].at).toBe(ground(steps[i - 1].x));
+    }
+  });
+
+  it('a fast character keeps walking without gaps where the tap floor binds', () => {
+    const steps = run({ stepMs: () => 190, oneWay: 20, ms: 3000, held: () => Direction.East });
+    const gaps = steps.slice(1).map((s, i) => s.at - steps[i].at);
+    expect(gaps.length).toBeGreaterThanOrEqual(14);
+    expect(Math.max(...gaps)).toBe(190);
+  });
+});
+
+it.each([[325, 275], [425, 280]])('a %i ms latency spike does not make the next %i ms tap walk twice (#688)', (spike, tapMs) => {
+  // From-rest confirmations of 25, `spike` and 25 ms, then a tap on 454 ms road.
+  const { client, world, sent } = makeFakes();
+  const delays = [25, spike, 25, 25];
+  let held: Direction | null = null;
+  const walker = createWalkController({
+    client, world, getHeldDirection: () => held, stepMs: () => 454,
+    onStepSent: () => { setTimeout(() => { world.selfSteps++; }, delays.shift() ?? 25); },
+  });
+  try {
+    for (let i = 0; i < 3; i++) {
+      held = Direction.East;
+      vi.advanceTimersByTime(60);
+      held = null;
+      vi.advanceTimersByTime(1500);
+    }
+    expect(sent).toHaveLength(3);
+    held = Direction.East;
+    vi.advanceTimersByTime(tapMs);
+    held = null;
+    vi.advanceTimersByTime(1500);
+    expect(sent).toHaveLength(4);
+  } finally { walker.destroy(); }
+});
+
+it('a server-driven diagonal holds its tile twice as long before a manual tap is sent behind it (#688)', () => {
+  const { client, world, sent } = makeFakes();
+  let held: Direction | null = null;
+  const walker = createWalkController({ client, world, getHeldDirection: () => held, stepMs: () => 454 });
+  try {
+    vi.advanceTimersByTime(25);
+    world.playerX++; world.playerY--; world.selfSteps++; // follow walked north-east: 908 ms
+    vi.advanceTimersByTime(475);
+    held = Direction.East; // tapped mid-step: queued at the server
+    vi.advanceTimersByTime(50);
+    held = Direction.South; // a second tap must not replace the first
+    vi.advanceTimersByTime(50);
+    held = null;
+    vi.advanceTimersByTime(25);
+    expect(sent).toEqual([ClientOp.MoveEast]);
+  } finally { walker.destroy(); }
+});
+
+it('a teleport counts as a step, as on the server', () => {
+  const { client, world, sent } = makeFakes();
+  let held: Direction | null = Direction.East;
+  const walker = createWalkController({ client, world, getHeldDirection: () => held, stepMs: () => 454 });
+  try {
+    vi.advanceTimersByTime(25); // east at 25
+    world.playerX++; world.selfSteps++; // confirmed at 50: a 25 ms round trip
+    vi.advanceTimersByTime(25);
+    held = null;
+    world.playerX = 300; world.playerY = 300; // full map description at 75: the server stepped at ~50
+    vi.advanceTimersByTime(25);
+    held = Direction.North; // sent at 100, queued until the teleport's step ends (~504)
+    vi.advanceTimersByTime(25);
+    expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveNorth]);
+    vi.advanceTimersByTime(400);
+    world.playerY--; world.selfSteps++; // north walks at ~504
+    // Its lookahead follows that step, not the stale east schedule.
+    vi.advanceTimersByTime(300);
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(125);
+    expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveNorth, ClientOp.MoveNorth]);
+  } finally { walker.destroy(); }
 });

@@ -975,14 +975,12 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     stepMs: destination => selfStepMsInto(world, destination, false),
     onBlocked: playtest ? (gate) => playtest.walkBlocked(gate) : undefined,
   });
-  // GameWorld snaps the facing on 0xB5; the controller flushes its
-  // pipeline so a rejected step stops the walk instantly. The wire
-  // direction pins the suppression to the direction that actually hit
-  // the wall. The prediction chain drops its unconfirmed steps; a glide
-  // the server already confirmed keeps playing, since 0xB5 also aborts
-  // routes and a jump back would move the camera (#688 review).
-  world.onCancelWalk = (dir) => {
-    walker.cancel(dir as WalkDirection);
+  // GameWorld snaps the facing on 0xB5; the controller stops tracking its
+  // sends (the packet names no move) and quiets their directions briefly.
+  // The prediction chain drops its unconfirmed steps; a glide the server
+  // already confirmed keeps playing (#688 review).
+  world.onCancelWalk = () => {
+    walker.cancel();
     cancelPrewalk(selfPrewalk);
   };
 

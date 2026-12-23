@@ -4,16 +4,17 @@ import { NODE_START, NODE_END, readNodeData, skipNode } from './nodeTree';
 
 // --- Item attribute types ---
 
+/** itemattrib_t of the server's itemloader.h; the numbering is the same for every OTB version. */
 export const OtbAttr = {
   ServerID: 0x10,
   ClientID: 0x11,
   Name: 0x12,
   Speed: 0x14,
-  SpriteHash: 0x1f,
-  MinimapColor: 0x20,
-  Light: 0x22,
-  Light2: 0x24,
-  TopOrder: 0x25,
+  SpriteHash: 0x20,
+  MinimapColor: 0x21,
+  Light2: 0x2a,
+  TopOrder: 0x2b,
+  WareID: 0x2d,
 } as const;
 
 // --- Item flags (bitmask) ---
@@ -39,7 +40,10 @@ export const OtbFlags = {
   HookSouth: 1 << 17,
   HookEast: 1 << 18,
   AnimateAlways: 1 << 19,
+  /** Bit 20 is AllowDistRead in every server's itemloader.h; kept under its old name too. */
   LookThrough: 1 << 20,
+  AllowDistRead: 1 << 20,
+  ForceUse: 1 << 26,
 } as const;
 
 // --- Data types ---
@@ -63,7 +67,16 @@ export interface OtbItem {
   lightLevel?: number;
   lightColor?: number;
   minimapColor?: number;
+  /** Market item id (client id), 8.60-era sets with modern content only. */
+  wareId?: number;
   name?: string;
+  /** MD5 of the item's first frame; only kept when parseOtb is asked for it. */
+  spriteHash?: Uint8Array;
+}
+
+export interface OtbParseOptions {
+  /** Keep the 16-byte sprite hashes (asset tools only; the client has no use for them). */
+  spriteHashes?: boolean;
 }
 
 export interface OtbFile {
@@ -106,7 +119,7 @@ function parseVersion(bytes: Uint8Array): OtbVersion {
   return { version, majorVersion, minorVersion, buildNumber, csdVersion };
 }
 
-function parseItem(bytes: Uint8Array): OtbItem {
+function parseItem(bytes: Uint8Array, options: OtbParseOptions): OtbItem {
   const reader = new BinaryReader(bytes.buffer as ArrayBuffer);
 
   // First byte is the node type (otserv itemgroup_t).
@@ -134,13 +147,19 @@ function parseItem(bytes: Uint8Array): OtbItem {
       case OtbAttr.TopOrder:
         item.topOrder = reader.getU8();
         break;
-      case OtbAttr.Light:
       case OtbAttr.Light2:
         item.lightLevel = reader.getU16();
         item.lightColor = reader.getU16();
         break;
       case OtbAttr.MinimapColor:
         item.minimapColor = reader.getU16();
+        break;
+      case OtbAttr.WareID:
+        item.wareId = reader.getU16();
+        break;
+      case OtbAttr.SpriteHash:
+        reader.skip(attrLen);
+        if (options.spriteHashes) item.spriteHash = bytes.slice(attrStart, attrStart + attrLen);
         break;
       case OtbAttr.Name: {
         const nameBytes = bytes.subarray(attrStart, attrStart + attrLen);
@@ -165,7 +184,7 @@ function parseItem(bytes: Uint8Array): OtbItem {
   return item;
 }
 
-export function parseOtb(buffer: ArrayBuffer): OtbFile {
+export function parseOtb(buffer: ArrayBuffer, options: OtbParseOptions = {}): OtbFile {
   const data = new Uint8Array(buffer);
   let offset = 0;
 
@@ -188,8 +207,6 @@ export function parseOtb(buffer: ArrayBuffer): OtbFile {
 
   // Parse child item nodes
   const items: OtbItem[] = [];
-  const serverToClient = new Map<number, number>();
-  const serverIdToFlags = new Map<number, number>();
 
   while (offset < data.length) {
     const marker = data[offset];
@@ -214,22 +231,28 @@ export function parseOtb(buffer: ArrayBuffer): OtbFile {
         offset++;
       }
 
-      const item = parseItem(node.bytes);
-      items.push(item);
-
-      if (item.serverId > 0 && item.clientId > 0) {
-        serverToClient.set(item.serverId, item.clientId);
-      }
-      if (item.serverId > 0) {
-        serverIdToFlags.set(item.serverId, item.flags);
-      }
+      items.push(parseItem(node.bytes, options));
     } else {
       offset++;
     }
   }
 
   if (data[offset] !== NODE_END) throw new ParseError('Truncated OTB root: missing NODE_END');
-  return { version, items, serverToClient, serverIdToFlags };
+  return otbFromItems(items, version);
+}
+
+const NO_VERSION: OtbVersion = { version: 0, majorVersion: 0, minorVersion: 0, buildNumber: 0, csdVersion: '' };
+
+/** The lookup maps of an OTB for a list of items. */
+export function otbFromItems(items: readonly OtbItem[], version = NO_VERSION): OtbFile {
+  const serverToClient = new Map<number, number>();
+  const serverIdToFlags = new Map<number, number>();
+  for (const { serverId, clientId, flags } of items) {
+    if (serverId <= 0) continue;
+    if (clientId > 0) serverToClient.set(serverId, clientId);
+    serverIdToFlags.set(serverId, flags);
+  }
+  return { version, items: [...items], serverToClient, serverIdToFlags };
 }
 
 const FLOOR_CHANGE_MASK =
@@ -252,8 +275,10 @@ export function floorChangeClientIds(otb: OtbFile): Set<number> {
   return ids;
 }
 
-/** The 7.6 OTB node-type groups this client cares about (itemloader.h). */
+/** The OTB node-type groups this client cares about (itemloader.h). Only 7.6 files use Door. */
 export const OtbGroups = {
+  Ground: 1,
+  Container: 2,
   Splash: 11,
   Fluid: 12,
   Door: 13,

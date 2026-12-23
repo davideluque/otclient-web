@@ -18,6 +18,8 @@ dist-ssr
 *.dat
 *.otb
 *.otbm
+# Everything in an 8.60 set is made from private files, its JSON too.
+public/assets/860/
 
 # Editor directories and files
 .vscode/*

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { parseDat, datAttrRemap, DatAttr, DEFAULT_DAT_VERSION } from '../lib/dat';
+import { writeDat } from '../../scripts/lib/assetWriter';
+import { parseDat, parseThings, datAttrRemap, DatAttr, DEFAULT_DAT_VERSION } from '../lib/dat';
 import { parseDat as legacyParseDat } from './fixtures/legacyDat';
 
 function u16(b: number[], v: number) { b.push(v & 0xff, v >> 8); }
@@ -48,6 +49,39 @@ describe('parseDat versions', () => {
   it('defaults to the legacy 7.6 result', () => {
     const buf = singleItemDat([0, 1, 0, 8, 9, 0, 28, 5, 0]);
     expect(parseDat(buf)).toEqual(legacyParseDat(buf));
+  });
+});
+
+describe('parseThings', () => {
+  const animation = { async: true, loopCount: -1, startPhase: -1, durations: [[1, 2], [70000, 80000]] as Array<[number, number]> };
+  const bytes = writeDat({
+    web: true,
+    items: [{ attrs: [0, 150, 0, 34, 4, 0, 35, 37], groups: [{ phases: 2, animation, spriteIds: [70000, 5] }] }],
+    creatures: [
+      { groups: [{ type: 1, spriteIds: [8] }, { type: 0, spriteIds: [7] }] },
+      { groups: [{ type: 1, spriteIds: [9] }] },
+    ],
+  });
+
+  it('reads 4-byte sprite ids, later attributes and animation timing', () => {
+    const [item] = parseThings(bytes.buffer).items;
+    expect([...item.attrs]).toEqual([[DatAttr.Ground, 150], [DatAttr.Usable, 4], [DatAttr.Wrapable, true], [DatAttr.TopEffect, true]]);
+    expect(item.frameGroup.spriteIds).toEqual([70000, 5]);
+    expect(item.frameGroup.animation).toEqual({
+      async: true, loopCount: -1, startPhase: -1, durations: [{ min: 1, max: 2 }, { min: 70000, max: 80000 }],
+    });
+  });
+
+  it('tells standing from walking groups by their type', () => {
+    const [both, one] = parseThings(bytes.buffer).creatures;
+    expect([both.frameGroup.spriteIds, both.walkGroup?.spriteIds]).toEqual([[7], [8]]);
+    expect([one.frameGroup.spriteIds, one.walkGroup]).toEqual([[9], undefined]);
+  });
+
+  it('rejects truncated files, leftovers and unknown attributes', () => {
+    expect(() => parseThings(bytes.slice(0, -1).buffer)).toThrow(/Truncated/);
+    expect(() => parseThings(new Uint8Array([...bytes, 0]).buffer)).toThrow(/1 bytes left/);
+    expect(() => parseThings(writeDat({ web: true, items: [{ attrs: [99], groups: [{ spriteIds: [1] }] }] }).buffer)).toThrow(/unknown attribute 99/);
   });
 });
 

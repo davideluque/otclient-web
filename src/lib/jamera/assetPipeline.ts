@@ -8,7 +8,8 @@ import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat } from '../dat';
 import { resolveVersionNumber } from '../clientVersion';
 import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
-import { OtbGroups, parseOtb, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
+import { parseItemKnowledge } from './itemKnowledge';
+import { OtbFlags, OtbGroups, parseOtb, type OtbFile, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
 import { telemetry } from './telemetry';
 
 /**
@@ -38,6 +39,8 @@ export interface WireData {
   moveableIds: Set<number>;
   /** What the server does with food, doors, signs and scripted scenery. */
   objectRoles?: ObjectRoles;
+  /** Names of items that can be carried or opened, where the asset set has them. */
+  itemNames?: ReadonlyMap<number, string>;
 }
 
 export interface AssetPipelineDeps {
@@ -48,7 +51,7 @@ export interface AssetPipelineDeps {
    * stackables misalign the stream otherwise. Cheap (one .dat parse)
    * and safe to repeat on retries.
    */
-  prepareWireData: (loaded: JameraLoadedFiles) => WireData;
+  prepareWireData: (loaded: JameraLoadedFiles, roles?: string) => WireData;
   /** May resolve later; the default decodes in short slices so input stays responsive. */
   buildAtlas: (dat: ArrayBuffer, spr: ArrayBuffer) => SpriteAtlas | Promise<SpriteAtlas>;
   /**
@@ -77,6 +80,7 @@ export interface AssetPipeline {
   readonly useableIds: Set<number> | null;
   readonly moveableIds: Set<number> | null;
   readonly objectRoles: ObjectRoles | null;
+  readonly itemNames: ReadonlyMap<number, string> | null;
   /**
    * One-shot waiter for the atlas: fires immediately when the atlas is
    * already cached, otherwise queues until the build finishes. A single
@@ -86,9 +90,46 @@ export interface AssetPipeline {
   onAtlasReady(waiter: ((atlas: SpriteAtlas) => void) | null): void;
 }
 
-function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
-  setItemWireFlags(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, resolveVersionNumber())));
-  const parsedOtb = readAsset(loaded.otb, 'items.otb', parseOtb);
+/** Asset sets from here on have no doors, floor changes or 7.6 server ids in items.otb. */
+const FIRST_VERSION_WITH_ROLES_FILE = 860;
+
+export function defaultPrepareWireData(
+  loaded: JameraLoadedFiles, roles?: string, version = resolveVersionNumber(),
+): WireData {
+  setItemWireFlags(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, version)));
+  if (version >= FIRST_VERSION_WITH_ROLES_FILE && roles !== undefined) {
+    try {
+      return parseItemKnowledge(roles);
+    } catch (error) {
+      debugConsole?.warn('[jamera-assets] item roles ignored:', error instanceof Error ? error.message : error);
+    }
+  }
+  const parsedOtb = readAsset(loaded.otb, 'items.otb', (b) => parseOtb(b));
+  return version >= FIRST_VERSION_WITH_ROLES_FILE ? otbFlagWireData(parsedOtb) : wireDataFrom76Otb(parsedOtb);
+}
+
+/** Without a roles file: only what the flags say. Stairs, doors and food stay unknown. */
+function otbFlagWireData(otb: OtbFile): WireData {
+  const useableIds = new Set<number>();
+  const distRead = new Set<number>();
+  const useRead = new Set<number>();
+  for (const { clientId, group, flags } of otb.items) {
+    if (group === OtbGroups.Container || (flags & (OtbFlags.Useable | OtbFlags.Pickupable)) === OtbFlags.Useable) {
+      useableIds.add(clientId);
+    }
+    if (flags & OtbFlags.AllowDistRead) distRead.add(clientId);
+    if (flags & OtbFlags.Readable) useRead.add(clientId);
+  }
+  return {
+    walkOnTransitions: new Map(), sceneryIds: new Set(), floorChangeIds: new Set(),
+    useableIds, moveableIds: moveableClientIds(otb),
+    objectRoles: {
+      food: new Set(), scripted: new Set(), closedDoors: new Set(), doors: new Set(), distRead, useRead,
+    },
+  };
+}
+
+function wireDataFrom76Otb(parsedOtb: OtbFile): WireData {
   // The floor-change flag includes pits and trapdoors. Jamera 7.6 items.xml
   // names these stairs/stairways and downward ladders; map their server IDs
   // through the loaded OTB before looking at client map tiles.
@@ -111,7 +152,7 @@ function defaultPrepareWireData(loaded: JameraLoadedFiles): WireData {
 
 export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPipeline {
   const autoload = deps?.autoload ?? tryAutoloadFiles;
-  const prepareWireData = deps?.prepareWireData ?? defaultPrepareWireData;
+  const prepareWireData = deps?.prepareWireData ?? ((files, roles) => defaultPrepareWireData(files, roles));
   const buildAtlas = deps?.buildAtlas ?? buildSpriteAtlasSliced;
   const assetsDir = deps?.assetsDir;
 
@@ -151,7 +192,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
         else debugConsole?.info('[jamera-assets]', msg);
       },
       addFileToList: (name) => debugConsole?.info('[jamera-assets] loaded', name),
-      startApp: async (files: JameraLoadedFiles) => {
+      startApp: async (files: JameraLoadedFiles, roles?: string) => {
         const bytes = files.dat.byteLength + files.spr.byteLength + files.otb.byteLength;
         telemetry('assets-loaded', {
           ms: Math.round(performance.now() - loadStartedAt),
@@ -159,7 +200,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
           files: JAMERA_FILE_KEYS.length,
         });
         debugConsole?.info('[jamera] assets ready (dat/spr/otb)');
-        wireData = prepareWireData(files);
+        wireData = prepareWireData(files, roles);
         try {
           const atlasStartedAt = performance.now();
           atlas = await buildAtlas(files.dat, files.spr);
@@ -233,6 +274,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
     get useableIds() { return wireData?.useableIds ?? null; },
     get moveableIds() { return wireData?.moveableIds ?? null; },
     get objectRoles() { return wireData?.objectRoles ?? null; },
+    get itemNames() { return wireData?.itemNames ?? null; },
     onAtlasReady: (waiter) => {
       if (waiter && atlas) {
         waiter(atlas);

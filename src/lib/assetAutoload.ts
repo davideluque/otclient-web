@@ -17,7 +17,7 @@ import { cacheAvailable, clearCached, consumeEvictionNotice, getCached, putCache
 export type FileKey = keyof CompleteLoadedFiles;
 
 interface Manifest<K extends FileKey = FileKey> {
-  files: Record<K, string>;
+  files: Record<K, string> & { roles?: string };
 }
 
 const FILE_KEYS: readonly FileKey[] = ['dat', 'spr', 'otb', 'otbm'] as const;
@@ -54,7 +54,8 @@ export interface AutoloadOptions {
 export interface SelectedAutoloadOptions<K extends FileKey> {
   onStatus: (msg: string, isError?: boolean) => void;
   addFileToList: (name: string) => void;
-  startApp: (files: Pick<CompleteLoadedFiles, K>) => Promise<void>;
+  /** `roles` is the optional item-roles JSON (npm run assets:roles), when the manifest lists one. */
+  startApp: (files: Pick<CompleteLoadedFiles, K>, roles?: string) => Promise<void>;
 }
 
 /**
@@ -103,7 +104,7 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
     options.onCacheNotice?.('evicted');
   }
 
-  return fetchSelectedFiles(FILE_KEYS, options, baseForDir(assetsDir));
+  return fetchSelectedFiles(FILE_KEYS, { ...options, startApp: (files) => options.startApp(files) }, baseForDir(assetsDir));
 }
 
 /**
@@ -177,6 +178,7 @@ async function fetchSelectedFiles<K extends FileKey>(
     }
 
     const buffers = await Promise.all(responses.map(r => r.arrayBuffer()));
+    const roles = await fetchRoles(manifest.files.roles, base);
     const loaded = {} as Pick<CompleteLoadedFiles, K>;
     fileKeys.forEach((key, i) => {
       loaded[key] = buffers[i];
@@ -185,11 +187,24 @@ async function fetchSelectedFiles<K extends FileKey>(
       options.addFileToList(`${name} (${(buffers[i].byteLength / 1024).toFixed(0)} KB)`);
     });
 
-    await options.startApp(loaded);
+    await options.startApp(loaded, roles);
     return true;
   } catch (e) {
     debugConsole?.warn('Asset autoload failed, falling back to manual upload:', e);
     options.onStatus(e instanceof AssetParseError ? e.message : `Could not load assets. ${recovery}`, true);
     return false;
   }
+}
+
+/** The game works without the roles file, so a missing one is only a warning. */
+async function fetchRoles(name: string | undefined, base: string): Promise<string | undefined> {
+  if (typeof name !== 'string') return undefined;
+  try {
+    const res = await fetch(`${base}/${name}`);
+    if (res.ok) return await res.text();
+    debugConsole?.warn(`Item roles ${name} could not be loaded (HTTP ${res.status})`);
+  } catch (e) {
+    debugConsole?.warn(`Item roles ${name} could not be loaded:`, e);
+  }
+  return undefined;
 }

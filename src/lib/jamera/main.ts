@@ -56,6 +56,7 @@ import { Application } from 'pixi.js';
 import { resolveProxyOverride } from './proxyUrl';
 import { parseRsaModulus } from '../net/createProtocol';
 import { resolveClientVersion } from '../clientVersion';
+import { isDevServer } from '../devServer';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
@@ -140,7 +141,7 @@ const clientVersion = parseClientVersion(params.get('clientVersion'));
 // servers only, else the Jamera profile (761).
 const activeVersion = resolveClientVersion();
 const profileVersion = activeVersion.profileVersion;
-const rsaModulus = (import.meta.env.DEV ? parseRsaModulus(params.get('rsaModulus')) : undefined)
+const rsaModulus = (isDevServer() ? parseRsaModulus(params.get('rsaModulus')) : undefined)
   ?? parseRsaModulus(import.meta.env.VITE_RSA_MODULUS as string | undefined);
 const rendererPreference = params.get('renderer') === 'webgpu' ? 'webgpu' : 'webgl';
 // Self-movement algorithm A/B switch (see motion/selfMotion.ts):

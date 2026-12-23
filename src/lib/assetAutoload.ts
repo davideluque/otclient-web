@@ -11,8 +11,8 @@
 import { AssetParseError, identifyAsset } from './assetParseError';
 import { debugConsole } from './debugConsole';
 import type { CompleteLoadedFiles } from './fileLoader';
-import { resolveClientVersion } from './clientVersion';
-import { cacheAvailable, clearCached, consumeEvictionNotice, getCached } from './assetCache';
+import { resolveClientVersion, resolveLegacyCacheKeys } from './clientVersion';
+import { cacheAvailable, clearCached, consumeEvictionNotice, getCached, putCached } from './assetCache';
 
 export type FileKey = keyof CompleteLoadedFiles;
 
@@ -68,11 +68,22 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
   // Cache first — if we've booted with these assets before, skip the
   // network entirely. This is the PWA install-and-go path: first run pays
   // the network/upload cost, every subsequent run reads from IndexedDB.
-  const cached = await getCached(version);
+  let cachedKey = version;
+  let cached = await getCached(version);
+  // Bundles cached before #681 may sit under a legacy key (e.g. '761' from a
+  // VITE_CLIENT_VERSION=761 build); boot from them and move them over.
+  for (const legacyKey of cached ? [] : resolveLegacyCacheKeys()) {
+    cached = await getCached(legacyKey);
+    if (cached) {
+      cachedKey = legacyKey;
+      break;
+    }
+  }
   if (cached) {
     options.onStatus('Loading cached assets...');
     try {
       await options.startApp(cached, true);
+      if (cachedKey !== version) void migrateCached(cachedKey, version, cached);
       return true;
     } catch (e) {
       // Stale or corrupt bundle — drop it and fall through to the live
@@ -80,7 +91,7 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
       // Reset the status too: if the manifest path bails silently (e.g.
       // offline), "Loading cached assets..." must not linger as a lie.
       debugConsole?.warn('Cached assets failed to boot; clearing cache:', e);
-      await clearCached(version);
+      await clearCached(cachedKey);
       options.onStatus(e instanceof AssetParseError ? e.message : 'Could not start from saved assets. Drop files to load manually.', true);
     }
   } else if (!cacheAvailable()) {
@@ -93,6 +104,15 @@ export async function tryAutoload(options: AutoloadOptions): Promise<boolean> {
   }
 
   return fetchSelectedFiles(FILE_KEYS, options, baseForDir(assetsDir));
+}
+
+/**
+ * Move a bundle to its current key. The legacy copy is dropped only once the
+ * new one is stored, so a failed write keeps offline play working.
+ */
+async function migrateCached(from: string, to: string, files: CompleteLoadedFiles): Promise<void> {
+  const result = await putCached(to, files);
+  if (result.ok) await clearCached(from);
 }
 
 /**

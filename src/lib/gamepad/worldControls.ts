@@ -1,4 +1,5 @@
 import { Graphics, type Container } from 'pixi.js';
+import { Direction } from '../player';
 import { TILE_SIZE } from '../../constants';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
 import type { WirePosition } from '../net/common/types';
@@ -6,7 +7,12 @@ import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
-import { chooseInteractionTile, choiceKey, type InteractionAim, type TileChoice } from './worldAim';
+import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
+import { createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
+
+/** Who R3 talks to: the conversation opens with this NPC. */
+export interface TalkTarget { id: number; name: string }
+export type Talk = (npc: TalkTarget) => void;
 
 /** A second press of the same decision inside this window is the same press. */
 const DOUBLE_PRESS_MS = 600;
@@ -41,6 +47,13 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let armedKey: string | null | undefined;
   // Without a player test nothing counts as an NPC, so R3 never talks to a player.
   const isNpc = (id: number) => !!isPlayer && id !== world.playerCreatureId && !isMonster(id) && !isPlayer(id);
+  /** The NPC the prompt names (#694), held briefly so a wandering NPC does not flicker. */
+  const settle = createNpcSettle();
+  let nearby: NearbyNpc | null = null;
+  let fighting = false;
+  let lastHp = -1;
+  let damagedAt = -Infinity;
+  let nearbyChoice: InteractionAim | null = null;
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
@@ -58,14 +71,60 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function npcName(choice: TileChoice): string {
     return choice.npcId === null ? '' : world.getCreature(choice.npcId)?.name ?? '';
   }
+  /** Still on this floor and within hearing: a stale prompt never greets an NPC that left. */
+  function canHear(id: number): boolean {
+    const npc = world.getCreature(id);
+    return !!npc && npc.z === world.playerZ &&
+      Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) <= TALK_RANGE;
+  }
+  /** Talk to the nearby NPC, as one R3 decision; the key follows the NPC, not its tile. */
+  function talkNearby(npc: NearbyNpc, base: InteractionAim): InteractionAim {
+    if (nearbyChoice?.npcId === npc.id && nearbyChoice.other === (base.verb ? base : null)) {
+      nearbyChoice.position = npc.position;
+      return nearbyChoice;
+    }
+    nearbyChoice = { position:npc.position, tile:interactions.describeTile(npc.position), verb:'Talk', method:'talk',
+      rank:Rank.NearbyTalk, monsterId:null, npcId:npc.id, hint:{binding:'action:interact',label:'Talk'},
+      other:base.verb ? base : null, key:'near:Talk:c' + npc.id };
+    return nearbyChoice;
+  }
+  /**
+   * The R3 decision, prompt and press alike: the tile rule, then an NPC that
+   * hears you even when it is not in front. During a fight it stays combat.
+   */
+  function decide(): InteractionAim | null {
+    const target = aim();
+    if (!target) return null;
+    const npc = fighting ? null : nearby;
+    if (!npc?.canHear || target.npcId === npc.id) return target;
+    if (target.verb && target.rank < Rank.NearbyTalk) return target;
+    return talkNearby(npc, target);
+  }
+  /** Follow the NPCs and the fight once per frame. */
+  function track(now: number): void {
+    const self = world.getCreature(world.playerCreatureId);
+    if (!self) { nearby = settle.update(null, now); fighting = false; return; }
+    const position = {x:world.playerX, y:world.playerY, z:world.playerZ};
+    const creatures = world.getAllCreatures();
+    const facing = self.direction;
+    const faced = facing === Direction.North || facing === Direction.East || facing === Direction.South ||
+      facing === Direction.West ? facingTile(position, facing) : null;
+    nearby = settle.update(nearestNpc(position, faced, creatures, isNpc), now);
+    fighting = inCombat(position, creatures, isMonster, combat.targetId, damagedAt, now);
+  }
   /** Carry out one tile decision; true when something was sent or opened. */
-  function act(choice: TileChoice, talk?: (name: string) => void): boolean {
+  function act(choice: TileChoice, talk?: Talk): boolean {
     const {position} = choice;
     switch (choice.method) {
       // Already attacking it: keep attacking. attackTarget would toggle the attack off.
       case 'attack': return choice.monsterId !== null &&
         (combat.targetId === choice.monsterId || combat.attackTarget(choice.monsterId));
-      case 'talk': if (!talk) return false; talk(npcName(choice)); return true;
+      case 'talk': {
+        const id = choice.npcId;
+        if (!talk || id === null || !canHear(id)) return false;
+        talk({id, name:npcName(choice)});
+        return true;
+      }
       case 'use': return interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
       case 'look': return interactions.lookAtTile(position);
       default: return false;
@@ -73,13 +132,13 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   }
   /** R3 went down: remember what the prompt promised at that moment. */
   function press() {
-    armedKey = shownKey ?? aim()?.key ?? null;
+    armedKey = shownKey ?? decide()?.key ?? null;
   }
-  function use(talk?: (name: string) => void): string {
+  function use(talk?: Talk): string {
     const expected = armedKey === undefined ? shownKey : armedKey;
     armedKey = undefined;
-    const target = aim();
-    if (!target?.verb) return 'Nothing to do here';
+    const target = decide();
+    if (!target?.verb) return nearby && !fighting ? 'Move closer to talk to ' + nearby.name : 'Nothing to do here';
     // The world changed since the press began or the prompt was drawn: send
     // nothing; the next frame redraws the prompt.
     if (expected !== null && expected !== target.key) return '';
@@ -98,7 +157,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     world.onChange?.();
     return '';
   }
-  function options(talk?: (name: string) => void) {
+  function options(talk?: Talk) {
     armedKey = undefined; // a hold is not a tap
     const target = aim();
     if (!target) return;
@@ -116,8 +175,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (target.npcId !== null && tile.inReach && talk) {
       const npcId = target.npcId;
       entries.push({label:'Talk',onSelect:() => {
-        if (interactions.describeTile(position).creatureId === npcId) talk(npcName(target));
+        if (interactions.describeTile(position).creatureId === npcId && canHear(npcId)) talk({id:npcId, name:npcName(target)});
       }});
+    } else if (talk && nearby?.canHear && !fighting) {
+      const npc = nearby;
+      entries.push({label:'Talk to ' + npc.name,onSelect:() => { if (canHear(npc.id)) talk({id:npc.id, name:npc.name}); }});
     }
     if (tile.use && tile.inReach) {
       const named = tile.useTarget;
@@ -175,7 +237,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, highlight: boolean, now: number) {
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
     lastSteps = world.selfSteps;
-    const target = playing ? aim() : null;
+    track(now);
+    const target = playing ? decide() : null;
     const label = target?.hint ? bindingLabel(target.hint.binding) : '';
     if (flash) {
       // Fade only during explicit use. A second press restarts the pulse.
@@ -203,6 +266,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (!target?.hint && target?.tile.walkOnTransition && still) {
       return 'Walk onto ' + target.tile.walkOnTransition;
     }
+    // Never offer Talk where the NPC cannot hear it.
+    if (still && playing && nearby && !nearby.canHear && !fighting && !target?.verb) return 'Move closer to talk to ' + nearby.name;
     return '';
   }
   /** Where the character faces once its step has finished, or null while it is still moving. */
@@ -210,5 +275,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const self = world.getCreature(world.playerCreatureId);
     return self && !selfMoving(now) ? self.direction : null;
   }
-  return {press,use,options,update,settledFacing,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  /** Losing health keeps the combat HUD for a few seconds. */
+  function health(hp: number) {
+    if (lastHp >= 0 && hp < lastHp) damagedAt = performance.now();
+    lastHp = hp;
+  }
+  return {press,use,options,update,settledFacing,health,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

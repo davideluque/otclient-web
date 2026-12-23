@@ -17,6 +17,8 @@ export interface ActionSheetOptions {
   title?: string;
   actions: ActionSheetAction[];
   parent?: HTMLElement;
+  /** Runs once when the sheet goes away, however it closed (before a selected action runs). */
+  onClose?(): void;
 }
 
 export interface ActionSheetHandle {
@@ -75,9 +77,13 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
     close();
   };
+  let open = true;
   const close = (): void => {
     document.removeEventListener('keydown', onKeyDown);
     backdrop.remove();
+    if (!open) return;
+    open = false;
+    opts.onClose?.();
   };
   document.addEventListener('keydown', onKeyDown);
 

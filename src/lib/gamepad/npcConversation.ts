@@ -1,0 +1,133 @@
+import { dialog } from './focus';
+import { PROMPT_RANGE } from './npcNearby';
+import type { TalkTarget } from './worldControls';
+
+/** One chat line as the conversation needs it (version-agnostic). */
+export interface HeardLine { senderName: string; text: string }
+
+export interface ConversationHost {
+  say(text: string): void;
+  /** Chat lines as they arrive; returns an unsubscribe. */
+  listen?(listener: (line: HeardLine) => void): () => void;
+  /** Steps to the NPC on the player's floor, or null once it is gone or on another floor. */
+  distance(id: number): number | null;
+  /** The NPC shop window is on screen. */
+  shopOpen?(): boolean;
+  /** The conversation ended without ○ (the NPC walked away). */
+  ended?(reason: string): void;
+}
+
+export interface Conversation {
+  readonly npc: TalkTarget;
+  readonly el: HTMLElement;
+  /** Once per frame: closes when the NPC walks away, steps aside for its shop. */
+  update(): void;
+  close(): void;
+}
+
+const CHOICES = [['Trade','trade'],['Yes','yes'],['No','no']] as const;
+const MAX_LINES = 8;
+
+/**
+ * The controller conversation with one NPC (#694). Opening it says `hi`.
+ * It shows what the NPC answers next to large choices and stays open
+ * between phrases. ○ (Bye) says `bye` and closes; the NPC walking away
+ * closes it. While the NPC's shop is open the panel hides, and it comes
+ * back with Trade focused when the shop closes.
+ */
+export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Conversation {
+  const name = npc.name || 'NPC';
+  const panel = dialog('Talk to ' + name);
+  panel.el.classList.add('npc-talk');
+  const log = document.createElement('div');
+  log.className = 'npc-talk-log';
+  log.setAttribute('role','log');
+  log.setAttribute('aria-live','polite');
+  const content = document.createElement('div');
+  panel.el.append(log, content);
+  let closed = false;
+  let hiddenForShop = false;
+  let trade: HTMLButtonElement | null = null;
+
+  function line(who: string, text: string) {
+    const row = document.createElement('p');
+    const speaker = document.createElement('b');
+    speaker.textContent = who + ': ';
+    row.append(speaker, text);
+    log.appendChild(row);
+    while (log.childElementCount > MAX_LINES) log.firstElementChild?.remove();
+    log.scrollTop = log.scrollHeight;
+  }
+  function say(text: string) {
+    if (closed) return;
+    host.say(text);
+    line('You', text);
+  }
+  const unlisten = host.listen?.(heard => {
+    if (heard.senderName === npc.name) line(name, heard.text);
+  });
+  function close() {
+    if (closed) return;
+    closed = true;
+    unlisten?.();
+    panel.close();
+  }
+  function choices() {
+    content.textContent = '';
+    const row = document.createElement('div');
+    row.className = 'phrase-buttons';
+    content.appendChild(row);
+    for (const [label, text] of CHOICES) {
+      const button = panel.button(label, () => say(text), row);
+      if (text === 'trade') trade = button;
+    }
+    panel.button('Bye', () => { say('bye'); close(); }, row).dataset.padBack = '';
+    panel.button('Type…', typing, row);
+    const legend = document.createElement('p');
+    legend.className = 'npc-talk-legend';
+    legend.textContent = '✕ Say · ○ Bye';
+    content.appendChild(legend);
+    trade?.focus();
+  }
+  function typing() {
+    content.textContent = '';
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.maxLength = 255;
+    field.setAttribute('aria-label','Say to ' + name);
+    content.appendChild(field);
+    const row = document.createElement('div');
+    row.className = 'phrase-buttons';
+    content.appendChild(row);
+    panel.button('Say', () => {
+      const text = field.value.trim();
+      if (text) { say(text); field.value = ''; }
+      choices();
+    }, row);
+    const back = panel.button('Back', choices, row);
+    back.dataset.padBack = '';
+    back.focus();
+  }
+  choices();
+  say('hi');
+  return {
+    npc,
+    el: panel.el,
+    update() {
+      if (closed) return;
+      const distance = host.distance(npc.id);
+      if (distance === null || distance > PROMPT_RANGE) {
+        close();
+        host.ended?.(name + ' is too far away to talk.');
+        return;
+      }
+      const shop = host.shopOpen?.() ?? false;
+      if (shop !== hiddenForShop) {
+        hiddenForShop = shop;
+        panel.el.hidden = shop;
+        if (!shop && trade?.isConnected) trade.focus();
+      }
+    },
+    close,
+  };
+}

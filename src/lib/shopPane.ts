@@ -25,7 +25,14 @@ export interface ShopPaneOptions {
 export interface ShopPaneHandle {
   readonly el: HTMLElement;
   update(shop: OpenShop | null): void;
+  /** Controller focus back on the last chosen entry (after its amount sheet closes). */
+  refocus(): void;
   destroy(): void;
+}
+
+/** A controller drives focus; touch and mouse never get a focus ring moved for them. */
+function padActive(): boolean {
+  return document.documentElement.classList.contains('pad-active');
 }
 
 const STYLE_ID = 'shop-pane-style';
@@ -87,6 +94,12 @@ function ensureStyles(): void {
     .shop-pane .row .owned { color: #9ad19a; white-space: nowrap; }
     .shop-pane .row .price { color: #ffd76a; white-space: nowrap; }
     .shop-pane .empty { color: #9a9a9a; font-size: 0.75rem; text-align: center; padding: 10px 0; }
+    .shop-pane .pad-legend { display: none; color: #c8c2ad; font-size: 0.75rem; text-align: center; margin: 6px 0 0; }
+    .pad-active .shop-pane .pad-legend { display: block; }
+    .tv-layout .shop-pane { width: min(520px, calc(100vw - var(--game-inset-left) - var(--game-inset-right) - 24px)); }
+    .tv-layout .shop-pane .head, .tv-layout .shop-pane .tabs button, .tv-layout .shop-pane .row,
+    .tv-layout .shop-pane .pad-legend { font-size: 1.05rem; }
+    .tv-layout .shop-pane .tabs button { height: 40px; }
   `;
   document.head.appendChild(style);
 }
@@ -125,9 +138,11 @@ export function createShopPane(
     const tab = document.createElement('button');
     tab.type = 'button';
     tab.textContent = tabSide === 'buy' ? 'Buy' : 'Sell';
+    tab.dataset.shopSide = tabSide;
     tab.addEventListener('click', () => {
       side = tabSide;
       render();
+      if (padActive()) focusFirst();
     });
     tabs.appendChild(tab);
     return { tab, tabSide };
@@ -135,14 +150,29 @@ export function createShopPane(
 
   const rows = document.createElement('div');
   rows.className = 'rows';
-  el.append(head, tabs, rows);
+  const legend = document.createElement('p');
+  legend.className = 'pad-legend';
+  legend.textContent = 'D-pad Move · L1 Buy · R1 Sell · ✕ Amount · ○ Close';
+  el.append(head, tabs, rows, legend);
+  /** The entry last chosen, so focus survives re-renders and the amount sheet. */
+  let chosen: string | null = null;
+  const rowKey = (item: ShopItem) => side + ':' + item.serverId + ':' + item.subType;
+  const rowFor = (key: string | null) => key === null ? null
+    : rows.querySelector<HTMLButtonElement>('.row[data-key="' + key + '"]');
+  function focusFirst(): void {
+    (rows.querySelector<HTMLButtonElement>('.row') ?? tabButtons.find(t => t.tabSide === side)?.tab)?.focus();
+  }
 
   const renderRow = (item: ShopItem): HTMLElement => {
     const owned = shop?.goods.get(item.serverId) ?? 0;
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'row';
-    row.addEventListener('click', () => opts.onItemTap?.(side, item, owned));
+    row.dataset.key = rowKey(item);
+    row.addEventListener('click', () => {
+      chosen = rowKey(item);
+      opts.onItemTap?.(side, item, owned);
+    });
 
     const thumbBox = document.createElement('span');
     thumbBox.className = 'thumb';
@@ -192,6 +222,9 @@ export function createShopPane(
       tab.classList.toggle('active', side === tabSide);
       tab.setAttribute('aria-pressed', String(side === tabSide));
     }
+    // Re-rendering replaces the rows: keep a controller's focus on the same entry.
+    const active = document.activeElement;
+    const focusedKey = active instanceof HTMLElement && rows.contains(active) ? active.dataset.key ?? null : null;
     rows.replaceChildren();
     const entries = shop.items.filter((i) => (side === 'buy' ? i.buyPrice > 0 : i.sellPrice > 0));
     if (entries.length === 0) {
@@ -202,14 +235,23 @@ export function createShopPane(
     } else {
       for (const item of entries) rows.appendChild(renderRow(item));
     }
+    if (focusedKey !== null) (rowFor(focusedKey) ?? rows.querySelector<HTMLButtonElement>('.row'))?.focus();
   };
 
   return {
     el,
     update(next: OpenShop | null): void {
-      if (next === null) side = 'buy'; // fresh window starts on Buy
+      const opening = shop === null && next !== null;
+      if (next === null) { side = 'buy'; chosen = null; } // fresh window starts on Buy
       shop = next;
       render();
+      // Trade opens the window with the first entry focused.
+      if (opening && padActive()) focusFirst();
+    },
+    refocus(): void {
+      if (!shop || !padActive()) return;
+      const row = rowFor(chosen);
+      if (row) row.focus(); else focusFirst();
     },
     destroy(): void {
       stopDrag?.();

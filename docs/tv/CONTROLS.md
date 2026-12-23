@@ -38,7 +38,8 @@ After an unexpected game connection loss, choose **Reconnect** to return to the 
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
 | Right stick | Standing still, face north, east, south or west: one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Controller spells. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. A stick that slips while you click R3 turns nothing until it is let go. |
 | Tap L3 / hold L3 | Release to target the next living monster, or hold for 450 ms to stop attacking. |
-| R3 | Tap for the action the prompt names (`R3 · Open`, `Climb`, `Read`, `Eat`, `Talk to Sam`, `Attack`…). In front comes first: a monster (Attack), an NPC (Talk: says hi and opens Quick phrases), a door, lever, ladder or container, a sign (Read), food (Eat). Then the same things underfoot, so a ladder you stand on climbs even when you face a wall. Scenery that may not be usable is only looked at. If you are already fighting the monster in front, R3 on a ladder climbs away. The tile flashes once. Settings → Controller can turn on a continuous outline. Hold for every action on that tile, plus the other tile's action. R3 does nothing to the world while a pane or menu has focus. |
+| R3 | Tap for the action the prompt names (`R3 · Open`, `Climb`, `Read`, `Eat`, `Talk to Sam`, `Attack`…). In front comes first: a monster (Attack), an NPC (Talk: opens the conversation, see **Talking to NPCs** below), a door, lever, ladder or container, a sign (Read), food (Eat). Then the same things underfoot, so a ladder you stand on climbs even when you face a wall. Scenery that may not be usable is only looked at. If you are already fighting the monster in front, R3 on a ladder climbs away. The tile flashes once. Settings → Controller can turn on a continuous outline. Hold for every action on that tile, plus the other tile's action. R3 does nothing to the world while a pane or menu has focus. |
+| R3 near an NPC | An NPC within two tiles that you do not face shows `R3 · Talk to Sam` too, unless something in front or underfoot has a certain action (door, ladder, sign, food). At three tiles the prompt says `Move closer to talk to Sam`: some NPCs only hear within two tiles, so R3 never greets from further. While you fight (a target, a monster within three tiles, or damage in the last five seconds) the prompt stays on combat. Holding R3 offers `Talk to Sam` as well. |
 | L1 + R3, L1 + L3, touchpad | Assign a press or hold in **Controller spells → Stick and touchpad bindings**. Touchpad calibration is optional. |
 | Quick chat (unassigned by default) | Assign **Quick chat** to any spell button or stick and touchpad control in **Controller spells**. Pressing it opens quick chat: when an NPC is within two tiles on your floor, its phrases (hi, trade, yes, no, bye) come first and the dialog stays open so you can say several in a row. Your saved phrases follow and close the dialog once said. **Type…** says or saves new text, **Edit** removes saved phrases. Up/down moves between rows and left/right stays within a row. |
 | Options | Open the game menu. Press it again from any menu, including Settings or Controller spells, to return to the game. |
@@ -93,3 +94,19 @@ Face the corpse and tap Interact to open it, or hold Interact and select **Loot 
 Tap ○ to leave the window open, hold ○ to close it, or use L1 + ○ inside a nested bag to go up. L1 + R3 focuses the next open pane. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Taking damage gives the two pane buttons back to combat immediately. You can turn that off in Settings under **Leave loot on damage**.
 
 With Classic sticks, L3 stops and R3 selects a monster even on the L1 spell layer. Use **Focus next pane** in the game menu or assign a different binding to it.
+
+## Talking to NPCs
+
+R3 on an NPC opens the conversation and says `hi`. What the NPC answers shows above large choices: **Trade**, **Yes**, **No**, **Bye** and **Type…**. The panel stays open between phrases. ○ is **Bye**: it says `bye` and closes. The panel also closes when the NPC walks more than three tiles away.
+
+**Trade** opens the NPC's shop with the first item focused and the conversation steps aside until the shop closes. In the shop:
+
+| Control | Action |
+|---|---|
+| D-pad | Move between items, the Buy and Sell tabs and ✕ Close. |
+| L1 / R1 | Switch to Buy / Sell. |
+| ✕ | Choose an amount for the focused item, then ✕ again to buy or sell. ○ cancels the amount. |
+| ○ | Close the shop and go back to the conversation, with Trade focused. |
+
+Spell buttons keep casting while the NPC prompt is shown.
+

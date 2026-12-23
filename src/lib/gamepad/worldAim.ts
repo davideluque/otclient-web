@@ -16,8 +16,10 @@ export type Method = 'attack' | 'talk' | 'use' | 'look';
 /**
  * The R3 rule (#703). Lower rank wins; front ranks 1–5, underfoot 6, and a
  * guess (fixed scenery with no known server action) ranks 7 and only Looks.
+ * An NPC close enough to hear but not in front (#694) talks at 6.5: it never
+ * takes R3 from a door, ladder, sign or food, only from a guess or nothing.
  */
-export const Rank = { Attack:1, Talk:2, Certain:3, Read:4, Eat:5, Underfoot:6, Guess:7, None:99 } as const;
+export const Rank = { Attack:1, Talk:2, Certain:3, Read:4, Eat:5, Underfoot:6, NearbyTalk:6.5, Guess:7, None:99 } as const;
 
 export interface TileChoice {
   position: WirePosition;

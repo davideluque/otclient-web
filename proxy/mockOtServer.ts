@@ -23,7 +23,7 @@ import * as net from 'node:net';
 import { createMockWalker, type MockDirection } from './mockWalkPacing';
 import {
   FrameWriter, GROUND_ID, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, lanes, moveOpcodes, stress, writeMapArea,
-  writeStepSlices,
+  writeStepSlices, writeCreature76,
 } from './mockWorld';
 import { startMock860 } from './mock860';
 
@@ -300,6 +300,83 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     }
   }
 
+  // An NPC that answers hi / trade / yes / no / bye like the Lua npcsystem and
+  // opens the Jamera shop window (Protocol76::sendShopWindow / sendShopGoods).
+  const npcId = 0x80000001, npcName = 'Sam';
+  let npc: { x: number; y: number; focused: boolean } | null = null;
+  const catalog = [
+    { serverId: bagId, name: 'bag', buy: 4, sell: 2 },
+    { serverId: foodId, name: 'bread', buy: 3, sell: 1 },
+  ];
+  const shopState = { open: false, money: 50, owned: new Map<number, number>([[bagId, 0], [foodId, 2]]) };
+  function placeNpc(): void {
+    // Three tiles east of the player: close enough to see, too far to be heard.
+    npc = { x: player.x + 3, y: player.y, focused: false };
+    const w = new FrameWriter().u8(0x6a).pos(npc.x, npc.y, player.z);
+    writeCreature76(w, npcId, npcName);
+    send(w);
+  }
+  function npcSay(text: string): FrameWriter {
+    return new FrameWriter().u8(0xaa).str(npcName).u8(0x01).pos(npc?.x ?? 0, npc?.y ?? 0, player.z).str(text);
+  }
+  function shopGoods(w: FrameWriter): FrameWriter {
+    const sellable = catalog.filter(item => item.sell > 0);
+    w.u8(0x7b).u32(shopState.money).u8(sellable.length);
+    for (const item of sellable) w.u16(item.serverId).u16(shopState.owned.get(item.serverId) ?? 0);
+    return w;
+  }
+  /** npchandler.lua: the NPC hears within talkRadius 5, straight-line. */
+  function npcHears(): boolean {
+    return !!npc && Math.hypot(npc.x - player.x, npc.y - player.y) <= 5;
+  }
+  function npcAnswer(text: string): boolean {
+    if (!npc || !npcHears()) return false;
+    const word = text.toLowerCase();
+    if (word === 'hi' || word === 'hello') {
+      npc.focused = true;
+      send(npcSay('Hello, Trinity! I sell bags and bread. Say trade.'));
+    } else if (!npc.focused) {
+      return false;
+    } else if (word === 'trade') {
+      shopState.open = true;
+      const w = npcSay('Have a look at my wares.').u8(0x7a).str(npcName).u16(catalog.length);
+      for (const item of catalog) w.u16(item.serverId).u16(item.serverId).u8(0).str(item.name).u32(item.buy).u32(item.sell);
+      send(shopGoods(w));
+    } else if (word === 'bye') {
+      npc.focused = false;
+      shopState.open = false;
+      send(npcSay('Good bye, Trinity.'));
+    } else if (word === 'no') {
+      // MESSAGE_WALKAWAY: the NPC turns its back and wanders out of range.
+      npc.focused = false;
+      const from = { x: npc.x, y: npc.y };
+      npc.x += 3;
+      send(npcSay('Fine. I have work to do.').u8(0x6d).pos(from.x, from.y, player.z).u8(1).pos(npc.x, npc.y, player.z));
+    } else if (word === 'yes') {
+      send(npcSay('Yes? What do you need?'));
+    } else return false;
+    return true;
+  }
+  function shopTrade(p: Buffer, buy: boolean): void {
+    if (!shopState.open || p.length !== 5) return;
+    const item = catalog.find(entry => entry.serverId === p.readUInt16LE(1));
+    const amount = p[4];
+    if (!item || amount < 1) return;
+    const owned = shopState.owned.get(item.serverId) ?? 0;
+    if (buy) {
+      if (shopState.money < item.buy * amount) return;
+      shopState.money -= item.buy * amount;
+      shopState.owned.set(item.serverId, owned + amount);
+    } else {
+      if (owned < amount) return;
+      shopState.money += item.sell * amount;
+      shopState.owned.set(item.serverId, owned - amount);
+    }
+    const verb = buy ? 'Bought' : 'Sold';
+    send(shopGoods(new FrameWriter()).u8(0xb4).u8(0x16)
+      .str(`${verb} ${amount}x ${item.name} for ${(buy ? item.buy : item.sell) * amount} gold.`));
+  }
+
   // Screen catalogue fixtures run only in the production-layout smoke harness.
   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
   function layoutFixture(text: string): boolean {
@@ -444,7 +521,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         // playerCancelAttackAndFollow clears the target and sends 0xA3.
         send(new FrameWriter().u8(0xb4).u8(0x11).str('Target 0').u8(0xa3));
         break;
+      case 0x7a: shopTrade(payload, true); break;
+      case 0x7b: shopTrade(payload, false); break;
       case 0x7c:
+        // The server ends the shop session without an echo (Protocol76::parseShopClose).
+        shopState.open = false;
         if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7c));
         break;
       case 0x80:
@@ -541,6 +622,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           fixtureWindow(corpseWindow, 'Mock corpse', [foodId, bagId]);
           break;
         }
+        if (text === 'fixture npc') {
+          placeNpc();
+          break;
+        }
         if (text === 'fixture world read') {
           placeReadFixture();
           break;
@@ -561,6 +646,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         const w = new FrameWriter();
         w.u8(0xaa).str('Trinity').u8(0x01).pos(player.x, player.y, player.z).str(text);
         send(w);
+        npcAnswer(text);
         break;
       }
       default: break; // ping replies etc. — nothing to do

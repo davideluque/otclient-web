@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
 import { bindControllerWorld } from '../lib/gamepad/worldControls';
 import type { GameWorld } from '../lib/GameWorld';
 import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
+import type { Spot } from '../lib/gamepad/npcNearby';
 
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
@@ -12,7 +13,7 @@ function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = 
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const root = new Container();
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
-    getCreature: () => ({direction: 1}), onChange: vi.fn() } as unknown as GameWorld;
+    getCreature: () => ({direction: 1}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
     {attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
@@ -122,11 +123,13 @@ it('offers Rotate only when the aimed tile reports a rotatable item', () => {
 });
 
 /** World stub whose tiles can change between frames; front is east (101,100). */
-function live(tiles: Record<string, Partial<TileActions>>, targetId = 0) {
+function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatures: Spot[] = []) {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const sam = {id:77, name:'Sam', x:101, y:100, z:7};
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0, tileRevision: 0, creatureRevision: 0, playerCreatureId: 1,
-    getCreature: (id: number) => id === 1 ? {direction: 1} : id === 77 ? {name: 'Sam'} : undefined,
-    getTile: () => undefined, onChange: vi.fn() } as unknown as GameWorld & {tileRevision: number};
+    getCreature: (id: number) => id === 1 ? {direction: 1} : creatures.find(c => c.id === id) ?? (id === 77 ? sam : undefined),
+    getAllCreatures: () => creatures,
+    getTile: () => undefined, onChange: vi.fn() } as unknown as GameWorld & {tileRevision: number; creatureRevision: number};
   const describe = (p: {x:number;y:number}) => ({inReach:true, use:null, canPickUp:false, canUseWith:false, canLook:true,
     creatureId:null, ...tiles[p.x + ',' + p.y]}) as TileActions;
   const useTile = vi.fn(() => true), lookAtTile = vi.fn(() => true), attackTarget = vi.fn(() => true);
@@ -190,7 +193,7 @@ it('talks to a faced NPC by name and never to a player', () => {
   expect(t.frame(400)).toBe('R3 · Talk to Sam');
   const talk = vi.fn();
   t.controls.use(talk);
-  expect(talk).toHaveBeenCalledWith('Sam');
+  expect(talk).toHaveBeenCalledWith({id:77, name:'Sam'});
   t.controls.destroy();
   vi.restoreAllMocks();
   const player = live({'101,100': {creatureId:5}});
@@ -287,4 +290,96 @@ it('Stop attack chosen after the server already dropped the target does not atta
   [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Stop attack')!.click();
   expect(t.attackTarget).not.toHaveBeenCalled();
   t.controls.destroy();
+});
+
+describe('an NPC close by but not in front (#694)', () => {
+  const npcAt = (x: number, y: number, id = 77, name = 'Sam') => ({id, name, x, y, z:7});
+  /** Two frames: the prompt follows a new NPC only after it has held for the settle time. */
+  const settled = (t: ReturnType<typeof live>, from = 400) => { t.frame(from); return t.frame(from + 450); };
+
+  it('offers Talk within hearing range and talks to that NPC', () => {
+    const t = live({}, 0, [npcAt(102, 101)]);
+    expect(t.frame(400)).toBe('');
+    expect(t.frame(850)).toBe('R3 · Talk to Sam');
+    const talk = vi.fn();
+    t.controls.use(talk);
+    expect(talk).toHaveBeenCalledWith({id:77, name:'Sam'});
+    t.controls.destroy();
+  });
+
+  it('asks to move closer at three tiles and never greets from there', () => {
+    const t = live({}, 0, [npcAt(103, 100)]);
+    expect(settled(t)).toBe('Move closer to talk to Sam');
+    const talk = vi.fn();
+    expect(t.controls.use(talk)).toBe('Move closer to talk to Sam');
+    expect(talk).not.toHaveBeenCalled();
+    t.controls.destroy();
+  });
+
+  it('shows nothing for an NPC out of range or on another floor', () => {
+    const t = live({}, 0, [npcAt(104, 100), {...npcAt(101, 100, 78, 'Upstairs'), z:6}]);
+    expect(settled(t)).toBe('');
+    expect(t.controls.use(vi.fn())).toBe('Nothing to do here');
+    t.controls.destroy();
+  });
+
+  it('names the faced NPC when two stand close, then the nearer one', () => {
+    const faced = live({}, 0, [npcAt(101, 100, 78, 'Ann'), npcAt(99, 100)]);
+    faced.tiles['101,100'] = {creatureId:78};
+    expect(settled(faced)).toBe('R3 · Talk to Ann');
+    faced.controls.destroy();
+    vi.restoreAllMocks();
+    const nearer = live({}, 0, [npcAt(102, 102, 78, 'Ann'), npcAt(99, 99)]);
+    expect(settled(nearer)).toBe('R3 · Talk to Sam');
+    nearer.controls.destroy();
+  });
+
+  it('keeps the combat HUD with a target, a monster close or recent damage', () => {
+    const targeted = live({}, 42, [npcAt(102, 100)]);
+    expect(settled(targeted)).toBe('');
+    targeted.controls.destroy();
+    vi.restoreAllMocks();
+    const monster = live({}, 0, [npcAt(102, 100), npcAt(100, 102, 42, 'Rat')]);
+    expect(settled(monster)).toBe('');
+    monster.controls.destroy();
+    vi.restoreAllMocks();
+    const hurt = live({}, 0, [npcAt(102, 100)]);
+    hurt.controls.health(100);
+    hurt.at(300);
+    hurt.controls.health(90);
+    expect(settled(hurt)).toBe('');
+    expect(hurt.frame(6000)).toBe('R3 · Talk to Sam');
+    hurt.controls.destroy();
+  });
+
+  it('lets a door in front win and offers the NPC on hold', () => {
+    const t = live({'101,100': {use:'open', useVerb:'Open', useTarget:{thingId:9, stackPos:1}}}, 0, [npcAt(100, 98)]);
+    expect(settled(t)).toBe('R3 · Open');
+    const talk = vi.fn();
+    t.controls.options(talk);
+    const entry = [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Talk to Sam');
+    entry?.click();
+    expect(talk).toHaveBeenCalledWith({id:77, name:'Sam'});
+    t.controls.destroy();
+  });
+
+  it('does not flicker when the NPC steps out and back in, and never greets one that left', () => {
+    const sam = npcAt(102, 100);
+    const t = live({}, 0, [sam]);
+    expect(settled(t)).toBe('R3 · Talk to Sam');
+    sam.x = 103; // three tiles: out of hearing
+    t.world.creatureRevision++;
+    expect(t.frame(900)).toBe('R3 · Talk to Sam');
+    const talk = vi.fn();
+    t.at(950);
+    t.controls.use(talk);
+    expect(talk).not.toHaveBeenCalled();
+    sam.x = 102;
+    t.world.creatureRevision++;
+    expect(t.frame(1100)).toBe('R3 · Talk to Sam');
+    sam.x = 103;
+    expect(t.frame(1200)).toBe('R3 · Talk to Sam');
+    expect(t.frame(1650)).toBe('Move closer to talk to Sam');
+    t.controls.destroy();
+  });
 });

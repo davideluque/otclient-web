@@ -29,3 +29,12 @@
    guide belongs to the big-screen layout; the pad HUD to pad play. */
 html:not(.tv-layout) .tv-button-guide { display:none }
 html.pad-active:not(.pad-input) .controller-hud { display:none }
+
+/* NPC conversation (#694): a lower panel, so the NPC and its speech stay in view above it. */
+[data-pad-dialog].npc-talk { top:auto; bottom:max(6%, var(--game-inset-bottom,0px)); max-height:56%; }
+.npc-talk h2 { margin:0 0 .4rem }
+.npc-talk-log { max-height:9.5em; overflow-y:auto; margin-bottom:.5rem }
+.npc-talk-log p { margin:.15em 0; overflow-wrap:anywhere }
+.npc-talk .phrase-buttons button { min-width:6.5em; padding:.6em 1em }
+.npc-talk-legend { margin:.4em 0 0; color:#c8c2ad; font-size:.9em }
+.tv-layout .npc-talk { font-size:1.25rem }

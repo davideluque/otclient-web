@@ -78,7 +78,9 @@ export function bindShop(
             : shop.buildSell(item.serverId, item.subType, amount)),
         }));
         closeSheet();
-        sheet = showActionSheet({ title: item.name, actions, parent });
+        // Closing the sheet, by choice or ○, hands controller focus back to the entry.
+        sheet = showActionSheet({ title: item.name, actions, parent, onClose: () => pane?.refocus() });
+        if (document.documentElement.classList.contains('pad-active')) sheet.el.querySelector('button')?.focus();
       },
     });
     unsubscribe = manager.subscribe(() => {

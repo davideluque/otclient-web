@@ -1,0 +1,196 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from '../lib/gamepad/npcNearby';
+import { openNpcConversation, type HeardLine } from '../lib/gamepad/npcConversation';
+import { createShopPane } from '../lib/shopPane';
+import type { OpenShop } from '../lib/shop';
+
+afterEach(() => {
+  document.body.replaceChildren();
+  document.documentElement.classList.remove('pad-active');
+});
+
+const self = {x:100, y:100, z:7};
+const isNpc = (id: number) => id >= 70 && id < 80;
+const spot = (id: number, x: number, y: number, z = 7, name = 'N' + id) => ({id, name, x, y, z});
+
+describe('nearestNpc', () => {
+  it('hears at two tiles, prompts to move closer at three and ignores four', () => {
+    expect(nearestNpc(self, null, [spot(70, 102, 98)], isNpc)).toMatchObject({id:70, distance:2, canHear:true});
+    expect(nearestNpc(self, null, [spot(70, 97, 100)], isNpc)).toMatchObject({distance:3, canHear:false});
+    expect(nearestNpc(self, null, [spot(70, 104, 100)], isNpc)).toBeNull();
+  });
+
+  it('ignores players, monsters, nameless creatures and other floors', () => {
+    expect(nearestNpc(self, null, [spot(5, 101, 100), spot(42, 101, 100), spot(71, 101, 100, 6), {...spot(72, 101, 100), name:''}], isNpc))
+      .toBeNull();
+  });
+
+  it('prefers the faced NPC, then the nearest, then the straighter line, then the lower id', () => {
+    const two = [spot(71, 101, 100), spot(70, 99, 100)];
+    expect(nearestNpc(self, {x:101, y:100, z:7}, two, isNpc)?.id).toBe(71);
+    expect(nearestNpc(self, null, [spot(71, 102, 100), spot(70, 101, 101)], isNpc)?.id).toBe(70);
+    expect(nearestNpc(self, null, [spot(71, 102, 102), spot(70, 102, 100)], isNpc)?.id).toBe(70);
+    expect(nearestNpc(self, null, [spot(73, 101, 100), spot(72, 99, 100)], isNpc)?.id).toBe(72);
+  });
+});
+
+describe('inCombat', () => {
+  const isMonster = (id: number) => id === 42;
+  it('is a fight with a target, a monster within three tiles or damage in the last five seconds', () => {
+    expect(inCombat(self, [], isMonster, 42, -Infinity, 0)).toBe(true);
+    expect(inCombat(self, [spot(42, 103, 100)], isMonster, 0, -Infinity, 0)).toBe(true);
+    expect(inCombat(self, [spot(42, 104, 100)], isMonster, 0, -Infinity, 0)).toBe(false);
+    expect(inCombat(self, [], isMonster, 0, 1000, 5999)).toBe(true);
+    expect(inCombat(self, [], isMonster, 0, 1000, 6000)).toBe(false);
+  });
+});
+
+describe('createNpcSettle', () => {
+  const npc = (canHear = true): NearbyNpc => ({id:70, name:'Sam', position:{x:101, y:100, z:7}, distance:canHear ? 1 : 3, canHear});
+  it('waits before showing, before hiding and before changing tier', () => {
+    const settle = createNpcSettle(400);
+    expect(settle.update(npc(), 0)).toBeNull();
+    expect(settle.update(npc(), 399)).toBeNull();
+    expect(settle.update(npc(), 400)?.canHear).toBe(true);
+    expect(settle.update(null, 500)?.id).toBe(70);
+    expect(settle.update(npc(), 600)?.id).toBe(70); // came back: the wait restarts
+    expect(settle.update(null, 700)?.id).toBe(70);
+    expect(settle.update(null, 1100)).toBeNull();
+    settle.reset();
+    settle.update(npc(), 0);
+    settle.update(npc(), 400);
+    expect(settle.update(npc(false), 500)?.canHear).toBe(true);
+    expect(settle.update(npc(false), 900)?.canHear).toBe(false);
+  });
+});
+
+describe('the NPC conversation panel', () => {
+  function open(distance: { value: number | null } = {value:1}, shop = {open:false}) {
+    const said: string[] = [];
+    let heard: ((line: HeardLine) => void) | null = null;
+    const ended = vi.fn();
+    const unlisten = vi.fn();
+    const talk = openNpcConversation({id:70, name:'Sam'}, {
+      say: text => said.push(text),
+      listen: listener => { heard = listener; return unlisten; },
+      distance: () => distance.value,
+      shopOpen: () => shop.open,
+      ended,
+    });
+    const button = (label: string) => [...talk.el.querySelectorAll('button')].find(b => b.textContent === label);
+    const hear = (line: HeardLine) => heard?.(line);
+    return {talk, said, ended, unlisten, button, hear};
+  }
+
+  it('says hi, shows only what this NPC answers and stays open between phrases', () => {
+    const t = open();
+    expect(t.said).toEqual(['hi']);
+    expect(t.talk.el.getAttribute('aria-label')).toBe('Talk to Sam');
+    expect(document.activeElement?.textContent).toBe('Trade');
+    t.hear({senderName:'Sam', text:'Hello, Trinity!'});
+    t.hear({senderName:'Other player', text:'hey'});
+    expect(t.talk.el.querySelector('.npc-talk-log')?.textContent).toBe('You: hiSam: Hello, Trinity!');
+    for (const label of ['Trade', 'Yes', 'No']) t.button(label)?.click();
+    expect(t.said).toEqual(['hi', 'trade', 'yes', 'no']);
+    expect(t.talk.el.isConnected).toBe(true);
+    expect([...t.talk.el.querySelectorAll('.phrase-buttons button')].map(b => b.textContent))
+      .toEqual(['Trade', 'Yes', 'No', 'Bye', 'Type…']);
+  });
+
+  it('keeps going when the NPC does not trade: its answer shows and no shop opens', () => {
+    const t = open();
+    t.button('Trade')?.click();
+    t.hear({senderName:'Sam', text:'Sorry, I do not sell anything.'});
+    t.talk.update();
+    expect(t.talk.el.hidden).toBe(false);
+    expect(t.talk.el.querySelector('.npc-talk-log')?.textContent).toContain('Sorry, I do not sell anything.');
+  });
+
+  it('○ is Bye: it says bye and closes', () => {
+    const t = open();
+    const bye = t.talk.el.querySelector<HTMLButtonElement>('[data-pad-back]');
+    expect(bye?.textContent).toBe('Bye');
+    bye?.click();
+    expect(t.said.at(-1)).toBe('bye');
+    expect(t.talk.el.isConnected).toBe(false);
+    expect(t.unlisten).toHaveBeenCalled();
+  });
+
+  it('types free text and comes back to the choices', () => {
+    const t = open();
+    t.button('Type…')?.click();
+    const field = t.talk.el.querySelector('input');
+    expect(t.talk.el.querySelector('[data-pad-back]')?.textContent).toBe('Back');
+    if (field) field.value = 'deposit all';
+    t.button('Say')?.click();
+    expect(t.said.at(-1)).toBe('deposit all');
+    expect(t.button('Trade')).toBeDefined();
+  });
+
+  it('closes when the NPC walks away or disappears, without saying bye', () => {
+    const distance = {value:3 as number | null};
+    const t = open(distance);
+    t.talk.update();
+    expect(t.talk.el.isConnected).toBe(true);
+    distance.value = 4;
+    t.talk.update();
+    expect(t.talk.el.isConnected).toBe(false);
+    expect(t.ended).toHaveBeenCalledWith('Sam is too far away to talk.');
+    expect(t.said).toEqual(['hi']);
+    const gone = open({value:null});
+    gone.talk.update();
+    expect(gone.talk.el.isConnected).toBe(false);
+  });
+
+  it('steps aside for the shop and returns to Trade when it closes', () => {
+    const shop = {open:false};
+    const t = open({value:1}, shop);
+    shop.open = true;
+    t.talk.update();
+    expect(t.talk.el.hidden).toBe(true);
+    shop.open = false;
+    t.talk.update();
+    expect(t.talk.el.hidden).toBe(false);
+    expect(document.activeElement?.textContent).toBe('Trade');
+  });
+});
+
+describe('the shop window without a pointer', () => {
+  const shop = (): OpenShop => ({npcName:'Sam', money:100, goods:new Map([[2, 3]]), items:[
+    {serverId:1, clientId:1, subType:0, name:'Rope', buyPrice:50, sellPrice:0},
+    {serverId:2, clientId:2, subType:0, name:'Torch', buyPrice:2, sellPrice:1},
+  ]});
+  const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.row .label')].map(l => l.textContent);
+
+  it('focuses the first entry on open, keeps focus across updates and switches Buy / Sell', () => {
+    document.documentElement.classList.add('pad-active');
+    const tap = vi.fn();
+    const pane = createShopPane(document.body, {onItemTap:tap});
+    pane.update(shop());
+    expect(document.activeElement?.textContent).toContain('Rope');
+    expect(pane.el.querySelector('.pad-legend')?.textContent).toBe('D-pad Move · L1 Buy · R1 Sell · ✕ Amount · ○ Close');
+    const torch = pane.el.querySelectorAll<HTMLButtonElement>('.row')[1];
+    torch.focus();
+    torch.click();
+    expect(tap).toHaveBeenCalledWith('buy', expect.objectContaining({name:'Torch'}), 3);
+    pane.update({...shop(), money:98});
+    expect(document.activeElement?.textContent).toContain('Torch');
+    (document.activeElement as HTMLElement).blur(); // the amount sheet took focus and went away
+    pane.refocus();
+    expect(document.activeElement?.textContent).toContain('Torch');
+    pane.el.querySelector<HTMLButtonElement>('[data-shop-side="sell"]')?.click();
+    expect(rows(pane.el)).toEqual(['Torch']);
+    expect(document.activeElement?.textContent).toContain('Torch');
+    pane.destroy();
+  });
+
+  it('leaves focus alone for touch and mouse', () => {
+    const pane = createShopPane(document.body);
+    pane.update(shop());
+    expect(document.activeElement).toBe(document.body);
+    pane.el.querySelector<HTMLButtonElement>('[data-shop-side="sell"]')?.click();
+    expect(document.activeElement).not.toBe(pane.el.querySelector('.row'));
+    pane.destroy();
+  });
+});

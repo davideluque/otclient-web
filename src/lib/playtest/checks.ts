@@ -208,6 +208,16 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'npctalk', issue: '#694', title: 'Talk and trade with an NPC',
+    steps: [
+      'Walk towards a shop NPC (for example Al Dee): at three tiles the prompt says Move closer, at two R3 · Talk',
+      'Tap R3, choose Trade, buy one item and sell one item with the D-pad, L1/R1 and ✕, then ○ out of the shop and ○ to say bye',
+      'Stand near an NPC with a monster close by, and cast a spell while the NPC prompt shows',
+    ],
+    verdictHint: 'the prompt, the conversation and the shop are readable from the sofa and fit the screen; the whole purchase needs no pointer; the prompt does not flicker when the NPC wanders',
+    tvOnly: true,
+  },
+  {
     id: 'reconnect',
     issue: '#468',
     title: 'Return after a connection drop',

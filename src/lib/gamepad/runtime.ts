@@ -48,6 +48,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (!pad) reset();
     options.inputChanged?.(pad);
   }, tv);
+  // The press that loaded controller support is pad use, even if it was released before the first frame.
+  if (options.firstPad !== undefined) input.padUsed();
   document.documentElement.classList.toggle('pad-input', input.pad);
   const hint = document.createElement('p');
   hint.textContent = typeof navigator.getGamepads === 'function'

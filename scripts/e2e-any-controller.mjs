@@ -26,16 +26,17 @@ test('a pad pressed on a computer loads controller support with its own button n
   expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p))).toEqual([]);
   await expect(page.locator('.pad-active,.tv-layout,.controller-hud')).toHaveCount(0);
 
-  // The browser announces a pad on its first button press.
+  // The browser announces a pad on its first button press. Release it at once:
+  // that press alone must connect the pad, before controller support has loaded.
   await page.evaluate(() => {
     const pad = window.testPad;
     pad.buttons[0].pressed = true; pad.buttons[0].value = 1;
     const event = new Event('gamepadconnected');
     Object.defineProperty(event,'gamepad',{value:pad});
     window.dispatchEvent(event);
+    pad.buttons[0].pressed = false; pad.buttons[0].value = 0;
   });
   await expect(page.locator('html.pad-active')).toHaveCount(1);
-  await page.evaluate(() => { window.testPad.buttons[0].pressed = false; window.testPad.buttons[0].value = 0; });
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
   await expect(page.locator('.controller-hud')).toBeVisible();
   await expect(page.locator('.controller-hud li').first()).toHaveText(/^A /);

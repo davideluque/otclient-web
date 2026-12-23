@@ -230,8 +230,10 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     if (!found || carried) return;
     if (host.isContainer(found.item.id)) { openAt(cursor, true); return; }
     if (host.needsTarget(found.item.id)) { useWith(cursor, found.ref); return; }
-    send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
+    if (canUse(found.item.id)) send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
   }
+  /** The server refuses to use what is only worn. */
+  const canUse = (id: number): boolean => host.useVerb(id) !== null || host.wornIn(id) === null;
   function useWith(spot: Spot, ref: ThingRef): void {
     // The item is addressed through its window: that has to stay open until it is used.
     const bag = typeof spot.place === 'number' && opened.delete(spot.place) ? spot.place : null;
@@ -444,8 +446,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       if (found) {
         add('cross', 'Move');
         const verb = host.isContainer(found.item.id) ? 'Open' : host.needsTarget(found.item.id) ? 'Use with…' : host.useVerb(found.item.id);
-        // The server refuses to use what is only worn: offer that for nothing you put on.
-        if (verb || host.wornIn(found.item.id) === null) add('square', verb ?? 'Use');
+        if (verb || canUse(found.item.id)) add('square', verb ?? 'Use');
       }
       if (found || typeof cursor.place === 'number') add('triangle', 'More');
       add('circle', 'Back');

@@ -175,6 +175,14 @@ describe('inventory screen', () => {
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
+  it('sends nothing for Use on something that is only worn', () => {
+    const t = setup();
+    point(t.screen.el, '0', 1);
+    expect(t.hints()).not.toContain('Use');
+    t.press('square');
+    expect(t.sent).toEqual([]);
+  });
+
   it('does what the button does when a hint is clicked with a pointer', () => {
     const t = setup();
     const hint = (label: string) => [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;

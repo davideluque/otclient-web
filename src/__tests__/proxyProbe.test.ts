@@ -31,6 +31,32 @@ describe('createProxyProbe', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('samples on demand only once the proxy has said hello', () => {
+    vi.useFakeTimers();
+    let t = 0;
+    const samples: ProxyLatencySample[] = [];
+    const sent: string[] = [];
+    const probe = createProxyProbe({ onSample: (s) => samples.push(s), intervalMs: 5000, now: () => t });
+    probe.sampleNow(); // not attached
+    probe.attach((text) => { sent.push(text); return true; });
+    probe.sampleNow(); // attached, but an older proxy never says hello
+    expect(sent).toEqual([]);
+
+    probe.receive('{"probe":1,"connectMs":3}');
+    t = 10;
+    probe.receive('{"pong":1,"srvN":0,"srvP50":0,"srvP90":0}');
+    // A listener arriving now gets a fresh sample without waiting 5 s.
+    probe.sampleNow();
+    expect(sent).toEqual(['{"ping":1}', '{"ping":2}']);
+    t = 17;
+    probe.receive('{"pong":2,"srvN":1,"srvP50":5,"srvP90":5}');
+    expect(samples.map((s) => s.rttMs)).toEqual([10, 7]);
+
+    probe.detach();
+    probe.sampleNow();
+    expect(sent).toHaveLength(2);
+  });
+
   it('does not record a ping the socket refused', () => {
     vi.useFakeTimers();
     const samples: ProxyLatencySample[] = [];

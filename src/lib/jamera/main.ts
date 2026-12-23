@@ -1022,6 +1022,10 @@ function setMetricsVisible(on: boolean): void {
       const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
       return `heap ${memory ? (memory.usedJSHeapSize / 1048576).toFixed(1) + ' MiB' : 'unavailable'}\natlas ${pages?.size ?? 0} pages · ${bytes / 1048576} MiB CPU`;
     } : undefined);
+    // The probe's first sample lands at game-socket connect, before the
+    // overlay (mounted on game enter) is listening; fetch one now rather
+    // than leave the net line blank for a whole probe interval.
+    proxyProbe?.sampleNow();
   } else if (!on && metricsOverlay) {
     metricsOverlay.destroy();
     metricsOverlay = null;

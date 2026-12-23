@@ -247,7 +247,7 @@ export async function controllerFlow(page, url, production = false, interruptedL
     await page.evaluate(() => window.dropMockSession(true));
     await until(() => page.evaluate(() => !document.querySelector('[data-role="reconnect-panel"]').hidden), 'reconnect screen');
     // Back leaves it once a press can no longer be meant for the game.
-    await page.waitForTimeout(1600);
+    await delay(1600);
     await tap(page,1);
     assert.equal(await page.evaluate(() => document.querySelector('.jamera-login').hidden || !!document.querySelector('.controller-hud')),false);
     return baseline;

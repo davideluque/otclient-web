@@ -108,11 +108,21 @@ class SheetTexture extends Texture {
     super({ source: Texture.EMPTY.source, frame: new Rectangle(cellX(sprite), cellY(sprite), SHEET_CELL, SHEET_CELL) });
     this.sprite = sprite;
     this.sheet = sheetOf(sprite);
+    this.forgetEmpty();
   }
 
   show(source: TextureSource): void {
     this.source = source;
+    this.forgetEmpty();
     this.updateUvs();
+  }
+
+  /**
+   * A texture listens to its source for a resize. The empty source is never
+   * resized and lives forever, and so would every texture it knows.
+   */
+  private forgetEmpty(): void {
+    Texture.EMPTY.source.off('resize', this.update, this);
   }
 }
 

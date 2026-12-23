@@ -1,34 +1,26 @@
 /**
- * TV sizing for the health/mana/level HUD. The HUD's CSS sizes are
- * multiples of one unit (--hud-u): 1px outside TV mode, so phones and
- * desktop are untouched. In TV mode the unit is k/21 rem, so it follows
- * the screen and the "TV text size" setting (which sets the root rem);
- * k comes from the separate "HUD size" setting. 21px is the root size
- * of the medium text size at 1280x720, where k = 1.5 gives bars 1.5x
- * today's 12px height.
+ * Sizing for the level, health, mana and experience on the big screen. Their
+ * CSS sizes are multiples of one unit (--hud-u, tv.css): one pixel of a 1280
+ * by 720 page at the medium sizes, growing with the page and the text size
+ * like every panel (--gp-u), times the separate "Health and mana bars"
+ * setting. A phone that chose the big-screen layout stops at a size that can
+ * still be read. Phones and desktop windows have fixed sizes otherwise.
  */
 export type HudSize = 1 | 2 | 3;
 
 export const HUD_SIZE_K: Record<HudSize, number> = { 1: 1.125, 2: 1.5, 3: 2.1 };
-export const HUD_REF_REM_PX = 21;
 export const HUD_SIZE_KEY = 'jamera.tv.hudSize';
+/** The page width that makes one unit a pixel, per text size (gamePanel.css). */
+export const PAGE_UNITS: Record<HudSize, number> = { 1: 1420, 2: 1280, 3: 1160 };
 
-/** Pixel size of the HUD unit for a root font size and HUD size. */
-export function hudUnitPx(rootFontPx: number, size: HudSize): number {
-  return HUD_SIZE_K[size] * rootFontPx / HUD_REF_REM_PX;
+/** The smallest unit: the numbers stay above 11 pixels. */
+export const HUD_UNIT_MIN = 0.6;
+
+/** Pixel size of the unit for a page width, a text size and a bar size. */
+export function hudUnitPx(pageWidth: number, text: HudSize, bars: HudSize): number {
+  return Math.max(HUD_UNIT_MIN, pageWidth / PAGE_UNITS[text] * HUD_SIZE_K[bars] / HUD_SIZE_K[2]);
 }
 
 export function parseHudSize(raw: string | null): HudSize {
   return raw === '1' || raw === '3' ? Number(raw) as HudSize : 2;
-}
-
-/** Resulting sizes in pixels (non-TV: unit = 1). */
-export function hudMetrics(unit: number) {
-  return {
-    level: 34 * unit, barWidth: 140 * unit, barHeight: 12 * unit, numberFont: 9 * unit,
-    // Level badge is the tallest part; its 2px borders do not scale.
-    height: 34 * unit + 4,
-    // How far the minimap, status bar and Battle list move down.
-    grow: 34 * (unit - 1),
-  };
 }

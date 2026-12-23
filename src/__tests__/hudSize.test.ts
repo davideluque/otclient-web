@@ -1,33 +1,30 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HUD_SIZE_K, hudMetrics, hudUnitPx, parseHudSize } from '../lib/hudSize';
+import { HUD_SIZE_K, HUD_UNIT_MIN, PAGE_UNITS, hudUnitPx, parseHudSize } from '../lib/hudSize';
 
 describe('hudSize', () => {
-  it('medium at 1280x720 medium text is 1.5x today', () => {
-    const root = 14 + 0.0055 * 1280 * 1; // medium text size root font
-    const m = hudMetrics(hudUnitPx(root, 2));
-    expect(m.barHeight).toBeCloseTo(18, 0);
-    expect(m.numberFont).toBeCloseTo(13.5, 0);
-    expect(m.level).toBeCloseTo(51, 0);
+  it('is one pixel at 1280 wide with medium text and bars', () => {
+    expect(hudUnitPx(1280, 2, 2)).toBe(1);
   });
   it('follows text size and screen size', () => {
-    const small = hudUnitPx(12 + 0.005 * 1280, 2);
-    const med = hudUnitPx(14 + 0.0055 * 1280, 2);
-    const large = hudUnitPx(17 + 0.0062 * 1280, 2);
-    expect(small).toBeLessThan(med);
-    expect(med).toBeLessThan(large);
-    expect(hudUnitPx(14 + 0.0055 * 1920, 2)).toBeGreaterThan(med);
+    expect(hudUnitPx(1280, 1, 2)).toBeLessThan(hudUnitPx(1280, 2, 2));
+    expect(hudUnitPx(1280, 2, 2)).toBeLessThan(hudUnitPx(1280, 3, 2));
+    expect(hudUnitPx(1920, 2, 2)).toBe(1.5);
   });
-  it('HUD size steps are ordered and independent of text size', () => {
+  it('bar size steps are ordered and independent of text size', () => {
     expect(HUD_SIZE_K[1]).toBeLessThan(HUD_SIZE_K[2]);
     expect(HUD_SIZE_K[2]).toBeLessThan(HUD_SIZE_K[3]);
-    expect(hudUnitPx(21, 3) / hudUnitPx(21, 2)).toBeCloseTo(HUD_SIZE_K[3] / HUD_SIZE_K[2]);
+    expect(hudUnitPx(1280, 3, 3) / hudUnitPx(1280, 3, 2)).toBeCloseTo(HUD_SIZE_K[3] / HUD_SIZE_K[2]);
   });
-  it('unit 1 (phones, desktop) reproduces today exactly with no growth', () => {
-    expect(hudMetrics(1)).toEqual({ level: 34, barWidth: 140, barHeight: 12, numberFont: 9, height: 38, grow: 0 });
+  it('stays readable on a phone that chose the big screen, whatever the sizes', () => {
+    for (const text of [1, 2, 3] as const) for (const bars of [1, 2, 3] as const) {
+      expect(19 * hudUnitPx(390, text, bars)).toBeGreaterThan(11); // The smallest text.
+    }
   });
-  it('pushes the minimap and Battle list down by the real HUD growth', () => {
-    const m = hudMetrics(2);
-    expect(m.height - hudMetrics(1).height).toBe(m.grow);
+  it('matches the styles that use it', () => {
+    const panels = readFileSync('src/lib/ui/gamePanel.css', 'utf8'), tv = readFileSync('src/lib/tv/tv.css', 'utf8');
+    for (const width of Object.values(PAGE_UNITS)) expect(panels).toContain(`calc(100vw / ${width})`);
+    expect(tv).toContain(`--hud-u:max(${String(HUD_UNIT_MIN).slice(1)}px,var(--gp-u) * var(--hud-k,1.5) / 1.5)`);
   });
   it('parses saved values, defaulting to medium', () => {
     expect([null, '1', '2', '3', 'x'].map(parseHudSize)).toEqual([2, 1, 2, 3, 2]);

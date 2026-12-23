@@ -118,6 +118,46 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
   });
 }
 
+for (const [width,height] of [[1280,720],[1920,1080]]) {
+  test('player status shows bars, experience, a hit, low health and conditions at ' + width, async ({page}, info) => {
+    const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
+    const icons = mask => hear(page, 0xa2, mask);
+    await enter(page,width,height);
+    await hear(page, ...stats({hp:185, percent:63}));
+    await icons(64);
+    await expect(page.locator('.hud .hud-level')).toHaveText('8');
+    await expect(page.locator('.hud .xp .num')).toHaveText('63% XP');
+    const chip = page.locator('.status-bar .chip.on');
+    await expect(chip.locator('b')).toHaveText('Hasted');
+    await expect(chip.locator('b')).toBeVisible();
+    await page.waitForTimeout(400);
+    await shot('status-calm');
+    for (const part of ['.hud .hp', '.hud .hud-level', '.status-bar']) {
+      const b = await box(page.locator(part));
+      expect(b.x).toBeGreaterThanOrEqual(width * .05 - 1);
+      expect(b.y).toBeGreaterThanOrEqual(height * .05 - 1);
+    }
+    await expect(chip.locator('b')).toBeHidden({timeout:4000});
+    await expect(chip).toBeVisible();
+
+    await hear(page, ...stats({hp:171, max:445, level:60, percent:37, mana:62, maxMana:1420}));
+    await page.waitForTimeout(1200);
+    await expect(page.locator('.hud-danger')).toBeHidden();
+    await hear(page, ...stats({hp:97, max:445, level:60, percent:37, mana:62, maxMana:1420}));
+    await icons(1 | 128);
+    // The bar drops at once; what was lost stays in view for a moment.
+    const wide = part => page.locator('.hud .hp ' + part).evaluate(el => el.getBoundingClientRect().width);
+    await page.waitForTimeout(300);
+    expect(await wide('.trail')).toBeGreaterThan(await wide('.fill'));
+    await expect(page.locator('.hud-heart')).toBeVisible();
+    await expect(page.locator('.hud-danger')).toBeVisible();
+    await shot('status-low');
+    await expect.poll(async () => Math.abs(await wide('.trail') - await wide('.fill'))).toBeLessThan(1);
+    await expect(chip.locator('b').first()).toBeHidden({timeout:4000});
+    await shot('status-icons');
+  });
+}
+
 test('a cooldown sweep keeps its place while the player uses the mouse', async ({page}) => {
   await enter(page,1280,720);
   await hear(page, ...stats({mana:850, maxMana:900}));

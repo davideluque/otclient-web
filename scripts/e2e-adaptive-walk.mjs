@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { fakeController, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
+import { installClock } from './test-clock.mjs';
 
 test('twenty 200 ms controller taps give ten tiles on road and ten on grass', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+  // Every fake frame is drawn in full; a small screen keeps thirty taps well inside the timeout.
+  await page.setViewportSize({ width: 640, height: 360 });
+  await installClock(page, { time: new Date('2030-01-01T00:00:00Z') });
   await page.addInitScript(fakeController);
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({ body }));

@@ -1,11 +1,12 @@
 import {expect, test} from '@playwright/test';
 import {stressAssets} from './mock-assets.mjs';
+import {installClock} from './test-clock.mjs';
 
 const phaseMs = 500;
 const observationMs = 5000;
 
 test('an idle patch of animated ground shows both phases in the live game', async ({page}) => {
-  await page.clock.install({time: new Date('2030-01-01T00:00:00Z')});
+  await installClock(page, {time: new Date('2030-01-01T00:00:00Z')});
   await page.setViewportSize({width:1280, height:720});
   for (const [name, body] of Object.entries(stressAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({body}));

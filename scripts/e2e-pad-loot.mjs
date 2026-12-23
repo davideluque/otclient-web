@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {walkthrough} from './controller-walkthrough.mjs';
 import {fakeController,press,select,tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
+import {installClock} from './test-clock.mjs';
 
 const marker = '.container-pane [data-pad-slot]';
 const prompt = '.controller-world-action';
@@ -206,12 +207,14 @@ for (const [width,height,heldAtFocus] of [[1280,720,false],[390,844,false],[1280
       deliver = data => ws.send(data);
       server.onMessage(data => { if (queueReply) queued.push(data); else ws.send(data); });
     });
-    await page.clock.install();
+    await installClock(page);
     await start(page,width,height);
     queueReply = true;
     await short(page,11);
     await expect.poll(() => queued.length).toBeGreaterThan(0);
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()+100)));
+    // The clock keeps running until the pause arrives, so aim past that round trip.
+    // The jump counts against the pane's 5 s wait for the corpse it asked to open.
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()+1000)));
     const cross = down => page.evaluate(down => {
       const button = window.testPad.buttons[0];
       button.pressed = down;

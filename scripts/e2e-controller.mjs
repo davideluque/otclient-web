@@ -147,6 +147,15 @@ test('Options closes the game menu from a nested surface', async ({page}) => {
 });
 
 test('attached pad leaves keyboard walk and remote activation available', async ({page}) => {
+  // The music player also reads the pad, on an interval. Mark those reads, so the
+  // key-first delivery below lands in the controller's own animation-frame poll.
+  await page.addInitScript(() => {
+    const every = window.setInterval;
+    window.setInterval = (run, ms) => every(() => {
+      window.inInterval = true;
+      try { run(); } finally { window.inInterval = false; }
+    }, ms);
+  });
   await fallbackSession(page);
   await page.keyboard.down('ArrowRight');
   try { await expect.poll(() => page.evaluate(() => window.mockReplies.east)).toBeGreaterThan(0); }
@@ -159,32 +168,41 @@ test('attached pad leaves keyboard walk and remote activation available', async 
     const button = document.querySelector('.game-menu-pane.open button');
     button.focus();
     window.activations = 0;
-    button.addEventListener('click', e => { e.stopImmediatePropagation(); window.activations++; }, true);
     return new Promise(resolve => {
+      button.addEventListener('click', e => {
+        e.stopImmediatePropagation();
+        if (++window.activations !== 1) return;
+        // The remote's copy of this press follows in the same frame. Waiting for
+        // another frame can exceed the duplicate window on slow software WebGL.
+        queueMicrotask(() => {
+          const enter = new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
+          if (button.dispatchEvent(enter)) button.click();
+          resolve();
+        });
+      }, true);
       requestAnimationFrame(() => requestAnimationFrame(() => { window.testPad.buttons[0].pressed = true; }));
-      function check() {
-        if (!window.activations) { requestAnimationFrame(check); return; }
-        const enter = new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
-        if (button.dispatchEvent(enter)) button.click();
-        resolve();
-      }
-      requestAnimationFrame(check);
     });
   });
   expect(await page.evaluate(() => window.activations)).toBe(1);
   await page.evaluate(() => { window.testPad.buttons[0].pressed = false; });
   await page.waitForTimeout(150);
+  // A slow page may not have polled during that wait; the release must be seen.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.evaluate(() => {
     const button = document.activeElement;
     // Deliver key-first immediately before a poll, even on slow software WebGL frames.
     const read = navigator.getGamepads;
-    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:function () {
-      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:read});
-      if (button.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))) button.click();
-      window.testPad.buttons[0].pressed = true;
-      return read.call(navigator);
-    }});
-    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return new Promise(resolve => {
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:function () {
+        if (window.inInterval) return read.call(navigator);
+        Object.defineProperty(navigator,'getGamepads',{configurable:true,value:read});
+        if (button.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))) button.click();
+        window.testPad.buttons[0].pressed = true;
+        // Resolve after the poll that received the press has acted on it.
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+        return read.call(navigator);
+      }});
+    });
   });
   expect(await page.evaluate(() => window.activations)).toBe(2);
 });

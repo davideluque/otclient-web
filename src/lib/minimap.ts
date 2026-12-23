@@ -91,7 +91,10 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   el.appendChild(closeBtn);
   parent.appendChild(el);
 
-  const ctx = canvas.getContext('2d');
+  // Keep this small putImageData canvas in CPU memory. A GPU-backed 2D canvas
+  // shares the GPU with the WebGL world, and Chrome may block the page until
+  // all queued world frames finish before it accepts the next canvas frame.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const image = ctx ? ctx.createImageData(side, side) : null;
 
   const refresh = (): void => {

@@ -1,18 +1,22 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsEntry } from '../lib/settingsPane';
-import { createGameMenu, type ExplainedMenuItem } from '../lib/gameMenu';
 import { defaultGestures } from '../lib/gamepad/gestures';
-import { classicSticksHint, leaveLootHint } from '../lib/controllerHints';
+import { buttonName } from '../lib/gamepad/buttonNames';
+import { stickTargetHint, stopLootingHint } from '../lib/controllerHints';
+import { namedText, type PadInput, type PadInputDetail } from '../lib/ui/gamePanel';
 
-afterEach(() => document.body.replaceChildren());
+const PS = (button: Parameters<typeof buttonName>[0]) => buttonName(button, 'playstation');
+const root = document.documentElement;
+afterEach(() => { document.body.replaceChildren(); root.classList.remove('pad-input'); });
 
 // Settings as a TV player sees it: Combat first, then Display with every kind of row.
 function setup() {
+  root.classList.add('pad-input');
   const state = {chase:false, secure:true, stance:2, minimap:true, size:2, darkness:10, opened:0};
   const entries: SettingsEntry[] = [
-    {kind:'toggle',section:'Combat',label:'Chase opponent',defaultValue:false,get:()=>state.chase,set:v=>{state.chase=v;}},
+    {kind:'toggle',section:'Combat',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>state.chase,set:v=>{state.chase=v;}},
     {kind:'toggle',section:'Combat',label:'Secure mode',defaultValue:true,get:()=>state.secure,set:v=>{state.secure=v;}},
     {kind:'choice',section:'Combat',label:'Fight stance',defaultValue:2,
       options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
@@ -26,237 +30,220 @@ function setup() {
     {kind:'action',section:'Display',label:'Forget explored map',run:()=>{state.opened++;}},
     {kind:'toggle',section:'Advanced',label:'Show metrics',defaultValue:false,get:()=>false,set:()=>{}},
   ];
-  const pane = createSettingsPane(entries);
-  // The controller names its buttons before the first legend.
-  pane.el.dispatchEvent(new CustomEvent('settings-controller',{detail:{activate:'✕', back:'○', previous:'L1', next:'R1', reset:'△'}}));
-  const pad = (action: string, repeat = false) =>
-    pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true,repeat}}));
+  const pane = createSettingsPane(entries, document.body, {buttonName: () => PS});
+  const pad = (input: PadInput, repeat = false) =>
+    pane.el.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input',{cancelable:true,detail:{input,repeat}}));
   const key = (name: string, repeat = false) =>
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key:name,bubbles:true,repeat}));
-  const tab = (name: string) => pane.el.querySelector<HTMLElement>(`[role=tab]:not([hidden])[aria-selected=true]`)?.textContent === name;
-  const focusedTab = () => document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.textContent : null;
-  const row = () => document.activeElement?.closest('.settings-row')?.querySelector('[aria-label]')?.getAttribute('aria-label')
-    ?? document.activeElement?.closest('.settings-row')?.textContent ?? null;
-  return {pane, state, pad, key, tab, focusedTab, row};
+  const tab = () => pane.el.querySelector('[role=tab][aria-selected=true]')?.textContent;
+  const selected = () => Array.from(pane.el.querySelectorAll('.settings-row.selected:not([hidden]) .gp-label')).map(el => el.textContent);
+  const focusedRow = () => document.activeElement?.closest('.settings-row')?.querySelector('.gp-label')?.textContent ?? null;
+  const hints = () => pane.el.querySelector('.gp-hints')?.textContent;
+  return {pane, state, pad, key, tab, selected, focusedRow, hints};
 }
 
-describe('Settings navigation with a controller', () => {
-  it('opens on the section list at the first section, previewing it', () => {
-    const {pane, pad, focusedTab, tab} = setup();
+describe('Settings with a controller', () => {
+  it('opens with the first setting selected and its explanation at the bottom', () => {
+    const {pane, tab, selected, focusedRow} = setup();
     pane.open();
-    expect(focusedTab()).toBe('Combat');
-    expect(tab('Combat')).toBe(true);
-    expect(pane.el.querySelector('h2')?.textContent).toBe('Combat');
-    expect(pane.el.dataset.focus).toBe('sections');
-    pad('down'); // the legend appears once the controller is used
-    expect(pane.el.querySelector('.settings-legend')?.textContent).toBe('→✕OpenL1R1Section○Close');
+    expect(tab()).toBe('Combat');
+    expect(selected()).toEqual(['Chase opponent']);
+    expect(focusedRow()).toBe('Chase opponent');
+    expect(pane.el.querySelector('.settings-help')?.textContent).toBe('Walks after the monster.');
   });
 
-  it('moves between sections with up and down, and the panel follows', () => {
-    const {pane, pad, focusedTab, tab} = setup();
+  it('draws the tab buttons at the ends and the change buttons on the selected row only, never again below', () => {
+    const {pane, pad, hints} = setup();
+    pane.open();
+    const tabs = pane.el.querySelector('.settings-tabs')!;
+    expect(tabs.firstElementChild?.textContent).toBe('L1');
+    expect(tabs.lastElementChild?.textContent).toBe('R1');
+    pad('down');
+    const steps = () => Array.from(pane.el.querySelectorAll('.settings-step'));
+    expect(steps().map(step => step.textContent)).toEqual(['L2', 'R2']);
+    expect(steps().every(step => step.closest('.settings-row.selected'))).toBe(true);
+    expect(hints()).toBe('○Back');
+  });
+
+  it('moves between settings with up and down, going round on a new press only', () => {
+    const {pane, pad, selected} = setup();
+    pane.open();
+    pad('down'); pad('down');
+    expect(selected()).toEqual(['Fight stance']);
+    pad('down',true);
+    expect(selected()).toEqual(['Fight stance']);
+    pad('down');
+    expect(selected()).toEqual(['Chase opponent']);
+    pad('up');
+    expect(selected()).toEqual(['Fight stance']);
+  });
+
+  it('turns a switch off with L2 or left and on with R2 or right', () => {
+    const {pane, pad, state} = setup();
+    pane.open();
+    pad('l2');
+    expect(state.chase).toBe(false);
+    pad('r2');
+    expect(state.chase).toBe(true);
+    pad('right');
+    expect(state.chase).toBe(true);
+    pad('left');
+    expect(state.chase).toBe(false);
+    pad('activate');
+    expect(state.chase).toBe(true);
+    pad('activate',true); // a held button does not flicker
+    expect(state.chase).toBe(true);
+  });
+
+  it('steps through a choice, going round on a new press only', () => {
+    const {pane, pad, state} = setup();
+    pane.open();
+    pad('down'); pad('down');
+    pad('r2');
+    expect(state.stance).toBe(3);
+    expect(document.activeElement?.textContent).toBe('Defensive');
+    pad('r2',true);
+    expect(state.stance).toBe(3);
+    pad('r2');
+    expect(state.stance).toBe(1);
+    pad('l2');
+    expect(state.stance).toBe(3);
+    pad('activate');
+    expect(state.stance).toBe(1);
+  });
+
+  it('moves a slider and stops at its ends', () => {
+    const {pane, pad, state, focusedRow} = setup();
+    pane.open();
+    pad('r1'); pad('up'); pad('up');
+    expect(focusedRow()).toBe('Night darkness');
+    pad('l2'); pad('l2',true); pad('l2',true); pad('l2');
+    expect(state.darkness).toBe(0);
+    pad('right');
+    expect(state.darkness).toBe(5);
+    expect(focusedRow()).toBe('Night darkness');
+  });
+
+  it('runs an action with ✕ only', () => {
+    const {pane, pad, state, hints} = setup();
+    pane.open();
+    pad('r1'); pad('up');
+    expect(hints()).toBe('✕Open○Back');
+    pad('left'); pad('r2');
+    expect(state.opened).toBe(0);
+    pad('activate');
+    expect(state.opened).toBe(1);
+  });
+
+  it('offers △ only while the setting is not at its default', () => {
+    const {pane, pad, state, hints} = setup();
+    pane.open();
+    pad('r2');
+    expect(hints()).toBe('△Reset○Back');
+    pad('triangle');
+    expect(state.chase).toBe(false);
+    expect(hints()).toBe('○Back');
+  });
+
+  it('changes the tab with L1 and R1 and remembers the row during one visit', () => {
+    const {pane, pad, tab, selected} = setup();
     pane.open();
     pad('down');
-    expect(focusedTab()).toBe('Display');
-    expect(tab('Display')).toBe(true);
-    pad('down'); pad('down');
-    expect(focusedTab()).toBe('Combat');
-    pad('up');
-    expect(focusedTab()).toBe('Advanced');
+    pad('r1');
+    expect(tab()).toBe('Display');
+    expect(selected()).toEqual(['Minimap']);
+    pad('l1');
+    expect(selected()).toEqual(['Secure mode']);
+    pad('l1');
+    expect(tab()).toBe('Advanced');
+    pad('back');
+    pane.open();
+    expect(tab()).toBe('Combat');
+    expect(selected()).toEqual(['Chase opponent']);
   });
 
-  it('enters a section with right or ✕ and closes with ○ from the list', () => {
-    const {pane, pad, row, focusedTab} = setup();
+  it('closes with one press of ○', () => {
+    const {pane, pad} = setup();
     pane.open();
-    pad('right');
-    expect(row()).toBe('Chase opponent');
-    expect(pane.el.dataset.focus).toBe('options');
-    pad('back');
-    expect(focusedTab()).toBe('Combat');
-    pad('activate');
-    expect(row()).toBe('Chase opponent');
-    pad('back');
+    pad('down');
     pad('back');
     expect(pane.el.classList.contains('open')).toBe(false);
   });
-
-  it('left on a switch or action row returns to the list without changing anything', () => {
-    const {pane, pad, row, focusedTab, state} = setup();
-    pane.open();
-    pad('right');
-    pad('down');
-    expect(row()).toBe('Secure mode');
-    pad('left');
-    expect(focusedTab()).toBe('Combat');
-    expect(state.secure).toBe(true);
-    pad('down');
-    pad('right');
-    for (let i = 0; i < 3; i++) pad('down');
-    expect(row()).toContain('Forget explored map');
-    pad('left');
-    expect(focusedTab()).toBe('Display');
-    expect(state.opened).toBe(0);
-    expect(pane.el.querySelector('.settings-legend')?.textContent).toContain('→✕Open');
-  });
-
-  it('going back in lands on the row you left, during the same visit only', () => {
-    const {pane, pad, row, focusedTab} = setup();
-    pane.open();
-    pad('right');
-    pad('down');
-    pad('back');
-    pad('right');
-    expect(row()).toBe('Secure mode');
-    pad('left');
-    pad('down'); // Display, then back up to Combat
-    pad('up');
-    pad('right');
-    expect(row()).toBe('Secure mode');
-    pad('back'); pad('back');
-    pane.open();
-    expect(focusedTab()).toBe('Combat');
-    pad('right');
-    expect(row()).toBe('Chase opponent');
-  });
-
-  it('left and right step through a choice, and left on the first option returns to the list', () => {
-    const {pane, pad, focusedTab, state} = setup();
-    pane.open();
-    pad('right');
-    pad('down'); pad('down');
-    pad('right');
-    expect(state.stance).toBe(3);
-    pad('right'); // stops at the last option instead of wrapping
-    expect(state.stance).toBe(3);
-    pad('left'); pad('left');
-    expect(state.stance).toBe(1);
-    expect(document.activeElement?.textContent).toBe('Offensive');
-    pad('left', true); // still held: stays on the first option
-    expect(document.activeElement?.textContent).toBe('Offensive');
-    pad('left');
-    expect(focusedTab()).toBe('Combat');
-    expect(state.stance).toBe(1);
-    pad('right');
-    expect(document.activeElement?.textContent).toBe('Offensive');
-    pad('activate');
-    expect(state.stance).toBe(2);
-  });
-
-  it('holding left on a slider stops at the minimum; a new press returns to the list', () => {
-    const {pane, pad, row, focusedTab, state} = setup();
-    pane.open();
-    pad('down'); pad('right');
-    pad('down'); pad('down');
-    expect(row()).toBe('Night darkness');
-    expect(pane.el.querySelector('.settings-legend')?.textContent).toContain('←→Adjust');
-    pad('left'); pad('left', true);
-    expect(state.darkness).toBe(0);
-    for (let i = 0; i < 5; i++) pad('left', true);
-    expect(state.darkness).toBe(0);
-    expect(row()).toBe('Night darkness');
-    pad('left');
-    expect(focusedTab()).toBe('Display');
-    expect(state.darkness).toBe(0);
-  });
-
-  it('quick repeated presses reach the minimum, then the next press returns', () => {
-    const {pane, pad, focusedTab, state} = setup();
-    state.darkness = 10;
-    pane.open();
-    pad('down'); pad('right'); pad('down'); pad('down');
-    pad('left'); pad('left');
-    expect(state.darkness).toBe(0);
-    expect(focusedTab()).toBe(null);
-    pad('left');
-    expect(focusedTab()).toBe('Display');
-    pad('left'); // left on the list does nothing
-    expect(focusedTab()).toBe('Display');
-  });
-
-  it('○ from any row returns to the list on the section it came from', () => {
-    const {pane, pad, focusedTab, state} = setup();
-    pane.open();
-    pad('down'); pad('right'); pad('down');
-    pad('back');
-    expect(focusedTab()).toBe('Display');
-    expect(state.size).toBe(2);
-  });
-
-  it('L1 / R1 switch sections from the list and from a row', () => {
-    const {pane, pad, row, focusedTab} = setup();
-    pane.open();
-    pad('next');
-    expect(focusedTab()).toBe('Display');
-    pad('right');
-    pad('next');
-    expect(row()).toBe('Show metrics');
-    pad('previous');
-    expect(row()).toBe('Minimap');
-  });
 });
 
-describe('Settings navigation with arrow keys', () => {
-  it('follows the same table, including a held left on a slider', () => {
-    const {pane, key, row, focusedTab, state} = setup();
+describe('Settings with arrow keys', () => {
+  it('reaches the tabs from the first setting, since keys have no shoulder buttons', () => {
+    const {pane, key, tab, focusedRow, state} = setup();
     pane.open();
-    key('ArrowDown');
-    expect(focusedTab()).toBe('Display');
+    key('ArrowUp');
+    expect(document.activeElement?.getAttribute('role')).toBe('tab');
     key('ArrowRight');
-    expect(row()).toBe('Minimap');
+    expect(tab()).toBe('Display');
+    key('ArrowDown');
+    expect(focusedRow()).toBe('Minimap');
     key('ArrowLeft');
-    expect(focusedTab()).toBe('Display');
-    expect(state.minimap).toBe(true);
+    expect(state.minimap).toBe(false);
     key('Enter');
+    expect(state.minimap).toBe(true);
     key('ArrowDown'); key('ArrowDown');
-    key('ArrowLeft'); key('ArrowLeft', true); key('ArrowLeft', true);
+    key('ArrowLeft'); key('ArrowLeft',true); key('ArrowLeft',true);
     expect(state.darkness).toBe(0);
-    expect(row()).toBe('Night darkness');
-    key('ArrowLeft');
-    expect(focusedTab()).toBe('Display');
     key('Escape');
     expect(pane.el.classList.contains('open')).toBe(false);
   });
 });
 
-describe('Settings on a phone', () => {
-  it('moves between tabs with left and right when the sections are a row of tabs', () => {
-    const {pane, key, row, focusedTab} = setup();
-    const tabs = Array.from(pane.el.querySelectorAll<HTMLElement>('[role=tab]'));
-    tabs.forEach((tab, i) => {
-      tab.getBoundingClientRect = () => ({top:0, bottom:44, left:i * 100, right:i * 100 + 90, height:44, width:90, x:i * 100, y:0} as DOMRect);
-    });
+describe('Settings with a mouse', () => {
+  it('shows every choice, no button names, and follows the pointer', () => {
+    const {pane, state, selected, hints} = setup();
+    root.classList.remove('pad-input');
     pane.open();
-    key('ArrowRight');
-    expect(focusedTab()).toBe('Display');
-    key('ArrowLeft');
-    expect(focusedTab()).toBe('Combat');
-    key('ArrowDown');
-    expect(row()).toBe('Chase opponent');
+    expect(pane.el.querySelector('.gp-key')).toBeNull();
+    expect(hints()).toBe('');
+    const option = Array.from(pane.el.querySelectorAll<HTMLElement>('.settings-choice button')).find(b => b.textContent === 'Offensive')!;
+    option.focus();
+    option.click();
+    expect(state.stance).toBe(1);
+    expect(selected()).toEqual(['Fight stance']);
+  });
+
+  it('steps on when a pointer on a TV presses the value or its buttons', () => {
+    const {pane, pad, state} = setup();
+    pane.open();
+    pad('down'); pad('down');
+    pane.el.querySelector<HTMLElement>('.settings-step.more')!.click();
+    expect(state.stance).toBe(3);
+    pane.el.querySelector<HTMLElement>('.settings-choice [aria-pressed=true]')!
+      .dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+    expect(state.stance).toBe(1);
+  });
+
+  it('swaps the button names when the pad is put down', async () => {
+    const {pane} = setup();
+    pane.open();
+    expect(pane.el.querySelectorAll('.gp-key').length).toBeGreaterThan(0);
+    root.classList.remove('pad-input');
+    await vi.waitFor(() => expect(pane.el.querySelector('.gp-key')).toBeNull());
   });
 });
 
 describe('Settings explanations', () => {
-  it('shows the focused option\'s hint in the help strip and under the row', () => {
+  it('follows the value of the selected setting and draws the buttons it names', () => {
     let follow = true;
+    root.classList.add('pad-input');
     const pane = createSettingsPane([
-      {kind:'toggle',section:'Display',label:'Minimap',obvious:true,defaultValue:true,get:()=>true,set:()=>{}},
-      {kind:'choice',section:'Display',label:'Day and night',defaultValue:1,
+      {kind:'choice',section:'Display',label:'{r3} decides',defaultValue:1,
         options:[{value:1,label:'Follow the game'},{value:0,label:'Fixed'}],
-        getHint:()=>follow ? 'Nights get dark.' : 'Always the same.',
+        getHint:()=>follow ? 'Nights get dark.' : 'Press {circle} to leave.',
         get:()=>follow ? 1 : 0,set:v=>{follow = v === 1;}},
-    ]);
-    const pad = (action: string) => pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
+    ], document.body, {buttonName: () => PS});
     pane.open();
     const help = pane.el.querySelector('.settings-help')!;
-    expect(help.textContent).toBe('');
-    pad('right');
-    expect(help.textContent).toBe('');
-    pad('down');
+    expect(pane.el.querySelector('.gp-label')?.textContent).toBe('R3 decides');
     expect(help.textContent).toBe('Nights get dark.');
-    pad('right');
-    expect(help.textContent).toBe('Always the same.');
-    const rows = pane.el.querySelectorAll<HTMLElement>('.settings-row .hint');
-    expect(rows[0].hidden).toBe(true);
-    expect(rows[1].textContent).toBe('Always the same.');
+    pane.el.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input',{cancelable:true,detail:{input:'r2',repeat:false}}));
+    expect(help.textContent).toBe('Press ○ to leave.');
+    expect(help.querySelector('.gp-key')?.textContent).toBe('○');
   });
 
   it('requires every option the game shows to explain itself or be marked obvious', () => {
@@ -266,31 +253,14 @@ describe('Settings explanations', () => {
       // @ts-expect-error an option with no hint and no obvious mark is refused by tsc
       {kind:'toggle',section:'Combat',label:'Mystery',defaultValue:false,get:()=>false,set:()=>{}},
     ];
-    const menu: ExplainedMenuItem[] = [
-      {label:'VIP',hint:'Your friends list.',onSelect:()=>{}},
-      {label:'Chat',obvious:true,onSelect:()=>{}},
-      // @ts-expect-error the same holds for game menu entries
-      {label:'Mystery',onSelect:()=>{}},
-    ];
     expect(explained).toHaveLength(3);
-    expect(menu).toHaveLength(3);
   });
 
-  it('shows menu hints under the label while the entry keeps its name', () => {
-    const menu = createGameMenu([{label:'VIP',hint:'Your friends list: see who is online.',onSelect:()=>{}},{label:'Chat',onSelect:()=>{}}]);
-    const [vip, chat] = Array.from(menu.el.querySelectorAll<HTMLButtonElement>('.game-menu-pane button'));
-    expect(vip.getAttribute('aria-label')).toBe('VIP');
-    expect(vip.querySelector('.game-menu-hint')?.textContent).toBe('Your friends list: see who is online.');
-    expect(chat.querySelector('.game-menu-hint')).toBeNull();
-    expect(chat.textContent).toBe('Chat');
-  });
-
-  it('describes Classic sticks the way defaultGestures binds both states', () => {
+  it('describes "R3 picks the target" the way defaultGestures binds both states', () => {
     const words: Record<string,string> = {
       'action:next':'targets', 'action:stop':'stops attacking', 'action:interact':'uses what is in front of you',
     };
-    const hint = classicSticksHint(button => button.toUpperCase());
-    const [off, on] = hint.split('On:');
+    const [on, off] = namedText(stickTargetHint, PS).split('Off,');
     for (const [part, classic] of [[on, true], [off, false]] as const) {
       const gestures = defaultGestures(classic);
       expect(part).toContain('R3 ' + words[gestures.r3.press]);
@@ -299,30 +269,7 @@ describe('Settings explanations', () => {
     // Turning it on takes interaction off R3.
     expect(defaultGestures(true).r3.press).not.toBe('action:interact');
     expect(on).toContain('R3 no longer opens doors');
-    expect(classicSticksHint(button => button === 'r3' ? 'RS' : 'LS')).toContain('On: RS targets and LS stops attacking');
-    expect(leaveLootHint(button => ({cross:'A', circle:'B'})[button as 'cross'])).toBe('If you are hit while looting, A and B go back to casting spells.');
+    expect(namedText(stickTargetHint, button => buttonName(button, 'xbox'))).toContain('RS targets the next monster and LS stops attacking');
+    expect(namedText(stopLootingHint, button => buttonName(button, 'xbox'))).toContain('A and B go back to your spells');
   });
-});
-
-it('dims the other side only for buttons and keys, not for a mouse or finger', () => {
-  const {pane, pad} = setup();
-  pane.open();
-  expect(pane.el.dataset.focus).toBe('sections');
-  pane.el.dispatchEvent(new Event('pointerdown'));
-  expect(pane.el.dataset.focus).toBe('');
-  pad('right');
-  expect(pane.el.dataset.focus).toBe('options');
-});
-
-it('keeps the legend\'s space when a mouse takes over, so a press and its release hit the same row', () => {
-  const {pane, pad} = setup();
-  pane.open();
-  const legend = pane.el.querySelector<HTMLElement>('.settings-legend')!;
-  expect(legend.hidden).toBe(true);
-  pad('right');
-  expect(legend.hidden).toBe(false);
-  expect(legend.style.visibility).toBe('');
-  pane.el.dispatchEvent(new Event('pointerdown'));
-  expect(legend.hidden).toBe(false);
-  expect(legend.style.visibility).toBe('hidden');
 });

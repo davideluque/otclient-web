@@ -10,7 +10,7 @@ import type { ShopItem } from './net/common/types';
 import type { OpenShop } from './shop';
 import { makeDraggable } from './draggable';
 import {
-  keepInView, keyBadge, onPadChange, showHints, stepAmount, updateFade, type PadInputDetail, type PanelButtonName,
+  keepInView, keyBadge, onPadChange, padInput, showHints, stepAmount, updateFade, type PadInputDetail, type PanelButtonName,
 } from './ui/gamePanel';
 
 export type ShopSide = 'buy' | 'sell';
@@ -36,15 +36,6 @@ export interface ShopPaneHandle {
   /** Gold, capacity or button names changed: draw them again. */
   refresh(): void;
   destroy(): void;
-}
-
-/**
- * A controller is the input in use (#717 `pad-input`), so it drives focus.
- * `pad-active` alone (controller support loaded, e.g. ?gamepad=1 with no pad
- * touched) leaves touch and mouse focus alone.
- */
-export function padInput(): boolean {
-  return document.documentElement.classList.contains('pad-input');
 }
 
 const STYLE_ID = 'shop-pane-style';

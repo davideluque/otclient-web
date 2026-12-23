@@ -1,23 +1,27 @@
 import { namedActions, namedAction, bindingLabel } from './actions';
 import { turnBindings, gestureLabel, gestureNames, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
 import { SPELLS } from '../spells';
-import { hasTouchpad, layerNames, onFamilyChange, slotNames } from './buttonNames';
+import { buttonName, hasTouchpad, layerButtons, layerNames, onFamilyChange, slotButtons, slotCombo, slotNames } from './buttonNames';
+import { keyBadge } from '../ui/gamePanel';
 import { dialog } from './focus';
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
 export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
-  const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
+  const name = readOnly ? 'Controller layout' : 'Controller spells';
+  const panel = dialog(name);
+  panel.el.classList.add('pad-editor');
+  const clear = () => panel.el.querySelectorAll('div,button').forEach(el => el.remove());
   let selected = 0;
   let view: () => void = () => {};
   let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
   function gestureGrid() {
     if (!gestures) return;
     view = gestureGrid;
-    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
-    panel.button('Back to slots', grid).dataset.padBack = '';
-    const rows = document.createElement('div');
-    rows.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center';
-    panel.el.appendChild(rows);
+    clear();
+    panel.heading.textContent = 'Stick and touchpad bindings';
+    if (!hasTouchpad()) panel.heading.textContent = 'Stick bindings';
+    panel.touchButton('Back to slots', grid).dataset.padBack = '';
+    const rows = panel.list('pad-gestures');
     // A pad without a touchpad (Xbox, Nintendo) hides that row.
     for (const name of gestureNames.filter(name => name !== 'touchpad' || hasTouchpad())) {
       rows.appendChild(document.createElement('strong')).textContent = gestureLabel(name);
@@ -35,41 +39,48 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
         if (!readOnly && selectedGesture?.name === name && selectedGesture.edge === edge) button.focus();
       }
     }
-    if (readOnly || !selectedGesture) panel.el.querySelector('button')?.focus();
+    if (readOnly || !selectedGesture) rows.querySelector('button')?.focus();
   }
   function grid() {
     view = grid;
-    panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
+    clear();
+    panel.heading.textContent = name;
     selectedGesture = null;
-    const rows = document.createElement('div');
-    rows.style.cssText = 'display:grid;grid-template-columns:5em repeat(6,1fr);align-items:center';
-    panel.el.appendChild(rows);
+    const rows = panel.list('pad-slots');
     const glyphs = slotNames();
+    rows.appendChild(document.createElement('span'));
+    for (const glyph of glyphs) rows.appendChild(document.createElement('span')).appendChild(keyBadge(glyph));
     layerNames().forEach((layer, l) => {
-      rows.appendChild(document.createElement('strong')).textContent = layer;
+      const held = rows.appendChild(document.createElement('strong'));
+      if (l) held.append(...layerButtons[l].map(button => keyBadge(buttonName(button)))); else held.textContent = layer;
       glyphs.forEach((glyph, i) => {
         const index = l*6+i;
         const label = bindingLabel(words[index]);
         const repeats = repeatSlots?.[index] && !namedAction(words[index]);
-        const b = panel.button(glyph + ' ' + (label || '—') + (repeats ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
+        const b = panel.button((label || '—') + (repeats ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
         b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (label || 'Empty') + (repeats ? ' · repeats' : ''));
         b.disabled = readOnly;
         if (selected === index && !readOnly) b.focus();
       });
     });
     if (gestures) panel.button(hasTouchpad() ? 'Stick and touchpad bindings' : 'Stick bindings', gestureGrid);
-    const close = panel.button('Close', () => {
+    const close = panel.touchButton('Close', () => {
       panel.close();
       if (returnTo?.isConnected) returnTo.focus();
     });
     close.dataset.padBack = '';
-    if (readOnly) close.focus();
+    if (readOnly) { panel.focusSelf(); close.focus(); }
   }
   function picker() {
-    view = () => {}; // The spell list names no buttons.
-    panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
+    clear();
     const target = selectedGesture;
-    panel.button(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
+    const title = () => {
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge
+        : 'Spell for ' + slotCombo(Math.floor(selected / slotButtons.length), selected % slotButtons.length);
+    };
+    view = title;
+    title();
+    panel.touchButton(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
     if (!target && repeatSlots && !namedAction(words[selected])) {
       const repeat = panel.button('Repeat while held', () => {
         repeatSlots[selected] = !repeatSlots[selected];
@@ -78,9 +89,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
       });
       repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
     }
-    const list = document.createElement('div');
-    list.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr)';
-    panel.el.appendChild(list);
+    const list = panel.list('pad-choices');
     const assign = (word: string) => {
       if (target && gestures) {
         gestures[target.name][target.edge] = word;

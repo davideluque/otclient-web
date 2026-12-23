@@ -140,7 +140,7 @@ test('Options closes the game menu from a nested surface', async ({page}) => {
   await tap(page,9);
   await select(page,'.game-menu-pane.open','Controller spells');
   await select(page,'[data-pad-dialog]','Base ✕: exura');
-  await expect(page.getByRole('button',{name:'Back to slots'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Spell for ✕'})).toBeVisible();
   await tap(page,9);
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
@@ -219,9 +219,9 @@ test('launch reset and green remote key recover an unusable profile', async ({pa
   const green = () => page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:404,bubbles:true})));
   await green();
   await expect(page.getByRole('button',{name:'Recalibrate'})).toBeFocused();
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.pad.' + window.testPad.id)))).toBe('standard');
-  await green(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await green(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   expect(await page.evaluate(() => localStorage.getItem('jamera.pad.' + window.testPad.id))).toBeNull();
   await green(); await page.getByText('Continue without controller',{exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Controller recovery'})).toHaveCount(0);
@@ -367,7 +367,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await expect(page.locator('.combat-modes')).toBeHidden();
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await tapStick(page,15); // Settings opens on the section list at Combat; right goes in.
+  // Settings opens on the first setting of Combat.
   const stance = page.getByRole('group',{name:'Fight stance'});
   await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
   await tapStick(page,15);
@@ -463,8 +463,7 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   await expect(menu.getByRole('button',{name:'Controller spells'})).toBeVisible();
   await expect(menu.getByRole('button',{name:'Close containers'})).toBeVisible();
   await select(page,'.game-menu-pane','Settings');
-  await tap(page,5); await tap(page,5); // R1 twice: Combat → Display → Controller on the section list.
-  await tap(page,15); // right goes into Controller.
+  await tap(page,5); await tap(page,5); // R1 twice: Combat → Display → Controller.
   const testButtons = page.getByRole('button',{name:'Test the buttons'});
   while (!await testButtons.evaluate(el => el === document.activeElement)) {
     await tap(page,13);
@@ -473,11 +472,11 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   await tap(page,0);
   const panel = page.getByRole('dialog',{name:'Controller input tester'});
   checkpoint('Check R1, dismiss the tester and reopen it');
-  await expect(panel.getByRole('button',{name:/Close/})).toBeFocused();
+  await expect(panel).toBeFocused(); // Nothing to select here, and keys must not reach Settings behind it.
   await press(page,5);
-  await expect(panel.locator('output')).toContainText('R1: down');
+  await expect(panel.locator('.down')).toHaveText('R1');
   await press(page,5,false);
-  await expect(panel.locator('output')).toContainText('R1: up');
+  await expect(panel.locator('.down')).toHaveCount(0);
   await tap(page,9);
   await expect(panel).toBeVisible();
   // Options and ○ landing in the same frame close the tester.
@@ -578,7 +577,8 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   await page.getByRole('button',{name:'Controller spells',exact:true}).click();
   await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
   await page.getByRole('button',{name:'Target next monster',exact:true}).click();
-  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await tap(page,1);
+  await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   await expect(page.locator('.controller-hud li').first()).toHaveText('✕ Target next monster');
   // The mapper intentionally consumes held buttons on the UI → game transition.
   // Let it observe a neutral game frame before presenting the new press.
@@ -655,15 +655,15 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
     await expect(page.getByLabel('Password',{exact:true})).toHaveValue('aB7@');
   });
 }
-test('a right-stick assignment and Classic sticks use their distinct targets', async ({page}) => {
+test('a right-stick assignment and R3 picking the target use their distinct targets', async ({page}) => {
   await fallbackSession(page);
   await openMenu(page);
   await page.getByRole('button',{name:'Controller spells',exact:true}).click();
   await page.getByRole('button',{name:'Stick and touchpad bindings'}).click();
   await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
   await page.getByRole('button',{name:'Target next monster',exact:true}).click();
-  await page.getByRole('button',{name:'Back to slots'}).click();
-  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await tap(page,1); await tap(page,1); // Stick bindings → slots → game.
+  await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   // Release any UI-mode input and sample one neutral gameplay frame first.
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   const targets = () => page.evaluate(() => window.mockReplies.messages.map(s => /Target (\d+)$/.exec(s)).filter(Boolean).map(m => Number(m[1])));
@@ -675,20 +675,21 @@ test('a right-stick assignment and Classic sticks use their distinct targets', a
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('tab',{name:'Controller',exact:true}).click();
-  await page.getByRole('switch',{name:'Classic sticks'}).click();
-  await page.getByRole('button',{name:'Close settings'}).click();
+  await page.getByRole('switch',{name:'R3 picks the target'}).click();
+  await tap(page,1);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await tap(page,11);
   await expect.poll(targets).toEqual([1073741825,0,1073741826]);
   await tap(page,10);
   await expect.poll(targets).toEqual([1073741825,0,1073741826,0]);
   await page.setViewportSize({width:1280,height:720});
-  // Create's pad picture (#695) shows the sticks as now bound: Classic R3, and Classic's own
+  // Create's pad picture (#695) shows the sticks as now bound: R3 picks the target, and that layout's own
   // right stick (the east push was reassigned in the standard layout only).
   await tap(page,8);
   const layout = page.locator('[aria-label="Controller layout"]');
   await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Target next monster');
   await expect(layout.locator('[data-area="rdir"] p').nth(1)).toHaveText('→ Face east');
   await expect(layout.locator('[data-area="rdir"]')).toBeInViewport({ratio:1});
-  await expect(layout.getByRole('button',{name:'Close',exact:true})).toBeFocused();
+  await expect(layout).toBeFocused();
+  await expect(layout.locator('.gp-hints')).toHaveText('○Close');
 });

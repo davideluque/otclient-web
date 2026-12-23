@@ -30,7 +30,8 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     ]);
     const entries = JSON.parse(await readFile(await download.path(),'utf8'));
     expect(entries).toContainEqual({level:'warn',message:'Unhandled opcode 0xfe',time:expect.any(String)});
-    await page.getByRole('button',{name:'Close settings'}).click();
+    if (width === 1280) await page.keyboard.press('Escape'); // A TV has no close button.
+    else await page.getByRole('button',{name:'Close settings'}).click();
     // Simulate renderer failure after admission, while chat is still usable.
     await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).recordFailure('Game renderer failed to start'));
     await expect(page.getByRole('link',{name:'Save diagnostics'})).toBeVisible();

@@ -56,7 +56,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   const name = npc.name || 'NPC';
   /** The on-screen keyboard is titled with this. */
   const fieldLabel = 'Say to ' + name;
-  const panel = dialog('Talk to ' + name);
+  const panel = dialog('Talk to ' + name, null); // It writes its own hints.
   // Looks and buttons are those of the game's panels, not of a pad dialog.
   panel.el.querySelector('h2')?.remove();
   panel.el.classList.add('gp-panel', 'npc-talk');

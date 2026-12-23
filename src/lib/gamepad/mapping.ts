@@ -27,7 +27,7 @@ export interface Mapping {
   connected: boolean;
   pressed: ReadonlySet<Button>;
   direction: Direction | null;
-  /** The walk to send: what the D-pad or left stick holds, bent by the right stick only with "Bend the walk". */
+  /** The walk to send: what the D-pad or left stick holds, bent by the right stick only with "Walk diagonally with the right stick". */
   held: WalkDirection | null;
   /** The walk the D-pad or left stick holds, before any bending. Only the D-pad can hold a diagonal. */
   walk?: WalkDirection | null;
@@ -35,7 +35,7 @@ export interface Mapping {
   stickWalk?: Direction | null;
   /** The D-pad's own walk, with the time two directions have been held together. */
   dpadWalk?: DpadWalk;
-  /** The side the right stick is bending the walk to ("Bend the walk with the right stick" only). */
+  /** The side the right stick is bending the walk to ("Walk diagonally with the right stick" only). */
   steer?: Direction | null;
   /** The right stick was pushed while walking: no gesture turns until it is let go. */
   stickConsumed?: boolean;
@@ -202,7 +202,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const walk: WalkDirection | null = mode === 'pane' && !leftBlocked ? stickWalk
     : mode === 'game' && !blockDirection ? dpad >= 0 ? dpadWalk.walk : stickWalk : null;
   // While walking the right stick turns nothing until it is let go: it
-  // looks (default) or bends the walk ("Bend the walk with the right stick").
+  // looks (default) or bends the walk ("Walk diagonally with the right stick").
   const turns = stickTurns(gestures);
   const stickAtRest = Math.max(Math.abs(pad.right[0]), Math.abs(pad.right[1])) < STICK_REST;
   const stickConsumed = !stickAtRest && turns && (walk !== null || !!prev.stickConsumed);

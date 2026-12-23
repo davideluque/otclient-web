@@ -75,7 +75,7 @@ it('supports the optional touchpad and L1 chords without an extra unmodified pre
   expect(frame(200)).toEqual([]);
 });
 
-it('Classic sticks preserve targeting on modifier layers and stop wins simultaneous stick clicks', () => {
+it('The R3-picks-the-target layout preserves targeting on modifier layers and stop wins simultaneous stick clicks', () => {
   const {frame}=driver(true);
   expect(frame(10,['l1','r3'])).toEqual(['action:next']);
   frame(20);

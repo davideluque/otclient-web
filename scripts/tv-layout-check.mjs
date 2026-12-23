@@ -30,6 +30,13 @@ export async function checkLayout(page, info, width, height) {
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
   const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
+  const closeSettings = async () => { await tap(page,1); await expect(page.locator('.settings-pane')).toBeHidden(); };
+  /** With a controller a choice shows only its current option: R2 steps to the next until it is `label`. */
+  async function choose(group, label) {
+    await group.locator('[aria-pressed=true]').focus();
+    for (let i=0; i<4 && await group.locator('[aria-pressed=true]').textContent() !== label; i++) await tap(page,7);
+    await expect(group.getByRole('button',{name:label})).toHaveAttribute('aria-pressed','true');
+  }
   // HUD bars: size follows the HUD size setting; nothing overlaps; inside the safe area.
   async function hudBox(selector) { return page.locator(selector).boundingBox(); }
   async function measureHud(size) {
@@ -68,26 +75,25 @@ export async function checkLayout(page, info, width, height) {
   }
   async function checkHudSizes() {
     await menu('Settings');
-    await page.getByRole('tab',{name:'Display',exact:true}).click(); // Settings opens on the section list
+    await page.getByRole('tab',{name:'Display',exact:true}).click();
     const sizes = page.getByRole('group',{name:'Health and mana bars'});
     await expect(sizes.getByRole('button',{name:'Medium'})).toHaveAttribute('aria-pressed','true');
-    await page.getByRole('button',{name:'Close settings'}).click();
+    await closeSettings();
     const heights = {};
     for (const [size,label] of [[2,'Medium'],[3,'Large'],[1,'Small']]) {
       await menu('Settings');
-      await page.getByRole('tab',{name:'Display',exact:true}).click(); // Settings opens on the section list
-      await sizes.getByRole('button',{name:label}).click();
-      await expect(sizes.getByRole('button',{name:label})).toHaveAttribute('aria-pressed','true');
-      await page.getByRole('button',{name:'Close settings'}).click();
+      await page.getByRole('tab',{name:'Display',exact:true}).click();
+      await choose(sizes,label);
+      await closeSettings();
       heights[size] = await measureHud(size);
     }
     expect(heights[1]).toBeLessThan(heights[2]);
     expect(heights[2]).toBeLessThan(heights[3]);
     expect(await page.evaluate(() => localStorage.getItem('jamera.tv.hudSize'))).toBe('1');
     await menu('Settings');
-    await page.getByRole('tab',{name:'Display',exact:true}).click(); // Settings opens on the section list
-    await sizes.getByRole('button',{name:'Medium'}).click();
-    await page.getByRole('button',{name:'Close settings'}).click();
+    await page.getByRole('tab',{name:'Display',exact:true}).click();
+    await choose(sizes,'Medium');
+    await closeSettings();
   }
   await page.goto('/jamera.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await safe(page.locator('.tv-button-guide'));
@@ -153,7 +159,7 @@ export async function checkLayout(page, info, width, height) {
   await tap(page,3);
   const medium = textSize.getByRole('button',{name:'Medium'});
   await expect(medium).toHaveAttribute('aria-pressed','true');
-  await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','false');
+  await expect(textSize.getByRole('button',{name:'Large',includeHidden:true})).toHaveAttribute('aria-pressed','false');
   await expect(medium).toBeFocused();
   await page.keyboard.press('Space');
   await expect(medium).toHaveAttribute('aria-pressed','true');
@@ -177,8 +183,7 @@ export async function checkLayout(page, info, width, height) {
   await tap(page,5);
   await expect(page.getByRole('tab',{name:'Display'})).toHaveAttribute('aria-selected','true');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('tab',{name:'Display'})).toBeFocused();
-  await page.keyboard.press('Escape');
+  await expect(page.locator('.settings-pane')).toBeHidden();
   for (const [label,selector,passive] of [
     ['Skills','.skill-pane',true],['Inventory','.inventory-screen'],['Battle','.battle-list',true],
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],['Hotkeys','.spell-customizer'],
@@ -205,7 +210,7 @@ export async function checkLayout(page, info, width, height) {
     }
     if (passive) await menu(label);
     else await page.keyboard.press('Escape');
-    if (settingsTool) await page.getByRole('button',{name:'Close settings'}).click();
+    if (settingsTool) await closeSettings();
   }
   async function fixture(name) {
     await menu('Chat');

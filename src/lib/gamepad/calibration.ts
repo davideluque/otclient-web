@@ -2,6 +2,7 @@ import type { Button } from './mapping';
 import { captureSource, hasNavigation, controls, type Profile, type Source, type Control, type RawPad } from './device';
 import { buttonName } from './buttonNames';
 import { dialog } from './focus';
+import { showNamedText } from '../ui/gamePanel';
 
 const axes: Record<Exclude<Control, Button>, string> = {
   'leftX+':'left stick right', 'leftX-':'left stick left', 'leftY+':'left stick down', 'leftY-':'left stick up',
@@ -9,13 +10,15 @@ const axes: Record<Exclude<Control, Button>, string> = {
 };
 function label(control: Control): string {
   if (control in axes) return axes[control as keyof typeof axes];
-  return control === 'touchpad' ? buttonName('touchpad') + ' click' : buttonName(control as Button);
+  if (control === 'touchpad') return buttonName('touchpad') + ' click';
+  return ['up','right','down','left'].includes(control) ? buttonName(control as Button) : '{' + control + '}';
 }
+const write = (el: HTMLElement, text: string) => showNamedText(el, text, buttonName);
 const first: Control[] = ['cross','circle','up','down','left','right','options'];
 const leftStick: Control[] = ['leftX+','leftX-','leftY+','leftY-'];
 
 export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
-  const panel = dialog('Calibrate controller');
+  const panel = dialog('Calibrate controller', null); // The pad only answers the questions here.
   const help = panel.el.appendChild(document.createElement('p'));
   const live = panel.el.appendChild(document.createElement('output'));
   const offer = panel.el.appendChild(document.createElement('p'));
@@ -30,9 +33,11 @@ export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
   let neutral: number[] | null = null;
   let candidate: Source | null = null;
   let timeoutShown = false;
-  const skip = panel.button('Skip', () => advance(null));
-  const finish = panel.button('Finish', () => { if (hasNavigation(profile)) complete(profile); });
-  panel.button('Cancel', cancel).dataset.padBack = '';
+  const actions = panel.el.appendChild(document.createElement('div'));
+  actions.className = 'pad-actions';
+  const skip = panel.button('Skip', () => advance(null), actions);
+  const finish = panel.button('Finish', () => { if (hasNavigation(profile)) complete(profile); }, actions);
+  panel.button('Cancel', cancel, actions).dataset.padBack = '';
   skip.focus();
 
   function prompt() {
@@ -40,10 +45,10 @@ export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
     since = now;
     offer.textContent = '';
     finish.disabled = !hasNavigation(profile);
-    if (!finish.disabled) offer.textContent = 'Press the assigned ' + buttonName('cross') + ' again to finish now.';
-    help.textContent = (index+1) + ' of ' + order.length + ' · ' + (neutral
+    if (!finish.disabled) write(offer, 'Press the assigned {cross} again to finish now.');
+    write(help, (index+1) + ' of ' + order.length + ' · ' + (neutral
       ? 'Press or fully move ' + label(order[index]) + ', then release.'
-      : 'Release every control and leave both sticks centered.');
+      : 'Release every control and leave both sticks centered.'));
   }
   function advance(source: Source | null) {
     profile[order[index++]] = source;
@@ -56,8 +61,7 @@ export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
       if (hasNavigation(profile)) { complete(profile); return; }
       index = 0;
       prompt();
-      offer.textContent = 'For navigation, assign ' + ['cross','circle','options'].map(b => buttonName(b as Button)).join(', ')
-        + ' and four D-pad or left-stick directions. Cancel to use the remote.';
+      write(offer, 'For navigation, assign {cross}, {circle}, {options} and four D-pad or left-stick directions. Cancel to use the remote.');
     } else prompt();
   }
   prompt();
@@ -107,7 +111,7 @@ export function calibrate(complete: (p: Profile) => void, cancel: () => void) {
       return 'axis' in other && other.axis === learned.axis && Math.abs(other.active-learned.active) < .12;
     });
     if (duplicate === 'cross' && hasNavigation(profile)) { complete(profile); return; }
-    if (duplicate) offer.textContent = 'Already assigned. Try ' + label(order[index]) + ' again.';
+    if (duplicate) write(offer, 'Already assigned. Try ' + label(order[index]) + ' again.');
     else advance(learned);
   } };
 }

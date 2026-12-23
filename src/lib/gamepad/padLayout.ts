@@ -16,30 +16,24 @@ function ensureStyles() {
   style.id = 'pad-layout-style';
   // Chromium 79 (webOS): grid gap is fine, flexbox gap and inset are not.
   style.textContent = `
-  [data-pad-dialog].pad-layout { padding:.8rem 1rem }
-  .tv-layout [data-pad-dialog].pad-layout { top:46%; max-height:84vh }
-  .pad-layout h2 { margin:0 0 .3rem }
-  .pad-map { font-size:.74em; line-height:1.28; margin:0 auto; max-width:72em }
-  .pad-map-legend { display:flex; flex-wrap:wrap; align-items:center; margin:0 0 .4em }
-  .pad-map-legend > span { margin:0 1em .2em 0; white-space:nowrap }
-  .pad-map-tag { display:inline-block; min-width:1.2em; padding:0 .35em; margin-right:.3em; border-radius:4px; font-weight:700;
-    font-size:.85em; text-align:center; color:#101317 }
-  .pad-map-tag[data-set="0"] { background:#d8d2c0 } .pad-map-tag[data-set="1"] { background:#6cb2ff }
-  .pad-map-tag[data-set="2"] { background:#e5a85a } .pad-map-tag[data-set="3"] { background:#b48ef0 }
-  .pad-map-body { display:grid; grid-template-columns:.9fr .9fr 1.2fr 1fr 1fr; gap:.4em .55em; padding:.7em 1em 1em;
-    background:radial-gradient(ellipse at 50% 30%, #3a3f48, #24272d 75%); border:2px solid #5a5e67; border-radius:2em 2em 4em 4em;
+  .pad-map { font-size:calc(16*var(--gp-u)); line-height:1.3 }
+  .pad-map-legend { display:flex; flex-wrap:wrap; align-items:center; margin:.3em 0 .5em; color:var(--gp-soft) }
+  .pad-map-legend > span { margin:0 1.2em .2em 0; white-space:nowrap }
+  .pad-map-tag { display:inline-block; box-sizing:border-box; min-width:1.6em; padding:0 .35em; margin-right:.4em; border:1px solid var(--gp-key-edge); border-radius:3px;
+    background:var(--gp-sunken); color:var(--gp-text); font-size:.85em; text-align:center }
+  .pad-map-body { display:grid; grid-template-columns:.9fr .9fr 1.2fr 1fr 1fr; gap:.45em .55em;
     grid-template-areas:
       "l2 l1 centre r1 r2"
       "dpad dpad centre triangle triangle"
       "lstick lstick rstick square circle"
       "lstick lstick rdir cross cross"; }
-  .pad-map-card { background:rgba(16,18,22,.86); border:1px solid #636771; border-radius:.6em; padding:.25em .5em; min-width:0 }
-  .pad-map-card h3 { margin:0 0 .1em; font-size:1em; color:#ffe9a8 }
+  .pad-map-card { background:var(--gp-raised); border:1px solid var(--gp-divider); border-radius:3px; padding:.3em .55em; min-width:0; font-weight:500 }
+  .pad-map-card h3 { margin:0 0 .1em; font:inherit; font-weight:700; color:var(--gp-text) }
   .pad-map-card ol { list-style:none; margin:0; padding:0; min-width:0 }
   .pad-map-card li, .pad-map-card p { margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-  .pad-map-card li[data-empty="true"] { color:#8d8a80 }
+  .pad-map-card li[data-empty="true"] { color:var(--gp-soft) }
   .pad-map-slot { display:grid; grid-template-columns:auto 1fr; grid-column-gap:.45em; align-items:start }
-  .pad-map-slot h3 { min-width:1.6em; text-align:center; border-radius:999px; background:#4a4f59; padding:0 .3em }
+  .pad-map-slot h3 { min-width:1.6em; text-align:center; border:1px solid var(--gp-key-edge); border-radius:999px; background:var(--gp-sunken); padding:0 .3em }
   .pad-map-directions { display:grid; grid-template-columns:1fr 1fr; grid-column-gap:.6em }
   `;
   document.head.appendChild(style);
@@ -79,7 +73,7 @@ function pressHold(gestures: GestureBindings, name: Gesture): string[] {
 
 export function openPadLayout(words: readonly string[], repeatSlots?: readonly boolean[], gestures?: GestureBindings) {
   ensureStyles();
-  const panel = dialog('Controller layout');
+  const panel = dialog('Controller layout', [[['circle'],'Close']]);
   panel.el.classList.add('pad-layout');
   const map = document.createElement('div');
   map.className = 'pad-map';
@@ -144,8 +138,9 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
     map.replaceChildren(legend, body);
   }
   draw();
-  const close = panel.button('Close', () => panel.close());
+  const close = panel.touchButton('Close', () => panel.close());
   close.dataset.padBack = '';
+  panel.focusSelf();
   close.focus();
   // Another pad family redraws the picture with its names at once.
   const stop = onFamilyChange(() => {

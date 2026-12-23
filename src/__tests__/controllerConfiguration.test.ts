@@ -74,7 +74,7 @@ it('offers Quick chat in the slot and stick pickers', () => {
   editor.el.querySelectorAll('button')[4].click();
   Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Quick chat')!.click();
   expect(words[4]).toBe('action:quick-chat');
-  expect(editor.el.querySelectorAll('button')[4].textContent).toBe('R1 Quick chat');
+  expect(editor.el.querySelectorAll('button')[4].textContent).toBe('Quick chat');
   Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Stick and touchpad bindings')!.click();
   Array.from(editor.el.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Touchpad Press · Inventory')!.click();
   Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Quick chat')!.click();

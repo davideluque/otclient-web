@@ -39,7 +39,7 @@ for (const input of ['controller','keyboard','touch']) {
       await openMenu(page);
       await page.getByRole('button',{name:'Settings',exact:true}).click();
       if (pad || phone) await page.screenshot({path:info.outputPath('combat-settings-'+input+'.png')});
-      await page.getByRole('button',{name:'Close settings'}).click();
+      if (pad) await tap(page,1); else await page.getByRole('button',{name:'Close settings'}).click();
       async function choose(name) {
         if (pad) {await tapStick(page,10);return;}
         const battle=page.locator('.battle-list');

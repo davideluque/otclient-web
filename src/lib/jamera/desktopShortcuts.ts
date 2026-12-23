@@ -35,13 +35,16 @@ export function bindDesktopShortcuts(cast: (slot: number) => void, chat: () => v
     else {
       help = document.createElement('dialog');
       help.setAttribute('aria-label','Keyboard controls');
-      help.style.cssText = 'position:fixed;z-index:75;margin:0;bottom:auto;right:auto;top:20%;left:50%;transform:translateX(-50%);padding:1em 2em;border:1px solid #777;border-radius:8px;color:white;background:#202126;font:1rem/1.5 system-ui';
+      help.className = 'gp-panel';
+      help.style.cssText = 'z-index:75;margin:0;bottom:auto;right:auto;top:20%;left:50%;transform:translateX(-50%)';
       const heading = document.createElement('strong');
+      heading.className = 'gp-title';
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
       keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nF1–F3   Cast spell slots 1–3\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
+      done.className = 'gp-button';
       done.textContent = 'Close';
       done.onclick = close;
       help.append(heading,keys,done);

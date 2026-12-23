@@ -73,15 +73,17 @@ function showFailure(): void {
   const loader = document.getElementById('loader');
   const host = login ?? (loader?.getClientRects().length ? loader : null);
   panel.setAttribute('role', login ? 'group' : 'dialog');
-  panel.style.cssText = 'background:#222;color:white;padding:.4em .7em;white-space:nowrap';
+  panel.className = 'gp-panel';
+  panel.style.cssText = 'flex-direction:row;align-items:center;white-space:nowrap';
   // During login the actions participate in the form layout. An in-game
   // renderer failure stays below Chat, the minimap and controller controls.
-  if (!host) panel.style.cssText += ';position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1';
+  panel.style.cssText += host ? ';position:static' : ';top:50%;left:50%;transform:translate(-50%,-50%);z-index:1';
   const link = reportLink();
   link.tabIndex = 0;
-  link.style.color = 'white';
+  link.style.color = 'inherit';
   const close = document.createElement('button');
   close.type = 'button';
+  close.className = 'gp-button';
   close.dataset.padBack = '';
   close.textContent = 'Dismiss';
   close.setAttribute('aria-label','Dismiss diagnostics');

@@ -13,6 +13,10 @@
 html.tv-layout { --gp-u:calc(100vw / 1280) }
 html.tv-layout[data-tv-text-size="1"] { --gp-u:calc(100vw / 1420) }
 html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
+/* Big screen chosen on a phone: in a panel, a share of so small a page would be unreadable. */
+@media (max-width:899px), (max-height:499px) {
+  .tv-layout .gp-panel, .tv-layout .skill-pane, .tv-layout .tv-button-guide { --gp-u:1px }
+}
 
 .gp-panel { position:fixed; box-sizing:border-box; display:flex; flex-direction:column;
   padding:calc(12*var(--gp-u)) calc(20*var(--gp-u)); color:var(--gp-text); background:var(--gp-surface);
@@ -36,7 +40,7 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 .gp-tabs { display:flex; align-items:center; flex:none; margin-top:calc(6*var(--gp-u)); border-bottom:1px solid var(--gp-divider) }
 .gp-tabs button { flex:1; min-height:calc(42*var(--gp-u)); padding:0; background:none; border:0;
   border-bottom:3px solid transparent; color:var(--gp-soft) }
-.gp-tabs button[aria-pressed=true] { color:#fff; border-color:var(--gp-selected) }
+.gp-tabs button[aria-pressed=true], .gp-tabs button[aria-selected=true] { color:#fff; border-color:var(--gp-selected) }
 
 .gp-list { position:relative; flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; scrollbar-width:none }
 .gp-list::-webkit-scrollbar { display:none }
@@ -47,7 +51,7 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 
 .gp-row { display:flex; align-items:center; box-sizing:border-box; height:calc(52*var(--gp-u)); padding:0 calc(12*var(--gp-u)) 0 calc(6*var(--gp-u));
   border:2px solid transparent; border-bottom:1px solid var(--gp-divider); cursor:pointer }
-.gp-row[aria-selected=true] { background:var(--gp-selected-fill); border:2px solid var(--gp-selected); border-radius:3px; color:#fff }
+.gp-row[aria-selected=true], .gp-row.selected { background:var(--gp-selected-fill); border:2px solid var(--gp-selected); border-radius:3px; color:#fff }
 .gp-item { position:relative; flex:none; width:calc(42*var(--gp-u)); height:calc(42*var(--gp-u)); margin-right:calc(12*var(--gp-u));
   display:flex; align-items:center; justify-content:center; font-size:.6em }
 .gp-item canvas { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; image-rendering:pixelated }
@@ -64,7 +68,7 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 
 .gp-key { display:inline-block; box-sizing:border-box; min-width:calc(28*var(--gp-u)); height:calc(28*var(--gp-u)); padding:0 calc(7*var(--gp-u));
   background:var(--gp-sunken); border:calc(1.5*var(--gp-u)) solid var(--gp-key-edge); border-radius:4px; color:var(--gp-text);
-  font:700 calc(18*var(--gp-u))/calc(25*var(--gp-u)) var(--gp-font); text-align:center; white-space:nowrap }
+  font:700 calc(18*var(--gp-u))/calc(25*var(--gp-u)) var(--gp-font); font-feature-settings:"lnum","tnum"; text-align:center; white-space:nowrap }
 .gp-key.round { width:calc(28*var(--gp-u)); padding:0; border-radius:50% }
 .gp-hints { display:flex; flex:none; align-items:center; overflow:hidden; margin:calc(8*var(--gp-u)) 0 0; color:var(--gp-soft);
   font-size:calc(19*var(--gp-u)); white-space:nowrap }
@@ -72,11 +76,18 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 .gp-hints .gp-key { margin-right:calc(6*var(--gp-u)) }
 .gp-hints span:not(.gp-key) { margin-right:calc(22*var(--gp-u)) }
 html:not(.pad-input) .gp-hints { display:none }
+/* One line of hints on the screen: that of the panel in front. */
+.tv-modal-open .gp-hints { visibility:hidden }
+.tv-modal-open [data-pad-top] .gp-hints { visibility:visible }
 
 .gp-button { flex:none; min-height:44px; padding:0 calc(18*var(--gp-u)); background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px }
 /* As strong as the page's own focus ring, which it replaces. */
 .gp-panel .gp-button:focus, .pad-active .gp-panel .gp-button:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
-.gp-button:disabled { opacity:.5 }
+.gp-button:disabled { opacity:.5; cursor:default }
+.gp-button[aria-pressed=true] { border-color:var(--gp-key-edge); background:var(--gp-key-edge); color:#fff }
+/* A pressed button keeps showing it while it is also the selected one. */
+.gp-panel .gp-button[aria-pressed=true]:focus, .pad-active .gp-panel .gp-button[aria-pressed=true]:focus { background:var(--gp-key-edge) }
+.gp-field { box-sizing:border-box; min-height:44px; padding:0 calc(12*var(--gp-u)); background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:var(--gp-text); font:inherit }
 .pad-input .gp-touch { display:none }
 
 /* Who is talking stands out, what the server tells you steps back. */

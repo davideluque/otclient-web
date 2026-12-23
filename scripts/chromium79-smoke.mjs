@@ -42,10 +42,13 @@ try {
         await select(page,'.game-menu-pane.open','Settings');
         await page.waitForSelector('.settings-pane.open');
         // Real Chromium 79 traverses Display with the same mapped controls as the TV.
-        // Settings opens on the section list: down to Display, right into it.
-        await tapStick(page,13);
-        await tapStick(page,15);
-        for (let step=0; step<3; step++) await tapStick(page,13);
+        // Settings opens on the first setting of Combat; R1 goes to Display.
+        await tapStick(page,5);
+        await page.waitForFunction(() => document.querySelector('.settings-tabs [aria-selected=true]').textContent === 'Display');
+        for (let step=0; step<20; step++) {
+          if (await page.evaluate(() => document.querySelector('.settings-row.selected .gp-label').textContent === 'Day and night')) break;
+          await tapStick(page,13);
+        }
         await tapStick(page,15);
         await page.waitForFunction(() => document.activeElement.textContent === 'Fixed');
         await tapStick(page,13);

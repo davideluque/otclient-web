@@ -32,6 +32,8 @@ export function wantsBigScreen(choice: LayoutChoice, padInput: boolean, width: n
 }
 
 export const isBigScreen = (): boolean => document.documentElement.classList.contains('tv-layout');
+/** The big-screen layout with the controller in use hides the touch and combat bars (tv.css). */
+export const hidesTouchControls = (): boolean => isBigScreen() && document.documentElement.classList.contains('pad-input');
 
 /** Settings → Display → Screen layout, on a computer. */
 export function layoutSetting(changed: (choice: LayoutChoice) => void): SettingsChoice {

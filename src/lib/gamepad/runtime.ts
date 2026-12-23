@@ -11,7 +11,8 @@ import { idle, mapFrame, transferPaneFocus } from './mapping';
 import { back, dialog, focusAction, observeSurfaces, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
-import { followInput } from './inputSource';
+import { followInput, padUseEdges } from './inputSource';
+import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
 import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
@@ -139,7 +140,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // Drawn in the big-screen layout only (controller.css hides it elsewhere).
   const guide = document.createElement('aside');
   guide.className = 'tv-button-guide';
-  liveText(guide, () => 'D-pad Navigate   ·   ' + buttonName('cross') + ' Select   ·   ' + buttonName('circle') + ' Back');
+  const stopGuideNames = liveText(guide, () => 'D-pad Navigate   ·   ' + buttonName('cross') + ' Select   ·   ' + buttonName('circle') + ' Back');
   document.body.appendChild(guide);
   const observer = observeSurfaces(() => { dirty = true; });
   function currentScope() {
@@ -271,6 +272,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }}));
   }
   let lastSample = 0;
+  const padUse = padUseEdges(DEAD_ZONE_FRACTION);
+  // Without a profile (or while calibrating), any raw button with real travel is a press.
+  const rawPressed = (pad: Gamepad) => pad.buttons.flatMap((b, i) => b.value > .5 || b.pressed && !b.value ? ['raw' + i] : []);
   const device = createDevice((pad, now, switching) => {
     if (document.hidden || suspended) { if (state.connected) reset(); return; }
     if ((pad?.id ?? null) !== id) {
@@ -282,18 +286,19 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       stopWizard();
       profile = pad ? loadProfile(pad) : null;
       if (pad && disconnectedPad) closePadNotice();
-      if (!switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
+      // A TV asks the player to reconnect. A computer goes back to keyboard and mouse without a dialog.
+      if (!switching && hadPad && !pad && !tv) input.padLeft();
+      if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
+      padUse.reset();
       if (!rescue && !closedGame && !controllerPaused && pad && !profile) startCalibration();
       if (rescue) showRescue();
     }
     if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
-    if (pad && !input.pad && pad.buttons.some(b => b.pressed)) input.padUsed();
-    if (wizard && pad) { wizard.sample(pad, now); return; }
     const ui = currentScope();
-    const snapshot = !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
-    if (snapshot && !input.pad && (snapshot.pressed.size || Math.max(...snapshot.left.map(Math.abs), ...snapshot.right.map(Math.abs)) > .5)) {
-      input.padUsed();
-    }
+    const snapshot = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
+    // Only a new press or stick push counts: a held shoulder must not fight the mouse.
+    if (pad && padUse.sample(snapshot ? snapshot.pressed : rawPressed(pad), snapshot ? [snapshot.left, snapshot.right] : [])) input.padUsed();
+    if (wizard && pad) { wizard.sample(pad, now); return; }
     if (snapshot && ui?.matches('.full-chat') && Math.abs(snapshot.right[1]) > .35) {
       const history = ui.querySelector<HTMLElement>('.full-chat-messages');
       if (history) history.scrollTop += snapshot.right[1] * Math.min(50, now - lastSample) * .7;
@@ -517,7 +522,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     get padInput() { return input.pad; },
     useStandard, forgetCurrent, leave, dismissNetworkNotice, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
-      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); input.destroy();
+      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); input.destroy();
       document.documentElement.classList.remove('tv-modal-open', 'pad-input');
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);

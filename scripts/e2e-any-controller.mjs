@@ -65,5 +65,46 @@ test('a pad pressed on a computer loads controller support with its own button n
   await tap(page,1);
   await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
   await expect(page.locator('.hud')).toBeVisible();
+  // Holding a shoulder while using the mouse does not pull the layout back.
+  await page.evaluate(() => { window.testPad.buttons[4].pressed = true; window.testPad.buttons[4].value = 1; });
+  await page.mouse.move(300,300,{steps:4});
+  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await page.evaluate(() => { window.testPad.buttons[4].pressed = false; window.testPad.buttons[4].value = 0; });
+  // Unplugging on a computer: keyboard and mouse, no blocking dialog.
+  await tap(page,1);
+  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await page.evaluate(() => { window.testPad.connected = false; });
+  await expect(page.locator('html.pad-input')).toHaveCount(0);
+  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await expect(page.getByRole('dialog',{name:/Controller disconnected/})).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('a pad that connects without a press (stick drift) loads support but leaves the desktop look', async ({page}) => {
+  await page.setViewportSize({width:1920,height:1080});
+  await page.addInitScript(fakeController);
+  await page.addInitScript(id => { window.testPad.id = id; }, xbox);
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await page.evaluate(() => {
+    window.testPad.axes[0] = .2; // drift inside the dead zone, no button
+    const event = new Event('gamepadconnected');
+    Object.defineProperty(event,'gamepad',{value:window.testPad});
+    window.dispatchEvent(event);
+  });
+  await expect(page.locator('html.pad-active')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(5);
+  await expect(page.locator('html.pad-input,html.tv-layout')).toHaveCount(0);
+  await expect(page.locator('.controller-hud')).toBeHidden();
+  // A real press from the pad switches to it.
+  await tap(page,0);
+  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await expect(page.locator('.controller-hud li').first()).toHaveText(/^A /);
 });

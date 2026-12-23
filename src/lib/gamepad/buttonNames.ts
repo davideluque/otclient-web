@@ -97,8 +97,10 @@ export function setDetectedPad(id: string | null): void {
 }
 export function onFamilyChange(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => { listeners.delete(listener); };
 }
+/** Test hook: how many screens follow name changes now. */
+export function familyListenerCount(): number { return listeners.size; }
 /** Test hook: forget the saved choice and the detected pad. */
 export function resetButtonNames(): void { choice = null; detected = 'unknown'; listeners.clear(); }
 
@@ -127,10 +129,12 @@ export function layerNames(): string[] {
  * Keep an element's text in step with the family: written now, and again
  * whenever the names change while the element is in the document.
  */
-export function liveText(el: HTMLElement, render: () => string): void {
+export function liveText(el: HTMLElement, render: () => string): () => void {
   el.textContent = render();
+  // Callers unsubscribe on close; an element removed some other way drops out at the next change.
   const stop = onFamilyChange(() => {
     if (!el.isConnected) { stop(); return; }
     el.textContent = render();
   });
+  return stop;
 }

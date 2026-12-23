@@ -66,7 +66,7 @@ import { startPlaytest } from '../playtest/session';
 import { createProxyProbe } from '../net/common/proxyProbe';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
-import { bigScreenSizeSettings, isBigScreen, layoutSetting, loadLayoutChoice } from '../screenLayout';
+import { bigScreenSizeSettings, hidesTouchControls, layoutSetting, loadLayoutChoice } from '../screenLayout';
 import { toggleFullScreen } from './fullScreen';
 
 // Settings → Controller → Button names. The order matches buttonNames.familyChoices.
@@ -148,10 +148,12 @@ function loadController(firstPad?: number) {
 }
 if (padMode) loadController();
 else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
-  // Browsers announce a pad on its first button press, so players without one download nothing extra.
+  // Browsers announce a pad once it is touched, so players without one download nothing extra.
+  // The event can also come from stick drift: only a pad with a button down is the one in use.
   const first = (event: Event) => {
     window.removeEventListener('gamepadconnected', first);
-    loadController((event as GamepadEvent).gamepad?.index);
+    const pad = (event as GamepadEvent).gamepad;
+    loadController(pad?.buttons.some(b => b.value > .5 || b.pressed && !b.value) ? pad.index : undefined);
   };
   window.addEventListener('gamepadconnected', first);
 }
@@ -487,15 +489,15 @@ const login = mountLoginScreen(root, {
         ].map(action => ({...action,kind:'action' as const,section:'Controller' as const,group:'Set up',
           visible:()=>!!controller?.hasDevice})),
       ],
-      // A TV hides the combat bar; the big-screen layout on a computer does too.
+      // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
       ...[
-        { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance', visible: isBigScreen,
+        { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance', visible: hidesTouchControls,
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', visible: isBigScreen, get: () => teardownCombatModes?.modes.state.chase ?? false,
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls, get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: isBigScreen, hint: 'Prevent attacks on other players.',
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: hidesTouchControls, hint: 'Prevent attacks on other players.',
           get: () => teardownCombatModes?.modes.state.secure ?? true,
           set: (on: boolean) => teardownCombatModes?.update({secure:on}) },
       ],

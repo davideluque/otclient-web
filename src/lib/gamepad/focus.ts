@@ -109,7 +109,11 @@ export function dialog(title: string) {
     parent.appendChild(b);
     return b;
   };
-  return { el, button, close: () => el.remove() };
+  const cleanups: (() => void)[] = [];
+  return { el, button,
+    /** Run when the dialog closes, e.g. to stop following button-name changes. */
+    onClose(cleanup: () => void) { cleanups.push(cleanup); },
+    close: () => { el.remove(); for (const cleanup of cleanups.splice(0)) cleanup(); } };
 }
 
 // A webOS keyboard may require a trusted activation event. Provide text
@@ -181,8 +185,8 @@ function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaEle
   }
   draw();
   const hint = document.createElement('p');
-  liveText(hint, () => [[buttonName('square'),'Delete'], ...numeric ? [] : [[buttonName('triangle'),'Space']],
-    [buttonName('options'),'Done'], [buttonName('circle'),'Cancel']].map(pair => pair.join(' ')).join(' · '));
+  panel.onClose(liveText(hint, () => [[buttonName('square'),'Delete'], ...numeric ? [] : [[buttonName('triangle'),'Space']],
+    [buttonName('options'),'Done'], [buttonName('circle'),'Cancel']].map(pair => pair.join(' ')).join(' · ')));
   panel.el.appendChild(hint);
 
 }

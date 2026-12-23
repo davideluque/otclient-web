@@ -9,8 +9,10 @@ export const MOUSE_WINDOW_MS = 400;
 
 export interface InputFollower {
   readonly pad: boolean;
-  /** A pad button or stick moved: the controller is in use. */
+  /** A new pad press or stick push: the controller is in use. */
   padUsed(): void;
+  /** The pad was unplugged: back to keyboard and mouse (a TV keeps the controller look). */
+  padLeft(): void;
   destroy(): void;
 }
 
@@ -44,11 +46,34 @@ export function followInput(onChange: (pad: boolean) => void, tv: boolean, targe
   return {
     get pad() { return pad; },
     padUsed() { lastX = NaN; set(true); },
+    padLeft() { set(false); },
     destroy() {
       target.removeEventListener('pointerdown', pointer, true);
       target.removeEventListener('pointermove', pointer, true);
       target.removeEventListener('keydown', key, true);
       target.removeEventListener('wheel', wheel, true);
     },
+  };
+}
+
+/**
+ * Turns pad frames into "the pad was used" signals on new presses only:
+ * a button that goes down, or a stick that crosses the walking dead zone
+ * (the smallest push that does anything). A button or stick held while
+ * the player uses the mouse does not keep switching back to the pad.
+ */
+export function padUseEdges(deadZone: number) {
+  let held = new Set<string>();
+  let stick = false;
+  return {
+    /** `pressed` are the controls down this frame; `sticks` the stick positions. */
+    sample(pressed: Iterable<string>, sticks: readonly (readonly [number, number])[]): boolean {
+      const now = new Set(pressed);
+      const pushed = sticks.some(([x, y]) => Math.hypot(x, y) >= deadZone);
+      const edge = [...now].some(key => !held.has(key)) || pushed && !stick;
+      held = now; stick = pushed;
+      return edge;
+    },
+    reset() { held = new Set(); stick = false; },
   };
 }

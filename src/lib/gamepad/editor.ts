@@ -1,16 +1,18 @@
 import { namedActions, namedAction, bindingLabel } from './actions';
 import { turnBindings, gestureLabel, gestureNames, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
 import { SPELLS } from '../spells';
-import { hasTouchpad, layerNames, slotNames } from './buttonNames';
+import { hasTouchpad, layerNames, onFamilyChange, slotNames } from './buttonNames';
 import { dialog } from './focus';
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
 export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
   const panel = dialog(readOnly ? 'Controller layout' : 'Controller spells');
   let selected = 0;
+  let view: () => void = () => {};
   let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
   function gestureGrid() {
     if (!gestures) return;
+    view = gestureGrid;
     panel.el.querySelectorAll('div,button').forEach(el => el.remove());
     panel.button('Back to slots', grid).dataset.padBack = '';
     const rows = document.createElement('div');
@@ -36,6 +38,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     if (readOnly || !selectedGesture) panel.el.querySelector('button')?.focus();
   }
   function grid() {
+    view = grid;
     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
     selectedGesture = null;
     const rows = document.createElement('div');
@@ -63,6 +66,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     if (readOnly) close.focus();
   }
   function picker() {
+    view = () => {}; // The spell list names no buttons.
     panel.el.querySelectorAll('div,button').forEach((el) => el.remove());
     const target = selectedGesture;
     panel.button(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
@@ -100,5 +104,11 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     }
   }
   grid();
+  // Another pad family redraws the slot or stick view with its names at once.
+  const stop = onFamilyChange(() => {
+    if (!panel.el.isConnected) { stop(); return; }
+    view();
+  });
+  panel.onClose(stop);
   return panel;
 }

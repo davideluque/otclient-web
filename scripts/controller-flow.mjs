@@ -199,12 +199,18 @@ export async function controllerFlow(page, url, production = false, interruptedL
     await press(page,index,false);
   }
   if (!production) {
+    // On a computer, unplugging returns to keyboard and mouse without a blocking dialog (#707).
     await press(page,15);
     await page.evaluate(() => { window.testPad.connected = false; });
-    await until(() => page.evaluate(() => !!document.querySelector('[aria-label^="Controller disconnected"]')), 'disconnect notice');
+    await until(() => page.evaluate(() => !document.documentElement.classList.contains('pad-input')), 'desktop input after unplug');
+    assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label^="Controller disconnected"]')), false);
     await page.evaluate(() => { window.testPad.connected = true; });
     await press(page,15,false); await tap(page,9);
-    await until(() => page.evaluate(() => !document.querySelector('[aria-label^="Controller disconnected"]')), 'controller retry');
+    await until(() => page.evaluate(() => document.documentElement.classList.contains('pad-input')), 'controller resumes');
+    // That Options press opened the game menu; Options closes it again.
+    await until(() => page.evaluate(() => !!document.querySelector('.game-menu-pane.open')), 'game menu after resume');
+    await tap(page,9);
+    await until(() => page.evaluate(() => !document.querySelector('.game-menu-pane.open')), 'game menu closed');
   }
   if (production) {
     await until(() => page.evaluate(() => Array.from(document.body.children).some(e => /^fps \d+/m.test(e.textContent) && /atlas [1-9]/.test(e.textContent) && /repaint [0-9]+ms/.test(e.textContent))), 'renderer metrics');

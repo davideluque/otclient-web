@@ -20,7 +20,8 @@ export interface JoystickOptions {
 
 const BASE_SIZE_PX: Pixel = 120;
 const KNOB_SIZE_PX: Pixel = 50;
-const DEAD_ZONE_FRACTION = 0.35;
+/** A stick or knob moved less than this fraction of its travel does nothing. */
+export const DEAD_ZONE_FRACTION = 0.35;
 // How much the dominant axis must exceed the secondary axis (as a ratio)
 // before a direction change is accepted. Prevents accidental flips when
 // the finger is near a diagonal. 1.0 = no hysteresis, 2.0 = very sticky.

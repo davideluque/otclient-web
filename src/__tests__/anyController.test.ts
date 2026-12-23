@@ -169,3 +169,49 @@ it('a light touch on an analog trigger does not count as a press', async () => {
   buttons[7] = { pressed: true, value: 0 }; // A digital trigger that reports no travel.
   expect(normalize(pad, standardProfile()).pressed.has('r2')).toBe(true);
 });
+
+describe('pad use is counted on new presses only (#717 review)', () => {
+  it('a held shoulder or stick does not switch back after the mouse moves', async () => {
+    const { padUseEdges } = await import('../lib/gamepad/inputSource');
+    const { DEAD_ZONE_FRACTION } = await import('../lib/joystick');
+    const edges = padUseEdges(DEAD_ZONE_FRACTION);
+    const still: [number, number] = [0, 0];
+    expect(edges.sample(['l1'], [still, still])).toBe(true);
+    expect(edges.sample(['l1'], [still, still])).toBe(false);
+    expect(edges.sample(['l1', 'cross'], [still, still])).toBe(true);
+    expect(edges.sample([], [[0, 0.4], still])).toBe(true); // 0.4 walks, so it counts
+    expect(edges.sample([], [[0, 0.4], still])).toBe(false);
+    expect(edges.sample([], [[0, 0.3], still])).toBe(false); // inside the dead zone
+    expect(edges.sample([], [still, [0.36, 0]])).toBe(true);
+  });
+
+  it('unplugging on a computer returns to keyboard and mouse', () => {
+    const target = new EventTarget() as Window;
+    const input = followInput(() => {}, false, target);
+    input.padUsed();
+    input.padLeft();
+    expect(input.pad).toBe(false);
+    const tv = followInput(() => {}, true, target);
+    tv.padLeft();
+    expect(tv.pad).toBe(true);
+  });
+});
+
+it('the binding editor redraws with the new names at once, and stops when closed (#717 review)', async () => {
+  const { openBindings } = await import('../lib/gamepad/editor');
+  const { defaultGestures } = await import('../lib/gamepad/gestures');
+  const { resetButtonNames, setDetectedPad } = await import('../lib/gamepad/buttonNames');
+  setDetectedPad('054c-0ce6-DualSense Wireless Controller');
+  const panel = openBindings(Array<string>(24).fill(''), () => {}, true, undefined, defaultGestures(false));
+  expect(panel.el.textContent).toContain('✕ —');
+  expect(panel.el.textContent).toContain('Stick and touchpad bindings');
+  setDetectedPad('Xbox Wireless Controller Extended Gamepad');
+  expect(panel.el.textContent).toContain('A —');
+  expect(panel.el.textContent).toContain('LB + LT');
+  expect(panel.el.textContent).not.toContain('touchpad');
+  panel.close();
+  const text = panel.el.textContent;
+  setDetectedPad('Pro Controller Extended Gamepad');
+  expect(panel.el.textContent).toBe(text);
+  resetButtonNames();
+});

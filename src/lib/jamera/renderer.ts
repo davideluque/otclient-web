@@ -1,11 +1,11 @@
-import { Container, Graphics, RenderTexture, Sprite } from 'pixi.js';
+import { Container, Graphics, RenderTexture, Sprite, type Texture } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
   buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture, lightContentKey,
   creatureLightSource, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
 import {
-  spriteIndex, readPixelDisplacement,
+  spriteIndex, readPixelDisplacement, refreshSprites,
   type TintedTextureCache,
 } from '../tileRenderer';
 import { buildOcclusionSets } from '../render/floorOcclusion';
@@ -22,6 +22,9 @@ import type { ChatManager } from '../chat/ChatManager';
 import type { GameWorld, WorldCreature } from '../GameWorld';
 import { DatAttr } from '../dat';
 import type { SpriteAtlas } from '../spriteAtlas';
+import { SheetPriority } from '../webAssets/sheetStore';
+import { MAGIC_EFFECT_TTL_MS } from '../GameWorld';
+import { animationTotalMs, playedPhaseAt } from '../animationPhase';
 import type { PlaybackSample, PlaybackState, RenderPos } from '../render/motion/types';
 import {
   RENDER_DELAY_MS, STEP_GLIDE_DEFAULT_MS, appendPlaybackSample, playbackStateAt,
@@ -196,6 +199,44 @@ export function bindRenderer(
   // Creature bodies persist across pose ticks; drawCreatures updates them.
   const creatureSprites = new CreatureSprites();
 
+  // ── Sprites that load on demand (8.60 assets) ──
+  const { stream } = atlas;
+  const walkFrameMs = stream?.walkStepMs ?? WALK_FRAME_MS;
+  // Counts creature pictures arriving, so the creature pass runs again.
+  let poseRev = 0;
+  /** How soon a tile's sprites are needed: what the player sees first, then where they are heading. */
+  const tilePriority = (x: number, y: number, z: number): SheetPriority => {
+    // Tiles of other floors are drawn shifted by the floor difference.
+    const dx = x + (z - world.playerZ) - world.playerX;
+    const dy = y + (z - world.playerZ) - world.playerY;
+    if (dx >= -HALF_W_LEFT && dx <= HALF_W_RIGHT && dy >= -HALF_H_TOP && dy <= HALF_H_BOTTOM) {
+      return z === world.playerZ ? SheetPriority.Visible : SheetPriority.OtherFloor;
+    }
+    const facing = world.getCreature(world.playerCreatureId)?.direction ?? -1;
+    const ahead = facing === 0 ? dy < 0 : facing === 1 ? dx > 0 : facing === 2 ? dy > 0 : facing === 3 && dx < 0;
+    return ahead ? SheetPriority.Ahead : SheetPriority.Likely;
+  };
+  const unbindScene = stream?.bindScene({
+    visit: (use: (texture: Texture, priority: SheetPriority) => void) => {
+      for (const [z, floor] of floors) floor.visitTextures((texture, x, y) => use(texture, tilePriority(x, y, z)));
+      creatureSprites.visitTextures((texture) => use(texture, SheetPriority.Visible));
+      for (const child of effectsLayer?.children ?? []) {
+        if (child instanceof Sprite) use(child.texture, SheetPriority.Visible);
+      }
+    },
+    posesMissing: () => creatureSprites.posesMissing(),
+    texturesReady: (textures) => {
+      for (const floor of floors.values()) floor.refreshTextures(textures);
+      creatureSprites.refreshTextures(textures);
+      if (effectsLayer) refreshSprites(effectsLayer, textures);
+    },
+    posesReady: () => {
+      poseRev++;
+      // While something moves, this frame's update is already on its way.
+      if (rafId === 0) update();
+    },
+  });
+
   // Per-creature playout buffers (see playbackPosAt).
   const playback = new Map<number, { samples: PlaybackSample[]; cadence: number }>();
 
@@ -309,7 +350,9 @@ export function bindRenderer(
       const thing = atlas.effectIndex.get(e.effectId);
       if (!thing) continue;
       const fg = thing.frameGroup;
-      const phase = effectPhaseAt(now, e.startedAt, fg.animationPhases);
+      const phase = fg.animation
+        ? playedPhaseAt(fg.animation, now - e.startedAt)
+        : effectPhaseAt(now, e.startedAt, fg.animationPhases);
       if (phase < 0) continue;
       // Position-derived pattern variation, same rule as ground items.
       const patX = ((e.x % fg.numPatternX) + fg.numPatternX) % fg.numPatternX;
@@ -368,6 +411,12 @@ export function bindRenderer(
     }
   };
 
+  /** Timed effects can outlast the 7.6 default. */
+  const effectLifetime = stream && ((effectId: number): number => {
+    const timing = atlas.effectIndex.get(effectId)?.frameGroup.animation;
+    return timing ? animationTotalMs(timing) : MAGIC_EFFECT_TTL_MS;
+  });
+
   let rafId = 0;
 
   const update = (): void => {
@@ -382,7 +431,7 @@ export function bindRenderer(
 
   const updateScene = (): void => {
     const now = performance.now();
-    world.pruneEffects(now);
+    world.pruneEffects(now, effectLifetime);
 
     // ── Roof probe: how far above the player the view reaches ──
     // Cheap (≤5 positions × ≤7 floors) but not per-frame: keyed on the
@@ -476,7 +525,7 @@ export function bindRenderer(
       bubblesActive = chatManager.speechBubbles.length > 0;
     }
     const poseKey = movingIds.length > 0
-      ? `${Math.floor(now / WALK_FRAME_MS)}:${movingIds.join(',')}`
+      ? `${Math.floor(now / walkFrameMs)}:${movingIds.join(',')}`
       : 'idle';
     if ((anyWalking || bubblesActive || effectsActive) && rafId === 0) {
       const tick = (): void => {
@@ -568,7 +617,10 @@ export function bindRenderer(
         for (const z of [...belowToRebuild, ...aboveToRebuild]) {
           let floor = floors.get(z);
           if (!floor) {
-            floor = new TileFloor(atlas.datIndex, id => atlas.get(id), itemAnimation.sprites);
+            floor = new TileFloor(
+              atlas.datIndex, (id, priority) => atlas.get(id, priority), itemAnimation.sprites,
+              stream && ((x, y) => tilePriority(x, y, z)),
+            );
             floor.container.zIndex = -z;
             floorsRoot.addChild(floor.container);
             floors.set(z, floor);
@@ -581,6 +633,7 @@ export function bindRenderer(
           paintedRevisionByZ.set(z, world.tileRevisionByZ.get(z) ?? 0);
         }
         itemAnimation.sync();
+        if (fullRebuild) stream?.viewMoved();
         paintedFirstVisible = firstVisible;
         lastTileRebuildAt = now;
         // A floor may have entered or left the visible stack.
@@ -604,7 +657,7 @@ export function bindRenderer(
 
     // ── Creature layers (cheap): poses + creature state ──
     // Refresh creatures on newly visible floors as well as on pose changes.
-    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}`;
+    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}`;
     const target = getTargetId?.() ?? 0;
     if (ck !== creatureKey || target !== paintedTarget) {
       const creaturesSpan = spanBegin('creatures');
@@ -617,6 +670,8 @@ export function bindRenderer(
       spanEnd(creaturesSpan);
       creatureKey = ck;
       paintedTarget = target;
+      // Every tile repaint changes the key as well.
+      stream?.sceneDrawn();
     }
 
     // ── Light overlay: server world light × brightness preference ──
@@ -756,6 +811,7 @@ export function bindRenderer(
     if (liveItemAnimation === itemAnimation) liveItemAnimation = null;
     if (liveViewProbe === viewProbe) liveViewProbe = null;
     itemAnimation.destroy();
+    unbindScene?.();
     unsubscribeChat?.();
     if (rafId !== 0) cancelAnimationFrame(rafId);
     window.clearTimeout(deferredRepaint);

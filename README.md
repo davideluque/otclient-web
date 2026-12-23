@@ -85,7 +85,7 @@ npm run assets:convert -- <official dir> <server>/data <out dir>
 npm run assets:placeholder -- <server>/data <out dir>
 ```
 
-Both refuse to write into a git work tree. `npm run assets:roles -- <server>/data <out.json>` writes only what the server does with its items (stairs, doors, food, names); the other two commands include it. [Asset format and details](docs/assets-860.md)
+Both refuse to write into a git work tree or into the folders they read. `npm run assets:roles -- <server>/data <out.json>` writes only what the server does with its items (stairs, doors, food, names), under the same rules; the other two commands include it. [Asset format and details](docs/assets-860.md)
 
 ### Live and local server
 

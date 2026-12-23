@@ -1,6 +1,6 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import {
-  playerSpritePieces, readPixelDisplacement, renderTile, tileTextureLookup,
+  playerSpritePieces, readPixelDisplacement, refreshSprites, renderTile, tileTextureLookup,
   type AnimatedSprite, type SpritePiece, type TintedTextureCache,
 } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
@@ -9,6 +9,9 @@ import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { Direction } from '../player';
 import type { ResolvedTile } from '../tileMap';
 import type { SpriteAtlas } from '../spriteAtlas';
+import { lookKey } from '../webAssets/creaturePoses';
+import type { CreaturePose, SpriteStream } from '../webAssets/streamingAtlas';
+import { SheetPriority } from '../webAssets/sheetStore';
 import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from './region';
 import { walkPhase } from './effects';
@@ -38,6 +41,11 @@ interface CreatureSlot {
   bodyCount: number;
   /** True when the body children are outfit Sprites that can be retextured. */
   outfitBody: boolean;
+  /** Outfit whose other poses were already asked for (streamed sprites). */
+  preparedLook: string;
+  /** The picture it should show is still loading (streamed sprites). */
+  poseMissing: boolean;
+  shown?: { lookId: string; pose: CreaturePose };
   marker: Graphics | null;
   markerKey: string;
   seen: number;
@@ -62,7 +70,7 @@ export class CreatureSprites {
     let slot = this.slots.get(id);
     if (!slot || slot.node.destroyed) {
       slot = {
-        node: new Container(), bodyKey: '', bodyCount: 0, outfitBody: false, marker: null, markerKey: '', seen: 0,
+        node: new Container(), bodyKey: '', bodyCount: 0, outfitBody: false, preparedLook: '', poseMissing: false, marker: null, markerKey: '', seen: 0,
       };
       this.slots.set(id, slot);
     }
@@ -77,6 +85,26 @@ export class CreatureSprites {
       slot.node.destroy({ children: true });
       this.slots.delete(id);
     }
+  }
+
+  /** Every texture the drawn creatures refer to. */
+  visitTextures(use: (texture: Texture) => void): void {
+    for (const { node, shown } of this.slots.values()) {
+      for (const child of node.children) if (child instanceof Sprite) use(child.texture);
+      if (shown) use(shown.pose.texture);
+    }
+  }
+
+  /** Creatures of the last pass whose picture is still loading. */
+  posesMissing(): number {
+    let count = 0;
+    for (const { poseMissing } of this.slots.values()) if (poseMissing) count++;
+    return count;
+  }
+
+  /** Redraw creatures that look like an item whose picture has loaded. */
+  refreshTextures(textures: ReadonlySet<Texture>): void {
+    for (const { node } of this.slots.values()) refreshSprites(node, textures);
   }
 
   /** Number of creatures with a live node (tests). */
@@ -144,8 +172,9 @@ export function drawCreatures(
 
     for (const c of visible) {
       const sprite = updateCreatureNode(
-        sprites.slotFor(c.id), c, atlas, tintedCache, walkPhase(isMoving(c), now),
+        sprites.slotFor(c.id), c, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
         showsAttackMarker(world, c, targetId),
+        c.id === world.playerCreatureId, z === world.playerZ,
       );
       if (sprite) {
         // The glide pass offsets the node from its build-time origin.
@@ -254,12 +283,24 @@ function updateCreatureNode(
   tintedCache: TintedTextureCache,
   animationPhase: number,
   marked: boolean,
+  isSelf: boolean,
+  onPlayerFloor: boolean,
 ): Container | null {
   const { node } = slot;
-  const bodyKey = creatureBodyKey(c, animationPhase);
+  let bodyKey = creatureBodyKey(c, animationPhase);
   if (bodyKey !== slot.bodyKey) {
+    slot.poseMissing = false;
     if (c.outfit && c.outfit.lookType !== 0) {
-      const pieces = outfitPieces(c, atlas, tintedCache, animationPhase) ?? [];
+      let pieces: SpritePiece[];
+      if (atlas.stream) {
+        const streamed = streamedPieces(slot, c, atlas.stream, animationPhase, isSelf, onPlayerFloor);
+        pieces = streamed.pieces;
+        // Look again on the next pass while the picture is on its way.
+        slot.poseMissing = !streamed.complete;
+        if (slot.poseMissing) bodyKey = '';
+      } else {
+        pieces = outfitPieces(c, atlas, tintedCache, animationPhase) ?? [];
+      }
       if (slot.outfitBody && pieces.length === slot.bodyCount) {
         for (let i = 0; i < pieces.length; i++) {
           const sprite = node.children[i] as Sprite;
@@ -300,7 +341,40 @@ function creatureBodyKey(c: WorldCreature, animationPhase: number): string {
   const o = c.outfit;
   if (!o) return '';
   if (o.lookType === 0) return o.lookTypeEx ? `i:${o.lookTypeEx}:${c.x}:${c.y}:${c.z}` : '';
-  return `o:${o.lookType}:${o.head}:${o.body}:${o.legs}:${o.feet}:${c.direction & 3}:${animationPhase}:${c.x}:${c.y}`;
+  return `o:${o.lookType}:${o.head}:${o.body}:${o.legs}:${o.feet}:${o.addons ?? 0}:${o.mount ?? 0}`
+    + `:${c.direction & 3}:${animationPhase}:${c.x}:${c.y}`;
+}
+
+function animationPhaseOf(c: WorldCreature, atlas: SpriteAtlas, moving: boolean, now: number): number {
+  if (!atlas.stream) return walkPhase(moving, now);
+  return moving && c.outfit ? atlas.stream.walkStepAt(c.outfit.lookType, now) : 0;
+}
+
+/**
+ * The one picture of a creature whose sprites load on demand. While a pose is
+ * loading the creature keeps the one it shows, and is not drawn before its first.
+ */
+function streamedPieces(
+  slot: CreatureSlot, c: WorldCreature, stream: SpriteStream, step: number, isSelf: boolean, onPlayerFloor: boolean,
+): { pieces: SpritePiece[]; complete: boolean } {
+  const look = c.outfit!;
+  const direction = c.direction & 3;
+  const at = ({ texture, displacement }: CreaturePose): SpritePiece => (
+    { texture, x: c.x * TILE_SIZE - displacement.x, y: c.y * TILE_SIZE - displacement.y }
+  );
+  const pose = stream.pose(look, direction, step, onPlayerFloor ? SheetPriority.Visible : SheetPriority.OtherFloor);
+  const lookId = lookKey(look);
+  const prepared = isSelf ? lookId : `${lookId}:${direction}`;
+  if (slot.preparedLook !== prepared) {
+    slot.preparedLook = prepared;
+    stream.preparePoses(look, isSelf ? [0, 1, 2, 3] : [direction]);
+  }
+  if (pose === 'empty') return { pieces: [], complete: true };
+  if (pose) {
+    slot.shown = { lookId, pose };
+    return { pieces: [at(pose)], complete: true };
+  }
+  return { pieces: slot.shown?.lookId === lookId ? [at(slot.shown.pose)] : [], complete: false };
 }
 
 function replaceBody(slot: CreatureSlot, body: Container[]): void {
@@ -356,7 +430,8 @@ function itemLookSprites(c: WorldCreature, atlas: SpriteAtlas): Container[] {
   const ignored: AnimatedSprite[] = [];
   renderTile(
     { x: c.x, y: c.y, z: c.z, flags: 0, items: [{ clientId: c.outfit!.lookTypeEx! }] } satisfies ResolvedTile,
-    container, ignored, atlas.datIndex, tileTextureLookup(atlas.atlasTextures, atlas.layout),
+    container, ignored, atlas.datIndex,
+    atlas.stream ? (id) => atlas.get(id) : tileTextureLookup(atlas.atlasTextures, atlas.layout),
   );
   const children = container.removeChildren();
   container.destroy();

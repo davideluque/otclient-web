@@ -4,9 +4,14 @@ import { debugConsole } from '../debugConsole';
 import { tryAutoloadFiles } from '../assetAutoload';
 import type { CompleteLoadedFiles } from '../fileLoader';
 import { buildSpriteAtlasSliced, type SpriteAtlas } from '../spriteAtlas';
+import { loadWebAssetSet, progressText, type LoadProgress, type WebAssetSet } from '../webAssets/manifest';
+import { DESKTOP_SHEET_LIMITS, type SheetLimits } from '../webAssets/sheetStore';
+import { createStreamingAtlas } from '../webAssets/streamingAtlas';
+import { loadSheet } from '../webAssets/loadSheet';
 import { setItemWireFlags } from '../net/common/itemFlags';
-import { parseDat } from '../dat';
-import { resolveVersionNumber } from '../clientVersion';
+import { parseDat, parseThings } from '../dat';
+import { ParseError } from '../parseError';
+import { resolveClientVersion, resolveVersionNumber } from '../clientVersion';
 import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
 import { parseItemKnowledge } from './itemKnowledge';
 import { OtbFlags, OtbGroups, parseOtb, type OtbFile, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
@@ -60,6 +65,12 @@ export interface AssetPipelineDeps {
    * .dat version, so the folder and the parser always match.
    */
   assetsDir?: string;
+  /** Looks for a set whose sprites load on demand; null when the folder has none. */
+  loadWebSet?: (base: string, onProgress: (progress: LoadProgress) => void) => Promise<WebAssetSet | null>;
+  /** Which .dat version the active profile uses. */
+  datVersion?: number;
+  /** Memory for sprites that load on demand. */
+  sheetLimits?: SheetLimits;
 }
 
 export interface AssetPipeline {
@@ -72,6 +83,8 @@ export interface AssetPipeline {
    * instead of inheriting the old rejection.
    */
   ready(): Promise<void>;
+  /** What is loading right now, for the login screen. Null hides it. */
+  onProgress(listener: ((text: string) => void) | null): void;
   /** Page-lifetime atlas cache — null until built (or after a failed build). */
   readonly atlas: SpriteAtlas | null;
   readonly walkOnTransitions: ReadonlyMap<number, string> | null;
@@ -150,11 +163,34 @@ function wireDataFrom76Otb(parsedOtb: OtbFile): WireData {
   };
 }
 
+/** The atlas and wire data of a set whose sprites load on demand. */
+function openWebSet(set: WebAssetSet, limits: SheetLimits): { atlas: SpriteAtlas; wireData: WireData } {
+  const named = <T>(name: string, parse: () => T): T => {
+    try {
+      return parse();
+    } catch (error) {
+      if (!(error instanceof ParseError)) throw error;
+      throw new AssetParseError(name, error);
+    }
+  };
+  const dat = named('things', () => parseThings(set.things));
+  const wireData = named('items', () => parseItemKnowledge(set.items));
+  setItemWireFlags(dat);
+  const atlas = createStreamingAtlas({
+    dat, spriteCount: set.spriteCount, sheetCount: set.sheets.length, limits,
+    load: (sheet) => loadSheet(`${set.base}/${set.sheets[sheet]}`),
+  });
+  return { atlas, wireData };
+}
+
 export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPipeline {
   const autoload = deps?.autoload ?? tryAutoloadFiles;
   const prepareWireData = deps?.prepareWireData ?? ((files, roles) => defaultPrepareWireData(files, roles));
   const buildAtlas = deps?.buildAtlas ?? buildSpriteAtlasSliced;
   const assetsDir = deps?.assetsDir;
+  const loadWebSet = deps?.loadWebSet ?? loadWebAssetSet;
+  const sheetLimits = deps?.sheetLimits ?? DESKTOP_SHEET_LIMITS;
+  let progressListener: ((text: string) => void) | null = null;
 
   let loading = false;
   let loaded = false;
@@ -179,7 +215,67 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
   };
   let gate = armGate();
 
+  function atlasBuilt(built: SpriteAtlas): void {
+    atlas = built;
+    loaded = true;
+    readyResolve?.();
+    // Consumed exactly once — re-logins re-register from scratch.
+    const pending = atlasWaiter;
+    atlasWaiter = null;
+    pending?.(built);
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
+      (window as unknown as { jameraAtlas: SpriteAtlas }).jameraAtlas = built;
+    }
+  }
+
+  /** False when the folder has no such set, so the classic files are tried. */
+  async function attemptWebSet(): Promise<boolean> {
+    const startedAt = performance.now();
+    const base = `${import.meta.env.BASE_URL}${assetsDir ?? resolveClientVersion().assetsDir}`;
+    const set = await loadWebSet(base, (progress) => progressListener?.(progressText(progress)));
+    if (!set) return false;
+    telemetry('assets-loaded', {
+      ms: Math.round(performance.now() - startedAt), bytes: set.things.byteLength + set.items.length, files: 2,
+    });
+    progressListener?.('Reading game assets…');
+    // Let the page show that first: reading the things file is one long task.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const atlasStartedAt = performance.now();
+    const opened = openWebSet(set, sheetLimits);
+    wireData = opened.wireData;
+    telemetry('atlas-ready', { ms: Math.round(performance.now() - atlasStartedAt) });
+    atlasBuilt(opened.atlas);
+    return true;
+  }
+
+  function attemptFailed(failure: Parameters<typeof recordFailure>[0], playerMessage?: string): void {
+    recordFailure(failure);
+    // The attempt failed (missing manifest, fetch error, atlas build
+    // failure): reject the gate so character-select surfaces an error,
+    // then re-arm a fresh promise for the retry the next gate call kicks.
+    // When only the atlas build failed the gate already resolved (wire
+    // flags exist, the game may proceed) and this reject is a no-op —
+    // the re-arm is what matters for the retry.
+    readyReject?.(new Error(playerMessage
+      ?? `Game assets failed to load — check public/${assetsDir ?? 'assets/<version>'}/ and retry.`));
+    gate = armGate();
+  }
+
   async function attempt(): Promise<void> {
+    if ((deps?.datVersion ?? resolveVersionNumber()) >= FIRST_VERSION_WITH_ROLES_FILE) {
+      try {
+        if (await attemptWebSet()) {
+          loading = false;
+          return;
+        }
+      } catch (err) {
+        debugConsole?.warn('[jamera] asset set failed:', err instanceof Error ? err.message : err);
+        loading = false;
+        attemptFailed('Asset loading failed', err instanceof AssetParseError ? err.message
+          : 'Could not load the game assets. Check the connection and the files on the host, then retry.');
+        return;
+      }
+    }
     let failure: 'Asset loading failed' | 'Sprite atlas build failed' = 'Asset loading failed';
     let playerMessage: string | undefined;
     const loadStartedAt = performance.now();
@@ -203,20 +299,15 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
         wireData = prepareWireData(files, roles);
         try {
           const atlasStartedAt = performance.now();
-          atlas = await buildAtlas(files.dat, files.spr);
+          const built = await buildAtlas(files.dat, files.spr);
           telemetry('atlas-ready', { ms: Math.round(performance.now() - atlasStartedAt) });
-          // Only flip `loaded` once the atlas exists — otherwise a build
+          // `loaded` only flips once the atlas exists — otherwise a build
           // failure here would permanently short-circuit the guard in
           // load(), and a re-login could never retry.
-          loaded = true;
-          readyResolve?.();
+          atlasBuilt(built);
           debugConsole?.info(
-            `[jamera] atlas cache ready (${atlas.atlasTextures.pages.size} page(s), ${atlas.layout.size} sprites)`,
+            `[jamera] atlas cache ready (${built.atlasTextures.pages.size} page(s), ${built.layout.size} sprites)`,
           );
-          // Consumed exactly once — re-logins re-register from scratch.
-          const pending = atlasWaiter;
-          atlasWaiter = null;
-          pending?.(atlas);
         } catch (err) {
           failure = 'Sprite atlas build failed';
           if (err instanceof AssetParseError) throw err;
@@ -229,13 +320,10 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
           debugConsole?.warn('[jamera] atlas build failed:', err instanceof Error ? err.message : err);
         }
         if (import.meta.env.DEV && typeof window !== 'undefined') {
-          // Dev-only DevTools hooks for poking at the parsed assets +
-          // atlas. Not exposed in prod for the same reason as
+          // Dev-only DevTools hook for poking at the parsed assets (the
+          // atlas has its own). Not exposed in prod for the same reason as
           // window.jameraClient.
           (window as unknown as { jameraAssets: JameraLoadedFiles }).jameraAssets = files;
-          if (atlas) {
-            (window as unknown as { jameraAtlas: SpriteAtlas }).jameraAtlas = atlas;
-          }
         }
       },
     }, assetsDir)
@@ -246,18 +334,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
         loading = false;
       });
 
-    if (!loaded) {
-      recordFailure(failure);
-      // The attempt failed (missing manifest, fetch error, atlas build
-      // failure): reject the gate so character-select surfaces an error,
-      // then re-arm a fresh promise for the retry the next gate call kicks.
-      // When only the atlas build failed the gate already resolved (wire
-      // flags exist, the game may proceed) and this reject is a no-op —
-      // the re-arm is what matters for the retry.
-      readyReject?.(new Error(playerMessage
-        ?? `Game assets failed to load — check public/${assetsDir ?? 'assets/<version>'}/ and retry.`));
-      gate = armGate();
-    }
+    if (!loaded) attemptFailed(failure, playerMessage);
   }
 
   return {
@@ -267,6 +344,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
       void attempt();
     },
     ready: () => gate,
+    onProgress: (listener) => { progressListener = listener; },
     get atlas() { return atlas; },
     get walkOnTransitions() { return wireData?.walkOnTransitions ?? null; },
     get sceneryIds() { return wireData?.sceneryIds ?? null; },

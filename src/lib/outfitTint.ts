@@ -41,7 +41,8 @@ export function extractSpritePixels(
 }
 
 /**
- * Compose the final tinted outfit sprite. OTClient applies four multiply
+ * Compose the final tinted outfit picture, both inputs being RGBA of the same
+ * size. OTClient applies four multiply
  * blend passes on the base layer using the layer-1 mask as a stencil:
  *   - yellow pixels (mask)   → multiply by head color
  *   - red pixels (mask)      → multiply by body color
@@ -63,9 +64,9 @@ export function tintOutfitSprite(
   const body = outfitIndexToRgb(outfit.body);
   const legs = outfitIndexToRgb(outfit.legs);
   const feet = outfitIndexToRgb(outfit.feet);
-  const out = new Uint8Array(SPRITE_BYTES);
+  const out = new Uint8Array(baseRgba.length);
 
-  for (let i = 0; i < SPRITE_BYTES; i += 4) {
+  for (let i = 0; i < baseRgba.length; i += 4) {
     const baseR = baseRgba[i];
     const baseG = baseRgba[i + 1];
     const baseB = baseRgba[i + 2];

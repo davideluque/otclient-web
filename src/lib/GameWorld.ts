@@ -489,9 +489,9 @@ export class GameWorld {
    * timers run while the world is idle. Fires no onChange: the caller
    * is already painting.
    */
-  pruneEffects(now: number): void {
+  pruneEffects(now: number, effectLifetime?: (effectId: number) => number): void {
     if (this.magicEffects.length > 0) {
-      this.magicEffects = this.magicEffects.filter((e) => now - e.startedAt < MAGIC_EFFECT_TTL_MS);
+      this.magicEffects = this.magicEffects.filter((e) => now - e.startedAt < (effectLifetime?.(e.effectId) ?? MAGIC_EFFECT_TTL_MS));
     }
     if (this.animatedTexts.length > 0) {
       this.animatedTexts = this.animatedTexts.filter((e) => now - e.startedAt < ANIMATED_TEXT_TTL_MS);

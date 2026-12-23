@@ -80,10 +80,11 @@ export interface MountOptions {
    * Awaited before entering the game world (character select). Use it to
    * gate game entry on prerequisites like the asset bundle: the first
    * map packet arrives instantly after game login and is unparseable
-   * until the .dat-derived wire flags exist. Rejection is shown as an
+   * until the .dat-derived wire flags exist. `report` replaces the status
+   * line while waiting. Rejection is shown as an
    * error and the character list re-enables.
    */
-  waitForReady?: () => Promise<void>;
+  waitForReady?: (report: (progress: string) => void) => Promise<void>;
 
   /**
    * Dev convenience: submit these credentials immediately on mount and
@@ -285,7 +286,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       try {
         if (opts.waitForReady) {
           ui.statusEl.textContent = 'Loading game assets...';
-          await opts.waitForReady();
+          await opts.waitForReady((progress) => {
+            if (generation === selectionGeneration) ui.statusEl.textContent = progress;
+          });
         }
         if (generation !== selectionGeneration) return;
         selectedCharacter = char;

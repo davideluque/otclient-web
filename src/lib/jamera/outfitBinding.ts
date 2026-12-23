@@ -6,6 +6,10 @@ import { extractSpritePixels, tintOutfitSprite } from '../outfitTint';
 import { Direction } from '../player';
 
 function drawPreview(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas | null) {
+  if (atlas?.stream) {
+    canvas.style.display = atlas.stream.paintCreature(canvas, outfit, Direction.South) ? 'block' : 'none';
+    return;
+  }
   const fg = atlas?.creatureIndex.get(outfit.lookType)?.frameGroup;
   canvas.style.display = fg ? 'block' : 'none';
   if (!fg || !atlas) return;

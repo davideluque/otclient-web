@@ -101,6 +101,26 @@ function topLevel(table: string): string {
 const numbers = (text: string) => [...text.matchAll(/(?<![\w.])\d+(?![\w.])/g)].map((m) => Number(m[0]));
 const tableKeys = (table: string) => [...topLevel(table).matchAll(/\[\s*(\d+)\s*\]\s*=/g)].map((m) => Number(m[1]));
 
+/** What `for _, value in pairs(table)` goes over: the plain numbers, and the source of every other value. */
+function tableValues(table: string): { ids: number[]; others: string[] } {
+  const ids: number[] = [];
+  const others: string[] = [];
+  let depth = 0;
+  const entries = [''];
+  for (const char of table) {
+    if ('{(['.includes(char)) depth++;
+    else if ('})]'.includes(char)) depth--;
+    if (depth === 0 && (char === ',' || char === ';')) entries.push('');
+    else entries[entries.length - 1] += char;
+  }
+  for (const entry of entries) {
+    const value = entry.replace(/^\s*(?:\[[^\]]*\]|[A-Za-z_]\w*)\s*=(?!=)/, '').trim();
+    if (/^\d+$/.test(value)) ids.push(Number(value));
+    else if (value || entry.trim()) others.push(value.replace(/\s+/g, ' '));
+  }
+  return { ids, others };
+}
+
 interface ScriptAction {
   ids: Set<number>;
   /** Bodies of the action's own functions. */
@@ -173,9 +193,15 @@ function scriptActions(script: string, library: string, unresolved: (what: strin
     return found;
   };
 
-  const loops = [...code.matchAll(/for\s+(\w+)\s*(?:,\s*(\w+)\s*)?(?:in\s+i?pairs\(([\w.]+)\)|=\s*([\w.]+)\s*,\s*([\w.]+))\s*do\b/g)].map((m) => {
+  /** `part` of a match in `code`, with its strings. */
+  const written = (match: RegExpExecArray, part: string | undefined) => {
+    if (part === undefined) return undefined;
+    const from = match.index + match[0].indexOf(part);
+    return script.slice(from, from + part.length);
+  };
+  const loops = [...code.matchAll(/for\s+(\w+)\s*(?:,\s*(\w+)\s*)?(?:in\s+i?pairs\(\s*([\w.]+|\{(?:[^{}]|\{[^{}]*\})*\})\s*\)|=\s*([\w.]+)\s*,\s*([\w.]+))\s*do\b/g)].map((m) => {
     const to = blockEnd(code, m.index + m[0].length - 'do'.length);
-    return { from: m.index, to: to < 0 ? code.length : to, variables: [m[1], m[2]], table: m[3], first: m[4], last: m[5] };
+    return { from: m.index, to: to < 0 ? code.length : to, variables: [m[1], m[2]], table: written(m, m[3]), first: m[4], last: m[5] };
   });
 
   for (const call of script.matchAll(/(\w+):id\(((?:[^()]|\([^()]*\))*)\)/g)) {
@@ -195,11 +221,17 @@ function scriptActions(script: string, library: string, unresolved: (what: strin
           continue;
         }
       }
-      const source = loop?.table && table(loop.table);
+      const source = loop?.table && (loop.table.startsWith('{') ? loop.table.slice(1, -1) : table(loop.table));
       if (loop && source) {
+        if (!field && argument !== loop.variables[0]) {
+          const values = tableValues(source);
+          values.ids.forEach((id) => ids.add(id));
+          if (values.others.length > 0) unresolved(`${call[0]}, where ${argument} is ${values.others.join(', ')}`);
+          if (values.ids.length + values.others.length > 0) continue;
+        }
         const found = field
           ? [...source.matchAll(new RegExp(`\\b${field[2]}\\s*=\\s*\\{([^}]*)\\}`, 'g'))].flatMap((m) => numbers(m[1]))
-          : argument === loop.variables[0] ? tableKeys(source) : numbers(topLevel(source));
+          : argument === loop.variables[0] ? tableKeys(source) : [];
         if (found.length > 0) { found.forEach((id) => ids.add(id)); continue; }
       }
       const value = /^[A-Za-z_][\w.]*$/.test(argument) && !loop ? constant(argument) : null;

@@ -2,7 +2,7 @@
 // What the server would say is written straight into the game socket, so each state is exact.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, press, tap} from './controller-flow.mjs';
+import {fakeController, openMenu, press, tap} from './controller-flow.mjs';
 
 const CROSS = 0, L1 = 4, L2 = 6, OPTIONS = 9;
 const spells = ['exori','exura gran','action:next','utani hur','utamo vita','exevo flam hur',
@@ -143,12 +143,19 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await hear(page, ...stats({hp:171, max:445, level:60, percent:37, mana:62, maxMana:1420}));
     await page.waitForTimeout(1200);
     await expect(page.locator('.hud-danger')).toBeHidden();
+    // The bar drops at once; what was lost stays in view for a moment. Watched frame by frame: a slow machine can miss the moment.
+    await page.evaluate(() => {
+      const width = part => document.querySelector('.hud .hp ' + part).getBoundingClientRect().width;
+      window.mostLost = 0;
+      requestAnimationFrame(function watch() {
+        window.mostLost = Math.max(window.mostLost, width('.trail') - width('.fill'));
+        requestAnimationFrame(watch);
+      });
+    });
     await hear(page, ...stats({hp:97, max:445, level:60, percent:37, mana:62, maxMana:1420}));
     await icons(1 | 128);
-    // The bar drops at once; what was lost stays in view for a moment.
     const wide = part => page.locator('.hud .hp ' + part).evaluate(el => el.getBoundingClientRect().width);
-    await page.waitForTimeout(300);
-    expect(await wide('.trail')).toBeGreaterThan(await wide('.fill'));
+    await expect.poll(() => page.evaluate(() => window.mostLost)).toBeGreaterThan(10);
     await expect(page.locator('.hud-heart')).toBeVisible();
     await expect(page.locator('.hud-danger')).toBeVisible();
     await shot('status-low');
@@ -157,6 +164,138 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await shot('status-icons');
   });
 }
+
+for (const [width,height] of [[1280,720],[1920,1080]]) {
+  test('the minimap is framed at the right, under open panels, and the menu button is Options at ' + width, async ({page}, info) => {
+    await enter(page,width,height);
+    const map = page.locator('.minimap');
+    await expect(map).toBeVisible();
+    const b = await box(map);
+    expect(b.width).toBeGreaterThan(width * .13);
+    expect(b.x + b.width).toBeLessThanOrEqual(width * .95 + 1);
+    expect(b.y).toBeGreaterThanOrEqual(height * .05 - 1);
+    await expect(map.locator('.close-btn')).toBeHidden();
+    await expect(page.locator('.game-menu-btn')).toBeHidden();
+    await tap(page,OPTIONS);
+    await expect(page.locator('.game-menu-pane.open')).toBeVisible();
+    // Whatever opens lies over the map.
+    const top = await page.evaluate(([x,y]) => !!document.elementFromPoint(x,y).closest('.minimap'), [b.x + b.width/2, b.y + b.height/2]);
+    expect(top).toBe(false);
+    await page.screenshot({path:info.outputPath('menu-over-map-' + width + '.png')});
+    // The old equipment panel stays away: the menu opens the controller's own inventory.
+    await expect(page.locator('.inventory-pane')).toBeHidden();
+    const inventory = page.locator('.inventory-screen');
+    await page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}).click();
+    await expect(inventory).toBeVisible();
+    await expect(page.locator('.inventory-pane')).toBeHidden();
+    await tap(page,1); // Circle is Back.
+    await expect(inventory).toBeHidden();
+  });
+}
+
+test('a phone that chose the big screen keeps readable bars, all condition icons and the map apart', async ({page}, info) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.display.layout','big'));
+  await enter(page,390,844,'tv=0');
+  await expect(page.locator('html.tv-layout')).toHaveCount(1);
+  await hear(page, ...stats({hp:1745, max:1820, level:120, percent:63, mana:2435, maxMana:2600}));
+  await hear(page, 0xa2, 255); // Everything at once.
+  await page.waitForTimeout(400);
+  await page.screenshot({path:info.outputPath('phone-big-screen-390.png')});
+  const sizes = await page.locator('.hud .num, .hud .num small').evaluateAll(all => all.map(n => parseFloat(getComputedStyle(n).fontSize)));
+  expect(Math.min(...sizes)).toBeGreaterThan(11);
+  const map = await box(page.locator('.minimap')), menu = await box(page.locator('.game-menu-btn'));
+  const chips = page.locator('.status-bar .chip.on svg');
+  await expect(chips).toHaveCount(8);
+  for (const other of [page.locator('.hud'), page.locator('.hud .hp .num'), ...await chips.all()]) {
+    const b = await box(other);
+    expect(b.x + b.width).toBeLessThanOrEqual(390);
+    expect(overlap(b,map)).toBe(false);
+    expect(overlap(b,menu)).toBe(false);
+  }
+});
+
+test('a phone with a pad shows every spell button and the notes, wide and tall', async ({page}, info) => {
+  await enter(page,844,390,'gamepad=1');
+  await tap(page,1); // The client takes the pad at its first press.
+  const hud = page.locator('.controller-hud');
+  for (const [width,height] of [[844,390],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await press(page,L1); await press(page,L2); // The empty set has a note.
+    const note = page.locator('.controller-hud-empty');
+    await expect(note).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({path:info.outputPath('phone-pad-' + width + '.png')});
+    const modes = await box(page.locator('.combat-modes'));
+    for (const part of [note, ...await hud.locator('ul.on li').all()]) {
+      const b = await box(part);
+      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.y + b.height).toBeLessThanOrEqual(height);
+      expect(overlap(b,modes)).toBe(false);
+    }
+    expect(overlap(await box(note), await box(page.locator('.game-menu-btn')) ?? {x:-9,y:-9,width:0,height:0})).toBe(false);
+    await press(page,L1,false); await press(page,L2,false);
+  }
+});
+
+test('mouse play keeps the menu button and the small minimap at the left', async ({page}) => {
+  await enter(page,1280,720,'tv=0');
+  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await expect(page.locator('.game-menu-btn')).toBeVisible();
+  const map = await box(page.locator('.minimap'));
+  expect([Math.round(map.x), Math.round(map.y)]).toEqual([8,112]);
+  expect([Math.round((await box(page.locator('.hud'))).x), Math.round((await box(page.locator('.hud'))).y)]).toEqual([8,8]);
+  await expect(page.locator('.minimap .close-btn')).toBeVisible();
+});
+
+test('walking changes nothing in the HUD and adds no layout work', async ({page}, info) => {
+  test.setTimeout(120_000);
+  await enter(page,1280,720);
+  await openMenu(page);
+  await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+  await page.locator('.full-chat-input-row input').fill('fixture record steps');
+  await page.locator('.full-chat-input-row button').click();
+  await page.locator('.full-chat-close').click();
+  await page.waitForFunction(() => window.jameraWorld.getTile(100,100,7)?.items[0]?.id === 101);
+  await page.waitForTimeout(9000); // The chat preview has gone.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name,m.value]));
+  async function walk(direction) {
+    const before = await metrics();
+    const seen = await page.evaluate(direction => new Promise(done => {
+      const world = window.jameraWorld, from = world.playerY;
+      const parts = ['.hud','.status-bar','.minimap','.controller-hud','.controller-hud-notes','.chat-glance-stack'];
+      const changes = [];
+      const watch = new MutationObserver(list => list.forEach(m => changes.push(m.type + ' ' + (m.target.className || m.target.nodeName) + ' ' + (m.attributeName ?? ''))));
+      for (const part of parts) for (const el of document.querySelectorAll(part)) watch.observe(el,{subtree:true,childList:true,characterData:true,attributes:true});
+      const button = window.testPad.buttons[direction];
+      Object.assign(button,{pressed:true,value:1});
+      const start = performance.now();
+      let frames = 0;
+      requestAnimationFrame(function frame() {
+        frames++;
+        if (performance.now() - start < 5000) { requestAnimationFrame(frame); return; }
+        Object.assign(button,{pressed:false,value:0});
+        watch.disconnect();
+        const moving = document.getAnimations().flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k)));
+        done({tiles:Math.abs(world.playerY - from),frames,changes,moving:[...new Set(moving)]});
+      });
+    }),direction);
+    const after = await metrics();
+    await page.waitForTimeout(1500);
+    return {...seen, layouts:after.LayoutCount - before.LayoutCount, layoutMs:(after.LayoutDuration - before.LayoutDuration) * 1000,
+      styleMs:(after.RecalcStyleDuration - before.RecalcStyleDuration) * 1000};
+  }
+  const shown = await walk(12);
+  await page.addStyleTag({content:'.hud,.status-bar,.minimap,.controller-hud,.controller-hud-notes,.chat-glance-stack{display:none!important}'});
+  const hidden = await walk(13);
+  console.log(JSON.stringify({shown,hidden}));
+  await info.attach('walking',{body:JSON.stringify({shown,hidden}),contentType:'application/json'});
+  expect(shown.tiles).toBeGreaterThan(2);
+  // The minimap repaints its canvas; no element changes, except the short prompt that belongs to the tile ahead.
+  expect(shown.changes.filter(c => !c.includes('controller-world-action'))).toEqual([]);
+  expect(shown.moving.filter(p => !['transform','opacity','offset','computedOffset','easing','composite'].includes(p))).toEqual([]);
+});
 
 test('a cooldown sweep keeps its place while the player uses the mouse', async ({page}) => {
   await enter(page,1280,720);

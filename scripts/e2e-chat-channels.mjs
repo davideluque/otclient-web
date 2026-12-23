@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, select, tap } from './controller-flow.mjs';
+import { fakeController, openMenu, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // Both mocks answer the channel list (0x97 → 0xAB), joins (0x98 → 0xAC),
@@ -50,7 +50,7 @@ async function login860(page) {
 }
 
 async function openFullChat(page) {
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(page.locator('.full-chat.open')).toBeVisible();
 }

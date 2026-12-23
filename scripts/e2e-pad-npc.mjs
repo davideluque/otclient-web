@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, tap } from './controller-flow.mjs';
+import { fakeController, openMenu, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // #694: with only the controller, walk up to an NPC, see the prompt, talk,
@@ -39,7 +39,7 @@ async function walkEastTo(page, x) {
 }
 
 async function sayThroughChat(page, text) {
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill(text);
   await page.locator('.full-chat-input-row button').click();

@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {walkthrough} from './controller-walkthrough.mjs';
-import {fakeController,press,select,tap} from './controller-flow.mjs';
+import {fakeController, openMenu, press, select, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 import {installClock} from './test-clock.mjs';
 
@@ -12,7 +12,7 @@ async function neutral(page) {
   await page.evaluate(() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 }
 async function openChat(page) {
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Chat',exact:true}).click();
 }
 async function ackCount(page,text,count) {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, press, tap, tapStick } from './controller-flow.mjs';
+import { fakeController, openMenu, press, tap, tapStick } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 test('the controller probe waits for complete frames and keeps each game socket separate', async ({page}) => {
@@ -59,7 +59,7 @@ test('walking out of sight removes monsters from the open Battle list', async ({
   await page.getByLabel('Password', {exact:true}).fill('1');
   await page.getByRole('button', {name:'Log in'}).click();
   await page.getByRole('button', {name:/Trinity/}).click();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button', {name:'Battle', exact:true}).click();
   const rat = page.locator('.battle-list').getByText('Rat', {exact:true});
   await expect(rat).toBeVisible();

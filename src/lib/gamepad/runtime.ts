@@ -59,8 +59,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     document.addEventListener('webOSRelaunch', relaunch);
   }
   document.documentElement.classList.add('pad-active');
+  let id: string | null = null;
+  let profile: Profile | null = null;
+  let controllerPaused = false;
+  /** A pad is there, works and is the input in use. `pad-input` alone also covers a TV with only its remote. */
+  function markPlaying() {
+    document.documentElement.classList.toggle('pad-playing', input.pad && id !== null && profile !== null && !controllerPaused);
+  }
   const input = followInput(pad => {
     document.documentElement.classList.toggle('pad-input', pad);
+    markPlaying();
     if (!pad) reset();
     options.inputChanged?.(pad);
   }, tv);
@@ -216,8 +224,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     label.textContent = 'Build ' + stamp;
     menu.appendChild(label);
   }
-  let id: string | null = null;
-  let profile: Profile | null = null;
   let scope: HTMLElement | null = null;
   let dirty = true;
   const arrowKeys = ['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];
@@ -237,7 +243,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let suspended = false;
   const blur = () => { suspended = true; reset(); };
   const focus = () => { suspended = false; reset(); };
-  let controllerPaused = false;
   let retryOnPress = false;
   let rescue: ReturnType<typeof dialog> | null = null;
 
@@ -275,7 +280,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; }
+  function reset() { padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; markPlaying(); }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
@@ -382,6 +387,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hint.hidden = id !== null;
       stopWizard();
       profile = pad ? loadProfile(pad) : null;
+      markPlaying();
       if (pad && disconnectedPad) closePadNotice();
       // A TV asks the player to reconnect. A computer goes back to keyboard and mouse without a dialog (below).
       if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
@@ -675,7 +681,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy();
-      document.documentElement.classList.remove('tv-modal-open', 'pad-input');
+      document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);

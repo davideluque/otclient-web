@@ -3,7 +3,7 @@ import { checkLayout } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
-import { controllerFlow, fakeController, press, select, tap, tapStick, verifyHatRoll } from './controller-flow.mjs';
+import { controllerFlow, fakeController, openMenu, press, select, tap, tapStick, verifyHatRoll } from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -160,8 +160,7 @@ test('attached pad leaves keyboard walk and remote activation available', async 
   await page.keyboard.down('ArrowRight');
   try { await expect.poll(() => page.evaluate(() => window.mockReplies.east)).toBeGreaterThan(0); }
   finally { await page.keyboard.up('ArrowRight'); }
-  await page.locator('.game-menu-btn').focus();
-  await page.keyboard.press('Enter');
+  await openMenu(page);
   await expect(page.locator('.game-menu-pane.open')).toBeVisible();
   await page.waitForTimeout(200); // The following input is a separate press.
   await page.evaluate(() => {
@@ -282,7 +281,7 @@ test('pre-world errors and rejections show their message locally and forward onl
 
 test('Battle stays open during controller and keyboard walking', async ({page}) => {
   await fallbackSession(page);
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Battle',exact:true}).click();
   const battle = page.locator('.battle-list');
   await expect(battle).toBeVisible();
@@ -296,7 +295,7 @@ test('Battle stays open during controller and keyboard walking', async ({page}) 
   try { await expect.poll(() => page.evaluate(() => window.mockReplies.east)).toBeGreaterThan(before); }
   finally { await page.keyboard.up('ArrowRight'); }
   await expect(battle).toBeVisible();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Battle',exact:true}).click();
   await expect(battle).toBeHidden();
 });
@@ -346,7 +345,7 @@ test('pad navigation keeps editable fields unfocused and pointer entry stays nat
 test('TV battle list clears the minimap and combat modes are available in Settings', async ({page}, info) => {
   test.setTimeout(90000);
   await fallbackSession(page);
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Battle',exact:true}).click();
   for (const [width,height] of [[1280,720],[1920,1080]]) {
     await page.setViewportSize({width,height});
@@ -354,7 +353,10 @@ test('TV battle list clears the minimap and combat modes are available in Settin
       .toBe(Math.round(height*.05) + 'px');
     const battle = await page.locator('.battle-list').boundingBox();
     const minimap = await page.locator('.minimap').boundingBox();
-    expect(battle.y).toBeGreaterThan(minimap.y + minimap.height);
+    // The minimap has the right side, the battle list the left under the bars.
+    expect(battle.x + battle.width).toBeLessThan(minimap.x);
+    const bars = await page.locator('.hud .xp').boundingBox();
+    expect(battle.y).toBeGreaterThan(bars.y + bars.height);
     expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(21);
     await expect(page.locator('.controller-hud ul.on li')).toHaveText([
       '✕ exura','○ exura vita','□ utevo lux','△ exana pox','R1 utamo vita','R2 utani hur',
@@ -363,7 +365,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   }
   await page.setViewportSize({width:1280,height:720});
   await expect(page.locator('.combat-modes')).toBeHidden();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await tapStick(page,15); // Settings opens on the section list at Combat; right goes in.
   const stance = page.getByRole('group',{name:'Fight stance'});
@@ -453,7 +455,7 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   checkpoint('Login and world HUD');
   await fallbackSession(page);
   checkpoint('Navigate to the controller input tester');
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   if (production) await expect(page.locator('.tv-build-stamp')).toHaveText(/Build [0-9a-f]{7,12} · \d{4}-/);
   const menu = page.locator('.game-menu-pane');
   await expect(menu.getByRole('button',{name:'Controller input tester'})).toHaveCount(0);
@@ -572,7 +574,7 @@ test('rolling a calibrated hat from north to northeast walks diagonally', async 
 
 test('a named slot uses combat targeting, appears on the HUD, and never says its binding', async ({page}) => {
   await fallbackSession(page);
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Controller spells',exact:true}).click();
   await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
   await page.getByRole('button',{name:'Target next monster',exact:true}).click();
@@ -655,8 +657,7 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
 }
 test('a right-stick assignment and Classic sticks use their distinct targets', async ({page}) => {
   await fallbackSession(page);
-  const menu = page.locator('.game-menu-btn');
-  await menu.click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Controller spells',exact:true}).click();
   await page.getByRole('button',{name:'Stick and touchpad bindings'}).click();
   await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
@@ -671,7 +672,7 @@ test('a right-stick assignment and Classic sticks use their distinct targets', a
   await page.waitForTimeout(600);
   expect(await targets()).toEqual([1073741825]);
   await page.evaluate(() => { window.testPad.axes[2] = 0; });
-  await menu.click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('tab',{name:'Controller',exact:true}).click();
   await page.getByRole('switch',{name:'Classic sticks'}).click();

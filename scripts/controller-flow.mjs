@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
 
+/** Opens or closes the game menu. While a pad is in use its button is not on screen; Options presses it like this. */
+export async function openMenu(page) {
+  const button = page.locator('.game-menu-btn');
+  await button.waitFor({state:'attached'});
+  if (await button.isVisible()) await button.click();
+  else await page.evaluate(() => document.querySelector('.game-menu-btn').click());
+}
+
 // These functions are also serialized into Chromium 79 by Puppeteer 2.
 export function fakeController() {
   const pad = {

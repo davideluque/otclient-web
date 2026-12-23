@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { walkthrough } from './controller-walkthrough.mjs';
-import { fakeController, press, select, tap } from './controller-flow.mjs';
+import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 async function enter(page,width,height,fixture,checkpoint) {
@@ -15,7 +15,7 @@ async function enter(page,width,height,fixture,checkpoint) {
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
   checkpoint?.('Open chat and await the world fixture');
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill(fixture);
   await page.locator('.full-chat-input-row button').click();
@@ -122,7 +122,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const prompt = page.locator('.controller-world-action');
     await face(page,1);
     await expect(prompt).toHaveText('R3 · Open');
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('tab',{name:'Controller',exact:true}).click();
     const highlight = page.getByRole('switch',{name:'Highlight the tile I can interact with'});

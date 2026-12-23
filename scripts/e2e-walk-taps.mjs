@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, tap } from './controller-flow.mjs';
+import { fakeController, openMenu, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 import { installClock } from './test-clock.mjs';
 
@@ -55,7 +55,7 @@ test('road taps held past 300 ms still walk one tile each (#449)', async ({page}
   await page.getByLabel('Password', {exact:true}).fill('1');
   await page.getByRole('button', {name:'Log in'}).click();
   await page.getByRole('button', {name:/Trinity/}).click();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
   await page.locator('.full-chat-input-row input').fill('fixture record steps');
   await page.locator('.full-chat-input-row button').click();

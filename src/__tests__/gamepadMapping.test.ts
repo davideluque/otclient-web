@@ -146,3 +146,22 @@ it('waits for the default L3 tap to end before selecting the next monster', () =
   expect(frame(['l3'], 'game', 20).actions).toEqual([]);
   expect(frame([], 'game', 120).actions).toEqual(['next']);
 });
+
+it('dispatches a Quick chat slot once and stops the walk, leaving Create unchanged', () => {
+  const bindings = Array<string>(24).fill('');
+  bindings[8] = 'action:quick-chat';
+  let state = idle();
+  const frame = (buttons: Button[], time = 0) => {
+    state = mapFrame(state, {pressed:new Set(buttons), left:[0,0],right:[0,0]}, 'game', bindings, time);
+    return state;
+  };
+  frame([]);
+  const press = frame(['l1','square','up']);
+  expect(press.actions).toEqual(['quick-chat']);
+  expect(press.held).toBeNull();
+  expect(frame(['l1','square','up'],500).actions).toEqual([]);
+  frame([]);
+  expect(frame(['create']).actions).toEqual(['sheet']);
+  frame([]);
+  expect(frame(['l1','create']).actions).toEqual(['phrases']);
+});

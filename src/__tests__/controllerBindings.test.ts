@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest';
 import { loadBindings, saveBindings } from '../lib/gamepad/bindings';
+import { defaultGestures } from '../lib/gamepad/gestures';
+import { loadGestures, saveGestures } from '../lib/gamepad/gesturePreferences';
 import { createControllerHUD } from '../lib/gamepad/hud';
 import { saveSpellSlots } from '../lib/spells';
 afterEach(() => localStorage.clear());
@@ -52,4 +54,17 @@ it('preserves known assignments when another version saved a retired slot action
   loaded[2] = 'exura';
   saveBindings(loaded);
   expect(loadBindings()[5]).toBe('exori');
+});
+
+it('keeps Quick chat out of the defaults and round-trips a saved assignment', () => {
+  expect(loadBindings()).not.toContain('action:quick-chat');
+  expect(Object.values(defaultGestures(false)).some(g => g.press === 'action:quick-chat' || g.hold === 'action:quick-chat')).toBe(false);
+  const values = loadBindings();
+  values[9] = 'action:quick-chat';
+  saveBindings(values);
+  expect(loadBindings()).toEqual(values);
+  const gestures = loadGestures(false);
+  gestures.touchpad.press = 'action:quick-chat';
+  saveGestures(false, gestures);
+  expect(loadGestures(false).touchpad.press).toBe('action:quick-chat');
 });

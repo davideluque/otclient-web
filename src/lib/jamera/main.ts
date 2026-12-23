@@ -768,6 +768,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             () => ({x:world.playerX,y:world.playerY,z:world.playerZ}), id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Container) === true,
             id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from));
           if (teardownStats?.health != null) controller.health(teardownStats.health);
+          controller.bindChat(world,client.getProtocol().creature.isNpcId);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world));
         };

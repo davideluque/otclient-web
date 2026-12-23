@@ -94,3 +94,9 @@ it('opens the letters page with QWERTY rows and preserves every printable ASCII 
     scope.remove();
   }
 });
+
+it('stays on a phrase row horizontally and visits the adjacent row vertically', () => {
+  const rects = [[0,0],[400,50],[0,100]].map(([left,top]) => ({left,top,width:80,height:40} as DOMRect));
+  expect(neighbour(rects,0,Direction.South,true)).toBe(1);
+  expect(neighbour(rects,1,Direction.West,true)).toBe(1);
+});

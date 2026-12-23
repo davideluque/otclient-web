@@ -15,7 +15,7 @@ import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
-import { classicSticksHint, leaveLootHint, shopLegendHint } from '../controllerHints';
+import { classicSticksHint, leaveLootHint } from '../controllerHints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
@@ -450,7 +450,8 @@ const login = mountLoginScreen(root, {
       // Same lazy atlas read as the container pane above.
       renderThumb,
       // Button names come from the controller once it has loaded, never imported up front.
-      padLegend: () => controller ? shopLegendHint(controller.buttonName) : null,
+      buttonName: () => controller?.buttonName ?? null,
+      capacity: () => teardownStats?.capacity ?? null,
       npcName: () => onlyNpcInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
         world.getAllCreatures(), client.getProtocol().creature.isNpcId),
     });
@@ -687,7 +688,7 @@ const login = mountLoginScreen(root, {
           // refuses, frames keep arriving and logoutIntent lapses.
         },
       },
-    ], hp => controller?.health(hp));
+    ], hp => { controller?.health(hp); teardownShop?.refresh(); });
     controller?.stampMenu();
     playtest?.enterGame({
       world,

@@ -8,6 +8,8 @@ import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
+/** Buttons a `data-pad-input` panel receives besides the D-pad, activate and back. */
+const panelButtons = ['l1','r1','l2','r2','square','triangle'] as const;
 export interface NpcShopHost {
   isOpen(): boolean;
   /** Whose shop is open, or null when none is or the server does not say (8.60). */
@@ -15,9 +17,9 @@ export interface NpcShopHost {
   close(): void;
 }
 import { gestureLabel, gestureNames } from './gestures';
-import { buttonName, familyChoice, liveText, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
+import { activeFamily, buttonName, familyChoice, liveText, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { idle, mapFrame, transferPaneFocus } from './mapping';
-import { back, closeDialog, dialog, focusAction, observeSurfaces, topSurface } from './focus';
+import { back, closeDialog, dialog, focusAction, observeSurfaces, padInputTo, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD } from './hud';
 import { followInput, padUseEdges } from './inputSource';
@@ -182,6 +184,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const duplicateMs = configuredWindow !== null && Number.isFinite(Number(configuredWindow))
     ? Math.max(0, Math.min(250, Number(configuredWindow))) : 80;
   const padKeys = new Map<string, number>();
+  let heldPanelButton: { button: typeof panelButtons[number]; repeatAt: number } | null = null;
   const remoteKeys = new Map<string, number>();
   function recentRemote(key: string) {
     const at = remoteKeys.get(key);
@@ -200,6 +203,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // Drawn in the big-screen layout only (controller.css hides it elsewhere).
   const guide = document.createElement('aside');
   guide.className = 'tv-button-guide';
+  // Panels outside the controller code redraw their button names on this.
+  const stopFamily = onFamilyChange(() => { document.documentElement.dataset.padFamily = activeFamily(); });
   const stopGuideNames = liveText(guide, () => 'D-pad Navigate   ·   ' + buttonName('cross') + ' Select   ·   ' + buttonName('circle') + ' Back');
   document.body.appendChild(guide);
   const observer = observeSurfaces(() => { dirty = true; });
@@ -207,7 +212,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (dirty) {
       scope = topSurface();
       dirty = false;
-      guide.hidden = !scope || scope.matches('.settings-pane');
+      guide.hidden = !scope || scope.matches('.settings-pane,.gp-panel'); // These carry their own hints.
       document.documentElement.classList.toggle('tv-modal-open', !!scope);
     }
     return scope;
@@ -387,15 +392,20 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         return;
       }
     }
-    // L1 and R1 switch the shop between Buy and Sell.
-    if (ui?.matches('.shop-pane') && state.connected && state.mode === next.mode) {
-      const shortcut = (['l1','r1'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
-      if (shortcut) {
+    // The game's panels: shoulders change the tab, triggers the selected value.
+    if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
+      const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key));
+      if (button) heldPanelButton = {button, repeatAt: now + 400};
+      else if (heldPanelButton && !next.pressed.has(heldPanelButton.button)) heldPanelButton = null;
+      const repeat = !button && heldPanelButton !== null && now >= heldPanelButton.repeatAt
+        && (heldPanelButton.button === 'l2' || heldPanelButton.button === 'r2');
+      if (heldPanelButton && (button || repeat)) {
+        if (repeat) heldPanelButton.repeatAt = now + 90;
         state = next;
-        ui.querySelector<HTMLButtonElement>('[data-shop-side="' + (shortcut === 'l1' ? 'buy' : 'sell') + '"]')?.click();
+        padInputTo(ui, heldPanelButton.button, repeat);
         return;
       }
-    }
+    } else heldPanelButton = null;
     if (ui?.classList.contains('pad-keyboard') && state.connected && state.mode === next.mode) {
       const shortcut = (['options', 'square', 'triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
       if (shortcut) {
@@ -459,7 +469,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
   }, undefined, undefined, undefined, options.firstPad);
   function keydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog]')) {
+    if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {
       e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope(), false);
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -477,7 +487,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         return;
       }
       const direction = arrowKeys.indexOf(e.key);
-      if (profile && !wizard && (direction >= 0 || e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button,.pad-field-target'))) {
+      if (profile && !wizard && (direction >= 0 || e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button,.pad-field-target,[data-gp-list]'))) {
         remoteKeys.set(e.key, performance.now());
       }
       // Keep native horizontal caret movement. Vertical remote keys can leave a login field
@@ -596,7 +606,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     showSpellTip() { spellTip.showAgain(); },
     useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
-      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); input.destroy();
+      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy();
       document.documentElement.classList.remove('tv-modal-open', 'pad-input');
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);

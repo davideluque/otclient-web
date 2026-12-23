@@ -223,7 +223,7 @@ export async function checkLayout(page, info, width, height) {
   await fixture('shop');
   await safe(page.locator('.shop-pane'));
   await shot('shop');
-  await page.getByRole('button',{name:'Close shop'}).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.shop-pane')).toBeHidden();
   await fixture('letter');
   await safe(page.locator('.text-window .card'));

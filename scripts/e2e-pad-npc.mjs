@@ -100,32 +100,34 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(talk.locator('.npc-talk-log')).toContainText('Sam: Hello, Trinity!');
   await expect.poll(() => focused(page)).toBe('Trade');
 
-  // ✕ on Trade: the shop opens with its first entry focused.
+  // ✕ on Trade: the shop opens with its first entry selected.
   await tap(page, 0);
   const shop = page.locator('.shop-pane');
+  const chosen = shop.locator('.row[aria-selected=true]');
   await expect(shop).toBeVisible();
   await expect(talk).toBeHidden();
   await insideSafeArea(page, '.shop-pane');
-  await expect(shop.locator('.pad-legend')).toBeVisible();
-  await expect.poll(() => focused(page)).toContain('bag');
-  await expect(shop.locator('.money')).toHaveText('50 gp');
+  await expect(shop.locator('.gp-hints')).toBeVisible();
+  await expect(page.locator('.tv-button-guide')).toBeHidden(); // one line of hints only
+  await expect(chosen).toContainText('Bag');
+  await expect(shop.locator('.money')).toHaveText('Gold 50');
 
-  // Buy one bag: ✕ opens the amount sheet focused on 1, ✕ buys.
+  // R2 and L2 change the amount, ✕ buys it.
+  await page.waitForTimeout(300); // a press right after opening is not a purchase
+  await tap(page, 7);
+  await expect(shop.locator('output')).toHaveText('2');
+  await tap(page, 6);
+  await expect(shop.locator('output')).toHaveText('1');
   await tap(page, 0);
-  await expect(page.locator('.action-sheet')).toBeVisible();
-  await expect.poll(() => focused(page)).toBe('Buy 1 — 4 gp');
-  await tap(page, 0);
-  await expect(shop.locator('.money')).toHaveText('46 gp');
-  await expect.poll(() => focused(page)).toContain('bag');
+  await expect(shop.locator('.money')).toHaveText('Gold 46');
+  await expect(chosen).toContainText('Bag');
 
   // R1 switches to Sell; sell the bag just bought.
   await tap(page, 5);
   await expect(shop.locator('[data-shop-side="sell"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => focused(page)).toContain('bag');
+  await expect(chosen).toContainText('Bag');
   await tap(page, 0);
-  await expect.poll(() => focused(page)).toBe('Sell 1 — 2 gp');
-  await tap(page, 0);
-  await expect(shop.locator('.money')).toHaveText('48 gp');
+  await expect(shop.locator('.money')).toHaveText('Gold 48');
 
   // ○ closes the shop and the conversation comes back on Trade; ○ again says bye.
   await tap(page, 1);
@@ -146,7 +148,7 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(page.locator(prompt)).toHaveText('Sam is too far away to talk.');
 });
 
-test('taking damage in the shop drops the amount sheet, shop and conversation and gives walking back', async ({page}) => {
+test('taking damage in the shop drops the shop and conversation and gives walking back', async ({page}) => {
   await enter(page);
   const x = await walkEastTo(page, 104);
   await sayThroughChat(page, 'fixture npc');
@@ -160,13 +162,8 @@ test('taking damage in the shop drops the amount sheet, shop and conversation an
   await expect.poll(() => focused(page)).toBe('Trade');
   await tap(page, 0);
   await expect(page.locator('.shop-pane')).toBeVisible();
-  await expect.poll(() => focused(page)).toContain('bag');
-  await tap(page, 0);
-  await expect(page.locator('.action-sheet')).toBeVisible();
-
   // A hit lands: everything closes without a word, and the left stick walks again.
   await sayRaw(page, 'fixture npc hit');
-  await expect(page.locator('.action-sheet')).toHaveCount(0);
   await expect(page.locator('.shop-pane')).toBeHidden();
   await expect(page.locator('.npc-talk')).toHaveCount(0);
   await expect(page.locator(prompt)).toHaveText('Under attack: left the conversation.');

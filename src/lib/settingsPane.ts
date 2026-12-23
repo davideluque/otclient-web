@@ -1,3 +1,4 @@
+import './ui/fonts.css';
 import './settings.css';
 
 export type SettingsSection = 'Gameplay' | 'Combat' | 'Display' | 'Controller' | 'Sound' | 'Advanced';

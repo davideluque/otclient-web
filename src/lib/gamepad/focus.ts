@@ -1,4 +1,5 @@
 import { Direction } from '../player';
+import type { PadInput, PadInputDetail } from '../ui/gamePanel';
 import { markSyntheticBack } from '../syntheticBack';
 import { buttonName, liveText } from './buttonNames';
 
@@ -130,7 +131,7 @@ export function dialog(title: string) {
 // entry from real gamepad edges even on browsers that ignore scripted click.
 let adjusting: HTMLInputElement | null = null;
 const gridOrigin = new WeakMap<HTMLElement, HTMLElement>();
-function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
+export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
   gridOrigin.set(scope,field);
   const panel = dialog(field.getAttribute('aria-label') || 'Enter text');
   const secret = field instanceof HTMLInputElement && field.type === 'password';
@@ -243,7 +244,14 @@ function focusFromPad(scope: HTMLElement, item: HTMLElement) {
   target.focus({ preventScroll: true });
 }
 
+/** Offers a button to a surface with its own controls (`data-pad-input`); true when it took it. */
+export function padInputTo(scope: HTMLElement, input: PadInput, repeat = false): boolean {
+  return scope.dataset.padInput !== undefined
+    && !scope.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input', { cancelable: true, detail: { input, repeat } }));
+}
+
 export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true, repeat = false): void {
+  if (padInputTo(scope, action === 'activate' ? action : (['up','right','down','left'] as const)[action], repeat)) return;
   if (scope.matches('.settings-pane')) {
     const command = action === 'activate' ? action : ['up','right','down','left'][action];
     scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:command,pad:fromPad,repeat}}));
@@ -290,6 +298,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
 
 export function back(scope: HTMLElement | null, fromPad = true): void {
   if (!scope) { document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); return; }
+  if (padInputTo(scope, 'back')) return;
   if (scope.matches('.settings-pane')) {
     scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'back',pad:fromPad}}));
     return;

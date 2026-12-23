@@ -14,6 +14,7 @@ export interface ShopBindingHandle {
 
 export interface ShopBindingOptions {
   renderThumb?: ShopPaneOptions['renderThumb'];
+  padLegend?: ShopPaneOptions['padLegend'];
 }
 
 /** Server-side bound (SHOPMODULE_MAX_WINDOW_AMOUNT); requests above it are rejected. */
@@ -81,6 +82,7 @@ export function bindShop(
     };
     pane = createShopPane(parent, {
       renderThumb: opts.renderThumb,
+      padLegend: opts.padLegend,
       onClose: () => closeWindow(),
       onItemTap: (side: ShopSide, item: ShopItem, ownedCount: number) => {
         const unitPrice = side === 'buy' ? item.buyPrice : item.sellPrice;

@@ -13,7 +13,7 @@ import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
-import { classicSticksHint, leaveLootHint } from '../controllerHints';
+import { classicSticksHint, leaveLootHint, shopLegendHint } from '../controllerHints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
@@ -429,6 +429,8 @@ const login = mountLoginScreen(root, {
     teardownShop = bindShop(client, document.body, {
       // Same lazy atlas read as the container pane above.
       renderThumb,
+      // Button names come from the controller once it has loaded, never imported up front.
+      padLegend: () => controller ? shopLegendHint(controller.buttonName) : null,
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();

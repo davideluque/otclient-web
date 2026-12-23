@@ -10,7 +10,6 @@
 import type { ShopItem } from './net/common/types';
 import type { OpenShop } from './shop';
 import { makeDraggable } from './draggable';
-import { buttonName } from './gamepad/buttonNames';
 
 export type ShopSide = 'buy' | 'sell';
 
@@ -21,6 +20,11 @@ export interface ShopPaneOptions {
   onItemTap?: (side: ShopSide, item: ShopItem, ownedCount: number) => void;
   /** Player tapped ✕. */
   onClose?: () => void;
+  /**
+   * The controller legend, named for the pad in use, or null without one.
+   * It comes from the lazily loaded controller, so this pane never imports gamepad code.
+   */
+  padLegend?: () => string | null;
 }
 
 export interface ShopPaneHandle {
@@ -46,10 +50,7 @@ export function isRepeatedActivation(e: KeyboardEvent): boolean {
   return e.repeat && (e.key === 'Enter' || e.key === ' ');
 }
 
-function legendText(): string {
-  return 'D-pad Move · ' + buttonName('l1') + ' Buy · ' + buttonName('r1') + ' Sell · ' +
-    buttonName('cross') + ' Amount · ' + buttonName('circle') + ' Close';
-}
+
 
 const STYLE_ID = 'shop-pane-style';
 
@@ -111,7 +112,7 @@ function ensureStyles(): void {
     .shop-pane .row .price { color: #ffd76a; white-space: nowrap; }
     .shop-pane .empty { color: #9a9a9a; font-size: 0.75rem; text-align: center; padding: 10px 0; }
     .shop-pane .pad-legend { display: none; color: #c8c2ad; font-size: 0.75rem; text-align: center; margin: 6px 0 0; }
-    .pad-input .shop-pane .pad-legend { display: block; }
+    .pad-input .shop-pane .pad-legend:not([hidden]) { display: block; }
     .tv-layout .shop-pane { width: min(520px, calc(100vw - var(--game-inset-left) - var(--game-inset-right) - 24px)); }
     .tv-layout .shop-pane .head, .tv-layout .shop-pane .tabs button, .tv-layout .shop-pane .row,
     .tv-layout .shop-pane .pad-legend { font-size: 1.05rem; }
@@ -168,7 +169,12 @@ export function createShopPane(
   rows.className = 'rows';
   const legend = document.createElement('p');
   legend.className = 'pad-legend';
-  legend.textContent = legendText();
+  const showLegend = (): void => {
+    const text = opts.padLegend?.() ?? null;
+    legend.textContent = text ?? '';
+    legend.hidden = !text;
+  };
+  showLegend();
   el.append(head, tabs, rows, legend);
   /** The entry last chosen, so focus survives re-renders and the amount sheet. */
   let chosen: string | null = null;
@@ -231,7 +237,7 @@ export function createShopPane(
       return;
     }
     el.style.display = '';
-    legend.textContent = legendText(); // the pad family may have changed
+    showLegend(); // the pad family may have changed
 
     name.textContent = shop.npcName;
     money.textContent = `${shop.money} gp`;

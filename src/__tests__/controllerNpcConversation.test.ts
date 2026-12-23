@@ -5,6 +5,7 @@ import { openNpcConversation, type HeardLine } from '../lib/gamepad/npcConversat
 import { createShopPane } from '../lib/shopPane';
 import type { OpenShop } from '../lib/shop';
 import { buttonName } from '../lib/gamepad/buttonNames';
+import { shopLegendHint } from '../lib/controllerHints';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -167,7 +168,7 @@ describe('the shop window without a pointer', () => {
   it('focuses the first entry on open, keeps focus across updates and switches Buy / Sell', () => {
     document.documentElement.classList.add('pad-active', 'pad-input');
     const tap = vi.fn();
-    const pane = createShopPane(document.body, {onItemTap:tap});
+    const pane = createShopPane(document.body, {onItemTap:tap, padLegend: () => shopLegendHint(buttonName)});
     pane.update(shop());
     expect(document.activeElement?.textContent).toContain('Rope');
     expect(pane.el.querySelector('.pad-legend')?.textContent).toBe('D-pad Move · ' + buttonName('l1') + ' Buy · ' +
@@ -187,9 +188,10 @@ describe('the shop window without a pointer', () => {
     pane.destroy();
   });
 
-  it('leaves focus alone for touch and mouse', () => {
+  it('leaves focus alone for touch and mouse, with no pad legend', () => {
     const pane = createShopPane(document.body);
     pane.update(shop());
+    expect(pane.el.querySelector<HTMLElement>('.pad-legend')?.hidden).toBe(true);
     expect(document.activeElement).toBe(document.body);
     pane.el.querySelector<HTMLButtonElement>('[data-shop-side="sell"]')?.click();
     expect(document.activeElement).not.toBe(pane.el.querySelector('.row'));

@@ -19,6 +19,7 @@ import type {
   InventoryProtocol,
   TradeProtocol,
   PartyProtocol,
+  ShopProtocol,
   ChatChannelInfo,
 } from '../common/types';
 // Layouts 8.60 shares with 7.6 are reused, not copied.
@@ -72,6 +73,9 @@ import {
   PUBLIC_CHANNELS, parseCreatureSpeak, parseTextMessage, isMoveRefusal, buildSayPacket,
   buildChannelMessagePacket, buildPrivateMessagePacket, buildWhisperPacket, buildYellPacket,
 } from './chatProtocol';
+import {
+  buildShopBuyPacket, buildShopClose, buildShopSellPacket, parseShopGoods, parseShopOpen,
+} from './shopProtocol';
 import { registerWireSkips } from './wireSkips';
 import { ServerOp, ClientOp } from './opcodes';
 
@@ -106,6 +110,7 @@ export class GameProtocol implements GameProtocolSpec {
   readonly inventory: InventoryProtocol;
   readonly trade: TradeProtocol;
   readonly party: PartyProtocol;
+  readonly shop: ShopProtocol;
   readonly outfits = { request: buildOutfitRequest, set: buildSetOutfit, parseWindow: parseOutfitWindow };
   readonly serverOpcodes: ServerOpcodes = ServerOp;
   readonly clientOpcodes: ClientOpcodes = ClientOp;
@@ -192,6 +197,10 @@ export class GameProtocol implements GameProtocolSpec {
     this.textWindows = { parseTextWindow, parseHouseWindow };
     this.inventory = { parseSet: parseInventorySet, parseClear: parseInventoryClear };
     this.trade = { parseOffer: parseTradeOffer };
+    this.shop = {
+      parseOpen: parseShopOpen, parseGoods: parseShopGoods,
+      buildBuy: buildShopBuyPacket, buildSell: buildShopSellPacket, buildClose: buildShopClose,
+    };
 
     // Client→server layouts match 7.6 (parsePacketOnDispatcher :1735-2124);
     // attack's and follow's extra sequence U32 is read only from Mehah

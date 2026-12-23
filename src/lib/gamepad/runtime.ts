@@ -8,7 +8,12 @@ import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
-export interface NpcShopHost { owner(): string | null; close(): void }
+export interface NpcShopHost {
+  isOpen(): boolean;
+  /** Whose shop is open, or null when none is or the server does not say (8.60). */
+  owner(): string | null;
+  close(): void;
+}
 import { gestureLabel, gestureNames } from './gestures';
 import { buttonName, familyChoice, liveText, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { idle, mapFrame, transferPaneFocus } from './mapping';
@@ -91,7 +96,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const hurt = lastHp >= 0 && hp < lastHp;
     lastHp = hp;
     if (!hurt) return;
-    const shopOpen = chatWorld?.shop?.owner() != null;
+    const shopOpen = chatWorld?.shop?.isOpen() === true;
     if (!conversation && !shopOpen) return;
     conversation?.close(); conversation = null;
     if (shopOpen) chatWorld?.shop?.close();
@@ -116,7 +121,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     conversation = openNpcConversation(npc, {
       say,
       listen: chatWorld?.listen,
-      shopOwner: chatWorld?.shop ? () => chatWorld?.shop?.owner() ?? null : undefined,
+      shopOpen: () => chatWorld?.shop?.isOpen() === true,
+      shopOwner: () => chatWorld?.shop?.owner() ?? null,
       distance: id => {
         const world = chatWorld?.world;
         const creature = world?.getCreature(id);

@@ -2,7 +2,10 @@ import type { ShopGoodsEvent, ShopItem, ShopOpenEvent } from './net/common/types
 
 /** The open NPC shop window, mirrored from the server's packets. */
 export interface OpenShop {
+  /** The window's title: the NPC, or a best guess when the message has no name. */
   npcName: string;
+  /** Whose shop it is for certain; null when the server does not say (8.60). */
+  owner: string | null;
   items: ShopItem[];
   /** Total gold the player carries (from the last 0x7B). */
   money: number;
@@ -25,9 +28,10 @@ export class ShopManager {
   }
 
   /** 0x7A — open (or replace) the shop window. */
-  open(event: ShopOpenEvent): void {
+  open(event: ShopOpenEvent, fallbackName = 'Shop'): void {
     this.shop = {
-      npcName: event.npcName,
+      npcName: event.npcName ?? fallbackName,
+      owner: event.npcName,
       items: event.items,
       money: this.shop?.money ?? 0,
       goods: this.shop?.goods ?? new Map(),

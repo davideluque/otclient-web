@@ -548,6 +548,8 @@ export interface ShopItem {
   /** Rune charges / fluid type / 0; must be echoed in requests. */
   subType: number;
   name: string;
+  /** Hundredths of an ounce per unit, where the protocol sends it (8.60). */
+  weight?: number;
   /** Gold per unit; 0 = not buyable. */
   buyPrice: number;
   /** Gold per unit; 0 = not sellable. */
@@ -555,7 +557,8 @@ export interface ShopItem {
 }
 
 export interface ShopOpenEvent {
-  npcName: string;
+  /** Whose shop it is, or null when the protocol does not say (8.60). */
+  npcName: string | null;
   items: ShopItem[];
 }
 
@@ -567,8 +570,8 @@ export interface ShopGoodsEvent {
 }
 
 /**
- * NPC shop window (jamera extension, opcodes 0x7A-0x7C; see the server's
- * docs/protocol/npc-shop.md). Fully separate from player trade 0x7D-0x7F.
+ * NPC shop window (opcodes 0x7A-0x7C): part of 8.60, and an extension of the
+ * Jamera 7.6 server with its own layout (docs/protocol/npc-shop.md). Fully separate from player trade 0x7D-0x7F.
  */
 export interface ShopProtocol {
   /** 0x7A — the focused npc opened its shop window. */
@@ -948,7 +951,7 @@ export interface GameProtocol {
   readonly actions: ActionsProtocol;
   readonly party: PartyProtocol;
   readonly containers: ContainersProtocol;
-  /** NPC shop window; only server-custom extensions provide one (e.g. Jamera). */
+  /** NPC shop window; canonical 7.6 has none. */
   readonly shop?: ShopProtocol;
   readonly effects: EffectsProtocol;
   readonly vip: VipProtocol;

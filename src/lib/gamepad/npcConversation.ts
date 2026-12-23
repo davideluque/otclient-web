@@ -12,9 +12,11 @@ export interface ConversationHost {
   listen?(listener: (line: HeardLine) => void): () => void;
   /** Steps to the NPC on the player's floor, or null once it is gone or on another floor. */
   distance(id: number): number | null;
+  /** Is a shop window on screen? */
+  shopOpen?(): boolean;
   /**
    * Whose shop window is on screen (the name the 7.6 Jamera 0x7A carries), or
-   * null when none is. Lua NPCs hear within 5 tiles, so two shopkeepers can
+   * null when none is or the server does not say (8.60). Lua NPCs hear within 5 tiles, so two shopkeepers can
    * both answer one "trade" and the server shows the last one.
    */
   shopOwner?(): string | null;
@@ -143,7 +145,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
         host.ended?.(owner + ' answered: this is ' + owner + '\'s shop.');
         return;
       }
-      const shop = owner !== null;
+      const shop = host.shopOpen?.() ?? false;
       if (shop !== hiddenForShop) {
         hiddenForShop = shop;
         panel.el.hidden = shop;

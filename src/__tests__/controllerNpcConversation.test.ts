@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from '../lib/gamepad/npcNearby';
+import { onlyNpcInEarshot } from '../lib/npcEarshot';
 import { openNpcConversation, type HeardLine } from '../lib/gamepad/npcConversation';
 import { createShopPane } from '../lib/shopPane';
 import type { OpenShop } from '../lib/shop';
@@ -15,6 +16,15 @@ afterEach(() => {
 const self = {x:100, y:100, z:7};
 const isNpc = (id: number) => id >= 70 && id < 80;
 const spot = (id: number, x: number, y: number, z = 7, name = 'N' + id) => ({id, name, x, y, z});
+
+describe('onlyNpcInEarshot', () => {
+  it('names the NPC only when no other one can have answered', () => {
+    const near = spot(70, 104, 100), far = spot(71, 106, 100);
+    expect(onlyNpcInEarshot(self, [near, far], isNpc)).toBe(near.name);
+    expect(onlyNpcInEarshot(self, [near, spot(71, 95, 100)], isNpc)).toBeNull();
+    expect(onlyNpcInEarshot(self, [far], isNpc)).toBeNull();
+  });
+});
 
 describe('nearestNpc', () => {
   it('hears at two tiles, prompts to move closer at three and ignores four', () => {
@@ -68,7 +78,7 @@ describe('createNpcSettle', () => {
 });
 
 describe('the NPC conversation panel', () => {
-  function open(distance: { value: number | null } = {value:1}, shop: {owner: string | null} = {owner:null}) {
+  function open(distance: { value: number | null } = {value:1}, shop: {owner: string | null; unnamed?: boolean} = {owner:null}) {
     const said: string[] = [];
     let heard: ((line: HeardLine) => void) | null = null;
     const ended = vi.fn();
@@ -77,7 +87,7 @@ describe('the NPC conversation panel', () => {
       say: text => said.push(text),
       listen: listener => { heard = listener; return unlisten; },
       distance: () => distance.value,
-      shopOwner: () => shop.owner,
+      shopOpen: () => shop.owner !== null || shop.unnamed === true, shopOwner: () => shop.owner,
       ended,
     });
     const button = (label: string) => [...talk.el.querySelectorAll('button')].find(b => b.textContent === label);
@@ -145,6 +155,16 @@ describe('the NPC conversation panel', () => {
     expect(gone.talk.el.isConnected).toBe(false);
   });
 
+  it('steps aside for a shop the server gives no name for (8.60)', () => {
+    const shop = {owner: null as string | null, unnamed: true};
+    const t = open({value:1}, shop);
+    t.talk.update();
+    expect(t.talk.el.hidden).toBe(true);
+    shop.unnamed = false;
+    t.talk.update();
+    expect(t.talk.el.hidden).toBe(false);
+  });
+
   it('steps aside for the shop and returns to Trade when it closes', () => {
     const shop: {owner: string | null} = {owner:null};
     const t = open({value:1}, shop);
@@ -159,7 +179,7 @@ describe('the NPC conversation panel', () => {
 });
 
 describe('the shop window without a pointer', () => {
-  const shop = (): OpenShop => ({npcName:'Sam', money:100, goods:new Map([[2, 3]]), items:[
+  const shop = (): OpenShop => ({npcName:'Sam', owner:'Sam', money:100, goods:new Map([[2, 3]]), items:[
     {serverId:1, clientId:1, subType:0, name:'Rope', buyPrice:50, sellPrice:0},
     {serverId:2, clientId:2, subType:0, name:'Torch', buyPrice:2, sellPrice:1},
   ]});
@@ -205,7 +225,7 @@ describe('a shop opened by another NPC (#720 review)', () => {
     const ended = vi.fn();
     const shop: {owner: string | null} = {owner:null};
     const talk = openNpcConversation({id:70, name:'Sam'}, {
-      say: text => said.push(text), distance: () => 1, shopOwner: () => shop.owner, ended,
+      say: text => said.push(text), distance: () => 1, shopOpen: () => shop.owner !== null, shopOwner: () => shop.owner, ended,
     });
     shop.owner = 'Nezil'; // both shopkeepers heard "trade"; the server shows the last one
     talk.update();
@@ -216,7 +236,7 @@ describe('a shop opened by another NPC (#720 review)', () => {
 
   it('also ends when another NPC\'s shop replaces this NPC\'s, and never refocuses Trade', () => {
     const shop: {owner: string | null} = {owner:null};
-    const talk = openNpcConversation({id:70, name:'Sam'}, {say: () => {}, distance: () => 1, shopOwner: () => shop.owner});
+    const talk = openNpcConversation({id:70, name:'Sam'}, {say: () => {}, distance: () => 1, shopOpen: () => shop.owner !== null, shopOwner: () => shop.owner});
     shop.owner = 'Sam';
     talk.update();
     expect(talk.el.hidden).toBe(true);
@@ -230,7 +250,7 @@ describe('a shop opened by another NPC (#720 review)', () => {
 });
 
 describe('shop focus follows real pad input (#720 review)', () => {
-  const catalog = (): OpenShop => ({npcName:'Sam', money:1, goods:new Map(), items:[
+  const catalog = (): OpenShop => ({npcName:'Sam', owner:'Sam', money:1, goods:new Map(), items:[
     {serverId:1, clientId:1, subType:0, name:'Rope', buyPrice:5, sellPrice:0}]});
   it('does not move focus with ?gamepad=1 alone (pad-active, no pad input)', () => {
     document.documentElement.classList.add('pad-active');

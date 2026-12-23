@@ -30,6 +30,7 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
+import { onlyNpcInEarshot } from '../npcEarshot';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
@@ -450,6 +451,8 @@ const login = mountLoginScreen(root, {
       renderThumb,
       // Button names come from the controller once it has loaded, never imported up front.
       padLegend: () => controller ? shopLegendHint(controller.buttonName) : null,
+      npcName: () => onlyNpcInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
+        world.getAllCreatures(), client.getProtocol().creature.isNpcId),
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();
@@ -1006,7 +1009,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
-            {owner: () => teardownShop?.manager.current?.npcName ?? null, close: () => teardownShop?.close()});
+            {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null, close: () => teardownShop?.close()});
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world),
             client.getProtocol().creature.isPlayerId);

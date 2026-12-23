@@ -15,6 +15,8 @@ export interface ShopBindingHandle {
 export interface ShopBindingOptions {
   renderThumb?: ShopPaneOptions['renderThumb'];
   padLegend?: ShopPaneOptions['padLegend'];
+  /** Who is being talked to, for protocols whose shop message has no name. */
+  npcName?: () => string | null;
 }
 
 /** Server-side bound (SHOPMODULE_MAX_WINDOW_AMOUNT); requests above it are rejected. */
@@ -122,7 +124,7 @@ export function bindShop(
   }
 
   dispatcher.on(ShopOpen, (p) => {
-    manager.open(shop.parseOpen(p));
+    manager.open(shop.parseOpen(p), opts.npcName?.() ?? undefined);
   });
   dispatcher.on(ShopGoods, (p) => {
     manager.setGoods(shop.parseGoods(p));

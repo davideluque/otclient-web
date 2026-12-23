@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, press, tap, tapStick} from './controller-flow.mjs';
+import {fakeController, openMenu, press, tap, tapStick} from './controller-flow.mjs';
 
 const rat = 0x40000001;
 const wolf = 0x40000002;
@@ -36,7 +36,7 @@ for (const input of ['controller','keyboard','touch']) {
       await page.getByRole('button',{name:'Log in'}).click();
       await page.getByRole('button',{name:/Trinity/}).click();
       await page.waitForFunction(()=>window.jameraWorld?.getCreature(0x40000001)?.health>0);
-      await page.locator('.game-menu-btn').click();
+      await openMenu(page);
       await page.getByRole('button',{name:'Settings',exact:true}).click();
       if (pad || phone) await page.screenshot({path:info.outputPath('combat-settings-'+input+'.png')});
       await page.getByRole('button',{name:'Close settings'}).click();
@@ -44,7 +44,7 @@ for (const input of ['controller','keyboard','touch']) {
         if (pad) {await tapStick(page,10);return;}
         const battle=page.locator('.battle-list');
         if (!await battle.isVisible()) {
-          await page.locator('.game-menu-btn').click();
+          await openMenu(page);
           await page.getByRole('button',{name:'Battle',exact:true}).click();
         }
         await expect(page.locator('.minimap')).toBeVisible();
@@ -121,7 +121,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill('fixture target loss');
   await page.locator('.full-chat-input-row button').click();
@@ -131,7 +131,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   await page.waitForFunction(()=>window.jameraWorld.getCreature(0x40000001)?.health===0);
   await page.waitForTimeout(1100);
   expect(attacks).toEqual([rat]);
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('tab',{name:'Combat',exact:true}).click();
   const automatic=page.getByRole('switch',{name:'Keep attacking the nearest monster'});

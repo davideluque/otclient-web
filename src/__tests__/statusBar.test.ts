@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from 'vitest';
-import { createStatusBar, StatusIcon } from '../lib/statusBar';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createStatusBar, NAME_MS, StatusIcon } from '../lib/statusBar';
 import { bindStatus } from '../lib/jamera/statusBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
@@ -24,6 +24,29 @@ describe('createStatusBar', () => {
     bar.setIcons(0);
     expect(el.style.display).toBe('none');
     bar.destroy();
+  });
+});
+
+describe('condition names', () => {
+  it('show for about two seconds when a condition starts, and again when it returns', () => {
+    vi.useFakeTimers();
+    const bar = createStatusBar();
+    const named = () => [...bar.el.querySelectorAll('.chip.named b')].map(b => b.textContent);
+    bar.setIcons(StatusIcon.Poison);
+    expect(named()).toEqual(['Poisoned']);
+    vi.advanceTimersByTime(NAME_MS - 500);
+    bar.setIcons(StatusIcon.Poison | StatusIcon.Haste); // The server repeats what is still on.
+    expect(named()).toEqual(['Poisoned', 'Hasted']);
+    vi.advanceTimersByTime(1000);
+    expect(named()).toEqual(['Hasted']);
+    vi.advanceTimersByTime(NAME_MS);
+    expect(named()).toEqual([]);
+    expect(bar.el.querySelectorAll('.chip.on')).toHaveLength(2);
+    bar.setIcons(0);
+    bar.setIcons(StatusIcon.Poison);
+    expect(named()).toEqual(['Poisoned']);
+    bar.destroy();
+    vi.useRealTimers();
   });
 });
 

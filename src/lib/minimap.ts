@@ -1,3 +1,5 @@
+import './ui/gamePanel.css';
+
 /**
  * Minimap — a small canvas (left edge, under the HUD) painting
  * the known tiles around the player from their .dat minimap colors,
@@ -49,7 +51,7 @@ function ensureStyles(): void {
     .minimap {
       /* Left column, under the HUD (top 8, ~50px tall) and the
          status-bar condition row (top 86) — keeps top-right free. */
-      position: fixed; top: calc(112px + var(--hud-grow, 0px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+      position: fixed; top: calc(112px + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
       border: 1px solid #555; border-radius: 8px;
       background: #000; z-index: 35; overflow: hidden;
       opacity: 0.92;
@@ -60,6 +62,25 @@ function ensureStyles(): void {
       background: rgba(22,22,22,0.7); border: none; border-radius: 4px;
       color: #ccc; font-size: 0.75rem; line-height: 1;
       padding: 2px 4px; cursor: pointer;
+    }
+    /* Big screen (#693): larger, framed, at the right, and under every open panel. */
+    .tv-layout .minimap {
+      top: max(var(--game-inset-top, 0px), calc(20 * var(--gp-u))); left: auto; right: max(var(--game-inset-right, 0px), calc(20 * var(--gp-u)));
+      z-index: 18; overflow: visible; opacity: 1; border: 2px solid var(--gp-frame); border-radius: 3px; box-shadow: 0 0 0 1px var(--gp-outline), var(--gp-shadow);
+    }
+    /* Without a controller the menu button has the corner. */
+    html.tv-layout:not(.pad-playing) .minimap { right: calc(56px + max(var(--game-inset-right, 0px), 20 * var(--gp-u))); }
+    /* On a narrow page the bars need the whole width: the map goes under the menu button. */
+    @media (max-width: 600px) {
+      html.tv-layout .minimap, html.tv-layout:not(.pad-playing) .minimap { top: calc(56px + var(--game-inset-top, 0px)); right: max(var(--game-inset-right, 0px), 8px); }
+    }
+    /* Three pixels a tile on a 1280 wide page. */
+    .tv-layout .minimap canvas { width: calc(171 * var(--gp-u)) !important; height: calc(171 * var(--gp-u)) !important; }
+    /* You are here: a white cross with a dark edge. */
+    .tv-layout .minimap::after {
+      content: ""; position: absolute; left: 50%; top: 50%; width: calc(24 * var(--gp-u)); height: calc(24 * var(--gp-u)); margin: calc(-12 * var(--gp-u)) 0 0 calc(-12 * var(--gp-u));
+      background: linear-gradient(#fff,#fff) 50% 50%/calc(20 * var(--gp-u)) calc(4 * var(--gp-u)) no-repeat, linear-gradient(#fff,#fff) 50% 50%/calc(4 * var(--gp-u)) calc(20 * var(--gp-u)) no-repeat,
+        linear-gradient(#000,#000) 50% 50%/100% calc(8 * var(--gp-u)) no-repeat, linear-gradient(#000,#000) 50% 50%/calc(8 * var(--gp-u)) 100% no-repeat;
     }
   `;
   document.head.appendChild(style);

@@ -7,6 +7,7 @@ import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
+import { isBigScreen } from '../screenLayout';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { describesCreature } from '../net/common/damageText';
 import { createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
@@ -74,6 +75,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   /** The tile the prompt of the last update is about, if it is about one. */
   let promptTile: WirePosition | null = null;
   let promptOnCreature = false;
+  let page = { width:innerWidth, height:innerHeight };
+  const resized = () => { page = { width:innerWidth, height:innerHeight }; };
+  window.addEventListener('resize', resized);
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
@@ -303,15 +307,27 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     return '';
   }
-  /** Screen point under the tile the prompt is about, or above it where the prompt would cover the player; null when it is about none. */
+  /**
+   * Screen point under the tile the prompt is about, or above it. Null when it is about none,
+   * or when it would leave the page or cover the player on either side: it then goes to the notes.
+   */
   function promptAt(): { x: number; y: number; above: boolean } | null {
     if (!promptTile) return null;
     const { x, y } = promptTile;
-    const above = y === world.playerY - 1 && Math.abs(x - world.playerX) <= 2;
-    // A creature carries its name and health above its tile.
-    const top = promptOnCreature ? .9 : .1;
-    const point = root.toGlobal({ x:(x + .5) * TILE_SIZE, y:(above ? y - top : y + 1.1) * TILE_SIZE });
-    return { x:point.x, y:point.y, above };
+    const self = root.toGlobal({ x:world.playerX * TILE_SIZE, y:world.playerY * TILE_SIZE });
+    const selfEnd = root.toGlobal({ x:(world.playerX + 1) * TILE_SIZE, y:(world.playerY + 1) * TILE_SIZE });
+    // Room for two lines at the large text size; measuring the real one would cost a layout.
+    const unit = isBigScreen() ? Math.max(.6, page.width / 1160) : 1;
+    const half = 120 * unit, height = 68 * unit;
+    for (const above of [false, true]) {
+      // A creature carries its name and health above its tile.
+      const point = root.toGlobal({ x:(x + .5) * TILE_SIZE, y:(above ? y - (promptOnCreature ? .9 : .1) : y + 1.1) * TILE_SIZE });
+      const top = above ? point.y - height : point.y;
+      const fits = point.x >= half && point.x + half <= page.width && top >= 0 && top + height <= page.height;
+      const coversSelf = point.x - half < selfEnd.x && point.x + half > self.x && top < selfEnd.y && top + height > self.y;
+      if (fits && !coversSelf) return { x:point.x, y:point.y, above };
+    }
+    return null;
   }
   /** Where the character faces once its step has finished, or null while it is still moving. */
   function settledFacing(now: number): number | null {
@@ -338,5 +354,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   }
   /** A target, a monster close or recent damage, as of the last update. */
   const inFight = () => fighting;
-  return {press,use,options,update,promptAt,settledFacing,health,inFight,enemyInView,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {press,use,options,update,promptAt,settledFacing,health,inFight,enemyInView,destroy() { window.removeEventListener('resize', resized); sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

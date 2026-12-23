@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {expect,test} from '@playwright/test';
-import {fakeController, select, tap} from './controller-flow.mjs';
+import {fakeController, openMenu, select, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
 for (const [width,height] of [[1280,720],[390,844]]) {
@@ -14,12 +14,12 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     await page.getByLabel('Password',{exact:true}).fill('mock');
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.getByRole('button',{name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture diagnostics warning');
     await page.locator('.full-chat-input-row button').click();
     await page.locator('.full-chat-close').click();
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('tab',{name:'Advanced',exact:true}).click();
     const advanced = page.getByRole('tabpanel',{name:'Advanced'});
@@ -34,7 +34,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     // Simulate renderer failure after admission, while chat is still usable.
     await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).recordFailure('Game renderer failed to start'));
     await expect(page.getByRole('link',{name:'Save diagnostics'})).toBeVisible();
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.getByRole('button',{name:'Chat',exact:true}).click();
     const header = page.locator('.full-chat-head');
     await expect(header).toBeVisible();

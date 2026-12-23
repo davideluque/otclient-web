@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, press, tap, tapStick} from './controller-flow.mjs';
+import {fakeController, openMenu, press, tap, tapStick} from './controller-flow.mjs';
 
 for (const [width, height] of [[1280,720], [390,844], [844,390]]) {
   test('Settings opens on the section list, Display has live choices at ' + width, async ({page}, info) => {
@@ -20,7 +20,7 @@ for (const [width, height] of [[1280,720], [390,844], [844,390]]) {
     await page.getByLabel('Password',{exact:true}).fill('mock');
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();
-    await page.locator('.game-menu-btn').click();
+    await openMenu(page);
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     const settings = page.locator('.settings-pane');
     await expect(settings).toBeVisible();
@@ -119,7 +119,7 @@ test('every Settings hint fits the help strip in two lines at each TV text size'
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
-  await page.locator('.game-menu-btn').click();
+  await openMenu(page);
   // The game menu explains the entries whose names are not enough.
   await expect(page.locator('.game-menu-pane').getByRole('button',{name:'Focus next pane'})).toContainText('next open backpack');
   await page.getByRole('button',{name:'Settings',exact:true}).click();

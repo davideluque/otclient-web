@@ -1,0 +1,53 @@
+// Protocol profile metadata: which client versions exist and which assets
+// and .dat layout each one uses. Kept free of protocol implementations so the
+// asset side (clientVersion.ts, the map viewer) can read it without pulling
+// the wire code into its bundle; createProtocol.ts attaches the
+// implementations.
+//
+// Profile keys:
+//   '760'  canonical OT 7.6: sends client version 760. Jamera REJECTS it.
+//   '761'  Jamera's 7.6 variant (default): sends 761, adds the NPC shop and
+//          login queue. Same 7.6 asset set as '760'.
+//   '860'  Tibia 8.60 (TFS 1.8 Downgrade): its own asset set.
+
+import type { AccountKind } from './common/types';
+
+export interface ProfileInfo {
+  /** Client version sent in the login packet. */
+  readonly wireVersion: number;
+  /** Asset directory relative to the app base URL, e.g. 'assets/760'. */
+  readonly assetsDir: string;
+  /** Version the Tibia.dat in `assetsDir` is parsed as (see parseDat). */
+  readonly datVersion: number;
+  /** How accounts are identified at login; drives the login form's validation. */
+  readonly accountKind: AccountKind;
+}
+
+export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
+  '760': { wireVersion: 760, assetsDir: 'assets/760', datVersion: 760, accountKind: 'number' },
+  '761': { wireVersion: 761, assetsDir: 'assets/760', datVersion: 760, accountKind: 'number' },
+  '860': { wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name' },
+};
+
+/** Profile used by the Jamera login screen (7.6 wire, clientVersion 761). */
+export const JAMERA_PROFILE_VERSION = '761';
+
+/** True for a profile key resolveProtocolProfile accepts. */
+export function isKnownProfileVersion(version: string): boolean {
+  return Object.hasOwn(PROFILE_INFO, version);
+}
+
+/**
+ * Pick the protocol profile: a known `urlVersion` (`?version=`, honoured only
+ * where the caller allows it, i.e. dev servers), else a known `envVersion`
+ * (VITE_CLIENT_VERSION), else the Jamera profile. Unknown values are ignored
+ * rather than thrown: a stale bookmark or a typo must still reach a working
+ * login form.
+ */
+export function selectProfileVersion(urlVersion: string | null | undefined, envVersion: string | undefined): string {
+  for (const candidate of [urlVersion, envVersion]) {
+    const version = candidate?.trim();
+    if (version && isKnownProfileVersion(version)) return version;
+  }
+  return JAMERA_PROFILE_VERSION;
+}

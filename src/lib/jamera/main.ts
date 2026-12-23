@@ -52,7 +52,8 @@ import { DatAttr } from '../dat';
 import { createAssetPipeline } from './assetPipeline';
 import { Application } from 'pixi.js';
 import { resolveProxyOverride } from './proxyUrl';
-import { parseRsaModulus, resolveProtocolProfile, selectProfileVersion } from '../net/createProtocol';
+import { parseRsaModulus } from '../net/createProtocol';
+import { resolveClientVersion } from '../clientVersion';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
@@ -132,12 +133,11 @@ if (tvMode && params.get('tvlogs') === '1' && proxyUrl) {
   void import('../tv/logs').then(({ startTVLogs }) => startTVLogs(proxyUrl));
 }
 const clientVersion = parseClientVersion(params.get('clientVersion'));
-// Protocol profile: VITE_CLIENT_VERSION picks it per build; dev servers also
-// take ?version= for testing. Unknown values fall back to the Jamera profile.
-const profileVersion = selectProfileVersion(
-  import.meta.env.DEV ? params.get('version') : null,
-  import.meta.env.VITE_CLIENT_VERSION as string | undefined,
-);
+// One resolution picks the protocol profile, asset folder and .dat version
+// (clientVersion.ts): VITE_CLIENT_VERSION per build, ?version= on dev
+// servers only, else the Jamera profile (761).
+const activeVersion = resolveClientVersion();
+const profileVersion = activeVersion.profileVersion;
 const rsaModulus = (import.meta.env.DEV ? parseRsaModulus(params.get('rsaModulus')) : undefined)
   ?? parseRsaModulus(import.meta.env.VITE_RSA_MODULUS as string | undefined);
 const rendererPreference = params.get('renderer') === 'webgpu' ? 'webgpu' : 'webgl';
@@ -782,7 +782,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
  * sets, sprite atlas). Assets don't change between re-logins, so the
  * expensive sprite-decode + GPU upload only runs once per tab.
  */
-const assetPipeline = createAssetPipeline({ assetsDir: resolveProtocolProfile(profileVersion).assetsDir });
+const assetPipeline = createAssetPipeline({ assetsDir: activeVersion.assetsDir });
 
 /**
  * Keep-alive + end-to-end send() smoke test. Tibia 7.6 servers expect

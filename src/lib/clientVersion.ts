@@ -1,24 +1,62 @@
-// Resolves the active Tibia client version. Single source of truth shared
-// between the asset autoloader and the persistent cache, so both agree on
-// the same key.
+// Resolves the active client version ONCE: the protocol profile, the asset
+// folder, the asset cache key and the .dat version all come from the same
+// answer, so they can never disagree (issue #660).
 //
-// Resolution order:
-//   1. ?version=<v>     URL query string
+// Resolution order (see net/profiles.ts selectProfileVersion):
+//   1. ?version=<profile>    URL query string — dev servers ONLY. Production
+//                            builds ignore it, so a shared or stale link can
+//                            never load one profile's assets with another's
+//                            .dat parser or protocol.
 //   2. VITE_CLIENT_VERSION   build-time env (.env / .env.local)
-//   3. DEFAULT_VERSION  fallback
+//   3. '761'                 the Jamera profile
+// Unknown values are skipped. Profile keys: '761' Jamera (default), '760'
+// canonical 7.6 (Jamera rejects its login), '860' Tibia 8.60.
 
-export const DEFAULT_VERSION = '760';
+import { PROFILE_INFO, selectProfileVersion } from './net/profiles';
 
-export function resolveVersion(): string {
-  const fromUrl = new URLSearchParams(window.location.search).get('version');
-  if (fromUrl) return fromUrl;
-  const fromEnv = import.meta.env.VITE_CLIENT_VERSION as string | undefined;
-  return fromEnv || DEFAULT_VERSION;
+export interface ClientVersion {
+  /** Protocol profile key ('760', '761', '860'); see net/createProtocol.ts. */
+  readonly profileVersion: string;
+  /** Asset directory relative to the app base URL, e.g. 'assets/760'. */
+  readonly assetsDir: string;
+  /** Asset-set key ('760' for both 7.6 profiles): the asset cache key. */
+  readonly assetKey: string;
+  /** Version Tibia.dat is parsed as. */
+  readonly datVersion: number;
 }
 
-/** Numeric client version (e.g. 760) for version-aware parsing; safe outside a browser. */
+/** Pure resolver: `search` is a location.search string, `allowUrlVersion` true only on dev servers. */
+export function resolveClientVersionFrom(
+  search: string,
+  envVersion: string | undefined,
+  allowUrlVersion: boolean,
+): ClientVersion {
+  const urlVersion = allowUrlVersion ? new URLSearchParams(search).get('version') : null;
+  const profileVersion = selectProfileVersion(urlVersion, envVersion);
+  const { assetsDir, datVersion } = PROFILE_INFO[profileVersion];
+  return {
+    profileVersion,
+    assetsDir,
+    assetKey: assetsDir.slice(assetsDir.lastIndexOf('/') + 1),
+    datVersion,
+  };
+}
+
+/** The active client version for this page; safe outside a browser (no URL there). */
+export function resolveClientVersion(): ClientVersion {
+  return resolveClientVersionFrom(
+    typeof window === 'undefined' ? '' : window.location.search,
+    import.meta.env.VITE_CLIENT_VERSION as string | undefined,
+    import.meta.env.DEV,
+  );
+}
+
+/** Asset-set key (e.g. '760'): names the asset folder and the asset cache entry. */
+export function resolveVersion(): string {
+  return resolveClientVersion().assetKey;
+}
+
+/** Numeric .dat version (e.g. 760) for version-aware parsing. */
 export function resolveVersionNumber(): number {
-  const raw = typeof window === 'undefined' ? import.meta.env.VITE_CLIENT_VERSION || DEFAULT_VERSION : resolveVersion();
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : Number(DEFAULT_VERSION);
+  return resolveClientVersion().datVersion;
 }

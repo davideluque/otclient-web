@@ -2,13 +2,12 @@
 // implementation backs a client version, so code outside src/lib/net/ never
 // imports from a version folder (net/7.6/, ...) directly.
 //
-// Two version notions are kept apart on purpose:
-//   - `version`     the asset/protocol-family key (?version= / VITE_CLIENT_VERSION,
-//                   see clientVersion.ts); selects the asset directory.
-//   - `wireVersion` the client-version field sent in the login packet. Canonical
-//                   7.6 servers accept 760; the Jamera server demands 761.
+// Profile metadata (keys, asset dirs, .dat versions) lives in profiles.ts;
+// clientVersion.ts resolves the active profile once for both the assets and
+// the protocol.
 
 import type { AccountKind, GameProtocol, ProtocolConfig } from './common/types';
+import { PROFILE_INFO, isKnownProfileVersion } from './profiles';
 import { GameProtocol as Protocol76 } from './7.6/GameProtocol';
 import { JameraGameProtocol } from './7.6/jamera/JameraGameProtocol';
 import { GameProtocol as Protocol86 } from './8.6/GameProtocol';
@@ -22,6 +21,8 @@ export interface ProtocolProfile {
   readonly accountKind: AccountKind;
   /** Default client version sent in the login packet. */
   readonly wireVersion: number;
+  /** Version the profile's Tibia.dat is parsed as. */
+  readonly datVersion: number;
   /**
    * Build the game protocol (login packets included, see GameProtocol.login).
    * `config` overrides individual fields; e.g. a `?clientVersion=` override
@@ -30,45 +31,19 @@ export interface ProtocolProfile {
   createGameProtocol(config?: Partial<ProtocolConfig>): GameProtocol;
 }
 
+export { JAMERA_PROFILE_VERSION, isKnownProfileVersion, selectProfileVersion } from './profiles';
+
 /**
  * Canonical OT 7.6 (wire 760) and Jamera's 7.6 variant (wire 761), both on
  * the 7.6 asset set; Tibia 8.60 (wire 860, TFS 1.8 Downgrade 8.60) on its own.
  */
-const PROFILES: Readonly<Record<string, {
-  wireVersion: number;
-  assetsDir: string;
-  accountKind: AccountKind;
-  create: new (config: Partial<ProtocolConfig>) => GameProtocol;
-}>> = {
-  '760': { wireVersion: 760, assetsDir: 'assets/760', accountKind: 'number', create: Protocol76 },
+const IMPLEMENTATIONS: Readonly<Record<string, new (config: Partial<ProtocolConfig>) => GameProtocol>> = {
+  '760': Protocol76,
   // Jamera = canonical 7.6 + server extensions (NPC shop, login queue).
-  '761': { wireVersion: 761, assetsDir: 'assets/760', accountKind: 'number', create: JameraGameProtocol },
+  '761': JameraGameProtocol,
   // RSA + XTEA/Adler-32 framing + game-login challenge; account names.
-  '860': { wireVersion: 860, assetsDir: 'assets/860', accountKind: 'name', create: Protocol86 },
+  '860': Protocol86,
 };
-
-/** Profile used by the Jamera login screen (7.6 wire, clientVersion 761). */
-export const JAMERA_PROFILE_VERSION = '761';
-
-/** True for a profile key resolveProtocolProfile accepts. */
-export function isKnownProfileVersion(version: string): boolean {
-  return Object.hasOwn(PROFILES, version);
-}
-
-/**
- * Pick the login screen's protocol profile: a known `urlVersion`
- * (`?version=`, honoured only where the caller allows it, e.g. dev builds),
- * else a known `envVersion` (VITE_CLIENT_VERSION), else the Jamera profile.
- * Unknown values are ignored rather than thrown: a stale bookmark or a typo
- * must still reach a working login form.
- */
-export function selectProfileVersion(urlVersion: string | null | undefined, envVersion: string | undefined): string {
-  for (const candidate of [urlVersion, envVersion]) {
-    const version = candidate?.trim();
-    if (version && isKnownProfileVersion(version)) return version;
-  }
-  return JAMERA_PROFILE_VERSION;
-}
 
 /**
  * Parse an RSA public modulus given as decimal or `0x` hex (e.g. from
@@ -83,18 +58,20 @@ export function parseRsaModulus(raw: string | null | undefined): bigint | undefi
 }
 
 export function resolveProtocolProfile(version: string): ProtocolProfile {
-  const entry = isKnownProfileVersion(version) ? PROFILES[version] : undefined;
-  if (entry === undefined) {
+  const info = isKnownProfileVersion(version) ? PROFILE_INFO[version] : undefined;
+  const Impl = Object.hasOwn(IMPLEMENTATIONS, version) ? IMPLEMENTATIONS[version] : undefined;
+  if (info === undefined || Impl === undefined) {
     throw new Error(
-      `Unsupported client version '${version}'. Supported: ${Object.keys(PROFILES).join(', ')}.`,
+      `Unsupported client version '${version}'. Supported: ${Object.keys(PROFILE_INFO).join(', ')}.`,
     );
   }
-  const { wireVersion, assetsDir, accountKind, create: Impl } = entry;
+  const { wireVersion, assetsDir, datVersion, accountKind } = info;
   return {
     version,
     assetsDir,
     accountKind,
     wireVersion,
+    datVersion,
     createGameProtocol: (config = {}) => new Impl({ clientVersion: wireVersion, ...config }),
   };
 }

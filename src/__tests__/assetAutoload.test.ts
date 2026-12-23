@@ -229,8 +229,7 @@ describe('tryAutoload', () => {
     expect(lastCall?.[0]).toMatch(/could not load/i);
   });
 
-  it('targets the version folder from ?version=<v>', async () => {
-    window.history.replaceState({}, '', '/?version=810');
+  it('targets the asset folder of a known ?version=<v> profile, and ignores unknown ones', async () => {
     const seen: string[] = [];
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       seen.push(url);
@@ -238,9 +237,15 @@ describe('tryAutoload', () => {
     });
     globalThis.fetch = fetchMock as typeof fetch;
 
+    window.history.replaceState({}, '', '/?version=860');
     await tryAutoload(makeOptions());
+    expect(seen.at(-1)).toBe(`${import.meta.env.BASE_URL}assets/860/manifest.json`);
 
-    expect(seen[0]).toBe(`${import.meta.env.BASE_URL}assets/810/manifest.json`);
+    // An unknown version falls back to the default profile's assets rather
+    // than a folder whose .dat the parser cannot read (#660).
+    window.history.replaceState({}, '', '/?version=810');
+    await tryAutoload(makeOptions());
+    expect(seen.at(-1)).toBe(`${import.meta.env.BASE_URL}assets/760/manifest.json`);
   });
 
   it('prefixes URLs with import.meta.env.BASE_URL for subpath deploys', async () => {

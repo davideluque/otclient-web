@@ -14,7 +14,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { date: '2026-12-22', text: 'Chat has real channels: tap # (or pick Channels with the controller) to see the server\'s channel list and join one, leave a channel with × on its tab, and start a private chat by name. Private messages you receive open their own tab. On 7.6 the Game Chat, Trade and Help tabs now actually join those channels.' },
+  { date: '2026-12-23', text: 'Chat has real channels: tap # (or pick Channels with the controller) to see the server\'s channel list and join one, leave a channel with × on its tab, and start a private chat by name. Private messages you receive open their own tab. On 7.6 the Game Chat, Trade and Help tabs now actually join those channels.' },
   { date: '2026-12-22', text: 'Walking is smoother on TVs and slower phones, especially at night: each step does about half the work it used to.' },
   { date: '2026-12-22', text: 'The login screen no longer freezes for several seconds on the TV and slower phones while game graphics load: you can type and use the controller straight away, and the game loads in the background.' },
   { date: '2026-12-13', text: 'On desktop, Esc now only closes the open window (VIP list, changelog, spell customizer, full chat) instead of also dropping your attack target and following; Esc on the bare game screen still stops.' },

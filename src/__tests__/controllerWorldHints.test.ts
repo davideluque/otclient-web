@@ -278,3 +278,13 @@ it('eats one item per quick double press even when the next food is a different 
   expect(t.useTile).toHaveBeenCalledTimes(1);
   t.controls.destroy();
 });
+
+it('Stop attack chosen after the server already dropped the target does not attack again', () => {
+  const t = live({'101,100': {creatureId:42}}, 42);
+  t.frame(400);
+  t.controls.options();
+  t.combat.targetId = 0; // the server cancelled the target while the menu was open
+  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Stop attack')!.click();
+  expect(t.attackTarget).not.toHaveBeenCalled();
+  t.controls.destroy();
+});

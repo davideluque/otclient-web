@@ -133,9 +133,15 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
     if (tile.canRotate) entries.push({label:'Rotate',onSelect:() => interactions.rotateTile(position)});
     if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});
-    if (monsterId !== null) entries.push({label:combat.targetId === monsterId ? 'Stop attack' : 'Attack',onSelect:() => {
-      if (interactions.describeTile(position).creatureId === monsterId && isMonster(monsterId)) combat.attackTarget(monsterId);
-    }});
+    if (monsterId !== null) {
+      const stop = combat.targetId === monsterId;
+      entries.push({label:stop ? 'Stop attack' : 'Attack',onSelect:() => {
+        // attackTarget toggles: read the attack state now, so Stop only stops and Attack only starts.
+        if (stop) { if (combat.targetId === monsterId) combat.attackTarget(monsterId); return; }
+        if (combat.targetId !== monsterId && interactions.describeTile(position).creatureId === monsterId &&
+          isMonster(monsterId)) combat.attackTarget(monsterId);
+      }});
+    }
     if (party) {
       const creature = tile.creatureId === null ? undefined : world.getCreature(tile.creatureId);
       const selfShield = party.selfShield();

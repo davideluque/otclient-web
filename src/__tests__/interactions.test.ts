@@ -578,6 +578,22 @@ describe('long-press pointer tracking', () => {
     handle.destroy();
   });
 
+  it('a desktop double-click on food eats once, and taps within 600 ms do not eat again', () => {
+    const click = mount(foodTile(3588), { objectRoles: foodRoles });
+    for (const type of ['click', 'click', 'dblclick']) {
+      click.canvas.dispatchEvent(new MouseEvent(type, { button: 0, clientX: 400, clientY: 300, bubbles: true }));
+    }
+    expect(click.sent.filter(p => p[0] === 0x82)).toHaveLength(1);
+    vi.advanceTimersByTime(700);
+    click.canvas.dispatchEvent(new MouseEvent('click', { button: 0, clientX: 400, clientY: 300, bubbles: true }));
+    expect(click.sent.filter(p => p[0] === 0x82)).toHaveLength(2);
+    click.handle.destroy();
+    const tap = mount(foodTile(3588), { objectRoles: foodRoles, tapToWalk: () => false });
+    for (let i = 0; i < 2; i++) { tap.touch('pointerdown', 1, 400, 300); tap.touch('pointerup', 1, 400, 300); }
+    expect(tap.sent.filter(p => p[0] === 0x82)).toHaveLength(1);
+    tap.handle.destroy();
+  });
+
   it('a touch tap and a single desktop click both eat food the server would use', () => {
     const tap = mount(foodTile(3588), { objectRoles: foodRoles, tapToWalk: () => false });
     tap.touch('pointerdown', 1, 400, 300);

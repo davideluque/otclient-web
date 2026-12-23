@@ -145,6 +145,8 @@ export interface InteractionsOptions {
 }
 
 const LONG_PRESS_MS = 500;
+/** Matches the controller's double-press window (worldControls.ts). */
+const EAT_COOLDOWN_MS = 600;
 const MOVE_TOLERANCE_PX = 12;
 /** How long after a touch tap a (legacy, pointerType-less) synthesized
  *  click is still attributed to that tap and dropped. */
@@ -306,6 +308,16 @@ export function bindInteractions(
 
   /** The item the server's ground Use lands on, when it is food: touch and
    *  mouse eat only that, never food buried under something else. */
+  // One eat per gesture: a double-click arrives as click, click, dblclick, and
+  // the server queues a Use sent during its action delay, so each would eat.
+  let lastEatAt = -Infinity;
+  function eatFood(food: ThingRef): void {
+    const now = performance.now();
+    if (now - lastEatAt < EAT_COOLDOWN_MS) return;
+    lastEatAt = now;
+    sendUseItem(food);
+  }
+
   function serverUsedFood(position: WirePosition): ThingRef | null {
     if (!opts.objectRoles?.food.size) return null;
     const tile = world.getTile(position.x, position.y, position.z);
@@ -526,7 +538,7 @@ export function bindInteractions(
     const food = serverUsedFood(pointed);
     if (food && isWithinReach(pointed)) {
       showTapFeedback(clientX, clientY, 'use');
-      sendUseItem(food);
+      eatFood(food);
       return;
     }
     if (tileHasItem(pointed, isTapUseable)) {
@@ -700,7 +712,7 @@ export function bindInteractions(
     const pointed = worldTileAtPointer(e.clientX, e.clientY);
     const food = serverUsedFood(pointed);
     if (food && isWithinReach(pointed)) {
-      sendUseItem(food);
+      eatFood(food);
       return;
     }
     if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
@@ -714,7 +726,11 @@ export function bindInteractions(
     if (inPlayArea(e)) lookAtTile(worldTileAtPointer(e.clientX, e.clientY));
   };
   const onDblClick = (e: MouseEvent): void => {
-    if (inPlayArea(e)) useItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
+    if (!inPlayArea(e)) return;
+    const pointed = worldTileAtPointer(e.clientX, e.clientY);
+    const food = serverUsedFood(pointed);
+    if (food) eatFood(food);
+    else useItemAtTile(pointed);
   };
 
   // Touch: a press held LONG_PRESS_MS without wandering looks. The press

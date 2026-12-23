@@ -100,7 +100,6 @@ function ensureStyles(): void {
       flex: 1; overflow-y: auto; padding: 6px 10px; min-height: 0;
     }
     .quick-chat-messages .msg { margin: 2px 0; line-height: 1.4; }
-    .quick-chat-messages .msg .sender { color: #9a9a9a; font-weight: bold; }
     .quick-chat-messages .msg .timestamp { color: #555; font-size: 0.68rem; margin-right: 4px; }
     .quick-chat-npc {
       display: none; flex-wrap: wrap;

@@ -44,7 +44,6 @@ function ensureStyles(): void {
       pointer-events: auto; cursor: pointer;
       backdrop-filter: blur(4px);
     }
-    .chat-glance-msg .sender { color: #bdbdbd; font-weight: 600; }
     .chat-glance-msg .timestamp { color: #666; font-size: 0.65rem; margin-right: 4px; }
     .chat-glance-msg.faded { opacity: 0.45; }
     .chat-glance-msg.persistent { opacity: 0.92; }

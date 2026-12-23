@@ -1,3 +1,4 @@
+import { buildMessageRow } from './chatDom';
 import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
 import type { GameProtocol } from '../net/common/types';
@@ -81,7 +82,6 @@ function ensureStyles(): void {
     .full-chat-messages { flex: 1; overflow-y: auto; padding: 10px 12px; }
     .full-chat-messages .msg { margin: 3px 0; line-height: 1.45; font-size: 0.82rem; }
     .full-chat-messages .msg .timestamp { color: #555; font-size: 0.72rem; margin-right: 6px; }
-    .full-chat-messages .msg .sender { color: #bdbdbd; font-weight: bold; }
     .full-chat-messages .msg .text { color: #e6e6e6; }
     .full-chat-input-row {
       display: flex; padding: 8px 10px; border-top: 1px solid #333;
@@ -100,13 +100,6 @@ function ensureStyles(): void {
     }
   `;
   document.head.appendChild(style);
-}
-
-function span(className: string, text: string): HTMLSpanElement {
-  const el = document.createElement('span');
-  el.className = className;
-  el.textContent = text;
-  return el;
 }
 
 export function createFullChatView(
@@ -199,12 +192,7 @@ export function createFullChatView(
     if (!channel) return;
     messagesEl.replaceChildren();
     for (const msg of channel.messages) {
-      const div = document.createElement('div');
-      div.className = 'msg';
-      const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      // textContent only — sender/text are player-controlled (XSS).
-      div.append(span('timestamp', time), span('sender', `${msg.senderName}: `), span('text', msg.text));
-      messagesEl.appendChild(div);
+      messagesEl.appendChild(buildMessageRow(msg));
     }
     messagesEl.scrollTop = messagesEl.scrollHeight;
   };

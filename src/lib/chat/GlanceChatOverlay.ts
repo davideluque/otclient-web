@@ -111,7 +111,9 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     stack.replaceChildren();
     if (!channel) return;
 
-    const recent = channel.messages.slice(-GLANCE_MAX);
+    // The last few lines that belong in the preview, not the last few of
+    // everything: server lines shown mid-screen must not push talk out.
+    const recent = channel.messages.filter((msg) => msg.inPreview !== false).slice(-GLANCE_MAX);
     recent.forEach((msg, i) => {
       const row = buildMessageRow(msg, 'chat-glance-msg');
       const age = recent.length - 1 - i;

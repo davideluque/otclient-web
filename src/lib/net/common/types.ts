@@ -224,6 +224,12 @@ export interface ChatMessage {
   position?: { x: number; y: number; z: number };
   channelId?: number;
   timestamp: number;
+  /**
+   * Client-side only. `false` keeps the line in the chat history but out of
+   * the left-hand glance preview and the unread count: it was already shown
+   * in the middle of the screen (see chat/serverTextRouting.ts).
+   */
+  inPreview?: boolean;
 }
 
 export interface ChatChannelInfo {

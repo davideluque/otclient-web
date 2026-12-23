@@ -86,19 +86,16 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await slot('square').evaluate(li => {
       window.seen = [];
       new MutationObserver(all => { for (const {attributeName:name} of all) if (li.getAttribute(name) === 'true') window.seen.push(name); })
-        .observe(li, {attributes:true, attributeFilter:['data-pressed','data-cooling','data-fresh']});
+        .observe(li, {attributes:true, attributeFilter:['data-pressed','data-cooling']});
     });
     await press(page,2);
     await expect(slot('square')).toHaveAttribute('data-pressed','true');
     await expect.poll(() => page.evaluate(() => window.seen)).toContain('data-cooling');
     await shot('spells-pressed');
     await press(page,2,false);
-    // Again without a picture: one holds the page up, and a flash that would come late is left out.
     await expect(slot('square')).toHaveAttribute('data-cooling','false');
-    await page.evaluate(() => { window.seen = []; });
-    await tap(page,2);
-    await expect.poll(() => page.evaluate(() => window.seen)).toContain('data-fresh');
-    expect(await page.evaluate(() => window.seen.indexOf('data-cooling') < window.seen.indexOf('data-fresh'))).toBe(true);
+    // The short flash when a spell is ready again is left out when a frame comes late, as on a busy
+    // machine, so only the unit tests check it (controllerSpellSets, with their own clock).
     await press(page,L1,false);
 
     await hear(page, ...stats({mana:850, maxMana:900}));

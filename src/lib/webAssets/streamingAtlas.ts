@@ -99,6 +99,8 @@ const COMMON_EFFECTS = 20;
 const COMMON_MISSILES = 16;
 /** Item pictures kept for panes that redraw on every packet. */
 const MAX_THUMBNAILS = 512;
+/** Canvases of one item that wait for its picture; more only while they are in the page. */
+const MAX_WAITING_THUMBNAILS = 64;
 
 const sheetOf = (sprite: number): number => Math.floor((sprite - 1) / CELLS_PER_SHEET);
 const cellX = (sprite: number): number => ((sprite - 1) % SHEET_COLUMNS) * SHEET_CELL;
@@ -149,6 +151,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
   const posesWanted = new Map<string, SheetPriority>();
   let posesArrived = false;
   const thumbnails = new Map<string, HTMLCanvasElement>();
+  const thumbnailsWaiting = new Map<string, CanvasRenderingContext2D[]>();
   const paintTokens = new WeakMap<HTMLCanvasElement, object>();
   let view: SceneView | null = null;
   let gpuUpload: ((source: TextureSource) => void) | null = null;
@@ -386,13 +389,26 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       }
     }
     if (cells.length === 0) return null;
+    const waiting = thumbnailsWaiting.get(key);
+    if (waiting) {
+      waiting.push(context);
+      // Panes make new canvases on every redraw. A sheet that keeps failing must not hold the old ones.
+      if (waiting.length > MAX_WAITING_THUMBNAILS) {
+        const recent = waiting.length - MAX_WAITING_THUMBNAILS / 2;
+        thumbnailsWaiting.set(key, waiting.filter(({ canvas: c }, i) => i >= recent || c.isConnected));
+      }
+      return canvas;
+    }
+    thumbnailsWaiting.set(key, [context]);
     store.withImages(sheetsOf(cells.map((cell) => cell.sprite)), SheetPriority.Ahead, () => {
-      for (const { sprite, x, y } of cells) drawCell(context, sprite, x, y);
       // Panes put the canvas they get into the page, so keep a copy.
       const copy = document.createElement('canvas');
       copy.width = canvas.width;
       copy.height = canvas.height;
-      copy.getContext('2d')?.drawImage(canvas, 0, 0);
+      const picture = copy.getContext('2d');
+      if (picture) for (const { sprite, x, y } of cells) drawCell(picture, sprite, x, y);
+      for (const target of thumbnailsWaiting.get(key) ?? []) target.drawImage(copy, 0, 0);
+      thumbnailsWaiting.delete(key);
       thumbnails.set(key, copy);
       if (thumbnails.size > MAX_THUMBNAILS) thumbnails.delete(thumbnails.keys().next().value as string);
     });

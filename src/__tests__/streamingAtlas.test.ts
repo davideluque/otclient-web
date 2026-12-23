@@ -300,3 +300,32 @@ it('shows the empty phases of an animation as nothing, and holds the picture whi
   await settle();
   expect(phases(two)[1]).toBe(atlas.get(second));
 });
+
+it('fills waiting item pictures without holding on to every canvas a pane threw away', async () => {
+  const drawn: HTMLCanvasElement[] = [];
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    return { canvas: this, drawImage: () => { drawn.push(this); } } as never;
+  });
+  try {
+    let arrive = () => {};
+    const { atlas, settle } = setup(things, sprites, {
+      load: () => new Promise((resolve) => { arrive = () => resolve({ image: image(), bytes: 1 }); }),
+    });
+    const first = atlas.stream.thumbnail(100)!;
+    document.body.append(first);
+    const redraws = Array.from({ length: 500 }, () => atlas.stream.thumbnail(100)!);
+    await settle();
+    arrive();
+    await settle();
+    expect(drawn).toContain(first);
+    expect(drawn).toContain(redraws[499]);
+    expect(redraws.filter((canvas) => drawn.includes(canvas)).length).toBeLessThanOrEqual(64);
+
+    // Loaded now: the next one is filled at once.
+    const later = atlas.stream.thumbnail(100)!;
+    expect(drawn.at(-1)).toBe(later);
+    first.remove();
+  } finally {
+    getContext.mockRestore();
+  }
+});

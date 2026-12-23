@@ -32,7 +32,7 @@ describe('summarizeLatency', () => {
     ]);
     expect(b.rows.map((r) => [r.hop, r.p50, r.p90, r.n])).toEqual([
       ['TV ↔ proxy RTT', 70, 120, 4],
-      ['proxy ↔ server', 4, 8, 2],
+      ['proxy ↔ server', 4, 8, 12],
       ['step confirm', 95, 160, 4],
       ['frame time', 16.7, 18, 2],
     ]);
@@ -42,6 +42,17 @@ describe('summarizeLatency', () => {
   it('blames rendering when frames are slow and the network is quick', () => {
     const b = summarizeLatency([win({ rttN: 2, rttP50: 5, rttP90: 7, srvN: 3, srvP50: 2, srvP90: 3, stepN: 2, stepP50: 20, stepP90: 25, frameP50: 33, frameP90: 70, longFrames: 40 })]);
     expect(b.verdict).toMatch(/^biggest contributor: device frame time \(rendering\) ~53 ms$/);
+  });
+
+  it('does not let a thin or implausible server figure win', () => {
+    const base = { rttN: 2, rttP50: 6, rttP90: 30, stepN: 4, stepP50: 44, stepP90: 107 };
+    const thin = summarizeLatency([win({ ...base, srvN: 2, srvP50: 30, srvP90: 40 })]);
+    expect(thin.rows[1]).toMatchObject({ p50: null, n: 2, note: 'too few answered requests (under 5)' });
+    const inflated = summarizeLatency([win({ ...base, srvN: 24, srvP50: 307, srvP90: 644 })]);
+    expect(inflated.rows[1].note).toBe('exceeds step confirm: not counted');
+    for (const b of [thin, inflated]) {
+      expect(b.verdict).toBe('biggest contributor: server turnaround + walk scheduling / client tick (step minus rtt) ~38 ms');
+    }
   });
 
   it('says when the proxy never answered the probe', () => {

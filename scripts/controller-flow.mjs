@@ -37,6 +37,12 @@ export function fakeController() {
       if (window.mockOffline) this.close();
       if (new URL(url).pathname !== '/game') return;
       window.dropMockSession = (offline = false) => { window.mockOffline = offline; this.close(); };
+      const send = this.send;
+      this.send = data => {
+        // U16 length, then the opcode: 0x6a walks north-east.
+        if (new Uint8Array(data.buffer || data)[2] === 0x6a) window.sentNorthEast = (window.sentNorthEast || 0) + 1;
+        send.call(this, data);
+      };
       let pending = new Uint8Array(0);
       this.addEventListener('message', event => {
         let bytes = new Uint8Array(event.data);
@@ -278,10 +284,11 @@ export async function verifyHatRoll(page) {
       requestAnimationFrame(() => requestAnimationFrame(done));
     }), raw);
   }
-  const before = await page.evaluate(() => window.mockReplies.east);
+  // A hat held in a corner is two directions at once: the diagonal.
+  const before = await page.evaluate(() => window.sentNorthEast || 0);
   await roll(-1);
   await roll(-.71);
   try {
-    await until(() => page.evaluate(n => window.mockReplies.east > n, before), 'east step from calibrated hat');
+    await until(() => page.evaluate(n => (window.sentNorthEast || 0) > n, before), 'diagonal step from calibrated hat');
   } finally { await roll(1.29); }
 }

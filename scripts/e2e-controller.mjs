@@ -563,7 +563,7 @@ test('TV relaunch without --metrics removes the readout a --metrics launch showe
   await expect(page.locator('.game-metrics')).toBeVisible();
 });
 
-test('rolling a calibrated hat from north to northeast walks east', async ({page}) => {
+test('rolling a calibrated hat from north to northeast walks diagonally', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await fallbackSession(page);
   await expect(page.locator('body > canvas')).toBeVisible();

@@ -6,7 +6,7 @@ import type { ProxyProbePort } from '../net/common/proxyProbe';
 import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
-import { defaultProxyUrl } from './proxyUrl';
+import { defaultProxyUrl, type ServerName } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
 import templateHtml from './loginScreen.html?raw';
@@ -28,6 +28,9 @@ export interface MountOptions {
    * page's own origin (wss://) in production.
    */
   proxyUrl?: string;
+
+  /** Show the server button: which server is selected, and how to change to the other one. */
+  server?: { selected: ServerName; change: () => void };
 
   /**
    * Tibia client version sent in the login packet. Canonical 7.6 servers
@@ -117,6 +120,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
   const ui = createLoginScreenUi(profile.accountKind);
   root.appendChild(ui.container);
+  const server = opts.server;
+  if (server) {
+    ui.server.textContent = server.selected === 'live' ? 'Server: Live' : 'Server: Local';
+    ui.server.hidden = false;
+    ui.server.addEventListener('click', server.change);
+  }
 
   // Handlers close over `client`, but `client` takes `events` at
   // construction. Build events empty, hand it over, then populate — the
@@ -234,6 +243,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   events.onStateChange = (state) => {
     stopCountdown();
     applyClientStateToLoginScreen(ui, state);
+    ui.server.hidden = !server || state !== 'disconnected';
     if (state === 'logging_in') opts.onLoginStart?.();
     if (state === 'disconnected') {
       selectionGeneration++;
@@ -357,6 +367,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
 interface UiHandles {
   container: HTMLElement;
+  server: HTMLButtonElement;
   reconnect: HTMLButtonElement;
   giveUp: HTMLButtonElement;
   form: HTMLFormElement;
@@ -388,6 +399,7 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
 
   return {
     container,
+    server: container.querySelector('[data-role=server]')!,
     reconnect: container.querySelector('[data-role=reconnect]')!,
     giveUp: container.querySelector('[data-role=give-up]')!,
     form: container.querySelector('form')!,

@@ -65,6 +65,34 @@ describe('mountLoginScreen', () => {
     expect(status?.textContent).toBe('Idle.');
   });
 
+  it('has a neutral heading and no server button unless one is offered', () => {
+    expect(root.querySelector('h1')?.textContent).toBe('OTClient');
+    expect(root.querySelector<HTMLButtonElement>('[data-role="server"]')!.hidden).toBe(true);
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onStateChange?.('disconnected');
+    expect(root.querySelector<HTMLButtonElement>('[data-role="server"]')!.hidden).toBe(true);
+  });
+
+  it('offers the server button only while disconnected', () => {
+    const other = document.createElement('div');
+    const change = vi.fn();
+    const screen = mountLoginScreen(other, { server: { selected: 'live', change } });
+    const button = other.querySelector<HTMLButtonElement>('[data-role="server"]')!;
+    expect(button.textContent).toBe('Server: Live');
+    expect(button.hidden).toBe(false);
+    for (const state of ['logging_in', 'character_list', 'queued', 'entering_game'] as const) {
+      // @ts-expect-error reaching into private events
+      screen.client.events.onStateChange?.(state);
+      expect(button.hidden).toBe(true);
+    }
+    // @ts-expect-error reaching into private events
+    screen.client.events.onStateChange?.('disconnected');
+    expect(button.hidden).toBe(false);
+    button.click();
+    expect(change).toHaveBeenCalledOnce();
+    screen.unmount();
+  });
+
   it('returns a GameClient and disconnects it on unmount', () => {
     expect(mounted.client.getState()).toBe('disconnected');
   });

@@ -1,8 +1,9 @@
-import { Container, type Texture } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 import { tilePositionKey } from '../../constants';
 import type { ThingType } from '../dat';
-import { renderTile, setItemAnimationFrame, type AnimatedSprite } from '../tileRenderer';
+import { refreshSprites, renderTile, setItemAnimationFrame, type AnimatedSprite } from '../tileRenderer';
 import type { ResolvedTile } from '../tileMap';
+import type { SheetPriority } from '../webAssets/sheetStore';
 
 // Each unsigned 16-bit map coordinate has three consecutive painter slots:
 // tile contents, creatures, and always-on-top items.
@@ -15,6 +16,8 @@ export function creatureDrawOrder(row: number, x: number): number {
 interface TileEntry {
   container: Container;
   top?: Container;
+  x: number;
+  y: number;
   items: { clientId: number; count?: number }[];
   animated: AnimatedSprite[];
   seen: number;
@@ -27,17 +30,21 @@ export class TileFloor {
   private revision = 0;
 
   private readonly datIndex: Map<number, ThingType>;
-  private readonly getTexture: (id: number) => Texture | null;
+  private readonly getTexture: (id: number, priority?: SheetPriority) => Texture | null;
   private readonly animated?: Set<AnimatedSprite>;
+  /** How soon a tile's sprites are needed, where they load on demand. */
+  private readonly priorityAt?: (x: number, y: number) => SheetPriority;
 
   constructor(
     datIndex: Map<number, ThingType>,
-    getTexture: (id: number) => Texture | null,
+    getTexture: (id: number, priority?: SheetPriority) => Texture | null,
     animated?: Set<AnimatedSprite>,
+    priorityAt?: (x: number, y: number) => SheetPriority,
   ) {
     this.datIndex = datIndex;
     this.getTexture = getTexture;
     this.animated = animated;
+    this.priorityAt = priorityAt;
     this.container.sortableChildren = true;
   }
 
@@ -59,7 +66,9 @@ export class TileFloor {
       container.zIndex = creatureDrawOrder(tile.y, tile.x) - 1;
       let top: Container | undefined;
       const animated: AnimatedSprite[] = [];
-      renderTile(tile, container, animated, this.datIndex, this.getTexture, () => {
+      const priority = this.priorityAt?.(tile.x, tile.y);
+      const getTexture = priority === undefined ? this.getTexture : (id: number) => this.getTexture(id, priority);
+      renderTile(tile, container, animated, this.datIndex, getTexture, () => {
         if (!top) {
           top = new Container();
           top.zIndex = container.zIndex + 2;
@@ -75,7 +84,7 @@ export class TileFloor {
         }
       }
       this.entries.set(key, {
-        container, top, animated, seen: this.revision, items: tile.items.map(({ clientId, count }) => ({ clientId, count })),
+        container, top, animated, x: tile.x, y: tile.y, seen: this.revision, items: tile.items.map(({ clientId, count }) => ({ clientId, count })),
       });
     }
     for (const [key, entry] of this.entries) {
@@ -83,6 +92,24 @@ export class TileFloor {
         this.remove(entry);
         this.entries.delete(key);
       }
+    }
+  }
+
+  /** Every texture the drawn tiles refer to, other animation phases included. */
+  visitTextures(use: (texture: Texture, x: number, y: number) => void): void {
+    for (const { container, top, animated, x, y } of this.entries.values()) {
+      for (const parent of top ? [container, top] : [container]) {
+        for (const child of parent.children) if (child instanceof Sprite) use(child.texture, x, y);
+      }
+      for (const { texturesByPhase } of animated) for (const texture of texturesByPhase) if (texture) use(texture, x, y);
+    }
+  }
+
+  /** Redraw the sprites that show one of `textures`, whose pictures changed in place. */
+  refreshTextures(textures: ReadonlySet<Texture>): void {
+    for (const { container, top } of this.entries.values()) {
+      refreshSprites(container, textures);
+      if (top) refreshSprites(top, textures);
     }
   }
 

@@ -1,7 +1,8 @@
 import { itemPattern } from './itemPattern';
 import { Container, Sprite, Texture, BufferImageSource, Rectangle } from 'pixi.js';
 import type { ResolvedTile } from './tileMap';
-import type { DatFile, ThingType, FrameGroup } from './dat';
+import type { AnimationTiming, DatFile, ThingType, FrameGroup } from './dat';
+import { loopingPhaseAt } from './animationPhase';
 import { DatAttr } from './dat';
 import { SPRITE_SIZE } from './spr';
 import type { AtlasPages, SpriteLocation } from './atlas';
@@ -273,15 +274,37 @@ export function setFluidPatternObserver(
 export interface AnimatedSprite {
   sprite: Sprite;
   texturesByPhase: (Texture | null)[];
+  /** Where the asset set has timing. Without it every phase shows one frame. */
+  timing?: AnimationTiming;
 }
 
-export function setItemAnimationFrame(item: AnimatedSprite, frame: number): void {
-  let phase = frame % item.texturesByPhase.length;
+/** Frame length of scenery whose assets store no durations (7.6), as in the offline viewer. */
+export const ITEM_FRAME_MS = 500;
+
+/** `now` picks the phase of items that have their own timing. */
+export function setItemAnimationFrame(item: AnimatedSprite, frame: number, now = frame * ITEM_FRAME_MS): void {
+  let phase = item.timing ? loopingPhaseAt(item.timing, now) : frame % item.texturesByPhase.length;
   // Missing later frames hold the preceding image. Phase zero is present
   // for every registered sprite, including one first seen during a gap.
-  while (phase > 0 && !item.texturesByPhase[phase]) phase--;
+  while (phase > 0 && !hasPicture(item.texturesByPhase[phase])) phase--;
   const texture = item.texturesByPhase[phase];
   if (texture && item.sprite.texture !== texture) item.sprite.texture = texture;
+}
+
+/** False for an empty frame and for one whose sheet is still loading. */
+function hasPicture(texture: Texture | null): boolean {
+  return texture !== null && (texture === Texture.EMPTY || texture.source !== Texture.EMPTY.source);
+}
+
+/** Redraw the direct children that show one of `textures`, whose pictures changed in place. */
+export function refreshSprites(parent: Container, textures: ReadonlySet<Texture>): void {
+  for (const child of parent.children) {
+    if (!(child instanceof Sprite) || !textures.has(child.texture)) continue;
+    // Pixi looks at a sprite again only when it gets another texture.
+    const { texture } = child;
+    child.texture = Texture.EMPTY;
+    child.texture = texture;
+  }
 }
 
 export interface RenderedRegion {
@@ -402,7 +425,7 @@ export function renderTile(
               const phaseId = spriteIds[idx + p * phaseStride];
               texturesByPhase[p] = phaseId ? getTexture(phaseId) : null;
             }
-            animated.push({ sprite, texturesByPhase });
+            animated.push(fg.animation ? { sprite, texturesByPhase, timing: fg.animation } : { sprite, texturesByPhase });
           }
         }
       }

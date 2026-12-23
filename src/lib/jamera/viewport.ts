@@ -11,7 +11,11 @@ import { TILE_SIZE } from '../../constants';
  * 18×14 window around the player. The player sits off-center in it
  * (8 left / 9 right, 6 up / 7 down), so with the player tile centered
  * on screen the region guaranteed to be painted is the symmetric core:
- * 17 tiles wide, 13 tall. A tall phone cannot both fill its entire screen
+ * 17 tiles wide, 13 tall. The camera follows the predicted step, though,
+ * and runs up to a tile ahead of the position that window is centred on
+ * until the server confirms and sends the next row or column (#691). Like
+ * the classic client, which shows 15×11 of the 18×14 it receives,
+ * landscape keeps SPARE_TILES beyond every screen edge. A tall phone cannot both fill its entire screen
  * from that landscape-shaped packet and retain a useful field of view:
  * cover-scaling 13 rows onto an iPhone left only ~6 tiles across and made
  * the game look permanently zoomed in. Portrait therefore targets the
@@ -21,6 +25,10 @@ import { TILE_SIZE } from '../../constants';
 export const GUARANTEED_TILES_X = 2 * Math.min(HALF_W_LEFT, HALF_W_RIGHT) + 1;
 export const GUARANTEED_TILES_Y = 2 * Math.min(HALF_H_TOP, HALF_H_BOTTOM) + 1;
 export const PORTRAIT_PLAY_TILES_X = 11;
+/** Sent tiles kept beyond each landscape screen edge for the predicted camera. */
+export const SPARE_TILES = 1;
+/** Columns across a landscape play area: 15, as in the classic client. */
+export const LANDSCAPE_PLAY_TILES_X = GUARANTEED_TILES_X - 2 * SPARE_TILES;
 
 /** Fired on window after the app-level handler resizes + rescales. */
 export const VIEWPORT_EVENT = 'jamera:viewport';
@@ -37,7 +45,7 @@ export function computeCoverZoom(screenWidth: number, screenHeight: number): num
   // orientation; Infinity/NaN here would poison every position calc.
   // Negated > comparisons so NaN/undefined fall into the guard too.
   if (!(screenWidth > 0) || !(screenHeight > 0)) return 1;
-  const tilesAcross = screenWidth <= screenHeight ? PORTRAIT_PLAY_TILES_X : GUARANTEED_TILES_X;
+  const tilesAcross = screenWidth <= screenHeight ? PORTRAIT_PLAY_TILES_X : LANDSCAPE_PLAY_TILES_X;
   return screenWidth / (tilesAcross * TILE_SIZE);
 }
 
@@ -55,19 +63,23 @@ export function visibleTileExtent(
  * The cover zoom fits the play area, but the canvas is full-bleed: on the
  * TV (5% overscan insets) and beside a phone notch the margins showed a
  * column the server never sends, black until the player walked into it
- * (#454). Zoom in until no canvas edge reaches past the server window.
- * Portrait keeps its wide view by design (see the header comment), so only
- * the horizontal limit applies there.
+ * (#454). Zoom in until every canvas edge stays SPARE_TILES inside the
+ * server window, so a camera running a step ahead never reaches past it
+ * (#691). Portrait keeps its wide view by design (see the header comment),
+ * so only the horizontal limit applies there.
  */
 export function computeViewportZoom(screenWidth: number, screenHeight: number, area: PlayArea): number {
   const atOne = visibleTileExtent(screenWidth, screenHeight, area, 1);
+  // The player's tile spans ±0.5 around the camera; the window ends HALF_*
+  // whole tiles beyond it.
+  const reach = (half: number): number => half + 0.5 - SPARE_TILES;
   let zoom = Math.max(
     computeCoverZoom(area.width, area.height),
-    atOne.left / (HALF_W_LEFT + 0.5),
-    atOne.right / (HALF_W_RIGHT + 0.5),
+    atOne.left / reach(HALF_W_LEFT),
+    atOne.right / reach(HALF_W_RIGHT),
   );
   if (area.width > area.height) {
-    zoom = Math.max(zoom, atOne.top / (HALF_H_TOP + 0.5), atOne.bottom / (HALF_H_BOTTOM + 0.5));
+    zoom = Math.max(zoom, atOne.top / reach(HALF_H_TOP), atOne.bottom / reach(HALF_H_BOTTOM));
   }
   return zoom;
 }

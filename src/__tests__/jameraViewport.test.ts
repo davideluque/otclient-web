@@ -5,6 +5,7 @@ import {
   GUARANTEED_TILES_X,
   GUARANTEED_TILES_Y,
   PORTRAIT_PLAY_TILES_X,
+  LANDSCAPE_PLAY_TILES_X,
   VIEWPORT_EVENT,
   computeCoverZoom,
   computeViewportZoom,
@@ -26,8 +27,9 @@ describe('computeCoverZoom', () => {
     expect(computeCoverZoom(390, 844)).toBeCloseTo(390 / (PORTRAIT_PLAY_TILES_X * TILE_SIZE), 5);
   });
 
-  it('landscape phones show the full guaranteed packet width', () => {
-    expect(computeCoverZoom(844, 390)).toBeCloseTo(844 / (17 * TILE_SIZE), 5);
+  it('landscape shows the classic 15 columns, one spare sent tile beyond each side', () => {
+    expect(LANDSCAPE_PLAY_TILES_X).toBe(15);
+    expect(computeCoverZoom(844, 390)).toBeCloseTo(844 / (15 * TILE_SIZE), 5);
   });
 
   it('does not crop the server packet horizontally', () => {
@@ -63,7 +65,8 @@ describe('bindViewportCover', () => {
 
     const unbind = bindViewportCover(app);
     expect(resize).toHaveBeenCalledWith(window.innerWidth, window.innerHeight);
-    expect(scale.x).toBeCloseTo(computeCoverZoom(window.innerWidth, window.innerHeight), 5);
+    expect(scale.x).toBeCloseTo(computeViewportZoom(window.innerWidth, window.innerHeight,
+      { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }), 5);
     expect(app.canvas.style.width).toBe(`${window.innerWidth}px`);
     expect(app.canvas.style.height).toBe(`${window.innerHeight}px`);
     expect(events.length).toBeGreaterThan(0);

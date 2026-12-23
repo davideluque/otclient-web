@@ -1,0 +1,105 @@
+// #693: the TV HUD while playing with a controller, in every state the player meets.
+// What the server would say is written straight into the game socket, so each state is exact.
+import {expect, test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+import {fakeController, press, tap} from './controller-flow.mjs';
+
+const CROSS = 0, L1 = 4, L2 = 6, OPTIONS = 9;
+const spells = ['exori','exura gran','action:next','utani hur','utamo vita','exevo flam hur',
+  'exura vita','exevo gran mas vis','exura','','action:stop','exori vis',
+  '','','','','','',
+  '','','','','',''];
+const u16 = n => [n & 255, n >> 8];
+const str = s => [...u16(s.length), ...Array.from(s, c => c.charCodeAt(0))];
+const stats = ({hp = 185, max = 185, level = 8, percent = 63, mana = 90, maxMana = 90}) =>
+  [0xa0, ...u16(hp), ...u16(max), ...u16(400), ...u16(4200), 0, 0, ...u16(level), percent, ...u16(mana), ...u16(maxMana), 2, 20, 100];
+
+async function hear(page, ...payload) {
+  await page.evaluate(bytes => window.gameSocket.dispatchEvent(new MessageEvent('message',
+    {data: new Uint8Array([bytes.length & 255, bytes.length >> 8, ...bytes]).buffer})), payload);
+}
+
+async function enter(page, width, height, query = 'tv=1') {
+  await page.setViewportSize({width,height});
+  await page.addInitScript(fakeController);
+  await page.addInitScript(words => {
+    localStorage.setItem('jamera.controllerSpells', JSON.stringify(words));
+    localStorage.setItem('jamera.controller.spellSetsTip', 'seen');
+    const Pad = window.WebSocket;
+    window.WebSocket = class extends Pad {
+      constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }
+    };
+  }, spells);
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?' + query + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+  await tap(page,OPTIONS);
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId));
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('.controller-hud')).toBeVisible();
+}
+const box = locator => locator.boundingBox();
+const overlap = (a, b) => a.x < b.x + b.width - .5 && b.x < a.x + a.width - .5 && a.y < b.y + b.height - .5 && b.y < a.y + a.height - .5;
+
+for (const [width,height] of [[1280,720],[1920,1080]]) {
+  test('spell buttons show ready, held, pressed, cooling, out of mana and empty at ' + width, async ({page}, info) => {
+    const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
+    await enter(page,width,height);
+    await hear(page, ...stats({mana:850, maxMana:900}));
+    const slot = key => page.locator('.controller-hud ul.on li[data-key=' + key + ']');
+    await expect(page.locator('.controller-hud ul.on li')).toHaveText(
+      ['✕ exori','○ exura gran','□ Target next monster','△ utani hur','R1 utamo vita','R2 exevo flam hur']);
+    await shot('spells-ready');
+
+    // Everything stays inside the TV's safe area, and no symbol touches another button.
+    const boxes = await page.locator('.controller-hud ul.on .pad-ring, .controller-hud ul.on .pad-key, .controller-hud-set')
+      .evaluateAll(all => all.map(el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, right:r.right, bottom:r.bottom}; }));
+    for (const b of boxes) {
+      expect(b.x).toBeGreaterThan(width * .5);
+      expect(b.right).toBeLessThanOrEqual(width * .95 + 1);
+      expect(b.bottom).toBeLessThanOrEqual(height * .95 + 1);
+    }
+
+    await press(page,L1);
+    await expect(page.locator('.controller-hud strong')).toHaveText('L1');
+    await expect(slot('triangle')).toHaveAttribute('data-empty','true');
+    await expect(slot('circle')).toHaveAttribute('data-nomana','false');
+    await hear(page, ...stats({mana:62, maxMana:900}));
+    await expect(slot('circle')).toHaveAttribute('data-nomana','true');
+    await expect(slot('square')).toHaveAttribute('data-nomana','false');
+    // The drop belongs to one spell: it lies inside that spell's own ring.
+    for (const key of ['cross','circle']) {
+      const ring = await box(slot(key).locator('.pad-ring')), drop = await box(slot(key).locator('.pad-drop'));
+      const dx = drop.x + drop.width/2 - ring.x - ring.width/2, dy = drop.y + drop.height/2 - ring.y - ring.height/2;
+      expect(Math.hypot(dx,dy) + drop.width/2).toBeLessThanOrEqual(ring.width/2);
+      for (const symbol of await page.locator('.controller-hud ul.on .pad-key').all()) expect(overlap(drop, await box(symbol))).toBe(false);
+    }
+    await shot('spells-no-mana');
+    await press(page,2);
+    await expect(slot('square')).toHaveAttribute('data-pressed','true');
+    await expect(slot('square')).toHaveAttribute('data-cooling','true');
+    await shot('spells-pressed');
+    await press(page,2,false);
+    await expect(slot('square')).toHaveAttribute('data-fresh','true');
+    await press(page,L1,false);
+
+    await hear(page, ...stats({mana:850, maxMana:900}));
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await tap(page,CROSS);
+    await expect(slot('cross').locator('.pad-seconds')).toHaveAttribute('data-seconds',/^[1-4]$/);
+    // The sweep runs on transform alone, for the whole 4 seconds of the spell.
+    expect(await slot('cross').locator('.pad-sweep i').evaluateAll(all => all.map(i => {
+      const [animation] = i.getAnimations();
+      return [animation.effect.getTiming().duration, animation.effect.getKeyframes().every(k => Object.keys(k).every(p => ['transform','offset','computedOffset','easing','composite'].includes(p)))];
+    }))).toEqual([[4000,true],[4000,true],[4000,true]]);
+    await shot('spells-cooling');
+    await press(page,L2);
+    await expect(page.locator('.controller-hud-empty')).toHaveText('No spells here yet. Options → Controller spells');
+    await shot('spells-empty-set');
+    await press(page,L2,false);
+  });
+}

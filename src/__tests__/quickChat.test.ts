@@ -61,7 +61,7 @@ it('opens Quick chat from a bound controller button with the nearby NPC', () => 
   bindings[0] = 'action:quick-chat';
   saveBindings(bindings);
   controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
-  controller.enter({cooldownUntil:() => 0, cast:vi.fn()} as unknown as CombatBindingHandle);
+  controller.enter({cooldownUntil:() => 0, manaCost:() => 0, cast:vi.fn()} as unknown as CombatBindingHandle);
   controller.bindChat(world([{id:0x80000001, name:'Merchant', x:101, y:100, z:7}]), isNpc);
   const tick = (time: number) => { now = time; frame(time); };
   // A first press selects the pad, as on a real controller.

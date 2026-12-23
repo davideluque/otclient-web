@@ -5,7 +5,7 @@ import { loadBindings } from '../lib/gamepad/bindings';
 import { resetButtonNames, setDetectedPad, setFamilyChoice, slotCombo } from '../lib/gamepad/buttonNames';
 import { closeDialog } from '../lib/gamepad/focus';
 import { defaultGestures } from '../lib/gamepad/gestures';
-import { createControllerHUD, summarizeSet } from '../lib/gamepad/hud';
+import { createControllerHUD, setLabels } from '../lib/gamepad/hud';
 import { mapFrame, idle } from '../lib/gamepad/mapping';
 import { openPadLayout } from '../lib/gamepad/padLayout';
 import { createSpellSetsTip, SPELL_TIP_READ_MS } from '../lib/gamepad/spellSetsTip';
@@ -27,46 +27,147 @@ function partlyFilled() {
   words[10] = 'action:next';
   return words;
 }
-const badge = (hud: ReturnType<typeof createControllerHUD>, set: number) =>
-  hud.el.querySelector<HTMLElement>('.controller-hud-set[data-set="' + set + '"]')!;
-const slots = (hud: ReturnType<typeof createControllerHUD>) => [...hud.el.querySelectorAll('li')].map(li => li.textContent);
-const emptyLine = (hud: ReturnType<typeof createControllerHUD>) => hud.el.querySelector<HTMLElement>('.controller-hud-empty')!;
+type Hud = ReturnType<typeof createControllerHUD>;
+const tag = (hud: Hud, set: number) => hud.el.querySelector<HTMLElement>('.controller-hud-set[data-set="' + set + '"]')!;
+/** The buttons of the set in view. */
+const items = (hud: Hud) => [...hud.el.querySelectorAll<HTMLElement>('ul.on li')];
+const slots = (hud: Hud) => items(hud).map(li => li.textContent);
+const emptyLine = (hud: Hud) => hud.el.querySelector<HTMLElement>('.controller-hud-empty')!;
 
-describe('spell set badges at rest', () => {
-  it('marks every extra set empty on a fresh profile, and keeps the base slots', () => {
+describe('the L1 and L2 tags at rest', () => {
+  it('show the base set and say aloud that the others are empty on a fresh profile', () => {
     const hud = createControllerHUD();
     hud.update(0, loadBindings(), () => 0, 0);
     expect(hud.el.querySelector('strong')!.textContent).toBe('Base');
-    expect([1, 2, 3].map(set => badge(hud, set).textContent)).toEqual(['L1empty', 'L2empty', 'L1 + L2empty']);
-    expect([1, 2, 3].map(set => badge(hud, set).dataset.empty)).toEqual(['true', 'true', 'true']);
-    expect([1, 2, 3].map(set => badge(hud, set).dataset.held)).toEqual(['false', 'false', 'false']);
+    expect([1, 2].map(set => tag(hud, set).textContent)).toEqual(['L1', 'L2']);
+    expect([1, 2].map(set => tag(hud, set).getAttribute('aria-label'))).toEqual(['L1: empty', 'L2: empty']);
+    expect([1, 2].map(set => tag(hud, set).dataset.held)).toEqual(['false', 'false']);
     expect(slots(hud)[0]).toMatch(/^✕ /);
     expect(emptyLine(hud).hidden).toBe(true);
     hud.destroy();
   });
 
-  it('previews a partly filled set with its spell art and names it in full for screen readers', () => {
+  it('name what a set holds and follow bindings changed in place by the editor', () => {
     const hud = createControllerHUD();
-    hud.update(0, partlyFilled(), () => 0, 0);
-    const l1 = badge(hud, 1);
-    expect(l1.dataset.empty).toBe('false');
-    expect(l1.dataset.filled).toBe('3');
-    expect(l1.querySelectorAll('img')).toHaveLength(2);
-    expect(l1.textContent).toBe('L1+1'); // Two pictures, and one action without art.
-    expect(l1.getAttribute('aria-label')).toBe('L1: Intense Healing, Light Healing, Target next monster');
-    expect(badge(hud, 2).dataset.empty).toBe('true');
-    expect(summarizeSet(partlyFilled(), 3)).toEqual({filled: 0, icons: [], labels: []});
+    const words = partlyFilled();
+    hud.update(0, words, () => 0, 0);
+    expect(tag(hud, 1).getAttribute('aria-label')).toBe('L1: Intense Healing, Light Healing, Target next monster');
+    expect(setLabels(words, 3)).toEqual([]);
+    words[12] = 'exura';
+    hud.update(0, words, () => 0, 1);
+    expect(tag(hud, 2).getAttribute('aria-label')).toBe('L2: Light Healing');
+    hud.destroy();
+  });
+});
+
+describe('what a slot shows', () => {
+  const none = new Set<never>();
+  const free = {mana: 100, manaCost: () => 0, pressed: none};
+  it('counts the seconds of a cooldown, sweeps over its whole length and glows once when ready', () => {
+    const hud = createControllerHUD();
+    const words = loadBindings();
+    words[0] = 'exori'; // 4 s
+    hud.update(0, words, () => 0, 0, free);
+    const [first] = items(hud);
+    expect([first.dataset.cooling, first.dataset.fresh]).toEqual(['false', 'false']);
+    const until = (w: string) => w === 'exori' ? 5000 : 0;
+    hud.update(0, words, until, 2000, free);
+    expect(first.dataset.cooling).toBe('true');
+    expect(first.querySelector<HTMLElement>('.pad-seconds')!.dataset.seconds).toBe('3');
+    const half = first.querySelector<HTMLElement>('.pad-sweep i')!;
+    expect([half.style.animationDuration, half.style.animationDelay]).toEqual(['4000ms', '-1000ms']);
+    hud.update(0, words, until, 2100, free);
+    expect(first.querySelector('.pad-sweep i')).toBe(half); // Nothing is rebuilt while it runs.
+    hud.update(0, words, until, 5010, free);
+    expect([first.dataset.cooling, first.dataset.fresh]).toEqual(['false', 'true']);
     hud.destroy();
   });
 
-  it('follows bindings changed in place by the editor', () => {
+  it('does not glow for a spell that became ready while its set was hidden', () => {
     const hud = createControllerHUD();
     const words = loadBindings();
-    hud.update(0, words, () => 0, 0);
-    expect(badge(hud, 2).dataset.empty).toBe('true');
-    words[12] = 'exura';
-    hud.update(0, words, () => 0, 1);
-    expect(badge(hud, 2).dataset.empty).toBe('false');
+    hud.update(0, words, () => 1000, 0, free);
+    hud.update(1, words, () => 1000, 500, free);
+    hud.update(0, words, () => 1000, 4000, free);
+    expect([items(hud)[0].dataset.cooling, items(hud)[0].dataset.fresh]).toEqual(['false', 'false']);
+    hud.destroy();
+  });
+
+  it('does not glow either when the player returns just after the deadline', () => {
+    const hud = createControllerHUD();
+    const words = loadBindings();
+    words[0] = 'exori';
+    hud.update(0, words, () => 4000, 1000, free);
+    hud.update(1, words, () => 4000, 2000, free);
+    hud.update(0, words, () => 4000, 4100, free);
+    expect([items(hud)[0].dataset.cooling, items(hud)[0].dataset.fresh]).toEqual(['false', 'false']);
+    hud.destroy();
+  });
+
+  it('never counts more seconds than the spell has, though the cast is stamped later than the frame', () => {
+    const hud = createControllerHUD();
+    const words = loadBindings();
+    words[0] = 'exori'; // 4 s
+    hud.update(0, words, w => w === 'exori' ? 5012 : 0, 1000, free);
+    expect(items(hud)[0].querySelector<HTMLElement>('.pad-seconds')!.dataset.seconds).toBe('4');
+    expect(items(hud)[0].querySelector<HTMLElement>('.pad-sweep i')!.style.animationDelay).toBe('0ms');
+    hud.destroy();
+  });
+
+  it('gives screen readers only the set in use', () => {
+    const hud = createControllerHUD();
+    const spoken = () => [...hud.el.querySelectorAll('ul')].map(list => list.getAttribute('aria-hidden'));
+    hud.update(0, loadBindings(), () => 0, 0, free);
+    expect(spoken()).toEqual(['false', 'true', 'true', 'true']);
+    hud.update(2, loadBindings(), () => 0, 1, free);
+    expect(spoken()).toEqual(['true', 'true', 'false', 'true']);
+    hud.destroy();
+  });
+
+  it('dims a spell the player has no mana for, never one of unknown cost or an action', () => {
+    const hud = createControllerHUD();
+    const words = loadBindings();
+    words[0] = 'exura'; words[1] = 'exura vita'; words[2] = 'action:next';
+    const manaCost = (w: string) => ({exura: 25, 'action:next': 999}[w] ?? 0);
+    const short = () => items(hud).slice(0, 3).map(li => li.dataset.nomana);
+    hud.update(0, words, () => 0, 0, {...free, mana: 24, manaCost});
+    expect(short()).toEqual(['true', 'false', 'false']);
+    hud.update(0, words, () => 0, 1, {...free, mana: 25, manaCost});
+    expect(short()).toEqual(['false', 'false', 'false']);
+    hud.update(0, words, () => 0, 2, {...free, mana: null, manaCost}); // Not told yet.
+    expect(short()).toEqual(['false', 'false', 'false']);
+    hud.destroy();
+  });
+
+  it('lights the button that is down, and an empty slot stays a faint ring', () => {
+    const hud = createControllerHUD();
+    hud.update(1, partlyFilled(), () => 0, 0, {...free, pressed: new Set(['l1', 'cross', 'circle'] as const)});
+    expect(items(hud).map(li => li.dataset.pressed)).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
+    expect(items(hud).map(li => li.dataset.empty)).toEqual(['false', 'true', 'false', 'true', 'false', 'true']);
+    hud.destroy();
+  });
+});
+
+describe('the prompt', () => {
+  it('hangs under its tile with the button as a badge, and moves without being redrawn', () => {
+    const hud = createControllerHUD();
+    const box = hud.el.querySelector<HTMLElement>('.controller-world-action')!;
+    expect(box.hidden).toBe(true);
+    hud.prompt('R3 · Open\nHold R3 · Loot all', {x: 640.2, y: 400});
+    expect(box.textContent).toBe('R3 · Open\nHold R3 · Loot all');
+    expect([...box.querySelectorAll('.gp-key')].map(key => key.textContent)).toEqual(['R3', 'Hold R3']);
+    expect(box.style.transform).toContain('translate(640px,400px)');
+    expect(box.style.transform).toContain('translate(-50%,0)');
+    const badge = box.querySelector('.gp-key');
+    hud.prompt('R3 · Open\nHold R3 · Loot all', {x: 700, y: 400});
+    expect(box.style.transform).toContain('translate(700px,400px)');
+    expect(box.querySelector('.gp-key')).toBe(badge);
+    hud.prompt('R3 · Open\nHold R3 · Loot all', {x: 700, y: 400, above: true});
+    expect(box.style.transform).toContain('translate(-50%,-100%)');
+    hud.prompt('Nothing to do here');
+    expect([box.style.transform, box.classList.contains('at-tile'), box.textContent]).toEqual(['', false, 'Nothing to do here']);
+    hud.prompt('');
+    expect(box.hidden).toBe(true);
     hud.destroy();
   });
 });
@@ -83,13 +184,14 @@ describe('a held set', () => {
     hud.update(layer, words, () => 0, 0);
     expect(hud.el.querySelector('strong')!.textContent).toBe(name);
     expect(hud.el.dataset.layer).toBe(String(layer));
-    expect([1, 2, 3].map(set => badge(hud, set).dataset.held)).toEqual([1, 2, 3].map(set => String(set === layer)));
+    // Both tags light up while both are held.
+    expect([1, 2].map(set => tag(hud, set).dataset.held)).toEqual([1, 2].map(set => String((layer & set) !== 0)));
     slots(hud).forEach((text, i) => expect(text).toBe(prefixes[i] + 'exura'));
     expect(emptyLine(hud).hidden).toBe(true);
     // Letting go returns to the plain button names.
     hud.update(0, words, () => 0, 1);
     expect(slots(hud)[0]).toMatch(/^✕ /);
-    expect(badge(hud, layer).dataset.held).toBe('false');
+    expect([1, 2].map(set => tag(hud, set).dataset.held)).toEqual(['false', 'false']);
     hud.destroy();
   });
 
@@ -104,16 +206,15 @@ describe('a held set', () => {
   it('an empty held set shows one line saying where to fill it, with the pad in use', () => {
     const hud = createControllerHUD();
     hud.update(2, loadBindings(), () => 0, 0);
-    expect(hud.el.querySelector('ul')!.hidden).toBe(true);
+    expect(items(hud).every(li => li.dataset.empty === 'true')).toBe(true);
     expect(emptyLine(hud).hidden).toBe(false);
     expect(emptyLine(hud).textContent).toBe('No spells here yet. Options → Controller spells');
     setDetectedPad(XBOX);
     hud.update(2, loadBindings(), () => 0, 1);
     expect(emptyLine(hud).textContent).toBe('No spells here yet. Menu → Controller spells');
     expect(hud.el.querySelector('strong')!.textContent).toBe('LT');
-    expect(badge(hud, 3).textContent).toBe('LB + LTempty');
+    expect([1, 2].map(set => tag(hud, set).textContent)).toEqual(['LB', 'LT']);
     hud.update(0, loadBindings(), () => 0, 2);
-    expect(hud.el.querySelector('ul')!.hidden).toBe(false);
     expect(emptyLine(hud).hidden).toBe(true);
     hud.destroy();
   });

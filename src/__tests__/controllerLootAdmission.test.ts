@@ -41,7 +41,7 @@ function fixture() {
   const client = {getProtocol:() => new GameProtocol(), send:(packet:OutputPacket) => sent.push(packet.toUint8Array())} as unknown as GameClient;
   const control = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
   controller = control;
-  const combat = {cooldownUntil:() => 0, cast:vi.fn(), attackNextMonster:vi.fn()};
+  const combat = {cooldownUntil:() => 0, manaCost:() => 0, cast:vi.fn(), attackNextMonster:vi.fn()};
   control.enter(combat as unknown as CombatBindingHandle);
   control.bindLoot(client,manager,() => pos, id => id===106, id => id===114, vi.fn());
   function tick(time:number) { now = time; frame(time); }
@@ -102,6 +102,15 @@ it('rechecks the walking stick between pane frames without consuming spell press
   tick(64);
   expect(combat.cast).toHaveBeenCalledTimes(1);
   expect(control.heldDirection).toBeNull();
+});
+
+it('lights the spell buttons that still cast beside an open corpse, not the two the corpse uses', () => {
+  const {open,tick,button} = fixture();
+  open(1); tick(32);
+  button(0,true); button(2,true); tick(48);
+  const pressed = [...document.querySelectorAll<HTMLElement>('.controller-hud ul.on li')]
+    .filter(li => li.dataset.pressed === 'true').map(li => li.dataset.key);
+  expect(pressed).toEqual(['square']);
 });
 
 it('sends no repeated move when a closed modal hands D-pad right to the corpse pane before a frame', () => {

@@ -82,3 +82,13 @@ describe('bindStats', () => {
     expect(document.querySelector('.game-menu-btn')).toBeNull();
   });
 });
+
+it('hands the whole stats packet on, so the controller knows health and mana', () => {
+  const { client, dispatcher } = makeClient();
+  const seen: number[][] = [];
+  const binding = bindStats(client, document.body, [], stats => seen.push([stats.health, stats.mana]));
+  dispatcher.dispatch(statsFrame());
+  expect(seen).toEqual([[150, 35]]);
+  expect([binding.health, binding.mana]).toEqual([150, 35]);
+  binding.destroy();
+});

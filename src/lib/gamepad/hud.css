@@ -1,0 +1,121 @@
+/* The spell buttons (#693): six round slots placed like the pad's own buttons.
+   Sizes are in --gp-u (gamePanel.css). Only transform and opacity animate, and
+   nothing here uses filter, mask or a rounded clip: the TV blends this over a
+   moving picture, and each of those would cost it an extra pass every frame. */
+.controller-hud { position:fixed; z-index:32; right:max(var(--game-inset-right,0px),calc(12*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
+  /* Never smaller than this on a phone that chose the big-screen layout. */
+  --pad-u:max(.6px,var(--gp-u));
+  width:calc(286*var(--pad-u)); height:calc(282*var(--pad-u)); pointer-events:none; user-select:none; color:var(--gp-text);
+  font:800 calc(21*var(--pad-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum" }
+.controller-hud [hidden] { display:none !important }
+.controller-hud .said { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:pre }
+/* Everything inside counts in the button cluster's own unit. */
+.controller-hud > * { --gp-u:var(--pad-u) }
+/* On a phone the touch buttons keep the corner and the combat modes the edge.
+   The cluster fits the height that is left, less a line for the notes, and stays off the character on a narrow screen. */
+.pad-active:not(.tv-layout) .controller-hud { --pad-u:min(1px,(100vh - 230px) / 282,100vw / 640); right:calc(58px + var(--game-inset-right,0px)); bottom:calc(170px + var(--game-inset-bottom,0px)) }
+
+/* The four sets lie on top of each other; the held one shows. */
+.controller-hud ul { position:absolute; top:0; left:0; width:100%; height:100%; margin:0; padding:0; list-style:none;
+  opacity:0; transform:scale(.88); transform-origin:50% 60%; transition:opacity .14s,transform .14s }
+.controller-hud ul.on { opacity:1; transform:none }
+.controller-hud li { position:absolute; width:calc(88*var(--gp-u)); height:calc(88*var(--gp-u)) }
+.controller-hud li[data-key=cross] { left:calc(96*var(--gp-u)); top:calc(177*var(--gp-u)) }
+.controller-hud li[data-key=circle] { left:calc(170*var(--gp-u)); top:calc(103*var(--gp-u)) }
+.controller-hud li[data-key=square] { left:calc(22*var(--gp-u)); top:calc(103*var(--gp-u)) }
+.controller-hud li[data-key=triangle] { left:calc(96*var(--gp-u)); top:calc(29*var(--gp-u)) }
+.controller-hud li[data-key=r1], .controller-hud li[data-key=r2] { top:calc(17*var(--gp-u)); width:calc(78*var(--gp-u)); height:calc(78*var(--gp-u)) }
+.controller-hud li[data-key=r1] { left:calc(5*var(--gp-u)) }
+.controller-hud li[data-key=r2] { left:calc(202*var(--gp-u)) }
+
+.pad-ring { position:absolute; top:calc(-4.5*var(--gp-u)); left:calc(-4.5*var(--gp-u)); right:calc(-4.5*var(--gp-u)); bottom:calc(-4.5*var(--gp-u));
+  border-radius:50%; background:var(--gp-outline); border:calc(2.2*var(--gp-u)) solid #d8cbb0; box-shadow:var(--gp-shadow) }
+.controller-hud ul:not([data-set="0"]) .pad-ring { border-color:var(--gp-selected) }
+.pad-art { position:absolute; top:0; left:0; width:100%; height:100%; border-radius:50% }
+/* 38 px art a little larger than the slot, so the round cut takes off its bevel. */
+.pad-art img { position:absolute; top:-7.5%; left:-7.5%; width:115%; height:115%; clip-path:circle(43.4%); image-rendering:pixelated }
+.pad-art .glyph::after { content:attr(data-glyph) }
+.pad-art .glyph { display:block; font-size:2em; line-height:calc(88*var(--gp-u)); text-align:center }
+.pad-shade { position:absolute; top:0; left:0; width:100%; height:100%; border-radius:50%; opacity:0; background:rgba(8,8,12,.55) }
+
+.controller-hud li[data-empty=true] { opacity:.5 }
+.controller-hud li[data-empty=true] .pad-ring { background:rgba(11,7,5,.35); border-color:#d8cbb0 !important; box-shadow:none }
+
+.controller-hud li[data-nomana=true] .pad-shade { opacity:1 }
+.controller-hud li[data-nomana=true] .pad-ring, .controller-hud li[data-cooling=true] .pad-ring { border-color:#6f6555 !important }
+/* Wholly inside its own icon, in the corner its button symbol leaves free. */
+.pad-drop { display:none; position:absolute; left:73%; top:73%; width:calc(27*var(--gp-u)); height:calc(27*var(--gp-u)); box-sizing:border-box;
+  margin:calc(-13.5*var(--gp-u)) 0 0 calc(-13.5*var(--gp-u)); padding:calc(3.5*var(--gp-u)); border-radius:50%;
+  color:#6f9dff; background:var(--gp-sunken); border:calc(1.5*var(--gp-u)) solid var(--gp-key-edge) }
+[data-key=cross] .pad-drop { top:27% }
+[data-key=circle] .pad-drop { left:27% }
+.controller-hud li[data-nomana=true] .pad-drop { display:block }
+.controller-hud li[data-nomana=true][data-cooling=true] .pad-drop { display:none }
+
+/* The cooldown: two halves, each turning a dark half disc out of its window, and the hand between dark and clear. */
+.pad-sweep { display:none; position:absolute; top:0; left:0; width:100%; height:100% }
+.controller-hud li[data-cooling=true] .pad-sweep { display:block }
+.pad-sweep span { position:absolute; top:0; left:50%; width:50%; height:100%; overflow:hidden }
+.pad-sweep span + span { left:0 }
+.pad-sweep i { position:absolute; top:0; left:0; width:100%; height:100%; animation:pad-sweep-right 1s linear both }
+.pad-sweep span i { background:rgba(8,8,12,.8); border-radius:0 calc(44*var(--gp-u)) calc(44*var(--gp-u)) 0; transform-origin:0 50% }
+.pad-sweep span + span i { border-radius:calc(44*var(--gp-u)) 0 0 calc(44*var(--gp-u)); transform-origin:100% 50%; animation-name:pad-sweep-left }
+.pad-sweep b i { left:calc(50% - 1.5*var(--gp-u)); width:calc(3*var(--gp-u)); height:50%; background:#fff; transform-origin:50% 100%; animation-name:pad-sweep-hand }
+@keyframes pad-sweep-hand { to { transform:rotate(360deg) } }
+@keyframes pad-sweep-right { 0% { transform:rotate(0) } 50%,100% { transform:rotate(180deg) } }
+@keyframes pad-sweep-left { 0%,50% { transform:rotate(0) } 100% { transform:rotate(180deg) } }
+.pad-seconds { position:absolute; top:0; left:0; width:100%; text-align:center; color:#fff;
+  font-size:calc(50*var(--gp-u)); line-height:calc(86*var(--gp-u)); text-shadow:0 0 5px #000,0 2px 4px #000 }
+.pad-seconds::after { content:attr(data-seconds) }
+[data-key=r1] .pad-seconds, [data-key=r2] .pad-seconds { font-size:calc(44*var(--gp-u)); line-height:calc(78*var(--gp-u)) }
+.controller-hud li:not([data-cooling=true]) .pad-seconds { display:none }
+
+/* Ready again: one short glow. Pressed: white, while the button is down. */
+.pad-glow { position:absolute; top:calc(-4.5*var(--gp-u)); left:calc(-4.5*var(--gp-u)); right:calc(-4.5*var(--gp-u)); bottom:calc(-4.5*var(--gp-u)); border-radius:50%; opacity:0;
+  border:calc(2.2*var(--gp-u)) solid #fff; box-shadow:0 0 calc(16*var(--gp-u)) calc(4*var(--gp-u)) rgba(255,255,255,.6) }
+.controller-hud li[data-fresh=true] .pad-glow { animation:pad-fresh .6s ease-out }
+@keyframes pad-fresh { 0% { opacity:0 } 25% { opacity:1 } 100% { opacity:0 } }
+.controller-hud li[data-pressed=true] .pad-glow { opacity:1; animation:none; background:rgba(255,255,255,.28);
+  box-shadow:0 0 0 calc(3.5*var(--gp-u)) var(--gp-selected),0 0 calc(18*var(--gp-u)) calc(5*var(--gp-u)) rgba(108,178,255,.5) }
+.controller-hud li[data-pressed=true] .pad-art { transform:scale(.92) }
+
+/* Which button it is. */
+.pad-key { position:absolute; box-sizing:border-box; min-width:calc(34*var(--gp-u)); height:calc(34*var(--gp-u)); padding:0 calc(5*var(--gp-u)); border-radius:calc(17*var(--gp-u));
+  background:var(--gp-sunken); border:calc(1.5*var(--gp-u)) solid var(--gp-key-edge); box-shadow:0 2px 6px rgba(0,0,0,.6);
+  font-size:calc(20*var(--gp-u)); line-height:calc(31*var(--gp-u)); text-align:center; white-space:nowrap }
+.pad-key svg { display:block; width:calc(21*var(--gp-u)); height:calc(21*var(--gp-u)); margin:calc(5*var(--gp-u)) 0 }
+[data-key=cross] .pad-key { left:50%; bottom:calc(-17*var(--gp-u)); transform:translateX(-50%); color:#9cc4ff }
+[data-key=triangle] .pad-key { left:50%; top:calc(-17*var(--gp-u)); transform:translateX(-50%); color:#6fe0b4 }
+[data-key=square] .pad-key { left:0; top:50%; transform:translate(-50%,-50%); color:#f4a6d4 }
+[data-key=circle] .pad-key { right:0; top:50%; transform:translate(50%,-50%); color:#ff9086 }
+[data-key=r1] .pad-key, [data-key=r2] .pad-key, .controller-hud-set { height:calc(27*var(--gp-u)); min-width:calc(44*var(--gp-u)); border-radius:4px;
+  font-size:calc(21*var(--gp-u)); line-height:calc(24*var(--gp-u)); color:var(--gp-text) }
+[data-key=r1] .pad-key, [data-key=r2] .pad-key { left:50%; top:calc(-16*var(--gp-u)); transform:translateX(-50%) }
+.controller-hud li[data-pressed=true] .pad-key { background:#fff; border-color:#fff; color:#10131f }
+
+/* The held set's name in the middle, and the tags that say what to hold. */
+.controller-hud strong { position:absolute; left:calc(114*var(--gp-u)); top:calc(121*var(--gp-u)); box-sizing:border-box; width:calc(52*var(--gp-u)); height:calc(52*var(--gp-u));
+  display:flex; flex-direction:column; justify-content:center; align-items:center; border-radius:50%; background:var(--gp-selected); border:calc(3*var(--gp-u)) solid var(--gp-outline);
+  color:#0b1420; font-weight:800; font-size:calc(26*var(--gp-u)); line-height:1; opacity:0; transform:scale(.6); transition:opacity .14s,transform .14s }
+.controller-hud:not([data-layer="0"]) strong { opacity:1; transform:none }
+.controller-hud[data-layer="0"] strong { color:transparent }
+.controller-hud[data-layer="3"] strong { font-size:calc(19*var(--gp-u)) }
+.controller-hud-set { position:absolute; left:calc(2*var(--gp-u)); box-sizing:border-box; min-width:calc(54*var(--gp-u)); height:calc(30*var(--gp-u)); padding:0 calc(6*var(--gp-u));
+  line-height:calc(27*var(--gp-u)); text-align:center; white-space:nowrap; background:var(--gp-sunken); border:calc(1.5*var(--gp-u)) solid var(--gp-key-edge); box-shadow:var(--gp-shadow) }
+.controller-hud-set[data-set="2"] { top:calc(207*var(--gp-u)) }
+.controller-hud-set[data-set="1"] { top:calc(244*var(--gp-u)) }
+.controller-hud-set[data-held=true] { background:var(--gp-selected); border-color:#fff; color:#0b1420; transform:translateY(calc(2*var(--gp-u))) }
+
+/* One place for what the pad has to say, between the chat and the buttons. */
+.controller-hud-notes { position:fixed; right:calc(var(--game-inset-right,0px) + 306*var(--gp-u)); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
+  width:calc(400*var(--gp-u)); display:flex; flex-direction:column; align-items:center; font-weight:700; font-size:calc(19*var(--gp-u)) }
+.pad-active:not(.tv-layout) .controller-hud-notes { right:58px; bottom:calc(180px + 282*var(--gp-u) + var(--game-inset-bottom,0px)); width:min(400px,80vw); align-items:flex-end; font-size:max(14px,19*var(--gp-u)) }
+/* Wide enough to stay on one line. */
+@media (max-height:520px) { .pad-active:not(.tv-layout) .controller-hud-notes { width:70vw } }
+.controller-hud-notes > * { box-sizing:border-box; max-width:100%; margin:calc(6*var(--gp-u)) 0 0; padding:calc(5*var(--gp-u)) calc(12*var(--gp-u)); text-align:center;
+  background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
+/* What R3 does hangs under the tile it does it to. */
+.controller-world-action.at-tile { position:fixed; left:0; top:0; max-width:none; margin:0; padding:calc(4*var(--gp-u)) calc(10*var(--gp-u)) calc(4*var(--gp-u)) calc(5*var(--gp-u)); white-space:nowrap }
+.controller-world-action .gp-key { margin-right:calc(8*var(--gp-u)) }
+.controller-world-action .gp-key ~ .gp-key { margin-left:calc(12*var(--gp-u)) }
+@media (prefers-reduced-motion:reduce) { .controller-hud ul, .controller-hud strong { transition:none } }

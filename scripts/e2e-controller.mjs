@@ -356,7 +356,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
     const minimap = await page.locator('.minimap').boundingBox();
     expect(battle.y).toBeGreaterThan(minimap.y + minimap.height);
     expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(21);
-    await expect(page.locator('.controller-hud li')).toHaveText([
+    await expect(page.locator('.controller-hud ul.on li')).toHaveText([
       '✕ exura','○ exura vita','□ utevo lux','△ exana pox','R1 utamo vita','R2 utani hur',
     ]);
     await page.screenshot({path:info.outputPath('battle-' + width + '.png')});

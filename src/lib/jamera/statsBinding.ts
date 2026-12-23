@@ -2,7 +2,7 @@ import { createHud, type HudHandle } from '../hud';
 import { createSkillPane, SKILL_NAMES, type SkillPaneHandle } from '../skillPane';
 import { createGameMenu, type ExplainedMenuItem, type GameMenuHandle } from '../gameMenu';
 import type { GameClient } from '../net/common/GameClient';
-import type { PlayerSkills } from '../net/common/types';
+import type { PlayerSkills, PlayerStats } from '../net/common/types';
 
 /**
  * Feeds the HUD and skill pane from live player-state packets: 0xA0
@@ -13,6 +13,7 @@ import type { PlayerSkills } from '../net/common/types';
  */
 export interface StatsBindingHandle {
   readonly health: number | null;
+  readonly mana: number | null;
   /** Free capacity in whole ounces. */
   readonly capacity: number | null;
   destroy(): void;
@@ -33,12 +34,13 @@ export function bindStats(
   client: GameClient,
   parent: HTMLElement = document.body,
   extraMenuItems: ExplainedMenuItem[] = [],
-  onHealth?: (health: number) => void,
+  onStats?: (stats: PlayerStats) => void,
 ): StatsBindingHandle {
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
 
   let health: number | null = null;
+  let mana: number | null = null;
   let capacity: number | null = null;
   let hud: HudHandle | null = null;
   let pane: SkillPaneHandle | null = null;
@@ -61,8 +63,9 @@ export function bindStats(
   dispatcher.on(op.PlayerStats, (p) => {
     const stats = protocol.player.parseStats(p);
     health = stats.health;
+    mana = stats.mana;
     capacity = stats.capacity;
-    onHealth?.(health);
+    onStats?.(stats);
     if (!hud) hud = createHud(stats, parent);
     else hud.setStats(stats);
     // The skills pane shows the character block from the same packet.
@@ -91,6 +94,7 @@ export function bindStats(
 
   return {
     get health() { return health; },
+    get mana() { return mana; },
     get capacity() { return capacity; },
     destroy: () => {
       dispatcher.off(op.PlayerStats);

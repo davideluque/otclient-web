@@ -689,7 +689,7 @@ const login = mountLoginScreen(root, {
           // refuses, frames keep arriving and logoutIntent lapses.
         },
       },
-    ], hp => { controller?.health(hp); teardownShop?.refresh(); });
+    ], stats => { controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh(); });
     controller?.stampMenu();
     playtest?.enterGame({
       world,
@@ -1010,6 +1010,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from),
             id => teardownInteractions?.useVerbOf(id) ?? null);
           if (teardownStats?.health != null) controller.health(teardownStats.health);
+          controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
             {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null, close: () => teardownShop?.close()},

@@ -33,6 +33,7 @@ import { buildInvitePacket, buildJoinPacket, buildRevokeInvitationPacket, buildP
 import { parseSkull, parseShield } from './creatureMarkers';
 import { isPositionVisible, parseMapDescription, parsePosition, parseItem, parseTileSlot, parseCreature, parseFloorStream, parseTileAdd, parseTileTransform, parseTileReplace, parseWorldLight } from './mapParser';
 import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from './movementProtocol';
+import { spellMana } from './spellMana';
 import { parsePlayerStats, parsePlayerSkills, parsePlayerIcons, parseSelfAppear, parseCancelWalk } from './playerProtocol';
 import { parseVipState, parseVipLogin, parseVipLogout } from './vipProtocol';
 import { parseTextWindow, parseHouseWindow } from './textWindowProtocol';
@@ -201,6 +202,7 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.player = {
+      spellMana,
       parseStats: parsePlayerStats,
       parseSkills: parsePlayerSkills,
       parseIcons: parsePlayerIcons,

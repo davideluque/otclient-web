@@ -20,7 +20,6 @@ html.tv-layout {font-size:calc(14px + .55vw);
 
 .tv-layout.pad-input .combat-modes {display:none!important}
 .tv-layout .battle-list {--minimap-clearance:0px;top:calc(212px + var(--hud-grow) + var(--game-inset-top))}
-.tv-layout .controller-hud {font-size:1.05rem}
 
 html.tv-layout[data-tv-text-size="1"] {font-size:calc(12px + .5vw)}
 html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}

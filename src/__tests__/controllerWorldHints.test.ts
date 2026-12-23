@@ -9,11 +9,11 @@ import type { Spot } from '../lib/gamepad/npcNearby';
 
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
-function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = vi.fn(() => true), followTarget = vi.fn(() => true)) {
+function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = vi.fn(() => true), followTarget = vi.fn(() => true), direction = 1) {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const root = new Container();
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
-    getCreature: () => ({direction: 1}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
+    getCreature: () => ({direction}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
     {attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
@@ -34,6 +34,21 @@ it('waits 300 ms after the last rendered motion frame, including a glide after r
   expect(frame(900)).toBe('R3 · Open');
   expect(frame(901, true)).toBe('');
   controls.destroy();
+});
+
+it('puts the prompt under its tile, or above it where it would cover the player', () => {
+  const at = (direction: number, tile: Partial<TileActions>) => {
+    const {controls, frame} = setup(tile, undefined, undefined, undefined, direction);
+    frame(1000);
+    const point = controls.promptAt()!;
+    controls.destroy();
+    return [point.x / 32, point.y / 32, point.above];
+  };
+  const door = {sceneryPrompt:true, use:'open', creatureId:null} as const;
+  expect(at(1, door)).toEqual([101.5, 101.1, false]);
+  expect(at(2, door)).toEqual([100.5, 102.1, false]);
+  expect(at(0, door)).toEqual([100.5, 98.9, true]);
+  expect(at(0, {creatureId:42})).toEqual([100.5, 98.1, true]); // Clear of the monster's name too.
 });
 
 it('names the attack R3 will make on a monster', () => {

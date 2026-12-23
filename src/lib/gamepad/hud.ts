@@ -1,196 +1,245 @@
+import './hud.css';
+import { keyBadge } from '../ui/gamePanel';
 import { spellByWords, spellIconUrl } from '../spells';
 import { emptySetHint, spellSetsTip } from '../controllerHints';
+import { actionIconUrl } from './actionIcons';
 import { namedAction } from './actions';
-import { activeFamily, buttonName, layerNames, slotCombo, slotNames } from './buttonNames';
+import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
 import { LAYER_COUNT } from './bindings';
+import type { Button } from './mapping';
 
-const SLOTS = 6;
-/** Pictures in a set's badge; the rest are counted, so the badge stays small. */
-const PREVIEW_ICONS = 3;
+const SLOTS = slotButtons.length;
+/** A spell seen becoming ready glows once; one that got ready while its set was hidden does not. */
+const FRESH_MS = 300;
 
-function ensureStyles() {
-  if (document.getElementById('controller-hud-style')) return;
-  const style = document.createElement('style');
-  style.id = 'controller-hud-style';
-  // Chromium 79 (webOS): no flexbox gap, no inset, no :is().
-  style.textContent = `
-  .controller-hud { position:fixed; z-index:32; right:calc(10px + var(--game-inset-right,0px)); bottom:calc(10px + var(--game-inset-bottom,0px));
-    pointer-events:none; color:#f3edd8; background:rgba(24,26,30,.92); border:1px solid #807b70; border-radius:7px;
-    padding:.4em .65em; font:.9rem/1.35 system-ui,sans-serif; }
-  .controller-hud [hidden] { display:none !important }
-  .pad-active:not(.tv-layout) .controller-hud { bottom:calc(170px + var(--game-inset-bottom,0px)) }
-  .controller-hud-head { display:flex; align-items:center; flex-wrap:wrap }
-  .controller-hud-head > strong { margin-right:.6em }
-  .controller-hud ul { display:grid; grid-template-columns:repeat(3,auto); gap:2px 12px; list-style:none; margin:0; padding:0 }
-  .controller-hud img { width:1.4em; height:1.4em; vertical-align:middle; margin:0 .2em; image-rendering:pixelated }
-  .controller-world-action { white-space:pre-line }
-  .controller-hud li { max-width:15em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-  .controller-hud li small { font-size:.72em; color:#9fcbff; font-weight:700 }
-  .controller-hud li[data-cooling="true"] { opacity:.55; text-decoration:line-through }
-  .controller-hud-sets { display:flex; flex-wrap:wrap }
-  .controller-hud-set { display:inline-flex; align-items:center; margin:0 .35em .15em 0; padding:0 .4em; border-radius:999px;
-    border:1px solid #5d6069; color:#c9c4b4; font-size:.8em; opacity:.85 }
-  .controller-hud-set b { font-weight:700; margin-right:.3em }
-  .controller-hud-set img { width:1.15em; height:1.15em; margin:0 .05em; opacity:.7 }
-  .controller-hud-set i { font-style:normal; opacity:.75 }
-  .controller-hud-set[data-empty="true"] { border-style:dashed; opacity:.6 }
-  .controller-hud[data-layer="0"] .controller-hud-set { opacity:.9 }
-  .controller-hud:not([data-layer="0"]) .controller-hud-set { opacity:.4 }
-  .controller-hud .controller-hud-set[data-held="true"] { opacity:1; color:#0d1b2a; background:#6cb2ff; border-color:#6cb2ff; border-style:solid }
-  .controller-hud-set[data-held="true"] img, .controller-hud-set[data-held="true"] i { opacity:1 }
-  .controller-hud:not([data-layer="0"]) { border-color:#6cb2ff }
-  .controller-hud-empty { margin:.2em 0; color:#c9c4b4 }
-  .controller-hud-tip { margin-top:.35em; padding:.3em .5em; border-left:3px solid #6cb2ff; background:rgba(108,178,255,.12); max-width:28em }
-  `;
-  document.head.appendChild(style);
+const stroke = 'fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
+const svg = (body: string) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
+const DROP = svg('<path fill="currentColor" d="M12 2.5c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z"/>');
+/** PlayStation's symbols, drawn: the font's own differ in size and weight. */
+const symbols: Partial<Record<Button, string>> = {
+  cross: svg(`<path ${stroke} d="M6 6l12 12M18 6L6 18"/>`),
+  circle: svg(`<circle ${stroke} cx="12" cy="12" r="7"/>`),
+  square: svg(`<path ${stroke} d="M5.8 5.8h12.4v12.4H5.8z"/>`),
+  triangle: svg(`<path ${stroke} d="M12 4.6L20 18H4z"/>`),
+};
+
+/** The names of what one spell set holds. */
+export function setLabels(bindings: readonly string[], layer: number): string[] {
+  return bindings.slice(layer * SLOTS, (layer + 1) * SLOTS).filter(words => words)
+    .map(words => namedAction(words)?.label ?? spellByWords(words)?.name ?? words);
 }
 
-/** What one spell set holds, for its badge: a light preview of the assigned spells. */
-export interface SetSummary { filled: number; icons: {src: string; alt: string}[]; labels: string[] }
-export function summarizeSet(bindings: readonly string[], layer: number): SetSummary {
-  const icons: {src: string; alt: string}[] = [];
-  const labels: string[] = [];
-  for (let i = 0; i < SLOTS; i++) {
-    const words = bindings[layer * SLOTS + i] || '';
-    if (!words) continue;
-    const command = namedAction(words);
-    const spell = command ? undefined : spellByWords(words);
-    const icon = spell && spellIconUrl(spell);
-    if (icon) icons.push({src: icon, alt: spell.name});
-    labels.push(command?.label ?? spell?.name ?? words);
-  }
-  return {filled: labels.length, icons, labels};
+/** What decides whether a slot can be used now. The caller may reuse one object. */
+export interface HudState {
+  /** Mana the player has; null before the server says. */
+  mana: number | null;
+  manaCost(words: string): number;
+  /** Buttons down now. */
+  pressed: ReadonlySet<Button>;
+}
+
+interface Slot {
+  el: HTMLElement; art: HTMLElement; held: HTMLElement; key: HTMLElement; label: HTMLElement; seconds: HTMLElement;
+  sweep: HTMLElement; words: string | null; spell: boolean; until: number;
+}
+
+function part(parent: HTMLElement, className: string, tag = 'span'): HTMLElement {
+  const el = parent.appendChild(document.createElement(tag));
+  el.className = className;
+  return el;
+}
+/** Text for screen readers; the picture says it to everyone else. */
+const said = (parent: HTMLElement) => part(parent, 'said');
+/** Writes only what changed: this runs every frame. */
+function flag(el: HTMLElement, name: string, on: boolean) {
+  const value = String(on);
+  if (el.dataset[name] !== value) el.dataset[name] = value;
 }
 
 export function createControllerHUD(parent: HTMLElement = document.body) {
-  ensureStyles();
   const el = document.createElement('aside');
   el.className = 'controller-hud';
   el.dataset.layer = '0';
-  const head = document.createElement('div');
-  head.className = 'controller-hud-head';
-  // The set in use; tests read it as the first <strong>.
-  const layerName = document.createElement('strong');
-  const sets = document.createElement('div');
-  sets.className = 'controller-hud-sets';
-  head.append(layerName, sets);
-  const list = document.createElement('ul');
-  const empty = document.createElement('p');
-  empty.className = 'controller-hud-empty';
-  empty.hidden = true;
-  const tip = document.createElement('p');
-  tip.className = 'controller-hud-tip';
-  tip.setAttribute('role', 'status');
-  tip.hidden = true;
-  const prompt = document.createElement('div');
-  prompt.className = 'controller-world-action';
-  prompt.hidden = true;
-  el.append(head, list, empty, tip, prompt);
-  const family = () => activeFamily();
-  let names = {family: family(), layers: layerNames(), slots: slotNames()};
-  const items = names.slots.map(() => list.appendChild(document.createElement('li')));
-  // One badge per extra set: L1, L2 and L1 + L2.
-  const badges = Array.from({length: LAYER_COUNT - 1}, (_, i) => {
-    const badge = sets.appendChild(document.createElement('span'));
-    badge.className = 'controller-hud-set';
-    badge.dataset.set = String(i + 1);
-    return badge;
+  const sets = Array.from({length: LAYER_COUNT}, (_, layer) => {
+    const list = el.appendChild(document.createElement('ul'));
+    list.dataset.set = String(layer);
+    const slots = slotButtons.map((button): Slot => {
+      const item = list.appendChild(document.createElement('li'));
+      item.dataset.key = button;
+      part(item, 'pad-ring', 'i');
+      const art = part(item, 'pad-art'), sweep = part(item, 'pad-sweep');
+      part(item, 'pad-shade', 'i');
+      sweep.append(...['span', 'span', 'b'].map(tag => document.createElement(tag)));
+      const seconds = part(item, 'pad-seconds');
+      part(item, 'pad-drop').innerHTML = DROP;
+      part(item, 'pad-glow', 'i');
+      const held = said(item), key = part(item, 'pad-key'), label = said(item);
+      return {el: item, art, held, key, label, seconds, sweep, words: null, spell: false, until: 0};
+    });
+    return {list, slots};
   });
+  // The set in use; tests read it as the first <strong>.
+  const layerName = el.appendChild(document.createElement('strong'));
+  const tags = [2, 1].map(set => {
+    const tag = part(el, 'controller-hud-set');
+    tag.dataset.set = String(set);
+    return {tag, set};
+  });
+  const notes = part(el, 'controller-hud-notes', 'div');
+  const empty = part(notes, 'controller-hud-empty', 'p');
+  const tip = part(notes, 'controller-hud-tip', 'p');
+  tip.setAttribute('role', 'status');
+  const prompt = part(notes, 'controller-world-action', 'div');
+  empty.hidden = tip.hidden = prompt.hidden = true;
   parent.appendChild(el);
+
+  let family = activeFamily();
   let drawnLayer = -1;
   let drawnSets = '';
   let tipShown = false;
+  let promptText = '';
+  let promptAtTile = false;
+  let promptPlace = '';
 
-  function drawBadges(bindings: readonly string[]) {
-    badges.forEach((badge, i) => {
-      const layer = i + 1;
-      const summary = summarizeSet(bindings, layer);
-      const name = names.layers[layer];
-      const title = document.createElement('b');
-      title.textContent = name;
-      badge.replaceChildren(title);
-      const shown = summary.icons.slice(0, PREVIEW_ICONS);
-      for (const icon of shown) {
-        const image = document.createElement('img');
-        image.src = icon.src;
-        image.alt = '';
-        badge.appendChild(image);
-      }
-      const extra = summary.filled - shown.length;
-      if (!summary.filled) badge.appendChild(document.createElement('i')).textContent = 'empty';
-      else if (extra > 0) badge.appendChild(document.createElement('i')).textContent = '+' + extra;
-      badge.dataset.empty = String(!summary.filled);
-      badge.dataset.filled = String(summary.filled);
-      const text = name + ': ' + (summary.filled ? summary.labels.join(', ') : 'empty');
-      badge.title = text;
-      badge.setAttribute('aria-label', text);
+  function drawSlot(slot: Slot, layer: number, index: number, words: string) {
+    const command = namedAction(words);
+    const spell = command ? undefined : spellByWords(words);
+    const name = slotNames()[index], combo = slotCombo(layer, index);
+    slot.words = words;
+    slot.spell = !!words && !command;
+    slot.until = 0;
+    slot.el.dataset.words = words;
+    flag(slot.el, 'empty', !words);
+    flag(slot.el, 'cooling', false);
+    flag(slot.el, 'fresh', false);
+    slot.held.textContent = combo.slice(0, combo.length - name.length);
+    const symbol = family === 'playstation' ? symbols[slotButtons[index]] : undefined;
+    if (symbol) { slot.key.innerHTML = symbol; said(slot.key).textContent = name; } else slot.key.textContent = name;
+    slot.label.textContent = ' ' + (command?.label || words || '—');
+    slot.art.replaceChildren();
+    const src = command ? actionIconUrl(command.id) : spell && spellIconUrl(spell);
+    if (src) {
+      const image = slot.art.appendChild(document.createElement('img'));
+      image.src = src;
+      image.alt = command?.label ?? spell!.name;
+    } else if (words) {
+      const glyph = part(slot.art, 'glyph');
+      glyph.setAttribute('aria-hidden', 'true');
+      glyph.dataset.glyph = spell?.icon ?? '•';
+    }
+  }
+
+  function drawSets(bindings: readonly string[]) {
+    sets.forEach(({slots}, layer) => slots.forEach((slot, i) => drawSlot(slot, layer, i, bindings[layer * SLOTS + i] || '')));
+    const names = layerNames();
+    for (const {tag, set} of tags) {
+      tag.textContent = names[set];
+      tag.setAttribute('aria-label', names[set] + ': ' + (setLabels(bindings, set).join(', ') || 'empty'));
+    }
+    empty.textContent = emptySetHint(buttonName);
+  }
+
+  function drawLayer(layer: number) {
+    el.dataset.layer = String(layer);
+    sets.forEach(({list}, i) => {
+      list.classList.toggle('on', i === layer);
+      // The others are only transparent, for the change between the sets.
+      list.setAttribute('aria-hidden', String(i !== layer));
     });
+    for (const {tag, set} of tags) flag(tag, 'held', (layer & set) !== 0);
+    layerName.replaceChildren();
+    // "L1 + L2", with the plus only spoken: the names stand on two lines.
+    const held = layerButtons[layer];
+    if (!held.length) layerName.textContent = layerNames()[0];
+    held.forEach((button, i) => {
+      if (i) said(layerName).textContent = ' + ';
+      layerName.appendChild(document.createElement('span')).textContent = buttonName(button);
+    });
+  }
+
+  /** `watched`: the slot was already on screen the last time. */
+  function cool(slot: Slot, until: number, now: number, watched: boolean) {
+    const cooling = until > now;
+    const full = cooling ? spellByWords(slot.words!)?.cooldownMs ?? until - now : 0;
+    // A cast made this frame is stamped a little later than the frame itself.
+    const left = Math.min(until - now, full);
+    if (cooling && until !== slot.until) {
+      // The compositor turns the sweep; it only needs to know how far the wait is.
+      for (const part of slot.sweep.children) {
+        // A new element starts its animation from the beginning, also on a recast mid-sweep.
+        const moving = document.createElement('i');
+        moving.style.animationDuration = full + 'ms';
+        moving.style.animationDelay = left - full + 'ms';
+        part.replaceChildren(moving);
+      }
+      slot.until = until;
+    }
+    if (cooling) {
+      const seconds = String(Math.ceil(left / 1000));
+      if (slot.seconds.dataset.seconds !== seconds) slot.seconds.dataset.seconds = seconds;
+      flag(slot.el, 'fresh', false);
+    } else if (slot.el.dataset.cooling === 'true') flag(slot.el, 'fresh', watched && now - until < FRESH_MS);
+    flag(slot.el, 'cooling', cooling);
   }
 
   function showTip(show: boolean) {
-    if (show === tipShown && (!show || tip.dataset.family === names.family)) return;
+    if (show === tipShown && (!show || tip.dataset.family === family)) return;
     tipShown = show;
     tip.hidden = !show;
-    tip.dataset.family = names.family;
+    tip.dataset.family = family;
     tip.textContent = show ? spellSetsTip(buttonName) : '';
   }
 
-  return { el, prompt(label: string) {
-    if (prompt.textContent === label) return;
-    prompt.textContent = label;
-    prompt.hidden = !label;
+  /** The button before the dot becomes a badge, the action after it stays text; the dot stays for screen readers. */
+  function drawPrompt(text: string) {
+    prompt.replaceChildren();
+    text.split('\n').forEach((line, i) => {
+      if (i) said(prompt).textContent = '\n';
+      const dot = promptAtTile ? line.indexOf(' · ') : -1;
+      if (dot > 0) {
+        prompt.appendChild(keyBadge(line.slice(0, dot)));
+        said(prompt).textContent = ' · ';
+      }
+      prompt.append(dot > 0 ? line.slice(dot + 3) : line);
+    });
+  }
+
+  return { el,
+  /** One short line. With `at` (screen pixels) it hangs there, under the tile it is about, or stands on it (`above`). */
+  prompt(text: string, at: {x: number; y: number; above?: boolean} | null = null) {
+    if (text !== promptText || !!at !== promptAtTile) {
+      promptText = text;
+      promptAtTile = !!at;
+      prompt.classList.toggle('at-tile', promptAtTile);
+      drawPrompt(text);
+      prompt.hidden = !text;
+      if (!at) { prompt.style.transform = promptPlace = ''; }
+    }
+    if (!text || !at) return;
+    const place = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) translate(-50%,${at.above ? '-100%' : '0'})`;
+    if (place !== promptPlace) prompt.style.transform = promptPlace = place;
   },
   /** The one-time spell sets tip (#695); false hides it. */
   tip: showTip,
-  update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number) {
-    // A different pad family redraws every slot with its own button names.
-    const current = family();
-    const renamed = current !== names.family;
-    if (renamed) names = {family: current, layers: layerNames(), slots: slotNames()};
-    const relayered = layer !== drawnLayer;
-    if (relayered) {
-      drawnLayer = layer;
-      el.dataset.layer = String(layer);
-      badges.forEach((badge, i) => { badge.dataset.held = String(i + 1 === layer); });
-    }
-    if (layerName.textContent !== names.layers[layer]) layerName.textContent = names.layers[layer];
+  /** Called every frame; touches the page only where something changed. */
+  update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number, state?: HudState) {
+    const renamed = family !== activeFamily();
+    family = activeFamily();
     // The editor changes bindings in place: compare their content, not the array.
-    const setKey = names.family + '|' + bindings.join('|');
-    if (setKey !== drawnSets) { drawnSets = setKey; drawBadges(bindings); }
-    let filled = 0;
-    items.forEach((item, i) => {
-      const words = bindings[layer * SLOTS + i] || '';
-      if (words) filled++;
-      if (item.dataset.words !== words || renamed || relayered) {
-        const command = namedAction(words);
-        const spell = spellByWords(words);
-        const icon = spell && spellIconUrl(spell);
-        // Holding a set, each slot names the whole combination, e.g. "L1 + ✕".
-        if (layer) {
-          // The held part in small type keeps the HUD narrow; the text still reads "L1 + ✕".
-          const held = slotCombo(layer, i);
-          const button = names.slots[i];
-          item.replaceChildren(document.createElement('small'), button + ' ');
-          (item.firstChild as HTMLElement).textContent = held.slice(0, held.length - button.length);
-        } else item.replaceChildren(names.slots[i] + ' ');
-        if (icon) {
-          const image = document.createElement('img');
-          image.src = icon;
-          image.alt = spell.name;
-          item.appendChild(image);
-        }
-        item.append(command?.label || words || '—');
-        item.title = command ? command.label : spell ? spell.name + ' · ' + words : 'Empty slot';
-        item.dataset.words = words;
-      }
-      const cooling = String(!!words && !namedAction(words) && cooldown(words) > now);
-      if (item.dataset.cooling !== cooling) item.dataset.cooling = cooling;
+    const setKey = family + '|' + bindings.join('|');
+    const redrawn = setKey !== drawnSets;
+    if (redrawn) { drawnSets = setKey; drawSets(bindings); }
+    const watched = layer === drawnLayer;
+    if (layer !== drawnLayer || renamed) { drawnLayer = layer; drawLayer(layer); }
+    let filled = false;
+    sets[layer].slots.forEach((slot, i) => {
+      if (slot.words) filled = true;
+      cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
+      flag(slot.el, 'nomana', !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana);
+      flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
     });
-    // A set with nothing in it says where to fill it, instead of six dashes.
-    const blank = filled === 0;
-    if (list.hidden !== blank) list.hidden = blank;
-    if (empty.hidden !== !blank) empty.hidden = !blank;
-    if (blank && (renamed || empty.textContent === '')) empty.textContent = emptySetHint(buttonName);
-    if (tipShown && tip.dataset.family !== names.family) showTip(true);
+    // A set with nothing in it says where to fill it.
+    if (empty.hidden !== filled) empty.hidden = filled;
+    if (tipShown && tip.dataset.family !== family) showTip(true);
   }, destroy: () => el.remove() };
 }

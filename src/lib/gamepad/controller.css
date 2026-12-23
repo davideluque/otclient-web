@@ -25,7 +25,6 @@
 
 .pad-active .container-pane [data-pad-focused] { border: 2px solid #ffda62; }
 .pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }
-.pad-active .controller-world-action { max-width: min(560px, 48vw); }
 
 /* #699: the focused container window explains itself, compactly: it must stay clear of
    the chat below and the character to the right at every TV text size. */

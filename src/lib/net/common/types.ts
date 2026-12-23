@@ -716,6 +716,8 @@ export interface PlayerProtocol {
    * opcode (7.6); 8.x appends a U32.
    */
   parseCancelTarget?(packet: InputPacket): void;
+  /** Mana a spell costs on this version's server; spells of unknown or varying cost are absent. */
+  readonly spellMana?: Readonly<Record<string, number>>;
 }
 
 /** A one-shot effect (spell hit, poof, teleport flash) at a position. */

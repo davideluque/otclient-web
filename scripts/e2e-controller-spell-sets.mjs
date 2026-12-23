@@ -33,15 +33,14 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
   const hud = page.locator('.controller-hud');
   const tip = hud.locator('.controller-hud-tip');
-  const badge = set => hud.locator('.controller-hud-set[data-set="' + set + '"]');
+  const tag = set => hud.locator('.controller-hud-set[data-set="' + set + '"]');
   await expect(hud).toBeVisible();
 
-  // At rest: three badges with a light preview; the empty set is marked so.
+  // At rest: the base set, and two tags that say what to hold.
   await expect(hud.locator('strong').first()).toHaveText('Base');
-  await expect(badge(1)).toHaveAttribute('aria-label','L1: Intense Healing, Light Healing, Target next monster');
-  await expect(badge(2)).toHaveAttribute('data-empty','false');
-  await expect(badge(3)).toHaveAttribute('data-empty','true');
-  await expect(badge(3)).toHaveText('L1 + L2empty');
+  await expect(tag(1)).toHaveText('L1');
+  await expect(tag(1)).toHaveAttribute('aria-label','L1: Intense Healing, Light Healing, Target next monster');
+  await expect(tag(2)).toHaveAttribute('data-held','false');
 
   // A Rat two tiles away is a fight: the tip waits. Walk north out of range and it appears.
   await expect(tip).toBeHidden();
@@ -56,23 +55,24 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   // Holding L1 is the lesson: the tip goes for good.
   await press(page,L1);
   await expect(hud.locator('strong').first()).toHaveText('L1');
-  await expect(badge(1)).toHaveAttribute('data-held','true');
-  await expect(hud.locator('li')).toHaveText(['L1 + ✕ exura gran','L1 + ○ —','L1 + □ exura','L1 + △ —','L1 + R1 Target next monster','L1 + R2 —']);
+  await expect(tag(1)).toHaveAttribute('data-held','true');
+  await expect(hud.locator('ul.on li')).toHaveText(['L1 + ✕ exura gran','L1 + ○ —','L1 + □ exura','L1 + △ —','L1 + R1 Target next monster','L1 + R2 —']);
   await expect(tip).toBeHidden();
   await shot('l1-held');
   await press(page,L2);
-  // Both held: the empty set says where to fill it instead of six dashes.
+  // Both held: six faint rings, and one line that says where to fill them.
   await expect(hud.locator('strong').first()).toHaveText('L1 + L2');
-  await expect(badge(3)).toHaveAttribute('data-held','true');
-  await expect(hud.locator('ul')).toBeHidden();
+  await expect(tag(1)).toHaveAttribute('data-held','true');
+  await expect(tag(2)).toHaveAttribute('data-held','true');
+  await expect(hud.locator('ul.on li[data-empty=true]')).toHaveCount(6);
   await expect(hud.locator('.controller-hud-empty')).toHaveText('No spells here yet. Options → Controller spells');
   await shot('both-held-empty');
   await press(page,L1,false);
   await expect(hud.locator('strong').first()).toHaveText('L2');
-  await expect(hud.locator('li').first()).toHaveText('L2 + ✕ exura vita');
+  await expect(hud.locator('ul.on li').first()).toHaveText('L2 + ✕ exura vita');
   await shot('l2-held');
   await press(page,L2,false);
-  await expect(hud.locator('li').first()).toHaveText('✕ exura');
+  await expect(hud.locator('ul.on li').first()).toHaveText('✕ exura');
   await expect(tip).toBeHidden();
   await shot('rest');
 

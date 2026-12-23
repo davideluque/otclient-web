@@ -70,6 +70,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let lastHp = -1;
   let damagedAt = -Infinity;
   let nearbyChoice: InteractionAim | null = null;
+  /** The tile the prompt of the last update is about, if it is about one. */
+  let promptTile: WirePosition | null = null;
+  let promptOnCreature = false;
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
@@ -278,8 +281,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     const still = now - lastMovement >= 300;
     shownKey = null;
+    promptTile = null;
+    promptOnCreature = !!target && target.tile.creatureId !== null && target.tile.creatureId !== undefined;
     if (still && target?.verb && target.hint?.binding === 'action:interact' && label) {
       shownKey = target.key;
+      promptTile = target.position;
       const name = target.verb === 'Talk' ? npcName(target) : '';
       const line = label + ' · ' + (target.verb === 'Talk' ? name ? 'Talk to ' + name : 'Talk' : target.verb);
       // A corpse or chest also names the hold that empties it (#699): the same entry the hold menu lists first.
@@ -287,6 +293,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       return hold ? line + '\n' + hold + ' · Loot all' : line;
     }
     if (!target?.hint && target?.tile.walkOnTransition && still) {
+      promptTile = target.position;
       return 'Walk onto ' + target.tile.walkOnTransition;
     }
     // Never offer Talk where the NPC cannot hear it.
@@ -294,6 +301,16 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       return 'Move closer to talk to ' + nearby.name;
     }
     return '';
+  }
+  /** Screen point under the tile the prompt is about, or above it where the prompt would cover the player; null when it is about none. */
+  function promptAt(): { x: number; y: number; above: boolean } | null {
+    if (!promptTile) return null;
+    const { x, y } = promptTile;
+    const above = y === world.playerY - 1 && Math.abs(x - world.playerX) <= 2;
+    // A creature carries its name and health above its tile.
+    const top = promptOnCreature ? .9 : .1;
+    const point = root.toGlobal({ x:(x + .5) * TILE_SIZE, y:(above ? y - top : y + 1.1) * TILE_SIZE });
+    return { x:point.x, y:point.y, above };
   }
   /** Where the character faces once its step has finished, or null while it is still moving. */
   function settledFacing(now: number): number | null {
@@ -307,5 +324,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   }
   /** A target, a monster close or recent damage, as of the last update. */
   const inFight = () => fighting;
-  return {press,use,options,update,settledFacing,health,inFight,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {press,use,options,update,promptAt,settledFacing,health,inFight,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

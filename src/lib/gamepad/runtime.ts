@@ -23,7 +23,7 @@ import { activeFamily, buttonName, familyChoice, liveText, onFamilyChange, setDe
 import { idle, mapFrame, transferPaneFocus } from './mapping';
 import { back, closeDialog, dialog, focusAction, observeSurfaces, padInputTo, topSurface } from './focus';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
-import { createControllerHUD } from './hud';
+import { createControllerHUD, type HudState } from './hud';
 import { followInput, padUseEdges } from './inputSource';
 import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
@@ -196,8 +196,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return '';
   }
   let hud: ReturnType<typeof createControllerHUD> | null = null;
+  const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0, pressed: new Set()};
   function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number, worldPrompt = '') {
-    hud?.prompt(now < hintUntil && worldHint ? worldHint : pane && !ui ? pane.legend : worldPrompt);
+    if (now < hintUntil && worldHint) hud?.prompt(worldHint);
+    else if (pane && !ui) hud?.prompt(pane.legend);
+    else hud?.prompt(worldPrompt, worldPrompt ? worldActions?.promptAt() : null);
   }
   let sheet: ReturnType<typeof openPadLayout> | null = null;
   /** The one-time tip about the L1 / L2 spell sets (#695). */
@@ -513,7 +516,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const pane = activePane(); // A press above can leave or enter a pane this frame.
       const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
       showPrompt(pane, ui, now, prompt);
-      hud.update(next.layer, words, combat.cooldownUntil, now);
+      // With a container in focus these two act on it; the others still cast.
+      hudState.pressed = pane ? new Set([...next.pressed].filter(b => b !== 'cross' && b !== 'circle')) : next.pressed;
+      hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
       hud.tip(spellTip.update({calm: input.pad && !!snapshot && !ui && !pane && !worldActions?.inFight(), layer: next.layer, now}));
     }
@@ -646,6 +651,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     },
     refuseLoot(reason:string) { lootPanes?.refused(reason); },
     health(hp:number) { lootPanes?.health(hp,exitOnDamage); worldActions?.health(hp); leaveTradeOnDamage(hp); },
+    mana(value: number | null) { hudState.mana = value; },
     get classicSticks() { return classic; },
     changeClassic(on: boolean) {
       classic = on;

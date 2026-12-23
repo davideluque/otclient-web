@@ -32,16 +32,16 @@ it('displays the registry artwork and shared cooldown, then clears an empty laye
   const hud = createControllerHUD();
   const bindings = loadBindings();
   hud.update(0, bindings, () => 20, 10);
-  const first = hud.el.querySelector('li')!;
+  const slot = () => hud.el.querySelector<HTMLElement>('ul.on li')!;
+  const first = slot();
   expect(first.querySelector('img')?.alt).toBe('Light Healing');
   expect(first.dataset.cooling).toBe('true');
   hud.update(0, bindings, () => 20, 21);
   expect(first.dataset.cooling).toBe('false');
   hud.update(1, bindings, () => 0, 21);
-  expect(first.querySelector('img')).toBeNull();
-  expect(first.textContent).toContain('—');
-  // An empty set says where to fill it instead of a row of dashes (#695).
-  expect(hud.el.querySelector('ul')!.hidden).toBe(true);
+  expect(slot().querySelector('img')).toBeNull();
+  expect(slot().textContent).toContain('—');
+  // An empty set says where to fill it (#695).
   expect(hud.el.querySelector<HTMLElement>('.controller-hud-empty')!.hidden).toBe(false);
   hud.destroy();
 });

@@ -26,6 +26,8 @@ export interface CombatBindingHandle {
   confirmStop(): void;
   cast(words: string): boolean;
   cooldownUntil(words: string): number;
+  /** Mana the spell costs, 0 when it is not known. */
+  manaCost(words: string): number;
   castSlot(index: number): void;
   /** Whether auto-attack is engaged (tests + the Settings toggle read this). */
   readonly attacking: boolean;
@@ -272,6 +274,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     confirmStop,
     cast,
     cooldownUntil,
+    manaCost: words => protocol.player.spellMana?.[words] ?? 0,
     castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return currentTarget; },

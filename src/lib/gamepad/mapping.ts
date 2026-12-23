@@ -1,4 +1,5 @@
-import { defaultGestures, gestureFrame, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
+import { defaultGestures, gestureFrame, stickDirection, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
+import { spellByWords } from '../spells';
 import { namedAction } from './actions';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
@@ -26,14 +27,22 @@ export interface Mapping {
   connected: boolean;
   pressed: ReadonlySet<Button>;
   direction: Direction | null;
-  /** The walk to send: a cardinal, or a diagonal while the right stick steers. */
+  /** The walk to send: what the D-pad or left stick holds, bent to a diagonal only with "Bend the walk". */
   held: WalkDirection | null;
-  /** The straight walk the D-pad or left stick holds, before steering. */
-  walk?: Direction | null;
-  /** The side the right stick is bending the walk to. */
+  /** The walk the D-pad or left stick holds, before any bending. The left stick can hold a diagonal. */
+  walk?: WalkDirection | null;
+  /** The left stick's own eight-way direction, latched for the diagonal margin. */
+  stickWalk?: WalkDirection | null;
+  /** The side the right stick is bending the walk to ("Bend the walk with the right stick" only). */
   steer?: Direction | null;
-  /** The right stick steered or was pushed while walking: no turns until it is let go. */
+  /** The right stick was pushed while walking: no gesture turns until it is let go. */
   stickConsumed?: boolean;
+  /** The right stick moved while R3 was down: it turns nothing until it is let go. */
+  pressConsumed?: boolean;
+  /** The right stick's latched direction, read for looking while walking. */
+  aim?: Direction | null;
+  /** Where the right stick asked to look while walking; applied when the walk stops. */
+  look?: Direction | null;
   blockDirection: boolean;
   repeatAt: number;
   /** Bits for the six slots armed by a fresh press on this layer. */
@@ -68,7 +77,24 @@ export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number
 }
 
 /**
- * Right-stick steering (#504). Only the push sideways to the walk counts:
+ * Left-stick walking (#705): eight directions. A diagonal needs the stick
+ * within DIAGONAL_ENTER degrees of it and lets go past DIAGONAL_LEAVE, so
+ * the straight zones are wider and a wobbly straight walk stays straight.
+ */
+export const STICK_WALK_REST = .35, DIAGONAL_ENTER = 12, DIAGONAL_LEAVE = 20;
+export function walkFromStick(stick: readonly [number, number], prev: WalkDirection | null): WalkDirection | null {
+  const [x, y] = stick;
+  if (Math.hypot(x, y) < STICK_WALK_REST) return null;
+  const ax = Math.abs(x), ay = Math.abs(y);
+  const offDiagonal = 45 - Math.atan2(Math.min(ax, ay), Math.max(ax, ay)) * 180 / Math.PI;
+  const vertical = y > 0 ? Direction.South : Direction.North, horizontal = x > 0 ? Direction.East : Direction.West;
+  const diagonal = diagonalOf(vertical, horizontal);
+  if (diagonal !== null && offDiagonal < (prev === diagonal ? DIAGONAL_LEAVE : DIAGONAL_ENTER)) return diagonal;
+  return ax >= ay ? horizontal : vertical;
+}
+
+/**
+ * Optional right-stick steering (#504, off by default since #705). Only the push sideways to the walk counts:
  * past STEER_PUSH it bends the walk to that diagonal wherever the stick is
  * on the other axis, and it lets go below STEER_RELEASE.
  */
@@ -92,18 +118,31 @@ export function steerSide(walk: Direction, right: readonly [number, number], pre
   return prev === side && push >= STEER_RELEASE ? side : null;
 }
 /**
- * Steering takes the right stick only while every stick gesture still
- * turns (or is unbound): a player who bound the stick to something else
- * keeps that binding while walking.
+ * Looking (and optional steering) takes the right stick only while every
+ * stick gesture still turns (or is unbound): a player who bound the stick
+ * to something else keeps that binding while walking.
  */
-export function stickSteers(layout: GestureBindings): boolean {
+export function stickTurns(layout: GestureBindings): boolean {
   return (['stickNorth','stickEast','stickSouth','stickWest'] as const).every(key =>
     !layout[key].hold && (!layout[key].press || turnBindings.some(turn => turn.id === layout[key].press)));
 }
 const STICK_REST = .3;
 
 const defaults = defaultGestures(false);
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults): Mapping {
+/** Puts a turn to `look` before the first cast aimed where the character faces. */
+function faceBeforeCast(actions: Action[], look: Direction): Action[] {
+  const at = actions.findIndex(action => typeof action === 'object' && 'cast' in action && !!spellByWords(action.cast)?.facing);
+  return at < 0 ? actions : [...actions.slice(0, at), { turn: look }, ...actions.slice(at)];
+}
+
+/**
+ * One controller frame. The left stick (or D-pad) walks and the right stick
+ * looks: neither changes the other (#705). While walking, the right stick
+ * remembers a direction instead of turning, because every step faces the
+ * walk; the turn is sent when the walk stops and before a facing spell.
+ * `bend` restores #504 steering, where the right stick bends the walk.
+ */
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, bend = false): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -113,27 +152,54 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     if (latest >= 0) dpad = latest;
     else if (prev.direction !== null && pressed.has(cardinals[prev.direction])) dpad = prev.direction;
   }
-  const left = directionFromKnob(...pad.left, 1, mode === 'pane' ? prev.walk ?? null : prev.direction);
+  const prevWalk = prev.walk ?? null;
+  const left = directionFromKnob(...pad.left, 1, mode === 'pane' ? prevWalk !== null && prevWalk < 4 ? prevWalk as Direction : null : prev.direction);
+  // Clicking L3 must not start a walk or change its direction.
+  const prevStickWalk = prev.stickWalk ?? null;
+  const rawStickWalk = walkFromStick(pad.left, prevStickWalk);
+  const stickWalk = pressed.has('l3') && rawStickWalk !== null ? prevStickWalk : rawStickWalk;
   const direction = dpad < 0 ? mode === 'pane' ? null : left : dpad as Direction;
   const transition = !prev.connected || prev.mode !== mode;
   const blockDirection = direction !== null && (transition || prev.blockDirection);
   const walkingIntoPane = mode === 'pane' && prev.mode === 'game' && prev.held !== null &&
     !cardinals.some(button => prev.pressed.has(button));
   const leftBlocked = left !== null && !walkingIntoPane && (transition || !!prev.leftBlocked);
-  const walk = mode === 'pane' && !leftBlocked ? left : mode === 'game' && !blockDirection ? direction : null;
-  // While walking, the right stick bends the walk instead of turning. A
-  // push made while walking turns nothing until the stick is let go.
-  const steers = walk !== null && stickSteers(gestures);
+  const walk: WalkDirection | null = mode === 'pane' && !leftBlocked ? stickWalk
+    : mode === 'game' && !blockDirection ? dpad >= 0 ? direction : stickWalk : null;
+  // While walking the right stick turns nothing until it is let go: it
+  // looks (default) or bends the walk ("Bend the walk with the right stick").
+  const turns = stickTurns(gestures);
   const stickAtRest = Math.max(Math.abs(pad.right[0]), Math.abs(pad.right[1])) < STICK_REST;
-  const stickConsumed = !stickAtRest && (steers || (!!prev.stickConsumed && stickSteers(gestures)));
-  const prevSteer = prev.steer !== undefined && prev.steer !== null && walk !== null && (prev.steer + walk) % 2 === 1
+  const stickConsumed = !stickAtRest && turns && (walk !== null || !!prev.stickConsumed);
+  // A stick that slips while R3 is clicked does not turn away from the door or NPC.
+  const pressConsumed = !stickAtRest && (pressed.has('r3') || !!prev.pressConsumed);
+  const steers = bend && walk !== null && walk < 4 && turns;
+  const straight = walk as Direction;
+  const prevSteer = prev.steer !== undefined && prev.steer !== null && steers && (prev.steer + straight) % 2 === 1
     ? prev.steer : null;
-  const steer = steers ? steerSide(walk, pad.right, prevSteer) : null;
-  const held: WalkDirection | null = walk !== null && steer !== null ? diagonalOf(walk, steer) : walk;
-  const actions: Action[] = [];
+  const steer = steers ? steerSide(straight, pad.right, prevSteer) : null;
+  const held: WalkDirection | null = walk !== null && steer !== null ? diagonalOf(straight, steer) : walk;
+  // Looking: remember the right stick while walking, face it when the walk stops.
+  const aim = pressConsumed ? null : stickDirection(pad.right, prev.aim ?? null);
+  const looks = turns && !bend && mode !== 'ui';
+  let look: Direction | null = null;
+  let lookTurn: Direction | null = null;
+  if (looks) {
+    const remembered = prev.look ?? null;
+    if (walk !== null) look = aim ?? remembered;
+    else if (prevWalk !== null) {
+      lookTurn = aim ?? remembered;
+      look = stickConsumed ? lookTurn : null;
+    } else if (stickConsumed) {
+      // The walk ended with the stick held: it keeps aiming while standing.
+      if (aim !== null && aim !== remembered) lookTurn = aim;
+      look = aim ?? remembered;
+    }
+  }
+  let actions: Action[] = [];
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
   const allowGesture = !transition && mode !== 'ui' && !pressed.has('options') && !pressed.has('create');
-  const gesturePad = stickConsumed ? {...pad, right: [0, 0] as const} : pad;
+  const gesturePad = stickConsumed || pressConsumed ? {...pad, right: [0, 0] as const} : pad;
   const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now);
   const panePress: Mapping['panePress'] = {};
   if (mode === 'pane') {
@@ -150,6 +216,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   }
   let repeatAt = prev.repeatAt;
   let repeatingSlots = 0;
+  if (lookTurn !== null) actions.push({ turn: lookTurn });
   if (mode === 'ui') {
     if (edge('options')) actions.push('menu');
     else if (edge('create')) actions.push('sheet');
@@ -186,8 +253,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
     });
   }
+  if (walk !== null && look !== null) actions = faceBeforeCast(actions, look);
   const opensOverlay = actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { panePress, leftBlocked, walk, steer, stickConsumed, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
+  return { panePress, leftBlocked, walk, stickWalk, steer, stickConsumed, pressConsumed, aim, look, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
 }

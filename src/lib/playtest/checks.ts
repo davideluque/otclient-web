@@ -219,10 +219,10 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   },
   {
     id: 'stickturn',
-    issue: '#461',
-    title: 'Right stick turns',
-    steps: ['Push the right stick in each direction'],
-    verdictHint: 'your character faces that way without moving',
+    issue: '#461 #705',
+    title: 'Right stick turns, also while walking',
+    steps: ['Push the right stick in each direction', 'Walk with the left stick in each of the eight directions while rolling the right stick in circles', 'Hold the right stick to one side while walking, then let go of the left stick'],
+    verdictHint: 'standing, your character faces that way without moving; walking, the path follows only the left stick and when you stop you face the right stick',
     tvOnly: true,
   },
   {

@@ -43,6 +43,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const repeatSlots = loadRepeatSlots();
   let highlightTile = false;
   try { highlightTile = localStorage.getItem('jamera.controller.highlightTile') === 'true'; } catch { /* Device storage may be unavailable. */ }
+  let bendWalk = false;
+  try { bendWalk = localStorage.getItem('jamera.controller.bendWalk') === 'true'; } catch { /* Device storage may be unavailable. */ }
   let classic = getClassicSticks();
   const layouts = { classic: loadGestures(true), standard: loadGestures(false) };
   let gestures = classic ? layouts.classic : layouts.standard;
@@ -282,7 +284,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (tester && ui === tester.el) tester.update(snapshot);
     lootPanes?.checkReach();
     const focusedPane = activePane();
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
@@ -411,7 +413,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const snapshot = normalize(pad,profile);
     const now = performance.now();
     state = state.mode === 'pane' ? transferPaneFocus(state,snapshot,now)
-      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures);
+      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures,bendWalk);
   }
   function leave(disconnected: boolean, reconnect?: () => void, giveUp?: () => void) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
@@ -432,7 +434,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Check the physical direction without consuming button edges before the next gamepad frame.
       // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
       const mode = currentScope() || !combat ? 'ui' : activePane() ? 'pane' : 'game';
-      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures).held === dir;
+      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures, bendWalk).held === dir;
+    },
+    get bendWalk() { return bendWalk; },
+    setBendWalk(on: boolean) {
+      bendWalk = on;
+      try { localStorage.setItem('jamera.controller.bendWalk', String(on)); } catch { /* Applied for this session. */ }
     },
     get highlightTile() { return highlightTile; },
     setHighlightTile(on: boolean) {

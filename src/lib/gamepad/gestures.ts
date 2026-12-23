@@ -55,7 +55,7 @@ function gestureKey(input: Physical, l1: boolean): Gesture {
 
 const TURN_PUSH = .6, TURN_RELEASE = .3, TURN_BIAS = 1.25;
 /** Latching direction of the right stick: null in the dead band keeps `prev` armed, so a push fires once. */
-function stickDirection(stick: readonly [number, number], prev: Direction | null): Direction | null {
+export function stickDirection(stick: readonly [number, number], prev: Direction | null): Direction | null {
   const [x, y] = stick, ax = Math.abs(x), ay = Math.abs(y), size = Math.max(ax, ay);
   if (size < TURN_RELEASE) return null;
   if (size < TURN_PUSH) return prev;

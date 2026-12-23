@@ -22,6 +22,8 @@ export interface SpellDef {
   conjure?: boolean;
   /** Additional words required after this incantation. */
   parameter?: 'player name' | 'creature name' | 'up or down';
+  /** Aimed where the caster faces (direction="1" in the server's spells.xml). */
+  facing?: true;
 }
 
 /**
@@ -85,16 +87,16 @@ export const SPELLS: readonly SpellDef[] = [
   // Attack
   { words: 'exori', name: 'Berserk', icon: '⚔️', cooldownMs: 4000 },
   { words: 'exori sonu', name: 'Berserk Paladin', icon: '🏹', cooldownMs: 4000 },
-  { words: 'exori mort', name: 'Force Strike', icon: '💀', cooldownMs: 2000 },
-  { words: 'exori vis', name: 'Energy Strike', icon: '⚡', cooldownMs: 2000 },
-  { words: 'exori flam', name: 'Flame Strike', icon: '🔥', cooldownMs: 2000 },
-  { words: 'exevo flam hur', name: 'Fire Wave', icon: '🌊', cooldownMs: 4000 },
-  { words: 'exevo mort hur', name: 'Energy Wave', icon: '🌩️', cooldownMs: 4000 },
-  { words: 'exevo vis lux', name: 'Energy Beam', icon: '📡', cooldownMs: 4000 },
-  { words: 'exevo gran vis lux', name: 'Great Energy Beam', icon: '🛰️', cooldownMs: 4000 },
+  { words: 'exori mort', name: 'Force Strike', icon: '💀', cooldownMs: 2000, facing: true },
+  { words: 'exori vis', name: 'Energy Strike', icon: '⚡', cooldownMs: 2000, facing: true },
+  { words: 'exori flam', name: 'Flame Strike', icon: '🔥', cooldownMs: 2000, facing: true },
+  { words: 'exevo flam hur', name: 'Fire Wave', icon: '🌊', cooldownMs: 4000, facing: true },
+  { words: 'exevo mort hur', name: 'Energy Wave', icon: '🌩️', cooldownMs: 4000, facing: true },
+  { words: 'exevo vis lux', name: 'Energy Beam', icon: '📡', cooldownMs: 4000, facing: true },
+  { words: 'exevo gran vis lux', name: 'Great Energy Beam', icon: '🛰️', cooldownMs: 4000, facing: true },
   { words: 'exevo gran mas vis', name: 'Ultimate Explosion', icon: '💥', cooldownMs: 4000 },
   { words: 'exevo gran mas pox', name: 'Poison Storm', icon: '☠️', cooldownMs: 4000 },
-  { words: 'exevo grav vita', name: 'Wild Growth', icon: '🌱', cooldownMs: 4000 },
+  { words: 'exevo grav vita', name: 'Wild Growth', icon: '🌱', cooldownMs: 4000, facing: true },
   { words: 'exana mas mort', name: 'Undead Legion', icon: '🧟', cooldownMs: 4000 },
 
   // Conjure: ammo, food, enchantments

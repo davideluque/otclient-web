@@ -12,7 +12,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true) {
   const sent: unknown[][] = [];
   const log = (kind: string) => (...args: unknown[]) => [kind, ...args];
   const worn = new Set<() => void>();
-  const floor = new Map<string, { id: number; count: number }>();
+  const floor = new Map<string, MapTileItem>();
   const client = {
     send: (packet: unknown[]) => { sent.push(packet); return true; },
     getProtocol: () => ({
@@ -26,7 +26,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true) {
     player: () => ({ x: 10, y: 10, z: 7 }),
     floorItem: (p: WirePosition) => {
       const item = floor.get(p.x + ',' + p.y);
-      return item ? { position: p, thingId: item.id, stackPos: 1, count: item.count } : null;
+      return item ? { position: p, thingId: item.id, stackPos: 1, item } : null;
     },
     renderThumb: () => null, capacity: () => 100,
     isContainer: id => id === BAG, isStackable: id => id === GOLD,
@@ -46,7 +46,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true) {
 const point = (el: HTMLElement, place: string, index: number) =>
   el.querySelector<HTMLElement>('.inv-cell[data-place="' + place + '"][data-index="' + index + '"]')!.click();
 
-afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
+afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('inventory screen', () => {
   it('opens the backpack, starts in it, and closes it again', () => {
@@ -173,6 +173,51 @@ describe('inventory screen', () => {
     point(t.screen.el, '5', 0);
     t.press('activate'); t.press('activate');
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
+  });
+
+  it('forgets a backpack window that never came before its number is used again', () => {
+    const t = setup({}, false);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 6000);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6000);
+    t.floor.set('11,10', { id: BAG });
+    point(t.screen.el, 'floor', 5);
+    t.press('square');
+    expect(t.sent[1][4]).toBe(0);
+    t.show(0, [{ id: SWORD }], 'bag');
+    t.show(5, [{ id: SWORD }], 'dead rat');
+    point(t.screen.el, '5', 0);
+    t.press('activate'); t.press('activate');
+    expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
+    clock.mockRestore();
+  });
+
+  it('leaves the backpack open when a bag of the same kind on the ground is closed', () => {
+    const containers = new ContainerManager();
+    containers.open({ containerId: 5, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: false, items: [] } as never);
+    const t = setup({ containers }, false);
+    t.show(t.sent[0][4] as number, []);
+    containers.close(5);
+    expect(t.sent).toHaveLength(1);
+  });
+
+  it('does not take the same kind of bag that somebody put on top', () => {
+    const t = setup();
+    t.floor.set('11,10', { id: BAG });
+    t.screen.update(1000);
+    point(t.screen.el, 'floor', 5);
+    t.press('activate');
+    t.floor.set('11,10', { id: BAG });
+    t.press('activate');
+    expect(t.sent).toEqual([]);
+  });
+
+  it('shows a new capacity without another press', () => {
+    let free = 100;
+    const t = setup({ capacity: () => free });
+    t.screen.update(1000);
+    free = 40;
+    t.screen.update(2000);
+    expect(t.screen.el.querySelector('.capacity')?.textContent).toBe('Capacity 40 oz');
   });
 
   it('drops nothing when another bag took the slot while the choices were open', () => {

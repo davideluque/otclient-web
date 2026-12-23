@@ -58,6 +58,7 @@ html.pad-active:not(.pad-input) .controller-hud { display:none }
 /* Aiming "Use with…" (#749): a small line at the bottom, the ring is in the world. */
 .use-with-aiming .use-with-hint, .use-with-aiming .container-pane { display:none !important }
 .use-with-aim { z-index:60; left:50%; bottom:6vh; transform:translateX(-50%); padding:calc(12*var(--gp-u)) calc(20*var(--gp-u)); text-align:center }
+.use-with-aim.above { top:6vh; bottom:auto }
 .use-with-aim .aim-what { margin:0; color:var(--gp-gold); font-weight:700 }
 .use-with-aim .aim-focus { position:absolute; width:1px; height:1px; outline:none }
 

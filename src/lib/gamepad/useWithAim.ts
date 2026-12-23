@@ -72,6 +72,8 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
       ring.position.set(tile.x * TILE_SIZE, tile.y * TILE_SIZE);
       world.onChange?.();
     }
+    // The line stands at the bottom, unless the ring is there.
+    el.classList.toggle('above', tile.y - world.playerY >= 2);
     const on = creatureId === self ? 'yourself' : creatureId !== null && creature ? creature.name : 'this spot';
     const line = 'Use ' + (options.itemName ?? 'item') + ' on ' + on;
     if (what.textContent !== line) what.textContent = line;

@@ -16,7 +16,7 @@ export interface InventoryHost {
   subscribeEquipment(listener: () => void): () => void;
   player(): WirePosition;
   /** The item on top of a tile next to the player that can be picked up, or null. */
-  floorItem(position: WirePosition): (ThingRef & { count: number }) | null;
+  floorItem(position: WirePosition): (ThingRef & { item: Readonly<MapTileItem> }) | null;
   renderThumb(itemId: number, count?: number): HTMLCanvasElement | null;
   capacity(): number | null;
   isContainer(itemId: number): boolean;
@@ -96,7 +96,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   let carried: Carried | null = null;
   /** The chosen part of one stack, and which stack that is. */
   let amount = 0;
-  let amountOf: unknown = null;
+  let amountOf: Readonly<MapTileItem> | null = null;
   let held = 0;
   let floorAt = 0;
   let floorSeen = '';
@@ -133,7 +133,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     }
     if (place === 'floor') {
       const thing = host.floorItem(floorPosition(index));
-      return thing ? { ref: thing, item: { id: thing.thingId, count: thing.count } } : null;
+      return thing && { ref: { position: thing.position, thingId: thing.thingId, stackPos: thing.stackPos }, item: thing.item };
     }
     const item = containers.get(place)?.items[index];
     return item ? { item, ref: { position: containerSlotPosition(place, index), thingId: item.id, stackPos: index } } : null;
@@ -141,15 +141,13 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   /** The same thing, not just the same kind: a list that shifted puts another one in the slot. */
   function stillThere(spot: Spot, was: { ref: ThingRef; item: Readonly<MapTileItem> }): boolean {
     const now = itemAt(spot);
-    if (!now || now.ref.thingId !== was.ref.thingId) return false;
-    if (spot.place !== 'floor') return now.item === was.item;
+    if (!now || now.item !== was.item) return false;
     const a = now.ref.position, b = was.ref.position;
-    return a.x === b.x && a.y === b.y && a.z === b.z && now.ref.stackPos === was.ref.stackPos && now.item.count === was.item.count;
+    return a.x === b.x && a.y === b.y && a.z === b.z && now.ref.stackPos === was.ref.stackPos;
   }
   function chosen(found: { ref: ThingRef; item: Readonly<MapTileItem> }): number {
     const max = countOf(found.item);
-    const stack = cursor.place === 'floor' ? JSON.stringify([found.ref.position, found.ref.thingId, found.item.count]) : found.item;
-    if (stack !== amountOf) { amountOf = stack; amount = max; }
+    if (found.item !== amountOf) { amountOf = found.item; amount = max; }
     return Math.min(amount, max);
   }
   const countOf = (item: Readonly<MapTileItem>) => host.isStackable(item.id) ? Math.max(1, item.count ?? 1) : 1;
@@ -184,9 +182,18 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     return { place: target.id, index: pile >= 0 ? pile : target.items.length < target.capacity ? target.items.length : 0 };
   }
 
+  /** After a while the number of a window that never came is free for another one. */
+  function forgetUnanswered(): void {
+    for (const [id, { expires }] of opening) {
+      if (expires >= performance.now()) continue;
+      opening.delete(id); opened.delete(id); mine.delete(id);
+      if (pack === id) pack = null;
+    }
+  }
   function openAt(spot: Spot, follow: boolean): boolean {
     const found = itemAt(spot);
     if (!found) return false;
+    forgetUnanswered();
     const id = containers.nextFreeId();
     if (id === null || containers.get(id)) return false;
     if (!send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, id))) return false;
@@ -243,7 +250,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       const { ref, item } = found, spot = cursor;
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
-      if (host.needsTarget(item.id) || !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
+      if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
       if (spot.place !== 'floor') {
         const count = chosen(found);
         actions.push({ label: count > 1 ? 'Drop ' + count : 'Drop',
@@ -447,10 +454,11 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   }
 
   function windowsChanged(): void {
-    for (const [id, { follow, expires }] of opening) {
-      if (expires < performance.now()) { opening.delete(id); continue; }
+    forgetUnanswered();
+    for (const [id, { follow }] of opening) {
       if (!containers.get(id)) continue;
       opening.delete(id);
+      if (id === pack) maybePack = null; // It opened next to that window: the other one is not the backpack.
       if (follow) cursor = { place: id, index: 0 };
       else if (cursor.place === 'worn' && !carried) cursor = { place: id, index: 0 };
     }
@@ -519,7 +527,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     update(now) {
       if (closed || now - floorAt < FLOOR_MS) return;
       floorAt = now;
-      const seen = Array.from({ length: 9 }, (_, i) => { const thing = host.floorItem(floorPosition(i)); return thing ? thing.thingId + 'x' + thing.count + '@' + thing.stackPos : ''; }).join();
+      const seen = Array.from({ length: 9 }, (_, i) => { const thing = host.floorItem(floorPosition(i)); return thing ? thing.thingId + 'x' + thing.item.count + '@' + thing.stackPos : ''; }).join() + host.capacity();
       if (seen !== floorSeen) { floorSeen = seen; render(); }
     },
     close,

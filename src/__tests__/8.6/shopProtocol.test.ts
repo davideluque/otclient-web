@@ -44,6 +44,7 @@ describe('8.60 NPC shop', () => {
     receive(goodsFrame());
     const shop = binding.manager.current!;
     expect(shop.npcName).toBe('Lector');
+    expect(shop.owner).toBeNull(); // the message does not say: the name is a guess
     expect(shop.items).toEqual([
       { serverId: 3600, clientId: 3600, subType: 0, name: 'bread', weight: 500, buyPrice: 8, sellPrice: 0 },
       { serverId: 2874, clientId: 2874, subType: 7, name: 'vial of oil', weight: 180, buyPrice: 20, sellPrice: 5 },

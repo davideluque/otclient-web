@@ -43,6 +43,8 @@ export interface Mapping {
   aim?: Direction | null;
   /** Where the right stick asked to look while walking; applied when the walk stops. */
   look?: Direction | null;
+  /** A look turned to while standing, after a walk: the runtime re-sends it if a late step overrides it. */
+  faced?: Direction | null;
   blockDirection: boolean;
   repeatAt: number;
   /** Bits for the six slots armed by a fresh press on this layer. */
@@ -257,5 +259,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const opensOverlay = actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { panePress, leftBlocked, walk, stickWalk, steer, stickConsumed, pressConsumed, aim, look, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
+  return { panePress, leftBlocked, walk, stickWalk, steer, stickConsumed, pressConsumed, aim, look, faced: lookTurn, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : held, blockDirection, repeatAt, layer, actions };
 }

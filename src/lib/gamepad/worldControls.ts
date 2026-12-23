@@ -205,5 +205,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     return '';
   }
-  return {press,use,options,update,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  /** Where the character faces once its step has finished, or null while it is still moving. */
+  function settledFacing(now: number): number | null {
+    const self = world.getCreature(world.playerCreatureId);
+    return self && !selfMoving(now) ? self.direction : null;
+  }
+  return {press,use,options,update,settledFacing,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

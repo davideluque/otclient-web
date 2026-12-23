@@ -43,6 +43,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const repeatSlots = loadRepeatSlots();
   let highlightTile = false;
   try { highlightTile = localStorage.getItem('jamera.controller.highlightTile') === 'true'; } catch { /* Device storage may be unavailable. */ }
+  // A look applied when a walk stops can be overridden by the last step
+  // the server still had queued; it is re-sent once that step settles.
+  let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
   let bendWalk = false;
   try { bendWalk = localStorage.getItem('jamera.controller.bendWalk') === 'true'; } catch { /* Device storage may be unavailable. */ }
   let classic = getClassicSticks();
@@ -320,6 +323,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // A tap fires on release; the decision it carries out is the one shown when R3 went down.
     if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && !activePane()) worldActions?.press();
     state = next;
+    if (next.faced !== undefined && next.faced !== null) pendingFace = { direction: next.faced, until: now + 1500, retryAt: now + 150 };
+    if (pendingFace && (next.held !== null || next.mode === 'ui' || now > pendingFace.until)) pendingFace = null;
+    if (pendingFace && now >= pendingFace.retryAt) {
+      const facing = worldActions?.settledFacing(now);
+      if (facing !== undefined && facing !== null && facing !== pendingFace.direction) {
+        turn(pendingFace.direction);
+        pendingFace.retryAt = now + 300;
+      }
+    }
     for (const action of next.actions) {
       if (tester && ui === tester.el) {
         // Options + ○ in either order, including the same frame.

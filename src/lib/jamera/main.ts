@@ -812,6 +812,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,
         useableIds: assetPipeline.useableIds ?? undefined,
         moveableIds: assetPipeline.moveableIds ?? undefined,
+        objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.attackTarget(id),
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of
@@ -851,7 +852,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (teardownStats?.health != null) controller.health(teardownStats.health);
           controller.bindChat(world,client.getProtocol().creature.isNpcId);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
-            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world));
+            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world),
+            client.getProtocol().creature.isPlayerId);
         };
         bindPadWorld();
       } : undefined,

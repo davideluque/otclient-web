@@ -103,6 +103,25 @@ it('offers only an unambiguous visible ground source for direct use', async () =
   expect(resolve(0,...Array(9).fill(3))).toBeNull(); // A full stack can omit its down section.
 });
 
+it('picks the ground-use object the way Game::internalGetThing(STACKPOS_USEITEM) does', async () => {
+  const {groundUseStack} = await import('../../lib/net/7.6/actionsProtocol');
+  // id = 10 * topOrder + n; ids ending in 1 have a server action.
+  const orderOf = (id: number) => Math.floor(id / 10);
+  const hasScript = (id: number) => id % 10 === 1;
+  const resolve = (...ids: number[]) => {
+    const items = ids.map(id => ({id}));
+    return groundUseStack({x:1,y:1,z:7,items,creatures:[],things:items.map(item=>({kind:'item',item}))},orderOf,hasScript);
+  };
+  expect(resolve(0,21,40)).toBe(1);       // A scripted ladder beats the item lying on it.
+  expect(resolve(0,20,40)).toBe(2);       // An unscripted empty bush yields to its berries.
+  expect(resolve(0,20,21,40)).toBe(2);    // The top bottom object decides, as Tile::getItemByTopOrder.
+  expect(resolve(0,21,20,40)).toBe(3);    // The top one has no script: the down item.
+  expect(resolve(0,20)).toBe(1);          // A sign alone: the last top item.
+  expect(resolve(0,10,30)).toBe(2);
+  expect(resolve(0,40,41)).toBe(1);       // The first down item (the newest).
+  expect(resolve(0)).toBeNull();
+});
+
 describe('follow / rotate / cancel packets (protocol76.cpp parseFollow, parseRotateItem, parseCancelMove)', () => {
   it('Follow is 0xA2 + U32 creature id', () => {
     expect([...buildFollowPacket(0x40000001).toUint8Array()]).toEqual([0xa2, 1, 0, 0, 0x40]);

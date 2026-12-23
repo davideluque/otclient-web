@@ -14,7 +14,7 @@ function thing(sprite, attrs = [], animated = false) {
 }
 
 function dat(stress = false, lamp = false) {
-  const bytes = [...u32(0), ...u16(114), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+  const bytes = [...u32(0), ...u16(117), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100)], stress && item === 102));
   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
@@ -24,6 +24,8 @@ function dat(stress = false, lamp = false) {
   bytes.push(...thing(3,[3,6]), ...thing(1), ...thing(5,[2,6,29,...u16(1100)]),
     ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3));
   bytes.push(...thing(1,[5])); // 114: stackable loot.
+  // 115: standing sign (LensHelp 1111), 116: empty blueberry bush, 117: blueberries.
+  bytes.push(...thing(4,[2,12,13,29,...u16(1111)]), ...thing(1,[2,12,13]), ...thing(5,[5,16]));
   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
   if (stress) bytes.push(...thing(2, [], true));
   return Buffer.from(bytes);
@@ -56,8 +58,12 @@ function otb() {
   const loose = [0, ...u32(1 << 6), 0x10, ...u16(2), ...u16(113), 0x11, ...u16(2), ...u16(113)];
   const door = [13, ...u32(1), 0x10, ...u16(2), ...u16(1210), 0x11, ...u16(2), ...u16(108)];
   const ladder = [0, ...u32(0), 0x10, ...u16(2), ...u16(1386), 0x11, ...u16(2), ...u16(110)];
+  // Jamera server ids, so the client's sign, bush and food knowledge applies.
+  const sign = [0, ...u32(1 | 1 << 20), 0x10, ...u16(2), ...u16(1429), 0x11, ...u16(2), ...u16(115)];
+  const bush = [0, ...u32(1), 0x10, ...u16(2), ...u16(2786), 0x11, ...u16(2), ...u16(116)];
+  const berries = [0, ...u32(1 << 5 | 1 << 6 | 1 << 7), 0x10, ...u16(2), ...u16(2677), 0x11, ...u16(2), ...u16(117)];
   return Buffer.from([...u32(0), start, ...root, start, ...ground, end, start, ...loose, end,
-    start, ...door, end, start, ...ladder, end, end]);
+    start, ...door, end, start, ...ladder, end, start, ...sign, end, start, ...bush, end, start, ...berries, end, end]);
 }
 
 export const mockAssets = { 'Tibia.dat': dat(), 'Tibia.spr': spr(), 'items.otb': otb() };

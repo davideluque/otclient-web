@@ -192,6 +192,16 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     tvOnly: true,
   },
   {
+    id: 'rthree', issue: '#703', title: 'One rule for R3',
+    steps: [
+      'Stand on a ladder facing a wall and tap R3; repeat with an item dropped on the ladder',
+      'Face a sign, a blackboard and a blueberry bush; harvest, then eat the berries one press at a time',
+      'Face an NPC and tap R3, then stand on a ladder with a monster in front: tap R3 twice',
+    ],
+    verdictHint: 'the prompt names what each press does; the sign text is readable from the sofa. Say whether attacking first and climbing on the second press feels right in a fight',
+    tvOnly: true,
+  },
+  {
     id: 'reconnect',
     issue: '#468',
     title: 'Return after a connection drop',

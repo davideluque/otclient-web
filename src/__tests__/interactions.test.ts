@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ObjectRoles } from '../lib/jamera/objectRoles';
 import { bindInteractions } from '../lib/jamera/interactions';
 import { floorChangeTileAtPointer, screenToWorldTile } from '../lib/jamera/screenSpace';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -93,6 +94,7 @@ describe('long-press pointer tracking', () => {
     tapToWalk?: () => boolean;
     onManualRoute?: () => void;
     onCreatureTap?: (creatureId: number) => void;
+    objectRoles?: ObjectRoles;
   }) {
     const canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -560,6 +562,48 @@ describe('long-press pointer tracking', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toEqual([0x8c, 100, 0, 200, 0, 7, 77, 0, 1]);
     handle.destroy();
+  });
+
+  // #713 review: touch and mouse use food only where the server's ground Use lands.
+  const foodRoles: ObjectRoles = {food:new Set([3588]), scripted:new Set(), doors:new Set(), closedDoors:new Set(),
+    distRead:new Set(), useRead:new Set()};
+  const foodTile = (...ids: number[]): MapTile => ({x:100, y:200, z:7, creatures:[],
+    things:ids.map(id => ({kind:'item' as const, item:{id}})), items:ids.map(id => ({id}))});
+
+  it('a touch tap never uses food buried under an item the server would use first', () => {
+    const { handle, sent, touch } = mount(foodTile(3264, 3588), { objectRoles: foodRoles, tapToWalk: () => false });
+    touch('pointerdown', 1, 400, 300);
+    touch('pointerup', 1, 400, 300);
+    expect(sent.filter(p => p[0] === 0x82)).toEqual([]);
+    handle.destroy();
+  });
+
+  it('a desktop double-click on food eats once, and taps within 600 ms do not eat again', () => {
+    const click = mount(foodTile(3588), { objectRoles: foodRoles });
+    for (const type of ['click', 'click', 'dblclick']) {
+      click.canvas.dispatchEvent(new MouseEvent(type, { button: 0, clientX: 400, clientY: 300, bubbles: true }));
+    }
+    expect(click.sent.filter(p => p[0] === 0x82)).toHaveLength(1);
+    vi.advanceTimersByTime(700);
+    click.canvas.dispatchEvent(new MouseEvent('click', { button: 0, clientX: 400, clientY: 300, bubbles: true }));
+    expect(click.sent.filter(p => p[0] === 0x82)).toHaveLength(2);
+    click.handle.destroy();
+    const tap = mount(foodTile(3588), { objectRoles: foodRoles, tapToWalk: () => false });
+    for (let i = 0; i < 2; i++) { tap.touch('pointerdown', 1, 400, 300); tap.touch('pointerup', 1, 400, 300); }
+    expect(tap.sent.filter(p => p[0] === 0x82)).toHaveLength(1);
+    tap.handle.destroy();
+  });
+
+  it('a touch tap and a single desktop click both eat food the server would use', () => {
+    const tap = mount(foodTile(3588), { objectRoles: foodRoles, tapToWalk: () => false });
+    tap.touch('pointerdown', 1, 400, 300);
+    tap.touch('pointerup', 1, 400, 300);
+    expect(tap.sent).toEqual([[0x82, 100, 0, 200, 0, 7, 3588 & 0xff, 3588 >> 8, 0, 0]]);
+    tap.handle.destroy();
+    const click = mount(foodTile(3588), { objectRoles: foodRoles });
+    click.canvas.dispatchEvent(new MouseEvent('click', { button: 0, clientX: 400, clientY: 300, bubbles: true }));
+    expect(click.sent).toEqual([[0x82, 100, 0, 200, 0, 7, 3588 & 0xff, 3588 >> 8, 0, 0]]);
+    click.handle.destroy();
   });
 });
 

@@ -11,6 +11,7 @@ import { TILE_SIZE } from '../../constants';
 import { screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer } from './screenSpace';
 import { ensureDragStyles, ensureHintStyles, showTapFeedback } from './tapFeedback';
 import { loadTapToWalk } from './interactionPreferences';
+import type { ObjectRoles } from './objectRoles';
 
 /**
  * World-interaction input on the game canvas:
@@ -64,11 +65,25 @@ export interface InteractionsHandle {
   destroy(): void;
 }
 
+/** What a Use on the tile certainly does, from the object the server picks. */
+export type UseVerb = 'Open' | 'Close' | 'Climb' | 'Use' | 'Read' | 'Eat';
+
 export interface TileActions {
   inReach: boolean;
   sceneryPrompt?: boolean;
   walkOnTransition?: string;
+  /** Use has a target (certain or a guess); 'open' for containers. */
   use: 'open' | 'use' | null;
+  /** The certain result of Use, or null when Use is absent or only a guess. */
+  useVerb?: UseVerb | null;
+  /** The server's Use target, so a press can check it is still the same thing. */
+  useTarget?: { thingId: number; stackPos: number } | null;
+  /** The thing Look describes is a sign, blackboard or other distance-readable. */
+  readable?: boolean;
+  /** That readable thing, so a press can check it is still the same sign. */
+  lookTarget?: { thingId: number; stackPos: number } | null;
+  /** False when the client has no copy of the tile yet (absent = loaded). */
+  loaded?: boolean;
   canPickUp: boolean;
   canUseWith: boolean;
   canLook: boolean;
@@ -106,6 +121,8 @@ export interface InteractionsOptions {
   useableIds?: Set<number>;
   /** OTB Moveable ids eligible for press-drag between world tiles. */
   moveableIds?: Set<number>;
+  /** Food, scripted scenery and readables (objectRoles.ts). */
+  objectRoles?: ObjectRoles;
   /** Live preference adapter. Defaults to the persisted mobile setting. */
   tapToWalk?: () => boolean;
   /** Give a valid player-requested route priority over server chase. */
@@ -128,6 +145,8 @@ export interface InteractionsOptions {
 }
 
 const LONG_PRESS_MS = 500;
+/** Matches the controller's double-press window (worldControls.ts). */
+const EAT_COOLDOWN_MS = 600;
 const MOVE_TOLERANCE_PX = 12;
 /** How long after a touch tap a (legacy, pointerType-less) synthesized
  *  click is still attributed to that tap and dropped. */
@@ -287,6 +306,77 @@ export function bindInteractions(
       || itemLooksDirectUse(itemId);
   }
 
+  /** The item the server's ground Use lands on, when it is food: touch and
+   *  mouse eat only that, never food buried under something else. */
+  // One eat per gesture: a double-click arrives as click, click, dblclick, and
+  // the server queues a Use sent during its action delay, so each would eat.
+  let lastEatAt = -Infinity;
+  function eatFood(food: ThingRef): void {
+    const now = performance.now();
+    if (now - lastEatAt < EAT_COOLDOWN_MS) return;
+    lastEatAt = now;
+    sendUseItem(food);
+  }
+
+  function serverUsedFood(position: WirePosition): ThingRef | null {
+    if (!opts.objectRoles?.food.size) return null;
+    const tile = world.getTile(position.x, position.y, position.z);
+    const stackPos = tile ? world.groundUseStackPos(tile, hasServerAction) : null;
+    const thing = stackPos === null ? null : tile!.things[stackPos];
+    if (thing?.kind !== 'item' || !opts.objectRoles?.food.has(thing.item.id)) return null;
+    return { position, thingId: thing.item.id, stackPos: stackPos! };
+  }
+
+  /** The client's copy of Actions::hasAction for bottom objects: which ones
+   *  the server's ground Use prefers over the items lying on them. */
+  function hasServerAction(itemId: number): boolean {
+    return itemForcesUse(itemId)
+      || (opts.useableIds?.has(itemId) ?? false)
+      || (opts.sceneryIds?.has(itemId) ?? false)
+      || datIndex?.get(itemId)?.attrs.get(DatAttr.LensHelp) === 1103
+      || (opts.objectRoles?.scripted.has(itemId) ?? false);
+  }
+
+  /** The certain result of using this item, or null when Use is unknown. */
+  function useVerbOf(itemId: number): UseVerb | null {
+    const attrs = datIndex?.get(itemId)?.attrs;
+    const roles = opts.objectRoles;
+    if (attrs?.has(DatAttr.Container)) return 'Open';
+    if (opts.sceneryIds?.has(itemId)) return opts.useableIds?.has(itemId) ? 'Open' : 'Close';
+    const lens = attrs?.get(DatAttr.LensHelp);
+    if (lens === 1100 || lens === 1101) return 'Climb';
+    if (roles?.useRead.has(itemId)) return 'Read';
+    if (roles?.food.has(itemId)) return 'Eat';
+    if (opts.useableIds?.has(itemId) || lens === 1103 || roles?.scripted.has(itemId)) return 'Use';
+    return null;
+  }
+
+  function orderOf(itemId: number): number {
+    const attrs = datIndex?.get(itemId)?.attrs;
+    if (!attrs) return 4;
+    if (attrs.has(DatAttr.Ground)) return 0;
+    if (attrs.has(DatAttr.GroundBorder)) return 1;
+    if (attrs.has(DatAttr.OnBottom)) return 2;
+    if (attrs.has(DatAttr.OnTop)) return 3;
+    return 4;
+  }
+
+  /** Tile::getTopThing, which 7.6 Look answers for regardless of stackpos:
+   *  the top creature, else the first down item, else the last top item. */
+  function lookTargetItem(position: WirePosition): { thingId: number; stackPos: number } | null {
+    const tile = world.getTile(position.x, position.y, position.z);
+    if (!tile) return null;
+    let lastTop: { thingId: number; stackPos: number } | null = null;
+    for (let i = 0; i < tile.things.length; i++) {
+      const thing = tile.things[i];
+      if (thing.kind === 'creature') return null;
+      const found = { thingId: thing.item.id, stackPos: i };
+      if (orderOf(thing.item.id) >= 4) return found;
+      lastTop = found;
+    }
+    return lastTop;
+  }
+
   function tileHasItem(position: WirePosition, accept: (itemId: number) => boolean): boolean {
     const tile = world.getTile(position.x, position.y, position.z);
     return tile?.items.some((item) => accept(item.id)) ?? false;
@@ -313,20 +403,23 @@ export function bindInteractions(
     return null;
   }
 
-  function directUseItem(position: WirePosition): ThingRef | null {
+  function directUseItem(position: WirePosition): (ThingRef & { verb: UseVerb | null }) | null {
     const tile = world.getTile(position.x, position.y, position.z);
     if (!tile) return null;
-    const stackPos = world.groundUseStackPos(tile);
+    const stackPos = world.groundUseStackPos(tile, hasServerAction);
     if (stackPos === null) return null;
     const thing = tile.things[stackPos];
-    if (thing.kind !== 'item' || !(isContainerItem(thing.item.id) || isTapUseable(thing.item.id))) return null;
-    return { position, thingId: thing.item.id, stackPos };
+    if (thing.kind !== 'item') return null;
+    const verb = useVerbOf(thing.item.id);
+    // A sign is read with Look, but its map action may still answer a Use (hold menu).
+    if (!verb && !isTapUseable(thing.item.id) && !opts.objectRoles?.distRead.has(thing.item.id)) return null;
+    return { position, thingId: thing.item.id, stackPos, verb };
   }
 
   function tileUseWithSource(position: WirePosition): ThingRef | null {
     if (!isWithinReach(position)) return null;
     const tile = world.getTile(position.x, position.y, position.z);
-    const stackPos = tile ? world.groundUseStackPos(tile) : null;
+    const stackPos = tile ? world.groundUseStackPos(tile, hasServerAction) : null;
     if (!tile || stackPos === null) return null;
     const thing = tile.things[stackPos];
     if (thing.kind !== 'item' || !datIndex?.get(thing.item.id)?.attrs.has(DatAttr.MultiUse)) return null;
@@ -362,7 +455,14 @@ export function bindInteractions(
       }
     }
     const lens = useable && datIndex?.get(useable.thingId)?.attrs.get(DatAttr.LensHelp);
+    const look = lookTargetItem(position);
+    const readable = look !== null && (opts.objectRoles?.distRead.has(look.thingId) ?? false);
     return {
+      loaded: world.getTile(position.x, position.y, position.z) !== undefined,
+      useVerb: useable?.verb ?? null,
+      useTarget: useable ? { thingId: useable.thingId, stackPos: useable.stackPos } : null,
+      readable,
+      lookTarget: readable ? look : null,
       inReach: isWithinReach(position),
       walkOnTransition,
       sceneryPrompt: !!useable && (isContainerItem(useable.thingId) ||
@@ -433,6 +533,12 @@ export function bindInteractions(
     if (isFloorChange) {
       showTapFeedback(clientX, clientY, 'walk');
       walkTo(clientX, clientY);
+      return;
+    }
+    const food = serverUsedFood(pointed);
+    if (food && isWithinReach(pointed)) {
+      showTapFeedback(clientX, clientY, 'use');
+      eatFood(food);
       return;
     }
     if (tileHasItem(pointed, isTapUseable)) {
@@ -604,6 +710,11 @@ export function bindInteractions(
     // the joystick for stepping onto loot).
     const isFixedDirectUse = (id: number): boolean => itemForcesUse(id) || itemLooksDirectUse(id);
     const pointed = worldTileAtPointer(e.clientX, e.clientY);
+    const food = serverUsedFood(pointed);
+    if (food && isWithinReach(pointed)) {
+      eatFood(food);
+      return;
+    }
     if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
       useItemAtTile(pointed, isFixedDirectUse);
       return;
@@ -615,7 +726,11 @@ export function bindInteractions(
     if (inPlayArea(e)) lookAtTile(worldTileAtPointer(e.clientX, e.clientY));
   };
   const onDblClick = (e: MouseEvent): void => {
-    if (inPlayArea(e)) useItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
+    if (!inPlayArea(e)) return;
+    const pointed = worldTileAtPointer(e.clientX, e.clientY);
+    const food = serverUsedFood(pointed);
+    if (food) eatFood(food);
+    else useItemAtTile(pointed);
   };
 
   // Touch: a press held LONG_PRESS_MS without wandering looks. The press

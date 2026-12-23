@@ -57,6 +57,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   try { exitOnDamage = localStorage.getItem('jamera.padLootExitOnDamage') !== 'off'; } catch { /* session setting */ }
   let hintUntil = 0;
   let worldHint = '';
+  /** R3 on an NPC: greet it and keep the usual replies one press away. */
+  const talk = (name: string) => { say('hi'); openQuickChat(say,fullChat,name || null); };
   function interactionLabel(layer: number, binding: string) {
     for (const name of Object.keys(gestures) as Gesture[]) {
       const l1 = (layer & 1) !== 0;
@@ -313,6 +315,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         return;
       }
     }
+    // A tap fires on release; the decision it carries out is the one shown when R3 went down.
+    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && !activePane()) worldActions?.press();
     state = next;
     for (const action of next.actions) {
       if (tester && ui === tester.el) {
@@ -332,13 +336,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (combat) closeSurfaces();
       }
       else if (action === 'interact' && worldActions) {
-        worldHint = worldActions.use(); hintUntil = now + 1200;
+        // A focused pane or an open surface owns the press, not the world behind it.
+        if (!ui && !activePane()) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
       }
       else if (action === 'focus-pane') {
         if (!cyclePane(panes)) { worldHint = 'No pane is open.'; hintUntil = now + 1500; }
       }
       else if (action.startsWith('pane:')) focusedPane?.action(action as import('./mapping').PaneAction);
-      else if (action === 'tile-options') worldActions?.options();
+      else if (action === 'tile-options') { if (!ui && !activePane()) worldActions?.options(talk); }
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();

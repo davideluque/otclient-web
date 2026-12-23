@@ -12,11 +12,12 @@ it.each([[Direction.North,100,79],[Direction.East,101,80],[Direction.South,100,8
     const aim = chooseInteractionTile(self, face, describe, isMonster);
     expect(aim.position).toEqual({x,y,z:7});
     expect(aim.verb).toBe('Open');
-    expect(describe).toHaveBeenCalledTimes(1);
+    // Front and underfoot are both read; the hold sheet offers the other one.
+    expect(describe.mock.calls).toEqual([[{x,y,z:7}],[self]]);
   });
 
 it('falls back to a useable thing underfoot when a player is in front; never attacks the player', () => {
-  const aim = chooseInteractionTile(self,Direction.North,p => p.y === self.y ? {...ground,use:'use'} : {...ground,creatureId:17},isMonster);
+  const aim = chooseInteractionTile(self,Direction.North,p => p.y === self.y ? {...ground,use:'use',useVerb:'Use'} : {...ground,creatureId:17},isMonster);
   expect(aim.position).toEqual(self);
   expect(aim.verb).toBe('Use');
   const player = chooseInteractionTile(self,Direction.North,() => ({...ground,creatureId:17}),isMonster);
@@ -50,4 +51,10 @@ it('uses only the tile underfoot when the server has not supplied a cardinal fac
   const aim = chooseInteractionTile(self,7,describe,isMonster);
   expect(aim.position).toEqual(self);
   expect(describe.mock.calls).toEqual([[self]]);
+});
+
+it('waits while the faced tile is not loaded instead of falling back to food underfoot', () => {
+  const aim = chooseInteractionTile(self,Direction.North,p => p.y === self.y
+    ? {...ground,use:'use',useVerb:'Eat',useTarget:{thingId:3588,stackPos:1}} : {...ground,loaded:false},isMonster);
+  expect(aim.verb).toBeNull();
 });

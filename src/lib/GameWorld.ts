@@ -268,8 +268,8 @@ export class GameWorld {
     return i;
   }
 
-  groundUseStackPos(tile: MapTile): number | null {
-    return this.protocol.actions.groundUseStack(tile, id => this.topOrder(id));
+  groundUseStackPos(tile: MapTile, hasScript?: (id: number) => boolean): number | null {
+    return this.protocol.actions.groundUseStack(tile, id => this.topOrder(id), hasScript);
   }
 
   /** Index just past the last creature (where down items begin). */

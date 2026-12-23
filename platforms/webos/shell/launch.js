@@ -20,7 +20,12 @@
         });
       } catch (_) {}
     } catch (_) {
-      if (!destination) status.textContent = 'Launch once from your host with npm run tv:launch.';
+      // Never fall back to the server that was open before.
+      destination = undefined;
+      opened = false;
+      status.textContent = params && params.origin || window.tvDefaults && window.tvDefaults.origin
+        ? 'The settings for this server are not valid. Correct them and run npm run tv:package again.'
+        : 'Launch once from your host with npm run tv:launch.';
     }
   }
   function connect() {

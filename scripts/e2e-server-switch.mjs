@@ -145,3 +145,16 @@ test('the TV launcher skips the choice with one server or a launch from the comp
   await other.goto(shell);
   await expect(other).toHaveTitle('Local game');
 });
+
+test('a wrong live setting never opens the server that was tried before', async ({page}) => {
+  const seen = await launcher(page,{proxyPath:'not a path'});
+  await page.route('http://127.0.0.1:15180/icon-180.png*', () => {}); // The local server does not answer yet.
+  await page.goto(shell);
+  await page.getByRole('button',{name:'Local server'}).click();
+  await expect(page.locator('#message')).toContainText('Connecting to 127.0.0.1:15180');
+  seen.length = 0;
+  await page.getByRole('button',{name:'Live server'}).click();
+  await expect(page.locator('#message')).toContainText('settings for this server are not valid');
+  await page.waitForTimeout(500);
+  expect(seen).toEqual([]);
+});

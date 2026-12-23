@@ -23,7 +23,8 @@ function tvDestination(params, defaults, stored) {
     if (!port && !/^(\/[\w\-.]+)+\/?$/.test(path)) throw Error('proxyPath');
     proxy = 'wss://' + (port ? url.hostname + ':' + port : url.host + path.replace(/\/$/, ''));
   } else {
-    port = String(source.proxyPort || stored.proxyPort || '8090');
+    // The stored port belongs to the stored server, not to another one the player chose.
+    port = String(source.proxyPort || stored.origin === url.origin && stored.proxyPort || '8090');
     proxy = 'ws://' + url.hostname + ':' + port;
   }
   destination.searchParams.set('proxy', proxy);

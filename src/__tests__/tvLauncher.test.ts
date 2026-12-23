@@ -49,6 +49,12 @@ describe('TV launcher destination', () => {
       .toBe('wss://game.example/ws');
   });
 
+  it('does not reuse a stored port for another http server', () => {
+    const stored = { origin: 'http://10.0.0.2:8180', proxyPort: '18090' };
+    expect(proxyOf(destination({}, { origin: 'http://game.example' }, stored))).toBe('ws://game.example:8090');
+    expect(proxyOf(destination({ origin: 'http://10.0.0.2:8180' }, {}, stored))).toBe('ws://10.0.0.2:18090');
+  });
+
   it('prefers launch params, then the packaged origin, then the stored one', () => {
     const packaged = { origin: 'https://game.example' };
     const stored = { origin: 'http://10.0.0.2:8180', proxyPort: '8090' };

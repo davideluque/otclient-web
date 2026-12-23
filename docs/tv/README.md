@@ -12,7 +12,7 @@ After setup, run `npm run tv:deploy` from the checkout. This builds the client, 
 | `npm run tv:build` / `npm run tv:check` | Build the TV distribution, or repeat its syntax, API and CSS checks. |
 | `npm run tv:package` | Make the IPK under .webos-build using the global LG CLI. It is address-free unless `TV_ORIGIN` is set (see [Live and local server](#live-and-local-server)). |
 | `npm run tv:install` | Install the last IPK on the configured CLI device. |
-| `npm run tv:launch -- --live` / `-- --local` | Open the hosted server or this computer's server for this launch. Without either, it opens `TV_ORIGIN` when set, else this computer. |
+| `npm run tv:launch -- --live` / `-- --local` | Close the app if it is open, then open the hosted server or this computer's server for this launch. Without either, it opens `TV_ORIGIN` when set, else this computer. |
 | `npm run tv:launch -- --diagnostics --logs` | Launch diagnostics with the configured host and proxy. Choose Open game to continue with opt-in logs. |
 | `npm run tv:launch -- --metrics` | Show the FPS and timing readout for this launch. Without the flag, the TV uses its saved Show metrics choice, also when the app was still open from a `--metrics` launch. A new device starts with the readout hidden. |
 | `npm run tv:launch -- --playtest` | Open the game with the playtest checklist. See [docs/playtest.md](../playtest.md). |

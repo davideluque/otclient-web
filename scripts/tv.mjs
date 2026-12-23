@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { isIP } from 'node:net';
 import path from 'node:path';
+import { closedBeforeLaunch } from './tv-app.mjs';
 import { launchServer, localServer, packagedServers } from './tv-servers.mjs';
 
 process.chdir(path.resolve(import.meta.dirname, '..'));
@@ -45,9 +46,26 @@ async function pack() {
     await rm(shell, { recursive: true, force: true });
   }
 }
-function launch(options = process.argv) {
-  return run('ares-launch', ['-d', device, id, '-p', JSON.stringify({
-    ...launchServer(env, options),
+async function isRunning() {
+  const child = spawn('ares-launch', ['-d', device, '--running'], { stdio: ['ignore', 'pipe', 'inherit'], env });
+  active.add(child);
+  try {
+    let out = '';
+    child.stdout.on('data', (chunk) => { out += chunk; });
+    const [code] = await once(child, 'close');
+    if (code !== 0) throw Error('Could not check whether OTClient is still open on the TV. Check that it is on and Developer Mode is active.');
+    return out.includes(id);
+  } finally { active.delete(child); }
+}
+const close = () => run('ares-launch', ['-d', device, '--close', id]);
+async function launch(options = process.argv) {
+  const server = launchServer(env, options);
+  // An open app only relaunches its current page, which keeps the server it has.
+  if ((options.includes('--live') || options.includes('--local')) && !await closedBeforeLaunch(close, isRunning)) {
+    throw Error('Could not close OTClient on the TV, so it would stay on its current server. Close it with the remote, then run this again.');
+  }
+  await run('ares-launch', ['-d', device, id, '-p', JSON.stringify({
+    ...server,
     resetPad: process.argv.includes('--reset-pad'), diagnostics: process.argv.includes('--diagnostics'), logs: process.argv.includes('--logs'), metrics: process.argv.includes('--metrics'), playtest: process.argv.includes('--playtest'),
   })]);
 }
@@ -84,7 +102,7 @@ switch (command) {
   case 'install': await install(); break;
   case 'inspect': await run('ares-inspect', ['-d', device, '--app', id, '--open']); break;
   case 'launch': await launch(); break;
-  case 'close': await run('ares-launch', ['-d', device, '--close', id]); break;
+  case 'close': await close(); break;
   case 'serve': await serve(); break;
   case 'deploy':
     localServer(env);

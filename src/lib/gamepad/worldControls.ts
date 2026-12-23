@@ -17,15 +17,31 @@ export type Talk = (npc: TalkTarget) => void;
 /** A second press of the same decision inside this window is the same press. */
 const DOUBLE_PRESS_MS = 600;
 
+/**
+ * Four corner brackets around a tile: they show which tile is meant and leave
+ * what stands on it free. The dark edge keeps them visible on snow and sand.
+ */
+function tileCorners(): Graphics {
+  const marks = new Graphics();
+  const near = 1.5, far = TILE_SIZE - 1.5, arm = 6;
+  for (const {width,color,alpha} of [{width:2.5,color:0x000000,alpha:0.35},{width:1,color:0xffffff,alpha:0.8}]) {
+    for (const [x, dx] of [[near, arm], [far, -arm]]) for (const [y, dy] of [[near, arm], [far, -arm]]) {
+      marks.moveTo(x + dx, y).lineTo(x, y).lineTo(x, y + dy);
+    }
+    marks.stroke({width,color,alpha});
+  }
+  return marks;
+}
+
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
   containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void,
   selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean) {
-  const outline = new Graphics().rect(1,1,TILE_SIZE-2,TILE_SIZE-2).stroke({width:2,color:0xffdd66});
+  const outline = tileCorners();
   outline.label = 'Controller interaction tile';
   outline.visible = false;
   root.addChild(outline);
-  const pulse = new Graphics().rect(2,2,TILE_SIZE-4,TILE_SIZE-4).fill({color:0xffdd66,alpha:0.35});
+  const pulse = new Graphics().rect(2,2,TILE_SIZE-4,TILE_SIZE-4).fill({color:0xffffff,alpha:0.18});
   pulse.label = 'Controller interaction flash';
   pulse.visible = false;
   root.addChild(pulse);

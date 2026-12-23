@@ -1,5 +1,6 @@
-import { Container, Text, TextStyle } from 'pixi.js';
+import { Container, TextStyle, type Text } from 'pixi.js';
 import { tibiaColorToHex } from '../lighting';
+import { createWorldText } from '../render/worldText';
 import { ANIMATED_TEXT_TTL_MS } from '../GameWorld';
 import type { GameWorld } from '../GameWorld';
 import { TILE_SIZE } from '../../constants';
@@ -74,7 +75,7 @@ export class CombatTextRenderer {
       removed.destroy();
     }
     while (this.sprites.length < texts.length) {
-      const text = new Text({ text: '' });
+      const text = createWorldText({ text: '' });
       // Bottom-center anchor above the tile, like the says-stack.
       text.anchor.set(0.5, 1);
       this.container.addChild(text);

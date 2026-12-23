@@ -1,4 +1,5 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { Container, Graphics, TextStyle } from 'pixi.js';
+import { createWorldText } from './worldText';
 import { healthBand, font } from '../ui/tokens';
 import type { CreatureMarkers } from '../net/common/types';
 
@@ -116,7 +117,7 @@ export function createNameplate(
   const container = new Container();
 
   const bar = new Graphics();
-  const nameText = new Text({
+  const nameText = createWorldText({
     text: name,
     style: new TextStyle({
       fontFamily: font.game,

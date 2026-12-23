@@ -1,5 +1,5 @@
-// Settings wording for controller options. No imports, so the game screen can
-// explain controller options before the controller code has loaded.
+// Settings wording for controller options. Outside gamepad/ and without imports, so the
+// game screen can explain controller options without loading the controller code.
 
 /** Default names of the stick clicks; a controller may name them differently. */
 const stickNames = {l3: 'L3', r3: 'R3'};

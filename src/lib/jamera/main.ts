@@ -13,7 +13,7 @@ import type { SpriteAtlas } from '../spriteAtlas';
 import { bindRenderer } from './renderer';
 import { bindViewportCover } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
-import { classicSticksHint } from '../gamepad/hints';
+import { classicSticksHint } from '../controllerHints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';

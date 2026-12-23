@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsEntry } from '../lib/settingsPane';
 import { createGameMenu, type ExplainedMenuItem } from '../lib/gameMenu';
 import { defaultGestures } from '../lib/gamepad/gestures';
-import { classicSticksHint } from '../lib/gamepad/hints';
+import { classicSticksHint } from '../lib/controllerHints';
 
 afterEach(() => document.body.replaceChildren());
 

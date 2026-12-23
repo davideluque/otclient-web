@@ -217,10 +217,14 @@ export function beginRoute(
   now: number,
   stepMsInto: (to: { x: number; y: number; z: number }, diagonal: boolean) => number,
 ): void {
-  flushPrewalk(pw);
+  // Like a cancel: drop what the server has not confirmed, but let a
+  // confirmed glide finish, or the camera would snap onto its tile (#688
+  // review). The route continues from it once it ends.
+  pw.steps = pw.steps.filter((s) => s.confirmed && s.startAt + s.stepMs > now);
+  const last = pw.steps[pw.steps.length - 1];
   pw.fromRoute = true;
-  let from = anchor;
-  let startAt = now;
+  let from = last ? { x: last.toX, y: last.toY, z: last.z } : anchor;
+  let startAt = last ? Math.max(now, last.startAt + last.stepMs) : now;
   for (const dir of route) {
     const { dx, dy } = DIR_DELTA[dir];
     const diagonal = dx !== 0 && dy !== 0;

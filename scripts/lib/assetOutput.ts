@@ -30,6 +30,27 @@ export async function gitWorkTreeOf(dir: string): Promise<string | null> {
 
 export class OutputRefused extends Error {}
 
+/** Refuses a folder or file inside a git work tree or inside one of the `sources`. */
+export async function checkOutput(path: string, sources: readonly string[]): Promise<void> {
+  for (const source of sources) {
+    if (await isInside(path, source)) throw new OutputRefused(`${resolve(path)} is inside ${resolve(source)}, which is only read.`);
+  }
+  const workTree = await gitWorkTreeOf(path);
+  if (workTree) throw new OutputRefused(`${resolve(path)} is inside the git work tree ${workTree}. Choose a folder outside of it.`);
+}
+
+/** Only the owner can read the file, and it is never there half-written. */
+export async function writePrivateFile(path: string, content: Uint8Array | string): Promise<void> {
+  const temporary = join(dirname(path), `.${basename(path)}.tmp`);
+  try {
+    await writeFile(temporary, content, { mode: 0o600 });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
 export interface AssetOutput {
   emit: (name: string, bytes: Uint8Array) => Promise<void>;
   /** Drop the files only the replaced set used. */
@@ -46,9 +67,8 @@ async function hasContent(path: string, content: Uint8Array): Promise<boolean> {
 }
 
 /** Replaces a set without a moment in which its manifest names a missing or half-written file. */
-export async function openAssetOutput(dir: string, force: boolean): Promise<AssetOutput> {
-  const workTree = await gitWorkTreeOf(dir);
-  if (workTree) throw new OutputRefused(`${resolve(dir)} is inside the git work tree ${workTree}. Choose a folder outside of it.`);
+export async function openAssetOutput(dir: string, force: boolean, sources: readonly string[]): Promise<AssetOutput> {
+  await checkOutput(dir, sources);
   const manifestPath = join(dir, 'manifest.json');
   let previous: string[] = [];
   if (existsSync(manifestPath)) {
@@ -67,16 +87,7 @@ export async function openAssetOutput(dir: string, force: boolean): Promise<Asse
   return {
     emit: async (name, content) => {
       const path = join(dir, name);
-      if (!SET_FILE.test(name) || !await hasContent(path, content)) {
-        const temporary = join(dir, `.${name}.tmp`);
-        try {
-          await writeFile(temporary, content, { mode: 0o600 });
-          await rename(temporary, path);
-        } catch (error) {
-          await rm(temporary, { force: true });
-          throw error;
-        }
-      }
+      if (!SET_FILE.test(name) || !await hasContent(path, content)) await writePrivateFile(path, content);
       if (!written.has(name)) bytes += content.length;
       written.add(name);
     },

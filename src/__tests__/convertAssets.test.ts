@@ -290,14 +290,14 @@ describe('openAssetOutput', () => {
 
   it('keeps the old set complete until the new manifest is in place', async () => {
     const dir = join(root, 'replace');
-    const first = await openAssetOutput(dir, false);
+    const first = await openAssetOutput(dir, false, []);
     for (const name of ['things-1.dat', 'items-1.json', 'sheet-a.png']) await first.emit(name, text(name));
     await first.emit('manifest.json', manifest('sheet-a.png'));
     await first.finish();
     const before = await stat(join(dir, 'things-1.dat'));
     await truncate(join(dir, 'items-1.json'), 2);
 
-    const second = await openAssetOutput(dir, true);
+    const second = await openAssetOutput(dir, true, []);
     for (const name of ['things-1.dat', 'items-1.json', 'sheet-b.png']) await second.emit(name, text(name));
     expect(await readFile(join(dir, 'sheet-a.png'), 'utf8')).toBe('sheet-a.png');
     expect(await readFile(join(dir, 'manifest.json'), 'utf8')).toContain('sheet-a.png');

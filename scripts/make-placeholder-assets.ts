@@ -20,10 +20,11 @@ if (!outDir || paths.length > 1 || (source && !existsSync(source))) {
   process.exit(2);
 }
 try {
-  const output = await openAssetOutput(outDir, args.includes('--force'));
+  const sourceIsDir = source !== undefined && await isDirectory(source);
+  const output = await openAssetOutput(outDir, args.includes('--force'), sourceIsDir ? [source] : []);
   let otb: OtbFile = otbFromItems(SAMPLE_ITEMS);
   let data: ServerData = { itemsXml: '<items/>', scripts: [] };
-  if (source && await isDirectory(source)) ({ otb, data } = await readServerData(source));
+  if (sourceIsDir) ({ otb, data } = await readServerData(source));
   else if (source) otb = await readOtb(source);
   const { things, sprites } = buildPlaceholderAssets(otb.items);
   await packWebAssets({

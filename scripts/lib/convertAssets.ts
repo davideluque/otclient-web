@@ -12,7 +12,7 @@ import {
   type Appearance, type AppearanceGroup, type Appearances, type Catalog,
 } from './officialAppearances';
 import { compareWithServer, type MatchReport } from './assetMatch';
-import { isInside, openAssetOutput, OutputRefused } from './assetOutput';
+import { openAssetOutput } from './assetOutput';
 import { writeDat, type AnimationSpec, type GroupSpec, type ThingSpec } from './assetWriter';
 import { appearanceAttrs, isBlankHash, otbItemAttrs } from './itemAttributes';
 import { orderByMap } from './mapOrder';
@@ -153,10 +153,7 @@ export interface ConvertResult {
 
 export async function convertAssets(options: ConvertOptions): Promise<ConvertResult> {
   const { officialDir, serverDir, outDir, log = () => {} } = options;
-  for (const source of [officialDir, serverDir]) {
-    if (await isInside(outDir, source)) throw new OutputRefused(`${outDir} is inside ${source}, which is only read.`);
-  }
-  const output = await openAssetOutput(outDir, options.force ?? false);
+  const output = await openAssetOutput(outDir, options.force ?? false, [officialDir, serverDir]);
   log('Reading the server data and the appearances');
   const { otb, data } = await readServerData(serverDir);
   const roles = extractRoles(data, otb);

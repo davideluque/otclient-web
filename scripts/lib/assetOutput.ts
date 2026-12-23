@@ -1,16 +1,28 @@
 // The output folder of an asset set: private, and never inside a git work tree.
 
-import { chmod, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { WebAssetManifest } from './webAssets';
+
+/** `dir` without symbolic links, also when its last parts do not exist yet. */
+async function realTarget(dir: string): Promise<string> {
+  const target = resolve(dir);
+  let existing = target;
+  while (!existsSync(existing)) existing = dirname(existing);
+  return join(await realpath(existing), relative(existing, target));
+}
+
+/** Whether `dir` is `parent` or below it, wherever links lead. */
+export async function isInside(dir: string, parent: string): Promise<boolean> {
+  const path = relative(await realTarget(parent), await realTarget(dir));
+  return !isAbsolute(path) && path.split(sep)[0] !== '..';
+}
 
 /** The git work tree `dir` is (or would be) in, or null. */
 export async function gitWorkTreeOf(dir: string): Promise<string | null> {
-  let existing = resolve(dir);
-  while (!existsSync(existing)) existing = dirname(existing);
   // Follow links, so a link that leads into a repository counts too.
-  for (let at = await realpath(existing); ; at = dirname(at)) {
+  for (let at = await realTarget(dir); ; at = dirname(at)) {
     if (existsSync(join(at, '.git'))) return at;
     if (at === dirname(at)) return null;
   }
@@ -27,6 +39,13 @@ export interface AssetOutput {
 
 const SET_FILE = /^(?:things-\w+\.dat|items-\w+\.json|sheet-\w+\.png)$/;
 
+/** Whether the file is already there; an interrupted copy can leave a cut-off one. */
+async function hasContent(path: string, content: Uint8Array): Promise<boolean> {
+  const info = await stat(path).catch(() => null);
+  return info?.size === content.length && (await readFile(path)).equals(content);
+}
+
+/** Replaces a set without a moment in which its manifest names a missing or half-written file. */
 export async function openAssetOutput(dir: string, force: boolean): Promise<AssetOutput> {
   const workTree = await gitWorkTreeOf(dir);
   if (workTree) throw new OutputRefused(`${resolve(dir)} is inside the git work tree ${workTree}. Choose a folder outside of it.`);
@@ -47,7 +66,17 @@ export async function openAssetOutput(dir: string, force: boolean): Promise<Asse
   let bytes = 0;
   return {
     emit: async (name, content) => {
-      await writeFile(join(dir, name), content, { mode: 0o600 });
+      const path = join(dir, name);
+      if (!SET_FILE.test(name) || !await hasContent(path, content)) {
+        const temporary = join(dir, `.${name}.tmp`);
+        try {
+          await writeFile(temporary, content, { mode: 0o600 });
+          await rename(temporary, path);
+        } catch (error) {
+          await rm(temporary, { force: true });
+          throw error;
+        }
+      }
       if (!written.has(name)) bytes += content.length;
       written.add(name);
     },

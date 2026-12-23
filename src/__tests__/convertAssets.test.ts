@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { gitWorkTreeOf, OutputRefused } from '../../scripts/lib/assetOutput';
+import { gitWorkTreeOf, isInside, openAssetOutput, OutputRefused } from '../../scripts/lib/assetOutput';
 import { convertAssets, type ConvertResult } from '../../scripts/lib/convertAssets';
+import { readLookTypes } from '../../scripts/lib/serverFiles';
 import { orderByMap } from '../../scripts/lib/mapOrder';
 import type { WebAssetManifest } from '../../scripts/lib/webAssets';
 import { DatAttr, parseThings, type DatFile, type FrameGroup } from '../lib/dat';
@@ -58,6 +59,11 @@ const ITEMS: Item[] = [
   [103, 0, Stackable | Pickupable | Moveable, smallHash(9)],
   [104, 0, 0, smallHash(20), 3],
   [106, 0, 0, smallHash(30)],
+  // Hidden by the server though the game files have a picture.
+  [107, 0, 0, BLANK],
+  // Blank in both at first, but animated.
+  [108, 0, 0, BLANK],
+  [109, 0, 0, smallHash(31)],
 ];
 
 const mapFile = (tiles: Array<[x: number, y: number, ...ids: number[]]>) => Uint8Array.from([0, 0, 0, 0, ...node(
@@ -72,6 +78,10 @@ const objects = [
   appearance(101, [{ spriteIds: [5] }], [[6, 1], [18, 1], flag(23, [1, 7], [2, 215]), flag(26, [1, 8], [2, 4])]),
   appearance(104, [{ spriteIds: [20, 21], phases: [[100, 200], [300, 400]], loopType: -1 }], [[4, 1], flag(21, [1, 2])]),
   appearance(106, [{ spriteIds: [145] }], [[13, 1]]),
+  appearance(107, [{ spriteIds: [50] }], [[13, 1]]),
+  appearance(108, [{ spriteIds: [7, 51], phases: [[100, 100], [100, 100]] }]),
+  // Sprite 999 is on no sheet.
+  appearance(109, [{ spriteIds: [31, 999], patternX: 2 }]),
 ];
 const outfit = appearance(2, [
   { kind: 0, patternX: 2, layers: 2, spriteIds: [40, 41, 42, 43] },
@@ -187,6 +197,20 @@ describe('convertAssets', () => {
     expect(dat.missiles[0].frameGroup.spriteIds).toEqual(placeholder);
   });
 
+  it('hides what the server hides, unless both agree on a blank first frame', () => {
+    expect(item(107).frameGroup.spriteIds).toEqual([0]);
+    expect(item(107).attrs.has(DatAttr.NotWalkable)).toBe(true);
+    expect(colors(item(108).frameGroup)).toEqual([null, [51, 50, 200]]);
+    expect(result.report.lines).toContain('items the server hides, left empty: 1 (107)');
+  });
+
+  it('shows and reports sprites no sheet contains', () => {
+    const [known, lost] = item(109).frameGroup.spriteIds;
+    expect(pixel(known, 0, 0)).toEqual([31, 50, 200, 255]);
+    expect(lost).toBe(item(103).frameGroup.spriteIds[0]);
+    expect(result.report.lines).toContain('sprites no sheet contains (placeholders): 1 (999)');
+  });
+
   it('writes the item roles', async () => {
     const roles = parseItemKnowledge(await readFile(join(out, manifest.items), 'utf8'));
     expect(roles.itemNames!.get(101)).toBe('test coin');
@@ -194,8 +218,9 @@ describe('convertAssets', () => {
   });
 
   it('reports what differs from the server', () => {
-    // 100, 101 and 104 are drawn alike; 106 is another picture.
-    expect(result.report.pictures).toBe(0.75);
+    // 100, 101, 104 and 109 are drawn alike; 106 is another picture.
+    expect(result.report.pictures).toBe(0.8);
+    // One of seven items differs in a flag.
     expect(result.report.verdict).toBe('DOES NOT MATCH');
     expect(result.report.lines.join('\n')).toMatch(/stackable: 1 differences \(101\)/);
     expect(result.report.lines.join('\n')).toMatch(/not in the game files: 1 \(4\)/);
@@ -243,6 +268,57 @@ describe('gitWorkTreeOf', () => {
     expect(await gitWorkTreeOf(join(root, 'new'))).toBeNull();
     await expect(convertAssets({ officialDir: official, serverDir: server, outDir: join(repo, 'x') })).rejects.toThrow(OutputRefused);
   });
+});
+
+describe('isInside', () => {
+  it('follows links and compares whole names', async () => {
+    const source = join(root, 'source');
+    await mkdir(source);
+    await symlink(source, join(root, 'alias'));
+    expect(await isInside(join(root, 'alias/new/set'), source)).toBe(true);
+    expect(await isInside(join(source, 'x'), join(root, 'alias'))).toBe(true);
+    expect(await isInside(join(source, '..web'), source)).toBe(true);
+    expect(await isInside(join(root, 'source-web'), source)).toBe(false);
+  });
+});
+
+describe('openAssetOutput', () => {
+  const text = (value: string) => new TextEncoder().encode(value);
+  const manifest = (sheet: string) => text(JSON.stringify({
+    format: 'otc-web-1', things: 'things-1.dat', items: 'items-1.json', sheets: { files: [sheet] },
+  }));
+
+  it('keeps the old set complete until the new manifest is in place', async () => {
+    const dir = join(root, 'replace');
+    const first = await openAssetOutput(dir, false);
+    for (const name of ['things-1.dat', 'items-1.json', 'sheet-a.png']) await first.emit(name, text(name));
+    await first.emit('manifest.json', manifest('sheet-a.png'));
+    await first.finish();
+    const before = await stat(join(dir, 'things-1.dat'));
+    await truncate(join(dir, 'items-1.json'), 2);
+
+    const second = await openAssetOutput(dir, true);
+    for (const name of ['things-1.dat', 'items-1.json', 'sheet-b.png']) await second.emit(name, text(name));
+    expect(await readFile(join(dir, 'sheet-a.png'), 'utf8')).toBe('sheet-a.png');
+    expect(await readFile(join(dir, 'manifest.json'), 'utf8')).toContain('sheet-a.png');
+    await second.emit('manifest.json', manifest('sheet-b.png'));
+    await second.finish();
+
+    expect((await readdir(dir)).sort()).toEqual(['items-1.json', 'manifest.json', 'sheet-b.png', 'things-1.dat']);
+    // Unchanged files are left alone; a cut-off one is repaired.
+    expect(await stat(join(dir, 'things-1.dat'))).toMatchObject({ ino: before.ino, mtimeMs: before.mtimeMs });
+    expect(await readFile(join(dir, 'items-1.json'), 'utf8')).toBe('items-1.json');
+  });
+});
+
+it('reads outfits from Lua and XML, with more files than one batch', async () => {
+  const dir = join(root, 'looks');
+  await mkdir(dir);
+  for (let i = 1; i <= 70; i++) await writeFile(join(dir, `${i}.xml`), `<npc><look body="3" type="${i}" typeex="900"/></npc>`);
+  await writeFile(join(dir, 'a.lua'), 'lookType = 200');
+  const types = await readLookTypes(dir);
+  expect(types.size).toBe(71);
+  expect(types.has(900)).toBe(false);
 });
 
 it('puts common map items first, then area by area', () => {

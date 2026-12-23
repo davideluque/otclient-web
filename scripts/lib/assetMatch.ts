@@ -21,7 +21,11 @@ interface MatchInput {
   /** Outfits the server's data files mention. */
   lookTypes: ReadonlySet<number>;
   /** Cells of an item's first frame, all layers; undefined when it has no appearance. */
-  firstFrame: (item: OtbItem) => number[] | undefined;
+  firstFrame: (clientId: number) => number[] | undefined;
+  /** Items the server hides although the game files show something. */
+  hidden: ReadonlySet<number>;
+  /** Sprite ids the appearances use but no sheet contains. */
+  missingSprites: readonly number[];
   readCell: (id: number) => Uint8Array;
 }
 
@@ -64,7 +68,7 @@ const MAX_LISTED = 12;
 const listIds = (ids: readonly number[]) =>
   ids.slice(0, MAX_LISTED).join(', ') + (ids.length > MAX_LISTED ? `, and ${ids.length - MAX_LISTED} more` : '');
 
-export function compareWithServer({ otb, appearances, lookTypes, firstFrame, readCell }: MatchInput): MatchReport {
+export function compareWithServer({ otb, appearances, lookTypes, firstFrame, hidden, missingSprites, readCell }: MatchInput): MatchReport {
   const items = otb.items.filter(({ clientId }) => clientId >= 100);
   const missing = items.filter(({ clientId }) => !appearances.objects.has(clientId));
   const visibleMissing = missing.filter(({ spriteHash }) => !isBlankHash(spriteHash)).map(({ clientId }) => clientId);
@@ -76,6 +80,9 @@ export function compareWithServer({ otb, appearances, lookTypes, firstFrame, rea
     `items without a picture in the game files: ${missing.length}, of which ${missing.length - visibleMissing.length} are invisible on the server too`
       + (visibleMissing.length > 0 ? ` (placeholders: ${listIds(visibleMissing)})` : ''),
   ];
+
+  if (hidden.size > 0) lines.push(`items the server hides, left empty: ${hidden.size} (${listIds([...hidden])})`);
+  if (missingSprites.length > 0) lines.push(`sprites no sheet contains (placeholders): ${missingSprites.length} (${listIds(missingSprites)})`);
 
   let worstFlagShare = 0;
   for (const [name, flag, server] of FLAG_CHECKS) {
@@ -89,7 +96,7 @@ export function compareWithServer({ otb, appearances, lookTypes, firstFrame, rea
   for (const item of shared) {
     // Blank pictures agree with any other blank one and would only inflate the result.
     if (!item.spriteHash || isBlankHash(item.spriteHash)) continue;
-    const cells = firstFrame(item);
+    const cells = firstFrame(item.clientId);
     if (!cells) continue;
     compared++;
     if (pictureHash(cells, readCell) !== hexHash(item.spriteHash)) changed.push(item.clientId);

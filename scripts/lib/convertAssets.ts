@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { join } from 'node:path';
 import { parseOtbm } from '../../src/lib/otbm';
 import { subTypeServerIds, type OtbFile, type OtbItem } from '../../src/lib/otb';
 import {
@@ -12,7 +12,7 @@ import {
   type Appearance, type AppearanceGroup, type Appearances, type Catalog,
 } from './appearances';
 import { compareWithServer, type MatchReport } from './assetMatch';
-import { openAssetOutput, OutputRefused } from './assetOutput';
+import { isInside, openAssetOutput, OutputRefused } from './assetOutput';
 import { writeDat, type AnimationSpec, type GroupSpec, type ThingSpec } from './assetWriter';
 import { appearanceAttrs, isBlankHash, otbItemAttrs } from './itemAttributes';
 import { orderByMap } from './mapOrder';
@@ -68,9 +68,11 @@ function usedSpriteIds(appearances: Appearances): Set<number> {
   return used;
 }
 
+/** Sprites no sheet contains come back in `missing` and show the placeholder. */
 function loadSprites(
-  officialDir: string, catalog: Catalog, used: ReadonlySet<number>, pool: CellPool, log: (line: string) => void,
-): SpriteCells {
+  officialDir: string, catalog: Catalog, used: ReadonlySet<number>, pool: CellPool, placeholder: number,
+  log: (line: string) => void,
+): { sprites: SpriteCells; missing: number[] } {
   const sprites: SpriteCells = new Map();
   const cell = new Uint8Array(CELL_BYTES);
   catalog.sheets.forEach((sheet, index) => {
@@ -88,7 +90,9 @@ function loadSprites(
       sprites.set(id, { width, height, cells });
     }
   });
-  return sprites;
+  const missing = [...used].filter((id) => !sprites.has(id)).sort((a, b) => a - b);
+  for (const id of missing) sprites.set(id, { width: 1, height: 1, cells: [placeholder] });
+  return { sprites, missing };
 }
 
 function animationSpec({ animation }: AppearanceGroup): AnimationSpec | undefined {
@@ -150,7 +154,7 @@ export interface ConvertResult {
 export async function convertAssets(options: ConvertOptions): Promise<ConvertResult> {
   const { officialDir, serverDir, outDir, log = () => {} } = options;
   for (const source of [officialDir, serverDir]) {
-    if (!relative(resolve(source), resolve(outDir)).startsWith('..')) throw new OutputRefused(`${outDir} is inside ${source}, which is only read.`);
+    if (await isInside(outDir, source)) throw new OutputRefused(`${outDir} is inside ${source}, which is only read.`);
   }
   const output = await openAssetOutput(outDir, options.force ?? false);
   log('Reading the server data and the appearances');
@@ -162,10 +166,17 @@ export async function convertAssets(options: ConvertOptions): Promise<ConvertRes
   const pool = new CellPool(join(outDir, '.cells.tmp'));
   try {
     log(`Reading ${catalog.sheets.length} sprite sheets`);
-    const sprites = loadSprites(officialDir, catalog, usedSpriteIds(appearances), pool, log);
     const placeholder = pool.add(placeholderCell());
+    const { sprites, missing } = loadSprites(officialDir, catalog, usedSpriteIds(appearances), pool, placeholder, log);
     const lookTypes = await readLookTypes(serverDir);
-    const things = buildThings(otb, appearances, sprites, placeholder, Math.max(0, ...lookTypes));
+    const firstFrame = (clientId: number) => {
+      const group = appearances.objects.get(clientId)?.groups[0];
+      return group && group.spriteIds.slice(0, group.layers).flatMap((id) => sprites.get(id)?.cells ?? [0]);
+    };
+    // A blank hash next to a blank first frame is agreement: later frames may still show something.
+    const hidden = new Set(otb.items.filter(({ clientId, spriteHash }) =>
+      isBlankHash(spriteHash) && firstFrame(clientId)?.some((cell) => cell !== 0)).map(({ clientId }) => clientId));
+    const things = buildThings(otb, appearances, sprites, placeholder, Math.max(0, ...lookTypes), hidden);
 
     // Sprite numbers follow the order things are first needed in.
     const mapOrder = orderByMap(await readMapTiles(serverDir, otb), (clientId) =>
@@ -195,11 +206,7 @@ export async function convertAssets(options: ConvertOptions): Promise<ConvertRes
 
     log('Comparing with items.otb');
     const report = compareWithServer({
-      otb, appearances, lookTypes,
-      firstFrame: (item) => {
-        const group = appearances.objects.get(item.clientId)?.groups[0];
-        return group && group.spriteIds.slice(0, group.layers).flatMap((id) => sprites.get(id)?.cells ?? [0]);
-      },
+      otb, appearances, lookTypes, firstFrame, hidden, missingSprites: missing,
       readCell: (id) => pool.read(id),
     });
     return {
@@ -213,6 +220,7 @@ export async function convertAssets(options: ConvertOptions): Promise<ConvertRes
 
 function buildThings(
   otb: OtbFile, appearances: Appearances, sprites: SpriteCells, placeholder: number, highestLookType: number,
+  hidden: ReadonlySet<number>,
 ) {
   const missing = (attrs: number[] = []): ThingSpec => ({ attrs, groups: [{ spriteIds: [placeholder] }] });
   const items = new Map<number, OtbItem>();
@@ -221,6 +229,7 @@ function buildThings(
   const itemThing = (id: number): ThingSpec => {
     const item = items.get(id);
     const appearance = appearances.objects.get(id);
+    if (appearance && hidden.has(id)) return { attrs: appearanceAttrs(appearance.flags, item), groups: [{ spriteIds: [0] }] };
     if (appearance?.groups.length) {
       return { attrs: appearanceAttrs(appearance.flags, item), groups: [groupSpec(appearance.groups[0], sprites)] };
     }

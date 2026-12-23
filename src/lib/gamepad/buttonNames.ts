@@ -116,13 +116,21 @@ export function hasTouchpad(family: PadFamily = activeFamily()): boolean {
   return family === 'playstation' || family === 'unknown';
 }
 
+/** The six spell slots' buttons, in HUD order. */
+export const slotButtons = ['cross', 'circle', 'square', 'triangle', 'r1', 'r2'] as const;
+/** The buttons held for each of the four spell layers: none, L1, L2, L1 + L2. */
+export const layerButtons: readonly (readonly Button[])[] = [[], ['l1'], ['l2'], ['l1', 'l2']];
 /** The six spell slots, in HUD order. */
 export function slotNames(): string[] {
-  return (['cross', 'circle', 'square', 'triangle', 'r1', 'r2'] as const).map(button => buttonName(button));
+  return slotButtons.map(button => buttonName(button));
 }
 /** The four spell layers chosen with the left shoulder and trigger. */
 export function layerNames(): string[] {
-  return ['Base', buttonName('l1'), buttonName('l2'), combo('l1', 'l2')];
+  return ['Base', ...layerButtons.slice(1).map(held => combo(...held))];
+}
+/** Everything pressed to cast one slot of one layer, e.g. "L1 + ✕" or "LB + LT + RB". */
+export function slotCombo(layer: number, slot: number): string {
+  return combo(...(layerButtons[layer] ?? []), slotButtons[slot]);
 }
 
 /**

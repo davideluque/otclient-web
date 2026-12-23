@@ -40,6 +40,9 @@ it('displays the registry artwork and shared cooldown, then clears an empty laye
   hud.update(1, bindings, () => 0, 21);
   expect(first.querySelector('img')).toBeNull();
   expect(first.textContent).toContain('—');
+  // An empty set says where to fill it instead of a row of dashes (#695).
+  expect(hud.el.querySelector('ul')!.hidden).toBe(true);
+  expect(hud.el.querySelector<HTMLElement>('.controller-hud-empty')!.hidden).toBe(false);
   hud.destroy();
 });
 

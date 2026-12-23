@@ -289,5 +289,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (lastHp >= 0 && hp < lastHp) damagedAt = performance.now();
     lastHp = hp;
   }
-  return {press,use,options,update,settledFacing,health,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  /** A target, a monster close or recent damage, as of the last update. */
+  const inFight = () => fighting;
+  return {press,use,options,update,settledFacing,health,inFight,destroy() { sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

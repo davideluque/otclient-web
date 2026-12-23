@@ -31,7 +31,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true) {
     renderThumb: () => null, capacity: () => 100,
     isContainer: id => id === BAG, isStackable: id => id === GOLD,
     wornIn: id => id === SWORD ? 6 : null, nameOf: () => null, useVerb: id => id === FOOD ? 'Eat' : null,
-    armUseWith: vi.fn(), ...over,
+    needsTarget: () => false, armUseWith: vi.fn(), ...over,
   });
   const show = (id: number, items: MapTileItem[], name = 'backpack') =>
     containers.open({ containerId: id, containerItemId: BAG, name, capacity: 8, hasParent: false, items } as never);
@@ -130,6 +130,80 @@ describe('inventory screen', () => {
     point(t.screen.el, 'floor', 5);
     t.press('activate'); t.press('activate');
     expect(t.sent).toEqual([['move', { x: 11, y: 10, z: 7 }, GOLD, 1, { x: 0xffff, y: 0x40, z: 0 }, 7]]);
+  });
+
+  it('does not take a bag on the ground for the backpack', () => {
+    const t = setup({}, false);
+    t.press('back'); document.body.replaceChildren();
+    const u = setup({}, false);
+    u.show(5, [{ id: SWORD }], 'bag'); // Same kind, open on the ground.
+    point(u.screen.el, '5', 0);
+    u.press('activate'); u.press('activate');
+    expect(u.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
+  });
+
+  it('opens the backpack again when it was already open', () => {
+    const containers = new ContainerManager();
+    containers.open({ containerId: 0, containerItemId: BAG, name: 'backpack', capacity: 8, hasParent: false, items: [] } as never);
+    const t = setup({ containers }, false);
+    expect(t.sent).toHaveLength(1);
+    containers.close(0); // The server closes the open window instead.
+    expect(t.sent.map(p => p[0])).toEqual(['use', 'use']);
+    t.press('back');
+    expect(document.querySelector('.inventory-screen')).toBeNull();
+  });
+
+  it('drops nothing when another bag took the slot while the choices were open', () => {
+    const t = setup();
+    t.show(0, [{ id: BAG }, { id: BAG }]);
+    point(t.screen.el, '0', 0); t.press('back'); // Picked up by the second tap: put back.
+    t.press('triangle');
+    t.containers.removeItem(0, 0);
+    [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Drop')!.click();
+    expect(t.sent).toEqual([]);
+  });
+
+  it('picks up with Enter, once while it is held', () => {
+    const t = setup();
+    const body = t.screen.el.querySelector('.inv-body')!;
+    const enter = (repeat: boolean) => body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+    enter(false); enter(true);
+    expect(t.hints()).toContain('Cancel');
+  });
+
+  it('redraws both piles when the amount changes in hand, and forgets it afterwards', () => {
+    const t = setup();
+    t.press('activate');
+    t.press('l2');
+    expect(t.screen.el.querySelector('.carried b')?.textContent).toBe('39');
+    t.press('back');
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('40');
+    t.press('l2');
+    t.containers.updateItem(0, 0, { id: GOLD, count: 10 });
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('10');
+  });
+
+  it('does not move an item from another tile after the player was pushed', () => {
+    const at = { x: 10, y: 10, z: 7 };
+    const t = setup({ player: () => ({ ...at }) });
+    t.floor.set('11,10', { id: GOLD, count: 7 }); t.floor.set('12,10', { id: GOLD, count: 7 });
+    t.screen.update(1000);
+    point(t.screen.el, 'floor', 5);
+    t.press('activate');
+    at.x = 11;
+    t.press('activate');
+    expect(t.sent).toEqual([]);
+  });
+
+  it('aims an item that needs a target, and keeps its bag open for that', () => {
+    const armUseWith = vi.fn();
+    const t = setup({ armUseWith, needsTarget: id => id === FOOD });
+    point(t.screen.el, '0', 2);
+    expect(t.hints()).toContain('Use with');
+    t.press('square');
+    expect(armUseWith).toHaveBeenCalledWith({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
+    expect(t.sent).toEqual([]);
+    expect(t.screen.el.isConnected).toBe(false);
   });
 
   it('eats with the square button and names what it does', () => {

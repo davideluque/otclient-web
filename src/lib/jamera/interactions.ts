@@ -52,6 +52,8 @@ export interface InteractionsHandle {
   useWithCreature(creatureId: number): boolean;
   /** True while crosshair use-with is waiting for a target. */
   readonly useWithArmed: boolean;
+  /** The item id that waits for a target, or null. */
+  readonly useWithItem: number | null;
   /**
    * Battle list choice while use-with is armed: apply the item to that
    * creature (0x84 for monsters, the tile path for players, which the
@@ -920,6 +922,7 @@ export function bindInteractions(
   return {
     describeTile, useVerbOf, useTile, lookAtTile, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
+    get useWithItem() { return armedUseWith?.thingId ?? null; },
     armUseWith, armTileUseWith,
     cancelUseWith,
     armTrade,

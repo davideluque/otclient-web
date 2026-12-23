@@ -6,6 +6,7 @@ import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openInventoryScreen, type InventoryHost, type InventoryScreen } from './inventoryScreen';
+import { openUseWithAim, type UseWithAim } from './useWithAim';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
@@ -92,6 +93,26 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let lastHp = -1;
   let inventoryHost: InventoryHost | null = null;
   let inventory: InventoryScreen | null = null;
+  /** Aims an item that "Use with…" armed, from whichever pane. */
+  let aim: UseWithAim | null = null;
+  let aimAt: { root: Parameters<typeof bindControllerWorld>[0]; world: GameWorld; interactions: Parameters<typeof bindControllerWorld>[2] } | null = null;
+  function followAim() {
+    aim?.update();
+    if (aim || !aimAt?.interactions.useWithArmed || !input.pad || currentScope()) return;
+    const { root, world, interactions } = aimAt;
+    const item = interactions.useWithItem;
+    for (const pane of panes) pane.leave();
+    aim = openUseWithAim(root, world, interactions, {
+      itemName: item === null ? null : inventoryHost?.nameOf(item) ?? null, targetId: combat?.targetId ?? 0,
+      facing: world.getCreature(world.playerCreatureId)?.direction ?? null, onClose: () => { aim = null; },
+    });
+  }
+  /** The press that opened the inventory also closes it: the world's gestures rest while a panel is open. */
+  function inventoryPressed(now: ReadonlySet<string>, before: ReadonlySet<string>): boolean {
+    const l1 = now.has('l1');
+    return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
+      && gestures[button === 'touchpad' ? button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
+  }
   function showInventory() {
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
@@ -384,6 +405,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (conversation && !conversation.el.isConnected) conversation = null;
     conversation?.update();
     inventory?.update(now);
+    followAim();
     const focusedPane = activePane();
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
@@ -409,6 +431,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         ui.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
         return;
       }
+    }
+    if (inventory && ui === inventory.el && state.connected && state.mode === next.mode && inventoryPressed(next.pressed, state.pressed)) {
+      state = next;
+      inventory.close();
+      return;
     }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
@@ -547,6 +574,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
     inventory?.close(); inventory = null; inventoryHost = null;
+    aim?.close(); aim = null; aimAt = null;
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -586,6 +614,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
+      aim?.close();
+      aimAt = { root: args[0], world: args[1], interactions: args[2] };
     },
     bindLoot(...args: [Parameters<typeof bindLootPanes>[0], Parameters<typeof bindLootPanes>[1],
       Parameters<typeof bindLootPanes>[2], Parameters<typeof bindLootPanes>[3], Parameters<typeof bindLootPanes>[4], NonNullable<Parameters<typeof bindLootPanes>[7]>,

@@ -102,8 +102,25 @@ test('carry everything with the controller', async ({page}) => {
   await expect(filled('worn')).toHaveCount(1);
   await expect(filled(pack)).toHaveCount(3);
 
-  // Circle leaves, and the bags it opened close with it.
+  // "Use with…" aims without a pointer: a ring over the tiles, circle puts the item away.
+  await tap(page,3);
+  await page.locator('.action-sheet').waitFor();
+  await tap(page,DOWN);
+  await tap(page,A);
+  const aim = page.locator('.use-with-aim');
+  await expect(aim).toContainText('this spot');
+  await expect(page.locator('.use-with-hint')).toBeHidden();
+  await tap(page,R1);
+  await expect(aim).toContainText('yourself');
+  if (process.env.SHOT) await page.screenshot({path:process.env.SHOT.replace('.png','-aim.png')});
   await tap(page,B);
+  await expect(aim).toHaveCount(0);
+  await expect(page.locator('.use-with-hint')).toHaveCount(0);
+
+  // The touchpad opens and closes it; the bags it opened close with it.
+  await tap(page,TOUCHPAD);
+  await expect(screen).toBeVisible();
+  await tap(page,TOUCHPAD);
   await expect(screen).toHaveCount(0);
   await expect(page.locator('.container-pane .window')).toHaveCount(0);
 });

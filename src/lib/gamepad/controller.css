@@ -55,6 +55,12 @@ html.pad-active:not(.pad-input) .controller-hud { display:none }
 .npc-talk-answers { display:flex; flex-wrap:wrap; margin-right:calc(-10*var(--gp-u)) }
 .npc-talk-answers button { max-width:100%; min-height:calc(42*var(--gp-u)); margin:0 calc(10*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:anywhere }
 
+/* Aiming "Use with…" (#749): a small line at the bottom, the ring is in the world. */
+.use-with-aiming .use-with-hint { display:none }
+.use-with-aim { z-index:60; left:50%; bottom:6vh; transform:translateX(-50%); padding:calc(12*var(--gp-u)) calc(20*var(--gp-u)); text-align:center }
+.use-with-aim .aim-what { margin:0; color:var(--gp-gold); font-weight:700 }
+.use-with-aim .aim-focus { position:absolute; width:1px; height:1px; outline:none }
+
 /* The inventory screen (#749): what you wear and stand on at the left, open bags beside it. */
 .inventory-open .container-pane, .inventory-open .inventory-pane { display:none !important }
 .inventory-open .game-message-overlay { z-index:61 }

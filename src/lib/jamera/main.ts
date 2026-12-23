@@ -1023,6 +1023,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               floorItem: interactions.floorItem, useVerb: interactions.useVerbOf, armUseWith: interactions.armUseWith,
               renderThumb: (id, count = 0) => atlas.stream ? atlas.stream.thumbnail(id, count) : renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, count),
               capacity: () => teardownStats?.capacity ?? null,
+              needsTarget: id => attr(id, DatAttr.MultiUse) === true,
               isContainer: id => attr(id, DatAttr.Container) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
               wornIn: id => {
                 const slot = attr(id, DatAttr.Cloth);

@@ -45,11 +45,11 @@ function setup() {
   const creatures: WorldCreature[] = [];
   const world = {playerX:100, playerY:100, playerZ:7, selfSteps:0, playerCreatureId:1,
     getCreature:() => ({direction:0, name:'Me'}), getAllCreatures:() => creatures, onCreatureDied:null,
-    mayLootAt:() => true} as unknown as GameWorld;
-  const used: WirePosition[] = [];
+    mayLootAt:() => true, canSee:() => true} as unknown as GameWorld;
+  const used: WirePosition[] = [], t = {item:106};
   const bodies = new Set<string>();
   const interactions = {
-    describeTile:({x,y}:WirePosition) => ({inReach:true, use:bodies.has(x+','+y) ? 'open' : null, creatureId:null}),
+    describeTile:({x,y}:WirePosition) => ({inReach:true, use:bodies.has(x+','+y) ? 'open' : null, useTarget:{thingId:t.item, stackPos:1}, creatureId:null}),
     useTile:(position:WirePosition, opened:(id:number,itemId:number) => void) => { used.push(position); opened(used.length,106); return true; },
   } as unknown as InteractionsHandle;
   const player = () => ({x:world.playerX,y:world.playerY,z:7});
@@ -69,7 +69,7 @@ function setup() {
   const hint = () => document.querySelector<HTMLElement>('.controller-hud-loot')!;
   const note = () => document.querySelector<HTMLElement>('.controller-world-action')!.textContent;
   button(L1,true); tick(); button(L1,false); tick();
-  return {control,manager,combat,creatures,world,used,sent,tick,button,tap,kill,reply,hint,note};
+  return {top:t,control,manager,combat,creatures,world,used,sent,tick,button,tap,kill,reply,hint,note};
 }
 
 it('opens the body with one press, takes everything with the next and closes it', () => {
@@ -140,6 +140,10 @@ it('leaves the other spell sets alone', () => {
   t.button(L1,true); t.tick(); t.tap(X); t.button(L1,false); t.tick();
   expect(t.combat.cast).toHaveBeenCalledWith('exura vita');
   expect(t.used).toEqual([]);
+  t.button(L1,true); t.tick();
+  expect(t.hint().hidden).toBe(true); // It would cast now.
+  t.button(L1,false); t.tick();
+  expect(t.hint().hidden).toBe(false);
 });
 
 it('keeps the body open and says so when something does not fit', () => {
@@ -170,6 +174,45 @@ it.each([['the attack button',X],['R3',R3]] as const)('circle closes a body open
   expect(t.sent).toEqual([CLOSE]);
   t.manager.close(1); t.tick();
   expect(t.hint().hidden).toBe(true);
+});
+
+it('fights after a hit from afar took the controls back, and offers the open body again later', () => {
+  const t = setup();
+  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
+  t.creatures.push({id:RAT+1,name:'Archer',x:104,y:100,z:7,health:100} as WorldCreature);
+  t.control.hitBy('Archer'); t.tick();
+  expect(t.hint().hidden).toBe(true);
+  t.tap(X);
+  expect(t.combat.cast).toHaveBeenCalledTimes(1);
+  t.tick(3000); t.tap(X); t.tap(X);
+  expect(t.used).toHaveLength(1);
+  expect(t.sent).toEqual([MOVE]);
+});
+
+it('does not open a bag that lies where the body was', () => {
+  const t = setup();
+  t.kill(101); t.tick(300);
+  t.top.item = 200; t.tick();
+  expect(t.hint().hidden).toBe(true);
+  t.tap(X);
+  expect(t.used).toEqual([]);
+});
+
+it('opens a second body that falls on one already open', () => {
+  const t = setup();
+  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
+  t.creatures.push({id:RAT+1,x:101,y:100,z:7,health:50} as WorldCreature); t.tick();
+  t.creatures.pop(); t.kill(101); t.tick(300);
+  t.tap(X);
+  expect(t.used).toHaveLength(2);
+});
+
+it('still waits for the body when a walk is refused', () => {
+  const t = setup();
+  t.kill(101); t.tick(300); t.tap(X);
+  t.control.refuseLoot('There is no way.'); t.tick();
+  t.reply(); t.tick(); t.tap(X);
+  expect(t.sent).toEqual([MOVE]);
 });
 
 it('circle leaves the own backpack open', () => {

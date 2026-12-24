@@ -17,6 +17,7 @@ const BACKPACK = inventorySlotPosition(PLAYER_BACKPACK_SLOT);
 const WINDOW_ACK_MS = 5000;
 /** An answer to Use takes less than this; then the player may ask again. */
 const REOPEN_MS = 1500;
+const NOT_YOURS = /not the owner/i;
 const DOES_NOT_FIT = /not enough room|more objects|too heavy/;
 const keyFor = (id: number) => 'container:' + id;
 
@@ -30,10 +31,11 @@ export interface LootPaneLabels {
 
 export function bindLootPanes(client: GameClient, manager: ContainerManager, player: () => WirePosition,
   isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void, focusChanged?: () => void,
-  labels: LootPaneLabels = {}, bodyDone?: (position:WirePosition) => void) {
+  labels: LootPaneLabels = {}, bodyDone?: (position:WirePosition, since:number) => void) {
   const protocol = client.getProtocol();
   const quantityOf = (item:MapTileItem) => isStackable(item.id) ? Math.max(1,item.count ?? 1) : 1;
-  const origins = new Map<number,{position:WirePosition; window:OpenContainer}>();
+  /** `since`: when it was used. A body that fell on the same tile later is another one. */
+  const origins = new Map<number,{position:WirePosition; window:OpenContainer; since:number}>();
   const pending = new Map<number,{position:WirePosition;loot:boolean;expires:number;previous?:OpenContainer;itemId:number;body:boolean}>();
   const replacements = new Map<number,{previous:OpenContainer; itemId?:number; expires:number}>();
   let selected: number | null = null;
@@ -78,7 +80,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     const origin = origins.get(id);
     if (selected === id) leave();
     send(protocol.containers.buildClose(id));
-    if (origin) bodyDone?.(origin.position);
+    if (origin) bodyDone?.(origin.position, origin.since);
   }
   /** A corpse, chest or bag on the ground closes once it is empty; what the player carries stays open. */
   function takeAll(id:number) {
@@ -194,7 +196,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       pending.delete(id);
       if (opened.itemId !== request.itemId) continue;
       if (!withinReach(request.position)) { send(protocol.containers.buildClose(id)); continue; }
-      origins.set(id,{position:request.position,window:opened});
+      origins.set(id,{position:request.position,window:opened,since:request.expires-WINDOW_ACK_MS});
       if (request.loot) takeAll(id);
       else select(id, request.body);
     }
@@ -285,10 +287,13 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       pending.set(id,{itemId,position:{...position},loot:all,expires:performance.now()+WINDOW_ACK_MS,previous:manager.get(id),body});
     },
     /** True when this body is open already, or about to be: a second Use would close it again. */
-    resumeBody(position:WirePosition): boolean {
-      const here = (other:WirePosition) => other.x === position.x && other.y === position.y && other.z === position.z;
-      for (const [id,origin] of origins) if (here(origin.position)) { select(id,true); return true; }
-      return [...pending.values()].some(request => here(request.position) && request.expires - WINDOW_ACK_MS + REOPEN_MS > performance.now());
+    resumeBody(body:WirePosition & {readonly at:number}): boolean {
+      const isBody = (used:WirePosition, since:number) => used.x === body.x && used.y === body.y && used.z === body.z && since >= body.at;
+      for (const [id,origin] of origins) if (isBody(origin.position, origin.since)) { select(id,true); return true; }
+      return [...pending.values()].some(request => {
+        const since = request.expires - WINDOW_ACK_MS;
+        return isBody(request.position, since) && since + REOPEN_MS > performance.now();
+      });
     },
     checkReach() {
       if (!origins.size) return;
@@ -304,7 +309,10 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     refused(reason:string) {
       if (loot.active === null) {
         // The server keeps this body closed: the attack button goes back to attacking.
-        for (const [id,request] of pending) if (request.body) { pending.delete(id); bodyDone?.(request.position); }
+        // Any other refusal can be about a walk or a throw, so it does not end the wait.
+        if (NOT_YOURS.test(reason)) for (const [id,request] of pending) {
+          if (request.body) { pending.delete(id); bodyDone?.(request.position, request.expires - WINDOW_ACK_MS); }
+        }
         if (pendingTake && pendingTake.expires > performance.now()) notice(reason);
         pendingTake = null;
         return;
@@ -312,14 +320,17 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       loot.refuse();
       notice(DOES_NOT_FIT.test(reason) ? 'Not everything fits.' : 'Take all stopped. ' + reason);
     },
-    attacked(exitOnDamage:boolean) {
+    /** True when the hit took the controls away from looting. */
+    attacked(exitOnDamage:boolean): boolean {
       for (const [id,request] of pending) if (request.expires <= performance.now()) pending.delete(id);
       if (exitOnDamage && (selected !== null || loot.active !== null || pending.size)) {
         pending.clear();
         autoClose = null;
         loot.cancel();
         leave(); notice('Took damage. Combat controls restored.');
+        return true;
       }
+      return false;
     },
     move(direction:Direction) {
       if (selected === null) return;

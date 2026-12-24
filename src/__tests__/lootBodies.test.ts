@@ -71,7 +71,7 @@ describe('8.60, where the server marks the bodies a player may loot', () => {
     now += 20; t.mark(51);
     expect(t.next()).toMatchObject({ x: 51 });
     t.monster(RAT + 1, 49); t.health(RAT + 1, 0); t.fall(49);
-    now += 5000; t.bodies.forget({ x: 51, y: 50, z: 7 }); t.mark(49);
+    now += 5000; t.bodies.forget({ x: 51, y: 50, z: 7 }, now); t.mark(49);
     expect(t.next()).toBeNull();
   });
 });
@@ -116,7 +116,7 @@ describe('which body', () => {
     kill(t, RAT + 1, 49); now += 1000;
     kill(t, RAT + 2, 53);
     expect(t.next()).toMatchObject({ x: 49 });
-    t.bodies.forget({ x: 49, y: 50, z: 7 });
+    t.bodies.forget({ x: 49, y: 50, z: 7 }, now);
     expect(t.next()).toMatchObject({ x: 51 });
     t.world.playerX = 52;
     expect(t.next()).toMatchObject({ x: 53 });

@@ -529,7 +529,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
       showPrompt(pane, ui, now, prompt);
       // Buttons that act on a container or body light no spell; the others still cast.
-      hud.loot(!!body && !!snapshot && !pane && !!bodies?.calm(now));
+      hud.loot(!!body && next.layer === 0 && !!snapshot && !pane && !!bodies?.calm(now));
       const taken = pane ? ['cross', 'circle'] : body && next.layer === 0 ? ['cross'] : [];
       hudState.pressed = taken.length ? new Set([...next.pressed].filter(b => !taken.includes(b))) : next.pressed;
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
@@ -646,7 +646,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
         beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()),
-        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]}, position => worldActions?.bodies.forget(position));
+        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]}, (position, since) => worldActions?.bodies.forget(position, since));
       panes.push(lootPanes);
     },
     /** What the inventory screen works with, for as long as the player is in the game. */
@@ -671,7 +671,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      */
     hitBy(attacker:string) {
       if (!worldActions?.enemyInView(attacker)) return;
-      lootPanes?.attacked(exitOnDamage); leaveTradeOnAttack();
+      if (lootPanes?.attacked(exitOnDamage)) worldActions.bodies.interrupt();
+      leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },
     get classicSticks() { return classic; },

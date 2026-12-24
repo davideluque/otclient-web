@@ -11,8 +11,11 @@ const CALM_MS = 300;
 const TARGET_MEMORY_MS = 2000;
 /** The server's loot mark can come just after the body's tile. */
 const MARK_MS = 250;
+/** After a hit that interrupted looting, the attack button fights for this long. */
+const HIT_MS = 3000;
 
-interface Body extends WirePosition { at: number; mine: boolean }
+/** `item`: what fell. Anything else that opens on that tile later is not this body. */
+export interface Body extends WirePosition { readonly at: number; mine: boolean; readonly item: number | undefined }
 
 /**
  * The bodies the player may loot with the attack button (#770). 8.60 marks
@@ -25,6 +28,7 @@ export function trackLootBodies(world: GameWorld, interactions: InteractionsHand
   /** Newest first, one per tile: Use only reaches the top body of a pile. */
   let bodies: Body[] = [];
   let killedAt = -Infinity;
+  let hitAt = -Infinity;
   /** When each monster was last the player's target. */
   const targeted = new Map<number, number>();
 
@@ -39,8 +43,9 @@ export function trackLootBodies(world: GameWorld, interactions: InteractionsHand
     targeted.delete(id);
     const mine = world.mayLootAt({ x, y, z }) ?? (attacked || world.earnedExperience());
     if (mine || attacked) killedAt = now;
-    if (interactions.describeTile({ x, y, z }).use !== 'open') return; // It left no body.
-    bodies = [{ x, y, z, at: now, mine }, ...bodies.filter(body => !at(body, { x, y, z }))];
+    const { use, useTarget } = interactions.describeTile({ x, y, z });
+    if (use !== 'open') return; // It left no body.
+    bodies = [{ x, y, z, at: now, mine, item: useTarget?.thingId }, ...bodies.filter(body => !at(body, { x, y, z }))];
   }
   world.onCreatureDied = died;
 
@@ -50,6 +55,11 @@ export function trackLootBodies(world: GameWorld, interactions: InteractionsHand
       if (creature.id === combat.targetId && creature.health > 0 || isMonster(creature.id) && near(creature)) return true;
     }
     return false;
+  }
+
+  function there(body: Body): boolean {
+    const { use, useTarget } = interactions.describeTile(body);
+    return use === 'open' && useTarget?.thingId === body.item;
   }
 
   /** Once per frame, before `next`. */
@@ -65,13 +75,16 @@ export function trackLootBodies(world: GameWorld, interactions: InteractionsHand
     update,
     monsterFirst,
     /** The body the attack button would loot, or null when it attacks. */
-    next(): WirePosition | null {
-      if (!bodies.length || monsterFirst()) return null;
-      return bodies.find(body => body.mine && near(body) && interactions.describeTile(body).use === 'open') ?? null;
+    next(): Body | null {
+      if (!bodies.length || performance.now() - hitAt < HIT_MS || monsterFirst()) return null;
+      return bodies.find(body => body.mine && near(body) && there(body)) ?? null;
     },
     /** Right after a kill the press is ignored, whatever body it would open. */
     calm: (now: number) => now - killedAt >= CALM_MS,
-    forget(position: WirePosition) { bodies = bodies.filter(body => !at(body, position)); },
+    /** A hit gave the button back to fighting. */
+    interrupt() { hitAt = performance.now(); },
+    /** The player is done with what they opened here at `since`; a body that fell there later stays. */
+    forget(position: WirePosition, since: number) { bodies = bodies.filter(body => !at(body, position) || body.at > since); },
     destroy() { if (world.onCreatureDied === died) world.onCreatureDied = null; },
   };
 }

@@ -53,6 +53,13 @@ export class ExploredMap {
   private dirty: Updates = new Map();
   /** Bumps whenever a painted colour can differ: a cell changed, a stored chunk loaded, or the map cleared. */
   revision = 0;
+  /** The revision at which each chunk last changed, for pictures of whole chunks. */
+  private changedAt = new Map<number,number>();
+  /** The cells of one chunk, 256 a row, and when they last changed. 255 is unseen. */
+  chunk(key: number): {cells: Uint8Array; revision: number} | null {
+    const cells = this.chunks.get(key);
+    return cells ? {cells,revision:this.changedAt.get(key) ?? 0} : null;
+  }
 
   get(x: number,y: number,z: number): number | null {
     if (x < 0 || y < 0 || x > 65535 || y > 65535) return null;
@@ -66,14 +73,14 @@ export class ExploredMap {
     if (!cells) { cells = new Uint8Array(CELLS).fill(UNSEEN); this.chunks.set(key,cells); }
     if (cells[index] === color) return;
     cells[index] = color;
-    this.revision++;
+    this.changedAt.set(key,++this.revision);
     let changes = this.dirty.get(key);
     if (!changes) { changes = new Map(); this.dirty.set(key,changes); }
     changes.set(index,color);
   }
 
   load(key: number, cells: Uint8Array): void {
-    this.revision++;
+    this.changedAt.set(key,++this.revision);
     const live = this.chunks.get(key);
     if (!live) { this.chunks.set(key,cells); return; }
     for (let i=0; i<CELLS; i++) if (live[i] === UNSEEN) live[i] = cells[i];
@@ -95,16 +102,16 @@ export class ExploredMap {
     return changes;
   }
 
-  clear(): void { this.chunks.clear(); this.dirty.clear(); this.revision++; }
+  clear(): void { this.chunks.clear(); this.changedAt.clear(); this.dirty.clear(); this.revision++; }
 
-  /** Drop clean chunks farthest from `center` until at most `max` remain. Returns the dropped keys. */
-  trim(max: number, center: number): number[] {
+  /** Drop clean chunks farthest from `center` until at most `max` remain, never those in `keep`. Returns the dropped keys. */
+  trim(max: number, center: number, keep?: ReadonlySet<number>): number[] {
     if (this.chunks.size <= max) return [];
     const distance = (key: number) => {
       const dx = (key % SIDE) - (center % SIDE), dy = (Math.floor(key / SIDE) % SIDE) - (Math.floor(center / SIDE) % SIDE);
       return Math.abs(Math.floor(key / CELLS) - Math.floor(center / CELLS)) * 1000 + dx*dx + dy*dy;
     };
-    const candidates = [...this.chunks.keys()].filter(key => !this.dirty.has(key)).sort((a,b) => distance(b)-distance(a));
+    const candidates = [...this.chunks.keys()].filter(key => !this.dirty.has(key) && !keep?.has(key)).sort((a,b) => distance(b)-distance(a));
     const dropped: number[] = [];
     for (const key of candidates) {
       if (this.chunks.size <= max) break;
@@ -131,7 +138,9 @@ function openDatabase(): Promise<IDBDatabase | null> {
 /** Read/modify/write each changed chunk in one IDB transaction so concurrent tabs retain each other's tiles. */
 export function bindMapStorage(world: string, map: ExploredMap) {
   const database = openDatabase();
-  const requested = new Set<number>();
+  /** Every chunk asked for, with the end of its read, and those whose read ended. */
+  const requested = new Map<number,Promise<void>>();
+  const settled = new Set<number>();
   let generation = 0;
 
   let epoch = 0;
@@ -157,32 +166,42 @@ export function bindMapStorage(world: string, map: ExploredMap) {
     epoch = current;
     generation++;
     map.clear();
-    requested.clear();
+    requested.clear(); settled.clear();
     return false;
   }
-  async function load(key: number) {
-    if (disabled || requested.has(key)) return;
-    requested.add(key);
+  /** Resolves when the chunk was read, or cannot be. */
+  function load(key: number): Promise<void> {
+    if (disabled) return Promise.resolve();
+    let reading = requested.get(key);
+    if (!reading) requested.set(key,reading = read(key));
+    return reading;
+  }
+  async function read(key: number) {
     const version = generation;
     // Every path that did not read the chunk unmarks it so a later tick asks again. A key left
     // marked was never re-read that session and its explored tiles stayed black (#625). A newer
-    // generation already cleared the set, so a stale load must not touch it.
+    // generation already cleared the map, so a stale load must not touch it.
     const retry = () => { if (version === generation) requested.delete(key); };
     await serial;
     const db = await database;
     if (!db || disabled || version !== generation) { retry(); return; }
-    try {
-      const store = db.transaction('chunks').objectStore('chunks');
-      const marker = store.get(epochKey);
-      const read = store.get([world,key]);
-      read.onsuccess = () => {
-        // reconcileEpoch clears `requested` itself when another tab forgot this world.
-        if (version !== generation || !reconcileEpoch(marker.result) || !(read.result instanceof Uint8Array)) return;
-        const cells = decodeChunk(read.result);
-        if (cells) map.load(key,cells);
-      };
-      read.onerror = retry;
-    } catch { retry(); }
+    await new Promise<void>(resolve => {
+      try {
+        const store = db.transaction('chunks').objectStore('chunks');
+        const marker = store.get(epochKey);
+        const stored = store.get([world,key]);
+        stored.onsuccess = () => {
+          // reconcileEpoch clears `requested` itself when another tab forgot this world.
+          if (version === generation && reconcileEpoch(marker.result)) {
+            settled.add(key);
+            const cells = stored.result instanceof Uint8Array ? decodeChunk(stored.result) : null;
+            if (cells) map.load(key,cells);
+          }
+          resolve();
+        };
+        stored.onerror = () => { retry(); resolve(); };
+      } catch { retry(); resolve(); }
+    });
   }
 
   function flush() {
@@ -253,7 +272,7 @@ export function bindMapStorage(world: string, map: ExploredMap) {
   function forget() {
     generation++;
     map.clear();
-    requested.clear();
+    requested.clear(); settled.clear();
     // The player may reload or close straight after forgetting, which drops anything still queued
     // behind a promise. With the database open, hand the whole delete to IndexedDB before returning;
     // it runs after any write transaction already created, and queued flushes skip on `generation`.
@@ -264,11 +283,13 @@ export function bindMapStorage(world: string, map: ExploredMap) {
   }
 
   /** Unmark chunks the map dropped so they can be read back when the player returns. */
-  function release(keys: number[]) { for (const key of keys) requested.delete(key); }
+  function release(keys: number[]) { for (const key of keys) { requested.delete(key); settled.delete(key); } }
 
   return {load,flush,forget,release,
     /** True once the database opened and has not been disabled by an error. */
     get active() { return ready && !disabled; },
+    /** Is all that is stored of this chunk in the map? */
+    settled: (key: number) => disabled || settled.has(key),
     close() {
     void flush().then(async () => { (await database)?.close(); });
   }};

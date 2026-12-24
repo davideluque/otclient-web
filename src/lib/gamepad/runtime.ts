@@ -43,6 +43,9 @@ export interface ControllerOptions {
   firstPad?: number;
   /** The controller became, or stopped being, the input in use. */
   inputChanged?: (pad: boolean) => void;
+  openMap?: () => void;
+  /** Closes the large map. False when it was not open. */
+  closeMap?: () => boolean;
 }
 
 export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, deviceChanged: () => void,
@@ -118,6 +121,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       facing: world.getCreature(world.playerCreatureId)?.direction ?? null, reach: aimAt.reach, onClose: () => { aim = null; },
     });
   }
+  /** The large map belongs to the page, which also opens it with a mouse. */
+  function showMap() {
+    if (!options.openMap) return;
+    for (const pane of panes) pane.leave();
+    options.openMap();
+  }
   /** The press that opened the inventory also closes it: the world's gestures rest while a panel is open. */
   function inventoryPressed(now: ReadonlySet<string>, before: ReadonlySet<string>): boolean {
     const l1 = now.has('l1');
@@ -138,6 +147,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
    * pad is back on walking and spells at once.
    */
   function leaveTradeOnAttack() {
+    if (exitOnDamage && options.closeMap?.()) {
+      worldHint = 'Under attack: closed the map.';
+      hintUntil = performance.now() + 2500;
+    }
     if (inventory && exitOnDamage) {
       inventory.close();
       worldHint = 'Under attack: closed the inventory.';
@@ -418,6 +431,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const history = ui.querySelector<HTMLElement>('[data-pad-scroll]');
       if (history) history.scrollTop += snapshot.right[1] * Math.min(50, now - lastSample) * .7;
     }
+    const sampleMs = now - lastSample;
     lastSample = now;
     if (tester && !tester.el.isConnected) tester = null;
     if (tester && ui === tester.el) tester.update(snapshot);
@@ -452,9 +466,20 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       inventory.close();
       return;
     }
+    // Without a left stick the arrows move the map, and L1 and R1 change the floor.
+    const arrowsMove = ui?.dataset.padStick !== undefined && (['leftX+', 'leftX-', 'leftY+', 'leftY-'] as const).some(way => !profile?.[way]);
+    if (ui && arrowsMove && ui.dataset.padArrows === undefined) { ui.dataset.padArrows = ''; ui.dispatchEvent(new Event('pad-arrows')); }
+    // The map moves with the stick itself, not in steps. The touchpad that opened it also closes it.
+    if (ui?.dataset.padStick !== undefined && snapshot && state.connected && state.mode === next.mode) {
+      if (next.pressed.has('touchpad') && !state.pressed.has('touchpad')) { state = next; goBack(ui); return; }
+      const [x, y] = !arrowsMove ? snapshot.left
+        : [Number(next.pressed.has('right')) - Number(next.pressed.has('left')), Number(next.pressed.has('down')) - Number(next.pressed.has('up'))];
+      if (Math.hypot(x, y) >= STICK_REST) ui.dispatchEvent(new CustomEvent('pad-stick', { detail: { x, y, ms: Math.min(50, sampleMs) } }));
+    }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
       const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key));
+      if (arrowsMove && (button === 'l1' || button === 'r1')) { state = next; padInputTo(ui, button === 'l1' ? 'up' : 'down', false); return; }
       if (button) heldPanelButton = {button, repeatAt: now + 400};
       else if (heldPanelButton && !next.pressed.has(heldPanelButton.button)) heldPanelButton = null;
       const repeat = !button && heldPanelButton !== null && now >= heldPanelButton.repeatAt
@@ -507,7 +532,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if ('cast' in action) combat?.cast(action.cast);
         else if ('turn' in action) turn(action.turn);
         else if ('paneMove' in action) { if (!recentRemote(arrowKeys[action.paneMove])) focusedPane?.move(action.paneMove); }
-        else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
+        else if (ui?.dataset.padStick !== undefined && !(['up','right','down','left'] as const).some(button => next.pressed.has(button))) continue;
+        else if (ui && !arrowsMove && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
@@ -532,6 +558,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(); }
+      else if (action === 'map') { if (!ui) showMap(); }
       else if (action === 'phrases') openPhrases(say,fullChat);
       else if (action === 'quick-chat') openQuickChat(say,fullChat,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null);
     }

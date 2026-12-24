@@ -35,6 +35,7 @@ test('exploration returns outside the fresh map, then the player can forget it',
           const out = {};
           read.result.forEach((v,i) => {
             const [world,key] = keys.result[i];
+            if (world.endsWith('#walk')) return; // where one can walk, not colours
             if (key === 7*65536) out[JSON.parse(world)[0]] = v instanceof Uint8Array ? decodeChunk(v)?.[100*256+110] : null;
           });
           resolve(out);
@@ -91,7 +92,7 @@ test('exploration returns outside the fresh map, then the player can forget it',
       };
     });
   });
-  const own = stored.filter(([[world,key]]) => JSON.parse(world)[0].startsWith('127.0.0.1:') && key >= 0);
+  const own = stored.filter(([[world,key]]) => !world.endsWith('#walk') && JSON.parse(world)[0].startsWith('127.0.0.1:') && key >= 0);
   expect(own.filter(([,color]) => color === 51)).toEqual([]);
   await expect.poll(eastColor).toEqual([0,0,0]);
 });

@@ -42,6 +42,8 @@ export interface InteractionsHandle {
   /** Use a reachable container or tap-useable item; never start a walk. */
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
+  /** Hands a whole route to the server, which walks it. */
+  walkRoute(route: WalkDirection[]): void;
   pickUpTile(position: WirePosition): boolean;
   /** The top item of a tile in reach, when it can be moved. */
   floorItem(position: WirePosition): (ThingRef & { count: number; item: Readonly<MapTileItem> }) | null;
@@ -131,6 +133,8 @@ export interface InteractionsOptions {
   objectRoles?: ObjectRoles;
   /** Live preference adapter. Defaults to the persisted mobile setting. */
   tapToWalk?: () => boolean;
+  /** A tapped or clicked tile starts a walk of its own. */
+  onTapWalk?: () => void;
   /** Give a valid player-requested route priority over server chase. */
   onManualRoute?: () => void;
   /** Select/attack a tapped non-player creature through the combat binding. */
@@ -527,6 +531,11 @@ export function bindInteractions(
     );
     const route = findWalkRoute(world, datIndex, pos.x, pos.y, opts.floorChangeIds);
     if (!route || route.length === 0) return;
+    opts.onTapWalk?.();
+    walkRoute(route);
+  }
+  /** Hands a whole route to the server, which walks it. */
+  function walkRoute(route: WalkDirection[]): void {
     opts.onManualRoute?.();
     send(protocol.movement.buildAutoWalk(route));
     opts.onRouteSent?.(route);
@@ -920,7 +929,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, lookAtTile, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, lookAtTile, walkRoute, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     get useWithItem() { return armedUseWith?.thingId ?? null; },
     armUseWith, armTileUseWith,

@@ -1,3 +1,5 @@
+import { createMapWalk } from './mapWalk';
+import { openMapScreen, type MapScreen } from './mapScreen';
 import { bindSoundSettings } from './soundSettings';
 import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
@@ -32,7 +34,7 @@ import { bindContainers, type ContainerBindingHandle } from './containerBinding'
 import { bindShop, type ShopBindingHandle } from './shopBinding';
 import { onlyNpcInEarshot } from '../npcEarshot';
 import { exploredMapKey } from '../exploredMap';
-import { bindMinimap, type MinimapBindingHandle } from './minimapBinding';
+import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits } from './outfitBinding';
@@ -144,7 +146,7 @@ function loadController(firstPad?: number) {
     },
     () => teardownChat?.presentation.openFull(),
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
-    () => settingsPane?.refresh(), {firstPad, inputChanged: updateBigScreen});
+    () => settingsPane?.refresh(), {firstPad, inputChanged: updateBigScreen, openMap, closeMap});
     if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
     updateBigScreen();
     settingsPane?.refresh();
@@ -325,6 +327,9 @@ const login = mountLoginScreen(root, {
     teardownCombat = null;
     settingsPane?.destroy();
     settingsPane = null;
+    closeMap();
+    mapWalk?.stop();
+    mapWalk = null;
     teardownMinimap?.destroy();
     teardownMinimap = null;
     teardownBattle?.destroy();
@@ -402,7 +407,7 @@ const login = mountLoginScreen(root, {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
     }, () => readManualDirection() !== null);
-    teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists);
+    teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop());
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
     teardownChat = bindChat(client, document.body, {
@@ -461,7 +466,9 @@ const login = mountLoginScreen(root, {
     teardownStats?.destroy();
     teardownMinimap?.destroy();
     const mapWorld = exploredMapKey(server.url, character);
-    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld);
+    teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld,
+      () => assetPipeline.floorChangeIds ?? undefined);
+    bindMapWalk(client, world, teardownMinimap.memory);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
     teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost);
@@ -633,6 +640,7 @@ const login = mountLoginScreen(root, {
     const withPad = () => controller !== null;
     teardownStats = bindStats(client, document.body, [
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
+      { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Outfit', group: 'character', onSelect: () => outfits?.request() },
       { label: 'Battle', group: 'panes', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
       { label: 'Focus next pane', group: 'panes', visible: withPad, onSelect: () => controller?.focusPane() },
@@ -976,12 +984,13 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // Tap-to-walk: predict the whole 0x64 route — the server walks
         // it without per-step sends, so this is the only place the
         // prediction chain can learn it.
+        onTapWalk: () => mapWalk?.stop(),
         onManualRoute: () => { if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,
             { x: world.playerX, y: world.playerY, z: world.playerZ },
-            route,
+            loadedPart(world, route),
             performance.now(),
             (to, diagonal) => selfStepMsInto(world, to, diagonal),
           );
@@ -1226,6 +1235,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world,
     getHeldDirection: () => {
       const dir = readManualDirection();
+      if (dir !== null) mapWalk?.stop();
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
@@ -1235,6 +1245,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       const padTaps = controller?.takeTaps() ?? [];
       if (settingsPane?.el.classList.contains('open')) return [];
       const walked = (dir: WalkDirection, from: 'key' | 'pad') => {
+        mapWalk?.stop();
         teardownCombatModes?.manualDirection(true, !!teardownCombat?.targetId);
         playtest?.sampleHeld(dir, from);
       };
@@ -1259,6 +1270,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   world.onCancelWalk = (dir) => {
     walker.cancel(dir as WalkDirection);
     cancelPrewalk(selfPrewalk);
+    mapWalk?.refused(); // Last: it may send a new route, with steps of its own to show.
   };
 
   teardownMovement = () => {
@@ -1298,6 +1310,51 @@ let readManualDirection: () => WalkDirection | null = () => null;
 let teardownCombat: CombatBindingHandle | null = null;
 let screenWakeLock: ScreenWakeLockHandle | null = null;
 let teardownMinimap: MinimapBindingHandle | null = null;
+let mapWalk: ReturnType<typeof createMapWalk> | null = null;
+let mapScreen: MapScreen | null = null;
+let openMapFor: ((memory: MapMemory) => MapScreen) | null = null;
+
+function bindMapWalk(client: GameClient, world: GameWorld, memory: MapMemory): void {
+  mapWalk?.stop();
+  mapWalk = createMapWalk({
+    world,
+    ground: memory.ground,
+    seen: memory.seen,
+    send: route => teardownInteractions?.walkRoute(route),
+    halt: () => client.send(client.getProtocol().movement.buildStopAutoWalk()),
+    ready: memory.ready,
+    load: memory.need,
+    hold: on => memory.hold('walk', on),
+    gaveUp: message => teardownChat?.showGameMessage('statusSmall', message),
+  });
+  openMapFor = memory => openMapScreen({
+    memory,
+    player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
+    walkTo: position => mapWalk?.start(position) ?? Promise.resolve(null),
+    buttonName: () => padInput() ? controller?.buttonName ?? null : null,
+    closed: () => { mapScreen = null; mapWalk?.forgetSearch(); },
+  });
+}
+/** The large map (#777): from the menu, or by holding the touchpad. */
+function openMap(): void {
+  const memory = teardownMinimap?.memory;
+  if (memory && !mapScreen) mapScreen = openMapFor?.(memory) ?? null;
+}
+function closeMap(): boolean {
+  if (!mapScreen) return false;
+  mapScreen.close();
+  return true;
+}
+/** The first steps of a route, up to ground that is not loaded yet: how long a step there takes is unknown. */
+function loadedPart(world: GameWorld, route: WalkDirection[]): WalkDirection[] {
+  let x = world.playerX, y = world.playerY;
+  const end = route.findIndex(direction => {
+    x += [0, 1, 0, -1, 1, 1, -1, -1][direction];
+    y += [-1, 0, 1, 0, -1, 1, 1, -1][direction];
+    return !world.getTile(x, y, world.playerZ);
+  });
+  return end < 0 ? route : route.slice(0, end);
+}
 let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;

@@ -44,6 +44,13 @@ export function buildAutoWalkPacket(route: WalkDirection[]): OutputPacket {
   return out;
 }
 
+/** Protocol76::parseStopAutoWalk, and 0x69 in 8.60: the opcode alone. */
+export function buildStopAutoWalkPacket(): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.StopAutoWalk);
+  return out;
+}
+
 /** Protocol76::parseTurn selects the direction from the opcode alone. */
 export function buildTurnPacket(direction: 0 | 1 | 2 | 3): OutputPacket {
   const turns = [ClientOp.TurnNorth, ClientOp.TurnEast, ClientOp.TurnSouth, ClientOp.TurnWest];

@@ -78,7 +78,7 @@ describe('explored map storage', () => {
       await vi.advanceTimersByTimeAsync(400);
     }
     expect(writes.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(writes.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(writes.mock.calls.length).toBeLessThanOrEqual(8); // Colours and walkability each at most once an interval.
     binding.destroy();
   });
 
@@ -89,7 +89,7 @@ describe('explored map storage', () => {
     await vi.advanceTimersByTimeAsync(400);
     const before = writes.mock.calls.length;
     binding.forget();
-    expect(writes.mock.calls.length).toBe(before + 1);
+    expect(writes.mock.calls.length).toBe(before + 2); // Colours and walkability.
     binding.destroy();
   });
 });

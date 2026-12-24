@@ -25,6 +25,8 @@ const signs: Record<string, Sign> = {
     over: all(dot(12.5, 16, 1.5), dot(MID, 16, 1.5), dot(24.5, 16, 1.5)), overLight: '#26345c', overDark: '#26345c' },
   'action:inventory': { main: all(box(MID, 20.5, 9.5, 8.5), box(MID, 13, 7.5, 3), ring(MID, 9.5, 3.5, 1.2)),
     over: all(box(MID, 23.5, 5.5, 3.5), line(10, 16.5, 27, 16.5, .7)) },
+  'action:map': { main: all(box(MID, MID, 11.5, 9)), over: all(line(14.5, 10, 14.5, 27, .7), line(22.5, 10, 22.5, 27, .7), dot(26.5, 15, 1.7)),
+    overLight: '#26345c', overDark: '#26345c' },
   'action:interact': { main: all(line(9, 9, 15, 9, 1.4), line(9, 9, 9, 15, 1.4), line(28, 9, 22, 9, 1.4), line(28, 9, 28, 15, 1.4),
     line(9, 28, 15, 28, 1.4), line(9, 28, 9, 22, 1.4), line(28, 28, 22, 28, 1.4), line(28, 28, 28, 22, 1.4)), over: dot(MID, MID, 4) },
   'action:tile-options': { main: all(line(15, 11, 29, 11, 1.7), line(15, MID, 29, MID, 1.7), line(15, 26, 29, 26, 1.7)),

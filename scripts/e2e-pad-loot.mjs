@@ -81,7 +81,7 @@ async function helpClear(page,width,height) {
   const chat = await page.locator('.chat-glance-stack').boundingBox();
   if (chat) expect(overlaps(box,chat)).toBe(false);
   // The character stands in the middle tile of the map canvas.
-  const canvas = await page.locator('canvas').first().boundingBox();
+  const canvas = await page.locator('body > canvas').first().boundingBox();
   const tile = canvas.height/11;
   const self = {x:canvas.x+canvas.width/2-tile,y:canvas.y+canvas.height/2-tile,width:tile*2,height:tile*2};
   expect(overlaps(box,self)).toBe(false);

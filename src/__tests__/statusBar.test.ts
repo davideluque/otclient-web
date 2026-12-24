@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStatusBar, NAME_MS, StatusIcon } from '../lib/statusBar';
 import { bindStatus } from '../lib/jamera/statusBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { parsePlayerIcons } from '../lib/net/8.6/playerProtocol';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
@@ -23,6 +24,20 @@ describe('createStatusBar', () => {
 
     bar.setIcons(0);
     expect(el.style.display).toBe('none');
+    bar.destroy();
+  });
+});
+
+describe('8.60 icons (#820)', () => {
+  it('knows each of the sixteen bits the server sends', () => {
+    const bar = createStatusBar();
+    for (let bit = 0; bit < 16; bit++) {
+      const mask = parsePlayerIcons(new InputPacket(new Uint8Array([(1 << bit) & 0xff, (1 << bit) >> 8]).buffer));
+      bar.setIcons(mask);
+      expect(bar.el.querySelectorAll('.chip.on')).toHaveLength(1);
+    }
+    bar.setIcons(StatusIcon.ZoneBlocked | StatusIcon.ProtectionZone);
+    expect([...bar.el.querySelectorAll('.chip.on b')].map(b => b.textContent)).toEqual(['No protection zone', 'Protection zone']);
     bar.destroy();
   });
 });

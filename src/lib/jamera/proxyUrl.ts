@@ -140,13 +140,6 @@ export function resolveServer(sources: ServerSources): ServerChoice {
   return { url: selected === 'live' ? live : local, selected, canSwitch };
 }
 
-/** The page address that selects the other server. Reloading there re-reads everything that depends on it. */
-export function switchedServerUrl(href: string, current: ServerName): string {
-  const url = new URL(href);
-  url.searchParams.set('server', current === 'live' ? 'local' : 'live');
-  return url.href;
-}
-
 /** An address from the build's environment. Mistakes are reported and ignored. */
 function configuredServer(raw: string | undefined): string | undefined {
   const text = raw?.trim();

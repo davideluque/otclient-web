@@ -16,47 +16,36 @@ Waiting for a look on the real TV: the eight bugs of step 1 below, the freeze wi
 
 ## The order of work
 
-The owner's order of 24 December. It replaces the earlier one. One thing is finished completely before the next, and a serious new bug goes first.
+The owner's order of 24 December, evening. It replaces the earlier ones. One thing is finished completely before the next, and a serious bug the owner reports goes first.
 
-**Step 1. Bugs seen on the TV: done on 24 December, waiting for the owner's look on the TV**
+**Step 1. Finish what was open: done**
 
-1. #800 The backpack stays open when the inventory opens (#861)
-2. #847 The pictures of the place load on the login screen before the game connection opens (#863)
-3. #848 utani gran hur: measured, one press is one cast and the server refuses the rest. No change was needed
-4. #849 Walking into something solid turns the character, without the small step (#864)
-5. #850 Every creature keeps its own square (#865)
-6. #846 Secure mode: an honest text, and a strike hotkey is held back at a player (#866)
-7. #851 What lies on the floor is painted under whoever stands near it (#867)
-8. #852 Login: "Press any button on your controller.", then the controller's own symbols (#868)
+The bugs seen on the TV (#800, #846 to #852), settings (#840), skills under the bars (#841), bags after reconnecting (#879), and one rule for tap and hold (#878, the list is [BUTTONS.md](tv/BUTTONS.md)).
 
-What to try on the TV for each is the last comment of its issue.
+**Step 2. Canary, before everything else**
 
-**Step 2. Merge what is nearly done**
+The game moves to the real Tibia world on a Canary server. The goal: start the client on the Mac as always, choose the Canary server, and play in Thais on the TV with the controller, while the current server keeps working.
 
-9. The open pull requests, one at a time: #844 first, then #839, #840 and #841 (table below)
-10. The small bugs: #741, #599, #781, #758, #759, #740
+1. The profile `860-canary` with its own folder `src/lib/net/8.6/canary/`, tested with messages recorded on the server (#880)
+2. Every unknown packet is noted with the one before it, and a missing picture shows a placeholder
+3. A second server on the login screen (`OT2_HOST`, [QUICK_START.md](tv/QUICK_START.md))
+4. The question window and the quest log with the controller
+5. A play test of everything on the list below, and a long session
 
-**Step 3. Controls and new wishes**
+Walking, fighting, spells, looting, shop, bank, depot, boat, quest log and chat must all work.
 
-11. #832 One rule for tap and hold, then #836 the on-screen keyboard, #834 the Hotkeys panel, #835 login music
-12. #853 Important server messages in one calm, fixed spot
-13. #854 Game menu: one entry "Character"
-14. #508 Create: a tap opens the chat, a hold the quick phrases
-15. #855 Quick phrases as a small panel at the bottom
-16. #856 Large map: one set of controls, and markers
-17. #857 Inventory: the amount line as one tidy line
+**Step 3. The old list, where it stopped**
 
-**Step 4. Play on a computer with a controller**
-
-18. #858 The same look and controls in a browser on a computer, with a page for friends in English and Spanish
-
-**Step 5. Last**
-
-19. #822 Sound effects (in #842)
-
-**Step 6. No shared code tied to one version or server**
-
-20. #862 After the list above, as separate small pull requests with no change for the player: move the remaining version checks (`dat.ts`, `assetPipeline.ts`, `main.ts`) into the profile, move general code out of `src/lib/jamera` to a neutral place, add an automatic check that fails when shared code imports a version folder, and write `docs/adding-a-version.md`. Canary (8.60 with extended assets) may come next: do not build it yet
+6. #836 the on-screen keyboard, #834 the Hotkeys panel, #835 login music
+7. #853 Important server messages in one calm, fixed spot
+8. #854 Game menu: one entry "Character"
+9. #508 Create: a tap opens the chat, a hold the quick phrases
+10. #855 Quick phrases as a small panel at the bottom
+11. #856 Large map: one set of controls, and markers
+12. #857 Inventory: the amount line as one tidy line
+13. #858 Play on a computer with a controller, with a page for friends in English and Spanish
+14. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder
+15. #842 Sound effects, last of everything
 
 **Not now**
 
@@ -64,21 +53,10 @@ What to try on the TV for each is the last comment of its issue.
 - #859 Playing on a phone: the very last wish. Until then nothing that works on phones may break
 - Everything under "Later" below
 
-## Pull requests that are nearly done
+## Open pull requests
 
-Squash merges, one at a time.
-
-| Pull request | Branch | What | State |
-|---|---|---|---|
-| #844 | `fb-chat` | Chat in view, tabs, quick words, panel frames (#802, #808 to #810, #765) | Draft. Needs a Codex review and the browser tests listed in it |
-| #839 | `move-things` | Hold R3 → Move (#807) | Draft, ready. `git rebase --onto origin/main b294b3b` |
-| #840 | `settings-groups` | Grouped settings, hotkey size, frame rate and ping (#815 to #817) | Draft, ready. Stacked on #839 |
-| #841 | `hud-skills` | Two skills and capacity under the bars (#814) | Draft, ready. Stacked on #840 |
-| #842 | `sound-effects` | Quiet sound effects (#822) | Draft, ready. **Merge last of everything** |
-| #830 | `perf-scenes` | Measuring tools (#798) | Not now. Take the draw order change out before merging |
-| #843 | `speed-check` | Warns when a change makes the game slower (#798) | Not now. After #830 |
-
-After a parent is squash-merged, rebase the next one with `git rebase --onto origin/main <old tip of the parent>`. `docs/tv/CONTROLS.md` then conflicts often: keep the rows of both sides.
+- #842 `sound-effects`: quiet sound effects (#822). Draft, ready. **Merge last of everything.**
+- #830 `perf-scenes` and #843 `speed-check`: measuring tools (#798). Not now. Take the draw order change out of #830 before merging; #843 comes after it.
 
 Older drafts that belong to nobody at the moment: #716, #650 and #572.
 
@@ -122,6 +100,14 @@ npm run tv:play                             # on the Mac: build, serve and open 
 - Measuring: `npm run perf:build -- <folder>` and `npm run perf:scenes -- <build> [<build to compare>]` (#830). Compare in turns on the same machine, and look at the slowest frames, not the average.
 - Real graphics: [assets-860.md](assets-860.md). Going live: [hosting.md](hosting.md).
 
+## The Canary server
+
+- Its repository is `davideluque/otserver-canary`. What a client must do differently there is in its `docs/ardora/canary-profile.md`, with recorded messages next to it. A fault of that server is an issue there, never in the original project.
+- It listens only on its own machine: login on port 7571, game on 7575. From another computer, use an SSH tunnel.
+- On a development machine: `OT_HOST=127.0.0.1 OT_LOGIN_PORT=7571 OT_GAME_PORT=7575 WS_HOST=127.0.0.1 WS_PORT=8095 npm run proxy`, then `npm run dev` with `VITE_CLIENT_VERSION=860` and `VITE_SECOND_SERVER="Canary|860-canary|8095"`, and choose Canary on the login screen.
+- On the TV: [QUICK_START.md](tv/QUICK_START.md), "Choose between two servers".
+- More than five quick connections from one address are blocked for three seconds, and more than 25 packets a second end the connection.
+
 ## How work gets merged
 
 Small pull requests. CI green, a Codex review, a short summary of it as a comment, everything answered, then a squash merge. A line in `src/lib/changelog/entries/` for everything a player sees. Never skip tests or go around branch protection.
@@ -132,6 +118,7 @@ A fault of the game server is written as an issue in the server's own repository
 
 ## Decisions
 
+- The second server's connection always runs on the page's own host, so no link can send a password elsewhere. Each server keeps its own saved login, characters and explored map.
 - **No game files in git or on the public page**, original or converted, and no pictures of them. CI checks it (`scripts/check-public-files.ts`).
 - The game server belongs to another session: never restart or change it. Its data may be read.
 - 7.6, Jamera and 8.60 all keep working. The client is not tied to one version or server (the owner's rule of 24 December, #862): version differences live in `src/lib/net/<version>/`, server differences in a folder inside it (like `7.6/jamera`), and one profile chooses them. Shared code asks "does this server support X?", never "is this 860?". New code follows this now, in small files with one job each.

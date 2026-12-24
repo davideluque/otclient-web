@@ -67,9 +67,11 @@ import { LOGIN_SCENE } from './loginSceneFile';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
 import { spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
-import { resolveProxyOverride, resolveServer, switchedServerUrl } from './proxyUrl';
+import { resolveProxyOverride, resolveServer } from './proxyUrl';
+import { serverOptions, serverPageUrl, versionName } from './serverChoice';
+import { chosenSecondServer, secondServer, secondServerUrl } from '../secondServer';
 import { parseRsaModulus } from '../net/createProtocol';
-import { resolveClientVersion } from '../clientVersion';
+import { ownProfileVersion, resolveClientVersion } from '../clientVersion';
 import { PROFILE_INFO } from '../net/profiles';
 import { isDevServer } from '../devServer';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
@@ -175,7 +177,7 @@ else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
 }
 // An explicit ?proxy= also names the diagnostics sinks (TV logs, telemetry, playtest).
 const proxyUrl = resolveProxyOverride(params.get('proxy'));
-const server = resolveServer({
+const ownServer = resolveServer({
   search: window.location.search,
   location: window.location,
   isDev: import.meta.env.DEV,
@@ -183,6 +185,11 @@ const server = resolveServer({
   localServer: import.meta.env.VITE_LOCAL_SERVER as string | undefined,
   storage: deviceStorage(),
 });
+/** The page's second server, while it is the chosen one. */
+const second = chosenSecondServer;
+const server = { ...ownServer, ...second && { url: secondServerUrl(second, window.location), selected: 'second' as const } };
+const servers = serverOptions(ownServer, versionName(PROFILE_INFO[ownProfileVersion()].wireVersion),
+  secondServer && { name: secondServer.name, chosen: second !== null });
 let tvSettings: Explained<SettingsChoice>[] = [];
 let soundSettings: ReturnType<typeof bindSoundSettings> | undefined;
 if (tvMode) {
@@ -199,7 +206,8 @@ const clientVersion = parseClientVersion(params.get('clientVersion'));
 const activeVersion = resolveClientVersion();
 const profileVersion = activeVersion.profileVersion;
 const rsaModulus = (isDevServer() ? parseRsaModulus(params.get('rsaModulus')) : undefined)
-  ?? parseRsaModulus(import.meta.env.VITE_RSA_MODULUS as string | undefined);
+  // The build's key belongs to the page's own server.
+  ?? parseRsaModulus(second ? undefined : import.meta.env.VITE_RSA_MODULUS as string | undefined);
 const rendererPreference = params.get('renderer') === 'webgpu' ? 'webgpu' : 'webgl';
 // Self-movement algorithm A/B switch (see motion/selfMotion.ts):
 // ?selfmotion=playout falls back to the pre-prediction playout buffer.
@@ -259,10 +267,11 @@ const login = mountLoginScreen(root, {
   // Only the converted sets have one, and only where they are private.
   sceneUrl: PROFILE_INFO[profileVersion].loginScene ? import.meta.env.BASE_URL + activeVersion.assetsDir + '/' + LOGIN_SCENE : undefined,
   proxyUrl: server.url,
-  server: server.canSwitch ? {
-    selected: server.selected,
-    change: () => window.location.replace(switchedServerUrl(window.location.href, server.selected)),
+  server: servers.length > 1 ? {
+    label: servers[0].label,
+    change: () => window.location.replace(serverPageUrl(window.location.href, servers[1].key)),
   } : undefined,
+  savedLoginFor: second?.name,
   proxyProbe,
   remember: tvMode ? { password: import.meta.env.MODE === 'tv' } : undefined,
   // A browser reports a controller only after its first button press: no button is named before (#852).

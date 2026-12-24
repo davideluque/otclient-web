@@ -1,0 +1,16 @@
+/* The large map (#777). The frame and buttons are those of every panel (ui/gamePanel.css). */
+.map-screen { z-index:60; top:calc(8px + var(--game-inset-top,0px)); right:calc(8px + var(--game-inset-right,0px)); bottom:calc(8px + var(--game-inset-bottom,0px)); left:calc(8px + var(--game-inset-left,0px)); outline:none }
+.pad-active .gp-panel.map-screen:focus { outline:none !important }
+/* Under level, life, mana and experience. */
+.tv-layout .map-screen { top:var(--below-status); right:5vw; bottom:5vh; left:5vw }
+.map-view { position:relative; flex:1; min-height:0; margin-top:calc(8*var(--gp-u)); overflow:hidden; background:#000; border:1px solid var(--gp-divider); touch-action:none; cursor:grab }
+.map-view canvas { position:absolute; top:0; left:0; image-rendering:pixelated }
+/* The place that the walk button goes to. A mouse points by itself. */
+.map-aim { display:none; position:absolute; left:50%; top:50%; box-sizing:border-box; width:calc(26*var(--gp-u)); height:calc(26*var(--gp-u)); margin:calc(-13*var(--gp-u)) 0 0 calc(-13*var(--gp-u));
+  border:calc(2.5*var(--gp-u)) solid var(--gp-selected); border-radius:50%; box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000; pointer-events:none }
+.pad-input .map-aim, .map-screen.keys .map-aim { display:block }
+.map-note { position:absolute; left:50%; bottom:calc(14*var(--gp-u)); transform:translateX(-50%); padding:calc(6*var(--gp-u)) calc(16*var(--gp-u)); white-space:nowrap;
+  background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; pointer-events:none }
+.map-note[hidden] { display:none }
+.map-tools { position:absolute; right:8px; top:8px; display:flex; flex-direction:column }
+.map-tools .gp-button { min-width:44px; margin-bottom:6px; padding:0 10px }

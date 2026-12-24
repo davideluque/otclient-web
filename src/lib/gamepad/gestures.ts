@@ -33,7 +33,7 @@ export function defaultGestures(classic: boolean): GestureBindings {
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
   result.l1R3.press = 'action:focus-pane';
-  result.touchpad.press = 'action:inventory';
+  result.touchpad = {press:'action:inventory', hold:'action:map'};
   if (classic) {
     result.r3.press = 'action:next';
     result.l3.press = result.l1L3.press = 'action:stop';

@@ -789,6 +789,8 @@ export interface MovementProtocol {
    * like manual moves. Directions are first-step-first.
    */
   buildAutoWalk(route: WalkDirection[]): OutputPacket;
+  /** Drops the rest of the route; the server may still take one step. */
+  buildStopAutoWalk(): OutputPacket;
 }
 
 export interface ChatProtocol {

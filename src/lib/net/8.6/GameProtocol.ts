@@ -33,7 +33,7 @@ import {
   parseCreatureLight,
   parseCreatureSpeed,
 } from '../7.6/creatureParser';
-import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket } from '../7.6/movementProtocol';
+import { buildMovePacket, buildTurnPacket, buildAutoWalkPacket, buildStopAutoWalkPacket } from '../7.6/movementProtocol';
 import { parsePlayerSkills, parseSelfAppear, parseCancelWalk } from '../7.6/playerProtocol';
 import { parseVipState, parseVipLogin, parseVipLogout } from '../7.6/vipProtocol';
 import { parseHouseWindow } from '../7.6/textWindowProtocol';
@@ -188,6 +188,7 @@ export class GameProtocol implements GameProtocolSpec {
       buildTurn: buildTurnPacket,
       // parseAutoWalk :2541 — same direction bytes as 7.6, no trailing bytes.
       buildAutoWalk: buildAutoWalkPacket,
+      buildStopAutoWalk: buildStopAutoWalkPacket,
     };
 
     this.player = {

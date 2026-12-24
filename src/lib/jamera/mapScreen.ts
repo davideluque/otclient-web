@@ -1,0 +1,285 @@
+import './mapScreen.css';
+import { chunkKey } from '../exploredMap';
+import { minimapIndexToRgb } from '../minimap';
+import { showHints, onPadChange, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
+import type { WirePosition } from '../net/common/types';
+import type { MapMemory } from './minimapBinding';
+
+const SIDE = 256;
+const UNSEEN = 255;
+const GROUND_FLOOR = 7, LOWEST_FLOOR = 15;
+/** Pixels a tile on a 720 high page. */
+const ZOOMS = [2, 3, 4, 6, 8, 12, 18];
+const FIRST_ZOOM = 3;
+/** How fast a full push of the stick moves the picture, in pixels a second on a 720 high page. */
+const STICK_SPEED = 620;
+/** Until a held stick moves the map at full speed. */
+const STICK_RAMP_MS = 600;
+/** No movement for this long: the next push starts slowly again. */
+const STICK_PAUSE_MS = 250;
+/** An arrow key moves the picture by this many pixels. */
+const KEY_STEP = 48;
+/** Pictures of 256 by 256 tiles kept while the map is open. */
+const MAX_PICTURES = 48;
+/** A finger or mouse that moved less than this clicked. */
+const CLICK_SLACK = 6;
+const NOTE_MS = 2200;
+
+export interface MapScreenHost {
+  memory: MapMemory;
+  player(): WirePosition;
+  /** Starts walking to a tile. Returns why not, or null when on the way. */
+  walkTo(position: WirePosition): Promise<string | null>;
+  buttonName(): PanelButtonName | null;
+  closed(): void;
+}
+export interface MapScreen {
+  readonly el: HTMLElement;
+  close(): void;
+}
+
+function floorName(z: number): string {
+  return z === GROUND_FLOOR ? 'Ground floor' : z < GROUND_FLOOR ? 'Floor +' + (GROUND_FLOOR - z) : 'Floor −' + (z - GROUND_FLOOR);
+}
+
+/**
+ * Everything the player explored, on one large map (#777). It opens on the
+ * player and follows them until it is moved. The left stick moves it (through
+ * `pad-stick`), the triggers zoom, up and down change the floor, square goes
+ * back to the player and cross walks to the middle. A mouse drags, turns its
+ * wheel and clicks; a keyboard has arrows, + and −, Page Up and Page Down.
+ */
+export function openMapScreen(host: MapScreenHost): MapScreen {
+  const { memory } = host;
+  const el = document.createElement('section');
+  el.className = 'gp-panel map-screen';
+  el.tabIndex = -1;
+  el.dataset.padInput = '';
+  el.dataset.padStick = '';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Map');
+  el.innerHTML = `
+    <div class="gp-head"><h2 class="gp-title">Map</h2><span class="gp-amount" role="status"></span><button type="button" class="gp-close" aria-label="Close map">✕</button></div>
+    <div class="map-view"><canvas></canvas><div class="map-aim"></div><div class="map-note" role="status" hidden></div>
+      <div class="map-tools gp-touch"><button type="button" class="gp-button" data-do="in" aria-label="Zoom in">+</button><button type="button" class="gp-button" data-do="out" aria-label="Zoom out">−</button>
+        <button type="button" class="gp-button" data-do="up" aria-label="Floor up">▲</button><button type="button" class="gp-button" data-do="down" aria-label="Floor down">▼</button><button type="button" class="gp-button" data-do="me">Me</button></div></div>
+    <p class="gp-hints"></p>`;
+  const find = <T extends HTMLElement>(selector: string) => el.querySelector(selector) as T;
+  const floor = find('.gp-amount'), view = find('.map-view'), note = find('.map-note'), hints = find('.gp-hints');
+  const canvas = find<HTMLCanvasElement>('canvas');
+  const context = canvas.getContext('2d');
+
+  /** The middle of the picture, in tiles; `following` keeps it on the player. */
+  let center = { x: 0, y: 0 }, z = GROUND_FLOOR;
+  let following = true;
+  let open = true;
+  let zoom = FIRST_ZOOM;
+  let pushed = 0, pushedAt = -Infinity;
+  let frame = 0;
+  let drawn = '';
+  /** The last picture, for clicks: its left upper corner, tile size and floor. */
+  let shown = { left: 0, top: 0, tile: 1, z };
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  const pictures = new Map<number, { canvas: HTMLCanvasElement; revision: number }>();
+  const pagePixel = () => Math.max(1, window.innerHeight) / 720;
+  const scale = () => Math.max(1, Math.round(ZOOMS[zoom] * pagePixel()));
+
+  function picture(key: number): HTMLCanvasElement | null {
+    const chunk = memory.chunk(key);
+    if (!chunk) return null;
+    const known = pictures.get(key);
+    if (known?.revision === chunk.revision) { pictures.delete(key); pictures.set(key, known); return known.canvas; }
+    const target = known?.canvas ?? document.createElement('canvas');
+    target.width = target.height = SIDE;
+    const paint = target.getContext('2d');
+    if (!paint) return null;
+    const image = paint.createImageData(SIDE, SIDE);
+    const pixels = new Uint32Array(image.data.buffer);
+    for (let i = 0; i < pixels.length; i++) {
+      if (chunk.cells[i] === UNSEEN) continue;
+      const rgb = minimapIndexToRgb(chunk.cells[i]);
+      pixels[i] = 0xff000000 | (rgb & 0xff) << 16 | rgb & 0xff00 | rgb >> 16;
+    }
+    paint.putImageData(image, 0, 0);
+    pictures.delete(key);
+    pictures.set(key, { canvas: target, revision: chunk.revision });
+    if (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value as number);
+    return target;
+  }
+
+  function draw(): void {
+    frame = 0;
+    const width = view.clientWidth, height = view.clientHeight, me = host.player();
+    if (following) { center = { x: me.x + .5, y: me.y + .5 }; z = me.z; }
+    const tile = scale();
+    floor.textContent = floorName(z);
+    if (!context || !width || !height) return;
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    context.imageSmoothingEnabled = false;
+    context.clearRect(0, 0, width, height);
+    const left = Math.round(width / 2 - center.x * tile), top = Math.round(height / 2 - center.y * tile);
+    shown = { left, top, tile, z };
+    const range = (from: number, size: number) => [Math.max(0, Math.floor(-from / tile / SIDE)), Math.min(SIDE - 1, Math.floor((size - from) / tile / SIDE))];
+    const [x0, x1] = range(left, width), [y0, y1] = range(top, height);
+    const keys: number[] = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const key = chunkKey(x * SIDE, y * SIDE, z);
+      keys.push(key);
+      const part = picture(key);
+      if (part) context.drawImage(part, left + x * SIDE * tile, top + y * SIDE * tile, SIDE * tile, SIDE * tile);
+    }
+    void memory.need(keys);
+    // You are here: the white cross of the small map, paler on another floor.
+    const u = pagePixel(), x = left + (me.x + .5) * tile, y = top + (me.y + .5) * tile;
+    context.globalAlpha = me.z === z ? 1 : .5;
+    for (const [colour, long, thick] of [['#000', 24, 8], ['#fff', 20, 4]] as const) {
+      context.fillStyle = colour;
+      context.fillRect(x - long * u / 2, y - thick * u / 2, long * u, thick * u);
+      context.fillRect(x - thick * u / 2, y - long * u / 2, thick * u, long * u);
+    }
+    context.globalAlpha = 1;
+    drawn = state();
+  }
+  const state = () => { const me = host.player(); return [me.x, me.y, me.z, memory.revision, view.clientWidth, view.clientHeight].join(); };
+  function redraw(): void { frame ||= requestAnimationFrame(draw); }
+
+  function move(dx: number, dy: number): void {
+    if (following) { const me = host.player(); center = { x: me.x + .5, y: me.y + .5 }; following = false; }
+    const limit = (value: number) => Math.min(65535, Math.max(0, value));
+    center = { x: limit(center.x + dx / scale()), y: limit(center.y + dy / scale()) };
+    redraw();
+  }
+  function changeZoom(by: 1 | -1): void { zoom = Math.min(ZOOMS.length - 1, Math.max(0, zoom + by)); redraw(); }
+  function changeFloor(by: 1 | -1): void {
+    if (following) { move(0, 0); z = host.player().z; }
+    z = Math.min(LOWEST_FLOOR, Math.max(0, z + by));
+    redraw();
+  }
+  function toMe(): void { following = true; redraw(); }
+  function say(text: string): void {
+    note.textContent = text;
+    note.hidden = false;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { note.hidden = true; }, NOTE_MS);
+  }
+  let looking = 0;
+  async function walkTo(x: number, y: number, floor = z): Promise<void> {
+    const mine = ++looking;
+    // Far away the way may first have to come back from storage.
+    const slow = setTimeout(() => { if (open && mine === looking) say('Looking for a way…'); }, 250);
+    const why = await host.walkTo({ x: Math.floor(x), y: Math.floor(y), z: floor });
+    clearTimeout(slow);
+    if (!open || mine !== looking) return;
+    if (why) say(why); else close();
+  }
+  const walkToMiddle = () => { if (following) say('You are already here.'); else void walkTo(center.x, center.y); };
+
+  el.addEventListener('pad-stick', event => {
+    const { x, y, ms } = (event as CustomEvent<{ x: number; y: number; ms: number }>).detail;
+    // A small tilt and the first moment are slow, to hit one tile; held over, the map runs.
+    pushed = event.timeStamp - pushedAt < STICK_PAUSE_MS ? pushed + ms : 0;
+    pushedAt = event.timeStamp;
+    const speed = STICK_SPEED * pagePixel() * ms / 1000 * Math.min(1, Math.hypot(x, y)) * Math.min(1, .2 + pushed / STICK_RAMP_MS);
+    move(x * speed, y * speed);
+  });
+  el.addEventListener('pad-input', event => {
+    const { input, repeat, keys } = (event as CustomEvent<PadInputDetail>).detail;
+    event.preventDefault();
+    const step = KEY_STEP * pagePixel();
+    switch (input) {
+      // A TV remote has only arrows: they move the map.
+      case 'up': if (keys) move(0, -step); else changeFloor(-1); break;
+      case 'down': if (keys) move(0, step); else changeFloor(1); break;
+      case 'left': if (keys) move(-step, 0); break;
+      case 'right': if (keys) move(step, 0); break;
+      case 'l2': changeZoom(-1); break;
+      case 'r2': changeZoom(1); break;
+      case 'square': toMe(); break;
+      case 'activate': if (!repeat) walkToMiddle(); break;
+      case 'back': close();
+    }
+  });
+  el.addEventListener('keydown', event => {
+    const step = KEY_STEP * pagePixel(), onButton = event.target instanceof HTMLButtonElement;
+    switch (event.key) {
+      case 'ArrowUp': move(0, -step); break;
+      case 'ArrowDown': move(0, step); break;
+      case 'ArrowLeft': move(-step, 0); break;
+      case 'ArrowRight': move(step, 0); break;
+      case '+': case '=': changeZoom(1); break;
+      case '-': changeZoom(-1); break;
+      case 'PageUp': changeFloor(-1); break;
+      case 'PageDown': changeFloor(1); break;
+      case 'Home': toMe(); break;
+      case 'Enter': if (onButton) return; if (!event.repeat) walkToMiddle(); break;
+      case 'Escape': close(); break;
+      default: return;
+    }
+    el.classList.add('keys');
+    event.preventDefault();
+    event.stopPropagation();
+  });
+
+  let drag: { x: number; y: number; moved: boolean } | null = null;
+  view.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || (event.target as Element).closest('button')) return;
+    drag = { x: event.clientX, y: event.clientY, moved: false };
+    view.setPointerCapture?.(event.pointerId);
+    el.classList.remove('keys');
+  });
+  view.addEventListener('pointermove', event => {
+    if (!drag) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < CLICK_SLACK) return;
+    drag = { x: event.clientX, y: event.clientY, moved: true };
+    move(-dx, -dy);
+  });
+  view.addEventListener('pointerup', event => {
+    const clicked = drag && !drag.moved;
+    drag = null;
+    if (!clicked) return;
+    // The player may have taken a step since the picture was drawn: what was clicked is what it showed.
+    const box = view.getBoundingClientRect();
+    void walkTo((event.clientX - box.left - view.clientLeft - shown.left) / shown.tile, (event.clientY - box.top - view.clientTop - shown.top) / shown.tile, shown.z);
+  });
+  view.addEventListener('pointercancel', () => { drag = null; });
+  // By distance: a busy page gets several turns of a wheel as one event, and a trackpad sends many small ones.
+  let turned = 0;
+  view.addEventListener('wheel', event => {
+    event.preventDefault();
+    turned += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / 100 : event.deltaY / 3;
+    for (; Math.abs(turned) >= 1; turned -= Math.sign(turned)) changeZoom(turned < 0 ? 1 : -1);
+  }, { passive: false });
+  const tools: Record<string, () => void> = { in: () => changeZoom(1), out: () => changeZoom(-1), up: () => changeFloor(-1), down: () => changeFloor(1), me: toMe };
+  for (const button of el.querySelectorAll<HTMLButtonElement>('[data-do]')) button.addEventListener('click', () => tools[button.dataset.do as string]());
+  find('.gp-close').addEventListener('click', () => close());
+
+  const lines: readonly Hint[] = [[['cross'], 'Walk here'], [['l2', 'r2'], 'Zoom'], [['square'], 'Back to me'], [['circle'], 'Close']];
+  function drawHints(): void {
+    const name = host.buttonName();
+    showHints(hints, name, lines);
+    if (!name) return;
+    for (const text of ['Left stick · Move', '▲ ▼ · Floor']) hints.appendChild(document.createElement('span')).textContent = text;
+  }
+  drawHints();
+  const stopNames = onPadChange(drawHints);
+  /** The player walks, a stored part arrives or the window changes size. */
+  const watch = setInterval(() => { if (state() !== drawn) redraw(); }, 150);
+
+  function close(): void {
+    if (!open) return;
+    open = false;
+    clearInterval(watch);
+    clearTimeout(noteTimer);
+    cancelAnimationFrame(frame);
+    stopNames();
+    memory.hold('map', false);
+    el.remove();
+    host.closed();
+  }
+  memory.hold('map', true);
+  document.body.appendChild(el);
+  el.focus({ preventScroll: true });
+  draw();
+  return { el, close };
+}

@@ -4,11 +4,35 @@ import { createMinimap, minimapIndexToRgb, type MinimapHandle } from '../minimap
 import { DatAttr, type ThingType } from '../dat';
 import type { GameWorld } from '../GameWorld';
 import { inSpan } from '../frameSpans';
+import { Ground } from '../mapRoute';
+import { isWorldTileWalkable, tileFloorChanges } from './autowalk';
 
 /** Capture changed tile colours in batches. The minimap paints from one-byte
  * chunk data independently of live tiles and IndexedDB availability.
  */
+export interface MapMemory {
+  /** The remembered colours, 256 by 256 tiles at a time (exploredMap.ts `chunkKey`). */
+  chunk(key: number): { cells: Uint8Array; revision: number } | null;
+  readonly revision: number;
+  /** Can the player walk here, as far as they remember? A tile never seen is blocked. */
+  ground(x: number, y: number, z: number): Ground;
+  seen(x: number, y: number, z: number): boolean;
+  /** Brings these chunks back from storage; resolves when they are there. */
+  need(keys: readonly number[]): Promise<void>;
+  /** False while something remembered about this chunk is still in storage. */
+  ready(key: number): boolean;
+  /** While the large map is open or its walk goes on, chunks far from the player stay in memory. */
+  hold(who: 'map' | 'walk', on: boolean): void;
+}
+
+/** The map colours of walls, mountains, trees, swamp, water and lava, for what was explored before walkability was remembered. */
+const BLOCKING_COLOURS: ReadonlySet<number> = new Set([0, 12, 30, 40, 51, 86, 114, 186, 192, 207]);
+/** Stairs, holes and ladders. */
+const FLOOR_CHANGE_COLOUR = 210;
+
 export interface MinimapBindingHandle {
+  /** What was explored, for the large map (#777). */
+  readonly memory: MapMemory;
   /** The component, exposed for the Settings visibility toggle. */
   readonly minimap: MinimapHandle;
   setVisible(visible: boolean): void;
@@ -18,6 +42,8 @@ export interface MinimapBindingHandle {
 }
 
 const REFRESH_MS = 400;
+/** With the large map open; as many bytes again for walkability. */
+const MAX_HELD_CHUNKS = 128;
 /** Storage writes are batched: at most one flush per interval, plus one when the page hides or closes. */
 export const FLUSH_MS = 10000;
 
@@ -26,11 +52,15 @@ export function bindMinimap(
   datIndex: () => Map<number, ThingType> | null,
   parent: HTMLElement = document.body,
   worldKey?: string,
+  floorChangeIds: () => Set<number> | undefined = () => undefined,
 ): MinimapBindingHandle {
   const colorCache = new Map<number, number | null>();
   let visible = true;
   const explored = new ExploredMap();
   const storage = worldKey ? bindMapStorage(worldKey,explored) : null;
+  const walkable = new ExploredMap();
+  const walkStorage = worldKey ? bindMapStorage(worldKey + '#walk',walkable) : null;
+  const holding = new Set<'map' | 'walk'>();
   /** Locations to re-read on the next capture; `removed` marks ones the server explicitly emptied. */
   const pending = new Map<number,{p: WirePosition; removed: boolean}>();
   const record = (p: WirePosition, removed = false) => { pending.set((p.z*65536+p.y)*65536+p.x,{p,removed}); };
@@ -74,22 +104,26 @@ export function bindMinimap(
     lastX=world.playerX; lastY=world.playerY; lastZ=world.playerZ;
   }
   function capture() {
-    if (!datIndex()) return;
+    const dat = datIndex();
+    if (!dat) return;
     if (world.playerCreatureId && (world.playerX !== lastX || world.playerY !== lastY || world.playerZ !== lastZ)) captureViewport();
     for (const {p,removed} of pending.values()) {
       const items = world.getTile(p.x,p.y,p.z)?.items;
       // A tile the server has not sent is unknown, not black: never overwrite what was explored.
       // One the server explicitly emptied is known to be bare, so it paints black like before.
-      if (!items) { if (removed) explored.set(p.x,p.y,p.z,0); continue; }
+      if (!items) { if (removed) { explored.set(p.x,p.y,p.z,0); walkable.set(p.x,p.y,p.z,Ground.Blocked); } continue; }
       let color: number | null = null;
       for (let i=items.length-1;i>=0 && color===null;i--) color = itemColor(items[i].id);
       explored.set(p.x,p.y,p.z,color ?? 0);
+      const changes = floorChangeIds();
+      walkable.set(p.x,p.y,p.z,!isWorldTileWalkable(world,dat,p.x,p.y,p.z,changes) ? Ground.Blocked
+        : tileFloorChanges(world,p.x,p.y,p.z,changes) ? Ground.ChangesFloor : Ground.Free);
     }
     pending.clear();
   }
   let paintedKey = '';
   let lastFlush = Date.now();
-  function save() { capture(); lastFlush = Date.now(); void storage?.flush(); }
+  function save() { capture(); lastFlush = Date.now(); void storage?.flush(); void walkStorage?.flush(); }
   function hidden() { if (document.hidden) save(); }
   document.addEventListener('visibilitychange',hidden);
   window.addEventListener('pagehide',save);
@@ -107,12 +141,30 @@ export function bindMinimap(
       const key = `${world.playerX}:${world.playerY}:${world.playerZ}:${explored.revision}:${datIndex() !== null}`;
       if (key !== paintedKey) { paintedKey = key; minimap.refresh(); }
     }
-    if (storage && Date.now() - lastFlush >= FLUSH_MS) { lastFlush = Date.now(); void storage.flush(); }
-    if (storage?.active) storage.release(explored.trim(MAX_RESIDENT_CHUNKS,chunkKey(world.playerX,world.playerY,world.playerZ)));
+    if (storage && Date.now() - lastFlush >= FLUSH_MS) { lastFlush = Date.now(); void storage.flush(); void walkStorage?.flush(); }
+    const here = chunkKey(world.playerX,world.playerY,world.playerZ), most = holding.size ? MAX_HELD_CHUNKS : MAX_RESIDENT_CHUNKS;
+    if (storage?.active) storage.release(explored.trim(most,here));
+    if (walkStorage?.active) walkStorage.release(walkable.trim(most,here));
   }), REFRESH_MS);
+
+  const memory: MapMemory = {
+    chunk: key => explored.chunk(key),
+    get revision() { return explored.revision; },
+    seen: (x,y,z) => explored.get(x,y,z) !== null,
+    ground: (x,y,z) => {
+      const known = walkable.get(x,y,z);
+      if (known !== null) return known as Ground;
+      const colour = explored.get(x,y,z);
+      return colour === null || BLOCKING_COLOURS.has(colour) ? Ground.Blocked : colour === FLOOR_CHANGE_COLOUR ? Ground.ChangesFloor : Ground.Free;
+    },
+    need: async keys => { await Promise.all(keys.flatMap(key => [storage?.load(key), walkStorage?.load(key)])); },
+    ready: key => (!storage || storage.settled(key)) && (!walkStorage || walkStorage.settled(key)),
+    hold: (who, on) => { if (on) holding.add(who); else holding.delete(who); },
+  };
 
   return {
     minimap,
+    memory,
     get visible() { return visible; },
     setVisible: (v) => {
       visible = v;
@@ -122,6 +174,7 @@ export function bindMinimap(
       pending.clear();
       if (storage) void storage.forget();
       else explored.clear();
+      if (walkStorage) void walkStorage.forget(); else walkable.clear();
       captureViewport();
       capture();
       minimap.refresh();
@@ -132,6 +185,7 @@ export function bindMinimap(
       world.onMapTileChanged = undefined;
       capture();
       storage?.close();
+      walkStorage?.close();
       clearInterval(timer);
       minimap.destroy();
     },

@@ -67,12 +67,23 @@ it('fires right stick actions once per cardinal change, and requires release aft
 
 it('supports the optional touchpad and L1 chords without an extra unmodified press', () => {
   const {bindings,frame} = driver();
-  bindings.touchpad.press = 'exura';
+  bindings.touchpad = {press:'exura', hold:''};
   bindings.l1L3.press = 'utani hur';
   expect(frame(0,['touchpad'])).toEqual(['exura']);
   expect(frame(100,['l1','l3'])).toEqual(['utani hur']);
   expect(frame(150,['l3'])).toEqual([]);
   expect(frame(200)).toEqual([]);
+});
+
+it('opens the inventory with a short touchpad press and the map by holding it', () => {
+  for (const classic of [false,true]) {
+    const {frame} = driver(classic);
+    expect(frame(0,['touchpad'])).toEqual([]);
+    expect(frame(100)).toEqual(['action:inventory']);
+    frame(200,['touchpad']);
+    expect(frame(700,['touchpad'])).toEqual(['action:map']);
+    expect(frame(900)).toEqual([]);
+  }
 });
 
 it('The R3-picks-the-target layout preserves targeting on modifier layers and stop wins simultaneous stick clicks', () => {

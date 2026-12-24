@@ -28,6 +28,8 @@ import {
 import { mockBags } from './mockBags';
 import { startMock860 } from './mock860';
 
+const routeDirections = ['east','northeast','north','northwest','west','southwest','south','southeast'] as const;
+
 /** Channel list the mock offers (jamera enums.h ids and chat.cpp names). */
 const MOCK_CHANNELS: ReadonlyArray<readonly [number, string]> = [
   [4, 'Game-Chat'], [5, 'Trade'], [6, 'RL-Chat'], [7, 'Help'],
@@ -481,6 +483,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         send(w);
         break;
       }
+      // Protocol76::parseAutoWalk: a count, then 1 east, 2 north-east … 8 south-east.
+      case 0x64:
+        walker.walkRoute([...payload.subarray(2, 2 + payload[1])].map(byte => routeDirections[byte - 1]));
+        break;
       case 0x69: walker.stop(); break;
       case 0x65: case 0x66: case 0x67: case 0x68:
       case 0x6a: case 0x6b: case 0x6c: case 0x6d:

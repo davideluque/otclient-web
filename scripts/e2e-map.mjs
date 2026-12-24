@@ -1,0 +1,124 @@
+import {expect, test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+import {fakeController, press, select, tap} from './controller-flow.mjs';
+
+const X = 0, CIRCLE = 1, SQUARE = 2, L2 = 6, R2 = 7, OPTIONS = 9, UP = 12, DOWN = 13, TOUCHPAD = 17;
+
+async function enter(page, controller) {
+  await page.setViewportSize({width:1280,height:720});
+  if (controller) await page.addInitScript(fakeController);
+  for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&debug=1&' + (controller ? 'tv=1' : 'tv=0&gamepad=0') + '&proxy=ws://127.0.0.1:18090');
+  if (controller) { await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0); await tap(page,OPTIONS); }
+  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await page.waitForFunction(() => window.jameraWorld?.getTile(100,100,7));
+  // Explored on the next look of the map, every 0.4 s.
+  await page.waitForTimeout(900);
+}
+const at = page => page.evaluate(() => [window.jameraWorld.playerX,window.jameraWorld.playerY]);
+const stick = (page, x, y) => page.evaluate(([x,y]) => { window.testPad.axes[0] = x; window.testPad.axes[1] = y; },[x,y]);
+/** Colours in the picture: one means that nothing is drawn. */
+const colours = page => page.locator('.map-view canvas').evaluate(canvas => {
+  const data = new Uint32Array(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data.buffer);
+  return new Set(data).size;
+});
+
+test('the controller opens the map, moves it, changes floor and walks to a place', async ({page}, info) => {
+  test.setTimeout(120_000);
+  await enter(page,true);
+  const map = page.getByRole('dialog',{name:'Map'}), note = map.locator('.map-note');
+  // Holding the touchpad opens the map; a short press still opens the inventory.
+  await tap(page,TOUCHPAD);
+  await expect(page.getByRole('dialog',{name:'Inventory'})).toBeVisible();
+  await tap(page,CIRCLE);
+  await expect(page.getByRole('dialog',{name:'Inventory'})).toBeHidden();
+  await page.evaluate(() => { window.pollGoal = window.padPolls + 3; });
+  await page.waitForFunction(() => window.padPolls >= window.pollGoal);
+  await press(page,TOUCHPAD);
+  await expect(map).toBeVisible();
+  await press(page,TOUCHPAD,false);
+  await expect(map).toBeVisible();
+  await expect(map.locator('.gp-amount')).toHaveText('Ground floor');
+  await expect.poll(() => colours(page)).toBeGreaterThan(2);
+  await page.screenshot({path:info.outputPath('map.png')});
+
+  await tap(page,UP);
+  await expect(map.locator('.gp-amount')).toHaveText('Floor +1');
+  await tap(page,DOWN);
+  await tap(page,DOWN);
+  await expect(map.locator('.gp-amount')).toHaveText('Floor −1');
+  await tap(page,X);
+  await expect(note).toHaveText('That is on another floor.');
+  await tap(page,SQUARE);
+  await expect(map.locator('.gp-amount')).toHaveText('Ground floor');
+
+  // Far outside what was explored.
+  await stick(page,-1,-1);
+  // A slow machine draws, and so moves the map, only a few times a second.
+  await expect.poll(() => colours(page),{timeout:20_000}).toBeLessThanOrEqual(1);
+  await page.waitForTimeout(500);
+  await stick(page,0,0);
+  await tap(page,X);
+  await expect(note).toHaveText('You have not been there yet.');
+  await tap(page,SQUARE);
+  await tap(page,X);
+  await expect(note).toHaveText('You are already here.');
+
+  // A little to the right, as near as the triggers let you look.
+  for (let i=0; i<6; i++) await tap(page,R2);
+  await tap(page,L2);
+  const before = await at(page);
+  // On a slow machine a short push may not reach the next tile yet.
+  await expect(async () => {
+    await stick(page,.6,0);
+    await page.waitForTimeout(200);
+    await stick(page,0,0);
+    await tap(page,X);
+    await expect(map).toBeHidden({timeout:1500});
+  }).toPass({timeout:30_000});
+  await expect.poll(async () => (await at(page))[0]).toBeGreaterThan(before[0]);
+
+  await press(page,TOUCHPAD);
+  await expect(map).toBeVisible();
+  await press(page,TOUCHPAD,false);
+  await tap(page,TOUCHPAD);
+  await expect(map).toBeHidden();
+  await tap(page,OPTIONS);
+  await select(page,'.game-menu-pane','Map');
+  await expect(map).toBeVisible();
+  await tap(page,CIRCLE);
+  await expect(map).toBeHidden();
+});
+
+test('the mouse drags, zooms and clicks a place on the map', async ({page}) => {
+  test.setTimeout(90_000);
+  await enter(page,false);
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane').getByText('Map',{exact:true}).click();
+  const map = page.getByRole('dialog',{name:'Map'});
+  await expect(map).toBeVisible();
+  await expect(map.locator('.gp-hints')).toBeHidden();
+  await expect.poll(() => colours(page),{timeout:15_000}).toBeGreaterThan(2);
+  const box = await map.locator('.map-view').boundingBox();
+  const middle = [box.x+box.width/2, box.y+box.height/2];
+  await page.mouse.move(...middle);
+  await page.mouse.wheel(0,-600); // as a busy page gets six turns of the wheel
+  await page.mouse.down();
+  await page.mouse.move(middle[0]-200,middle[1],{steps:5});
+  await page.mouse.up();
+  await expect(map).toBeVisible(); // Dragging walks nowhere.
+  await map.getByRole('button',{name:'Me'}).click();
+  const before = await at(page);
+  await page.mouse.click(middle[0]+18*2,middle[1]);
+  await expect(map).toBeHidden();
+  await expect.poll(async () => (await at(page))[0]).toBe(before[0]+2);
+  await page.locator('.game-menu-btn').click();
+  await page.locator('.game-menu-pane').getByText('Map',{exact:true}).click();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect(map).toBeHidden();
+});

@@ -73,8 +73,8 @@ function slotSpells(): BarSpell[] {
 }
 
 export function bindCombat(client: GameClient, world: GameWorld, restrict: boolean | (() => boolean) = false,
-  chase?: { readonly movementRevision?: number; beforeTarget(): void; deliberateTarget(): void; stopChase(): void },
-  channelLists?: ChannelListRequests): CombatBindingHandle {
+  chase?: { readonly movementRevision?: number; readonly modes?: { readonly state: { readonly chase: boolean } }; beforeTarget(): void; deliberateTarget(): void; stopChase(): void },
+  channelLists?: ChannelListRequests, movesOtherwise?: () => void): CombatBindingHandle {
   const protocol = client.getProtocol();
   // A controller that loads mid-session starts restricting targets to monsters then.
   const restrictTargets = () => typeof restrict === 'function' ? restrict() : restrict;
@@ -159,6 +159,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     }
     chase?.beforeTarget();
     if (send(protocol.actions.buildAttack(id)) && deliberate) chase?.deliberateTarget();
+    if (chase?.modes?.state.chase) movesOtherwise?.(); // The chase walks now.
   }
   // Without a shared queue the host calls confirmStop on every channel list.
   let barrierTimer: ReturnType<typeof setTimeout> | undefined;
@@ -249,10 +250,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   };
   const followTarget = (id: number): boolean => {
     if (client.getState() !== 'in_game' || id === world.playerCreatureId || !world.getAllCreatures().some((c) => c.id === id)) return false;
+    movesOtherwise?.();
     releaseAttack();
     return send(protocol.actions.buildFollow(id));
   };
   const stopAll = (): void => {
+    movesOtherwise?.();
     releaseAttack();
     send(protocol.actions.buildCancelMove());
   };

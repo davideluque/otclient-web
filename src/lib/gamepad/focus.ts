@@ -2,6 +2,7 @@ import { Direction } from '../player';
 import { keepInView, onPadChange, showHints, watchFade, type Hint, type PadInput, type PadInputDetail } from '../ui/gamePanel';
 import { markSyntheticBack } from '../syntheticBack';
 import { buttonName, onFamilyChange } from './buttonNames';
+import { quickWords, savedPhrases } from './quickWords';
 
 const dialogs = [
   'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
@@ -197,8 +198,9 @@ export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLText
   let shifted = false;
   let symbols = false;
   panel.el.classList.add('pad-keyboard');
+  if (field.dataset.padWords !== undefined) panel.el.classList.add('with-words');
   const append = (char: string) => {
-    if (field.maxLength >= 0 && value.length >= field.maxLength) return;
+    if (field.maxLength >= 0 && value.length + char.length > field.maxLength) return;
     value += char;
     show();
   };
@@ -213,6 +215,13 @@ export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLText
     const rows = numeric ? ['123', '456', '789', '0'] : symbols
       ? ['!"#$%&\'()*', '+,-./:;<=>', '?@[\\]^_`', '{|}~']
       : ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', '.,-_@!?'];
+    // Only what is said gets words: a field for a password or a name does not ask for them.
+    for (const words of field.dataset.padWords === undefined ? [] : [quickWords, savedPhrases()]) {
+      if (!words.length) continue;
+      const row = makeRow();
+      row.classList.add('pad-words');
+      for (const word of words) panel.button(word, () => append(/\S$/.test(value) && word !== '?' ? ' ' + word : word), row);
+    }
     for (const chars of rows) {
       const row = makeRow();
       for (const char of shifted && !symbols ? chars.toUpperCase() : chars) {

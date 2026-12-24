@@ -17,7 +17,7 @@ html.tv-layout {
 html.tv-modal-open .hud::before {height:calc(168*var(--hud-u))}
 @media (min-width:900px) and (min-height:500px) {
   html.tv-layout .settings-panel,html.tv-layout .inventory-screen,html.tv-layout .outfit-dialog,html.tv-layout .gp-card {--gp-u:var(--list-u)}
-  html.tv-layout .pad-layout {--gp-u:var(--layout-u)}
+  html.tv-layout .pad-layout,html.tv-layout .pad-keyboard.with-words {--gp-u:var(--layout-u)}
   .tv-layout .settings-panel {top:var(--panel-middle);height:min(calc(648*var(--gp-u)),var(--panel-room))}
 }
 @media (max-width:899px), (max-height:499px) {

@@ -86,7 +86,7 @@ export function createFullChatView(
       </div>
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
       <div class="full-chat-input-row">
-        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" autocomplete="off" />
+        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words autocomplete="off" />
         <button type="button" class="gp-button">Send</button>
       </div>
       <div class="full-chat-private">

@@ -361,6 +361,7 @@ function cutOff(panel) {
 /** Every panel at every text size (#802): inside the margins of the screen, below the status, and nothing cut off. */
 export async function checkPanels(page, info, width, height) {
   await page.setViewportSize({width,height});
+  await page.addInitScript(() => localStorage.setItem('jamera.pad.phrases',JSON.stringify(['Follow me, please']))); // Another row on the keyboard.
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));

@@ -17,6 +17,10 @@
   background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:#fff; line-height:calc(40*var(--gp-u)); white-space:nowrap }
 .pad-key-row { display:flex; justify-content:center }
 .pad-key-row button { box-sizing:border-box; width:calc(10% - 6*var(--gp-u)); min-height:calc(51*var(--gp-u)); margin:0 calc(3*var(--gp-u)) calc(6*var(--gp-u)); padding:0 }
+/* Words to say in one press, above the letters. Many saved phrases go on to the right. */
+.pad-words { justify-content:flex-start; overflow-x:auto; scrollbar-width:none }
+.pad-words::-webkit-scrollbar { display:none }
+.pad-words button { flex:1 0 auto; width:auto; max-width:60%; padding:0 calc(12*var(--gp-u)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .pad-key-actions { margin-top:calc(4*var(--gp-u)) }
 .pad-key-actions button { flex:1 1 auto; width:auto }
 .pad-key-actions [data-shortcut="triangle"] { width:22% }

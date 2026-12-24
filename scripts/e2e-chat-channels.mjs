@@ -143,6 +143,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     const errors = watchErrors(page);
     await page.setViewportSize({ width, height });
     await page.addInitScript(fakeController);
+    await page.addInitScript(() => localStorage.setItem('jamera.pad.phrases', JSON.stringify(['Follow me, please', 'Selling a sword, 90 gold', 'Anyone for a hunt? The bridge north of town is full of trolls again'])));
     await login76(page, '&tv=1');
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
     await tap(page, 9);
@@ -170,6 +171,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     // Square: the keyboard opens at once, Circle leaves it and stays in the chat.
     await tap(page, 2);
     await expect(page.getByRole('dialog', { name: 'Name of the player' })).toBeVisible();
+    await expect(page.locator('.pad-words')).toHaveCount(0);
     await shot('name');
     await tap(page, 1);
     await expect(page.locator('.pad-keyboard')).toHaveCount(0);
@@ -180,9 +182,15 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await tap(page, 9);
     await expect(active).toHaveText('b');
 
-    // The receiver answers while another tab is open.
-    await page.locator('.full-chat-input-row input').fill('psst');
-    await page.locator('.full-chat-input-row button').click();
+    // The receiver answers while another tab is open. Quick words write the message, but never offered a name (#810).
+    await select(page, '.full-chat', 'Message');
+    await shot('words');
+    await select(page, '.pad-keyboard', 'thanks');
+    await select(page, '.pad-keyboard', 'Follow me, please');
+    await tap(page, 9);
+    await expect(page.locator('.full-chat-input-row input')).toHaveValue('thanks Follow me, please');
+    await select(page, '.full-chat', 'Send');
+    await expect(page.locator('.full-chat-messages')).toContainText('You: thanks Follow me, please');
     await tap(page, 4);
     await expect(active).toHaveText('Help');
     await page.evaluate(() => {

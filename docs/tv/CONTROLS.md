@@ -158,6 +158,7 @@ The latest chat lines stay at the bottom left while you play: at most seven rows
 | ✕ | Selects: a tab, the message field (opens the keyboard), Send |
 | △ on the tabs | Closes that channel or private chat. Default always stays |
 | □, or the **+** tab | Asks for a player's name and starts a private chat with them |
+| ✕ on a word above the letters | Where you say something, the keyboard starts with quick words (hi, bye, yes, no, thanks, ? …) and your saved phrases. ✕ adds one to the line, Options is Done |
 | **#** | Lists every channel, to open one or open a closed one again |
 | Right stick | Scrolls the messages. New ones do not pull you down while you read further up |
 | ○ | Goes back: from the name or the list to the chat, then to the game |

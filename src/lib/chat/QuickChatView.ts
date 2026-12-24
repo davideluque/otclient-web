@@ -203,6 +203,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   const inputRow = document.createElement('div');
   inputRow.className = 'quick-chat-input-row';
   const inputEl = document.createElement('input');
+  inputEl.dataset.padWords = '';
   inputEl.type = 'text';
   inputEl.placeholder = 'Type a message…';
   inputEl.autocomplete = 'off';

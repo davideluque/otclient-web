@@ -412,18 +412,16 @@ export function bindRenderer(
       effectsLayer.addChild(sprite);
     }
 
-    const square = world.targetSquare;
-    if (square) {
-      const target = world.getCreature(square.creatureId);
-      if (target && target.z === world.playerZ) {
-        // Follow the creature through its glide, not its logical tile —
-        // renderPosFor is the same interpolation the creature sprite uses.
-        const p = renderPosFor(target, now);
-        const g = new Graphics();
-        g.rect(p.x * TILE_SIZE + 1, p.y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2)
-          .stroke({ color: tibiaColorToHex(square.color), width: 2 });
-        effectsLayer.addChild(g);
-      }
+    for (const [creatureId, square] of world.creatureSquares) {
+      const target = world.getCreature(creatureId);
+      if (!target || target.z !== world.playerZ) continue;
+      // Follow the creature through its glide, not its logical tile —
+      // renderPosFor is the same interpolation the creature sprite uses.
+      const p = renderPosFor(target, now);
+      const g = new Graphics();
+      g.rect(p.x * TILE_SIZE + 1, p.y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2)
+        .stroke({ color: tibiaColorToHex(square.color), width: 2 });
+      effectsLayer.addChild(g);
     }
   };
 
@@ -481,7 +479,7 @@ export function bindRenderer(
     const effectsActive = world.magicEffects.length > 0
       || world.animatedTexts.length > 0
       || world.distanceShots.length > 0
-      || world.targetSquare !== null;
+      || world.creatureSquares.size > 0;
     // Synchronize samples before deciding whether the rAF loop stays armed.
     // The pose key includes the exact set of moving creatures so starting or
     // finishing a glide repaints the walk/idle frame immediately.

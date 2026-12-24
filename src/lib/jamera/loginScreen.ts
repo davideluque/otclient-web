@@ -87,8 +87,12 @@ export interface MountOptions {
    * until the .dat-derived wire flags exist. `report` replaces the status
    * line while waiting. Rejection is shown as an
    * error and the character list re-enables.
+   *
+   * Everything the first picture needs belongs here too (#847): once the game
+   * connection opens the character stands in the world, seen or not.
+   * `abandoned` turns true when the player no longer waits for this entry.
    */
-  waitForReady?: (report: (progress: string) => void) => Promise<void>;
+  waitForReady?: (report: (progress: string) => void, character: CharacterInfo, abandoned: () => boolean) => Promise<void>;
 
   /**
    * Dev convenience: submit these credentials immediately on mount and
@@ -538,7 +542,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
           ui.statusEl.textContent = 'Loading game assets...';
           await opts.waitForReady((progress) => {
             if (generation === selectionGeneration) ui.statusEl.textContent = progress;
-          });
+          }, char, () => generation !== selectionGeneration);
         }
         if (generation !== selectionGeneration) return;
         await client.selectCharacter(char);

@@ -165,6 +165,13 @@ function wireDataFrom76Otb(parsedOtb: OtbFile): WireData {
   };
 }
 
+/** Changes whenever a sheet does: every file name carries a hash of its content. */
+function setIdOf(set: WebAssetSet): string {
+  let hash = 0x811c9dc5;
+  for (const name of set.sheets) for (let i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193);
+  return `${set.sheets.length}-${(hash >>> 0).toString(16)}`;
+}
+
 /** The atlas and wire data of a set whose sprites load on demand. */
 function openWebSet(set: WebAssetSet, limits: SheetLimits): { atlas: SpriteAtlas; wireData: WireData } {
   const named = <T>(name: string, parse: () => T): T => {
@@ -179,7 +186,7 @@ function openWebSet(set: WebAssetSet, limits: SheetLimits): { atlas: SpriteAtlas
   const wireData = named('items', () => parseItemKnowledge(set.items));
   setItemWireFlags(dat);
   const atlas = createStreamingAtlas({
-    dat, spriteCount: set.spriteCount, sheetCount: set.sheets.length, limits,
+    dat, spriteCount: set.spriteCount, sheetCount: set.sheets.length, setId: setIdOf(set), limits,
     load: (sheet) => loadSheet(`${set.base}/${set.sheets[sheet]}`),
   });
   return { atlas, wireData };

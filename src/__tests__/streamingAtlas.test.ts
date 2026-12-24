@@ -19,12 +19,12 @@ import { createStreamingAtlas, type SceneView } from '../lib/webAssets/streaming
 type Load = (sheet: number) => Promise<LoadedSheet>;
 const image = (): ImageBitmap => ({ width: 512, height: 512, close: vi.fn() }) as unknown as ImageBitmap;
 
-function setup(things: Uint8Array<ArrayBuffer>, sprites: Uint8Array[], over: { load?: Load; textures?: number; poseBytes?: number } = {}) {
+function setup(things: Uint8Array<ArrayBuffer>, sprites: Uint8Array[], over: { load?: Load; textures?: number; images?: number; poseBytes?: number } = {}) {
   const frames: Array<() => void> = [];
   const load = vi.fn<Load>(over.load ?? (async () => ({ image: image(), bytes: 1 })));
   const atlas = createStreamingAtlas({
     dat: parseThings(things.buffer), spriteCount: sprites.length, sheetCount: Math.ceil(sprites.length / CELLS_PER_SHEET),
-    limits: { textures: over.textures ?? 50, images: 50, poseBytes: over.poseBytes ?? 1 << 24 },
+    limits: { textures: over.textures ?? 50, images: over.images ?? 50, poseBytes: over.poseBytes ?? 1 << 24 },
     load, nextFrame: (run) => frames.push(run),
     readCells: (cells, width, height) => {
       const out = new Uint8Array(width * height * 4);
@@ -328,4 +328,77 @@ it('fills waiting item pictures without holding on to every canvas a pane threw 
   } finally {
     getContext.mockRestore();
   }
+});
+
+it('says what the picture on screen was drawn from, and loads that ahead of the next visit (#847)', async () => {
+  const first = setup(things, sprites);
+  expect(first.atlas.stream.pictureNeed()).toBeNull(); // No scene, nothing to remember.
+  const shown: Texture[] = [];
+  first.atlas.stream.bindScene(viewOf({ visit: (use) => shown.forEach((t) => use(t, SheetPriority.Visible)) }));
+  const nodes = new CreatureSprites();
+  const me = creature({ head: 10 });
+  shown.push(first.atlas.get(1)!, first.atlas.get(CELLS_PER_SHEET + 1)!);
+  draw(first.atlas, me, nodes);
+  await first.settle();
+  shown.push(draw(first.atlas, me, nodes)[0].texture);
+  // Something outside the view is not part of the picture.
+  first.atlas.get(2 * CELLS_PER_SHEET + 1, SheetPriority.Likely);
+  const need = first.atlas.stream.pictureNeed()!;
+  expect(need.textures).toEqual([0, 1]);
+  expect(need.set).toBe('');
+  // What was remembered of another set of pictures is worth nothing here.
+  expect(first.atlas.stream.preload({ ...need, set: 'older' })).toEqual({ ready: 0, needed: 0 });
+  expect(need.images.length).toBeGreaterThan(0);
+
+  // The next time the page is opened, before any scene exists.
+  const next = setup(things, sprites);
+  expect(next.atlas.stream.preload(need)).toEqual({ ready: 0, needed: need.textures.length + need.images.length });
+  await next.settle();
+  expect(next.atlas.stream.preload(need)).toEqual({ ready: need.textures.length + need.images.length, needed: need.textures.length + need.images.length });
+  expect(next.upload).toHaveBeenCalledTimes(need.textures.length);
+  const loads = next.load.mock.calls.length;
+
+  // Then the scene: its picture is complete in the first frame, with nothing left to fetch.
+  const done = vi.fn();
+  next.atlas.stream.onFirstPicture = done;
+  const there: Texture[] = [next.atlas.get(1)!, next.atlas.get(CELLS_PER_SHEET + 1)!];
+  next.atlas.stream.bindScene(viewOf({ visit: (use) => there.forEach((t) => use(t, SheetPriority.Visible)) }));
+  next.atlas.stream.sceneDrawn();
+  expect(done).toHaveBeenCalledTimes(1);
+  expect(next.load.mock.calls.filter(([sheet]) => need.textures.includes(sheet) || need.images.includes(sheet))).toHaveLength(loads);
+  // The creature's picture is painted from sheets that are already in memory: one frame, no request.
+  const again = new CreatureSprites();
+  draw(next.atlas, me, again);
+  await next.settle();
+  expect(draw(next.atlas, me, again)).toHaveLength(1);
+  expect(next.load.mock.calls.filter(([sheet]) => need.images.includes(sheet)).length).toBe(need.images.length);
+});
+
+it('preloads no more than memory holds, and ignores sheets this set does not have (#847)', async () => {
+  const { atlas, load, settle } = setup(things, sprites, { textures: 2 });
+  const progress = atlas.stream.preload({ set: '', textures: [0, 1, 2, 9999, -1], images: [1.5, 0] });
+  expect(progress.needed).toBe(3);
+  await settle();
+  expect(atlas.stream.preload({ set: '', textures: [0, 1, 2, 9999, -1], images: [1.5, 0] })).toEqual({ ready: 3, needed: 3 });
+  expect(load.mock.calls.map(([sheet]) => sheet).sort()).toEqual([0, 1]);
+});
+
+it('a remembered sheet that keeps failing does not hold the others in memory (#847)', async () => {
+  const closed: number[] = [];
+  const many = [...sprites, ...Array.from({ length: 4 * CELLS_PER_SHEET }, () => solid(1, 2, 3))];
+  const { atlas, settle } = setup(things, many, {
+    images: 2,
+    load: async (sheet) => {
+      if (sheet === 0) throw new Error('gone');
+      return { image: { width: 512, height: 512, close: () => closed.push(sheet) } as unknown as ImageBitmap, bytes: 1 };
+    },
+  });
+  const need = (...images: number[]) => ({ set: '', textures: [], images });
+  expect(atlas.stream.preload(need(0, 1))).toEqual({ ready: 0, needed: 2 });
+  await settle();
+  // Sheet 0 never comes. Sheet 1 came, and goes when memory is needed for the next ones.
+  expect(atlas.stream.preload(need(0, 1)).ready).toBe(1);
+  atlas.stream.preload(need(2, 3));
+  await settle();
+  expect(closed).toEqual([1]);
 });

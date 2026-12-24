@@ -55,6 +55,12 @@ export interface StreamStats {
 }
 
 /** The parts of an atlas only a streamed set has. */
+/**
+ * The sheets a picture was drawn from: on the GPU for tiles, decoded in memory for coloured
+ * creatures. Sheet numbers mean something only within the set of pictures they come from.
+ */
+export interface PictureNeed { set: string; textures: number[]; images: number[] }
+
 export interface SpriteStream {
   readonly walkStepMs: number;
   /** The renderer is ready: `upload` puts a texture source on the GPU now. */
@@ -78,6 +84,13 @@ export interface SpriteStream {
   paintCreature(canvas: HTMLCanvasElement, look: CreatureLook, direction: number, painted?: () => void): boolean;
   /** How much of the session's first picture is there; null once it is complete. */
   firstPicture(): { ready: number; needed: number } | null;
+  /** What the picture on screen now was drawn from, to remember for the next visit. Null without a scene. */
+  pictureNeed(): PictureNeed | null;
+  /**
+   * Load a remembered picture's sheets before its scene exists, so that the scene is complete in
+   * its first frame. Says how far that is; call it again to follow. Never more than memory holds.
+   */
+  preload(need: PictureNeed): { ready: number; needed: number };
   onFirstPicture: ((ms: number) => void) | null;
   readonly stats: StreamStats;
 }
@@ -86,6 +99,8 @@ export interface StreamingAtlasOptions {
   dat: DatFile;
   spriteCount: number;
   sheetCount: number;
+  /** Names this set of pictures: what was remembered of another set is not loaded. */
+  setId?: string;
   limits: SheetLimits;
   load: (sheet: number) => Promise<LoadedSheet>;
   /** Replaced in tests, which have no canvas. */
@@ -132,7 +147,7 @@ class SheetTexture extends Texture {
   }
 }
 
-interface StoredPose extends CreaturePose { bytes: number }
+interface StoredPose extends CreaturePose { bytes: number; sheets: readonly number[] }
 
 export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtlas & { stream: SpriteStream } {
   const { dat, spriteCount, limits } = options;
@@ -160,6 +175,8 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
   let pictureNeeded = 0;
   let firstPictureMs: number | null = null;
   let commonRequested = false;
+  /** Images asked for ahead of a scene that have not come yet. */
+  const preloading = new Set<number>();
 
   const used = (): { sheets: Set<number>; textures: Set<Texture> } => {
     const seen = { sheets: new Set<number>(), textures: new Set<Texture>() };
@@ -303,7 +320,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
         alphaMode: 'premultiply-alpha-on-upload', scaleMode: 'nearest',
       }),
     });
-    poses.set(key, { texture, displacement, bytes: pixels.length });
+    poses.set(key, { texture, displacement, bytes: pixels.length, sheets: [...sheetsOf(plan.sprites)] });
     poseBytes += pixels.length;
     if (poseBytes > limits.poseBytes) evictPoses();
   }
@@ -484,6 +501,39 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       if (outstanding === null) return null;
       pictureNeeded = Math.max(pictureNeeded, outstanding);
       return { ready: pictureNeeded - outstanding, needed: pictureNeeded };
+    },
+    pictureNeed: () => {
+      if (!view) return null;
+      const shown = new Set<Texture>(), textureSheets = new Set<number>(), imageSheets = new Set<number>();
+      view.visit((texture, priority) => {
+        if (priority > SheetPriority.OtherFloor) return;
+        shown.add(texture);
+        if (texture instanceof SheetTexture) textureSheets.add(texture.sheet);
+      });
+      for (const pose of poses.values()) if (pose !== 'empty' && shown.has(pose.texture)) pose.sheets.forEach((sheet) => imageSheets.add(sheet));
+      const sorted = (sheets: Set<number>) => [...sheets].sort((a, b) => a - b);
+      return { set: options.setId ?? '', textures: sorted(textureSheets), images: sorted(imageSheets) };
+    },
+    preload: (need) => {
+      if (need.set !== (options.setId ?? '')) return { ready: 0, needed: 0 };
+      // The list comes from storage, and maybe from another set of pictures.
+      const known = (sheets: readonly number[], most: number) =>
+        [...new Set(sheets)].filter((sheet) => Number.isInteger(sheet) && sheet >= 0 && sheet < options.sheetCount).slice(0, most);
+      const textureSheets = known(need.textures, limits.textures), imageSheets = known(need.images, limits.images);
+      let ready = 0;
+      for (const sheet of textureSheets) {
+        store.wantTexture(sheet, SheetPriority.Visible);
+        if (store.isOnGpu(sheet)) ready++;
+      }
+      for (const sheet of imageSheets) {
+        if (store.image(sheet)) ready++;
+        else if (!preloading.has(sheet)) {
+          preloading.add(sheet);
+          // One by one: a sheet that keeps failing must not hold the others in memory.
+          store.withImages([sheet], SheetPriority.Visible, () => preloading.delete(sheet));
+        }
+      }
+      return { ready, needed: textureSheets.length + imageSheets.length };
     },
     get stats() {
       return {

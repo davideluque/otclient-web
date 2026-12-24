@@ -258,6 +258,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       render();
       return;
     }
+    if (typeof cursor.place === 'number' && !containers.get(cursor.place)) return; // The backpack is still on its way: keep holding.
     const { from, ref, amount: count } = carried;
     const still = stillThere(from, carried);
     carried = null;
@@ -553,9 +554,12 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     for (const id of opened) if (!containers.get(id) && !opening.has(id)) { opened.delete(id); mine.delete(id); }
     render();
   }
+  const resized = () => { tallest = 0; body.style.minHeight = ''; };
+  window.addEventListener('resize', resized);
   function close(): void {
     if (closed) return;
     closed = true;
+    window.removeEventListener('resize', resized);
     stopContainers(); stopWorn(); stopNames();
     sheet?.close();
     el.remove();

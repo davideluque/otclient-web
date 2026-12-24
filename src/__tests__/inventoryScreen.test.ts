@@ -420,4 +420,18 @@ describe('inventory screen', () => {
     t.press('back');
     expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack']);
   });
+
+  it('keeps holding an item over a backpack that has not come yet', () => {
+    const t = setup({}, false);
+    t.equipment.set(6, { id: SWORD }); t.wear();
+    point(t.screen.el, 'worn', 3);
+    if (!t.hints().includes('Cancel')) t.press('square');
+    const cell = t.screen.el.querySelector<HTMLElement>('.inv-cell[data-place="0"]')!;
+    cell.click(); t.press('square');
+    expect(t.sent.map(p => p[0])).toEqual(['use']);
+    expect(t.hints()).toContain('Cancel');
+    t.show(0, []);
+    t.press('square');
+    expect(t.sent.at(-1)?.[0]).toBe('move');
+  });
 });

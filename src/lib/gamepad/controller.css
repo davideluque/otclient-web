@@ -114,7 +114,8 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .inv-own { display:flex; flex:none }
 .inv-body > .inv-section { flex:none; margin-left:calc(24*var(--gp-u)); display:flex; flex-direction:column; min-height:0 }
 .inv-own > .inv-section + .inv-section { margin-left:calc(24*var(--gp-u)) }
-.inv-section h3 { display:flex; justify-content:space-between; margin:0 0 calc(4*var(--gp-u)); color:var(--gp-soft); font:700 calc(18*var(--gp-u))/1.3 var(--gp-font) }
+/* No width of its own: a long bag name is cut, the grids stay where they are. */
+.inv-section h3 { width:0; min-width:100%; display:flex; justify-content:space-between; margin:0 0 calc(4*var(--gp-u)); color:var(--gp-soft); font:700 calc(18*var(--gp-u))/1.3 var(--gp-font) }
 .inv-section h3 .inv-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .inv-section h3 .inv-path { font-weight:400 }
 .inv-section h3 .inv-count { flex:none; margin-left:1em }

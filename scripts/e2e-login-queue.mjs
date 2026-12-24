@@ -5,7 +5,7 @@ import {mockAssets} from './mock-assets.mjs';
 for (const cancel of [false, true]) {
   test(cancel ? 'a controller can cancel the server queue' : 'the server queue counts down and retries once', async ({page}) => {
     const games = [];
-    page.on('websocket', ws => { if (ws.url().endsWith('/game')) games.push(ws); });
+    page.on('websocket', ws => { if (new URL(ws.url()).pathname === '/game') games.push(ws); });
     await page.setViewportSize({width:1280,height:720});
     await page.addInitScript(fakeController);
     for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));

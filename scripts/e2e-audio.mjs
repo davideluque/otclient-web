@@ -51,7 +51,7 @@ async function traceMusic(page) {
   });
   page.on('requestfailed',request => record('request failed',{url:request.url(),reason:request.failure()?.errorText}));
   page.on('console',message => { if (/\[vite\]/.test(message.text())) record('vite',{text:message.text()}); });
-  page.on('websocket',socket => { if (socket.url().endsWith('/game')) socket.on('close',() => record('game socket closed')); });
+  page.on('websocket',socket => { if (new URL(socket.url()).pathname === '/game') socket.on('close',() => record('game socket closed')); });
   return timeline;
 }
 

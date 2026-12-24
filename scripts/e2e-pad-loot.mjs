@@ -276,7 +276,7 @@ for (const [width,height,heldAtFocus] of [[1280,720,false],[390,844,false],[1280
     let queueReply = false;
     const queued = [];
     let deliver;
-    await page.routeWebSocket('**/game', ws => {
+    await page.routeWebSocket(/\/game(\?|$)/, ws => {
       const server = ws.connectToServer();
       deliver = data => ws.send(data);
       server.onMessage(data => { if (queueReply) queued.push(data); else ws.send(data); });

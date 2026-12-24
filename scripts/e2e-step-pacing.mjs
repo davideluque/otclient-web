@@ -135,7 +135,7 @@ test('the mock executes an already queued request at each grass and road deadlin
   // proxy delivers each confirmation. A stalled browser frame cannot make
   // a late keyboard poll look like a late server timer in this measurement.
   let executed = 0;
-  await page.routeWebSocket('**/game', route => {
+  await page.routeWebSocket(/\/game(\?|$)/, route => {
     const server = new WebSocket(route.url(), { origin: new URL(page.url()).origin });
     let east;
     route.onMessage(packet => {
@@ -151,7 +151,8 @@ test('the mock executes an already queued request at each grass and road deadlin
       executed++;
       if (executed < 4) server.send(east);
     });
-    server.on('message', packet => {
+    server.on('message', (packet, binary) => {
+      if (!binary) { route.send(String(packet)); return; } // The proxy's own words, not the game's.
       read(packet);
       route.send(packet);
     });

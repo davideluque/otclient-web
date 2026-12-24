@@ -153,9 +153,13 @@ export function createGameMenu(
   btn.addEventListener('click', () => { if (isOpen()) close(); else open(); });
   backdrop.addEventListener('click', close);
   hints.addEventListener('pad-input', event => {
-    if ((event as CustomEvent<PadInputDetail>).detail.input !== 'back') return;
+    const { input } = (event as CustomEvent<PadInputDetail>).detail;
+    if (input !== 'back' && input !== 'activate') return;
     event.preventDefault();
-    close();
+    if (input === 'back') { close(); return; }
+    // A pointer that pressed the title took the selection away.
+    if (!list.contains(document.activeElement)) selectFirst();
+    else (document.activeElement as HTMLElement).click();
   });
   const stopPad = onPadChange(() => {
     if (!isOpen()) return;

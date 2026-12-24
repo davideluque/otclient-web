@@ -67,3 +67,18 @@ it('closes when Back in its line of hints is clicked', () => {
   expect(menu.el.querySelector('.game-menu-pane')!.classList.contains('open')).toBe(false);
   menu.destroy();
 });
+
+it('opens the selected entry when Select is clicked, and selects one first if none is', () => {
+  document.documentElement.className = 'pad-input';
+  let opened = 0;
+  const menu = createGameMenu([{...item('Skills','a'), onSelect: () => { opened++; }}], document.body, () => button => button.toUpperCase());
+  menu.open();
+  const select = () => Array.from(menu.el.querySelectorAll<HTMLElement>('.gp-hints span')).find(el => el.textContent === 'Select')!.click();
+  (document.activeElement as HTMLElement).blur(); // The remote's pointer pressed the title.
+  select();
+  expect(document.activeElement?.textContent).toBe('Skills');
+  expect(opened).toBe(0);
+  select();
+  expect(opened).toBe(1);
+  menu.destroy();
+});

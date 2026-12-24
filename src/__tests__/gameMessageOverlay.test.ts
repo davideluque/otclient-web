@@ -57,6 +57,21 @@ describe('game message overlay', () => {
     overlay.destroy();
   });
 
+  it('stands above chat lines it would cover, and stays low beside them', () => {
+    const overlay = createGameMessageOverlay();
+    const chat = document.body.appendChild(document.createElement('div'));
+    chat.className = 'chat-glance-stack';
+    chat.textContent = 'Hello';
+    // happy-dom lays the notice out as an empty box at the origin.
+    chat.getBoundingClientRect = () => ({ left: -10, right: 10, top: -10, bottom: 10 }) as DOMRect;
+    overlay.show('statusSmall', 'You are exhausted.');
+    expect(overlay.el.style.bottom).toBe(`${innerHeight + 18}px`);
+    chat.getBoundingClientRect = () => ({ left: 20, right: 30, top: -10, bottom: 10 }) as DOMRect;
+    overlay.show('statusSmall', 'There is no way.');
+    expect(overlay.el.style.bottom).toBe('');
+    overlay.destroy();
+  });
+
   it('stands above the Talk panel while that is open', () => {
     const overlay = createGameMessageOverlay();
     const talk = document.body.appendChild(document.createElement('section'));

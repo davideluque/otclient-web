@@ -265,6 +265,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
   });
 
   test('a short server message is one line near the bottom, clear of everything else at ' + width, async ({page}, info) => {
+    test.setTimeout(120_000);
     await enter(page,width,height);
     const server = (kind,text) => hear(page, 0xb4, kind, ...str(text));
     const notice = page.locator('.game-message-overlay .message'), chat = page.locator('.chat-glance-stack');
@@ -292,10 +293,16 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       expect(b.height).toBeLessThan(height * .07);
       expect(b.y).toBeGreaterThan(height * .6);
       for (const other of others) expect(overlap(b,other)).toBe(false);
-      if (size === '2') await page.screenshot({path:info.outputPath('notice-' + width + '.png')});
       await expect(notice).toHaveCount(0,{timeout:4000});
       await page.waitForTimeout(2100); // after that a repeat is news again
     }
+    await page.evaluate(() => {
+      const later = window.setTimeout;
+      window.setTimeout = (run, ms, ...rest) => later(run, ms === 2000 ? 15000 : ms, ...rest); // Time for the picture.
+    });
+    await server(0x17,'You are exhausted.');
+    await page.waitForTimeout(500); // it fades in
+    await page.screenshot({path:info.outputPath('notice-' + width + '.png')});
   });
 
   test('the target has thin red corners and damage numbers stay off names at ' + width, async ({page}, info) => {

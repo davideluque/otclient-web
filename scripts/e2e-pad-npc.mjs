@@ -29,12 +29,14 @@ async function enter(page, width = 1280, height = 720) {
   await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId));
 }
 
-/** Left stick east until the server confirms `x`, then let go and wait for the step to settle. */
+/** One D-pad press a tile, so a slow machine never walks past `x`. */
 async function walkEastTo(page, x) {
-  await page.evaluate(() => { window.testPad.axes[0] = 1; });
-  try { await page.waitForFunction(x => window.jameraWorld.playerX >= x, x); }
-  finally { await page.evaluate(() => { window.testPad.axes[0] = 0; }); }
-  await page.waitForTimeout(600);
+  const at = () => page.evaluate(() => window.jameraWorld.playerX);
+  for (let from = await at(); from < x; from = await at()) {
+    await tap(page, 15);
+    await page.waitForFunction(from => window.jameraWorld.playerX > from, from);
+    await page.waitForTimeout(600);
+  }
   return page.evaluate(() => window.jameraWorld.playerX);
 }
 
@@ -62,9 +64,16 @@ async function r3(page) {
   }));
 }
 
-/** D-pad right until `answer` is selected. */
+/** D-pad right, and down at the end of a row, until `answer` is selected. */
 async function choose(page, answer) {
-  for (let i = 0; i < 12 && await focused(page) !== answer; i++) await tap(page, 15);
+  for (let i = 0; i < 24; i++) {
+    const before = await focused(page);
+    if (before === answer) return;
+    await tap(page, 15);
+    if (await focused(page) !== before) continue;
+    await tap(page, 13);
+    for (let j = 0; j < 8 && await focused(page) !== answer; j++) await tap(page, 14); // back to the row's start
+  }
   expect(await focused(page)).toBe(answer);
 }
 
@@ -159,6 +168,7 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
 });
 
 test('the Talk panel scrolls back with the right stick and never changes size (#774)', async ({page}, info) => {
+  test.setTimeout(180_000); // Pictures at 1920 take a busy machine long.
   await enter(page, 1920, 1080);
   const x = await walkEastTo(page, 104);
   await sayRaw(page, 'fixture npc');
@@ -197,11 +207,14 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
   await page.screenshot({path:info.outputPath('talk-new-message.png')});
   // A short server message stands on the panel, not on its text (#773).
   const above = await page.evaluate(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...rest) => later(run, ms === 2000 ? 15000 : ms, ...rest); // Time for the picture.
     const text = 'You are exhausted.';
     window.gameSocket.dispatchEvent(new MessageEvent('message',
       {data:new Uint8Array([text.length + 4, 0, 0xb4, 0x17, text.length, 0, ...Array.from(text, c => c.charCodeAt(0))]).buffer}));
     return document.querySelector('.game-message-overlay .message').getBoundingClientRect().bottom;
   });
+  await page.waitForTimeout(500); // it fades in
   await page.screenshot({path:info.outputPath('talk-notice.png')});
   expect(above).toBeLessThanOrEqual(size.y);
   await stick(1);

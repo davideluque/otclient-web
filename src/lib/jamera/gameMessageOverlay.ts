@@ -70,7 +70,11 @@ function classNameFor(messageClass: TextMessageKind): string {
   return 'status';
 }
 
-/** One message near the bottom of the screen: the next one takes its place (#773). */
+function overlap(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** One message near the bottom of the screen: the next one takes its place (#773). It stands on the Talk panel or the chat preview when it would cover them. */
 export function createGameMessageOverlay(parent: HTMLElement = document.body): GameMessageOverlayHandle {
   ensureStyles();
   const el = document.createElement('div');
@@ -95,10 +99,12 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       message.className = `message ${classNameFor(messageClass)}${reading ? ' reading' : ''}`;
       message.textContent = text;
       el.classList.toggle('reading', reading);
-      // The Talk panel has the bottom of the screen: stand on it.
-      const talk = document.querySelector('.npc-talk:not([hidden])')?.getBoundingClientRect();
-      el.style.bottom = talk ? `${Math.round(window.innerHeight - talk.top) + 8}px` : '';
+      el.style.bottom = '';
       el.replaceChildren(message);
+      const talk = document.querySelector('.npc-talk:not([hidden])');
+      const chat = reading ? null : document.querySelector('.chat-glance-stack:not(.idle)');
+      const below = talk ?? (chat && overlap(message.getBoundingClientRect(), chat.getBoundingClientRect()) ? chat : null);
+      if (below) el.style.bottom = `${Math.round(window.innerHeight - below.getBoundingClientRect().top) + 8}px`;
       clearTimeout(timer);
       timer = setTimeout(() => el.replaceChildren(), messageTtl(reading, text));
     },

@@ -2,6 +2,7 @@ import type { WirePosition } from '../net/common/types';
 import type { Explained, ExplainedSettingsEntry, SettingsSlider } from '../settingsPane';
 import { createSoundOutput } from './soundOutput';
 import { showStorageNotice } from '../storageNotice';
+import { createEffects } from '../audio/effects';
 import type { startMusic } from '../audio/player';
 
 const key = 'jamera.audio.v1';
@@ -9,17 +10,21 @@ const defaultVolume = 12;
 
 export function bindSoundSettings(tv: boolean, position: () => WirePosition, world: string, refresh = () => {},
   controller: boolean | (() => boolean) = tv) {
-  const values = {music: defaultVolume, effects: 0, mute: !tv};
+  // Quiet on a TV, silent on a phone until the player wants them.
+  const defaultEffects = tv ? 40 : 0;
+  const values = {music: defaultVolume, effects: defaultEffects, mute: !tv, sounds: 1};
   const validVolume = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (saved && typeof saved.mute === 'boolean' && validVolume(saved.music) && validVolume(saved.effects)) {
       values.music = saved.music;
-      values.effects = saved.effects;
+      // Before there were effects (#822) the slider had no use and saved 0 by itself.
+      if (saved.sounds || saved.effects) values.effects = saved.effects;
       values.mute = saved.mute;
     }
   } catch { /* Device settings can be unavailable. */ }
+  const effects = createEffects(() => values.effects);
   let player: ReturnType<typeof startMusic> | null = null;
   let pending: ReturnType<typeof createSoundOutput> | undefined;
   let generation = 0;
@@ -82,12 +87,12 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition, wor
     },
     volume,
     {
-      kind: 'slider', section: 'Sound', label: 'Effects volume', min: 0, max: 100, unit: '%', defaultValue: 0,
-      hint: 'Saved for sound effects, which arrive in a later update.',
+      kind: 'slider', section: 'Sound', label: 'Effects volume', min: 0, max: 100, unit: '%', defaultValue: defaultEffects,
+      hint: 'Short, quiet sounds for hits, healing, spells, loot and a new level. 0% turns them off.',
       get: () => values.effects,
-      set(value) { values.effects = value; save(); },
+      set(value) { values.effects = value; save(); effects.play('loot'); }, // Hear how loud it is.
     },
   ];
   void update();
-  return {entries, destroy() { disposed = true; generation++; stop(); }};
+  return {entries, effects, destroy() { disposed = true; generation++; stop(); effects.destroy(); }};
 }

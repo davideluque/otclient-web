@@ -1,5 +1,6 @@
 import { createMapWalk } from './mapWalk';
 import { openMapScreen, type MapScreen } from './mapScreen';
+import { createEffectEvents } from '../audio/effectEvents';
 import { bindSoundSettings } from './soundSettings';
 import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
@@ -400,6 +401,8 @@ const login = mountLoginScreen(root, {
       tvMode, () => ({x: world.playerX, y: world.playerY, z: world.playerZ}),
       character?.worldName ?? '', () => settingsPane?.refresh(), () => controller !== null,
     );
+    const effectEvents = createEffectEvents(name => soundSettings?.effects.play(name));
+    world.onCreatureHurt = id => effectEvents.struck(id, teardownCombat?.targetId ?? 0);
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
       removedThisSession = true;
@@ -421,6 +424,7 @@ const login = mountLoginScreen(root, {
       onSmallStatus: text => controller?.refuseLoot(text),
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
+      onHeard: (name, text) => { if (name === world.getCreature(world.playerCreatureId)?.name) effectEvents.said(text); },
       channelLists,
     });
     teardownInventory?.destroy();
@@ -712,6 +716,7 @@ const login = mountLoginScreen(root, {
     ], stats => {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
       noticeOutfit();
+      effectEvents.stats(stats);
       controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null);
     controller?.stampMenu();

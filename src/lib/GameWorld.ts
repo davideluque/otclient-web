@@ -145,6 +145,8 @@ export class GameWorld {
   onCreatureDied: ((creature: WorldCreature) => void) | null = null;
   /** The player changed how they look. */
   onSelfOutfit: (() => void) | null = null;
+  /** Called when a creature loses health. */
+  onCreatureHurt: ((id: number) => void) | null = null;
 
   /**
    * Callback when the server cancels a walk (0xB5). The movement binding
@@ -835,6 +837,7 @@ export class GameWorld {
     this.touch(ev.creatureId);
     const wc = this.creatures.get(ev.creatureId);
     if (wc) {
+      if (ev.healthPercent < wc.health) this.onCreatureHurt?.(wc.id);
       wc.health = ev.healthPercent;
       this.creatureRevision++;
     }

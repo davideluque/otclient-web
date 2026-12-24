@@ -53,6 +53,8 @@ export interface ChatBindingOptions {
   onHitBy?: (attacker: string) => void;
   /** Is an NPC of this name in view? Its {keywords} are then highlighted. */
   isNpc?: (name: string) => boolean;
+  /** Everything said out loud nearby. */
+  onHeard?: (name: string, text: string) => void;
   /**
    * Shared channel-list reply queue (the host delivers each ChannelsDialog
    * to it). Without one, the channel picker's request still goes out but
@@ -160,6 +162,7 @@ export function bindChat(
     const msg = protocol.chat.parseSpeak(p);
     if (msg.channelId !== undefined) msg.channelId = toTab(msg.channelId);
     if (msg.position && opts.isNpc?.(msg.senderName)) msg.fromNpc = true;
+    if (msg.position) opts.onHeard?.(msg.senderName, msg.text);
     manager.handleMessage(msg);
   });
   dispatcher.on(op.ChannelOpen, (p) => {

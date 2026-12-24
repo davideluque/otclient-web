@@ -96,7 +96,7 @@ it('saves music and effects volume while muted without creating media or fetchin
     slider('Music volume').set(30);
     slider('Effects volume').set(40);
     await vi.advanceTimersByTimeAsync(3200);
-    expect(JSON.parse(localStorage.getItem('jamera.audio.v1')!)).toEqual({music:30,effects:40,mute:true});
+    expect(JSON.parse(localStorage.getItem('jamera.audio.v1')!)).toEqual({music:30,effects:40,mute:true,sounds:1});
     expect(channels).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
   } finally {settings.destroy();}

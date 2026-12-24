@@ -91,7 +91,7 @@ npm run tv:build                            # the TV build (Chromium 79)
 npm run tv:play                             # on the Mac: build, serve and open it on the TV
 ```
 
-- One browser test: `npx playwright test --config scripts/playwright.config.mjs e2e-tv-hud -g "circle closes"`. Never run two at once: they share ports.
+- One browser test: `npx playwright test --config scripts/playwright.config.mjs e2e-controller -g "steps through the targets"`. Never run two at once: they share ports.
 - The simulated controller is `scripts/controller-flow.mjs`. Test at 1280×720 and 1920×1080.
 - `convertAssets` and `assetCommands` fail when the temp folder lies in a git work tree. Set `TMPDIR` to another folder then.
 - The TV's Chromium 79 knows no flex `gap`, `inset`, `aspect-ratio` or `:is()`.

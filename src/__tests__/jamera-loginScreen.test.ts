@@ -601,7 +601,7 @@ describe('coming back', () => {
     root.querySelectorAll<HTMLButtonElement>('.characters button')[1].click();
     await Promise.resolve();
     state('in_game');
-    mounted.levelSeen(12);
+    mounted.characterSeen({ level: 12 });
   }
 
   it('saves the login only when asked and only once it was right, and erases it at once', async () => {
@@ -776,6 +776,20 @@ describe('coming back', () => {
     root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     list('Ada', 'Bo');
     expect(role('characters').textContent).not.toContain('Last played');
+  });
+
+  it('remembers how the character looked', async () => {
+    const look = { lookType: 128, head: 1, body: 2, legs: 3, feet: 4 };
+    await firstTime(true);
+    mounted.characterSeen({ look });
+    mounted.unmount();
+    const paintOutfit = vi.fn();
+    mounted = mountLoginScreen(root, { remember: { password: true }, paintOutfit });
+    expect(paintOutfit).toHaveBeenLastCalledWith(role('continue').querySelector('canvas'), look);
+    expect(role('continue').textContent).toBe('Continue as BoLevel 12');
+    role('choose').click();
+    list('Ada', 'Bo');
+    expect([...root.querySelectorAll('.characters .login-row')].map(row => row.textContent)).toEqual(['AdaNot played here yet', 'BoLevel 12Last played']);
   });
 
   it('has a Back button for the mouse in the list', async () => {

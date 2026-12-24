@@ -6,9 +6,29 @@ import { spriteIndex } from '../tileRenderer';
 import { extractSpritePixels, tintOutfitSprite } from '../outfitTint';
 import { Direction } from '../player';
 
-function drawPreview(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas | null) {
+/** The outfit without the empty space around it, for a small picture. */
+export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas): void {
+  drawOutfit(canvas, outfit, atlas, () => {
+    const context = canvas.getContext('2d'), { width, height } = canvas;
+    if (!context || !width || !height) return;
+    const { data } = context.getImageData(0, 0, width, height);
+    let left = width, top = height, right = -1, bottom = -1;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (!data[(y * width + x) * 4 + 3]) continue;
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    if (right < 0) return;
+    const figure = context.getImageData(left, top, right - left + 1, bottom - top + 1);
+    canvas.width = figure.width;
+    canvas.height = figure.height;
+    context.putImageData(figure, 0, 0);
+  });
+}
+
+function drawOutfit(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas | null, painted?: () => void) {
   if (atlas?.stream) {
-    canvas.style.display = atlas.stream.paintCreature(canvas, outfit, Direction.South) ? 'block' : 'none';
+    canvas.style.display = atlas.stream.paintCreature(canvas, outfit, Direction.South, painted) ? 'block' : 'none';
     return;
   }
   const fg = atlas?.creatureIndex.get(outfit.lookType)?.frameGroup;
@@ -28,6 +48,7 @@ function drawPreview(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: Spr
     image.data.set(mask ? tintOutfitSprite(base,mask,outfit) : base);
     ctx.putImageData(image,(fg.width-1-x)*32,(fg.height-1-y)*32);
   }
+  painted?.();
 }
 
 export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null) {
@@ -63,14 +84,14 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
     for (let id = first; id <= last; id++) styles.add(new Option('Style ' + (id-first+1),String(id)));
     styles.disabled = !canApply;
     styles.value = String(outfit.lookType);
-    styles.onchange = () => { outfit.lookType = Number(styles.value); drawPreview(preview,outfit,atlas()); };
+    styles.onchange = () => { outfit.lookType = Number(styles.value); drawOutfit(preview,outfit,atlas()); };
     row('Outfit',styles);
     for (const part of ['head','body','legs','feet'] as const) {
       const input = document.createElement('input');
       input.className = 'gp-range';
       input.type = 'range'; input.min = '0'; input.max = '132'; input.value = String(outfit[part]);
       input.disabled = !canApply;
-      input.oninput = () => { outfit[part] = Number(input.value); drawPreview(preview,outfit,atlas()); };
+      input.oninput = () => { outfit[part] = Number(input.value); drawOutfit(preview,outfit,atlas()); };
       row(part[0].toUpperCase()+part.slice(1),input);
     }
     const apply = document.createElement('button'), cancel = document.createElement('button');
@@ -92,7 +113,7 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
     // Keep the dialog's native arrows and shortcuts inside the modal.
     panel.addEventListener('keydown', e => e.stopPropagation());
     panel.showModal();
-    drawPreview(preview,outfit,atlas());
+    drawOutfit(preview,outfit,atlas());
   }
   client.getDispatcher().on(op, p => show(protocol.outfits.parseWindow(p)));
   return {request:() => client.send(protocol.outfits.request()), destroy() { close(); client.getDispatcher().off(op); }};

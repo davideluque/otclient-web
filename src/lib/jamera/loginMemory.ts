@@ -2,6 +2,8 @@
  * What this device remembers for coming back. The saved login is plain text in the page's own
  * storage: the player turns it on, is told so, and turning it off erases it.
  */
+import type { PlayerOutfit } from '../net/common/types';
+
 const ACCOUNT = 'jamera.tv.account', PASSWORD = 'jamera.tv.password', CHARACTER = 'jamera.tv.character', PLAYED = 'jamera.characters';
 const MOST_CHARACTERS = 30;
 
@@ -12,8 +14,12 @@ export interface SavedLogin {
   character: PlayedCharacter | null;
 }
 
+/** Six small numbers, or it was not saved by this client. */
+const isLook = (look: unknown): boolean => typeof look === 'object' && look !== null && Number.isInteger((look as PlayerOutfit).lookType)
+  && Object.values(look).every(part => Number.isInteger(part));
+
 /** A character played on this device, with what was last seen of it. */
-export interface PlayedCharacter { name: string; world: string; server?: string; level?: number }
+export interface PlayedCharacter { name: string; world: string; server?: string; level?: number; look?: PlayerOutfit }
 
 export function loadLogin(): SavedLogin | null {
   try {
@@ -54,7 +60,7 @@ export function loadPlayed(): PlayedCharacter[] {
     const saved: unknown = JSON.parse(localStorage.getItem(PLAYED) ?? '[]');
     if (!Array.isArray(saved)) return [];
     return saved.filter((c): c is PlayedCharacter => typeof c?.name === 'string' && typeof c.world === 'string'
-      && (c.level === undefined || Number.isInteger(c.level)));
+      && (c.level === undefined || Number.isInteger(c.level)) && (c.look === undefined || isLook(c.look)));
   } catch { return []; }
 }
 

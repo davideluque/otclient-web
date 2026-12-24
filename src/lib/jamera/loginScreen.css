@@ -1,15 +1,24 @@
-/* The page before the game: a title and one panel at the left, over a calm night sea.
+/* The page before the game: a title and one panel at the left, over a calm night: a plain one, or the town of loginScene.ts.
    Sizes in --gp-u and no flex gap, inset or :is(), as in gamePanel.css. */
 .jamera-login {
   position:fixed; top:0; right:0; bottom:0; left:0; z-index:10; /* Above the game's canvas. */
   box-sizing:border-box; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; overflow-y:auto; scrollbar-width:none;
   padding:calc(28*var(--gp-u)) calc(16*var(--gp-u)) calc(28*var(--gp-u)) 5vw; color:var(--gp-text);
   font:500 calc(20*var(--gp-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum";
+}
+/* Its own element: it stays a moment over the game until that has its first picture. */
+.login-backdrop { position:fixed; top:0; right:0; bottom:0; left:0; z-index:-1; overflow:hidden;
   background:
     radial-gradient(60% 26% at 74% 88%,rgba(56,142,214,.30),transparent),
     radial-gradient(34% 12% at 58% 76%,rgba(86,180,240,.20),transparent),
     linear-gradient(#070b14 0,#0a1322 58%,#0d2036 66%,#081221 100%);
 }
+.login-backdrop canvas { position:absolute; top:0; left:0; transform-origin:0 0; image-rendering:pixelated; opacity:0; transition:opacity 1.2s }
+.login-backdrop canvas.shown { opacity:1 }
+/* Calm behind the title and the panel. */
+.login-backdrop::after { content:''; position:absolute; top:0; right:0; bottom:0; left:0; background:linear-gradient(90deg,rgba(6,9,18,.62) 0,rgba(6,9,18,.30) 38%,transparent 60%) }
+body > .login-backdrop { z-index:1; pointer-events:none; transition:opacity .7s }
+body > .login-backdrop.gone { opacity:0 }
 .jamera-login::-webkit-scrollbar { display:none }
 .jamera-login[hidden], .jamera-login [hidden] { display:none !important }
 .jamera-login > * { flex:none }
@@ -49,6 +58,11 @@
 .login-row:focus small { color:#cfd9e6 }
 .login-panel .continue { min-height:calc(78*var(--gp-u)); font-size:calc(24*var(--gp-u)) }
 .login-panel .server { margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent; color:var(--gp-soft); font-weight:500 }
+
+/* A plain shape of our own; the outfit from the game files covers it. */
+.login-portrait { position:relative; flex:none; box-sizing:border-box; width:calc(58*var(--gp-u)); height:calc(50*var(--gp-u)); margin-right:calc(12*var(--gp-u)); overflow:hidden; background:var(--gp-sunken); border:1px solid var(--gp-divider); border-radius:3px }
+.login-portrait::before { content:''; position:absolute; left:50%; top:calc(9*var(--gp-u)); width:calc(14*var(--gp-u)); height:calc(14*var(--gp-u)); margin-left:calc(-7*var(--gp-u)); border-radius:50%; background:var(--gp-divider); box-shadow:0 calc(26*var(--gp-u)) 0 calc(8*var(--gp-u)) var(--gp-divider) }
+.login-portrait canvas { position:absolute; top:0; left:0; box-sizing:border-box; width:100%; height:100%; padding:calc(3*var(--gp-u)); object-fit:contain; image-rendering:pixelated; background:var(--gp-sunken) }
 
 /* Five characters, and a part of the sixth under the fade: there are more. */
 .characters .gp-list { max-height:calc(5.5*68*var(--gp-u)) }

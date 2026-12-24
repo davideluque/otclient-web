@@ -12,6 +12,8 @@ import { defaultProxyUrl, type ServerName } from './proxyUrl';
 // Keeps the markup + styles out of the TS source so the file stays readable.
 import templateHtml from './loginScreen.html?raw';
 import { keepInView, onPadChange, padInput, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
+import type { PlayerOutfit } from '../net/common/types';
+import { startLoginScene, type LoginScene } from './loginScene';
 import { forgetLogin, loadLogin, loadPlayed, rememberPlayed, saveLogin, type PlayedCharacter } from './loginMemory';
 import './loginScreen.css';
 
@@ -20,6 +22,10 @@ import './loginScreen.css';
  * the GameClient login flow and hands over the live client once the player is in the world.
  */
 export interface MountOptions {
+  /** The living town behind the login, where its private files are (loginSceneFile.ts). */
+  sceneUrl?: string;
+  /** Draws an outfit once the private game files are there. */
+  paintOutfit?: (canvas: HTMLCanvasElement, look: PlayerOutfit) => void;
   /**
    * WebSocket proxy that bridges the browser to the OT server. When
    * omitted, `defaultProxyUrl()` picks the local bridge in dev and the
@@ -101,12 +107,14 @@ export interface MountOptions {
 }
 
 export interface MountedScreen {
+  /** The game has its first picture: the login's background gives way to it. */
+  gameShown(): void;
   /** The live GameClient — exposed so tests and follow-up wire-up can use it. */
   client: GameClient;
   /** Controller or remote Back: out of the reconnect screen or the character list. */
   back(): void;
-  /** The character in the game reached this level; the character list shows it next time. */
-  levelSeen(level: number): void;
+  /** The level and outfit of the character in the game, for its row here next time. */
+  characterSeen(seen: { level?: number; look?: PlayerOutfit }): void;
   /** The controller's button names arrived or changed. */
   refresh(): void;
   /** Tears down the screen DOM and disconnects the client. */
@@ -147,6 +155,37 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   // Names and worlds can be the same on two servers. The address alone, without what may follow it.
   const { host, pathname } = new URL(proxyUrl, location.href);
   const serverName = host + pathname;
+  const backdrop = ui.container.querySelector<HTMLElement>('.login-backdrop')!;
+  let scene: LoginScene | null = null;
+  /** Counts the times the page was opened, so that a scene that loads too late is dropped. */
+  let sceneFor = 0;
+  let lateGame: ReturnType<typeof setTimeout> | undefined;
+  function openScene(): void {
+    clearTimeout(lateGame);
+    if (scene) return;
+    backdrop.querySelector('canvas')?.remove();
+    backdrop.classList.remove('gone');
+    ui.container.prepend(backdrop);
+    const mine = ++sceneFor;
+    if (opts.sceneUrl) void startLoginScene(backdrop, opts.sceneUrl, () => mine === sceneFor).then((started) => {
+      if (mine === sceneFor) scene = started; else started?.stop();
+    });
+  }
+  /** Nothing of it runs during the game; its last picture hides the empty page until the game has one. */
+  function leaveScene(): void {
+    sceneFor++;
+    scene?.stop();
+    scene = null;
+    document.body.appendChild(backdrop);
+    lateGame = setTimeout(gameShown, GAME_LATE_MS);
+  }
+  function gameShown(): void {
+    if (backdrop.parentElement !== document.body || backdrop.classList.contains('gone')) return;
+    clearTimeout(lateGame);
+    backdrop.classList.add('gone');
+    lateGame = setTimeout(() => { backdrop.querySelector('canvas')?.remove(); backdrop.remove(); }, FADE_MS);
+  }
+  openScene();
   /** The account whose player agreed to have it saved: for another one the choice is made anew. */
   let savedFor: string | null = null;
   /** The character of this login played last: "Continue as". */
@@ -198,6 +237,14 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     showHints(ui.hints, padInput() ? opts.buttonName?.() ?? null : null,
       [[['cross'], shown === 'characters' && ui.reconnectPanel.hidden ? 'Play' : 'Select'], ...canGoBack ? [back] : []]);
   }
+  /** The character as last seen; its shape alone when nothing is known. */
+  function portrait(look: PlayerOutfit | undefined): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'login-portrait';
+    box.setAttribute('aria-hidden', 'true');
+    if (look && opts.paintOutfit) opts.paintOutfit(box.appendChild(document.createElement('canvas')), look);
+    return box;
+  }
   /** Shows the part of the panel for the client's state and selects what most players want there. */
   function draw(): void {
     const next = view();
@@ -212,8 +259,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (next === 'welcome') {
       ui.forget.hidden = savedFor === null;
       const last = lastCharacter as PlayedCharacter;
-      const level = loadPlayed().find(c => c.name === last.name && c.world === last.world && c.server === serverName)?.level;
-      ui.continue.replaceChildren(characterLabel('Continue as ' + last.name, level === undefined ? '' : 'Level ' + level));
+      const seen = loadPlayed().find(c => c.name === last.name && c.world === last.world && c.server === serverName);
+      ui.continue.replaceChildren(portrait(seen?.look), characterLabel('Continue as ' + last.name, seen?.level === undefined ? '' : 'Level ' + seen.level));
     }
     drawHints();
     if (changed && ui.reconnectPanel.hidden) select();
@@ -426,6 +473,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (state === 'queued') reconnector.queued();
     if (state === 'entering_game') reconnector.progress();
     if (state === 'in_game') {
+      leaveScene();
       reconnector.entered();
       if (selectedCharacter) {
         lastCharacter = { name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName };
@@ -436,6 +484,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
+      openScene();
       const reconnecting = Boolean(opts.allowReconnect?.() && selectedCharacter && ui.passwordInput.value);
       opts.onLeaveGame?.(reconnecting);
       if (reconnecting) {
@@ -503,7 +552,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         setCharacterSelectionDisabled(ui, false);
       }
     };
-    renderCharacterList(ui, characters, loadPlayed().filter(c => c.server === serverName), motd, enter);
+    renderCharacterList(ui, characters, loadPlayed().filter(c => c.server === serverName), portrait, motd, enter);
     select();
     if (reconnector.phase === 'trying' && !selectedCharacter) {
       reconnector.cancel(); // The server is back, and the player had not chosen yet.
@@ -578,8 +627,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   return {
     client,
     back: goBack,
-    levelSeen(level) {
-      if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, level });
+    gameShown,
+    characterSeen(seen) {
+      if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, ...seen });
     },
     refresh: drawHints,
     unmount() {
@@ -590,6 +640,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       stopPad();
       ui.stopFade();
       cancelLogin();
+      sceneFor++;
+      scene?.stop();
+      clearTimeout(lateGame);
+      backdrop.remove();
       ui.container.remove();
     },
   };
@@ -711,6 +765,11 @@ function reconnectText(status: ReconnectStatus, reason: string, character: strin
 }
 const OFFLINE = 'This device has no network connection.';
 
+/** The game shows itself after this long at the latest, for example with a picture still loading. */
+const GAME_LATE_MS = 5000;
+/** The fade of loginScreen.css. */
+const FADE_MS = 750;
+
 const STATE_LABELS: Record<GameClientState, string> = {
   disconnected: '',
   queued: 'Waiting for an available place…',
@@ -778,6 +837,7 @@ function renderCharacterList(
   ui: UiHandles,
   characters: CharacterInfo[],
   played: readonly PlayedCharacter[],
+  portrait: (look: PlayerOutfit | undefined) => HTMLElement,
   motd: string | undefined,
   onSelect: (char: CharacterInfo) => void,
 ): void {
@@ -805,8 +865,8 @@ function renderCharacterList(
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'login-row';
-    const detail = [seen?.level === undefined ? '' : 'Level ' + seen.level, worlds > 1 ? char.worldName : ''].filter(Boolean).join(', ');
-    btn.appendChild(characterLabel(char.name, detail));
+    const detail = [!seen ? 'Not played here yet' : seen.level === undefined ? '' : 'Level ' + seen.level, worlds > 1 ? char.worldName : ''].filter(Boolean).join(', ');
+    btn.append(portrait(seen?.look), characterLabel(char.name, detail));
     if (last && seen === last) {
       btn.classList.add('last-played');
       const mark = document.createElement('span');

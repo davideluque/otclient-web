@@ -316,5 +316,21 @@ export async function checkLayout(page, info, width, height) {
   await page.evaluate(() => { setTimeout(() => { throw Error('Layout check'); }); });
   await safe(page.locator('.tv-render-error'));
   await shot('error-banner');
+  // The next start with a saved login: one press plays the last character.
+  await page.evaluate(() => {
+    const look = {lookType:1,head:0,body:0,legs:0,feet:0}, key = 'jamera.characters';
+    localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map(c => ({...c,look}))));
+    const trinity = JSON.parse(localStorage.getItem(key)).find(c => c.name === 'Trinity');
+    localStorage.setItem('jamera.tv.account','1');
+    localStorage.setItem('jamera.tv.password','1');
+    localStorage.setItem('jamera.tv.character', JSON.stringify(trinity));
+  });
+  await page.reload();
+  const again = page.getByRole('button',{name:/Continue as Trinity/});
+  await expect(again).toBeFocused();
+  await expect(page.locator('.tv-render-error')).toHaveCount(0);
+  await shot('next-start');
+  await again.click();
+  await safe(page.locator('.controller-hud'));
 }
 

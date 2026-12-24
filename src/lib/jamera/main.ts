@@ -37,7 +37,7 @@ import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
-import { bindOutfits } from './outfitBinding';
+import { bindOutfits, drawPortrait } from './outfitBinding';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
 import { loadSpellSlots, saveSpellSlots } from '../spells';
@@ -60,6 +60,7 @@ import { bindDesktopShortcuts } from './desktopShortcuts';
 import { createKeyboard } from '../keyboard';
 import type { Direction } from '../player';
 import { DatAttr } from '../dat';
+import { LOGIN_SCENE } from './loginSceneFile';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
 import { spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
@@ -243,7 +244,13 @@ const proxyProbe = params.get('metrics') === '1'
   })
   : undefined;
 
+/** Remembers how the player looks, for the character list. */
+let noticeOutfit = (): void => {};
 const login = mountLoginScreen(root, {
+  // The page asks for it while this module still runs, before there is a pipeline.
+  paintOutfit: (canvas, look) => { void Promise.resolve().then(() => assetPipeline.withAtlas(atlas => drawPortrait(canvas, look, atlas))); },
+  // Only the converted sets have one, and only where they are private.
+  sceneUrl: profileVersion === '860' ? import.meta.env.BASE_URL + activeVersion.assetsDir + '/' + LOGIN_SCENE : undefined,
   proxyUrl: server.url,
   server: server.canSwitch ? {
     selected: server.selected,
@@ -276,6 +283,8 @@ const login = mountLoginScreen(root, {
   onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onLeaveGame: (reconnecting) => {
+    noticeOutfit();
+    noticeOutfit = () => {};
     soundSettings?.destroy();
     soundSettings = undefined;
     if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
@@ -635,7 +644,16 @@ const login = mountLoginScreen(root, {
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     const withPad = () => controller !== null;
-    let levelSeen = 0;
+    let levelSeen = 0, outfitSeen = '';
+    noticeOutfit = () => {
+      const look = world.getCreature(world.playerCreatureId)?.outfit;
+      // Invisible, or turned into a thing: not how the player looks.
+      if (!look?.lookType) return;
+      const { lookType, head, body, legs, feet, addons = 0, mount = 0 } = look, seen = { lookType, head, body, legs, feet, addons, mount };
+      if (JSON.stringify(seen) === outfitSeen) return;
+      outfitSeen = JSON.stringify(seen);
+      login.characterSeen({ look: seen });
+    };
     teardownStats = bindStats(client, document.body, [
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
@@ -690,7 +708,8 @@ const login = mountLoginScreen(root, {
         },
       },
     ], stats => {
-      if (stats.level !== levelSeen) { levelSeen = stats.level; login.levelSeen(stats.level); }
+      if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
+      noticeOutfit();
       controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null);
     controller?.stampMenu();
@@ -959,8 +978,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     teardownInteractions?.destroy();
     if (atlas.stream) {
       startSheetUploads(app, atlas.stream);
-      atlas.stream.onFirstPicture = (ms) => reportMetric('firstPicture', ms);
-    }
+      atlas.stream.onFirstPicture = (ms) => { reportMetric('firstPicture', ms); login.gameShown(); };
+    } else requestAnimationFrame(() => login.gameShown());
     // Stack-order classification for 0x6A inserts (top vs down items).
     world.setDatIndex(atlas.datIndex);
     teardownInteractions = client

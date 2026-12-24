@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mountLoginScreen, parseLoginAccount } from '../lib/jamera/loginScreen';
 import { GameClient } from '../lib/net/common/GameClient';
+import { GAME_NAME } from '../lib/gameName';
 
 describe('parseLoginAccount', () => {
   it('accepts positive U32 account numbers', () => {
@@ -66,7 +67,7 @@ describe('mountLoginScreen', () => {
   });
 
   it('has a neutral heading and no server button unless one is offered', () => {
-    expect(root.querySelector('h1')?.textContent).toBe('OTClient');
+    expect(root.querySelector('h1')?.textContent).toBe(GAME_NAME);
     expect(root.querySelector<HTMLButtonElement>('[data-role="server"]')!.hidden).toBe(true);
     // @ts-expect-error reaching into private events
     mounted.client.events.onStateChange?.('disconnected');

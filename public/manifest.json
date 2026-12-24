@@ -1,6 +1,6 @@
 {
-  "name": "OTClient Web",
-  "short_name": "OTClient",
+  "name": "Ardora",
+  "short_name": "Ardora",
   "description": "Mobile Tibia 7.6 client in the browser",
   "start_url": "/",
   "display": "standalone",

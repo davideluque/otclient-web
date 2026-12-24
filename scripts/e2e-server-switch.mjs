@@ -21,7 +21,7 @@ test('a controller switches between the live and local server, and the device re
 
   await page.goto('/jamera.html?autologin=0&telemetry=0');
   await expect(local).toBeVisible();
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await expect.poll(() => sockets.length).toBe(1);
@@ -39,7 +39,7 @@ test('the live server is the default, never logs in by itself and hides the butt
   await page.waitForTimeout(3000);
   expect(sockets).toEqual([]);
   expect(await page.getByLabel('Password',{exact:true}).inputValue()).toBe('');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();

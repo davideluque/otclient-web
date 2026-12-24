@@ -6,7 +6,7 @@ test('exploration returns outside the fresh map, then the player can forget it',
   const url = '/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
   async function login(address = url) {
     await page.goto(address);
-    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('1');
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();
@@ -101,7 +101,7 @@ test('refused persistent storage leaves live minimap and walking available', asy
   await page.addInitScript(() => Object.defineProperty(window,'indexedDB',{get() { throw new DOMException('Denied','SecurityError'); }}));
   for (const [file,body] of Object.entries(automapAssets)) await page.route('**/assets/760/'+file,r => r.fulfill({body}));
   await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();

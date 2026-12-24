@@ -31,7 +31,7 @@ for (const input of ['controller','keyboard','touch']) {
       for(const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+name,r=>r.fulfill({body}));
       await page.goto('/jamera.html?tv='+(pad?'1':'0')+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
       if (pad) {await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);await tap(page,9);}
-      await page.getByLabel('Account number').fill('58501');
+      await page.getByLabel('Account number',{exact:true}).fill('58501');
       await page.getByLabel('Password',{exact:true}).fill('mock');
       await page.getByRole('button',{name:'Log in'}).click();
       await page.getByRole('button',{name:/Trinity/}).click();
@@ -117,7 +117,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   await page.addInitScript(fakeController);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file,r=>r.fulfill({body}));
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();

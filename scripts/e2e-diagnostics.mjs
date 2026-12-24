@@ -10,7 +10,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
       await page.route('**/assets/760/'+filename,r=>r.fulfill({body}));
     }
     await page.goto('/jamera.html?tv='+(width===1280?'1':'0')+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('mock');
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();
@@ -55,7 +55,7 @@ test('controller can download and dismiss an account-server refusal without expo
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
-  await page.getByLabel('Account number').fill('58401');
+  await page.getByLabel('Account number',{exact:true}).fill('58401');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await expect(page.locator('[data-role=error]')).toHaveText('Mock login refused.');
@@ -79,7 +79,7 @@ test('a short phone can reach both failure actions below the character list', as
     await page.route('**/assets/760/'+file, route=>route.fulfill({body}));
   }
   await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();

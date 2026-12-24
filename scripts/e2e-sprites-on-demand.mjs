@@ -53,7 +53,7 @@ test('8.60: play at once while the pictures load, and draw each when it arrives'
   });
 
   await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
-  await page.getByLabel('Account name').fill('mockaccount');
+  await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();

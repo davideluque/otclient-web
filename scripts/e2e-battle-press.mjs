@@ -23,7 +23,7 @@ for (const touch of [false, true]) {
       for (const [file, body] of Object.entries(mockAssets))
         await page.route('**/assets/760/' + file, route => route.fulfill({body}));
       await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-      await page.getByLabel('Account number').fill('58501');
+      await page.getByLabel('Account number',{exact:true}).fill('58501');
       await page.getByLabel('Password', {exact:true}).fill('mock');
       await page.getByRole('button', {name:'Log in'}).click();
       await page.getByRole('button', {name:/Trinity/}).click();

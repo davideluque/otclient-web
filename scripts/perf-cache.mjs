@@ -10,7 +10,7 @@ test('warm relaunch', async ({ page }) => {
   for (let i = 0; i < 3; i++) {
     await page.goto(i ? 'about:blank' : url);
     if (i) await page.goto(url);
-    await page.getByLabel('Account number').waitFor({ state: 'visible' });
+    await page.getByLabel('Account number',{exact:true}).waitFor({ state: 'visible' });
     const r = await page.evaluate(() => {
       const res = performance.getEntriesByType('resource').filter(e => /\/assets\/[^/]+\.(js|css)$/.test(e.name));
       return { loginVisible: Math.round(performance.now()), bundles: res.length, revalidated: res.filter(e => e.transferSize > 0).length,

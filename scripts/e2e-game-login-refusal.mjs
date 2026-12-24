@@ -12,7 +12,7 @@ test('a game-server refusal returns to the login form with its reason', async ({
   await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
 
   // proxy/mockOtServer.ts refuses every game login for account 49001.
-  await page.getByLabel('Account number').fill('49001');
+  await page.getByLabel('Account number',{exact:true}).fill('49001');
   await page.getByLabel('Password', { exact: true }).fill('mock');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
@@ -34,7 +34,7 @@ test('a game-server refusal returns to the login form with its reason', async ({
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
 
   // A fresh login with an admitted account enters the world.
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.locator('[data-role=error]')).toHaveText('');

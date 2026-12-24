@@ -36,7 +36,7 @@ async function enter(page, width, height, query = 'tv=1') {
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
     await tap(page,OPTIONS);
   }
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();

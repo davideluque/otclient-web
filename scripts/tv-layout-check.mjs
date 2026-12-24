@@ -131,13 +131,14 @@ export async function checkLayout(page, info, width, height) {
   await page.goto('/jamera.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await safe(page.locator('.login-panel'));
   await shot('login');
+  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
   await tap(page,9);
-  await page.getByLabel('Account number').focus();
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
   await tap(page,0);
   await safe(page.getByRole('dialog'));
   await shot('text-entry');
   await page.getByRole('button',{name:'Cancel',exact:true}).click();
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
   await safe(page.getByRole('button',{name:/Trinity/}));
@@ -297,7 +298,7 @@ export async function checkLayout(page, info, width, height) {
   await safe(page.locator('.login-panel'));
   await shot('welcome-back');
   await page.getByRole('button',{name:'Use another account'}).click();
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();

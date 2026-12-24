@@ -128,6 +128,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
       const part = picture(key);
       if (part) context.drawImage(part, left + x * SIDE * tile, top + y * SIDE * tile, SIDE * tile, SIDE * tile);
     }
+    memory.view(new Set(keys));
     void memory.need(keys);
     // You are here: the white cross of the small map, paler on another floor.
     const u = pagePixel(), x = left + (me.x + .5) * tile, y = top + (me.y + .5) * tile;
@@ -220,29 +221,32 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     event.stopPropagation();
   });
 
-  let drag: { x: number; y: number; moved: boolean } | null = null;
+  let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
   view.addEventListener('pointerdown', event => {
     if (event.button !== 0 || (event.target as Element).closest('button')) return;
-    drag = { x: event.clientX, y: event.clientY, moved: false };
+    // A second finger is no tap on a place.
+    if (drag) { drag.moved = true; return; }
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     view.setPointerCapture?.(event.pointerId);
     el.classList.remove('keys');
   });
   view.addEventListener('pointermove', event => {
-    if (!drag) return;
+    if (event.pointerId !== drag?.id) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < CLICK_SLACK) return;
-    drag = { x: event.clientX, y: event.clientY, moved: true };
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: true };
     move(-dx, -dy);
   });
   view.addEventListener('pointerup', event => {
-    const clicked = drag && !drag.moved;
+    if (event.pointerId !== drag?.id) return;
+    const clicked = !drag.moved;
     drag = null;
     if (!clicked) return;
     // The player may have taken a step since the picture was drawn: what was clicked is what it showed.
     const box = view.getBoundingClientRect();
     void walkTo((event.clientX - box.left - view.clientLeft - shown.left) / shown.tile, (event.clientY - box.top - view.clientTop - shown.top) / shown.tile, shown.z);
   });
-  view.addEventListener('pointercancel', () => { drag = null; });
+  view.addEventListener('pointercancel', event => { if (event.pointerId === drag?.id) drag = null; });
   // By distance: a busy page gets several turns of a wheel as one event, and a trackpad sends many small ones.
   let turned = 0;
   view.addEventListener('wheel', event => {
@@ -259,10 +263,13 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     const name = host.buttonName();
     showHints(hints, name, lines);
     if (!name) return;
-    for (const text of ['Left stick · Move', '▲ ▼ · Floor']) hints.appendChild(document.createElement('span')).textContent = text;
+    // Without a whole left stick the arrows move the map (runtime.ts).
+    const shoulders = (['l1', 'r1'] as const).map(slot => name(slot)).join(' ');
+    for (const text of el.dataset.padArrows === undefined ? ['Left stick · Move', '▲ ▼ · Floor'] : ['Arrows · Move', shoulders + ' · Floor']) hints.appendChild(document.createElement('span')).textContent = text;
   }
   drawHints();
   const stopNames = onPadChange(drawHints);
+  el.addEventListener('pad-arrows', drawHints);
   /** The player walks, a stored part arrives or the window changes size. */
   const watch = setInterval(() => { if (state() !== drawn) redraw(); }, 150);
 
@@ -274,6 +281,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     cancelAnimationFrame(frame);
     stopNames();
     memory.hold('map', false);
+    memory.view(undefined);
     el.remove();
     host.closed();
   }

@@ -250,4 +250,28 @@ describe('walking to a place on the map', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect([s.world.playerX, s.world.playerY]).toEqual([4, 1]);
   });
+
+  it('comes back when a late step of the last route took it one too far', async () => {
+    const s = setup(['......']);
+    await s.walk.start({ x: 5, y: 0, z: 7 });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(s.world.playerX).toBe(2);
+    await s.walk.start({ x: 3, y: 0, z: 7 });
+    // The server took one more step of the old route before it got the new one.
+    s.world.playerX = 3;
+    await vi.advanceTimersByTimeAsync(210);
+    expect(s.world.playerX).toBe(4);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([s.world.playerX, s.walk.active]).toEqual([3, false]);
+  });
+
+  it('walks to the near side of a wall', async () => {
+    const s = setup(['...#.', ...Array.from({ length: 6 }, () => '...#.'), '.....']);
+    s.world.playerX = 4; s.world.playerY = 2;
+    expect(await s.walk.start({ x: 3, y: 2, z: 7 })).toBe('You are already here.');
+    s.world.playerY = 0;
+    expect(await s.walk.start({ x: 3, y: 2, z: 7 })).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([s.world.playerX, s.world.playerY]).toEqual([4, 2]);
+  });
 });

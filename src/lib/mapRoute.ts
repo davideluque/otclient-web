@@ -6,6 +6,8 @@ type GroundAt = (x: number, y: number) => Ground;
 
 /** Enough for a walk across several towns; a search without a way ends here on a TV before anyone wonders. */
 const MAX_VISITED = 150_000;
+/** Goals of the same rank are as good: the shorter way decides. */
+export interface MapGoal extends MapPoint { rank?: number }
 /** With one acceptable goal reached, how much longer to look for a better one. */
 const EXTRA_VISITED = 3000;
 /** The part of a frame a long search may take. */
@@ -16,14 +18,14 @@ const STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 /**
  * The shortest way over remembered ground, one tile at a time without
  * diagonals, first step first. Null when there is none, [] when already there.
- * `goals`: tiles that will do, best first, all close to `to`.
+ * `goals`: tiles that will do, all close to `to`: best first, or by `rank` where several are as good.
  */
-export function planRoute(ground: GroundAt, from: MapPoint, to: MapPoint, goals: readonly MapPoint[] = [to], most = MAX_VISITED): MapPoint[] | null {
+export function planRoute(ground: GroundAt, from: MapPoint, to: MapPoint, goals: readonly MapGoal[] = [to], most = MAX_VISITED): MapPoint[] | null {
   const work = search(ground, from, to, goals, most);
   for (;;) { const step = work.next(); if (step.done) return step.value; }
 }
 /** The same for a long way, in slices, so that the game goes on meanwhile. Null too once nobody wants it any more. */
-export async function planLongRoute(ground: GroundAt, from: MapPoint, to: MapPoint, goals: readonly MapPoint[], wanted: () => boolean): Promise<MapPoint[] | null> {
+export async function planLongRoute(ground: GroundAt, from: MapPoint, to: MapPoint, goals: readonly MapGoal[], wanted: () => boolean): Promise<MapPoint[] | null> {
   const work = search(ground, from, to, goals, MAX_VISITED);
   for (let since = performance.now(); ;) {
     const step = work.next();
@@ -35,11 +37,12 @@ export async function planLongRoute(ground: GroundAt, from: MapPoint, to: MapPoi
   }
 }
 
-function* search(ground: GroundAt, from: MapPoint, to: MapPoint, goals: readonly MapPoint[], most: number): Generator<void, MapPoint[] | null> {
+function* search(ground: GroundAt, from: MapPoint, to: MapPoint, goals: readonly MapGoal[], most: number): Generator<void, MapPoint[] | null> {
   const start = from.y * SIDE + from.x;
   const rank = new Map<number, number>();
-  for (const goal of goals) if (ground(goal.x, goal.y) !== Ground.Blocked) rank.set(goal.y * SIDE + goal.x, rank.size);
+  for (const goal of goals) if (ground(goal.x, goal.y) !== Ground.Blocked) rank.set(goal.y * SIDE + goal.x, goal.rank ?? rank.size);
   if (!rank.size) return null;
+  const top = Math.min(...rank.values());
   let best: number | null = null, limit = most;
   const routeTo = (goal: number): MapPoint[] => {
     const route: MapPoint[] = [];
@@ -61,7 +64,7 @@ function* search(ground: GroundAt, from: MapPoint, to: MapPoint, goals: readonly
     const x = at % SIDE, y = Math.floor(at / SIDE), place = rank.get(at);
     if (place !== undefined) {
       if (best === null || place < (rank.get(best) as number)) best = at;
-      if (place === 0) return routeTo(at);
+      if (place === top) return routeTo(at);
       limit = Math.min(limit, done.size + EXTRA_VISITED);
       if (at !== start && ground(x, y) === Ground.ChangesFloor) continue;
     }

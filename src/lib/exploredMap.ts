@@ -104,14 +104,14 @@ export class ExploredMap {
 
   clear(): void { this.chunks.clear(); this.changedAt.clear(); this.dirty.clear(); this.revision++; }
 
-  /** Drop clean chunks farthest from `center` until at most `max` remain. Returns the dropped keys. */
-  trim(max: number, center: number): number[] {
+  /** Drop clean chunks farthest from `center` until at most `max` remain, never those in `keep`. Returns the dropped keys. */
+  trim(max: number, center: number, keep?: ReadonlySet<number>): number[] {
     if (this.chunks.size <= max) return [];
     const distance = (key: number) => {
       const dx = (key % SIDE) - (center % SIDE), dy = (Math.floor(key / SIDE) % SIDE) - (Math.floor(center / SIDE) % SIDE);
       return Math.abs(Math.floor(key / CELLS) - Math.floor(center / CELLS)) * 1000 + dx*dx + dy*dy;
     };
-    const candidates = [...this.chunks.keys()].filter(key => !this.dirty.has(key)).sort((a,b) => distance(b)-distance(a));
+    const candidates = [...this.chunks.keys()].filter(key => !this.dirty.has(key) && !keep?.has(key)).sort((a,b) => distance(b)-distance(a));
     const dropped: number[] = [];
     for (const key of candidates) {
       if (this.chunks.size <= max) break;

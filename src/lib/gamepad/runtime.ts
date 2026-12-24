@@ -467,7 +467,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       return;
     }
     // Without a left stick the arrows move the map, and L1 and R1 change the floor.
-    const arrowsMove = ui?.dataset.padStick !== undefined && !profile?.['leftX+'];
+    const arrowsMove = ui?.dataset.padStick !== undefined && (['leftX+', 'leftX-', 'leftY+', 'leftY-'] as const).some(way => !profile?.[way]);
+    if (ui && arrowsMove && ui.dataset.padArrows === undefined) { ui.dataset.padArrows = ''; ui.dispatchEvent(new Event('pad-arrows')); }
     // The map moves with the stick itself, not in steps. The touchpad that opened it also closes it.
     if (ui?.dataset.padStick !== undefined && snapshot && state.connected && state.mode === next.mode) {
       if (next.pressed.has('touchpad') && !state.pressed.has('touchpad')) { state = next; goBack(ui); return; }

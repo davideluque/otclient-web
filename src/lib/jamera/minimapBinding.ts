@@ -19,6 +19,8 @@ export interface MapMemory {
   seen(x: number, y: number, z: number): boolean;
   /** Brings these chunks back from storage; resolves when they are there. */
   need(keys: readonly number[]): Promise<void>;
+  /** These chunks are on screen now: they stay. */
+  view(keys: ReadonlySet<number> | undefined): void;
   /** False while something remembered about this chunk is still in storage. */
   ready(key: number): boolean;
   /** While the large map is open or its walk goes on, chunks far from the player stay in memory. */
@@ -143,10 +145,12 @@ export function bindMinimap(
     }
     if (storage && Date.now() - lastFlush >= FLUSH_MS) { lastFlush = Date.now(); void storage.flush(); void walkStorage?.flush(); }
     const here = chunkKey(world.playerX,world.playerY,world.playerZ), most = holding.size ? MAX_HELD_CHUNKS : MAX_RESIDENT_CHUNKS;
-    if (storage?.active) storage.release(explored.trim(most,here));
-    if (walkStorage?.active) walkStorage.release(walkable.trim(most,here));
+    if (storage?.active) storage.release(explored.trim(most,here,viewed));
+    if (walkStorage?.active) walkStorage.release(walkable.trim(most,here,viewed));
   }), REFRESH_MS);
 
+  /** What the open map shows, wherever the player is. */
+  let viewed: ReadonlySet<number> | undefined;
   const memory: MapMemory = {
     chunk: key => explored.chunk(key),
     get revision() { return explored.revision; },
@@ -159,6 +163,7 @@ export function bindMinimap(
     },
     need: async keys => { await Promise.all(keys.flatMap(key => [storage?.load(key), walkStorage?.load(key)])); },
     ready: key => (!storage || storage.settled(key)) && (!walkStorage || walkStorage.settled(key)),
+    view: keys => { viewed = keys; },
     hold: (who, on) => { if (on) holding.add(who); else holding.delete(who); },
   };
 

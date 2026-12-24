@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   walkTo.mockClear(); closed.mockClear();
-  const memory = { chunk: () => null, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {} } as unknown as MapMemory;
+  const memory = { chunk: () => null, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {}, view: () => {} } as unknown as MapMemory;
   map = openMapScreen({ memory, player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => null, closed });
 });
 afterEach(() => { map.close(); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); });
@@ -49,4 +49,18 @@ it('changes the floor, says why it does not walk, and closes', async () => {
   expect(map.el.querySelector('.map-note')!.textContent).toBe('There is no way.');
   press('back');
   expect(closed).toHaveBeenCalledOnce();
+});
+
+it('walks for a tap, not when a second finger joins', () => {
+  const view = map.el.querySelector<HTMLElement>('.map-view')!;
+  view.setPointerCapture = () => {};
+  const finger = (type: string, id: number) => {
+    const event = new MouseEvent(type, { button: 0, bubbles: true, clientX: 10, clientY: 10 });
+    Object.defineProperty(event, 'pointerId', { value: id });
+    view.dispatchEvent(event);
+  };
+  finger('pointerdown', 1); finger('pointerdown', 2); finger('pointerup', 2); finger('pointerup', 1);
+  expect(walkTo).not.toHaveBeenCalled();
+  finger('pointerdown', 3); finger('pointerup', 3);
+  expect(walkTo).toHaveBeenCalledOnce();
 });

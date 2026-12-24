@@ -1,5 +1,5 @@
 import { chunkKey } from '../exploredMap';
-import { Ground, planLongRoute, planRoute, type MapPoint } from '../mapRoute';
+import { Ground, planLongRoute, planRoute, type MapGoal, type MapPoint } from '../mapRoute';
 import type { GameWorld } from '../GameWorld';
 import type { WalkDirection, WirePosition } from '../net/common/types';
 
@@ -11,6 +11,8 @@ const STUCK_MS = 1600;
 const WAIT_MS = 400;
 const MAX_TRIES = 4;
 const LOOK_MS = 60;
+/** A step of the route before this one can arrive late, and the server then walks one too far. */
+const SETTLE_MS = 700;
 /** How far from a wall that was picked a free tile may be. */
 const NEARBY = 2;
 /** Back to the way over at most this many of its next tiles, which keeps the search short. */
@@ -53,6 +55,8 @@ export function createMapWalk(host: MapWalkHost) {
   let goal: WirePosition | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let movedAt = 0, tries = 0, waitUntil = 0;
+  /** This route took the place of one the server was walking. */
+  let replaced = false;
   /** Counts searches, so that one the player no longer wants ends quietly. */
   let search = 0;
   /** Tiles the server refused, and how often: twice means a wall the map does not know. */
@@ -94,14 +98,14 @@ export function createMapWalk(host: MapWalkHost) {
     return { ground, seen };
   }
   /** The tile itself, or around a wall that was picked the free ones, nearest first: a stick does not aim to the tile. */
-  function goalsNear(to: WirePosition): MapPoint[] {
+  function goalsNear(to: WirePosition): MapGoal[] {
     if (host.ground(to.x, to.y, to.z) !== Ground.Blocked) return [to];
-    const near: { x: number; y: number; away: number }[] = [];
+    const near: { x: number; y: number; rank: number }[] = [];
     for (let dx = -NEARBY; dx <= NEARBY; dx++) for (let dy = -NEARBY; dy <= NEARBY; dy++) {
       // Stairs only take a player who picked them.
-      if (host.ground(to.x + dx, to.y + dy, to.z) === Ground.Free) near.push({ x: to.x + dx, y: to.y + dy, away: dx * dx + dy * dy });
+      if (host.ground(to.x + dx, to.y + dy, to.z) === Ground.Free) near.push({ x: to.x + dx, y: to.y + dy, rank: dx * dx + dy * dy });
     }
-    return near.sort((a, b) => a.away - b.away);
+    return near.sort((a, b) => a.rank - b.rank);
   }
 
   function sendLeg(steps = LEG): void {
@@ -136,6 +140,7 @@ export function createMapWalk(host: MapWalkHost) {
     path = route;
     done = 0;
     if (!path.length) { end(); return; }
+    replaced = true;
     waitUntil = inTheWay ? performance.now() + WAIT_MS : 0;
     sendLeg(inTheWay ? 1 : LEG);
   }
@@ -149,9 +154,14 @@ export function createMapWalk(host: MapWalkHost) {
       for (let i = done; i < legEnd; i++) if (same(here, path[i])) at = i;
       if (at >= 0) { done = at + 1; movedAt = now; tries = 0; waitUntil = 0; }
       // Neither where the walk started nor on the way: a step of the old route, or a push.
-      else if (done > 0 || !same(here, start)) { start = here; again(); return; }
+      else if (done > 0 || !same(here, start)) {
+        done = Math.min(done, path.length - 1);
+        start = here;
+        again();
+        return;
+      }
     }
-    if (done >= path.length) { end(); return; }
+    if (done >= path.length) { if (!replaced || now - movedAt >= SETTLE_MS) end(); return; }
     if (waitUntil) { if (now >= waitUntil) { start = here; again(); } return; }
     if (done >= legEnd) { sendLeg(); return; }
     if (now - movedAt >= STUCK_MS) { start = here; again(); }
@@ -192,6 +202,7 @@ export function createMapWalk(host: MapWalkHost) {
         if (!route) return 'There is no way there.';
         if (to.z !== world.playerZ) return 'That is on another floor.';
         if (!route.length) return 'You are already here.';
+        replaced = goal !== null;
         end();
         host.hold(true);
         goal = { ...to };

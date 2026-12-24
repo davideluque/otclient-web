@@ -82,7 +82,7 @@ it('closes the map with the touchpad, but not with the end of the press that ope
 
 it('moves the map with the arrows on a controller without a stick', async () => {
   const profile = standardProfile();
-  for (const name of ['leftX+', 'leftX-', 'leftY+', 'leftY-'] as const) profile[name] = null;
+  for (const name of ['leftX-', 'leftY+', 'leftY-'] as const) profile[name] = null; // One way alone is no stick.
   saveProfile(pad.id, profile);
   controller?.destroy();
   mount();

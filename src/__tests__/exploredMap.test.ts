@@ -37,3 +37,10 @@ it('keys maps per proxy, world and character, and returns nothing when it cannot
   expect(exploredMapKey('wss://a.example/x', null)).toBeUndefined();
   expect(exploredMapKey('not a url', c)).toBeUndefined();
 });
+
+it('keeps what is on screen, however far from the player', () => {
+  const map = new ExploredMap();
+  const far = chunkKey(9000,0,7), near = chunkKey(0,0,7), middle = chunkKey(3000,0,7);
+  for (const key of [far,near,middle]) map.load(key,new Uint8Array(65536));
+  expect(map.trim(1,near,new Set([far]))).toEqual([middle,near]);
+});

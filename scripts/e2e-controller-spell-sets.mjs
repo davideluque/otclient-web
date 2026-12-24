@@ -39,7 +39,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   // At rest: the base set, and two tags that say what to hold.
   await expect(hud.locator('strong').first()).toHaveText('Base');
   await expect(tag(1)).toHaveText('L1');
-  await expect(tag(1)).toHaveAttribute('aria-label','L1: Intense Healing, Light Healing, Target next monster');
+  await expect(tag(1)).toHaveAttribute('aria-label','L1: Intense Healing, Light Healing, Next target');
   await expect(tag(2)).toHaveAttribute('data-held','false');
 
   // A Rat two tiles away is a fight: the tip waits. Walk north out of range and it appears.
@@ -56,7 +56,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await press(page,L1);
   await expect(hud.locator('strong').first()).toHaveText('L1');
   await expect(tag(1)).toHaveAttribute('data-held','true');
-  await expect(hud.locator('ul.on li')).toHaveText(['L1 + ✕ exura gran','L1 + ○ —','L1 + □ exura','L1 + △ —','L1 + R1 Target next monster','L1 + R2 —']);
+  await expect(hud.locator('ul.on li')).toHaveText(['L1 + ✕ exura gran','L1 + ○ —','L1 + □ exura','L1 + △ —','L1 + R1 Next target','L1 + R2 —']);
   await expect(tip).toBeHidden();
   await shot('l1-held');
   await press(page,L2);

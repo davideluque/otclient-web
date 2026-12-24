@@ -137,7 +137,7 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     issue: '#460',
     title: 'Controller target and stop actions',
     steps: [
-      "Controller spells: put 'Target next monster' on a slot and 'Stop attacking' on another",
+      "Controller spells: put 'Next target' on a slot and 'Stop attacking' on another",
       'Use them near monsters',
     ],
     verdictHint: 'one press targets the next monster or stops attacking; no spell is said in chat',

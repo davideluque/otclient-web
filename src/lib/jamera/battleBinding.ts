@@ -1,4 +1,4 @@
-import { createBattleList, type BattleListHandle } from '../battleList';
+import { createBattleList, type TargetKeys, type BattleListHandle } from '../battleList';
 import type { GameWorld } from '../GameWorld';
 import type { CombatBindingHandle } from './combatBinding';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
@@ -39,6 +39,7 @@ export function bindBattleList(
   interactions: () => Pick<InteractionsHandle, 'useWithArmed' | 'useWithBattleTarget'> | null = () => null,
   parent: HTMLElement = document.body,
   party?: PartyHost,
+  keys: () => TargetKeys | null = () => null,
 ): BattleBindingHandle {
   let sheet: ActionSheetHandle | null = null;
   const list = createBattleList({
@@ -73,6 +74,7 @@ export function bindBattleList(
     const entries = battleCandidates(world).slice(0, 25)
       .map((entry) => ({ ...entry, targeted: entry.id === targetId }));
     list.setEntries(entries);
+    list.setKeys(keys());
     if (party) {
       const selfShield = party.selfShield();
       list.setInParty(inParty(selfShield));
@@ -81,6 +83,7 @@ export function bindBattleList(
   };
 
   refresh();
+  combat()?.onTarget?.(() => { if (list.visible) refresh(); });
   const timer = setInterval(() => {
     if (list.visible) refresh();
   }, REFRESH_MS);

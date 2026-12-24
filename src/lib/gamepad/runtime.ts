@@ -31,7 +31,7 @@ import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
 import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
 import type { GameWorld } from '../GameWorld';
-import { openBindings } from './editor';
+import { buttonFor, openBindings } from './editor';
 import { openPadLayout } from './padLayout';
 import { createSpellSetsTip } from './spellSetsTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
@@ -556,6 +556,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action.startsWith('pane:')) focusedPane?.action(action as import('./mapping').PaneAction);
       else if (action === 'tile-options') { if (!ui && !activePane()) worldActions?.options(talk); }
       else if (action === 'next') combat?.attackNextMonster();
+      else if (action === 'previous') combat?.attackNextMonster(-1);
       else if (action === 'stop') combat?.stopAll();
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(); }
@@ -725,6 +726,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     buttonName,
     /** The controller is the input used last (always on a TV). */
     get padInput() { return input.pad; },
+    /** The buttons that step through the targets, while the pad is in use. */
+    targetKeys() { return input.pad ? { previous: buttonFor('action:previous', words, gestures), next: buttonFor('action:next', words, gestures) } : null; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
     showSpellTip() { spellTip.showAgain(); },
     useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester, stampMenu,

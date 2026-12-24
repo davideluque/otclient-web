@@ -108,3 +108,30 @@ test('a pad that connects without a press (stick drift) loads support but leaves
   await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
   await expect(page.locator('.controller-hud li').first()).toHaveText(/^A /);
 });
+
+// #852: a browser reports a controller only after its first button press.
+test('the TV login asks for a button press, then names the buttons of the controller it found', async ({page}) => {
+  await page.setViewportSize({width:1920,height:1080});
+  await page.addInitScript(fakeController);
+  await page.addInitScript(() => { window.testPad.connected = false; });
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090');
+  const ask = page.getByText('Press any button on your controller.');
+  await expect(ask).toBeVisible();
+  // No button is named for a controller nobody has seen: not even by its place ("Bottom").
+  await expect(page.locator('.jamera-login .gp-key')).toHaveCount(0);
+  await expect(page.locator('.jamera-login')).not.toContainText('Bottom');
+
+  await page.evaluate(() => {
+    const pad = window.testPad;
+    pad.connected = true;
+    pad.buttons[1].pressed = true; pad.buttons[1].value = 1;
+    const event = new Event('gamepadconnected');
+    Object.defineProperty(event,'gamepad',{value:pad});
+    window.dispatchEvent(event);
+  });
+  await expect(page.locator('.jamera-login .gp-key').first()).toHaveText('✕');
+  await expect(ask).toBeHidden();
+  await page.evaluate(() => { const b = window.testPad.buttons[1]; b.pressed = false; b.value = 0; });
+  await expect(page.locator('.jamera-login')).not.toContainText('Bottom');
+});

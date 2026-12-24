@@ -86,7 +86,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   document.documentElement.classList.toggle('pad-input', input.pad);
   const hint = document.createElement('p');
   hint.textContent = typeof navigator.getGamepads === 'function'
-    ? 'Press and release a controller button to connect.'
+    ? 'Press any button on your controller.'
     : 'Gamepad API unavailable. Open device diagnostics to check controller inputs.';
   document.querySelector('.jamera-login')?.appendChild(hint);
   const words = loadBindings();

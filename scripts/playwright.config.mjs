@@ -12,7 +12,9 @@ const walkthroughTag = /@controller-walkthrough/;
 
 export default defineConfig({
   testDir: '.',
-  timeout: 60_000,
+  // A whole scenario. CI draws 1920x1080 in software, several tests at once, and took over a minute
+  // for scenarios that need 30 seconds alone (#600). Each single check keeps its own 5 seconds.
+  timeout: process.env.CI ? 180_000 : 60_000,
   testMatch: process.env.TV_SMOKE === '1' ? 'e2e-controller.mjs' : 'e2e-*.mjs',
   projects: process.env.TV_SMOKE === '1' ? undefined : [
     {

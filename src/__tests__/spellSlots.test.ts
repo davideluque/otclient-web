@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SLOTS, SPELLS, loadSpellSlots, saveSpellSlots, spellByWords, spellIconUrl, spellSlug } from '../lib/spells';
+import { DEFAULT_SLOTS, SPELLS, loadSpellSlots, saveSpellSlots, spellByWords, spellIconUrl, spellSlug, spellSymbol } from '../lib/spells';
 import { createSpellCustomizer } from '../lib/spellCustomizer';
 
 afterEach(() => {
@@ -18,7 +18,7 @@ describe('spell registry + slot persistence', () => {
     for (const s of SPELLS) {
       expect(s.words.length).toBeGreaterThan(2);
       expect(s.name.length).toBeGreaterThan(2);
-      expect(s.icon.length).toBeGreaterThan(0);
+      expect(spellSymbol(s).length).toBeGreaterThan(0);
       expect(s.cooldownMs).toBeGreaterThan(0);
     }
     expect(spellByWords('exura')?.name).toBe('Light Healing');

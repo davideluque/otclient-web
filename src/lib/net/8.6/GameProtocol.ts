@@ -65,7 +65,8 @@ import { parseCreature, parseCreatureOutfit, parseSkull, parseShield } from './c
 import {
   parseMapDescription, parseTileSlot, parseFloorStream, parseTileAdd, parseTileTransform, parseTileReplace,
 } from './mapParser';
-import { spellMana } from './spellMana';
+import { manaOf } from '../common/spellMana';
+import { spells } from './spells';
 import { parsePlayerStats, parsePlayerIcons, parseCancelTarget } from './playerProtocol';
 import { parseContainerOpen } from './containersProtocol';
 import { parseTextWindow } from './textWindowProtocol';
@@ -192,7 +193,7 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.player = {
-      spellMana,
+      spellMana: manaOf(spells),
       strikesFollowTarget: true,
       parseStats: parsePlayerStats,
       parseSkills: parsePlayerSkills,

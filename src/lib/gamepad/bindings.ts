@@ -11,7 +11,8 @@ export function loadBindings(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) {
-      return value.map(word => typeof word === 'string' && (spellByWords(word) || namedAction(word)) ? castable(word) : '');
+      // A spell this server does not know stays: it may be the hotkey of another one.
+      return value.map(word => typeof word === 'string' && (namedAction(word) || !word.startsWith('action:')) ? castable(word) : '');
     }
   } catch { /* Use the current touch slots on first use or invalid data. */ }
   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(castable);

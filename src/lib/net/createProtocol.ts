@@ -12,6 +12,10 @@ import { GameProtocol as Protocol76 } from './7.6/GameProtocol';
 import { JameraGameProtocol } from './7.6/jamera/JameraGameProtocol';
 import { GameProtocol as Protocol86 } from './8.6/GameProtocol';
 import { CanaryGameProtocol } from './8.6/canary/CanaryGameProtocol';
+import { spells as spells76 } from './7.6/spells';
+import { spells as spells86 } from './8.6/spells';
+import { spells as spellsCanary } from './8.6/canary/spells';
+import type { SpellDef } from '../spells';
 
 export interface ProtocolProfile {
   /** Profile key, e.g. '760'. */
@@ -77,3 +81,9 @@ export function resolveProtocolProfile(version: string): ProtocolProfile {
     createGameProtocol: (config = {}) => new Impl({ clientVersion: wireVersion, ...config }),
   };
 }
+
+const SPELL_LISTS: Readonly<Record<string, readonly SpellDef[]>> = {
+  '760': spells76, '761': spells76, '860': spells86, '860-canary': spellsCanary,
+};
+/** What can be cast on a profile's server. */
+export const spellsOf = (version: string): readonly SpellDef[] => SPELL_LISTS[version] ?? [];

@@ -78,7 +78,8 @@ import { createProxyProbe } from '../net/common/proxyProbe';
 import { isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
-import { bigScreenSizeSettings, hidesTouchControls, layoutSetting, loadLayoutChoice } from '../screenLayout';
+import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice } from '../screenLayout';
+import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { toggleFullScreen } from './fullScreen';
 
 // Settings → Controller → Button names. The order matches buttonNames.familyChoices.
@@ -577,6 +578,12 @@ const login = mountLoginScreen(root, {
         section: 'Display' as const, defaultValue:true, label: 'Minimap', obvious: true,
         get: () => teardownMinimap?.visible ?? false,
         set: (on) => teardownMinimap?.setVisible(on),
+      },
+      {
+        kind: 'toggle', section: 'Display', defaultValue: true, label: 'Keep chat in view', visible: isBigScreen,
+        hint: 'The latest lines stay at the bottom left while you play. Off: they fade when nobody talks.',
+        get: chatStaysInView,
+        set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
       ...(tvMode ? tvSettings : [...bigScreenSizeSettings(), layoutSetting(updateBigScreen)]).slice().reverse(),
       ...soundSettings.entries,

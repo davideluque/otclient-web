@@ -247,11 +247,12 @@ test('mouse play keeps the menu button and the small minimap at the left', async
 });
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
-  test('the chat preview goes away when nobody talks and returns with a new line at ' + width, async ({page}, info) => {
+  test('the chat stays in view, small and off the fight, and fades only when asked to at ' + width, async ({page}, info) => {
     await enter(page,width,height);
     const say = (name,text) => hear(page, 0xaa, ...str(name), 1, ...u16(100), ...u16(100), 7, ...str(text));
     const chat = page.locator('.chat-glance-stack');
     await say('Other player','Anyone for a hunt? The bridge north of town is full of trolls again.');
+    await expect(chat).toContainText('Welcome to the mock server.');
     await say('Wolf','Grrr');
     await expect(chat).toContainText('Anyone for a hunt?');
     await page.waitForTimeout(400);
@@ -260,7 +261,31 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     expect(b.x).toBeGreaterThanOrEqual(width * .05 - 1);
     expect(b.y + b.height).toBeLessThanOrEqual(height * .95 + 1);
     expect(overlap(b, await box(page.locator('.controller-hud')))).toBe(false);
-    await expect(chat).toBeHidden({timeout:12000});
+    // Whole stories: at most seven rows, clear of the middle of the screen, and no line cut in half.
+    for (let i=0; i<6; i++) await say('Other player','Story ' + i + ': ' + 'then the dragon came back and we all had to run for the boat. '.repeat(i % 2 ? 6 : 1));
+    for (const size of ['1','2','3']) {
+      await page.evaluate(size => { document.documentElement.dataset.tvTextSize = size; }, size);
+      const full = await box(chat);
+      expect(overlap(full, {x:width * .42, y:height * .2, width:width * .16, height:height * .6})).toBe(false);
+      expect(full.y).toBeGreaterThan(height * .6);
+      for (const other of ['.controller-hud','.minimap','.hud']) expect(overlap(full, await box(page.locator(other)))).toBe(false);
+      const rows = await chat.locator('.chat-glance-msg').evaluateAll((rows, right) => rows.map(row => row.getBoundingClientRect())
+        .filter(r => r.left < right).map(r => ({left:r.left, top:r.top, bottom:r.bottom})), full.x + full.width);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(new Set(rows.map(row => row.left)).size).toBe(1); // One column.
+      for (const row of rows) { expect(row.top).toBeGreaterThanOrEqual(full.y); expect(row.bottom).toBeLessThanOrEqual(full.y + full.height); }
+      await page.screenshot({path:info.outputPath('chat-full-' + size + '-' + width + '.png')});
+    }
+    await page.waitForTimeout(8500);
+    await expect(chat).toBeVisible();
+    await openMenu(page);
+    await expect(chat).toBeHidden(); // Under a panel it would stick out.
+    await page.locator('.game-menu-pane').getByRole('button',{name:'Settings',exact:true}).click();
+    await page.getByRole('tab',{name:'Display',exact:true}).click();
+    await page.getByRole('switch',{name:'Keep chat in view'}).click();
+    await tap(page,1);
+    await expect(page.locator('.settings-pane')).toBeHidden();
+    await expect(chat).toBeHidden();
     await say('Other player','Hello again');
     await expect(chat).toBeVisible();
     await expect(chat).toContainText('Hello again');
@@ -339,7 +364,7 @@ test('walking changes nothing in the HUD and adds no layout work', async ({page}
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.jameraWorld.getTile(100,100,7)?.items[0]?.id === 101);
-  await page.waitForTimeout(9000); // The chat preview has gone.
+  await page.waitForTimeout(9000); // The chat preview has settled.
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name,m.value]));

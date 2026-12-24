@@ -146,3 +146,6 @@ The top line shows your gold and free capacity, the bottom line the total price 
 
 Spell buttons keep casting while the NPC prompt is shown.
 
+## Chat
+
+The latest chat lines stay at the bottom left while you play: at most seven rows, above what R3 does. Lines that need more than four rows are shortened there; the full chat has them whole. **Settings → Display → Keep chat in view** turns this off: the lines then fade eight seconds after the last one.

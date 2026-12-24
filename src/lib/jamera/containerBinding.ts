@@ -4,12 +4,15 @@ import type { GameClient } from '../net/common/GameClient';
 import type { WirePosition } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { ContainerManager } from '../containers';
+import { closeLeftoverContainers } from '../leftoverContainers';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
 import { showActionSheet, type ActionSheetHandle, type ActionSheetAction } from '../actionSheet';
 import type { ThingRef } from './interactions';
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
+  /** Closes what the server still has open from before this session. */
+  closeLeftovers(): void;
   closeAll(): void;
   destroy(): void;
 }
@@ -60,13 +63,14 @@ export function bindContainers(
     sheet?.close();
     sheet = null;
   };
-  const send = (packet: Parameters<GameClient['send']>[0]): void => {
+  const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
     try {
-      client.send(packet);
+      client.send(packet, fromPlayer);
     } catch (e) {
       debugConsole?.warn('[jamera] container send failed:', e instanceof Error ? e.message : e);
     }
   };
+  let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => { send(protocol.containers.buildClose(id)); manager.markClosing(id); };
   if (parent) {
     pane = createContainerPane(parent, {
@@ -140,7 +144,8 @@ export function bindContainers(
     manager.open(protocol.containers.parseOpen(p));
   });
   dispatcher.on(op.ContainerClose, (p) => {
-    manager.close(protocol.containers.parseClose(p));
+    const id = protocol.containers.parseClose(p);
+    if (!leftovers?.answered(id)) manager.close(id);
   });
   dispatcher.on(op.ContainerAddItem, (p) => {
     const { containerId, item } = protocol.containers.parseAddItem(p);
@@ -157,8 +162,13 @@ export function bindContainers(
 
   return {
     manager,
+    closeLeftovers() {
+      leftovers?.stop();
+      leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));
+    },
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {
+      leftovers?.stop();
       dispatcher.off(op.ContainerOpen);
       dispatcher.off(op.ContainerClose);
       dispatcher.off(op.ContainerAddItem);

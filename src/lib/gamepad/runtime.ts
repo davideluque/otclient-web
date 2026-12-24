@@ -154,13 +154,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
       && gestures[button === 'touchpad' ? button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
   }
+  /** The inventory is open for one item out of a container window. */
+  let carrying = false;
   function showInventory(carry?: CarryIn) {
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
     for (const pane of panes) pane.leave();
     const host = inventoryHost;
-    inventory = openInventoryScreen({ ...host, closed: () => { inventory = null; },
+    inventory = openInventoryScreen({ ...host, closed: () => { inventory = null; carrying = false; },
       armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } }, carry);
+    carrying = !!carry;
   }
   /**
    * Being attacked while talking or trading (#720 review): drop the amount
@@ -771,7 +774,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
         beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()),
-        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6],
+        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6], nameOf: id => inventoryHost?.nameOf(id) ?? null,
           tapVerb: id => inventoryHost ? tapVerb(inventoryHost,id) : args[6]?.(id) ?? null,
           pickUp: (from, back) => showInventory({...from, done: back})}, (position, since) => worldActions?.bodies.forget(position, since));
       panes.push(lootPanes);
@@ -798,7 +801,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      */
     hitBy(attacker:string) {
       if (!worldActions?.enemyInView(attacker)) return;
-      if (lootPanes?.attacked(exitOnDamage)) worldActions.bodies.interrupt();
+      if (lootPanes?.attacked(exitOnDamage) || carrying && exitOnDamage) worldActions.bodies.interrupt();
       leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },

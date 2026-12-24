@@ -53,7 +53,7 @@ export function drawLootHelp({ window, item, verb, looting, onGround, hasParent 
     entry(minor, buttonName('triangle'), 'More');
   }
   if (onGround) entry(main, buttonName('circle'), 'Close');
-  else entry(main, buttonName('circle'), 'Back to game', 'Close');
+  else entry(main, buttonName('circle'), 'Back', 'Close');
   if (hasParent) entry(minor, combo('l1', 'circle'), 'Up a level');
   el.append(main);
   if (minor.childElementCount) el.append(minor);

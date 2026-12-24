@@ -63,7 +63,7 @@
    the chat below and the character to the right at every TV text size. */
 .pad-loot-help { max-width:16em; margin-top:6px; color:#e8e2cc; font:.75rem/1.25 system-ui,sans-serif; }
 .pad-loot-help ul { list-style:none; margin:0; padding:0 }
-.pad-loot-help li { margin-top:2px; white-space:nowrap }
+.pad-loot-help li { margin-top:2px }
 .pad-loot-help .pad-loot-item { color:#ffda62; font-weight:600; overflow-wrap:break-word; overflow-wrap:anywhere }
 .pad-loot-help .pad-loot-switch { color:#c8c2ad; margin-bottom:2px; overflow-wrap:break-word; overflow-wrap:anywhere }
 .pad-loot-help .pad-loot-main li { font-size:1.05em; font-weight:600 }

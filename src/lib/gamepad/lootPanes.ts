@@ -28,6 +28,8 @@ export interface LootPaneLabels {
   nextPane?: () => string;
   /** What Use certainly does with a carried item (Open, Eat, Read…), or null when unknown. */
   useVerb?: (itemId: number) => string | null;
+  /** The item's name, where the server's items have names. */
+  nameOf?: (itemId: number) => string | null;
   /** What a tap on cross does with it, or null for nothing (#832). */
   tapVerb?: (itemId: number) => string | null;
   /** Opens the inventory with this item in hand; `back` runs once it is put down or put back. */
@@ -132,7 +134,9 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   function describe(item:MapTileItem | undefined): string {
     if (!item) return 'Empty slot';
-    // The client knows item numbers, not names: say what it can tell for certain.
+    const name = labels.nameOf?.(item.id);
+    if (name) return name.charAt(0).toUpperCase() + name.slice(1) + (quantityOf(item) > 1 ? ' × ' + quantityOf(item) : '');
+    // Without names (7.6): say what the client can tell for certain.
     const verb = labels.useVerb?.(item.id);
     const kind = isContainer(item.id) ? 'Bag' : verb === 'Eat' ? 'Food' : verb === 'Read' ? 'Something to read' : 'Item';
     return quantityOf(item) > 1 ? 'Stack of ' + quantityOf(item) : kind;

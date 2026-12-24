@@ -150,6 +150,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         const trigger = by < 0 ? 'l2' : 'r2';
         // Left and right change the value too.
         step.append(pad ? keyBadge(padHas(trigger) ? pad(trigger) : by < 0 ? '←' : '→') : by < 0 ? '‹' : '›');
+        step.addEventListener('mousedown', event => event.preventDefault()); // A new focus draws the steps again, and the click would miss.
         step.addEventListener('click', () => change(entry, by, false));
         if (by < 0) value.prepend(step); else value.append(step);
       }

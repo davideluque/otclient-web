@@ -242,11 +242,11 @@ describe('a panel where cross has a second job (#832)', () => {
 describe('circle with a container open while playing (#832)', () => {
   const pad = (buttons: Button[]): Snapshot => ({pressed:new Set(buttons),left:[0,0],right:[0,0]});
   const words = Array.from({length:24}, (_, i) => 'spell ' + i), heal = {cast:'spell 1'};
-  function play({calm = (): boolean => true, repeat = false, circle = 'spell 1'} = {}) {
+  function play({calm = (): boolean => true, window = (): number | null => 3, repeat = false, circle = 'spell 1'} = {}) {
     const slots = words.map((_, i) => repeat && i === 1), own = words.map((word, i) => i === 1 ? circle : word);
     let state = mapFrame(idle(),pad([]),'game',own,0,slots);
     return (buttons: Button[], now: number, mode: Mode = 'game') => {
-      state = mapFrame(state,pad(buttons),mode,own,now,slots,undefined,false,500,button => button === 'circle' && calm());
+      state = mapFrame(state,pad(buttons),mode,own,now,slots,undefined,false,500,undefined,{calm:calm(),window:window()});
       return state.actions;
     };
   }
@@ -270,6 +270,30 @@ describe('circle with a container open while playing (#832)', () => {
       expect([frame(['circle'],at),frame(['circle'],at + 600),frame([],at + 700)]).toEqual([[heal],[],[]]);
       expect(frame(['circle'],at + 800)).toEqual([heal]);
     }
+  });
+  it('a window that goes away takes the hold with it: nothing after the ring, the hotkey before it', () => {
+    for (const [at, after] of [[300,[]],[100,[heal]]] as const) {
+      let window: number | null = 3;
+      const frame = play({window:() => window});
+      frame(['circle'],10); frame(['circle'],at - 16);
+      window = null;
+      expect([frame(['circle'],at),frame(['circle'],at + 600),frame([],at + 700)]).toEqual([after,[],[]]);
+    }
+  });
+  it('a tap counts also when the window goes away in the frame of the release', () => {
+    let window: number | null = 3;
+    const frame = play({window:() => window});
+    frame(['circle'],10); window = null;
+    expect(frame([],60)).toEqual([heal]);
+  });
+  it('never closes another window than the one its ring filled for', () => {
+    let window = 3;
+    const frame = play({window:() => window});
+    frame(['circle'],10); frame(['circle'],300);
+    window = 2;
+    expect([frame(['circle'],320),frame(['circle'],600),frame([],700)]).toEqual([[],[],[]]);
+    frame(['circle'],800); window = 1; // Before the ring the player has not seen a window yet.
+    expect([frame(['circle'],820),frame(['circle'],1310)]).toEqual([[],['close-container']]);
   });
   it('a hotkey that repeats while held never waits', () => {
     const frame = play({repeat:true});

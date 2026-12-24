@@ -272,8 +272,8 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   return {
     get focused() { return selected !== null; },
-    /** A window that the player can close without giving it the controls. */
-    get open() { return last() !== undefined; },
+    /** The window that holding circle closes while playing. */
+    get closable() { return last()?.id ?? null; },
     /** Once per frame: whether holding circle closes a window right now. */
     offerClose(on:boolean) { if (on !== closes) { closes = on; closeHint?.classList.toggle('on',on); } },
     /** Holding circle while playing: closes the last window in the row, the one that says so. */

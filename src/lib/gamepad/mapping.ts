@@ -58,6 +58,9 @@ export interface Mapping {
   /** L1 or L2 pressed alone a moment ago. */
   tap?: Tap | null;
 }
+/** During play circle can wait for a hold that closes a container, but only while nothing is wrong (#832). */
+export interface Closing { calm: boolean; window: number | null }
+
 export function idle(): Mapping {
   return { actions: [], mode: 'ui', connected: false, pressed: new Set(), direction: null,
     held: null, blockDirection: false, repeatAt: 0, repeatingSlots: 0, retryCastAt: 0, layer: 0 };
@@ -220,10 +223,10 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * With L2 held the right stick walks diagonally instead (#778).
  * `loot`: a body waits, so a new press of cross loots instead of casting (#770).
  * `holds`: whether cross or circle has a second job when held in the panel or
- * container window in front (#832). Without one it acts on the press. During
- * play it says whether circle can wait to close a container: nothing is wrong.
+ * container window in front (#832). Without one it acts on the press.
+ * `closing`: what holding circle closes during play.
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean, closing?: Closing): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -348,14 +351,18 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     // Circle with a container open: the hotkey comes on the release, a hold closes the container (#832).
     // Once something is wrong it is the hotkey at once, also in the middle of the press.
     const waiting = mode === 'game' ? prev.panePress?.circle : undefined;
-    const mayWait = mode === 'game' && layer === 0 && !transition && !repeatSlots?.[1] && !!holds?.('circle');
-    if (waiting || mayWait && edge('circle')) {
-      const ended = transition || layer !== 0;
-      const urgent = !!waiting && !waiting.finished && !ended && !mayWait;
-      const {down, binding} = pollGesture(waiting, 'game:circle', pressed.has('circle') && !urgent, !ended, {press:'tap', hold:'close-container'}, now, holdMs);
-      if (urgent && pressed.has('circle')) panePress.circle = {...waiting, finished:true}; else if (down) panePress.circle = down;
+    const window = layer === 0 ? closing?.window ?? null : null, calm = !!closing?.calm;
+    if (waiting || mode === 'game' && edge('circle') && calm && window !== null && !repeatSlots?.[1]) {
+      const pending = !!waiting && !waiting.finished && !transition && layer === 0;
+      // A window that went away before the ring showed leaves a plain press of the hotkey.
+      const atOnce = pending && pressed.has('circle') && (!calm || window === null && !waiting.ring);
+      // The ring belongs to one window; before it shows, the press follows the hint.
+      const key = 'close:' + window, old = waiting && !waiting.ring ? {...waiting, key} : waiting;
+      const {down, binding} = atOnce ? {down:{...waiting, finished:true}, binding:'tap'}
+        : pollGesture(old, key, pressed.has('circle'), !transition && layer === 0, {press:'tap', hold:'close-container'}, now, holdMs);
+      if (down) panePress.circle = down;
       if (down?.ring && !down.finished) holding.push({button:'circle', binding:'close-container', since:down.since});
-      if (binding === 'tap' || urgent) run(bindings[1]); else if (binding === 'close-container') actions.push(binding);
+      if (binding === 'tap') run(bindings[1]); else if (binding === 'close-container') actions.push(binding);
     }
     slots.forEach((button, i) => {
       if (button === 'circle' && (waiting || panePress.circle) && mode === 'game') return;

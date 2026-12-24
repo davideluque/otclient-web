@@ -293,6 +293,19 @@ describe('circle while playing with a bag open (#832)', () => {
     }
   });
 
+  it('does not offer to close while another set or a new Skills pane has circle', () => {
+    const t = bagOpen();
+    t.button(L1,true); t.tick();
+    expect(t.offered()).toBe(false);
+    t.button(L1,false); t.tick();
+    expect(t.offered()).toBe(true);
+    const close = vi.fn();
+    t.control.paneToggled(close); t.tick();
+    expect(t.offered()).toBe(false);
+    t.tap(CIRCLE);
+    expect([close.mock.calls.length,t.spells(),t.sent]).toEqual([1,0,[]]);
+  });
+
   it('heals at once when damage comes in the middle of a hold', () => {
     const t = bagOpen();
     t.control.health(100,100);

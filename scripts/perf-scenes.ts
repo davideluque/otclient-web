@@ -3,9 +3,9 @@
 //
 //   npm run perf:scenes -- <built site> [<built site to compare>]
 //
-// OTCLIENT_ASSETS_860 and SERVER_DATA (the server's data folder) give it the
-// real town and pictures; without them it uses a made-up field. The game server
-// is its own, on 127.0.0.1. Options come from the environment:
+// Needs OTCLIENT_ASSETS_860 (the converted game files) and SERVER_DATA (the
+// server's data folder) for the town and the pictures. The game server is its
+// own, on 127.0.0.1. Options come from the environment:
 //   RATE     how much slower the processor is made (default 4)
 //   ROUNDS   how often each site is measured, in turns (default 2)
 //   SCENES   some of them, by name, comma separated
@@ -13,13 +13,15 @@
 //   PROFILE  a folder for one processor profile per scene (*.cpuprofile)
 //   OUT      a JSON file for the numbers
 import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { resolve } from 'node:path';
 import { chromium, type CDPSession, type Page } from '@playwright/test';
 import './perf-key.mjs'; // Before the server reads its key.
 import { startSceneServer, type SceneServer } from '../proxy/sceneServer';
 import { fakeController } from './controller-flow.mjs';
-import { crowd, madeUpWorld, realWorld, type Place, type SceneWorld } from './lib/sceneMap';
+import { crowd, realWorld, type Place, type SceneWorld } from './lib/sceneMap';
 
 const root = resolve(import.meta.dirname, '..');
 const env = (name: string, fallback: number) => Number(process.env[name] || fallback);
@@ -133,7 +135,21 @@ const percentile = (sorted: number[], p: number) => +(sorted[Math.min(sorted.len
 type Metrics = Record<string, number>;
 const metrics = async (cdp: CDPSession): Promise<Metrics> => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
 
-async function measure(p: Player, scene: Scene, world: SceneWorld): Promise<Sample> {
+/** A site left on the port by something else must not be measured by mistake. */
+async function mustBeFree(port: number): Promise<void> {
+  const socket = connect(port, '127.0.0.1');
+  const used = await new Promise<boolean>(done => { socket.once('connect', () => done(true)).once('error', () => done(false)); });
+  socket.destroy();
+  if (used) throw new Error('Port ' + port + ' is in use');
+}
+
+async function stop(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill();
+  await once(child, 'exit');
+}
+
+async function measure(p: Player, scene: Scene, world: SceneWorld, runName: string): Promise<Sample> {
   const place = world[scene.at], { server } = p;
   server.fight(0);
   server.lane = place.y;
@@ -156,7 +172,7 @@ async function measure(p: Player, scene: Scene, world: SceneWorld): Promise<Samp
   const extra = await scene.play(p, place) ?? {};
   const seconds = (performance.now() - start) / 1000, after = await metrics(p.cdp), seen = await reset();
   server.fight(0);
-  if (process.env.PROFILE) writeFileSync(`${process.env.PROFILE}/${scene.name}.cpuprofile`, JSON.stringify((await p.cdp.send('Profiler.stop')).profile));
+  if (process.env.PROFILE) writeFileSync(`${process.env.PROFILE}/${scene.name}-${runName}.cpuprofile`, JSON.stringify((await p.cdp.send('Profiler.stop')).profile));
   const perSecond = (name: string) => Math.round((after[name] - before[name]) * 1000 / seconds);
   const frames = [...seen.frames].sort((a, b) => a - b);
   return {
@@ -168,7 +184,10 @@ async function measure(p: Player, scene: Scene, world: SceneWorld): Promise<Samp
   };
 }
 
-async function run(dist: string, world: SceneWorld, server: SceneServer, scenes: Scene[]): Promise<Record<string, Sample>> {
+async function run(dist: string, world: SceneWorld, scenes: Scene[], runName: string): Promise<Record<string, Sample>> {
+  await mustBeFree(PORTS.site);
+  // A new server each time: every site gets the same start and the same chances.
+  const server = await startSceneServer(world.map, world.town, PORTS);
   const site = spawn('node_modules/.bin/vite', ['preview', '--config', 'vite.tv.config.ts', '--outDir', resolve(dist), '--host', '127.0.0.1', '--port', String(PORTS.site), '--strictPort'], { cwd: root, stdio: 'ignore' });
   const browser = await chromium.launch({ executablePath: process.env.PW_CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
@@ -186,7 +205,6 @@ async function run(dist: string, world: SceneWorld, server: SceneServer, scenes:
     await page.getByRole('button', { name: 'Log in' }).click();
     const player = page.locator('.characters button').first();
     await player.waitFor();
-    server.link = { ...server.link, rttMs: 0, jitterMs: 0, hiccupMs: 0 };
     const enter = performance.now();
     await player.click();
     await page.waitForFunction(() => (window as never as { jameraWorld?: { tileRevision: number } }).jameraWorld?.tileRevision && (window as never as { jameraPixi?: { stage: { children: unknown[] } } }).jameraPixi?.stage.children.length, null, { timeout: 60000 });
@@ -199,14 +217,14 @@ async function run(dist: string, world: SceneWorld, server: SceneServer, scenes:
     const out: Record<string, Sample> = {};
     const p = new Player(page, cdp, server);
     for (const scene of scenes) {
-      out[scene.name] = { ...await measure(p, scene, world), usable: Math.round(usable), entered: Math.round(entered) };
+      out[scene.name] = { ...await measure(p, scene, world, runName), usable: Math.round(usable), entered: Math.round(entered) };
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/scene-${scene.name}.png` });
     }
     return out;
   } finally {
-    server.link = { ...server.link, rttMs: 0, jitterMs: 0, hiccupMs: 0 };
     await browser.close();
-    site.kill();
+    await stop(site);
+    await server.close();
   }
 }
 
@@ -218,15 +236,15 @@ if (!sites.length) { console.error('Usage: npm run perf:scenes -- <built site> [
 const wanted = process.env.SCENES?.split(',');
 const scenes = SCENES.filter(s => !wanted || wanted.includes(s.name));
 const { OTCLIENT_ASSETS_860: assets, SERVER_DATA: data } = process.env;
-const world = assets && data ? await realWorld(assets, data) : madeUpWorld();
-const server = await startSceneServer(world.map, world.town, PORTS);
+if (!assets || !data) { console.error('Set OTCLIENT_ASSETS_860 and SERVER_DATA.'); process.exit(2); }
+const world = await realWorld(assets, data);
 const proxy: ChildProcess = spawn('node_modules/.bin/tsx', ['proxy/server.ts'], {
   cwd: root, stdio: 'ignore',
   env: { ...process.env, OT_LOGIN_PORT: String(PORTS.login), OT_GAME_PORT: String(PORTS.game), OT_HOST: '127.0.0.1', WS_HOST: '127.0.0.1', WS_PORT: String(PORTS.proxy), WS_ALLOWED_ORIGINS: `http://127.0.0.1:${PORTS.site}`, TELEMETRY_FILE: '/dev/null' },
 });
 try {
   const runs = sites.map(() => [] as Record<string, Sample>[]);
-  for (let round = 0; round < ROUNDS; round++) for (const [i, site] of sites.entries()) runs[i].push(await run(site, world, server, scenes));
+  for (let round = 0; round < ROUNDS; round++) for (const [i, site] of sites.entries()) runs[i].push(await run(site, world, scenes, String.fromCharCode(65 + i) + (round + 1)));
   const results = sites.map((site, i) => ({ site, runs: runs[i] }));
   if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(results, null, 1));
   console.log(['scene'.padEnd(10), 'site'.padEnd(5), ...COLUMNS.map(c => c.padStart(11))].join(''));
@@ -235,7 +253,6 @@ try {
     console.log([scene.name.padEnd(10), String.fromCharCode(65 + i).padEnd(5), ...COLUMNS.map(c => cell(c).padStart(11))].join(''));
   }
 } finally {
-  proxy.kill();
-  server.close();
+  await stop(proxy);
 }
 process.exit(0);

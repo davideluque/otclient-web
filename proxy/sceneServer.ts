@@ -3,7 +3,7 @@
  * a map with people, monsters and fights that load the client the way a busy
  * evening does. It speaks the same wire format as mock860.ts and listens on
  * 127.0.0.1 only. The map comes from a server's data folder and the converted
- * game files when they are given, else from a small made-up field.
+ * game files.
  */
 import * as crypto from 'node:crypto';
 import * as net from 'node:net';
@@ -82,7 +82,7 @@ export interface SceneServer {
   fight(everyMs: number): void;
   openShop(): void;
   openBag(): void;
-  close(): void;
+  close(): Promise<void>;
 }
 
 export async function startSceneServer(map: SceneMap, start: { x: number; y: number }, ports: { login: number; game: number }): Promise<SceneServer> {
@@ -254,7 +254,12 @@ export async function startSceneServer(map: SceneMap, start: { x: number; y: num
     openBag() {
       w().u8(0x6e).u8(0).u16(2854).str('Backpack').u8(20).u8(0).u8(0);
     },
-    close() { clearInterval(timer); walker.destroy(); login.close(); game.close(); },
+    async close() {
+      clearInterval(timer);
+      walker.destroy();
+      for (const socket of sockets) socket.destroy();
+      await Promise.all([login, game].map(s => new Promise(done => s.close(done))));
+    },
   };
 
   function session(socket: net.Socket): void {
@@ -288,8 +293,10 @@ export async function startSceneServer(map: SceneMap, start: { x: number; y: num
     });
   }
 
+  const sockets = new Set<net.Socket>();
   const login = net.createServer({ noDelay: true }, (socket) => onFrames(socket, frame => handleLogin(socket, frame, ports.game)));
   const game = net.createServer({ noDelay: true }, session);
+  for (const s of [login, game]) s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
   const listen = (s: net.Server, port: number) => new Promise<void>((done, fail) => { s.once('error', fail).listen(port, '127.0.0.1', done); });
   await Promise.all([listen(login, ports.login), listen(game, ports.game)]);
   return server;

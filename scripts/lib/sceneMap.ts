@@ -1,5 +1,5 @@
 // The map for the performance scenes: the server's own town and field with the
-// converted game files, or a small made-up one without them. Local files only.
+// converted game files (local files only), and a small made-up one for tests.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Look, Mob, SceneItem, SceneMap, SceneTile } from '../../proxy/sceneServer';

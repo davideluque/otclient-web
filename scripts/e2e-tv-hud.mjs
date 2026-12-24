@@ -395,6 +395,30 @@ test('a cooldown sweep keeps its place while the player uses the mouse', async (
   })).toEqual({away:'hidden', kept:true, back:'visible', state:'running'});
 });
 
+test('buttons pressed in a menu never light the hotkeys, also not the press that closes it', async ({page}) => {
+  await enter(page,1280,720);
+  await page.evaluate(() => {
+    window.lit = [];
+    const watch = () => { for (const el of document.querySelectorAll('.controller-hud li[data-pressed=true]')) window.lit.push(el.textContent); requestAnimationFrame(watch); };
+    watch();
+  });
+  await openMenu(page);
+  const menu = page.locator('.game-menu-pane.open');
+  await expect(menu).toBeVisible();
+  await tap(page,CROSS);
+  for (let i = 0; i < 4 && await menu.count(); i++) {
+    await press(page,1);
+    await page.waitForFunction(from => window.padPolls > from + 6, await page.evaluate(() => window.padPolls));
+    await press(page,1,false);
+    await page.waitForFunction(from => window.padPolls > from + 2, await page.evaluate(() => window.padPolls));
+  }
+  await expect(menu).toHaveCount(0);
+  expect(await page.evaluate(() => window.lit)).toEqual([]);
+  await press(page,CROSS);
+  await expect(page.locator('.controller-hud li[data-pressed=true]')).toHaveCount(1);
+  await press(page,CROSS,false);
+});
+
 test('an open Skills panel lies over the spell buttons', async ({page}) => {
   await enter(page,1280,720);
   await tap(page,OPTIONS);

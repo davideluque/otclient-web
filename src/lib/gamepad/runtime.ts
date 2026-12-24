@@ -20,7 +20,7 @@ export interface NpcShopHost {
 }
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
-import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus } from './mapping';
+import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus, type Button } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
@@ -98,6 +98,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const layouts = { classic: loadGestures(true), standard: loadGestures(false) };
   let gestures = classic ? layouts.classic : layouts.standard;
   let state = idle();
+  /** Buttons first pressed in a menu and not let go since. */
+  const menuPresses = new Set<Button>();
   let combat: CombatBindingHandle | null = null;
   let worldActions: ReturnType<typeof bindControllerWorld> | null = null;
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
@@ -447,6 +449,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (lootPanes?.looting && bodies?.monsterFirst()) lootPanes.leave();
     const focusedPane = activePane();
     const body = ui || !combat || focusedPane ? null : bodies?.next() ?? null;
+    // A press made in a menu stays the menu's until it is let go, also after it closed the menu.
+    for (const button of snapshot && ui ? snapshot.pressed : []) menuPresses.add(button);
+    for (const button of menuPresses) if (!snapshot?.pressed.has(button)) menuPresses.delete(button);
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, !!body);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
@@ -572,7 +577,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Buttons that act on a container or body light no spell; the others still cast.
       hud.loot(!!body && next.layer === 0 && !!snapshot && !pane && !!bodies?.calm(now));
       const taken = pane ? ['cross', 'circle'] : body && next.layer === 0 ? ['cross'] : [];
-      hudState.pressed = taken.length ? new Set([...next.pressed].filter(b => !taken.includes(b))) : next.pressed;
+      hudState.pressed = new Set([...next.pressed].filter(b => !taken.includes(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
       hud.tip(spellTip.update({calm: input.pad && !!snapshot && !ui && !pane && !worldActions?.inFight(), layer: next.layer, now}));

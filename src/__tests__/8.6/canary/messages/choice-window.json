@@ -1,0 +1,35 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "A question with buttons and a list. The answer is 0xF9: window (4 bytes), button (1), choice (1).",
+  "bytes": "fa 07 00 00 00 05 00 54 69 74 6c 65 04 00 54 65 78 74 02 02 00 4f 6b 01 02 00 4e 6f 02 02 03 00 4f 6e 65 01 03 00 54 77 6f 02 02 01 00",
+  "fields": {
+    "window": 7,
+    "title": "Title",
+    "text": "Text",
+    "buttons": [
+      {
+        "text": "Ok",
+        "id": 1
+      },
+      {
+        "text": "No",
+        "id": 2
+      }
+    ],
+    "choices": [
+      {
+        "text": "One",
+        "id": 1
+      },
+      {
+        "text": "Two",
+        "id": 2
+      }
+    ],
+    "escape_button": 2,
+    "enter_button": 1,
+    "priority": 0
+  }
+}

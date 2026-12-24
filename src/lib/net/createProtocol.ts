@@ -11,6 +11,7 @@ import { PROFILE_INFO, isKnownProfileVersion } from './profiles';
 import { GameProtocol as Protocol76 } from './7.6/GameProtocol';
 import { JameraGameProtocol } from './7.6/jamera/JameraGameProtocol';
 import { GameProtocol as Protocol86 } from './8.6/GameProtocol';
+import { CanaryGameProtocol } from './8.6/canary/CanaryGameProtocol';
 
 export interface ProtocolProfile {
   /** Profile key, e.g. '760'. */
@@ -43,6 +44,7 @@ const IMPLEMENTATIONS: Readonly<Record<string, new (config: Partial<ProtocolConf
   '761': JameraGameProtocol,
   // RSA + XTEA/Adler-32 framing + game-login challenge; account names.
   '860': Protocol86,
+  '860-canary': CanaryGameProtocol,
 };
 
 /**

@@ -9,6 +9,7 @@
 //   '761'  Jamera's 7.6 variant (default): sends 761, adds the NPC shop and
 //          login queue. Same 7.6 asset set as '760'.
 //   '860'  Tibia 8.60 (TFS 1.8 Downgrade): its own asset set.
+//   '860-canary'  Canary (Ardora's branch) for 8.60 clients: the '860' asset set.
 
 import type { AccountKind } from './common/types';
 
@@ -21,12 +22,20 @@ export interface ProfileInfo {
   readonly datVersion: number;
   /** How accounts are identified at login; drives the login form's validation. */
   readonly accountKind: AccountKind;
+  /** The asset set comes with a picture of a place for the login screen (converted sets only). */
+  readonly loginScene?: true;
+  /** Items this server sends with an amount although the asset set does not call them stackable. */
+  readonly alsoStackable?: readonly number[];
 }
 
 export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
   '760': { wireVersion: 760, assetsDir: 'assets/760', datVersion: 760, accountKind: 'number' },
   '761': { wireVersion: 761, assetsDir: 'assets/760', datVersion: 760, accountKind: 'number' },
-  '860': { wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name' },
+  '860': { wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true },
+  '860-canary': {
+    wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true,
+    alsoStackable: [51380], // painted arrow
+  },
 };
 
 /** Profile used by the Jamera login screen (7.6 wire, clientVersion 761). */

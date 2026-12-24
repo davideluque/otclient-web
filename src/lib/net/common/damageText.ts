@@ -6,7 +6,7 @@ import type { TextMessageKind } from './types';
  * the same sentence, one after and one before the new health. A poison or fire
  * tick also names whoever caused it, however far away that creature is by now.
  */
-const HIT = /^You lose \S+ hitpoints? due to an attack by (.+?)\.(?: \(.*\))?$/;
+const HIT = /^You lose \S+ hitpoints? due to an? (?:critical )?attack by (.+?)\.(?: \(.*\))?$/;
 
 /** A line about somebody losing health or mana. The number over the creature says the same. */
 const LOSS = /^(?:You lose|.+ loses) \S+ (?:hitpoints?|mana)\b/;

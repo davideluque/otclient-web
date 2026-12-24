@@ -1,0 +1,35 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "A creature the client has not met comes into view. The outfit has no mount.",
+  "bytes": "6a 72 7e f2 7d 07 01 61 00 00 00 00 00 0b 00 00 10 0e 00 54 72 69 61 6c 20 53 6f 72 63 65 72 65 72 64 02 80 00 4e 45 3a 4c 00 00 d7 06 02 00 00 00 00",
+  "fields": {
+    "pos": {
+      "x": 32370,
+      "y": 32242,
+      "z": 7
+    },
+    "stack_pos": 1,
+    "forget_id": 0,
+    "id": 268435467,
+    "name": "Trial Sorcerer",
+    "health_percent": 100,
+    "facing": 2,
+    "outfit": {
+      "look_type": 128,
+      "head": 78,
+      "body": 69,
+      "legs": 58,
+      "feet": 76,
+      "addons": 0
+    },
+    "light_level": 0,
+    "light_color": 215,
+    "speed": 518,
+    "skull": 0,
+    "party_shield": 0,
+    "guild_emblem": 0,
+    "blocks_path": 0
+  }
+}

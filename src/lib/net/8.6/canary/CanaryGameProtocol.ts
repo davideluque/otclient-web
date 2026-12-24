@@ -1,0 +1,79 @@
+import type { PacketDispatcher } from '../../common/PacketDispatcher';
+import type {
+  ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, GameProtocol as GameProtocolSpec, MapProtocol,
+  PlayerProtocol, ProtocolConfig, QuestProtocol, ShopProtocol, TextWindowProtocol,
+} from '../../common/types';
+import { GameProtocol } from '../GameProtocol';
+import { isMoveRefusal } from '../chatProtocol';
+import { createMapReaders } from '../mapParser';
+import { buildChoiceAnswer, parseChoiceWindow } from './choiceWindowProtocol';
+import { parseCreature, parseCreatureOutfit } from './creatureParser';
+import { CanaryClientOp, CanaryServerOp } from './opcodes';
+import { parseOutfitWindow } from './outfitProtocol';
+import { parsePlayerStats } from './playerProtocol';
+import { buildRequestQuest, buildRequestQuestLog, parseQuestLog, parseQuestMissions } from './questProtocol';
+import { parseShopGoods } from './shopProtocol';
+import { spellMana } from './spellMana';
+import { parseTextWindow } from './textWindowProtocol';
+
+const { parseMapDescription, ...mapReaders } = createMapReaders(parseCreature);
+/** Refusals this server words in its own way. */
+const OWN_MOVE_REFUSALS = new Set(['Too far away.', 'Destination is out of reach.']);
+/** Player::playerFirstID, Monster::monsterAutoID and Npc::npcAutoID. */
+const FIRST_PLAYER = 0x10000000, FIRST_MONSTER = 0x50000001, FIRST_NPC = 0x80000000;
+
+/**
+ * Canary with Ardora's changes, for its 8.60 clients: the 8.60 protocol, with
+ * other layouts for the packets below and with question windows and quests.
+ * The layouts are described in docs/ardora/canary-profile.md of the server.
+ */
+export class CanaryGameProtocol extends GameProtocol {
+  override readonly serverOpcodes = CanaryServerOp;
+  override readonly clientOpcodes = CanaryClientOp;
+  declare readonly map: MapProtocol;
+  declare readonly creature: CreatureProtocol;
+  declare readonly player: PlayerProtocol;
+  declare readonly shop: ShopProtocol;
+  declare readonly textWindows: TextWindowProtocol;
+  declare readonly chat: ChatProtocol;
+  declare readonly outfits: GameProtocolSpec['outfits'];
+  readonly choiceWindows: ChoiceWindowProtocol = { parse: parseChoiceWindow, buildAnswer: buildChoiceAnswer };
+  readonly quests: QuestProtocol = {
+    buildRequestLog: buildRequestQuestLog,
+    buildRequestQuest,
+    parseLog: parseQuestLog,
+    parseQuest: parseQuestMissions,
+  };
+
+  constructor(config: Partial<ProtocolConfig> = {}) {
+    super(config);
+    // `declare` makes no field, so what the 8.60 protocol made is still here.
+    this.map = { ...this.map, ...mapReaders, parseDescription: parseMapDescription };
+    this.creature = {
+      ...this.creature,
+      isPlayerId: (id) => id >= FIRST_PLAYER && id < FIRST_MONSTER,
+      isMonsterId: (id) => id >= FIRST_MONSTER && id < FIRST_NPC,
+      isNpcId: (id) => id >= FIRST_NPC,
+      diagonalStepCost: () => 3,
+      stepBeatMs: 50,
+      parseOutfit: parseCreatureOutfit,
+    };
+    this.player = { ...this.player, parseStats: parsePlayerStats, spellMana };
+    this.shop = { ...this.shop, parseGoods: parseShopGoods };
+    this.textWindows = { ...this.textWindows, parseTextWindow };
+    this.outfits = { ...this.outfits, parseWindow: parseOutfitWindow };
+    this.chat = {
+      ...this.chat,
+      isMoveRefusal: (kind, text) => isMoveRefusal(kind, text) || kind === 'statusSmall' && OWN_MOVE_REFUSALS.has(text),
+    };
+  }
+
+  override registerWireSkips(dispatcher: PacketDispatcher, onChannelsRead?: (channels: ChatChannelInfo[]) => void): void {
+    super.registerWireSkips(dispatcher, onChannelsRead);
+    dispatcher.on(CanaryServerOp.PlayerStats, (p) => { parsePlayerStats(p); });
+    dispatcher.on(CanaryServerOp.ShopGoods, (p) => { parseShopGoods(p); });
+    dispatcher.on(CanaryServerOp.ChoiceWindow, (p) => { parseChoiceWindow(p); });
+    dispatcher.on(CanaryServerOp.QuestLog, (p) => { parseQuestLog(p); });
+    dispatcher.on(CanaryServerOp.QuestMissions, (p) => { parseQuestMissions(p); });
+  }
+}

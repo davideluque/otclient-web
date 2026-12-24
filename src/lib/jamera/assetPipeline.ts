@@ -9,9 +9,10 @@ import { DESKTOP_SHEET_LIMITS, type SheetLimits } from '../webAssets/sheetStore'
 import { createStreamingAtlas } from '../webAssets/streamingAtlas';
 import { loadSheet } from '../webAssets/loadSheet';
 import { setItemWireFlags } from '../net/common/itemFlags';
-import { parseDat, parseThings } from '../dat';
+import { DatAttr, parseDat, parseThings, type DatFile } from '../dat';
 import { ParseError } from '../parseError';
 import { resolveClientVersion, resolveVersionNumber } from '../clientVersion';
+import { PROFILE_INFO } from '../net/profiles';
 import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
 import { parseItemKnowledge } from './itemKnowledge';
 import { OtbFlags, OtbGroups, parseOtb, type OtbFile, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
@@ -105,13 +106,20 @@ export interface AssetPipeline {
   withAtlas(use: (atlas: SpriteAtlas) => void): void;
 }
 
+/** The server writes an amount with these too: one it knows as a pile and the asset set does not would shift everything after it. */
+function withServerPiles(dat: DatFile): DatFile {
+  const piles = new Set(PROFILE_INFO[resolveClientVersion().profileVersion].alsoStackable);
+  for (const thing of dat.items) if (piles.has(thing.id)) thing.attrs.set(DatAttr.Stackable, true);
+  return dat;
+}
+
 /** Asset sets from here on have no doors, floor changes or 7.6 server ids in items.otb. */
 const FIRST_VERSION_WITH_ROLES_FILE = 860;
 
 export function defaultPrepareWireData(
   loaded: JameraLoadedFiles, roles?: string, version = resolveVersionNumber(),
 ): WireData {
-  setItemWireFlags(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, version)));
+  setItemWireFlags(withServerPiles(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, version))));
   if (version >= FIRST_VERSION_WITH_ROLES_FILE && roles !== undefined) {
     try {
       return parseItemKnowledge(roles);
@@ -182,7 +190,7 @@ function openWebSet(set: WebAssetSet, limits: SheetLimits): { atlas: SpriteAtlas
       throw new AssetParseError(name, error);
     }
   };
-  const dat = named('things', () => parseThings(set.things));
+  const dat = withServerPiles(named('things', () => parseThings(set.things)));
   const wireData = named('items', () => parseItemKnowledge(set.items));
   setItemWireFlags(dat);
   const atlas = createStreamingAtlas({

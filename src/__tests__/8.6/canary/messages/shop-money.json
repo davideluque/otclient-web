@@ -1,0 +1,11 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "The money a player can pay with, in 8 bytes (the bank counts too), and what the NPC would buy.",
+  "bytes": "7b d4 94 00 00 00 00 00 00 00",
+  "fields": {
+    "money": 38100,
+    "goods": []
+  }
+}

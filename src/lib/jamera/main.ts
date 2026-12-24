@@ -70,6 +70,7 @@ import { spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
 import { resolveProxyOverride, resolveServer, switchedServerUrl } from './proxyUrl';
 import { parseRsaModulus } from '../net/createProtocol';
 import { resolveClientVersion } from '../clientVersion';
+import { PROFILE_INFO } from '../net/profiles';
 import { isDevServer } from '../devServer';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
@@ -256,7 +257,7 @@ const login = mountLoginScreen(root, {
   // The page asks for it while this module still runs, before there is a pipeline.
   paintOutfit: (canvas, look) => { void Promise.resolve().then(() => assetPipeline.withAtlas(atlas => drawPortrait(canvas, look, atlas))); },
   // Only the converted sets have one, and only where they are private.
-  sceneUrl: profileVersion === '860' ? import.meta.env.BASE_URL + activeVersion.assetsDir + '/' + LOGIN_SCENE : undefined,
+  sceneUrl: PROFILE_INFO[profileVersion].loginScene ? import.meta.env.BASE_URL + activeVersion.assetsDir + '/' + LOGIN_SCENE : undefined,
   proxyUrl: server.url,
   server: server.canSwitch ? {
     selected: server.selected,
@@ -1257,7 +1258,8 @@ function selfStepMsInto(
   const groundAttr = groundId !== undefined && assetPipeline.atlas
     ? assetPipeline.atlas.datIndex.get(groundId)?.attrs.get(DatAttr.Ground)
     : undefined;
-  return serverStepMs(speed, typeof groundAttr === 'number' ? groundAttr : 0, diagonal);
+  return serverStepMs(speed, typeof groundAttr === 'number' ? groundAttr : 0, diagonal,
+    world.diagonalStepCost(world.playerCreatureId), world.stepBeatMs);
 }
 
 /**
@@ -1354,6 +1356,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     facing: () => world.getCreature(world.playerCreatureId)?.direction,
     // Paces the first lookahead so a tap is one step (#449).
     stepMs: destination => selfStepMsInto(world, destination, false),
+    diagonalCost: () => world.diagonalStepCost(world.playerCreatureId),
     onBlocked: playtest ? (gate) => playtest.walkBlocked(gate) : undefined,
   });
   // GameWorld snaps the facing on 0xB5; the controller flushes its

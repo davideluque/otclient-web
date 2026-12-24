@@ -27,12 +27,13 @@ export const MAX_WAITING_STEPS = 3;
  * `groundSpeed` is the ground of the tile the step ENTERS — the creature
  * stands there while the server waits it out — and the wire speed is
  * already the server's clamped step speed. An unknown ground counts as
- * grass (150).
+ * grass (150). Some servers round the straight step up to a multiple of
+ * `beatMs` (CreatureProtocol.stepBeatMs).
  */
-export function serverStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean, diagonalCost = 2): number {
+export function serverStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean, diagonalCost = 2, beatMs = 1): number {
   if (creatureSpeed <= 0) return STEP_GLIDE_DEFAULT_MS;
   const ground = groundSpeed > 0 ? groundSpeed : 150;
-  return Math.floor((1000 * ground) / creatureSpeed) * (diagonal ? diagonalCost : 1);
+  return Math.ceil(Math.floor((1000 * ground) / creatureSpeed) / beatMs) * beatMs * (diagonal ? diagonalCost : 1);
 }
 
 /**
@@ -41,9 +42,9 @@ export function serverStepMs(creatureSpeed: number, groundSpeed: number, diagona
  * renders NPCs ambling and hasted players sprinting — the arrival
  * cadence can't say that (an NPC's think-pauses swamp it).
  */
-export function expectedStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean, diagonalCost = 2): number {
+export function expectedStepMs(creatureSpeed: number, groundSpeed: number, diagonal: boolean, diagonalCost = 2, beatMs = 1): number {
   if (creatureSpeed <= 0) return STEP_GLIDE_DEFAULT_MS;
-  return Math.max(FORWARD_STEP_MIN_MS, Math.min(FORWARD_STEP_MAX_MS, serverStepMs(creatureSpeed, groundSpeed, diagonal, diagonalCost)));
+  return Math.max(FORWARD_STEP_MIN_MS, Math.min(FORWARD_STEP_MAX_MS, serverStepMs(creatureSpeed, groundSpeed, diagonal, diagonalCost, beatMs)));
 }
 
 function isGlide(a: PlaybackSample, b: PlaybackSample): boolean {

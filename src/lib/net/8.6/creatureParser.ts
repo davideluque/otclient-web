@@ -87,61 +87,68 @@ export function parseShield(packet: InputPacket): CreatureMarkerUpdate {
   return { creatureId: packet.getU32(), markers: partyShieldAt(packet.getU8()) };
 }
 
-/**
- * One creature block after its 0x61/0x62 marker (AddCreature :7035-7137).
- *
- * - known (0x62): `U32 id`; unknown (0x61, `isNew`): `U32 removeId, U32 id,
- *   String name`
- * - `U8 health%, U8 direction`, outfit (readOutfit, mount included)
- * - `U8 light level, U8 light color, U16 step speed`
- * - `U8 skull, U8 party shield`
- * - unknown form only: `U8 guild emblem`
- * - `U8 passable`: 0 = the viewer may walk through, 1 = blocking (:7133)
- *
- * No creature icons (Astra only) and no NPC speech bubble (OTC only).
- */
-export function parseCreature(packet: InputPacket, isNew: boolean): MapCreature {
-  let id: number;
-  let name = '';
-  let forgottenId: number | undefined;
-  if (isNew) {
-    forgottenId = packet.getU32() || undefined;
-    id = packet.getU32();
-    name = packet.getString();
-  } else {
-    id = packet.getU32();
+/** The creature reads, around the outfit layout of the server. */
+export function createCreatureReaders(readOutfit: (packet: InputPacket) => Outfit860) {
+  /**
+   * One creature block after its 0x61/0x62 marker (AddCreature :7035-7137).
+   *
+   * - known (0x62): `U32 id`; unknown (0x61, `isNew`): `U32 removeId, U32 id,
+   *   String name`
+   * - `U8 health%, U8 direction`, outfit (readOutfit, mount included)
+   * - `U8 light level, U8 light color, U16 step speed`
+   * - `U8 skull, U8 party shield`
+   * - unknown form only: `U8 guild emblem`
+   * - `U8 passable`: 0 = the viewer may walk through, 1 = blocking (:7133)
+   *
+   * No creature icons (Astra only) and no NPC speech bubble (OTC only).
+   */
+  function parseCreature(packet: InputPacket, isNew: boolean): MapCreature {
+    let id: number;
+    let name = '';
+    let forgottenId: number | undefined;
+    if (isNew) {
+      forgottenId = packet.getU32() || undefined;
+      id = packet.getU32();
+      name = packet.getString();
+    } else {
+      id = packet.getU32();
+    }
+
+    const health = packet.getU8();
+    const direction = packet.getU8();
+    const outfit = readOutfit(packet);
+    const lightLevel = packet.getU8();
+    const lightColor = packet.getU8();
+    const speed = packet.getU16();
+    const skull = skullAt(packet.getU8());
+    const { shield, sharedExp } = partyShieldAt(packet.getU8());
+    if (isNew) packet.getU8(); // guild emblem; not drawn yet
+    const walkthrough = packet.getU8() === 0;
+
+    return {
+      id,
+      name,
+      ...(forgottenId && { forgottenId }),
+      skull,
+      shield,
+      ...(sharedExp && { sharedExp }),
+      health,
+      direction,
+      outfit,
+      lightLevel,
+      lightColor,
+      speed,
+      walkthrough,
+    };
   }
 
-  const health = packet.getU8();
-  const direction = packet.getU8();
-  const outfit = readOutfit(packet);
-  const lightLevel = packet.getU8();
-  const lightColor = packet.getU8();
-  const speed = packet.getU16();
-  const skull = skullAt(packet.getU8());
-  const { shield, sharedExp } = partyShieldAt(packet.getU8());
-  if (isNew) packet.getU8(); // guild emblem; not drawn yet
-  const walkthrough = packet.getU8() === 0;
+  /** 0x8E sendCreatureOutfit (:3269-3280): `U32 id`, then the outfit. */
+  function parseCreatureOutfit(packet: InputPacket): CreatureOutfitEvent {
+    const creatureId = packet.getU32();
+    return { type: 'outfit', creatureId, ...readOutfit(packet) };
+  }
 
-  return {
-    id,
-    name,
-    ...(forgottenId && { forgottenId }),
-    skull,
-    shield,
-    ...(sharedExp && { sharedExp }),
-    health,
-    direction,
-    outfit,
-    lightLevel,
-    lightColor,
-    speed,
-    walkthrough,
-  };
+  return { parseCreature, parseCreatureOutfit };
 }
 
-/** 0x8E sendCreatureOutfit (:3269-3280): `U32 id`, then the outfit. */
-export function parseCreatureOutfit(packet: InputPacket): CreatureOutfitEvent {
-  const creatureId = packet.getU32();
-  return { type: 'outfit', creatureId, ...readOutfit(packet) };
-}
+export const { parseCreature, parseCreatureOutfit } = createCreatureReaders(readOutfit);

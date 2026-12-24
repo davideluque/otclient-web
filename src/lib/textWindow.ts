@@ -37,7 +37,7 @@ function ensureStyles(): void {
     .text-window .head button { background: none; border: 0; color: var(--gp-soft);
       font-size: 1rem; padding: 2px 6px; cursor: pointer; }
     .text-window .content { padding: 14px; white-space: pre-wrap;
-      overflow-wrap: anywhere; font-family: var(--gp-title-font); font-size: 0.99rem;
+      overflow-wrap: break-word; overflow-wrap: anywhere; font-family: var(--gp-title-font); font-size: 0.99rem;
       line-height: 1.5; min-height: 90px; }
     .text-window textarea.content { box-sizing: border-box; width: calc(100% - 28px);
       margin: 14px; resize: vertical; background: var(--gp-sunken); color: var(--gp-text);

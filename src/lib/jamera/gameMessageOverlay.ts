@@ -52,7 +52,7 @@ function ensureStyles(): void {
     .game-message-overlay .info { color: #7dff7d; }
     .game-message-overlay .status { color: #e7e7e7; }
     .game-message-overlay .message.reading {
-      font-size: 1.05rem; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere;
+      font-size: 1.05rem; line-height: 1.35; white-space: pre-wrap; overflow-wrap: break-word; overflow-wrap: anywhere;
       max-height: 40vh; overflow: hidden; background: rgba(0,0,0,0.74);
     }
     @keyframes game-message-in { from { opacity: 0; transform: translateY(4px); } }

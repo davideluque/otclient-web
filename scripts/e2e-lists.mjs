@@ -19,8 +19,9 @@ async function enterGame(page, tv) {
 const bars = page => page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => {
   const style = getComputedStyle(el);
   if (!el.getClientRects().length || el.matches('textarea,input')) return false;
-  const border = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
-  return /auto|scroll/.test(style.overflowY) && el.offsetWidth - el.clientWidth - border > 1
+  // Headless Chromium hides every scrollbar, so look at the rule that hides it. The TV knows only this one.
+  return /auto|scroll/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1
+      && getComputedStyle(el, '::-webkit-scrollbar').display !== 'none'
     || /auto|scroll/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1;
 }).map(el => el.className));
 for (const [width, height] of [[1280,720], [1920,1080]]) {

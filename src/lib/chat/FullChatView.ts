@@ -67,7 +67,7 @@ function ensureStyles(): void {
     .full-chat-tabs button {
       background: var(--gp-raised); color: var(--gp-soft); border: 1px solid var(--gp-frame);
       border-radius: 4px; padding: 5px 12px; cursor: pointer;
-      font-size: 0.9rem; white-space: nowrap;
+      font-size: 0.9rem; max-width: calc(100% - 4px); overflow-wrap: break-word; text-align: left;
     }
     .full-chat-tabs button.active { border-color: var(--gp-key-edge); background: var(--gp-key-edge); color: #fff; }
     .full-chat-tabs button.full-chat-tab-close { padding: 5px 9px; color: var(--gp-soft); }
@@ -84,7 +84,7 @@ function ensureStyles(): void {
     }
     .full-chat-close:hover, .full-chat-close:active { color: #fff; }
     .full-chat-messages { padding: 10px 12px; }
-    .full-chat-messages .msg { margin: 3px 0; line-height: 1.45; font-size: 0.92rem; overflow-wrap: anywhere; }
+    .full-chat-messages .msg { margin: 3px 0; line-height: 1.45; font-size: 0.92rem; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .full-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: 0.81rem; margin-right: 6px; }
     .full-chat-messages .msg .text { color: var(--gp-text); }
     .full-chat-input-row {

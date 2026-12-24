@@ -34,6 +34,28 @@ describe('makeDraggable', () => {
     }
   });
 
+  it('brings a dragged panel back when another layout makes it larger', () => {
+    let resized = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+    const panel = document.createElement('div');
+    const head = document.createElement('div');
+    panel.append(head);
+    document.body.append(panel);
+    const left = window.innerWidth - 190;
+    let width = 190;
+    panel.getBoundingClientRect = () => ({ left, top: 8, width, height: 120 }) as DOMRect;
+    const destroy = makeDraggable(panel, head);
+    head.dispatchEvent(new PointerEvent('pointerdown', {
+      pointerId: 1, isPrimary: true, button: 0, clientX: left + 4, clientY: 12, bubbles: true,
+    }));
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+    width = 430;
+    resized();
+    expect(panel.style.left).toBe(`${window.innerWidth - 430}px`);
+    destroy();
+    vi.unstubAllGlobals();
+  });
+
   it('moves a panel by its header and ignores header buttons', () => {
     const panel = document.createElement('div');
     const head = document.createElement('div');

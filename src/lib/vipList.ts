@@ -65,7 +65,7 @@ function ensureStyles(): void {
       background: #555;
     }
     .vip-list .row.online .dot { background: #00bc00; }
-    .vip-list .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .vip-list .row .name { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .vip-list .row.online .name { color: #fff; }
     .vip-list .row .remove {
       flex: none; background: none; border: none; color: var(--gp-soft); cursor: pointer;

@@ -13,6 +13,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
   let panelHeight = 0;
 
   let stopViewport: (() => void) | undefined;
+  let sizes: ResizeObserver | undefined;
 
   const moveTo = (x: number, y: number): void => {
     const viewport = readVisualViewport();
@@ -69,6 +70,11 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
     panel.style.transform = 'none';
     panel.style.margin = '0';
     stopViewport ??= bindVisualViewport(keepInView);
+    // Another layout can make the panel larger where it stands.
+    if (!sizes && typeof ResizeObserver === 'function') {
+      sizes = new ResizeObserver(keepInView);
+      sizes.observe(panel);
+    }
     handle.style.cursor = 'grabbing';
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', finish);
@@ -79,6 +85,7 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
   return () => {
     activePointer = null;
     stopViewport?.();
+    sizes?.disconnect();
     handle.removeEventListener('pointerdown', onDown);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', finish);

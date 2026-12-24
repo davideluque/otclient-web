@@ -2,7 +2,7 @@
 import type { SpellDef } from '../../spells';
 
 export const spells: readonly SpellDef[] = [
-  { words: 'exevo dis flam hur', name: 'Practise Fire Wave', group: 'attack', cooldownMs: 4000, level: 1, mana: 5, vocations: [], facing: true },
+  { words: 'exevo dis flam hur', name: 'Practise Fire Wave', group: 'attack', cooldownMs: 4000, level: 1, mana: 5, vocations: ['none'], facing: true },
   { words: 'exevo infir flam hur', name: 'Scorch', group: 'attack', cooldownMs: 4000, level: 1, mana: 8, vocations: ['sorcerer'], facing: true },
   { words: 'exevo infir frigo hur', name: 'Chill Out', group: 'attack', cooldownMs: 4000, level: 1, mana: 8, vocations: ['druid'], facing: true },
   { words: 'exori infir con', name: 'Lesser Ethereal Spear', group: 'attack', cooldownMs: 2000, level: 1, mana: 6, vocations: ['paladin'] },
@@ -79,7 +79,7 @@ export const spells: readonly SpellDef[] = [
   { words: 'exevo ulus tera', name: 'Terra Burst', group: 'attack', cooldownMs: 22000, level: 300, mana: 230, vocations: ['druid'] },
   { words: 'exori amp kor', name: 'Executioner\'s Throw', group: 'attack', cooldownMs: 18000, level: 300, mana: 225, vocations: ['knight'] },
   { words: 'exori gran mas nia', name: 'Spiritual Outburst', group: 'attack', cooldownMs: 60000, level: 300, mana: 425, vocations: ['monk'] },
-  { words: 'exura dis', name: 'Practise Healing', group: 'healing', cooldownMs: 1000, level: 1, mana: 5, vocations: [] },
+  { words: 'exura dis', name: 'Practise Healing', group: 'healing', cooldownMs: 1000, level: 1, mana: 5, vocations: ['none'] },
   { words: 'exura infir', name: 'Magic Patch', group: 'healing', cooldownMs: 1000, level: 1, mana: 6, vocations: ['paladin', 'druid', 'sorcerer', 'monk'] },
   { words: 'exura infir ico', name: 'Bruise Bane', group: 'healing', cooldownMs: 1000, level: 1, mana: 10, vocations: ['knight'] },
   { words: 'exura', name: 'Light Healing', group: 'healing', cooldownMs: 1000, level: 8, mana: 20, vocations: ['paladin', 'druid', 'sorcerer', 'monk'] },
@@ -158,7 +158,7 @@ export const spells: readonly SpellDef[] = [
   { words: 'uteta res ven', name: 'Avatar of Storm', group: 'support', cooldownMs: 7200000, level: 300, mana: 2200, vocations: ['sorcerer'] },
   { words: 'utevo grav san', name: 'Divine Empowerment', group: 'support', cooldownMs: 32000, level: 300, mana: 500, vocations: ['paladin'] },
   { words: 'uteta res mon', name: 'Avatar of Balance', group: 'support', cooldownMs: 120000, level: 400, mana: 1500, vocations: ['monk'] },
-  { words: 'adori dis min vis', name: 'Practise Magic Missile', group: 'conjure', cooldownMs: 2000, level: 1, mana: 5, vocations: [] },
+  { words: 'adori dis min vis', name: 'Practise Magic Missile', group: 'conjure', cooldownMs: 2000, level: 1, mana: 5, vocations: ['none'] },
   { words: 'adori infir mas tera', name: 'Light Stone Shower Rune', group: 'conjure', cooldownMs: 2000, level: 1, mana: 6, vocations: ['druid', 'sorcerer'] },
   { words: 'adori infir vis', name: 'Lightest Missile Rune', group: 'conjure', cooldownMs: 2000, level: 1, mana: 6, vocations: ['druid', 'sorcerer'] },
   { words: 'exevo infir con', name: 'Arrow Call', group: 'conjure', cooldownMs: 2000, level: 1, mana: 10, vocations: ['paladin'] },
@@ -208,9 +208,9 @@ export const spells: readonly SpellDef[] = [
   { words: 'adana ani', name: 'Paralyze Rune', group: 'conjure', cooldownMs: 2000, level: 54, mana: 1400, vocations: ['druid'] },
   { words: 'exevo con vis', name: 'Conjure Power Bolt', group: 'conjure', cooldownMs: 2000, level: 59, mana: 700, vocations: ['paladin'] },
   { words: 'exevo gran con grav', name: 'Conjure Royal Star', group: 'conjure', cooldownMs: 2000, level: 150, mana: 1000, vocations: ['paladin'] },
-  { words: 'utevo gran res dru', name: 'Druid Familiar', group: 'conjure', cooldownMs: 0, level: 200, mana: 3000, vocations: ['druid'] },
-  { words: 'utevo gran res eq', name: 'Knight Familiar', group: 'conjure', cooldownMs: 0, level: 200, mana: 1000, vocations: ['knight'] },
-  { words: 'utevo gran res sac', name: 'Paladin Familiar', group: 'conjure', cooldownMs: 0, level: 200, mana: 2000, vocations: ['paladin'] },
-  { words: 'utevo gran res tio', name: 'Monk Familiar', group: 'conjure', cooldownMs: 0, level: 200, mana: 1500, vocations: ['monk'] },
-  { words: 'utevo gran res ven', name: 'Sorcerer familiar', group: 'conjure', cooldownMs: 0, level: 200, mana: 3000, vocations: ['sorcerer'] },
+  { words: 'utevo gran res dru', name: 'Druid Familiar', group: 'conjure', cooldownMs: 2000, level: 200, mana: 3000, vocations: ['druid'] },
+  { words: 'utevo gran res eq', name: 'Knight Familiar', group: 'conjure', cooldownMs: 2000, level: 200, mana: 1000, vocations: ['knight'] },
+  { words: 'utevo gran res sac', name: 'Paladin Familiar', group: 'conjure', cooldownMs: 2000, level: 200, mana: 2000, vocations: ['paladin'] },
+  { words: 'utevo gran res tio', name: 'Monk Familiar', group: 'conjure', cooldownMs: 2000, level: 200, mana: 1500, vocations: ['monk'] },
+  { words: 'utevo gran res ven', name: 'Sorcerer familiar', group: 'conjure', cooldownMs: 2000, level: 200, mana: 3000, vocations: ['sorcerer'] },
 ];

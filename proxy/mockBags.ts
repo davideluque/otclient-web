@@ -5,17 +5,22 @@ type Send = (frame: FrameWriter) => void;
 
 const BAG = 106, FOOD = 107, LOOSE = 113, STACK = 114;
 const CAPACITY = 8;
+/** The server ignores a use that follows another one sooner than this (TFS `timeBetweenActions`). */
+const USE_COOLDOWN_MS = 200;
 
 /**
  * What the player wears, carries and has on the floor, for the inventory
  * screen's browser test. Moves follow the server's rules: a new item goes to
  * the front of a container, equal stacks merge, a bag takes what is put on it.
+ * Using a bag that is open closes its window instead (TFS `Actions::internalUseItem`),
+ * and a use inside the cooldown of the one before gets no answer at all.
  */
 export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x: number; y: number; z: number }) {
   const nested: Item[] = [{ id: LOOSE, count: 1 }];
   const pack: Item[] = [{ id: STACK, count: 40 }, { id: FOOD, count: 1 }, { id: BAG, count: 1, inside: nested }];
   const worn = new Map<number, Item>([[3, { id: BAG, count: 1, inside: pack }]]);
   const windows = new Map<number, Item[]>();
+  let usedAt = -Infinity;
   /** One tile east of where the player stood: ground at stack position 0. */
   const start = player();
   const tile = { x: start.x + 1, y: start.y, z: start.z };
@@ -55,7 +60,11 @@ export function mockBags(send: Send, frame: () => FrameWriter, player: () => { x
       const at = find(p.readUInt16LE(1), p.readUInt16LE(3), p[5], p[8]);
       const item = at && ('slot' in at ? worn.get(at.slot!) : at.list![at.index!]);
       if (!item || item.id !== p.readUInt16LE(6)) return;
-      if (item.inside) show(p[9], item.inside, item.inside === pack ? 'backpack' : 'bag');
+      if (performance.now() - usedAt < USE_COOLDOWN_MS) return;
+      usedAt = performance.now();
+      const openIn = item.inside && [...windows].find(([, list]) => list === item.inside)?.[0];
+      if (openIn !== undefined) this.close(openIn);
+      else if (item.inside) show(p[9], item.inside, item.inside === pack ? 'backpack' : 'bag');
       else if (item.id === FOOD && at && 'list' in at) {
         at.list!.splice(at.index!, 1);
         each(at.list!, id => send(frame().u8(0x72).u8(id).u8(at.index!)));

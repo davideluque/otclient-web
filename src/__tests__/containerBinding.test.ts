@@ -177,6 +177,34 @@ describe('ContainerManager', () => {
     expect(manager.nextFreeId(true)).toBeNull();
   });
 
+  it('remembers which window was asked for from the worn backpack (#800)', () => {
+    const manager = new ContainerManager();
+    const bag = (containerId: number, hasParent = false) => ({ containerId, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent, items: [] });
+    const ground = manager.nextFreeId()!, worn = manager.nextFreeId(false, true)!;
+    manager.open(bag(ground));
+    manager.open(bag(worn));
+    expect(manager.get(ground)?.fromWornSlot).toBe(false);
+    expect(manager.get(worn)?.fromWornSlot).toBe(true);
+    // The server describes the same window again for a bag inside it and on the way back up.
+    manager.open(bag(worn, true));
+    manager.open(bag(worn));
+    expect(manager.get(worn)?.fromWornSlot).toBe(true);
+    // A window nobody here asked for could be anything.
+    manager.open(bag(9));
+    expect(manager.get(9)?.fromWornSlot).toBeUndefined();
+    manager.close(worn);
+    manager.open(bag(worn));
+    expect(manager.get(worn)?.fromWornSlot).toBeUndefined();
+  });
+
+  it('knows a replaced window by what was asked for last (#800)', () => {
+    const manager = new ContainerManager();
+    for (let id = 0; id <= 15; id++) manager.open({ containerId: id, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] });
+    expect(manager.nextFreeId(false, true)).toBe(0);
+    manager.open({ containerId: 0, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] });
+    expect(manager.get(0)?.fromWornSlot).toBe(true);
+  });
+
   it('reserves ids handed to pending opens until the server answers', () => {
     const manager = new ContainerManager();
     expect(manager.nextFreeId()).toBe(0);

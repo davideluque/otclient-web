@@ -114,8 +114,6 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   const mine = new Set<number>();
   let pack: number | null = null;
   let wornPack = host.equipment.get(PLAYER_BACKPACK_SLOT);
-  /** A window that may be the backpack, opened before this screen. */
-  let maybePack: number | null = null;
   /** Waiting for the server to open these windows; the cursor follows a bag the player opened. */
   const opening = new Map<number, { follow: boolean; expires: number }>();
   /** Where a window's bag lies, when it was opened from another window here. */
@@ -135,7 +133,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     return id;
   }
   function windows(): number[] {
-    const open = containers.list.map(c => c.id).filter(id => id !== pack && !outerOf(id) && !(id === maybePack && packComing())).map(innermost);
+    const open = containers.list.map(c => c.id).filter(id => id !== pack && !outerOf(id)).map(innermost);
     // The backpack is always first, on its way or open.
     return pack !== null && (packComing() || containers.get(pack)) ? [innermost(pack), ...open] : open;
   }
@@ -237,7 +235,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     const found = itemAt(spot);
     if (!found) return false;
     forgetUnanswered();
-    const id = containers.nextFreeId();
+    const id = containers.nextFreeId(false, spot.place === 'worn' && WORN_GRID[spot.index] === PLAYER_BACKPACK_SLOT);
     if (id === null || containers.get(id)) return false;
     if (!send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, id))) return false;
     opening.set(id, { follow, expires: performance.now() + OPEN_MS });
@@ -531,7 +529,6 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     for (const [id, { follow }] of opening) {
       if (!containers.get(id)) continue;
       opening.delete(id);
-      if (id === pack) maybePack = null; // It opened next to that window: the other one is not the backpack.
       if (follow) cursor = { place: id, index: 0 };
       // Two bags asked for before either came share one place: the last one to come has it.
       const from = inside.get(id);
@@ -542,14 +539,6 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     }
     for (const id of leaving) if (!containers.get(id)) leaving.delete(id);
     for (const [id, from] of inside) if (!containers.get(from.place) || !containers.get(id) && !opening.has(id)) inside.delete(id);
-    if (maybePack !== null && !containers.get(maybePack)) {
-      // Using the worn backpack closed that window, so it was the backpack: open it again.
-      maybePack = null;
-      for (const id of opening.keys()) { opened.delete(id); mine.delete(id); }
-      opening.clear();
-      openPack();
-      if (pack !== null) opened.delete(pack); // The player had it open: it stays open afterwards.
-    }
     if (pack !== null && !containers.get(pack) && !opening.has(pack)) pack = null;
     for (const id of opened) if (!containers.get(id) && !opening.has(id)) { opened.delete(id); mine.delete(id); }
     render();
@@ -585,24 +574,27 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   const stopWorn = host.subscribeEquipment(() => {
     // Another backpack, or none: the open window is no longer where loot goes.
     const now = host.equipment.get(PLAYER_BACKPACK_SLOT);
-    if (now !== wornPack) { wornPack = now; if (pack !== null) mine.delete(pack); pack = maybePack = null; }
+    if (now !== wornPack) { wornPack = now; if (pack !== null) mine.delete(pack); pack = null; }
     render();
   });
   const stopNames = onFamilyChange(render);
   document.documentElement.classList.add('inventory-open');
   document.body.appendChild(el);
-  // The backpack is what this screen is for. A window of the same kind that is open already may
-  // be the backpack or a bag on the ground; using the worn one tells: the server closes its window.
-  function openPack(): void {
-    const before = pack;
-    if (!openAt({ place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) }, false)) return;
-    pack = [...opening.keys()].pop() ?? null;
-    if (pack !== null && (before === null || cursor.place === before)) cursor = { place: pack, index: 0 };
-  }
+  // The backpack is what this screen is for. Using a backpack that is open closes it (#800), so an
+  // open one is found without asking the server: the window that was opened from the worn backpack,
+  // or else a bag of its kind that nobody here opened. Between two equal bags a wrong guess is
+  // better than closing one. Only with neither is the worn backpack used.
   if (wornPack) {
     const { id } = wornPack;
-    maybePack = containers.list.find(c => c.itemId === id && !c.hasParent)?.id ?? null;
-    openPack();
+    const same = containers.list.filter(c => c.itemId === id && !c.hasParent);
+    const openAlready = same.find(c => c.fromWornSlot) ?? same.find(c => c.fromWornSlot === undefined);
+    if (openAlready) {
+      pack = openAlready.id; // The player had it open: it stays open afterwards.
+      mine.add(pack);
+    } else if (openAt({ place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) }, false)) {
+      pack = [...opening.keys()].pop() ?? null;
+    }
+    if (pack !== null) cursor = { place: pack, index: 0 };
   }
   render();
   body.focus();

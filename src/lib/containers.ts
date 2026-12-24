@@ -10,6 +10,12 @@ export interface OpenContainer {
   capacity: number;
   hasParent: boolean;
   items: MapTileItem[];
+  /**
+   * Whether this client asked for the window from the worn backpack: true, false,
+   * or unknown when the server opened it by itself. It stays while the server
+   * describes the same window again, for a bag inside it and on the way back up.
+   */
+  fromWornSlot?: boolean;
 }
 
 /** The server rejects window ids above 0x0F (player.cpp addContainer). */
@@ -24,6 +30,8 @@ const PENDING_OPEN_TTL_MS = 5_000;
 export class ContainerManager {
   private containers = new Map<number, OpenContainer>();
   private pendingOpenIds = new Map<number, number>();
+  /** What the last request for each window number was for, until the answer. */
+  private asked = new Map<number, { fromWornSlot: boolean; expiresAt: number }>();
   private listeners = new Set<() => void>();
 
   /** Open windows sorted by id — stable pane order across updates. */
@@ -42,6 +50,9 @@ export class ContainerManager {
    */
   open(event: ContainerOpenEvent): void {
     this.pendingOpenIds.delete(event.containerId);
+    const asked = this.asked.get(event.containerId);
+    this.asked.delete(event.containerId);
+    const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
     this.containers.set(event.containerId, {
       id: event.containerId,
       itemId: event.containerItemId,
@@ -49,6 +60,7 @@ export class ContainerManager {
       capacity: event.capacity,
       hasParent: event.hasParent,
       items: [...event.items],
+      ...(fromWornSlot === undefined ? {} : { fromWornSlot }),
     });
     this.notify();
   }
@@ -56,6 +68,7 @@ export class ContainerManager {
   /** 0x6F. Unknown ids are ignored (close echo can race a re-open). */
   close(id: number): void {
     this.pendingOpenIds.delete(id);
+    this.asked.delete(id);
     if (this.containers.delete(id)) this.notify();
   }
 
@@ -88,12 +101,18 @@ export class ContainerManager {
    * first free id, reserved until the matching 0x6E arrives. With all 16
    * in use, reuse 0 — the server overwrites that window in place and
    * re-sends 0x6E for it.
+   *
+   * `fromWornSlot` says that the request uses the worn backpack. Using an
+   * open container closes it, so nobody may use the backpack just to find
+   * its window (#800): the window that answers this request carries the mark.
    */
-  nextFreeId(exclusive = false): number | null {
+  nextFreeId(exclusive = false, fromWornSlot = false): number | null {
     this.prunePendingOpenIds();
+    const expiresAt = exclusive ? Infinity : Date.now() + PENDING_OPEN_TTL_MS;
     for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
       if (!this.containers.has(id) && !this.pendingOpenIds.has(id)) {
-        this.pendingOpenIds.set(id, exclusive ? Infinity : Date.now() + PENDING_OPEN_TTL_MS);
+        this.pendingOpenIds.set(id, expiresAt);
+        this.asked.set(id, { fromWornSlot, expiresAt });
         return id;
       }
     }
@@ -101,7 +120,10 @@ export class ContainerManager {
       // Pointer opens traditionally replace the first occupied window. Do
       // not reuse an id while a controller request still awaits its reply.
       for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
-        if (this.containers.has(id) && !this.pendingOpenIds.has(id)) return id;
+        if (this.containers.has(id) && !this.pendingOpenIds.has(id)) {
+          this.asked.set(id, { fromWornSlot, expiresAt });
+          return id;
+        }
       }
     }
     return null;
@@ -111,6 +133,7 @@ export class ContainerManager {
   clear(): void {
     this.containers.clear();
     this.pendingOpenIds.clear();
+    this.asked.clear();
   }
 
   subscribe(listener: () => void): () => void {

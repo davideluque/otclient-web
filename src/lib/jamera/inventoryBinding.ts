@@ -25,7 +25,8 @@ export interface InventoryBindingHandle {
 
 export interface InventoryBindingOptions extends InventoryPaneOptions {
   isContainer?: (itemId: number) => boolean;
-  nextContainerId?: () => number | null;
+  /** A window number for a container about to be opened; `wornBackpack` when it is the worn backpack itself (#800). */
+  nextContainerId?: (wornBackpack: boolean) => number | null;
   /**
    * Arms the canvas crosshair mode (InteractionsHandle.armUseWith) with
    * the tapped equipment slot as the 0x83 `from`. Absent (tests) the
@@ -80,7 +81,7 @@ export function bindInventory(
           sheet?.close();
           const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
           const backpack = wireSlot === PLAYER_BACKPACK_SLOT;
-          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, nextContainerId);
+          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, () => nextContainerId(backpack));
           if (backpack) {
             use.onSelect();
             return;

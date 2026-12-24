@@ -37,3 +37,8 @@ export function containerSlotPosition(containerId: number, slot: number): WirePo
 export function inventorySlotPosition(slot: number): WirePosition {
   return { x: 0xffff, y: slot, z: 0 };
 }
+
+/** Whether a position addresses the worn backpack itself, not something inside it. */
+export function isWornBackpackPosition(position: WirePosition): boolean {
+  return position.x === 0xffff && position.y === PLAYER_BACKPACK_SLOT;
+}

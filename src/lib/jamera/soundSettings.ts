@@ -7,7 +7,7 @@ import type { startMusic } from '../audio/player';
 const key = 'jamera.audio.v1';
 const defaultVolume = 12;
 
-export function bindSoundSettings(tv: boolean, position: () => WirePosition, world: string, refresh = () => {},
+export function bindSoundSettings(tv: boolean, position: () => WirePosition | null, world: () => string, refresh = () => {},
   controller: boolean | (() => boolean) = tv) {
   const values = {music: defaultVolume, effects: 0, mute: !tv};
   const validVolume = (value: unknown): value is number =>
@@ -27,7 +27,8 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition, wor
   let toldToPress = false;
 
   function askForPress() {
-    if (toldToPress) return;
+    // The login screen asks for a press anyway, and that one starts the music.
+    if (toldToPress || !position()) return;
     toldToPress = true;
     showStorageNotice(tv ? 'Press OK on the remote to start the music.' : 'Tap or press a key to start the music.');
   }

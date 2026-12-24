@@ -11,6 +11,7 @@ it('includes the town boundary, respects floor bounds and falls back to dungeon 
   expect(moodAt({x:10,y:30,z:8},town)).toBe('town');
   expect(moodAt({x:10,y:30,z:9},town)).toBe('dungeon');
   expect(moodAt({x:21,y:30,z:8},town)).toBe('dungeon');
+  expect(moodAt(null,town)).toBe('login');
 });
 // Temple positions from the Jamera map. Players log in and respawn there.
 it.each([

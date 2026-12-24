@@ -191,7 +191,13 @@ const server = { ...ownServer, ...second && { url: secondServerUrl(second, windo
 const servers = serverOptions(ownServer, versionName(PROFILE_INFO[ownProfileVersion()].wireVersion),
   secondServer && { name: secondServer.name, chosen: second !== null });
 let tvSettings: Explained<SettingsChoice>[] = [];
-let soundSettings: ReturnType<typeof bindSoundSettings> | undefined;
+/** Where the music plays: the world the player is in, or null on the login screen. */
+let musicWorld: { world: GameWorld; name: string } | null = null;
+// One player from the first page to the last, so that a track can go on through the login.
+const soundSettings = bindSoundSettings(
+  tvMode, () => musicWorld && { x: musicWorld.world.playerX, y: musicWorld.world.playerY, z: musicWorld.world.playerZ },
+  () => musicWorld?.name ?? '', () => settingsPane?.refresh(), () => controller !== null,
+);
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
   void import('../tv/setup').then(({ configureTV }) => { tvSettings = configureTV(); });
@@ -308,8 +314,7 @@ const login = mountLoginScreen(root, {
     placeOwner = null;
     noticeOutfit();
     noticeOutfit = () => {};
-    soundSettings?.destroy();
-    soundSettings = undefined;
+    musicWorld = null; // Back to the login screen's music.
     if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
       // The login screen has just become visible. Keep its recovery actions together.
       recordFailure('Connection unavailable');
@@ -420,12 +425,7 @@ const login = mountLoginScreen(root, {
     window.clearInterval(placeTimer);
     placeTimer = window.setInterval(savePlacePicture, PLACE_SAVE_MS);
     const world = bindGameWorld(client);
-    // A re-entry without a leave in between must not leave the old player running.
-    soundSettings?.destroy();
-    soundSettings = bindSoundSettings(
-      tvMode, () => ({x: world.playerX, y: world.playerY, z: world.playerZ}),
-      character?.worldName ?? '', () => settingsPane?.refresh(), () => controller !== null,
-    );
+    musicWorld = { world, name: character?.worldName ?? '' };
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
       removedThisSession = true;

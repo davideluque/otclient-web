@@ -104,6 +104,88 @@ describe('bindCombat', () => {
     expect(sent[0][0]).toBe(0x96); // Say
   });
 
+  describe('secure mode and a strike hotkey (#846)', () => {
+    const ME = 1, BOT = 0x10000002, RAT = 0x40000001;
+    const modes = (secure: boolean) => ({ modes: { state: { chase: false, secure } }, beforeTarget() {}, deliberateTarget() {}, stopChase() {} });
+    /** I face east; `ahead` stands on the tile in front. */
+    function strikeAt(ahead: { id: number; name: string; skull?: 'Green' | 'White' }, secure = true) {
+      const { client, sent } = makeClient();
+      const all = [{ id: ME, x: 100, y: 100, z: 7, health: 100, direction: 1 }, { ...ahead, x: 101, y: 100, z: 7, health: 100 }];
+      const world = Object.assign(makeWorld(all), { playerCreatureId: ME, getCreature: (id: number) => all.find(c => c.id === id) });
+      const notice = vi.fn();
+      const combat = bindCombat(client, world, false, modes(secure), undefined, undefined, notice);
+      return { combat, sent, notice };
+    }
+
+    it('does not cast at a player I am not fighting, and says why', () => {
+      const { combat, sent, notice } = strikeAt({ id: BOT, name: 'Bubble' });
+      expect(combat.cast('exori flam')).toBe(false);
+      expect(sent).toHaveLength(0);
+      expect(notice).toHaveBeenCalledWith('Secure mode: Bubble is in the way.');
+      // Nothing was cast, so nothing cools down: turn away and it casts at once.
+      expect(combat.cooldownUntil('exori flam')).toBe(0);
+      expect(combat.cast('exori flam', 0)).toBe(true);
+      combat.destroy();
+    });
+
+    it('a party member counts as a player', () => {
+      const { combat, sent } = strikeAt({ id: BOT, name: 'Friend', skull: 'Green' });
+      expect(combat.cast('exori flam')).toBe(false);
+      expect(sent).toHaveLength(0);
+      combat.destroy();
+    });
+
+    it('casts as always at a monster, at a marked player, and with secure mode off', () => {
+      for (const t of [strikeAt({ id: RAT, name: 'Rat' }), strikeAt({ id: BOT, name: 'Killer', skull: 'White' }), strikeAt({ id: BOT, name: 'Bubble' }, false)]) {
+        expect(t.combat.cast('exori flam')).toBe(true);
+        expect(t.sent).toHaveLength(1);
+        expect(t.notice).not.toHaveBeenCalled();
+        t.combat.destroy();
+      }
+    });
+
+    it('other spells are not held back: healing and area spells are cast', () => {
+      const { combat, sent } = strikeAt({ id: BOT, name: 'Bubble' });
+      expect(combat.cast('exura')).toBe(true);
+      expect(combat.cast('exevo flam hur')).toBe(true);
+      expect(sent).toHaveLength(2);
+      combat.destroy();
+    });
+
+    it('a newly chosen target is not the server\'s yet: until its attack is sent, the tile in front counts', () => {
+      // A server whose strikes go to the attack target (8.x).
+      const { client, sent } = makeClient();
+      const protocol = client.getProtocol();
+      const follows = Object.assign(Object.create(protocol) as typeof protocol, { player: { ...protocol.player, strikesFollowTarget: true } });
+      vi.spyOn(client, 'getProtocol').mockReturnValue(follows);
+      const WOLF = 0x40000002, BEAR = 0x40000003;
+      const all = [{ id: ME, x: 100, y: 100, z: 7, health: 100, direction: 1 }, { id: BOT, name: 'Bubble', x: 101, y: 100, z: 7, health: 100 },
+        { id: WOLF, name: 'Wolf', x: 100, y: 98, z: 7, health: 100 }, { id: BEAR, name: 'Bear', x: 100, y: 102, z: 7, health: 100 }];
+      const world = Object.assign(makeWorld(all), { playerCreatureId: ME, getCreature: (id: number) => all.find(c => c.id === id) });
+      const combat = bindCombat(client, world, false, modes(true), undefined, undefined, vi.fn());
+      expect(combat.attackTarget(WOLF)).toBe(true);
+      expect(combat.cast('exori flam')).toBe(true); // Goes to the wolf, not to the tile in front.
+      vi.advanceTimersByTime(2100);
+      // Another target: the old attack is stopped first, the new one waits for the server's answer.
+      expect(combat.attackTarget(BEAR)).toBe(true);
+      expect(combat.targetId).toBe(BEAR);
+      const says = () => sent.filter(packet => packet[0] === 0x96).length;
+      const before = says();
+      expect(combat.cast('exori flam')).toBe(false);
+      expect(says()).toBe(before);
+      combat.destroy();
+    });
+
+    it('a turn sent just before the cast counts: turning towards the player holds the strike back', () => {
+      const { combat, sent } = strikeAt({ id: RAT, name: 'Rat' });
+      expect(combat.cast('exori flam', 1)).toBe(true);
+      const south = strikeAt({ id: BOT, name: 'Bubble' });
+      expect(south.combat.cast('exori flam', 2)).toBe(true);
+      expect(sent).toHaveLength(1);
+      combat.destroy(); south.combat.destroy();
+    });
+  });
+
   it('can retry immediately when the transport drops a cast during socket teardown', () => {
     const {client} = makeClient();
     const combat = bindCombat(client,makeWorld([]));

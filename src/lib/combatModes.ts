@@ -2,7 +2,7 @@
  * Combat mode controls — the classic Tibia trio as compact circles on
  * the right edge above the spell bar: fight stance (offensive /
  * balanced / defensive — tap cycles), chase (follow opponent), and
- * secure mode (PK protection: on = can't attack players). The host
+ * secure mode (on = no attack on a player who is not marked; area spells still hit). The host
  * owns the wire side via onChange; the component is pure UI state.
  */
 
@@ -97,7 +97,7 @@ export function createCombatModes(opts: CombatModesOptions, parent: HTMLElement 
     fightBtn.classList.toggle('on', state.fightMode === 1);
     chaseBtn.title = state.chase ? 'Chase opponent: on' : 'Chase opponent: off';
     chaseBtn.classList.toggle('on', state.chase);
-    secureBtn.title = state.secure ? 'Secure mode: on (PK-safe)' : 'Secure mode: OFF — you can attack players';
+    secureBtn.title = state.secure ? 'Secure mode: on. Area spells can still hit players.' : 'Secure mode: OFF. You can attack players.';
     secureBtn.classList.toggle('on', state.secure);
   };
 

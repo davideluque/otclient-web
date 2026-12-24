@@ -727,6 +727,11 @@ export interface PlayerProtocol {
   parseCancelTarget?(packet: InputPacket): void;
   /** Mana a spell costs on this version's server; spells of unknown or varying cost are absent. */
   readonly spellMana?: Readonly<Record<string, number>>;
+  /**
+   * A strike spell goes to the creature under attack when there is one, and only otherwise to the
+   * tile in front (8.x). Absent: always the tile in front.
+   */
+  readonly strikesFollowTarget?: boolean;
 }
 
 /** A one-shot effect (spell hit, poof, teleport flash) at a position. */

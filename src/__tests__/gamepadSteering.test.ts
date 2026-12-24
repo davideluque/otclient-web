@@ -537,9 +537,9 @@ describe('L2 and the right stick walk diagonally (#778)', () => {
     // The touchpad goes down on the very frame that L2 claims the push.
     const claim = frame(['l3', 'l2', 'touchpad'], polar(45));
     expect(claim.walk).toBe(NE);
-    clock.now = 460;
-    expect(frame(['l3', 'l2', 'touchpad'], polar(45)).actions).toEqual(['stop']);
     clock.now = 500;
+    expect(frame(['l3', 'l2', 'touchpad'], polar(45)).actions).toEqual(['stop']);
+    clock.now = 540;
     expect(frame(['l3', 'l2'], polar(45)).actions).toEqual(['inventory']);
   });
 });

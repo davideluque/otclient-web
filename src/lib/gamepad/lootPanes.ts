@@ -135,7 +135,9 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     };
     const entry = (list:HTMLElement, hold:boolean, keys:string, what:string) => {
       const item = list.appendChild(document.createElement('li'));
-      item.append(...(hold ? ['Hold '] : []), badge(keys), ' ' + what);
+      const key = badge(keys);
+      if (hold) key.dataset.hold = keys;
+      item.append(...(hold ? ['Hold '] : []), key, ' ' + what);
     };
     const open = manager.list;
     if (open.length > 1) {

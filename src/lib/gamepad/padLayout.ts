@@ -59,7 +59,7 @@ function slotLines(words: readonly string[], repeat: readonly boolean[] | undefi
   return list;
 }
 
-const gestureBinding = (binding: string) => turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
+export const gestureBinding = (binding: string) => turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
 /** A gesture in one line: "Face north", or "Next target, hold Stop attacking". */
 function describe(gestures: GestureBindings, name: Gesture): string {
   const {press, hold} = gestures[name];

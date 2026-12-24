@@ -33,16 +33,6 @@ html.tv-layout .action-sheet.gp-panel,html.tv-layout dialog[aria-label="Change o
   box-sizing:border-box;padding-top:var(--below-status);padding-bottom:13vh}
 .tv-layout .changelog-card,.tv-layout .spell-customizer .card,.tv-layout .vip-list .card,.tv-layout .text-window .card,.tv-layout .death-card {
   max-height:calc(87vh - var(--below-status))} /* In vh: a dragged card leaves its frame. */
-
-.tv-layout .jamera-login {padding:5vh 5vw;overflow:auto}
-.tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:22rem;max-width:85vw}
-.tv-layout .jamera-login input,.tv-layout .jamera-login button {font-size:1rem;margin:.18rem 0}
-.tv-layout .jamera-login label {font-size:.85rem}
-/* The login's flex-gap stand-in margins (loginScreen.html) add to the .18rem above. */
-.tv-layout .jamera-login > :not([hidden]) ~ button:not([hidden]) {margin-top:calc(1rem + .18rem)}
-.tv-layout .jamera-login form > :not([hidden]) ~ input:not([hidden]),
-.tv-layout .jamera-login form > :not([hidden]) ~ button:not([hidden]),
-.tv-layout .jamera-login .characters > :not([hidden]) ~ button:not([hidden]) {margin-top:calc(.5rem + .18rem)}
 /* Under the minimap, clear of the bars' numbers and the pad's buttons. */
 .tv-layout .game-metrics {left:auto!important;right:max(var(--game-inset-right),20*var(--gp-u));transform:none!important;
   top:calc(max(var(--game-inset-top),20*var(--gp-u)) + 184*var(--gp-u))!important;font-size:calc(14*var(--gp-u))!important;line-height:1.35!important}
@@ -58,10 +48,6 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
   background:var(--gp-surface);border:2px solid var(--gp-frame);border-radius:4px;font-family:var(--gp-font);font-weight:700;pointer-events:none}
 .tv-button-guide .gp-hints {margin:0 calc(-22*var(--gp-u)) 0 0;visibility:visible}
 .tv-button-guide .gp-hints span {pointer-events:auto}
-.tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:42vw}
-.tv-layout .jamera-login label {font-size:1rem;line-height:1.4}
-.tv-layout .jamera-login input[type="checkbox"] {width:1.15rem;height:1.15rem;vertical-align:middle}
-
 .tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}
 
 .tv-modal-open .controller-hud {visibility:hidden}

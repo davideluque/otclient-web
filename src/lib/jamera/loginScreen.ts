@@ -11,16 +11,13 @@ import { defaultProxyUrl, type ServerName } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
 import templateHtml from './loginScreen.html?raw';
+import { keepInView, onPadChange, padInput, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
+import { forgetLogin, loadLogin, loadPlayed, rememberPlayed, saveLogin, type PlayedCharacter } from './loginMemory';
+import './loginScreen.css';
 
 /**
- * Phase 2 scaffold. Mounts a minimal login + character-selection form,
- * drives the GameClient login flow, and surfaces the resulting client +
- * protocol + dispatcher so follow-up PRs can attach the live-map renderer,
- * chat UI, and movement input.
- *
- * Intentionally bare: no styling beyond the OTClient palette, no character
- * portraits, no MOTD rendering. Just enough surface to validate that the
- * refactored 7.6 protocol code talks to a real server from a real browser.
+ * The page before the game: log in, or come back with one press, and choose a character. It drives
+ * the GameClient login flow and hands over the live client once the player is in the world.
  */
 export interface MountOptions {
   /**
@@ -95,6 +92,12 @@ export interface MountOptions {
    * builds; never wire it up in production.
    */
   autoLogin?: { account: number; password: string };
+
+  /** On a TV: offer to remember the login. Only builds for a private page may save the password. */
+  remember?: { password: boolean };
+
+  /** The connected controller's button names; null without one. */
+  buttonName?: () => PanelButtonName | null;
 }
 
 export interface MountedScreen {
@@ -102,6 +105,10 @@ export interface MountedScreen {
   client: GameClient;
   /** Controller or remote Back: out of the reconnect screen or the character list. */
   back(): void;
+  /** The character in the game reached this level; the character list shows it next time. */
+  levelSeen(level: number): void;
+  /** The controller's button names arrived or changed. */
+  refresh(): void;
   /** Tears down the screen DOM and disconnects the client. */
   unmount(): void;
 }
@@ -137,11 +144,163 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   const client = new GameClient(proxyUrl, events, protocol);
   if (opts.proxyProbe) client.setProxyProbe(opts.proxyProbe);
 
+  // Names and worlds can be the same on two servers. The address alone, without what may follow it.
+  const { host, pathname } = new URL(proxyUrl, location.href);
+  const serverName = host + pathname;
+  /** The account whose player agreed to have it saved: for another one the choice is made anew. */
+  let savedFor: string | null = null;
+  /** The character of this login played last: "Continue as". */
+  let lastCharacter: PlayedCharacter | null = null;
+  const explainRemember = () => { ui.rememberNote.hidden = !opts.remember?.password || !ui.remember.checked; };
+  if (opts.remember) {
+    const { password } = opts.remember;
+    ui.rememberLabel.textContent = password ? 'Remember me on this TV' : 'Remember account on this TV';
+    ui.rememberRow.hidden = false;
+    const saved = loadLogin();
+    if (saved) {
+      ui.accountInput.value = saved.account;
+      if (password) ui.passwordInput.value = saved.password ?? '';
+      // Who saved only the account name before did not agree to a saved password.
+      ui.remember.checked = !password || saved.password !== null;
+      savedFor = saved.account;
+      if (saved.character?.server === serverName) lastCharacter = saved.character;
+    }
+    explainRemember();
+    ui.remember.addEventListener('change', () => {
+      explainRemember();
+      if (!ui.remember.checked) forgetLogin();
+    });
+  }
+  let lastState: GameClientState = 'disconnected';
+  /** Name and password were right before, so the last character is one press away. */
+  let knownLogin = ui.accountInput.value !== '' && ui.passwordInput.value !== '';
+  /** The player asked for the form, or must correct it there. */
+  let wantsForm = false;
+  /** The server refused this login: the password is the first thing to correct. */
+  let retypePassword = false;
+  /** The character to enter with as soon as the list arrives ("Continue as"). */
+  let goingOnAs: PlayedCharacter | null = null;
+  /** The login that "Use another account" cleared, for Back. */
+  let setAside: { account: string; password: string; remember: boolean; lastCharacter: PlayedCharacter | null } | null = null;
+  /** The player stopped the running login, so its end is no failure. */
+  let cancelled = false;
+  const view = (): LoginView => {
+    const state = lastState;
+    if (state === 'character_list') return 'characters';
+    if (state !== 'disconnected') return state === 'queued' ? 'queue' : 'busy';
+    return knownLogin && !wantsForm && lastCharacter ? 'welcome' : 'form';
+  };
+  let shown: LoginView | null = null;
+  function drawHints(): void {
+    const back: Hint = [['circle'], shown === 'busy' ? 'Cancel' : 'Back'];
+    const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'form' && setAside !== null;
+    ui.back.hidden = padInput() || !canGoBack || !ui.reconnectPanel.hidden || shown === 'busy';
+    showHints(ui.hints, padInput() ? opts.buttonName?.() ?? null : null,
+      [[['cross'], shown === 'characters' && ui.reconnectPanel.hidden ? 'Play' : 'Select'], ...canGoBack ? [back] : []]);
+  }
+  /** Shows the part of the panel for the client's state and selects what most players want there. */
+  function draw(): void {
+    const next = view();
+    const changed = next !== shown;
+    shown = next;
+    ui.welcome.hidden = next !== 'welcome';
+    ui.form.hidden = next !== 'form';
+    ui.characterListEl.hidden = next !== 'characters';
+    ui.cancel.hidden = next !== 'busy';
+    ui.server.hidden = !server || next !== 'welcome' && next !== 'form';
+    ui.container.classList.toggle('busy', next === 'busy');
+    if (next === 'welcome') {
+      ui.forget.hidden = savedFor === null;
+      const last = lastCharacter as PlayedCharacter;
+      const level = loadPlayed().find(c => c.name === last.name && c.world === last.world && c.server === serverName)?.level;
+      ui.continue.replaceChildren(characterLabel('Continue as ' + last.name, level === undefined ? '' : 'Level ' + level));
+    }
+    drawHints();
+    if (changed && ui.reconnectPanel.hidden) select();
+  }
+  function select(): void {
+    for (const el of ui.container.querySelectorAll('[data-pad-start]')) el.removeAttribute('data-pad-start');
+    const start = shown === 'welcome' ? ui.continue
+      : shown === 'busy' ? ui.cancel
+        : shown === 'queue' ? ui.cancelQueue
+          : shown === 'characters' ? ui.characterListEl.querySelector<HTMLElement>('.last-played') ?? ui.characterListEl.querySelector('button')
+            : !ui.accountInput.value ? ui.accountInput : retypePassword || !ui.passwordInput.value ? ui.passwordInput : ui.loginButton;
+    if (!start) return;
+    // A focused text field opens the keyboard of a phone or TV. The controller finds it by its mark.
+    start.dataset.padStart = '';
+    // A notice about the end of the game stays over this page and keeps the keys until it is closed.
+    if (!(start instanceof HTMLInputElement) && !document.activeElement?.closest('.death-dialog,[data-pad-dialog],dialog,[role=dialog]')) start.focus({ preventScroll: true });
+    const list = start.closest<HTMLElement>('.gp-list');
+    if (list) keepInView(list, start);
+  }
+  function startLogin(as: PlayedCharacter | null): void {
+    goingOnAs = as;
+    ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
+  }
+  ui.continue.addEventListener('click', () => { startLogin(lastCharacter); });
+  ui.choose.addEventListener('click', () => { startLogin(null); });
+  ui.otherAccount.addEventListener('click', () => {
+    wantsForm = true;
+    setAside = { account: ui.accountInput.value, password: ui.passwordInput.value, remember: ui.remember.checked, lastCharacter };
+    lastCharacter = null;
+    ui.remember.checked = false; // Whoever comes next decides for themselves.
+    explainRemember();
+    ui.accountInput.value = '';
+    ui.passwordInput.value = '';
+    draw();
+  });
+  function remember(): void {
+    if (!opts.remember || !ui.remember.checked) return;
+    savedFor = ui.accountInput.value;
+    saveLogin({
+      account: ui.accountInput.value, password: opts.remember.password ? ui.passwordInput.value : null,
+      character: lastCharacter,
+    });
+  }
+  function cancelLogin(): void {
+    cancelled = true;
+    forgetSelection();
+    client.disconnect();
+  }
+  ui.cancel.addEventListener('click', cancelLogin);
+  ui.back.addEventListener('click', goBack);
+  ui.forget.addEventListener('click', () => {
+    forgetLogin();
+    savedFor = lastCharacter = null;
+    ui.accountInput.value = '';
+    ui.passwordInput.value = '';
+    ui.remember.checked = false;
+    explainRemember();
+    knownLogin = false;
+    draw();
+  });
+  ui.hints.addEventListener('pad-input', event => {
+    if ((event as CustomEvent<PadInputDetail>).detail.input !== 'back') return;
+    event.preventDefault();
+    goBack();
+  });
+  const stopPad = onPadChange(() => { drawHints(); });
+  function goBack(): void {
+    if (!ui.reconnectPanel.hidden) ui.giveUp.click();
+    else if (shown === 'busy') cancelLogin();
+    else if (shown === 'characters') { forgetSelection(); client.disconnect(); }
+    else if (shown === 'form' && setAside) {
+      ui.accountInput.value = setAside.account;
+      ui.passwordInput.value = setAside.password;
+      ui.remember.checked = setAside.remember;
+      explainRemember();
+      lastCharacter = setAside.lastCharacter;
+      setAside = null;
+      wantsForm = false;
+      clearError(ui);
+      draw();
+    }
+  }
+
   // One-shot auto-pilot flag, disarmed when the pick fires AND on every
   // failure path (login error, drop to disconnected, malformed config) so a
   // stale auto-pick can never hijack a later manual login.
   let autoPickCharacter = opts.autoLogin !== undefined;
-  let lastState: GameClientState = 'disconnected';
   const disarmAutoCharacterPick = (): void => {
     autoPickCharacter = false;
   };
@@ -159,18 +318,21 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     idleMs: () => Date.now() - Math.max(presentAt, client.lastActionAt),
   });
   function showReconnect(status: ReconnectStatus): void {
-    const shown = !ui.reconnectPanel.hidden;
+    const already = !ui.reconnectPanel.hidden;
     // The waiting list has its own countdown and Cancel button in the form.
     const hidden = status.phase === 'idle' || client.getState() === 'queued';
     ui.reconnectPanel.hidden = hidden;
     ui.container.classList.toggle('reconnecting', !hidden);
-    if (hidden) return;
+    drawHints();
+    if (hidden) { if (already) select(); return; }
     const text = reconnectText(status, lossReason, selectedCharacter?.name ?? '', navigator.onLine === false);
+    ui.reconnectTitle.textContent = text.title;
+    ui.reconnectPanel.setAttribute('aria-label', text.title);
     ui.reconnectReason.textContent = text.reason;
     ui.reconnectProgress.textContent = text.progress;
     ui.reconnectHint.textContent = text.hint;
     ui.tryNow.textContent = text.button;
-    if (shown) return;
+    if (already) return;
     panelShownAt = Date.now();
     ui.tryNow.focus();
   }
@@ -182,7 +344,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   function giveUp(): void {
     const connecting = reconnector.phase === 'trying';
     forgetSelection();
-    if (connecting) client.disconnect();
+    if (!connecting) return;
+    cancelled = true;
+    client.disconnect();
   }
   function reconnect(): void {
     const parsed = parseLoginAccount(ui.accountInput.value, profile.accountKind);
@@ -219,6 +383,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     clearError(ui);
   });
   ui.form.addEventListener('input', giveUp);
+  ui.accountInput.addEventListener('input', () => {
+    if (savedFor === null || ui.accountInput.value === savedFor) return;
+    savedFor = null;
+    ui.remember.checked = false;
+    explainRemember();
+  });
   let queueTimer: ReturnType<typeof setInterval> | undefined;
   function stopCountdown(): void {
     clearInterval(queueTimer);
@@ -247,8 +417,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   events.onStateChange = (state) => {
     stopCountdown();
     applyClientStateToLoginScreen(ui, state);
-    ui.server.hidden = !server || state !== 'disconnected';
     if (state === 'logging_in') opts.onLoginStart?.();
+    if (state === 'entering_game' && selectedCharacter) ui.statusEl.textContent = `Entering the game as ${selectedCharacter.name}…`;
     if (state === 'disconnected') {
       selectionGeneration++;
       disarmAutoCharacterPick();
@@ -257,6 +427,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (state === 'entering_game') reconnector.progress();
     if (state === 'in_game') {
       reconnector.entered();
+      if (selectedCharacter) {
+        lastCharacter = { name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName };
+        rememberPlayed(lastCharacter);
+        remember();
+      }
+      wantsForm = false;
       opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
@@ -269,30 +445,53 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     } else if (state === 'disconnected' && reconnector.phase === 'trying') {
       const failure = client.failure;
       // Only the player can fix a final refusal: back to the form, which shows the server's text.
-      if (failure?.refusal === 'final') forgetSelection();
+      if (failure?.refusal === 'final') {
+        forgetSelection();
+        wantsForm = true;
+        retypePassword = true;
+      }
       else {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         reconnector.failed(failure?.refusal);
       }
+    } else if (state === 'disconnected' && (lastState === 'logging_in' || lastState === 'entering_game' && selectedCharacter) && !cancelled) {
+      // The server is off or restarting: it is tried again until it answers. A refusal needs the player.
+      const failure = client.failure;
+      if (failure?.refusal === undefined || failure.refusal === 'later') {
+        lossReason = failure?.text ?? 'The server did not answer in time.';
+        clearError(ui);
+        reconnector.lost();
+      } else if (lastState === 'logging_in') {
+        wantsForm = true;
+        retypePassword = true;
+      }
     }
+    if (state === 'disconnected' && reconnector.phase === 'idle') goingOnAs = null;
     lastState = state;
+    draw();
   };
   events.onLoginError = (msg) => {
     disarmAutoCharacterPick();
     showError(ui, msg);
   };
-  events.onCharacterList = (characters, premiumDays, motd) => {
+  events.onCharacterList = (characters, _premiumDays, motd) => {
+    knownLogin = true;
+    setAside = null;
+    // Another account may have been typed over the last one.
+    if (!characters.some(c => c.name === lastCharacter?.name && c.worldName === lastCharacter.world)) lastCharacter = null;
+    remember();
     const generation = selectionGeneration;
-    const select = async (char: CharacterInfo) => {
+    const enter = async (char: CharacterInfo) => {
       try {
+        selectedCharacter = char;
         if (opts.waitForReady) {
+          setCharacterSelectionDisabled(ui, true);
           ui.statusEl.textContent = 'Loading game assets...';
           await opts.waitForReady((progress) => {
             if (generation === selectionGeneration) ui.statusEl.textContent = progress;
           });
         }
         if (generation !== selectionGeneration) return;
-        selectedCharacter = char;
         await client.selectCharacter(char);
       } catch (err) {
         // Re-enable selection after a failed attempt so the player can retry
@@ -304,16 +503,22 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         setCharacterSelectionDisabled(ui, false);
       }
     };
-    if (reconnector.phase === 'trying') {
+    renderCharacterList(ui, characters, loadPlayed().filter(c => c.server === serverName), motd, enter);
+    select();
+    if (reconnector.phase === 'trying' && !selectedCharacter) {
+      reconnector.cancel(); // The server is back, and the player had not chosen yet.
+    } else if (reconnector.phase === 'trying') {
       const same = characters.find(c => c.name === selectedCharacter?.name && c.worldName === selectedCharacter.worldName);
-      if (same) void select(same);
+      if (same) void enter(same);
       else {
         giveUp();
         showError(ui, 'This character is no longer available. Log in to choose another.');
       }
       return;
     }
-    renderCharacterList(ui, characters, premiumDays, motd, select);
+    const goOn = goingOnAs && characters.find(c => c.name === goingOnAs?.name && c.worldName === goingOnAs.world);
+    goingOnAs = null;
+    if (goOn) { void enter(goOn); return; }
 
     // Disarm on the FIRST list response either way — an empty list must not
     // leave the auto-pilot lurking for a later manual login. (clickFirst… is
@@ -339,11 +544,16 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (client.getState() !== 'disconnected') return;
 
     giveUp();
+    cancelled = false;
+    retypePassword = false;
     presentAt = Date.now();
     const parsedAccount = parseLoginAccount(ui.accountInput.value, profile.accountKind);
     if (!parsedAccount.ok) {
       disarmAutoCharacterPick();
+      goingOnAs = null;
+      wantsForm = true;
       showError(ui, parsedAccount.message);
+      draw();
       return;
     }
 
@@ -356,6 +566,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     }
   });
 
+  draw();
   if (opts.autoLogin) {
     ui.accountInput.value = String(opts.autoLogin.account);
     ui.passwordInput.value = opts.autoLogin.password;
@@ -366,24 +577,42 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
   return {
     client,
-    back() {
-      if (!ui.reconnectPanel.hidden) ui.giveUp.click();
-      else if (client.getState() === 'character_list') client.disconnect();
+    back: goBack,
+    levelSeen(level) {
+      if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, level });
     },
+    refresh: drawHints,
     unmount() {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
-      forgetSelection();
-      client.disconnect();
+      stopPad();
+      ui.stopFade();
+      cancelLogin();
       ui.container.remove();
     },
   };
 }
 
+type LoginView = 'welcome' | 'form' | 'busy' | 'queue' | 'characters';
+
 interface UiHandles {
   container: HTMLElement;
+  welcome: HTMLElement;
+  continue: HTMLButtonElement;
+  choose: HTMLButtonElement;
+  otherAccount: HTMLButtonElement;
+  back: HTMLButtonElement;
+  forget: HTMLButtonElement;
+  rememberRow: HTMLElement;
+  rememberLabel: HTMLElement;
+  remember: HTMLInputElement;
+  rememberNote: HTMLElement;
+  cancel: HTMLButtonElement;
+  hints: HTMLElement;
+  stopFade: () => void;
+  reconnectTitle: HTMLElement;
   server: HTMLButtonElement;
   reconnectPanel: HTMLElement;
   reconnectReason: HTMLElement;
@@ -419,8 +648,24 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
     accountInput.setAttribute('aria-label', 'Account name');
   }
 
+  container.querySelector('label[for="login-account"]')!.textContent = accountInput.getAttribute('aria-label');
+
   return {
     container,
+    welcome: container.querySelector('[data-role=welcome]')!,
+    continue: container.querySelector('[data-role=continue]')!,
+    choose: container.querySelector('[data-role=choose]')!,
+    otherAccount: container.querySelector('[data-role=other-account]')!,
+    back: container.querySelector('[data-role=back]')!,
+    forget: container.querySelector('[data-role=forget]')!,
+    rememberRow: container.querySelector('.login-remember')!,
+    rememberLabel: container.querySelector('.login-remember span')!,
+    remember: container.querySelector('input[name=remember]')!,
+    rememberNote: container.querySelector('[data-role=remember-note]')!,
+    cancel: container.querySelector('[data-role=cancel]')!,
+    hints: container.querySelector('[data-role=hints]')!,
+    stopFade: () => {},
+    reconnectTitle: container.querySelector('.reconnect-panel h2')!,
     server: container.querySelector('[data-role=server]')!,
     reconnectPanel: container.querySelector('[data-role=reconnect-panel]')!,
     reconnectReason: container.querySelector('[data-role=reconnect-reason]')!,
@@ -444,33 +689,39 @@ const STRAY_PRESS_MS = 1500;
 
 /** The words on the reconnect screen. */
 function reconnectText(status: ReconnectStatus, reason: string, character: string, offline: boolean) {
+  // Without a character the player had not reached the game yet.
+  const title = character ? 'Connection lost' : 'Cannot reach the server';
+  if (!character) {
+    const progress = status.phase === 'stopped' ? 'It still does not answer.'
+      : status.phase === 'waiting' && status.seconds > 0 ? `Trying again by itself in ${status.seconds} s.` : 'Trying again…';
+    return { title, reason: offline ? OFFLINE : reason, progress, hint: '', button: 'Try again now' };
+  }
   const back = `Choose Reconnect to go back to ${character}, or Return to login.`;
   if (status.phase === 'stopped') {
     const progress = status.stopped === 'away' ? 'You were away for a while, so the game did not reconnect by itself.'
       : status.stopped === 'blocked' ? 'Wait a few minutes before you try again.' : 'Could not reconnect.';
-    return { reason: offline ? OFFLINE : reason, progress, hint: back, button: 'Reconnect' };
+    return { title, reason: offline ? OFFLINE : reason, progress, hint: back, button: 'Reconnect' };
   }
   const progress = status.phase === 'waiting' && status.seconds > 0
     ? `Reconnecting in ${status.seconds} s (attempt ${status.attempt})` : `Reconnecting… (attempt ${status.attempt})`;
   return {
-    reason: offline ? OFFLINE : reason, progress, button: 'Try now',
+    title, reason: offline ? OFFLINE : reason, progress, button: 'Try now',
     hint: `The game takes ${character} back by itself. Choose Try now to skip the wait.`,
   };
 }
 const OFFLINE = 'This device has no network connection.';
 
 const STATE_LABELS: Record<GameClientState, string> = {
-  disconnected: 'Disconnected.',
+  disconnected: '',
   queued: 'Waiting for an available place…',
-  logging_in: 'Logging in…',
-  character_list: 'Select a character.',
-  entering_game: 'Entering game…',
+  logging_in: 'Connecting to the server…',
+  character_list: '',
+  entering_game: 'Entering the game…',
   in_game: 'In game.',
 };
 
 function applyClientStateToLoginScreen(ui: UiHandles, state: GameClientState): void {
   ui.statusEl.textContent = STATE_LABELS[state];
-  ui.statusEl.classList.toggle('error', state === 'disconnected');
 
   // Hide the overlay only once in_game so the PIXI canvas below shows; its
   // solid background would otherwise cover the canvas mid-paint. Any other
@@ -484,12 +735,6 @@ function applyClientStateToLoginScreen(ui: UiHandles, state: GameClientState): v
   // Disable character buttons once a selection is in flight so a double-click
   // can't kick off overlapping selectCharacter calls that race transitions.
   setCharacterSelectionDisabled(ui, state === 'entering_game' || state === 'in_game');
-
-  // Hide the stale list when dropping back to pre-character states — keeping
-  // it visible would suggest selection is still possible.
-  if (state === 'disconnected' || state === 'logging_in' || state === 'queued') {
-    ui.characterListEl.hidden = true;
-  }
 }
 
 function setLoginFormDisabled(ui: UiHandles, disabled: boolean): void {
@@ -516,37 +761,63 @@ function clearError(ui: UiHandles): void {
   ui.errorEl.textContent = '';
 }
 
+/** A name with a quieter line below it. */
+function characterLabel(name: string, detail: string): HTMLElement {
+  const label = document.createElement('span');
+  label.className = 'gp-label';
+  label.textContent = name;
+  if (detail) {
+    const small = document.createElement('small');
+    small.textContent = detail;
+    label.appendChild(small);
+  }
+  return label;
+}
+
 function renderCharacterList(
   ui: UiHandles,
   characters: CharacterInfo[],
-  premiumDays: number,
+  played: readonly PlayedCharacter[],
   motd: string | undefined,
   onSelect: (char: CharacterInfo) => void,
 ): void {
-  ui.characterListEl.innerHTML = '';
-  ui.characterListEl.hidden = false;
-
-  if (motd) {
-    const motdEl = document.createElement('div');
+  ui.stopFade();
+  ui.characterListEl.replaceChildren();
+  const title = document.createElement('h2');
+  title.className = 'gp-title';
+  title.textContent = characters.length ? 'Choose a character' : 'This account has no characters yet';
+  ui.characterListEl.appendChild(title);
+  const message = motd?.replace(/^\d+\n/, '').trim(); // Servers number their message of the day.
+  if (message) {
+    const motdEl = document.createElement('p');
     motdEl.className = 'motd';
-    motdEl.textContent = motd;
+    motdEl.textContent = message;
     ui.characterListEl.appendChild(motdEl);
   }
 
+  const known = (char: CharacterInfo) => played.find(p => p.name === char.name && p.world === char.worldName);
+  const last = played.find(p => characters.some(c => c.name === p.name && c.worldName === p.world));
+  const worlds = new Set(characters.map(c => c.worldName)).size;
+  const list = document.createElement('div');
+  list.className = 'gp-list';
   for (const char of characters) {
+    const seen = known(char);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.textContent = `${char.name}  ·  ${char.worldName}  (${char.worldIp}:${char.worldPort})`;
+    btn.className = 'login-row';
+    const detail = [seen?.level === undefined ? '' : 'Level ' + seen.level, worlds > 1 ? char.worldName : ''].filter(Boolean).join(', ');
+    btn.appendChild(characterLabel(char.name, detail));
+    if (last && seen === last) {
+      btn.classList.add('last-played');
+      const mark = document.createElement('span');
+      mark.className = 'last';
+      mark.textContent = 'Last played';
+      btn.appendChild(mark);
+    }
     btn.addEventListener('click', () => onSelect(char));
-    ui.characterListEl.appendChild(btn);
+    list.appendChild(btn);
   }
-
-  if (premiumDays > 0) {
-    const premium = document.createElement('div');
-    premium.className = 'motd';
-    premium.textContent = `Premium days remaining: ${premiumDays}`;
-    ui.characterListEl.appendChild(premium);
-  }
-
+  ui.characterListEl.appendChild(list);
+  ui.stopFade = watchFade(list);
   ui.characterListEl.setAttribute('data-character-count', String(characters.length));
 }

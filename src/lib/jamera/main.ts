@@ -150,6 +150,7 @@ function loadController(firstPad?: number) {
     if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
     updateBigScreen();
     settingsPane?.refresh();
+    login.refresh();
   });
 }
 if (padMode) loadController();
@@ -177,13 +178,7 @@ let tvSettings: Explained<SettingsChoice>[] = [];
 let soundSettings: ReturnType<typeof bindSoundSettings> | undefined;
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
-  void import('../tv/setup').then(({ configureTV, rememberField }) => {
-    tvSettings = configureTV();
-    rememberField('account', ' Remember account on this device');
-    if (import.meta.env.MODE === 'tv') {
-      rememberField('password', ' Save password in plain text on this TV. Anyone using this app can log in.');
-    }
-  });
+  void import('../tv/setup').then(({ configureTV }) => { tvSettings = configureTV(); });
 }
 if (tvMode && params.get('tvlogs') === '1' && proxyUrl) {
   void import('../tv/logs').then(({ startTVLogs }) => startTVLogs(proxyUrl));
@@ -255,6 +250,8 @@ const login = mountLoginScreen(root, {
     change: () => window.location.replace(switchedServerUrl(window.location.href, server.selected)),
   } : undefined,
   proxyProbe,
+  remember: tvMode ? { password: import.meta.env.MODE === 'tv' } : undefined,
+  buttonName: () => controller?.buttonName ?? null,
   clientVersion,
   profileVersion,
   rsaModulus,
@@ -638,6 +635,7 @@ const login = mountLoginScreen(root, {
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     const withPad = () => controller !== null;
+    let levelSeen = 0;
     teardownStats = bindStats(client, document.body, [
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
@@ -691,7 +689,10 @@ const login = mountLoginScreen(root, {
           // refuses, frames keep arriving and logoutIntent lapses.
         },
       },
-    ], stats => { controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh(); }, () => controller?.buttonName ?? null);
+    ], stats => {
+      if (stats.level !== levelSeen) { levelSeen = stats.level; login.levelSeen(stats.level); }
+      controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh();
+    }, () => controller?.buttonName ?? null);
     controller?.stampMenu();
     playtest?.enterGame({
       world,

@@ -166,10 +166,18 @@ export class GameClient {
       this.fail(UNREACHABLE);
     });
 
+    const xteaKey = this.newSessionKey();
+    let loginPacket: OutputPacket;
+    try {
+      loginPacket = this.protocol.login.buildLoginRequest(account, password, xteaKey);
+    } catch {
+      // For example a password too long for the encrypted block. Trying again cannot help.
+      this.fail({ text: 'The login could not be sent. Check the account and password.', refusal: 'final' });
+      return;
+    }
+
     try {
       await this.loginConn.connect('/login');
-      const xteaKey = this.newSessionKey();
-      const loginPacket = this.protocol.login.buildLoginRequest(account, password, xteaKey);
       this.loginConn.send(loginPacket);
       if (xteaKey) this.loginConn.startEncryption(xteaKey);
     } catch {
@@ -396,7 +404,8 @@ export class GameClient {
     const response = this.protocol.login.parseLoginResponse(packet);
 
     if (this.protocol.login.isLoginError(response)) {
-      recordFailure('Account login refused');
+      // A mistyped password is no fault to report.
+      if (!/password/i.test(response.message)) recordFailure('Account login refused');
       this.refuse(response.message);
       return;
     }

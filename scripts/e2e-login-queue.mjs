@@ -12,7 +12,7 @@ for (const cancel of [false, true]) {
     await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await page.waitForFunction(() => window.padPolls > 2);
     await tap(page,10); // first-press activation
-    await page.getByLabel('Account number').fill(cancel ? '47002' : '47001');
+    await page.getByLabel('Account number',{exact:true}).fill(cancel ? '47002' : '47001');
     await page.getByLabel('Password',{exact:true}).fill('mock');
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();

@@ -12,7 +12,7 @@ try {
     await page.route('**/assets/760/'+name, route => route.fulfill({body}));
   }
   await page.goto(url);
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password').fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();

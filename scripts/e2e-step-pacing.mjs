@@ -7,7 +7,7 @@ async function enterGroundStrip(page) {
     await page.route('**/assets/760/' + name, route => route.fulfill({ body }));
   }
   await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password').fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();

@@ -52,7 +52,7 @@ test('flags off leave controller and TV modules unloaded', async ({page}) => {
     await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));
   }
   await page.goto('/jamera.html?tv=0&gamepad=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
@@ -106,7 +106,7 @@ async function fallbackSession(page, assets = mockAssets) {
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&metrics=1&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
@@ -254,7 +254,7 @@ test('sleeping controller and closed game can both be dismissed with no pad', as
   await page.waitForTimeout(1600);
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:461,bubbles:true})));
   await expect(network).toBeHidden();
-  await expect(page.getByLabel('Account number')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue as Trinity'})).toBeFocused();
 });
 
 test('pre-world errors and rejections show their message locally and forward only labels', async ({page}) => {
@@ -312,7 +312,6 @@ test('pad navigation keeps editable fields unfocused and pointer entry stays nat
     });
   });
   await tap(page,9);
-  await tap(page,13);
   await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
   await tap(page,0);
   await expect(page.getByRole('dialog',{name:'Account number'})).toBeVisible();
@@ -387,8 +386,8 @@ test('remote can leave login fields while enumerated pads are idle', async ({pag
   await page.addInitScript(fakeController);
   await page.goto('/jamera.html?tv=1&autologin=0');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
-  await page.keyboard.press('ArrowDown');
-  await expect(page.getByLabel('Account number')).toBeFocused();
+  // Selected from the start: one press on the remote opens the keyboard.
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
   await page.keyboard.press('ArrowDown');
   const password = page.getByLabel('Password',{exact:true});
   await expect(password).toBeFocused();
@@ -551,7 +550,7 @@ test('TV relaunch probes the host and ends a silent game session', async ({page}
   // This mock sends no periodic server pings. An idle socket stays silent.
   await expect(page.getByRole('group',{name:'Connection lost'})).toBeVisible({timeout:18000});
   await page.getByRole('button',{name:'Return to login'}).click();
-  await expect(page.getByRole('button',{name:'Log in'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue as Trinity'})).toBeVisible();
 });
 
 test('TV relaunch without --metrics removes the readout a --metrics launch showed (#692)', async ({page}) => {
@@ -596,7 +595,7 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
     await page.goto('/jamera.html?tv=1&autologin=0');
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
     await tap(page,9);
-    await tap(page,13);
+    await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
     await tap(page,0);
     const numbers = page.getByRole('dialog',{name:'Account number'});
     await expect(numbers.locator('.pad-key-row').first()).toHaveText('123');

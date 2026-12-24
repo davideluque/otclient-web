@@ -26,7 +26,7 @@ test('8.60: log in by account name, enter the game, walk and chat', async ({ pag
 
   try {
     await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
-    const account = page.getByLabel('Account name');
+    const account = page.getByLabel('Account name',{exact:true});
     await expect(account).toHaveAttribute('type', 'text');
     await expect(account).toHaveAttribute('inputmode', 'text');
     await account.fill('mockaccount');
@@ -91,7 +91,7 @@ test('8.60: log in by account name, enter the game, walk and chat', async ({ pag
 
 test('8.60: a refused account name shows the server message', async ({ page }) => {
   await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
-  await page.getByLabel('Account name').fill('refused');
+  await page.getByLabel('Account name',{exact:true}).fill('refused');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByText('Account name or password is not correct.')).toBeVisible();
@@ -112,7 +112,7 @@ test('8.60: invite, share experience as leader, and leave from the Battle list',
     return body ? route.fulfill({ contentType: 'application/octet-stream', body }) : route.fulfill({ status: 404 });
   });
   await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
-  await page.getByLabel('Account name').fill('mockaccount');
+  await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();

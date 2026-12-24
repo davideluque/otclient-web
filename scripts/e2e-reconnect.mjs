@@ -5,7 +5,7 @@ import { mockAssets } from './mock-assets.mjs';
 async function enter(page, account = '1', tv = false, gamepad = false) {
   for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
   await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090&tv='+Number(tv)+'&gamepad='+Number(gamepad));
-  await page.getByLabel('Account number').fill(account);
+  await page.getByLabel('Account number',{exact:true}).fill(account);
   await page.getByLabel('Password',{exact:true}).fill('mock-session-only');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
@@ -53,7 +53,9 @@ test('login field lifetime across visibility changes, an actual drop, logout and
   await page.getByRole('button',{name:'Return to login'}).click();
   gate.mode = 'pass';
   expect(await existingPassword()).toBe(true);
-  await page.getByLabel('Account number').fill('2');
+  await page.getByRole('button',{name:'Use another account'}).click();
+  await page.getByLabel('Account number',{exact:true}).fill('2');
+  await page.getByLabel('Password',{exact:true}).fill('mock-session-only');
   await expect(lost(page)).toBeHidden();
   expect(await existingPassword()).toBe(true);
   await page.getByRole('button',{name:'Log in'}).click();
@@ -159,9 +161,9 @@ test('a controller alone waits, tries now, returns to login and stays logged out
   await pastStrayPress(page);
   await select(page,'.jamera-login','Return to login');
   await expect(lost(page)).toBeHidden();
-  await expect(page.getByRole('button',{name:'Log in'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Continue as Trinity'})).toBeFocused();
   gate.mode = 'pass';
-  await select(page,'.jamera-login','Log in');
+  await select(page,'.jamera-login','Choose another character');
   await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
   await page.getByRole('button',{name:/Trinity/}).click();
   await inGame(page);
@@ -230,7 +232,7 @@ test('give up while the login request is awaiting a character list never re-ente
   await drop(page);
   await expect.poll(() => gate.logins).toBe(2);
   await page.getByRole('button',{name:'Return to login'}).click();
-  await expect(page.getByRole('button',{name:'Log in'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Continue as Trinity'})).toBeVisible();
   await expect(lost(page)).toBeHidden();
   expect(games).toBe(1);
 });
@@ -242,7 +244,7 @@ test('cancelling a queued reconnect returns to the login form and disarms every 
   await drop(page);
   await expect(page.getByRole('button', {name: 'Cancel queue'})).toBeVisible();
   await page.getByRole('button', {name: 'Cancel queue'}).click();
-  await expect(page.getByRole('button', {name: 'Log in'})).toBeEnabled();
+  await expect(page.getByRole('button', {name: 'Continue as Trinity'})).toBeVisible();
   await expect(lost(page)).toBeHidden();
   await page.waitForTimeout(4500);
   expect(gameConnections).toBe(2); // initial admission and queued reconnect

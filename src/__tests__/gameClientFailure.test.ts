@@ -1,3 +1,4 @@
+import { diagnosticsCount } from '../lib/diagnostics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameClient } from '../lib/net/common/GameClient';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -42,6 +43,16 @@ beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('WebSocket', FakeSocket); }
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('why the connection ended', () => {
+  it('does not call a login it cannot send an outage', async () => {
+    const protocol = new GameProtocol(), events = { onLoginError: vi.fn() };
+    vi.spyOn(protocol.login, 'buildLoginRequest').mockImplementation(() => { throw new Error('too long'); });
+    const client = new GameClient('ws://proxy', events, protocol);
+    await client.login('1', 'x'.repeat(500));
+    expect(client.getState()).toBe('disconnected');
+    expect(client.failure).toMatchObject({ refusal: 'final' });
+    expect(events.onLoginError).toHaveBeenCalledOnce();
+  });
+
   it('keeps the proxy close code of a refused game login', async () => {
     const { client, socket, events } = await enter(new GameProtocol());
     socket.onclose?.({ code: 1013, reason: 'limit' });
@@ -64,6 +75,20 @@ describe('why the connection ended', () => {
     const plain = await enter(new GameProtocol());
     plain.socket.frame(0x14, ...text('You are already logged in.'));
     expect(plain.client.failure?.refusal).toBe('final');
+  });
+});
+
+describe('problem reports', () => {
+  it.each([['Account name or password is not correct.', 0], ['Your IP address is banned.', 1]])('%s', async (message, reports) => {
+    const client = new GameClient('ws://proxy', {}, new GameProtocol());
+    const before = diagnosticsCount();
+    const attempt = client.login('1', 'mock');
+    const socket = FakeSocket.last;
+    socket.onopen?.();
+    await attempt;
+    socket.frame(0x0a, ...text(message));
+    expect(client.failure?.text).toBe(message);
+    expect(diagnosticsCount() - before).toBe(reports);
   });
 });
 

@@ -34,7 +34,7 @@ test('long frames in a scripted session', async ({ page }) => {
     await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
   });
   await page.goto('/jamera.html?autologin=0&telemetry=0&tv=1&metrics=1&playtest=1&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByRole('textbox', { name: 'Password' }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();

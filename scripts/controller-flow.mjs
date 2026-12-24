@@ -174,8 +174,8 @@ export async function controllerFlow(page, url, production = false, interruptedL
   }
   await select(page,'.jamera-login','Log in');
   if (interruptedLogin) {
-    await until(() => page.evaluate(() => document.querySelector('[data-role="error"]').textContent.includes('Please retry')), 'login retry');
-    await select(page,'.jamera-login','Log in');
+    // The page tries again by itself: nobody presses anything here.
+    await until(() => page.evaluate(() => [...document.querySelectorAll('.jamera-login button')].some(b => b.textContent.includes('Trinity'))), 'login retry');
   }
   await select(page,'.jamera-login','Trinity');
   await until(() => page.evaluate(() => document.querySelector('.hud') && document.querySelector('body > canvas')), 'world HUD and canvas');

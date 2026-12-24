@@ -1,95 +1,36 @@
-<style>
-  .jamera-login {
-    /* Explicit z-index above the PIXI canvas (which is appended later to
-       document.body with z-index: 0). Both are position: fixed at the
-       root, so without this the canvas would paint on top by DOM order. */
-    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: #161616; color: #e0e0e0;
-    font-family: system-ui, sans-serif; font-size: 0.9rem;
-    padding: 1rem;
-  }
-  /* Auto margins center short forms and let tall character lists scroll from the top. */
-  .jamera-login.has-report { justify-content: flex-start; overflow-y: auto; }
-  .jamera-login.has-report > :first-child { margin-top: auto; }
-  .jamera-login.has-report > :last-child { margin-bottom: auto; }
-  .jamera-login.has-report > * { flex-shrink: 0; }
-  /* The `display: flex` above overrides the user-agent `[hidden] { display:
-     none }` rule, so a JS `el.hidden = true` alone leaves the overlay
-     visible. Force `display: none` when hidden so the canvas underneath
-     becomes visible once we reach `in_game`. */
-  .jamera-login .characters[hidden], .jamera-login[hidden] { display: none; }
-  /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores.
-     The selectors skip [hidden] children, as gap does, so a hidden button never
-     leaves a space. src/lib/tv/tv.css adds its own input and button margins. */
-  .jamera-login > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
-  /* The controller hint paragraph keeps its default 1em top margin, as with gap. */
-  .jamera-login > :not([hidden]) ~ p:not([hidden]) { margin-top: calc(1rem + 1em); }
-  .jamera-login form > :not([hidden]) ~ :not([hidden]),
-  .jamera-login .characters > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
-  /* While reconnecting, only its own message (and the diagnostics link) is on screen. */
-  .jamera-login.reconnecting > :not(.reconnect-panel):not([data-diagnostic-report]) { display: none; }
-  .jamera-login .reconnect-panel[hidden] { display: none; }
-  .jamera-login .reconnect-panel { max-width: min(40rem, 90vw); text-align: center; }
-  .jamera-login .reconnect-panel h2 { font-size: 2.2rem; color: #ffdc68; }
-  .jamera-login .reconnect-panel p { margin-top: 0.8rem; font-size: 1.3rem; line-height: 1.35; white-space: pre-line; }
-  .jamera-login .reconnect-panel .progress { font-size: 1.6rem; font-weight: 600; color: #fff; }
-  .jamera-login .reconnect-panel button { margin: 1.2rem 0.5rem 0; padding: 0.6rem 1.4rem; font-size: 1.3rem; }
-  .jamera-login .reconnect-panel .hint { font-size: 1.05rem; color: #b8b8b8; }
-  .jamera-login h1 { font-size: 1.4rem; color: #9a9a9a; }
-  .jamera-login form {
-    display: flex; flex-direction: column;
-    width: min(320px, 90vw);
-  }
-  .jamera-login input {
-    background: #111; color: #eee; border: 1px solid #444;
-    border-radius: 4px; padding: 0.5rem 0.75rem;
-    /* 16px minimum: iOS Safari auto-pinch-zooms the page when focusing
-       an input with a smaller font, and the page STAYS zoomed after
-       login — the "super zoomed in until you rotate" bug. */
-    font-size: 16px;
-  }
-  .jamera-login input:focus { outline: none; border-color: #9a9a9a; }
-  .jamera-login button {
-    background: #2e2e2e; color: #fff; border: 1px solid #777;
-    border-radius: 4px; padding: 0.5rem 0.75rem;
-    font-size: 0.95rem; cursor: pointer;
-  }
-  .jamera-login button:disabled { background: #555; cursor: not-allowed; }
-  .jamera-login .status { color: #888; min-height: 1.2rem; }
-  .jamera-login .status.error { color: #ff6b6b; }
-  .jamera-login .error { color: #ff6b6b; min-height: 1.2rem; }
-  .jamera-login .characters {
-    display: flex; flex-direction: column;
-    width: min(320px, 90vw);
-  }
-  .jamera-login .characters button {
-    text-align: left; padding: 0.6rem 0.8rem;
-    background: #2a2a44; color: #e0e0e0;
-  }
-  .jamera-login .characters button:hover { background: #3a3a5a; }
-  .jamera-login .motd {
-    max-width: min(320px, 90vw);
-    padding: 0.5rem; background: #15152a; border-radius: 4px;
-    color: #aaa; font-size: 0.8rem; white-space: pre-wrap;
-  }
-</style>
 <h1></h1>
-<form>
-  <input name="account" type="number" placeholder="Account number" aria-label="Account number" autocomplete="username" required />
-  <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required />
-  <button type="submit">Log in</button>
-</form>
-<button type="button" data-role="server" hidden></button>
-<section class="reconnect-panel" data-role="reconnect-panel" role="group" aria-label="Connection lost" hidden>
-  <h2>Connection lost</h2>
-  <p data-role="reconnect-reason" role="status"></p>
-  <p class="progress" data-role="reconnect-progress"></p>
-  <button type="button" data-role="try-now">Try now</button>
-  <button type="button" data-role="give-up">Return to login</button>
-  <p class="hint" data-role="reconnect-hint"></p>
-</section>
-<div class="status" data-role="status">Idle.</div>
-<button type="button" data-role="cancel-queue" hidden>Cancel queue</button>
-<div class="error" data-role="error"></div>
-<div class="characters" data-role="characters" hidden></div>
+<div class="gp-panel login-panel">
+  <section data-role="welcome" hidden>
+    <h2 class="gp-title">Welcome back</h2>
+    <button type="button" class="login-row continue" data-role="continue"></button>
+    <button type="button" class="login-row" data-role="choose">Choose another character</button>
+    <button type="button" class="login-row" data-role="other-account">Use another account</button>
+    <button type="button" class="login-row" data-role="forget">Forget this login</button>
+  </section>
+  <form>
+    <h2 class="gp-title">Log in</h2>
+    <label class="login-label" for="login-account"></label>
+    <input class="gp-field" id="login-account" name="account" type="number" placeholder="Account number" aria-label="Account number" autocomplete="username" required />
+    <label class="login-label" for="login-password">Password</label>
+    <input class="gp-field" id="login-password" name="password" type="password" aria-label="Password" autocomplete="current-password" required />
+    <label class="login-remember" hidden><span></span><input type="checkbox" name="remember" /></label>
+    <p class="login-note" data-role="remember-note" hidden>Saved on this TV without encryption. Anyone who uses it can play.</p>
+    <button type="submit" class="gp-button">Log in</button>
+  </form>
+  <div class="characters" data-role="characters" hidden></div>
+  <button type="button" class="login-row" data-role="back" hidden>Back</button>
+  <section class="reconnect-panel" data-role="reconnect-panel" role="group" aria-label="Connection lost" hidden>
+    <h2 class="gp-title">Connection lost</h2>
+    <p data-role="reconnect-reason" role="status"></p>
+    <p class="progress" data-role="reconnect-progress"></p>
+    <button type="button" class="gp-button" data-role="try-now">Try now</button>
+    <button type="button" class="gp-button" data-role="give-up">Return to login</button>
+    <p class="login-note" data-role="reconnect-hint"></p>
+  </section>
+  <div class="status" data-role="status" role="status"></div>
+  <div class="error" data-role="error" role="alert"></div>
+  <button type="button" class="gp-button" data-role="cancel" hidden>Cancel</button>
+  <button type="button" class="gp-button" data-role="cancel-queue" hidden>Cancel queue</button>
+  <button type="button" class="login-row server" data-role="server" hidden></button>
+  <p class="gp-hints" data-role="hints"></p>
+</div>

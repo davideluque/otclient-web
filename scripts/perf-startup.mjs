@@ -29,7 +29,7 @@ test('startup timeline', async ({ page }) => {
   await client.send('Profiler.setSamplingInterval', { interval: 1000 });
   await client.send('Profiler.start');
   await page.goto('/jamera.html?autologin=0&telemetry=0&tv=1&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').waitFor({ state: 'visible', timeout: 120000 });
+  await page.getByLabel('Account number',{exact:true}).waitFor({ state: 'visible', timeout: 120000 });
   const loginVisible = await page.evaluate(() => performance.now());
   // Let background asset work settle, then probe input responsiveness.
   const probe = await page.evaluate(async () => {
@@ -42,7 +42,7 @@ test('startup timeline', async ({ page }) => {
   const nav = await page.evaluate(() => { const n = performance.getEntriesByType('navigation')[0]; return { dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) }; });
   const ltBeforeLogin = await page.evaluate(() => window.__lt.slice());
   const clickAt = await page.evaluate(() => performance.now());
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByRole('textbox', { name: 'Password' }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).waitFor();

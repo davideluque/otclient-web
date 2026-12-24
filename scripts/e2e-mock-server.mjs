@@ -22,7 +22,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
 
   try {
     await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password').fill('1');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.getByRole('button', { name: /Trinity/ }).click();
@@ -147,7 +147,7 @@ for (const [entry, damaged, expectedLabel] of [
     });
     await page.goto('/' + entry + '?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     if (entry === 'jamera.html') {
-      await page.getByLabel('Account number').fill('1');
+      await page.getByLabel('Account number',{exact:true}).fill('1');
       await page.getByLabel('Password').fill('1');
       await page.getByRole('button', { name: 'Log in' }).click();
       await page.getByRole('button', { name: /Trinity/ }).click();
@@ -179,7 +179,7 @@ for (const [label, failures, expectLogin] of [['one dropped module request', 1, 
     page.on('request', request => { if (request.isNavigationRequest() && request.url().includes('/jamera.html')) documents++; });
     await page.route('**/src/lib/render/region.ts*', route => failed++ < failures ? route.abort('connectionreset') : route.continue());
     await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-    const account = page.getByLabel('Account number');
+    const account = page.getByLabel('Account number',{exact:true});
     if (expectLogin) await expect(account).toBeVisible();
     else await expect.poll(() => documents, { message: 'one reload, then give up' }).toBe(2);
     // Give a would-be reload loop time to show itself.
@@ -194,7 +194,7 @@ test('tile and creature occlusion in the rendered mock world', async ({ page }, 
     await page.route('**/assets/760/' + filename, route => route.fulfill({ body }));
   }
   await page.goto('/jamera.html?autologin=0&metrics=1&telemetry=0&proxy=ws://127.0.0.1:18090');
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password').fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
@@ -259,7 +259,7 @@ for (const edit of ['tile edit', 'tile and roof edit']) {
       await page.route('**/assets/760/' + name, route => route.fulfill({body}));
     }
     await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
-    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password', {exact:true}).fill('1');
     await page.getByRole('button', {name:'Log in'}).click();
     await page.getByRole('button', {name:/Trinity/}).click();

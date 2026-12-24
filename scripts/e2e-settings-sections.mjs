@@ -9,7 +9,7 @@ async function enterGame(page, tv) {
   }
   await page.goto('/jamera.html?tv='+(tv?'1':'0')+'&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   if (tv) { await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0); await tap(page,9); }
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
@@ -345,7 +345,9 @@ test('the text keyboard is usable on a screen lower than itself', async ({page})
   await page.addInitScript(fakeController);
   await page.goto('/jamera.html?tv=1&autologin=0');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(2);
-  await tap(page,9); await tap(page,13); await tap(page,13); await tap(page,0);
+  await tap(page,9);
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
+  await tap(page,13); await tap(page,0);
   const keyboard = page.getByRole('dialog',{name:'Password'});
   await expect(keyboard).toBeVisible();
   await expect(keyboard.locator('button:focus')).toHaveText('1');
@@ -363,7 +365,7 @@ for (const width of [390,320]) {
     await page.goto('/jamera.html?gamepad=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
     await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
     await tap(page,9);
-    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password',{exact:true}).fill('mock');
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();

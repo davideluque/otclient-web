@@ -25,7 +25,7 @@ async function login76(page, query = '') {
 }
 
 async function enter76(page) {
-  await page.getByLabel('Account number').fill('1');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
@@ -42,7 +42,7 @@ async function login860(page) {
     return body ? route.fulfill({ contentType: 'application/octet-stream', body }) : route.fulfill({ status: 404 });
   });
   await page.goto(`/jamera.html?version=860&autologin=0&telemetry=0&proxy=${PROXY_860}`);
-  await page.getByLabel('Account name').fill('mockaccount');
+  await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
   await page.getByLabel('Password', { exact: true }).fill('secret');
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();

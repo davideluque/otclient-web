@@ -101,6 +101,8 @@ export interface AssetPipeline {
    * it (a re-login supersedes the dead session's mount).
    */
   onAtlasReady(waiter: ((atlas: SpriteAtlas) => void) | null): void;
+  /** Once, with the atlas: now, or when it is built. For what no session owns. */
+  withAtlas(use: (atlas: SpriteAtlas) => void): void;
 }
 
 /** Asset sets from here on have no doors, floor changes or 7.6 server ids in items.otb. */
@@ -197,6 +199,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
   let atlas: SpriteAtlas | null = null;
   let wireData: WireData | null = null;
   let atlasWaiter: ((atlas: SpriteAtlas) => void) | null = null;
+  const atlasUsers: ((atlas: SpriteAtlas) => void)[] = [];
 
   // Resolved once the wire flags exist; replaced with a fresh pending
   // promise when a load attempt fails so a retry can gate on the new
@@ -223,6 +226,7 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
     const pending = atlasWaiter;
     atlasWaiter = null;
     pending?.(built);
+    for (const use of atlasUsers.splice(0)) use(built);
     if (import.meta.env.DEV && typeof window !== 'undefined') {
       (window as unknown as { jameraAtlas: SpriteAtlas }).jameraAtlas = built;
     }
@@ -360,5 +364,6 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
       }
       atlasWaiter = waiter;
     },
+    withAtlas: (use) => { if (atlas) use(atlas); else atlasUsers.push(use); },
   };
 }

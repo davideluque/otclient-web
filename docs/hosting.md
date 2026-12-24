@@ -90,6 +90,14 @@ The script never uses sudo and refuses uncommitted changes unless `ALLOW_DIRTY=1
 6. Restarts `otclient-proxy` only when the proxy changed. This disconnects players for a moment, and the browser gets close code 1012.
 7. Keeps the newest 5 releases (`KEEP_RELEASES`).
 
+The living town behind the login is drawn once from the same private files and the server's map, into the converted set. Without it the login has a plain night background.
+
+```bash
+npm run assets:login-scene -- /path/to/converted-assets /path/to/server/data
+```
+
+Then deploy with `ASSETS_860_DIR` as above. It needs the map of the server this was made for; with another map, choose a place in `scripts/make-login-scene.ts`.
+
 Leave `ASSETS_860_DIR` out to deploy only code. The published Tibia files stay.
 
 ### Update only the Tibia files

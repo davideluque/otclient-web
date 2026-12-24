@@ -8,10 +8,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gitWorkTreeOf, isInside, openAssetOutput, OutputRefused } from '../../scripts/lib/assetOutput';
 import { convertAssets, type ConvertResult } from '../../scripts/lib/convertAssets';
 import { readLookTypes } from '../../scripts/lib/serverFiles';
+import { makeLoginScene } from '../../scripts/lib/loginScene';
 import { orderByMap } from '../../scripts/lib/mapOrder';
 import type { WebAssetManifest } from '../../scripts/lib/webAssets';
 import { DatAttr, parseThings, type DatFile, type FrameGroup } from '../lib/dat';
 import { parseItemKnowledge } from '../lib/jamera/itemKnowledge';
+import { orderAt } from '../lib/jamera/loginSceneFile';
 import { OtbFlags } from '../lib/otb';
 import { appearance, message, officialSheet, type Field, type Paint } from './fixtures/officialAssets';
 
@@ -215,6 +217,28 @@ describe('convertAssets', () => {
     const roles = parseItemKnowledge(await readFile(join(out, manifest.items), 'utf8'));
     expect(roles.itemNames!.get(101)).toBe('test coin');
     expect([...roles.moveableIds]).toEqual([101, 103]);
+  });
+
+  it('draws the town behind the login from the set and the map', async () => {
+    const files = new Map<string, Uint8Array | string>();
+    const plan = {
+      x: 9, y: 9, width: 4, height: 4, view: { width: 64, height: 64, from: [0, 0] as [number, number], to: [64, 64] as [number, number] },
+      walkers: [{ look: { lookType: 2, head: 0, body: 0, legs: 0, feet: 0 }, way: [[10, 10], [11, 10]] as [number, number][], stepMs: 500, restMs: 0, startMs: 0 }],
+    };
+    const emit = async (name: string, bytes: Uint8Array | string) => { files.set(name, bytes); };
+    const scene = await makeLoginScene(out, server, plan, emit);
+    expect(scene).toMatchObject({ width: 128, height: 128, people: [{ width: 32, height: 32, path: [[1, 1], [2, 1]], stepMs: 500 }] });
+    // Standing and two steps, in all four directions.
+    expect(scene.people[0].poses.map(row => row.length)).toEqual([3, 3, 3, 3]);
+    // The hanging thing changes its picture and is drawn over whoever stands on its tile.
+    const [thing] = scene.props;
+    expect(thing).toMatchObject({ x: 32, y: 32, order: orderAt(1, 1) + .5, frameMs: 100 });
+    expect(thing.frames).toHaveLength(2);
+    // The file that names the others comes last.
+    expect([...files.keys()]).toEqual([scene.ground, scene.roof, scene.light, scene.sprites, 'login-scene.json']);
+    const png = files.get(scene.ground) as Buffer, rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+    expect([...rows.subarray(32 * 513 + 1 + 64 * 4, 32 * 513 + 1 + 64 * 4 + 4)]).toEqual([1, 50, 200, 255]);
+    await expect(makeLoginScene(out, server, { ...plan, walkers: [{ ...plan.walkers[0], way: [[12, 10]] }] }, emit)).rejects.toThrow('Nobody can walk');
   });
 
   it('reports what differs from the server', () => {

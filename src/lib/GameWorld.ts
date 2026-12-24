@@ -143,6 +143,8 @@ export class GameWorld {
 
   /** Callback when a creature without health left its tile: it died, and its body, if any, is there by now. */
   onCreatureDied: ((creature: WorldCreature) => void) | null = null;
+  /** The player changed how they look. */
+  onSelfOutfit: (() => void) | null = null;
 
   /**
    * Callback when the server cancels a walk (0xB5). The movement binding
@@ -842,8 +844,11 @@ export class GameWorld {
       wc.outfit = {
         lookType: ev.lookType, head: ev.head, body: ev.body, legs: ev.legs, feet: ev.feet,
         ...(ev.lookTypeEx && { lookTypeEx: ev.lookTypeEx }),
+        ...(ev.addons && { addons: ev.addons }),
+        ...(ev.mount && { mount: ev.mount }),
       };
       this.creatureRevision++;
+      if (wc.id === this.playerCreatureId) this.onSelfOutfit?.();
     }
     this.notifyChange();
   }

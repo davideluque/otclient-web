@@ -40,7 +40,7 @@ function pngChunk(type: string, data: Uint8Array): Buffer {
 }
 
 /** RGBA PNG without row filters, which suits flat pixel art best. `rows` holds a 0 byte before each row. */
-async function encodePng(width: number, height: number, rows: Uint8Array): Promise<Buffer> {
+export async function encodePng(width: number, height: number, rows: Uint8Array): Promise<Buffer> {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -53,7 +53,7 @@ async function encodePng(width: number, height: number, rows: Uint8Array): Promi
   ]);
 }
 
-const contentHash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+export const contentHash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 
 /** Sheets compressed at the same time; zlib runs them on Node's worker threads. */
 const PARALLEL = 3;

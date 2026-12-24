@@ -75,7 +75,7 @@ export interface SpriteStream {
   /** A canvas with the item's picture, filled in now or as soon as it has loaded. */
   thumbnail(clientId: number, subType?: number): HTMLCanvasElement | null;
   /** Paint a creature on a canvas, now or as soon as it has loaded. The newest call wins. */
-  paintCreature(canvas: HTMLCanvasElement, look: CreatureLook, direction: number): boolean;
+  paintCreature(canvas: HTMLCanvasElement, look: CreatureLook, direction: number, painted?: () => void): boolean;
   /** How much of the session's first picture is there; null once it is complete. */
   firstPicture(): { ready: number; needed: number } | null;
   onFirstPicture: ((ms: number) => void) | null;
@@ -415,7 +415,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     return canvas;
   }
 
-  function paintCreature(canvas: HTMLCanvasElement, look: CreatureLook, direction: number): boolean {
+  function paintCreature(canvas: HTMLCanvasElement, look: CreatureLook, direction: number, painted?: () => void): boolean {
     const plan = planPose(look, direction, 0, creatureIndex);
     if (!plan || plan.sprites.length === 0) return false;
     const token = {};
@@ -429,6 +429,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       const picture = context.createImageData(plan.width, plan.height);
       picture.data.set(paintPose(plan, look, readCells));
       context.putImageData(picture, 0, 0);
+      painted?.();
     });
     return true;
   }

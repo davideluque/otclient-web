@@ -29,7 +29,7 @@
 .pad-slots strong .gp-key { margin-right:calc(3*var(--gp-u)) }
 .pad-slots .gp-button { width:calc(100% - 6*var(--gp-u)); height:calc(62*var(--gp-u)); margin:calc(3*var(--gp-u)); padding:0 calc(6*var(--gp-u)); overflow:hidden; font-size:calc(18*var(--gp-u)); line-height:1.15 }
 .pad-gestures { display:grid; grid-template-columns:auto 1fr 1fr; align-items:center }
-.pad-gestures strong { padding-right:calc(14*var(--gp-u)) }
+.pad-gestures strong { grid-column:1;  padding-right:calc(14*var(--gp-u)) }
 .pad-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:calc(8*var(--gp-u)) }
 .pad-gestures .gp-button, .pad-choices .gp-button { margin:calc(3*var(--gp-u)); padding:calc(4*var(--gp-u)) calc(10*var(--gp-u)); font-size:calc(18*var(--gp-u)); line-height:1.2; text-align:left }
 .pad-choices .gp-button { height:calc(100% - 6*var(--gp-u)); min-height:calc(56*var(--gp-u)) }

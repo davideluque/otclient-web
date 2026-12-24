@@ -468,7 +468,8 @@ const login = mountLoginScreen(root, {
     bindMapWalk(client, world, teardownMinimap.memory);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
-    teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost);
+    teardownBattle = bindBattleList(world, () => teardownCombat, () => teardownInteractions, document.body, partyHost,
+      () => controller?.targetKeys() ?? null);
     teardownBattle.setVisible(false); // opt-in from the menu
     teardownVip?.destroy();
     teardownVip = bindVip(client);

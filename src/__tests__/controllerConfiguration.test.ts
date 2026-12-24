@@ -53,7 +53,7 @@ it('assigns a named action to one slot without losing other saved spells', () =>
   bindings[23] = 'exori';
   const editor = openBindings(bindings, () => saveBindings(bindings));
   editor.el.querySelector('button')!.click();
-  const target = Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Target next monster');
+  const target = Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Next target');
   expect(target).toBeDefined();
   target!.click();
   const saved = loadBindings();
@@ -62,7 +62,7 @@ it('assigns a named action to one slot without losing other saved spells', () =>
   editor.close();
 
   const sheet = openBindings(saved, () => {}, true);
-  expect(sheet.el.querySelector('button')?.textContent).toContain('Target next monster');
+  expect(sheet.el.querySelector('button')?.textContent).toContain('Next target');
   sheet.close();
   localStorage.clear();
 });

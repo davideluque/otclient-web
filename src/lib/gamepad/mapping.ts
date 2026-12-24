@@ -1,4 +1,4 @@
-import { defaultGestures, gestureFrame, stickDirection, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
+import { defaultGestures, gestureFrame, stickDirection, tapFrame, turnBindings, type Tap, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { spellByWords } from '../spells';
 import { namedAction } from './actions';
 import { Direction } from '../player';
@@ -17,7 +17,7 @@ export interface Snapshot {
 export type Mode = 'game' | 'ui' | 'pane';
 export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
-  | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
+  | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -52,6 +52,8 @@ export interface Mapping {
   retryCastAt: number;
   layer: number;
   gestures?: ReturnType<typeof gestureFrame>;
+  /** L1 or L2 pressed alone a moment ago. */
+  tap?: Tap | null;
 }
 export function idle(): Mapping {
   return { actions: [], mode: 'ui', connected: false, pressed: new Set(), direction: null,
@@ -270,6 +272,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim');
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
+  const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture && mode === 'game', now);
   const panePress: Mapping['panePress'] = {};
   if (mode === 'pane') {
     for (const button of paneButtons) {
@@ -303,7 +306,8 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       actions.push({paneMove:direction});
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
     }
-    for (const binding of gestureState.bindings) {
+    const tap = tapped.fired && gestures[tapped.fired].press;
+    for (const binding of tap ? [...gestureState.bindings, tap] : gestureState.bindings) {
       const turn = turnBindings.find(entry => entry.id === binding);
       actions.push(turn ? { turn: turn.direction } : namedAction(binding)?.action ?? { cast: binding });
     }
@@ -331,5 +335,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const opensOverlay = actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { panePress, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
+  return { panePress, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
 }

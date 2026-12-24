@@ -19,6 +19,7 @@ const crosshair = (cx: number): Shape => all(ring(cx, MID, 8.5, 1.4), dot(cx, MI
 
 interface Sign { main: Shape; over?: Shape; overLight?: string; overDark?: string }
 const signs: Record<string, Sign> = {
+  'action:previous': { main: crosshair(22), over: all(line(10, 11.5, 4, MID, 1.7), line(4, MID, 10, 25.5, 1.7)) },
   'action:next': { main: crosshair(15), over: all(line(27, 11.5, 33, MID, 1.7), line(33, MID, 27, 25.5, 1.7)) },
   'action:stop': { main: crosshair(MID), over: all(line(9, 9, 28, 28, 2), line(28, 9, 9, 28, 2)), overLight: '#ff8a7d', overDark: '#d8433f' },
   'action:quick-chat': { main: all(box(MID, 16, 11, 7.5), box(13, 25.5, 2.5, 3)),

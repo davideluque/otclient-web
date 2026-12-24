@@ -5,6 +5,14 @@ import { buttonName, hasTouchpad, layerButtons, layerNames, onFamilyChange, slot
 import { keyBadge } from '../ui/gamePanel';
 import { dialog } from './focus';
 
+/** The first button that does an action: a tap or stick press before the hotkey sets. */
+export function buttonFor(binding: string, words: readonly string[], gestures: GestureBindings): string | undefined {
+  const gesture = gestureNames.find(name => gestures[name].press === binding && (name !== 'touchpad' || hasTouchpad()));
+  if (gesture) return gestureLabel(gesture);
+  const slot = words.indexOf(binding);
+  return slot < 0 ? undefined : slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length);
+}
+
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
 export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
   const name = readOnly ? 'Controller layout' : 'Controller spells';
@@ -24,11 +32,12 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     const rows = panel.list('pad-gestures');
     // A pad without a touchpad (Xbox, Nintendo) hides that row.
     for (const name of gestureNames.filter(name => name !== 'touchpad' || hasTouchpad())) {
+      const tap = name === 'l1' || name === 'l2';
       rows.appendChild(document.createElement('strong')).textContent = gestureLabel(name);
-      for (const edge of ['press','hold'] as const) {
+      for (const edge of tap ? ['press'] as const : ['press','hold'] as const) {
         const binding = gestures[name][edge];
         const value = turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
-        const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
+        const text = (tap ? 'Short tap' : edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
         const button = panel.button(text, () => {
           if (readOnly) return;
           selectedGesture = {name,edge};
@@ -75,7 +84,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     clear();
     const target = selectedGesture;
     const title = () => {
-      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + (target.name === 'l1' || target.name === 'l2' ? 'short tap' : target.edge)
         : 'Spell for ' + slotCombo(Math.floor(selected / slotButtons.length), selected % slotButtons.length);
     };
     view = title;

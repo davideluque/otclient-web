@@ -575,10 +575,10 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   await openMenu(page);
   await page.getByRole('button',{name:'Controller spells',exact:true}).click();
   await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
-  await page.getByRole('button',{name:'Target next monster',exact:true}).click();
+  await page.getByRole('button',{name:'Next target',exact:true}).click();
   await tap(page,1);
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
-  await expect(page.locator('.controller-hud li').first()).toHaveText('✕ Target next monster');
+  await expect(page.locator('.controller-hud li').first()).toHaveText('✕ Next target');
   // The mapper intentionally consumes held buttons on the UI → game transition.
   // Let it observe a neutral game frame before presenting the new press.
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -660,7 +660,7 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   await page.getByRole('button',{name:'Controller spells',exact:true}).click();
   await page.getByRole('button',{name:'Stick and touchpad bindings'}).click();
   await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
-  await page.getByRole('button',{name:'Target next monster',exact:true}).click();
+  await page.getByRole('button',{name:'Next target',exact:true}).click();
   await tap(page,1); await tap(page,1); // Stick bindings → slots → game.
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   // Release any UI-mode input and sample one neutral gameplay frame first.
@@ -686,7 +686,7 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   // right stick (the east push was reassigned in the standard layout only).
   await tap(page,8);
   const layout = page.locator('[aria-label="Controller layout"]');
-  await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Target next monster');
+  await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Next target');
   await expect(layout.locator('[data-area="rdir"] p').nth(1)).toHaveText('→ Face east');
   await expect(layout.locator('[data-area="rdir"]')).toBeInViewport({ratio:1});
   await expect(layout).toBeFocused();

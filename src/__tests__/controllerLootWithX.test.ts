@@ -40,7 +40,7 @@ function setup() {
   const sent: number[] = [];
   const client = {getProtocol:() => new GameProtocol(), send:(packet:OutputPacket) => { sent.push(packet.toUint8Array()[0]); return true; }} as unknown as GameClient;
   const control = controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
-  const combat = {targetId:0, cooldownUntil:() => 0, manaCost:() => 0, cast:vi.fn()};
+  const combat = {targetId:0, cooldownUntil:() => 0, attackNextMonster: vi.fn(), manaCost:() => 0, cast:vi.fn()};
   control.enter(combat as unknown as CombatBindingHandle);
   const creatures: WorldCreature[] = [];
   const world = {playerX:100, playerY:100, playerZ:7, selfSteps:0, playerCreatureId:1,

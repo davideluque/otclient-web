@@ -41,7 +41,10 @@ export interface CombatBindingHandle {
    * The same id again disengages. Returns false if the creature is no longer eligible.
    */
   attackTarget(id: number): boolean;
-  attackNextMonster(): void;
+  /** The next (1) or previous (-1) monster in the Battle list's order; the nearest when none is chosen. */
+  attackNextMonster(step?: 1 | -1): void;
+  /** Told at once when another creature, or none, becomes the target. */
+  onTarget?(changed: () => void): void;
   /**
    * Follow a creature (0xA2). The server clears the attack target when it
    * starts following, so the auto-attack toggle and target are released
@@ -83,10 +86,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   let stopBeforeSelection = false;
   let awaitingChannelList = false;
   let queuedTarget: { id: number; deliberate: boolean; movementRevision?: number } | null = null;
+  const targetListeners: (() => void)[] = [];
   const setTarget = (id: number): void => {
     if (id === currentTarget) return;
     currentTarget = id;
     world.onChange?.();
+    for (const changed of targetListeners) changed();
   };
   const retryAfter = new Map<number, number>();
 
@@ -285,14 +290,15 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     attackTarget,
     followTarget,
     stopAll,
-    attackNextMonster() {
+    onTarget: (changed) => { targetListeners.push(changed); },
+    attackNextMonster(step = 1) {
       const candidates = battleCandidates(world, protocol.creature.isMonsterId);
       if (!candidates.length) {
         setAttacking(false, false);
         return;
       }
       const index = candidates.findIndex((entry) => entry.id === currentTarget);
-      const next = candidates[(index + 1) % candidates.length].id;
+      const next = candidates[index < 0 ? 0 : (index + step + candidates.length) % candidates.length].id;
       if (next !== currentTarget) attackTarget(next);
       else if (awaitingChannelList || stopBeforeSelection) submitTarget(next, true);
       else chase?.deliberateTarget();

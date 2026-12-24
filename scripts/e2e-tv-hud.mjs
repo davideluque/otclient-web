@@ -55,7 +55,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await hear(page, ...stats({mana:850, maxMana:900}));
     const slot = key => page.locator('.controller-hud ul.on li[data-key=' + key + ']');
     await expect(page.locator('.controller-hud ul.on li')).toHaveText(
-      ['✕ exori','○ exura gran','□ Target next monster','△ utani hur','R1 utamo vita','R2 exevo flam hur']);
+      ['✕ exori','○ exura gran','□ Next target','△ utani hur','R1 utamo vita','R2 exevo flam hur']);
     await shot('spells-ready');
 
     // Everything stays inside the TV's safe area, and no symbol touches another button.

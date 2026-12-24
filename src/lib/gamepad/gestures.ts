@@ -12,8 +12,11 @@ export const turnBindings = [
 ] as const;
 const physical = ['l3','r3','touchpad', ...stick] as const;
 type Physical = typeof physical[number];
-export type Gesture = Physical | 'l1L3' | 'l1R3';
-export const gestureNames: readonly Gesture[] = ['l3','r3','touchpad','l1L3','l1R3','stickNorth','stickEast','stickSouth','stickWest'];
+/** L1 and L2 pick a hotkey set while held; a short tap on its own is a hotkey too (#811). */
+export const tapButtons = ['l1','l2'] as const;
+export type TapButton = typeof tapButtons[number];
+export type Gesture = Physical | TapButton | 'l1L3' | 'l1R3';
+export const gestureNames: readonly Gesture[] = ['l1','l2','l3','r3','touchpad','l1L3','l1R3','stickNorth','stickEast','stickSouth','stickWest'];
 /** The drawn name of a gesture for the active pad family. */
 export function gestureLabel(gesture: Gesture): string {
   switch (gesture) {
@@ -33,6 +36,8 @@ export function defaultGestures(classic: boolean): GestureBindings {
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
   result.l1R3.press = 'action:focus-pane';
+  result.l1.press = 'action:previous';
+  result.l2.press = 'action:next';
   result.touchpad = {press:'action:inventory', hold:'action:map'};
   if (classic) {
     result.r3.press = 'action:next';
@@ -67,6 +72,7 @@ function gestureKey(input: Physical, l1: boolean): Gesture {
   return input;
 }
 
+const walkButtons: ReadonlySet<string> = new Set(['up','right','down','left']);
 const TURN_PUSH = .6, TURN_RELEASE = .3, TURN_BIAS = 1.25;
 /** Latching direction of the right stick: null in the dead band keeps `prev` armed, so a push fires once. */
 export function stickDirection(stick: readonly [number, number], prev: Direction | null): Direction | null {
@@ -89,6 +95,26 @@ export function pollGesture<K extends string>(old: GestureDown<K> | undefined, k
   if (!enabled || old.key !== key) return {down:{...old,finished:true}};
   if (now-old.since >= GESTURE_HOLD_MS) return {down:{...old,finished:true},binding:choice.hold};
   return {down:old};
+}
+
+/** A tap longer than this only chose a hotkey set. */
+export const TAP_MS = 200;
+export interface Tap { button: TapButton; since: number }
+/**
+ * A short tap on L1 or L2, fired on release. Any other button or the right
+ * stick used before that makes it a normal hold. Walking may go on.
+ */
+export function tapFrame(previous: Tap | null, was: ReadonlySet<string>, pad: Snapshot, enabled: boolean, now: number): {tap: Tap | null; fired?: TapButton} {
+  const alone = (button: TapButton | null) => ![...pad.pressed].some(b => b !== button && !walkButtons.has(b))
+    && Math.max(Math.abs(pad.right[0]), Math.abs(pad.right[1])) < TURN_RELEASE;
+  if (!enabled) return {tap: null};
+  if (previous) {
+    if (now - previous.since > TAP_MS) return {tap: null};
+    if (!pad.pressed.has(previous.button)) return alone(null) ? {tap: null, fired: previous.button} : {tap: null};
+    return {tap: alone(previous.button) ? previous : null};
+  }
+  const button = tapButtons.find(b => pad.pressed.has(b) && !was.has(b));
+  return {tap: button && alone(button) ? {button, since: now} : null};
 }
 
 /** A gesture is armed by its physical edge. Suspension or a modifier

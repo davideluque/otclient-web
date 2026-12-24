@@ -51,7 +51,7 @@ describe('the L1 and L2 tags at rest', () => {
     const hud = createControllerHUD();
     const words = partlyFilled();
     hud.update(0, words, () => 0, 0);
-    expect(tag(hud, 1).getAttribute('aria-label')).toBe('L1: Intense Healing, Light Healing, Target next monster');
+    expect(tag(hud, 1).getAttribute('aria-label')).toBe('L1: Intense Healing, Light Healing, Next target');
     expect(setLabels(words, 3)).toEqual([]);
     words[12] = 'exura';
     hud.update(0, words, () => 0, 1);
@@ -192,7 +192,7 @@ describe('a held set', () => {
   it('a partly filled held set keeps its dashes for the empty slots', () => {
     const hud = createControllerHUD();
     hud.update(1, partlyFilled(), () => 0, 0);
-    expect(slots(hud)).toEqual(['L1 + ✕ exura gran', 'L1 + ○ —', 'L1 + □ exura', 'L1 + △ —', 'L1 + R1 Target next monster', 'L1 + R2 —']);
+    expect(slots(hud)).toEqual(['L1 + ✕ exura gran', 'L1 + ○ —', 'L1 + □ exura', 'L1 + △ —', 'L1 + R1 Next target', 'L1 + R2 —']);
     expect(emptyLine(hud).hidden).toBe(true);
     hud.destroy();
   });
@@ -237,11 +237,11 @@ describe('the full layout (Create)', () => {
     const panel = openPadLayout(partlyFilled(), undefined, defaultGestures(false));
     expect(panel.el.getAttribute('aria-label')).toBe('Controller layout');
     expect(area(panel, 'cross')).toEqual(['✕', '·exura', 'L1exura gran', 'L2—', 'L1 + L2—']);
-    expect(area(panel, 'r1')).toEqual(['R1', '·utamo vita', 'L1Target next monster', 'L2—', 'L1 + L2—']);
+    expect(area(panel, 'r1')).toEqual(['R1', '·utamo vita', 'L1Next target', 'L2—', 'L1 + L2—']);
     expect(area(panel, 'rstick')).toEqual(['R3', 'Press · Interact with tile', 'Hold · Tile actions', 'L1 + R3 · Focus next pane']);
     expect(area(panel, 'rdir')).toEqual(['Right stick', '↑ Face north', '→ Face east', '↓ Face south', '← Face west', 'With L2 · Walk diagonally']);
     expect(area(panel, 'dpad')).toEqual(['D-pad · Left stick', 'Walk', 'Two D-pad directions · Walk diagonally']);
-    expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Target next monster', 'Hold · Stop attacking', 'L1 + L3 · Inventory']);
+    expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Next target', 'Hold · Stop attacking', 'L1 + L3 · Inventory']);
     expect(area(panel, 'centre')).toContain('Create · This layout');
     expect(document.activeElement?.textContent).toBe('Close');
     panel.close();
@@ -250,7 +250,7 @@ describe('the full layout (Create)', () => {
   it('follows R3 picking the target and another pad family', () => {
     setDetectedPad(XBOX);
     const panel = openPadLayout(loadBindings(), undefined, defaultGestures(true));
-    expect(area(panel, 'rstick')).toEqual(['RS', 'Press · Target next monster', 'Hold · —', 'LB + RS · Target next monster']);
+    expect(area(panel, 'rstick')).toEqual(['RS', 'Press · Next target', 'Hold · —', 'LB + RS · Next target']);
     expect(area(panel, 'lstick')).toEqual(['LS', 'Press · Stop attacking', 'Hold · —', 'LB + LS · Stop attacking']);
     expect(area(panel, 'cross')[0]).toBe('A');
     expect(area(panel, 'rdir')).toContain('With LT · Walk diagonally');

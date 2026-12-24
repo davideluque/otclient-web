@@ -259,6 +259,22 @@ describe('bindCombat', () => {
     expect(binding.targetId).toBe(0);
     binding.destroy();
   });
+  it('steps back and forth in the order of the Battle list, past players and the dead (#821)', () => {
+    const { client } = makeClient();
+    const at = (id: number, x: number, health = 100) => ({ id, x, y: 100, z: 7, health });
+    const world = makeWorld([at(0x40000001, 101), at(0x40000002, 102, 0), at(0x10000002, 102), at(0x40000003, 103), at(0x40000004, 104)]);
+    const binding = bindCombat(client, world);
+    const told = vi.fn();
+    binding.onTarget!(told);
+    const seen = ([1, 1, 1, 1, -1, -1] as const).map(step => { binding.attackNextMonster(step); return binding.targetId & 0xff; });
+    expect(seen).toEqual([1, 3, 4, 1, 4, 3]);
+    expect(told).toHaveBeenCalledTimes(6);
+    binding.setAttacking(false);
+    binding.attackNextMonster(-1);
+    expect(binding.targetId & 0xff).toBe(1); // With nothing chosen, the nearest.
+    binding.destroy();
+  });
+
   it('attacks only the selected monster after Target next unless automatic targeting was enabled', () => {
     const {client,sent} = makeClient();
     const first = {id:0x40000001,x:101,y:100,z:7,health:100};

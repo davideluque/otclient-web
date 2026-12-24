@@ -1,6 +1,6 @@
 import { createSoundOutput } from '../jamera/soundOutput';
 import type { WirePosition } from '../net/common/types';
-import { crossfade, moodAt, watchMood, type Mood, type Zone } from './music';
+import { fade, moodAt, watchMood, type Mood, type Zone } from './music';
 
 interface Track {file:string; credit:string}
 type Playlists = Record<Mood,Track[]>;
@@ -47,10 +47,30 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
   function play(next:Mood) {
     if (!playlists || disposed) return;
     clearTimeout(gap); cancelFade?.(); cancelFade = null;
+    mood = next;
+    if (incoming) { silence(incoming); incoming = null; }
     const old = active;
-    const c = channels.find(ch => ch !== active)!;
+    if (!old) { start(next); return; }
+    // A TV plays one track at a time and cuts the first off when a second
+    // starts (#819): fade out, change, fade in.
+    const from = old.level;
+    old.el.onended = null; // Its last seconds may run out during the fade: the change goes on.
+    cancelFade = fade(fraction => { old.level = from*(1-fraction); refreshVolume(); },() => {
+      cancelFade = null;
+      silence(old);
+      if (active === old) active = null;
+      start(next);
+    });
+  }
+  function silence(c:Channel) {
     c.el.onplaying = null; c.el.onended = null; c.el.onerror = null; c.el.pause();
-    incoming = c; mood = next;
+  }
+  function start(next:Mood) {
+    if (!playlists || disposed) return;
+    clearTimeout(gap);
+    const c = channels[0];
+    silence(c);
+    incoming = c;
     let queue = queues.get(next);
     if (!queue?.length) {
       queue = (playlists[next] ?? []).slice();
@@ -79,18 +99,13 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     c.el.onplaying = () => {
       if (disposed || incoming !== c) return;
       incoming = null; active = c; c.el.onplaying = null;
-      const previous = old?.level ?? 0;
       credit(track.credit);
-      cancelFade = crossfade(fraction => {
-        c.level = fraction;
-        if (old) old.level = previous*(1-fraction);
-        refreshVolume();
-      },() => { old?.el.pause(); cancelFade = null; });
+      cancelFade = fade(fraction => { c.level = fraction; refreshVolume(); },() => { cancelFade = null; });
     };
     c.el.onended = () => {
       if (c !== active || incoming) return;
       cancelFade?.(); cancelFade = null;
-      old?.el.pause(); active = null;
+      active = null;
       gap = setTimeout(() => { if (mood) play(mood); },12000+Math.random()*18000);
     };
     resume();

@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {moodAt, watchMood, crossfade, type Zone} from '../lib/audio/music';
+import {moodAt, watchMood, fade, type Zone} from '../lib/audio/music';
 import manifest from '../../public/audio/music.json';
 import jameraZones from '../../public/audio/jamera-zones.json';
 const town = [{x1:10,x2:20,y1:30,y2:40,z1:6,z2:8,name:'Test town',mood:'town' as const}];
@@ -29,19 +29,23 @@ it('keeps the sewers under Thais and the depths below Kazordoon as dungeons', ()
 });
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
-it('requires three uninterrupted seconds and cancels an abandoned switch', () => {
+it('starts after three seconds, then lets music play before another area changes it', () => {
   const change = vi.fn();
   const watcher = watchMood(change);
   watcher.update('town');vi.advanceTimersByTime(3000);
-  watcher.update('dungeon');vi.advanceTimersByTime(2900);watcher.update('town');
-  vi.advanceTimersByTime(3000);expect(change.mock.calls).toEqual([['town']]);
-  watcher.update('dungeon');vi.advanceTimersByTime(2000);watcher.update('dungeon');
-  vi.advanceTimersByTime(1000);expect(change.mock.calls).toEqual([['town'],['dungeon']]);
+  watcher.update('dungeon');vi.advanceTimersByTime(20000);expect(change.mock.calls).toEqual([['town']]);
+  vi.advanceTimersByTime(5000);expect(change.mock.calls).toEqual([['town'],['dungeon']]);
+  vi.advanceTimersByTime(60000);
+  // Six uninterrupted seconds from then on: walking back cancels the switch.
+  watcher.update('town');vi.advanceTimersByTime(5900);watcher.update('dungeon');
+  vi.advanceTimersByTime(10000);expect(change).toHaveBeenCalledTimes(2);
+  watcher.update('town');vi.advanceTimersByTime(3000);watcher.update('town');
+  vi.advanceTimersByTime(3000);expect(change).toHaveBeenCalledTimes(3);
   watcher.destroy();
 });
-it('crossfades over two seconds and releases its timer', () => {
+it('fades over two seconds and releases its timer', () => {
   const mix = vi.fn(), done = vi.fn();
-  const cancel = crossfade(mix,done);
+  const cancel = fade(mix,done);
   expect(mix).toHaveBeenLastCalledWith(0);
   vi.advanceTimersByTime(1000);expect(mix).toHaveBeenLastCalledWith(0.5);
   vi.advanceTimersByTime(1000);expect(mix).toHaveBeenLastCalledWith(1);

@@ -11,6 +11,7 @@ class FakeAudio {
   paused = true;
   onplaying: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onended: (() => void) | null = null;
   constructor() { channels.push(this); }
   play() { this.paused = false; return Promise.resolve(); }
   pause() { this.paused = true; }
@@ -72,7 +73,7 @@ it('updates credits while the player keeps Settings open',async () => {
   } finally {settings.destroy();pane.destroy();}
 });
 
-it('primes both reusable media elements inside the enabling input handler',() => {
+it('primes the reusable media element inside the enabling input handler',() => {
   const settings = bindSoundSettings(false,position,'Mock');
   try {
     expect(channels).toHaveLength(0);
@@ -80,7 +81,7 @@ it('primes both reusable media elements inside the enabling input handler',() =>
     if (enabled?.kind !== 'toggle') throw Error('Missing Music switch');
     expect(enabled.get()).toBe(false);
     enabled.set(true);
-    expect(channels.filter(ch=>!ch.paused)).toHaveLength(2);
+    expect(channels.filter(ch=>!ch.paused)).toHaveLength(1);
   } finally {settings.destroy();}
 });
 
@@ -190,4 +191,41 @@ it('tells the player once to press OK when the TV refuses to start music',async 
     await Promise.resolve();
     expect(shown).toEqual(['Press OK on the remote to start the music.']);
   } finally {watcher.disconnect();settings.destroy();document.querySelector('.storage-notice')?.remove();}
+});
+
+it('fades out, changes the track and fades in, with one track at a time (#819)',async () => {
+  const at = {x:100,y:100,z:7};
+  const moods = {tracks:{wilderness:[{file:'field.mp3',credit:''}],dungeon:[{file:'cave.mp3',credit:''}]}};
+  vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => moods})));
+  const music = startMusic(() => at,()=>50,'Mock',vi.fn());
+  const playing = () => channels.filter(ch => !ch.paused && ch.src.endsWith('.mp3')) as Array<FakeAudio & {volume:number}>;
+  try {
+    await vi.advanceTimersByTimeAsync(3300);
+    playing()[0].onplaying?.();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(playing()[0].volume).toBeCloseTo(.5);
+    // A step over the border and back changes nothing.
+    at.z = 8; await vi.advanceTimersByTimeAsync(4000);
+    at.z = 7; await vi.advanceTimersByTimeAsync(10000);
+    expect(playing()[0].src).toContain('field.mp3');
+    expect(playing()[0].volume).toBeCloseTo(.5);
+    at.z = 8; await vi.advanceTimersByTimeAsync(7300);
+    expect(playing()).toHaveLength(1);
+    expect(playing()[0].src).toContain('field.mp3');
+    expect(playing()[0].volume).toBeGreaterThan(0);
+    expect(playing()[0].volume).toBeLessThan(.5);
+    playing()[0].onended?.(); // The track runs out right now: the change still goes on.
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(playing()).toHaveLength(1);
+    expect(playing()[0].src).toContain('cave.mp3');
+    expect(playing()[0].volume).toBe(0);
+    playing()[0].onplaying?.();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(playing()[0].volume).toBeCloseTo(.5);
+    // Back at once: the new music gets its time first.
+    at.z = 7; await vi.advanceTimersByTimeAsync(15000);
+    expect(playing()[0].src).toContain('cave.mp3');
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(playing()[0].src).toContain('field.mp3');
+  } finally {music.destroy();}
 });

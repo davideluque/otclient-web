@@ -140,22 +140,24 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await hear(page, ...stats({hp:171, max:445, level:60, percent:37, mana:62, maxMana:1420}));
     await page.waitForTimeout(1200);
     await expect(page.locator('.hud-danger')).toBeHidden();
-    // The bar drops at once; what was lost stays in view for a moment. Watched frame by frame: a slow machine can miss the moment.
+    // The bar drops at once; what was lost stays in view for a moment. That moment is held still here: a slow machine can miss it.
     await page.evaluate(() => {
-      const width = part => document.querySelector('.hud .hp ' + part).getBoundingClientRect().width;
-      window.mostLost = 0;
-      requestAnimationFrame(function watch() {
-        window.mostLost = Math.max(window.mostLost, width('.trail') - width('.fill'));
-        requestAnimationFrame(watch);
-      });
+      document.querySelector('.hud .hp .trail').addEventListener('transitionrun', event => {
+        window.heldTrail = event.target.getAnimations()[0];
+        window.heldTrail.pause();
+        window.heldTrail.currentTime = 0;
+      }, {once:true});
     });
     await hear(page, ...stats({hp:97, max:445, level:60, percent:37, mana:62, maxMana:1420}));
     await icons(1 | 128);
     const wide = part => page.locator('.hud .hp ' + part).evaluate(el => el.getBoundingClientRect().width);
-    await expect.poll(() => page.evaluate(() => window.mostLost)).toBeGreaterThan(10);
+    await page.waitForFunction(() => window.heldTrail);
+    await expect.poll(async () => await wide('.trail') - await wide('.fill')).toBeGreaterThan(10);
+    expect(await page.evaluate(() => window.heldTrail.effect.getTiming().delay)).toBeGreaterThanOrEqual(300);
     await expect(page.locator('.hud-heart')).toBeVisible();
     await expect(page.locator('.hud-danger')).toBeVisible();
     await shot('status-low');
+    await page.evaluate(() => window.heldTrail.play());
     await expect.poll(async () => Math.abs(await wide('.trail') - await wide('.fill'))).toBeLessThan(1);
     await expect(chip.locator('b').first()).toBeHidden({timeout:4000});
     await shot('status-icons');

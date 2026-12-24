@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { routeServerText } from '../lib/chat/serverTextRouting';
+import * as chat76 from '../lib/net/7.6/chatProtocol';
+import * as chat86 from '../lib/net/8.6/chatProtocol';
+
+const place = (kind: Parameters<typeof routeServerText>[0], text: string) => {
+  const { notice, preview, history } = routeServerText(kind, text);
+  expect(history).toBe(true); // All of it is in the chat.
+  return notice ? 'notice' : preview ? 'chat' : 'history';
+};
+
+describe('where a server message appears (#773)', () => {
+  it.each([['7.6', chat76], ['8.60', chat86]] as const)('decides by the message class of %s', (_version, chat) => {
+    const { TextMessageClass, textMessageKind } = chat;
+    expect(place(textMessageKind(TextMessageClass.StatusSmall), 'You are exhausted.')).toBe('notice');
+    expect(place(textMessageKind(TextMessageClass.StatusSmall), 'There is no way.')).toBe('notice');
+    expect(place(textMessageKind(TextMessageClass.EventAdvance), 'You advanced from level 8 to level 9.')).toBe('notice');
+    expect(place(textMessageKind(TextMessageClass.StatusWarning), 'Server is saving.')).toBe('notice');
+    expect(place(textMessageKind(TextMessageClass.InfoDescription), 'You see a rat.')).toBe('chat');
+    expect(place(textMessageKind(TextMessageClass.StatusDefault), 'You are poisoned.')).toBe('chat');
+    expect(place(textMessageKind(TextMessageClass.EventDefault), 'You lose 3 hitpoints.')).toBe('history');
+  });
+
+  it('leaves what does not fit one line to the chat', () => {
+    expect(place('statusSmall', 'x'.repeat(80))).toBe('chat');
+    expect(place('warning', 'Two\nlines')).toBe('chat');
+  });
+});

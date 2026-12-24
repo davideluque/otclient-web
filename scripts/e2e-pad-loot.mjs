@@ -243,7 +243,7 @@ test('Loot all empties and closes the corpse without taking focus; a full backpa
   await expect(page.locator(prompt)).not.toHaveText('Taken.');
   // Leave time for a mistaken retry, then inspect actual server replies.
   await expect(page.locator(prompt)).toContainText(/Not everything fits|No more items/);
-  // Refusals show mid-screen only and stay out of chat history (#702): count the wire replies.
+  // Repeated refusals are one line on screen and in the chat (#773): count the wire replies.
   const refusals = await page.evaluate(() => window.mockReplies.messages
     .filter(text => text === 'You cannot put more objects in this container.').length);
   expect(refusals).toBe(1);

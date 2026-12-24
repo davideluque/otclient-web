@@ -2,56 +2,45 @@ import { isDamageLine } from '../net/common/damageText';
 import type { TextMessageKind } from '../net/common/types';
 
 /**
- * Where one server text message (0xB4) appears. Each message shows in
- * exactly one place on screen: the middle overlay or the left-hand glance
- * preview, never both (#702).
+ * Where one server text message (0xB4) appears. All of it goes to the chat;
+ * on screen each message shows in exactly one place, the notice near the
+ * bottom or the left-hand glance preview, never both (#702, #773).
  */
 export interface ServerTextRoute {
-  /** Shown in the middle of the screen (game-message overlay). */
-  middle: boolean;
+  /** Shown as the one short line near the bottom of the screen. */
+  notice: boolean;
   /** Shown in the left-hand chat preview, and counted as unread. */
   preview: boolean;
   /** Kept in the chat history (quick and full chat). */
   history: boolean;
 }
 
-const MIDDLE: ServerTextRoute = { middle: true, preview: false, history: true };
-const MIDDLE_ONLY: ServerTextRoute = { middle: true, preview: false, history: false };
-const HISTORY_ONLY: ServerTextRoute = { middle: false, preview: false, history: true };
-const CONSOLE: ServerTextRoute = { middle: false, preview: true, history: true };
+const NOTICE: ServerTextRoute = { notice: true, preview: false, history: true };
+const CHAT: ServerTextRoute = { notice: false, preview: true, history: true };
+const HISTORY_ONLY: ServerTextRoute = { notice: false, preview: false, history: true };
+
+/** What fits the notice's one line on a TV. */
+const NOTICE_MAX = 52;
+/** Sign and book text the server appends to a Look (item.cpp allowDistRead). */
+const READ_TEXT = /(?:You read: |\bwrote(?: on [^:\n]+)?: )/;
+
+export function isReadText(kind: TextMessageKind, text: string): boolean {
+  return kind === 'infoDescription' && READ_TEXT.test(text);
+}
 
 /**
- * - Messages about what the player just did or what happens to them
- *   (look results, advances, warnings, status changes) go to the middle and
- *   stay in history.
- * - Damage lines go to the history only: one comes with every hit, and in the
- *   middle they cover the fight. The number over the creature shows it.
- * - `statusSmall` is the server's cancel class ("Sorry, not possible.",
- *   "You are exhausted.", VIP log-in notices): the original client shows it
- *   only at the bottom of the game window, never in the console
- *   (const76.h MSG_STATUS_SMALL), so it stays out of the history too.
- * - Console classes are meant for the chat console only: left preview and
- *   history. Unknown classes are treated as console text so nothing is lost
- *   (the jamera server's Lua MESSAGE_STATUS_CONSOLE_BLUE is 26, outside the
- *   7.6 class range, and arrives as `unknown`).
+ * The protocol made the wire class a kind; the kind decides:
+ * - `statusSmall` (refusals: "You are exhausted.", "There is no way."),
+ *   `warning` and `eventAdvance` matter now: a notice, unless too long for one line.
+ * - Damage lines go to the history only: one comes with every hit, and the
+ *   number over the creature shows it (#764).
+ * - Sign and book text keeps its large box: the player asked to read it.
+ * - Everything else is chat. So are unknown classes, so nothing is lost (the
+ *   jamera server's Lua MESSAGE_STATUS_CONSOLE_BLUE is 26, outside the 7.6 range).
  */
 export function routeServerText(kind: TextMessageKind, text: string): ServerTextRoute {
   if (isDamageLine(kind, text)) return HISTORY_ONLY;
-  switch (kind) {
-    case 'warning':
-    case 'eventAdvance':
-    case 'eventDefault':
-    case 'statusDefault':
-    case 'infoDescription':
-      return MIDDLE;
-    case 'statusSmall':
-      return MIDDLE_ONLY;
-    case 'consoleYellow':
-    case 'consoleLightBlue':
-    case 'consoleOrange':
-    case 'consoleBlue':
-    case 'consoleRed':
-    case 'unknown':
-      return CONSOLE;
-  }
+  if (isReadText(kind, text)) return NOTICE;
+  const important = kind === 'statusSmall' || kind === 'warning' || kind === 'eventAdvance';
+  return important && text.length <= NOTICE_MAX && !text.includes('\n') ? NOTICE : CHAT;
 }

@@ -1,4 +1,6 @@
+import '../ui/gamePanel.css';
 import type { TextMessageKind } from '../net/common/types';
+import { isReadText } from '../chat/serverTextRouting';
 import { font, radius, space, zIndex } from '../ui/tokens';
 
 export interface GameMessageOverlayHandle {
@@ -8,22 +10,15 @@ export interface GameMessageOverlayHandle {
 }
 
 const STYLE_ID = 'game-message-overlay-style';
-const MESSAGE_TTL_MS = 4500;
-/** Repeated movement failures stay suppressed until the server goes quiet. */
-const DUPLICATE_COOLDOWN_MS = 5000;
-const MAX_VISIBLE = 4;
-/** Sign and book text the server appends to a Look (item.cpp allowDistRead). */
-const READ_TEXT = /(?:You read: |\bwrote(?: on [^:\n]+)?: )/;
-const READ_MIN_MS = MESSAGE_TTL_MS;
+const MESSAGE_TTL_MS = 2000;
+/** The same line again within this time of the last one is the same news. */
+const REPEAT_MS = 2000;
+const READ_MIN_MS = 4500;
 const READ_MAX_MS = 20000;
 
-function isReadText(messageClass: TextMessageKind, text: string): boolean {
-  return messageClass === 'infoDescription' && READ_TEXT.test(text);
-}
-
-/** Long enough to read from the sofa: a base plus time per character. */
-export function messageTtl(messageClass: TextMessageKind, text: string): number {
-  if (!isReadText(messageClass, text)) return MESSAGE_TTL_MS;
+/** Sign text stays long enough to read from the sofa: a base plus time per character. */
+function messageTtl(reading: boolean, text: string): number {
+  if (!reading) return MESSAGE_TTL_MS;
   return Math.min(READ_MAX_MS, Math.max(READ_MIN_MS, 1500 + text.length * 70));
 }
 
@@ -39,13 +34,21 @@ function ensureStyles(): void {
       align-items: center; pointer-events: none;
       font-family: ${font.ui}; font-size: 0.76rem; text-align: center;
     }
-    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .game-message-overlay > * + * { margin-top: ${space.sm}px; }
     .game-message-overlay .message {
       max-width: 100%; padding: ${space.sm}px ${space.lg}px;
       color: #f3f3f3; background: rgba(0,0,0,0.58);
       border-radius: ${radius.md}px; text-shadow: 1px 1px #000;
+      box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       animation: game-message-in 120ms ease-out;
+    }
+    /* Big screen: over the pad's own notes, between the chat and the spell buttons (hud.css). */
+    .tv-layout .game-message-overlay:not(.reading) {
+      left: auto; right: calc(max(var(--game-inset-right, 0px), 12 * var(--gp-u)) + 294 * var(--gp-u)); transform: none;
+      bottom: calc(max(var(--game-inset-bottom, 0px), 12 * var(--gp-u)) + 104 * var(--gp-u)); width: calc(440 * var(--gp-u));
+      font: 700 calc(19 * var(--gp-u))/1.3 var(--gp-font);
+    }
+    @media (max-width: 700px) {
+      .tv-layout .game-message-overlay:not(.reading) { right: 7vw; width: 86vw; bottom: 45vh; font-size: 13px; }
     }
     .game-message-overlay .warning { color: #ff6961; }
     .game-message-overlay .advance { color: #f3f3f3; }
@@ -67,45 +70,40 @@ function classNameFor(messageClass: TextMessageKind): string {
   return 'status';
 }
 
+/** One message near the bottom of the screen: the next one takes its place (#773). */
 export function createGameMessageOverlay(parent: HTMLElement = document.body): GameMessageOverlayHandle {
   ensureStyles();
   const el = document.createElement('div');
   el.className = 'game-message-overlay';
   el.setAttribute('aria-live', 'polite');
   parent.appendChild(el);
-  const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
-  const duplicateCooldowns = new Map<string, ReturnType<typeof setTimeout>>();
-
-  const remove = (message: HTMLElement): void => {
-    const timer = timers.get(message);
-    if (timer !== undefined) clearTimeout(timer);
-    timers.delete(message);
-    message.remove();
-  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = '';
+  let lastAt = -Infinity;
 
   return {
     el,
     show: (messageClass, text) => {
-      const duplicateKey = `${messageClass}\u0000${text}`;
-      const existingCooldown = duplicateCooldowns.get(duplicateKey);
-      if (existingCooldown !== undefined) clearTimeout(existingCooldown);
-      duplicateCooldowns.set(duplicateKey, setTimeout(() => {
-        duplicateCooldowns.delete(duplicateKey);
-      }, DUPLICATE_COOLDOWN_MS));
-      if (existingCooldown !== undefined) return;
+      const key = `${messageClass}\u0000${text}`;
+      const now = Date.now();
+      const repeated = key === last && now - lastAt < REPEAT_MS;
+      last = key;
+      lastAt = now;
+      if (repeated) return;
+      const reading = isReadText(messageClass, text);
       const message = document.createElement('div');
-      const ttl = messageTtl(messageClass, text);
-      message.className = `message ${classNameFor(messageClass)}${isReadText(messageClass, text) ? ' reading' : ''}`;
+      message.className = `message ${classNameFor(messageClass)}${reading ? ' reading' : ''}`;
       message.textContent = text;
-      el.appendChild(message);
-      while (el.children.length > MAX_VISIBLE) remove(el.firstElementChild as HTMLElement);
-      timers.set(message, setTimeout(() => remove(message), ttl));
+      el.classList.toggle('reading', reading);
+      // The Talk panel has the bottom of the screen: stand on it.
+      const talk = document.querySelector('.npc-talk:not([hidden])')?.getBoundingClientRect();
+      el.style.bottom = talk ? `${Math.round(window.innerHeight - talk.top) + 8}px` : '';
+      el.replaceChildren(message);
+      clearTimeout(timer);
+      timer = setTimeout(() => el.replaceChildren(), messageTtl(reading, text));
     },
     destroy: () => {
-      for (const timer of timers.values()) clearTimeout(timer);
-      timers.clear();
-      for (const timer of duplicateCooldowns.values()) clearTimeout(timer);
-      duplicateCooldowns.clear();
+      clearTimeout(timer);
       el.remove();
     },
   };

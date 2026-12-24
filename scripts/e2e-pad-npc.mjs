@@ -195,6 +195,15 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
   expect(await log.evaluate(el => el.scrollTop)).toBe(0);
   expect(await talk.boundingBox()).toEqual(size);
   await page.screenshot({path:info.outputPath('talk-new-message.png')});
+  // A short server message stands on the panel, not on its text (#773).
+  const above = await page.evaluate(() => {
+    const text = 'You are exhausted.';
+    window.gameSocket.dispatchEvent(new MessageEvent('message',
+      {data:new Uint8Array([text.length + 4, 0, 0xb4, 0x17, text.length, 0, ...Array.from(text, c => c.charCodeAt(0))]).buffer}));
+    return document.querySelector('.game-message-overlay .message').getBoundingClientRect().bottom;
+  });
+  await page.screenshot({path:info.outputPath('talk-notice.png')});
+  expect(above).toBeLessThanOrEqual(size.y);
   await stick(1);
   await expect(news).toBeHidden();
   await stick(0);

@@ -43,7 +43,7 @@ function npcSays(dispatcher: PacketDispatcher, text: string): void {
 }
 
 const glanceText = (): string => document.querySelector('.chat-glance-stack')!.textContent ?? '';
-const middleText = (): string => document.querySelector('.game-message-overlay')!.textContent ?? '';
+const noticeText = (): string => document.querySelector('.game-message-overlay')!.textContent ?? '';
 
 describe('bindChat', () => {
   it('renders an incoming say (0xAA) in the glance overlay', () => {
@@ -64,12 +64,12 @@ describe('bindChat', () => {
   });
 
   it.each([
-    ['StatusWarning', TextMessageClass.StatusWarning, 'middle'],
-    ['EventAdvance', TextMessageClass.EventAdvance, 'middle'],
-    ['EventDefault', TextMessageClass.EventDefault, 'middle'],
-    ['StatusDefault', TextMessageClass.StatusDefault, 'middle'],
-    ['InfoDescription', TextMessageClass.InfoDescription, 'middle'],
-    ['StatusSmall', TextMessageClass.StatusSmall, 'middle'],
+    ['StatusWarning', TextMessageClass.StatusWarning, 'notice'],
+    ['EventAdvance', TextMessageClass.EventAdvance, 'notice'],
+    ['EventDefault', TextMessageClass.EventDefault, 'left'],
+    ['StatusDefault', TextMessageClass.StatusDefault, 'left'],
+    ['InfoDescription', TextMessageClass.InfoDescription, 'left'],
+    ['StatusSmall', TextMessageClass.StatusSmall, 'notice'],
     ['StatusConsoleYellow', TextMessageClass.StatusConsoleYellow, 'left'],
     ['StatusConsoleLightBlue', TextMessageClass.StatusConsoleLightBlue, 'left'],
     ['StatusConsoleOrange', TextMessageClass.StatusConsoleOrange, 'left'],
@@ -83,21 +83,21 @@ describe('bindChat', () => {
     textMessage(dispatcher, wireClass, 'The line.');
 
     expect(glanceText().includes('The line.')).toBe(place === 'left');
-    expect(middleText().includes('The line.')).toBe(place === 'middle');
+    expect(noticeText().includes('The line.')).toBe(place === 'notice');
     binding.destroy();
   });
 
-  it('keeps middle-screen server lines in the full history, apart from short refusals', () => {
+  it('keeps every server line in the chat, a repeated refusal once', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);
 
     textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a sign.');
-    textMessage(dispatcher, TextMessageClass.StatusSmall, 'Sorry, not possible.');
+    for (let i = 0; i < 3; i++) textMessage(dispatcher, TextMessageClass.StatusSmall, 'Sorry, not possible.');
     textMessage(dispatcher, TextMessageClass.StatusConsoleOrange, 'Welcome to Jamera!');
 
     const texts = binding.manager.getChannel(0)!.messages.map((m) => m.text);
-    expect(texts).toEqual(['You see a sign.', 'Welcome to Jamera!']);
-    expect(middleText()).toContain('Sorry, not possible.');
+    expect(texts).toEqual(['You see a sign.', 'Sorry, not possible.', 'Welcome to Jamera!']);
+    expect(noticeText()).toContain('Sorry, not possible.');
     binding.presentation.openQuick();
     expect(document.querySelector('.quick-chat-messages')!.textContent).toContain('You see a sign.');
     binding.destroy();
@@ -112,11 +112,25 @@ describe('bindChat', () => {
     for (const line of lines) textMessage(dispatcher, TextMessageClass.EventDefault, line);
 
     expect(binding.manager.getChannel(0)!.messages.map((m) => m.text)).toEqual(lines);
-    expect(middleText()).toBe('');
+    expect(noticeText()).toBe('');
     expect(glanceText()).not.toContain('hitpoint');
     expect(onHitBy.mock.calls).toEqual([['a snake']]);
     textMessage(dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
-    expect(middleText()).toContain('You are poisoned.');
+    expect(noticeText()).toBe('');
+    expect(glanceText()).toContain('You are poisoned.');
+    binding.destroy();
+  });
+
+  it('shows a long line in the chat only, but a sign where it can be read', () => {
+    const { client, dispatcher } = makeClient();
+    const binding = bindChat(client);
+    const long = 'The server will be saved in five minutes, please find a safe place to stand.';
+    textMessage(dispatcher, TextMessageClass.StatusWarning, long);
+    expect(noticeText()).toBe('');
+    expect(glanceText()).toContain(long);
+    textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a sign.\nYou read: North to the harbour.');
+    expect(noticeText()).toContain('North to the harbour.');
+    expect(glanceText()).not.toContain('North to the harbour.');
     binding.destroy();
   });
 
@@ -125,21 +139,21 @@ describe('bindChat', () => {
     const binding = bindChat(client);
 
     npcSays(dispatcher, 'Hello, traveller.');
-    textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a lever.');
+    for (let i = 0; i < 5; i++) textMessage(dispatcher, TextMessageClass.InfoDescription, 'Loot ' + i);
     textMessage(dispatcher, TextMessageClass.StatusSmall, 'Sorry, not possible.');
     textMessage(dispatcher, TextMessageClass.EventAdvance, 'You advanced in fishing.');
     textMessage(dispatcher, TextMessageClass.StatusWarning, 'Server is saving.');
 
     expect(glanceText()).toContain('Hello, traveller.');
-    expect(document.querySelectorAll('.chat-glance-msg')).toHaveLength(1);
+    expect(glanceText()).toContain('Loot 4');
+    expect(document.querySelectorAll('.chat-glance-msg')).toHaveLength(2);
     binding.destroy();
   });
 
-  it('does not count middle-screen server lines as unread', () => {
+  it('does not count short notices as unread', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);
 
-    textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a lever.');
     textMessage(dispatcher, TextMessageClass.StatusSmall, 'Sorry, not possible.');
     expect(binding.manager.unreadCount).toBe(0);
     textMessage(dispatcher, TextMessageClass.StatusConsoleBlue, 'Task updated.');
@@ -184,7 +198,7 @@ describe('bindChat', () => {
     binding.destroy();
   });
 
-  it('fires onDeathMessage for a class 0x13 "You are dead." and shows it mid-screen only', () => {
+  it('fires onDeathMessage for a class 0x13 "You are dead." and shows it as a notice only', () => {
     const { client, dispatcher } = makeClient();
     const onDeathMessage = vi.fn();
     bindChat(client, document.body, { onDeathMessage });
@@ -196,7 +210,7 @@ describe('bindChat', () => {
     dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
 
     expect(onDeathMessage).toHaveBeenCalledTimes(1);
-    expect(middleText()).toContain('You are dead.');
+    expect(noticeText()).toContain('You are dead.');
     expect(glanceText()).not.toContain('You are dead.');
   });
 
@@ -212,7 +226,7 @@ describe('bindChat', () => {
     dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
 
     expect(onDeathMessage).not.toHaveBeenCalled();
-    expect(middleText()).toContain('You advanced in sword fighting.');
+    expect(noticeText()).toContain('You advanced in sword fighting.');
   });
 
   it('does not fire onDeathMessage for the same text in a different class', () => {

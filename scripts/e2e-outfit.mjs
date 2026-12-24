@@ -32,6 +32,7 @@ async function enterGame(page, pad) {
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('8.60: choose outfit, addon and colours with the controller at ' + width, async ({page}, info) => {
+    test.setTimeout(180_000); // Eight pictures: 35 seconds at 1920 on a quiet machine, over a minute on a busy one.
     await page.setViewportSize({width,height});
     await enterGame(page,true);
     const open = async () => { await tap(page,9); await select(page,'.game-menu-pane.open','Outfit'); };

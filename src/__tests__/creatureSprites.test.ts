@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it } from 'vitest';
-import { Container, Sprite, Texture, type ContainerChild } from 'pixi.js';
+import { describe, expect, it, vi } from 'vitest';
+import { CanvasTextMetrics, Container, Sprite, Texture, type ContainerChild } from 'pixi.js';
 import { CreatureSprites, drawCreatures } from '../lib/render/creatures';
 import type { NameplateHandle } from '../lib/render/nameplate';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
@@ -10,6 +10,11 @@ import { ThingCategory, type ThingType } from '../lib/dat';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
 import { WALK_FRAME_MS } from '../lib/render/effects';
 import { getSpriteTexture } from '../lib/tileRenderer';
+
+// No canvas here to measure text with: every letter is 6 pixels wide.
+vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation((text = '') => (
+  { width: text.length * 6, height: 13 } as CanvasTextMetrics
+));
 
 // Creature nodes persist between pose ticks. These tests pin that a reused
 // node paints exactly what a freshly built one would.

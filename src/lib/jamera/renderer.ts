@@ -111,14 +111,15 @@ export function bindRenderer(
   const floors = new Map<number, TileFloor>();
   const itemAnimation = createLiveTileAnimation();
   liveItemAnimation = itemAnimation;
-  // The SELF nameplate rides above the floor stack and
-  // the light overlay: it hangs a tile above the player's head, which
-  // right under a stairwell opening is exactly where the floor-above
-  // ground paints — per-floor parenting hid the player's own name there.
+  // Nameplates and the attack marker ride above the floor stack and the
+  // light overlay, except those of creatures under a drawn upper floor
+  // (see drawCreatures). The SELF nameplate is always here: it hangs a tile
+  // above the player's head, which right under a stairwell opening is
+  // exactly where the floor-above ground paints.
   // Always safe on top: drawnAbove is non-empty only when the roof probe
   // found the player position UNcovered, so nothing legitimately hides
   // the player (and their name) while above-floors are drawn.
-  let selfPlateLayer: Container | null = null;
+  let plateLayer: Container | null = null;
   // A newly visible floor needs its creatures even when they stand still.
   let tileLayoutRev = 0;
   // Combat effects (magic effects, target square). Persistent like the
@@ -345,7 +346,7 @@ export function bindRenderer(
       const p = renderPosFor(m.c, now);
       m.node.x = m.baseX + (p.x - m.c.x) * TILE_SIZE;
       m.node.y = m.baseY + (p.y - m.c.y) * TILE_SIZE;
-      if (m.node.parent !== selfPlateLayer) m.node.zIndex = creatureDrawOrder(p.y, p.x);
+      if (m.node.parent !== plateLayer) m.node.zIndex = creatureDrawOrder(p.y, p.x);
     }
   };
 
@@ -518,6 +519,9 @@ export function bindRenderer(
     forgetGoneCreatures(playback, (id) => id === world.playerCreatureId || world.getCreature(id) !== undefined, now);
     const motionStates = new Map<number, PlaybackState>();
     const movingIds: number[] = [];
+    // Drawn away from their own tile. When one arrives, also by a jump, a
+    // roof over the place it left no longer counts.
+    const awayIds: number[] = [];
     let anyWalking = false;
     for (const c of world.getAllCreatures()) {
       if (!drawnBelow.includes(c.z) && !drawnAbove.includes(c.z)) continue;
@@ -525,6 +529,7 @@ export function bindRenderer(
       const state = stateAt(c, p, playbackT, now);
       motionStates.set(c.id, state);
       if (state.moving) movingIds.push(c.id);
+      if (state.x !== c.x || state.y !== c.y) awayIds.push(c.id);
       if (playbackT < settleAt(c, p)) anyWalking = true;
     }
     // A live prediction chain keeps the loop armed through its glides,
@@ -557,8 +562,8 @@ export function bindRenderer(
       root = new Container({ isRenderGroup: true });
       app.stage.addChild(root);
       root.addChild(floorsRoot);
-      selfPlateLayer = new Container();
-      root.addChild(selfPlateLayer);
+      plateLayer = new Container();
+      root.addChild(plateLayer);
       effectsLayer = new Container();
       root.addChild(effectsLayer);
       root.addChild(combatTexts.getContainer());
@@ -673,7 +678,7 @@ export function bindRenderer(
 
     // ── Creature layers (cheap): poses + creature state ──
     // Refresh creatures on newly visible floors as well as on pose changes.
-    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}`;
+    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}:${awayIds.join()}`;
     const target = getTargetId?.() ?? 0;
     if (ck !== creatureKey || target !== paintedTarget) {
       const creaturesSpan = spanBegin('creatures');
@@ -681,7 +686,8 @@ export function bindRenderer(
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
-        now, selfPlateLayer, target, creatureSprites, (c) => motionStates.get(c.id)?.facing ?? c.direction,
+        now, plateLayer, target, creatureSprites, (c) => motionStates.get(c.id)?.facing ?? c.direction,
+        (c) => motionStates.get(c.id) ?? c,
       );
       spanEnd(creaturesSpan);
       creatureKey = ck;
@@ -863,7 +869,7 @@ export function bindRenderer(
       root.destroy({ children: true });
       root = null;
       floors.clear();
-      selfPlateLayer = null;
+      plateLayer = null;
       effectsLayer = null;
     }
   };

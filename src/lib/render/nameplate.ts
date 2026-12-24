@@ -104,6 +104,8 @@ function drawIcon(label: string, bitmap: readonly string[], color: number, x: nu
 export interface NameplateHandle {
   readonly container: Container;
   update(name: string, healthPercent: number, markers?: CreatureMarkers): void;
+  /** How far the name, bar and icons reach to either side of the centre, in world pixels. */
+  halfWidth(): number;
   destroy(): void;
 }
 
@@ -124,9 +126,10 @@ export function createNameplate(
       fontSize: 9,
       fontWeight: 'bold',
       fill: colorForPercent(healthPercent),
-      stroke: { color: 0x000000, width: 2 },
+      // Pointed corners would put spikes on letters like M and W.
+      stroke: { color: 0x000000, width: 2, join: 'round' },
     }),
-  });
+  }, true);
   nameText.anchor.set(0.5, 1);
   nameText.y = -NAME_GAP;
   container.addChild(nameText, bar);
@@ -203,6 +206,7 @@ export function createNameplate(
   return {
     container,
     update,
+    halfWidth: () => Math.max(nameText.width / 2, BAR_WIDTH / 2 + (skullIcon || shieldIcon ? ICON_GAP + ICON_SIZE : 0)),
     destroy: () => {
       stopBlink();
       container.destroy({ children: true });

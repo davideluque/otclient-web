@@ -654,6 +654,7 @@ const login = mountLoginScreen(root, {
       outfitSeen = JSON.stringify(seen);
       login.characterSeen({ look: seen });
     };
+    world.onSelfOutfit = noticeOutfit;
     teardownStats = bindStats(client, document.body, [
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },

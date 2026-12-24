@@ -206,9 +206,9 @@ export async function makeLoginScene(assetDir: string, serverDir: string, plan: 
   for (const [i, { look, face = 2, stepMs, restMs, startMs }] of plan.walkers.entries()) {
     const thing = creatures.get(look.lookType);
     if (!thing) throw new Error(`No outfit ${look.lookType}`);
-    await loadSprites([...thing.frameGroup.spriteIds, ...thing.walkGroup?.spriteIds ?? []]);
     const steps = Array.from({ length: walkStepCount(thing) + 1 }, (_, step) => step);
     const planned = [0, 1, 2, 3].map(direction => steps.map(step => planPose(look, direction, step, creatures)!));
+    await loadSprites(planned.flat().flatMap(pose => pose.sprites)); // The mount's too.
     const { displacement } = planned[0][0];
     const [w, h] = [planned[0][0].width, planned[0][0].height];
     if (planned.flat().some(pose => pose.width !== w || pose.height !== h)) throw new Error(`Outfit ${look.lookType} changes its size while walking`);

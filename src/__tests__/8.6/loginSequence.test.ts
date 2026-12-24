@@ -137,6 +137,22 @@ describe('8.6 login sequence through the dispatcher', () => {
     expect(texts).toEqual([{ messageClass: 'statusDefault', text: 'Your last visit was on Thursday.' }]);
   });
 
+  it('keeps addons and mount when the player changes outfit', () => {
+    const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), world = new GameWorld(protocol);
+    protocol.registerWireSkips(dispatcher);
+    world.setDatIndex(new Map(makeDat().items.map((t) => [t.id, t])));
+    world.registerHandlers(dispatcher);
+    dispatcher.dispatch(new InputPacket(loginReply().toArrayBuffer()));
+    let looks: unknown;
+    world.onSelfOutfit = () => { looks = world.getCreature(world.playerCreatureId)?.outfit; };
+    const o = new OutputPacket();
+    o.addU8(0x8e); o.addU32(world.playerCreatureId); o.addU16(136);
+    for (const part of [9, 8, 7, 6, 3]) o.addU8(part);
+    o.addU16(368);
+    dispatcher.dispatch(new InputPacket(o.toArrayBuffer()));
+    expect(looks).toEqual({ lookType: 136, head: 9, body: 8, legs: 7, feet: 6, addons: 3, mount: 368 });
+  });
+
   it('applies 8.6 tile updates after login: stackpos adds and creature re-descriptions', () => {
     const protocol = new GameProtocol();
     const dispatcher = new PacketDispatcher();

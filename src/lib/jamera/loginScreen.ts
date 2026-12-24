@@ -865,7 +865,7 @@ function renderCharacterList(
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'login-row';
-    const detail = [!seen ? 'Not played here yet' : seen.level === undefined ? '' : 'Level ' + seen.level, worlds > 1 ? char.worldName : ''].filter(Boolean).join(', ');
+    const detail = [worlds > 1 ? char.worldName : '', seen?.level ? 'Level ' + seen.level : seen || worlds > 1 ? '' : 'Not played here yet'].filter(Boolean).join(', ');
     btn.append(portrait(seen?.look), characterLabel(char.name, detail));
     if (last && seen === last) {
       btn.classList.add('last-played');

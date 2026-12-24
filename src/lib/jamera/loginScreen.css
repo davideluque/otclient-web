@@ -17,8 +17,8 @@
 .login-backdrop canvas.shown { opacity:1 }
 /* Calm behind the title and the panel. */
 .login-backdrop::after { content:''; position:absolute; top:0; right:0; bottom:0; left:0; background:linear-gradient(90deg,rgba(6,9,18,.62) 0,rgba(6,9,18,.30) 38%,transparent 60%) }
-body > .login-backdrop { z-index:1; pointer-events:none; transition:opacity .7s }
-body > .login-backdrop.gone { opacity:0 }
+body > .login-backdrop { z-index:1; transition:opacity .7s } /* Until it goes, no click reaches the game nobody sees yet. */
+body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .jamera-login::-webkit-scrollbar { display:none }
 .jamera-login[hidden], .jamera-login [hidden] { display:none !important }
 .jamera-login > * { flex:none }

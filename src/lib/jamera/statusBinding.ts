@@ -2,7 +2,7 @@ import { createStatusBar, type StatusBarHandle } from '../statusBar';
 import type { GameClient } from '../net/common/GameClient';
 
 /**
- * Live condition icons: 0xA2 carries a single U8 bitmask (poison 1,
+ * Live condition icons: 0xA2 carries a bitmask, U8 in 7.6 and U16 in 8.60 (poison 1,
  * burn 2, energy 4, drunk 8, mana shield 16, paralyze 32, haste 64,
  * in-fight 128 — verified against const76.h / sendIcons).
  */

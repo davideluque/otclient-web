@@ -2,7 +2,7 @@
  * The list of controls (#695), opened with Create or from Settings: a picture of the pad with every button where
  * it sits, the four spell sets on each spell button, and the sticks. Labels
  * come from the live bindings and button names; nothing here is editable
- * (Controller spells is the editor).
+ * (Hotkeys is the editor).
  */
 import { bindingLabel, namedAction } from './actions';
 import { arrows, buttonName, combo, hasTouchpad, layerNames, onFamilyChange, slotButtons, slotCombo } from './buttonNames';

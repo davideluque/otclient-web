@@ -202,10 +202,10 @@ describe('a held set', () => {
     hud.update(2, loadBindings(), () => 0, 0);
     expect(items(hud).every(li => li.dataset.empty === 'true')).toBe(true);
     expect(emptyLine(hud).hidden).toBe(false);
-    expect(emptyLine(hud).textContent).toBe('No spells here yet. Options → Controller spells');
+    expect(emptyLine(hud).textContent).toBe('No hotkeys here yet. Options → Hotkeys');
     setDetectedPad(XBOX);
     hud.update(2, loadBindings(), () => 0, 1);
-    expect(emptyLine(hud).textContent).toBe('No spells here yet. Menu → Controller spells');
+    expect(emptyLine(hud).textContent).toBe('No hotkeys here yet. Menu → Hotkeys');
     expect(hud.el.querySelector('strong')!.textContent).toBe('LT');
     expect([1, 2].map(set => tag(hud, set).textContent)).toEqual(['LB', 'LT']);
     hud.update(0, loadBindings(), () => 0, 2);

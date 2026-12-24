@@ -130,7 +130,7 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await page.mouse.wheel(0,300);
     await expect.poll(() => page.locator('.changelog-list').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
-    await open('Hotkeys');
+    await open('Touch spells');
     await page.locator('.spell-customizer .slot').first().click();
     await expect(page.locator('.spell-customizer .picker')).toHaveClass(/more-below/);
     expect(await bars(page)).toEqual([]);

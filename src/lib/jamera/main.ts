@@ -660,14 +660,17 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Outfit', group: 'character', onSelect: () => outfits?.request() },
-      { label: 'Battle', group: 'panes', onSelect: () => teardownBattle?.setVisible(!teardownBattle.visible) },
+      { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
+        teardownBattle?.setVisible(!teardownBattle.visible);
+        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null);
+      } },
       { label: 'Focus next pane', group: 'panes', visible: withPad, onSelect: () => controller?.focusPane() },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
       { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFull() },
       { label: 'VIP', group: 'people', onSelect: () => teardownVip?.list.open() },
-      { label: 'Controller spells', group: 'setup', visible: withPad, onSelect: () => controller?.showEditor() },
+      { label: 'Hotkeys', group: 'setup', visible: withPad, onSelect: () => controller?.showEditor() },
       {
-        label: 'Hotkeys',
+        label: 'Touch spells',
         group: 'setup',
         // The three spells of the touch combat bar, which a controller in use hides.
         visible: () => !padInput(),
@@ -713,7 +716,7 @@ const login = mountLoginScreen(root, {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
       noticeOutfit();
       controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh();
-    }, () => controller?.buttonName ?? null);
+    }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close));
     controller?.stampMenu();
     playtest?.enterGame({
       world,

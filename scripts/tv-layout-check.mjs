@@ -221,7 +221,7 @@ export async function checkLayout(page, info, width, height) {
   for (const [label,selector,passive] of [
     ['Skills','.skill-pane',true],['Inventory','.inventory-screen'],['Battle','.battle-list',true],
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],
-    ['Controller spells','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test the buttons','[data-pad-dialog]'],
+    ['Hotkeys','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test the buttons','[data-pad-dialog]'],
   ]) {
     const settingsTool = label === 'Calibrate controller' || label === 'Test the buttons';
     if (settingsTool) {
@@ -237,7 +237,7 @@ export async function checkLayout(page, info, width, height) {
       await clearsGuide(card);
     }
     await shot(label);
-    if (label === 'Controller spells') {
+    if (label === 'Hotkeys') {
       await page.locator(selector + ' button').first().click();
       await shot('picker');
       await page.keyboard.press('Escape');

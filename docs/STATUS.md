@@ -9,21 +9,18 @@ This file is public. Private paths, addresses and accounts stay out of it.
 - **Playing on 8.60:** login, characters, walking, fighting, spells, looting, trading, chat, reconnecting after a drop, and the real graphics converted from a private set.
 - **Look and menus:** the final HUD, shop, inventory, talk panel, settings and game menu in one style; the Ardora login page with a living town behind it; a full-screen map.
 - **Controller:** one button pattern (L1 / R1 tabs, L2 / R2 value, ○ back), ✕ loots after a kill, R3 for what is in front, short taps on L1 / L2 for the previous and next target, diagonal walking without a setting.
-- **From the feedback of 24 December:** stairs under a body or blood (#803, #823), hotkeys stay dark for presses in a menu (#801), new inventory buttons and bags in bags (#804 to #806), all 8.60 status icons (#820), music that fades between areas (#819).
+- **From the feedback of 24 December:** stairs under a body or blood (#803, #823), hotkeys stay dark for presses in a menu (#801), new inventory buttons and bags in bags (#804 to #806), all 8.60 status icons (#820), music that fades between areas (#819), the new outfit screen (#818), panes that turn on and off and that ○ closes right after opening (#813), and "Hotkeys" as the name (#812).
 - **Books under bookcases (#769)** had a different cause than the stairs and is fixed as well.
 
 Waiting for a look on the real TV: the freeze with utani hur (#768), the music between a dungeon and a town (walk out, wait 10 seconds: it fades out and in), the protection zone icon, and target taps in a fight.
 
 ## First: merge what is finished
 
-One at a time, because main requires every branch to be up to date. Squash merges. Auto-merge is on for the first three.
+One at a time, because main requires every branch to be up to date. Squash merges.
 
 | Pull request | Branch | What | State |
 |---|---|---|---|
-| #829 | `panes-and-hotkeys` | "Hotkeys", panes on or off, ○ closes a new pane (#812, #813) | Checks running. Goes first: it repairs two browser tests that failed at random for everyone |
-| #837 | `first-press` | A heal pressed just as damage takes the controls from a bag | Needs its checks |
-| #831 | `fb-outfit` | New outfit screen (#818) | Needs its checks. Its browser tests pass |
-| #839 | `move-things` | Hold R3 → Move (#807) | Draft, ready. After #829: `git rebase --onto origin/main b294b3b` |
+| #839 | `move-things` | Hold R3 → Move (#807) | Draft, ready. `git rebase --onto origin/main b294b3b` |
 | #840 | `settings-groups` | Grouped settings, hotkey size, frame rate and ping (#815 to #817) | Draft, ready. Stacked on #839 |
 | #841 | `hud-skills` | Two skills and capacity under the bars (#814) | Draft, ready. Stacked on #840 |
 | #844 | `fb-chat` | Chat in view, tabs, quick words, panel frames (#802, #808 to #810, #765) | Draft. Needs a Codex review and the browser tests listed in it |
@@ -52,7 +49,7 @@ Older drafts that belong to nobody at the moment: #716, #650 and #572.
 
 **What you notice most while playing**
 
-11. #812, #813, #818, #807, #815, #816, #817, #814, #808, #809, #765, #810: finished, see the table above
+11. #807, #815, #816, #817, #814, #808, #809, #765, #810: finished, see the table above
 12. #798 Performance: opening panels in a fight first, then lag, memory and the login (also covers #690 and #441)
 13. #832 One rule for tap and hold
 14. #836 The same buttons on every on-screen keyboard
@@ -118,7 +115,7 @@ Small pull requests. CI green, a Codex review, a short summary of it as a commen
 ## Known problems
 
 - A test with the simulated controller can pass while the TV shows something else, as with #800. Tests that check the messages to the server are stronger than tests that look at the layout.
-- CI takes about 25 minutes. Some browser tests depend on timing; #829 repairs the two that failed most.
+- CI takes about 25 minutes. Some browser tests depend on timing; #829 repaired the three that failed most.
 - The `browser` job on macOS runs into its limit and is not required (#796).
 - CodeQL marks a 1024-bit key on #830. It is a throwaway key for a mock server, and the game's protocol fixes that size.
 - Opening a panel during a big fight stalled for about 1.4 seconds in one measurement (#798).

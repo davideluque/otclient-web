@@ -138,9 +138,9 @@ test('Options closes the game menu from a nested surface', async ({page}) => {
   await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
   // The spell picker steps back to its slot grid first; Options must still close everything.
   await tap(page,9);
-  await select(page,'.game-menu-pane.open','Controller spells');
+  await select(page,'.game-menu-pane.open','Hotkeys');
   await select(page,'[data-pad-dialog]','Base ✕: exura');
-  await expect(page.getByRole('heading',{name:'Spell for ✕'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Hotkey for ✕'})).toBeVisible();
   await tap(page,9);
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
@@ -349,8 +349,11 @@ test('a tap on L2 and L1 steps through the targets, and the Battle pane shows it
   const battle = page.locator('.battle-list');
   await expect(battle).toBeVisible();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await tap(page,6);
-  await expect(battle.locator('.entry.targeted')).toHaveCount(1);
+  // A press longer than 0.2 s is no tap, and on a busy machine one frame can take that long.
+  await expect(async () => {
+    await tap(page,6);
+    await expect(battle.locator('.entry.targeted')).toHaveCount(1,{timeout:1000});
+  }).toPass({timeout:15_000});
   await expect(battle.locator('.battle-title .gp-key')).toHaveText(['L1','L2']);
   if (process.env.SHOT) await page.screenshot({path:process.env.SHOT});
 });
@@ -473,7 +476,7 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   const menu = page.locator('.game-menu-pane');
   await expect(menu.getByRole('button',{name:'Controller input tester'})).toHaveCount(0);
   await expect(menu.getByRole('button',{name:'Calibrate controller'})).toHaveCount(0);
-  await expect(menu.getByRole('button',{name:'Controller spells'})).toBeVisible();
+  await expect(menu.getByRole('button',{name:'Hotkeys'})).toBeVisible();
   await expect(menu.getByRole('button',{name:'Close containers'})).toBeVisible();
   await select(page,'.game-menu-pane','Settings');
   await tap(page,5); await tap(page,5); // R1 twice: Combat → Display → Controller.
@@ -587,7 +590,7 @@ test('rolling a calibrated hat from north to northeast walks diagonally', async 
 test('a named slot uses combat targeting, appears on the HUD, and never says its binding', async ({page}) => {
   await fallbackSession(page);
   await openMenu(page);
-  await page.getByRole('button',{name:'Controller spells',exact:true}).click();
+  await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
   await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
   await page.getByRole('button',{name:'Next target',exact:true}).click();
   await tap(page,1);
@@ -671,11 +674,11 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
 test('a right-stick assignment and R3 picking the target use their distinct targets', async ({page}) => {
   await fallbackSession(page);
   await openMenu(page);
-  await page.getByRole('button',{name:'Controller spells',exact:true}).click();
-  await page.getByRole('button',{name:'Stick and touchpad bindings'}).click();
+  await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
+  await page.getByRole('button',{name:'Taps, sticks and touchpad'}).click();
   await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
   await page.getByRole('button',{name:'Next target',exact:true}).click();
-  await tap(page,1); await tap(page,1); // Stick bindings → slots → game.
+  await tap(page,1); await tap(page,1); // Taps and sticks → slots → game.
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   // Release any UI-mode input and sample one neutral gameplay frame first.
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

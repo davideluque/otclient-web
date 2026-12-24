@@ -11,6 +11,8 @@ export interface GameMenuItem {
   onSelect: () => void;
   /** Checked each time the menu opens, e.g. controller entries once a pad is found. */
   visible?: () => boolean;
+  /** For a pane that stays open: draws a switch that shows whether it is. */
+  on?: () => boolean;
   /** Neighbours with the same group stay together; a thin line separates groups. */
   group?: string;
 }
@@ -53,6 +55,14 @@ function ensureStyles(): void {
       background: none; border: 2px solid transparent; border-radius: 3px; text-align: left; white-space: nowrap; text-overflow: ellipsis;
     }
     .game-menu-list button[hidden] { display: none; }
+    /* A switch: the knob right and gold while the pane is open. */
+    .game-menu-list button[aria-pressed] { position: relative; }
+    .game-menu-list button[aria-pressed]::after {
+      content: ''; position: absolute; right: .6em; top: 50%; width: 1.9em; height: 1em; margin-top: -.5em; box-sizing: border-box;
+      border: 1px solid var(--gp-key-edge); border-radius: 1em;
+      background: radial-gradient(circle at .5em 50%, var(--gp-soft) .3em, transparent .34em) var(--gp-sunken);
+    }
+    .game-menu-list button[aria-pressed=true]::after { border-color: var(--gp-gold); background: radial-gradient(circle at 1.35em 50%, var(--gp-gold) .3em, transparent .34em) var(--gp-sunken); }
     .game-menu-list .starts-group { margin-top: 13px; position: relative; overflow: visible; }
     .game-menu-list .starts-group::before { content: ''; position: absolute; left: 10px; right: 10px; top: -9px; border-top: 1px solid var(--gp-divider); }
     .game-menu-list button:active { background: var(--gp-raised); }
@@ -131,6 +141,7 @@ export function createGameMenu(
     shown.forEach((item, i) => {
       const button = list.children[i] as HTMLElement;
       button.hidden = !!item.visible && !item.visible();
+      if (item.on) button.setAttribute('aria-pressed', String(item.on()));
       if (button.hidden) return;
       button.classList.toggle('starts-group', previous !== null && previous.group !== item.group);
       previous = item;

@@ -86,6 +86,7 @@ function ensureStyles(): void {
       background: none; border: none; color: var(--gp-soft); font-size: 0.92rem;
       padding: 0 2px; cursor: pointer; line-height: 1;
     }
+    .pad-input .battle-list .drag-handle { justify-content: center; }
     .battle-list .battle-title { display: flex; align-items: center; justify-content: center; }
     .battle-list .battle-title .gp-key { margin: 0 calc(6*var(--gp-u)); font-size: .8em; }
     .battle-list .drag-handle .spacer { width: 14px; }
@@ -118,7 +119,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   const dragHandle = document.createElement('div');
   dragHandle.className = 'drag-handle';
   const spacer = document.createElement('span');
-  spacer.className = 'spacer';
+  spacer.className = 'spacer gp-touch';
   const title = document.createElement('span');
   title.className = 'battle-title';
   title.textContent = 'Battle';
@@ -134,6 +135,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   }
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
+  closeBtn.className = 'gp-touch'; // A controller in use hides it.
   closeBtn.textContent = '\u2715';
   closeBtn.setAttribute('aria-label', 'Close battle list');
   closeBtn.addEventListener('click', () => opts.onClose?.());

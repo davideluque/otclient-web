@@ -23,7 +23,7 @@ export function lootFocusHint(name: ButtonName): string {
 
 /** A spell set with nothing assigned (#695): where to fill it. */
 export function emptySetHint(name: ButtonName): string {
-  return 'No spells here yet. ' + name('options') + ' → Controller spells';
+  return 'No hotkeys here yet. ' + name('options') + ' → Hotkeys';
 }
 
 /** The one-time tip (#695): more spells sit behind the left shoulder and trigger. */

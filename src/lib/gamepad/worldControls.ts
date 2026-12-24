@@ -325,8 +325,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     return false;
   }
-  /** A target, a monster close or recent damage, as of the last update. */
-  const inFight = () => fighting;
+  /** A target, a monster close or recent damage: as of the last update, or as of `now`. */
+  const inFight = (now?: number) => { if (now !== undefined) track(now); return fighting; };
   /** Open the body the attack button offers; its window reports to `opened`. */
   function openBody(position: WirePosition, opened: (id: number, itemId: number) => void): void {
     interactions.openTile(position, opened);

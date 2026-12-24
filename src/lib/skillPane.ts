@@ -121,7 +121,7 @@ export function createSkillPane(
   const el = document.createElement('div');
   el.className = 'skill-pane';
   el.innerHTML = `
-    <div class="head"><h3>Skills</h3><button type="button" aria-label="Close skills">\u2715</button></div>
+    <div class="head"><h3>Skills</h3><button type="button" class="gp-touch" aria-label="Close skills">\u2715</button></div>
     <div class="skill-scroll gp-list">
     <div class="skill" data-role="level">
       <div class="row"><span>Level</span><span class="lvl">—</span></div>

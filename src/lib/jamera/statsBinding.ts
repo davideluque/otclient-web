@@ -38,6 +38,8 @@ export function bindStats(
   onStats?: (stats: PlayerStats) => void,
   /** Names the pad's buttons in the menu's line of hints. */
   buttonName?: () => PanelButtonName | null,
+  /** The Skills pane was opened from the menu (with its close) or closed. */
+  skillsToggled: (close: (() => void) | null) => void = () => {},
 ): StatsBindingHandle {
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
@@ -87,9 +89,11 @@ export function bindStats(
     {
       label: 'Skills',
       group: 'character',
+      on: () => paneOpen,
       onSelect: () => {
         paneOpen = !paneOpen;
         pane?.setVisible(paneOpen);
+        skillsToggled(paneOpen ? () => { paneOpen = false; pane?.setVisible(false); } : null);
       },
     },
     ...extraMenuItems,

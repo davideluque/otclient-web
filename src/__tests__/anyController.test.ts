@@ -150,12 +150,12 @@ describe('Full screen from the game menu', () => {
 
 it('game menu entries can appear once a controller is found', () => {
   let found = false;
-  const menu = createGameMenu([{ label: 'Controller spells', onSelect: () => {}, visible: () => found }, { label: 'Settings', onSelect: () => {} }]);
+  const menu = createGameMenu([{ label: 'Hotkeys', onSelect: () => {}, visible: () => found }, { label: 'Settings', onSelect: () => {} }]);
   const buttons = () => Array.from(menu.el.querySelectorAll<HTMLButtonElement>('.game-menu-pane button')).filter(b => !b.hidden).map(b => b.textContent);
   expect(buttons()).toEqual(['Settings']);
   found = true;
   menu.open();
-  expect(buttons()).toEqual(['Controller spells', 'Settings']);
+  expect(buttons()).toEqual(['Hotkeys', 'Settings']);
 });
 
 it('a light touch on an analog trigger does not count as a press', async () => {
@@ -204,7 +204,7 @@ it('the binding editor redraws with the new names at once, and stops when closed
   setDetectedPad('054c-0ce6-DualSense Wireless Controller');
   const panel = openBindings(Array<string>(24).fill(''), () => {}, true, undefined, defaultGestures(false));
   expect(panel.el.querySelector('.pad-slots button')?.getAttribute('aria-label')).toBe('Base ✕: Empty');
-  expect(panel.el.textContent).toContain('Stick and touchpad bindings');
+  expect(panel.el.textContent).toContain('Taps, sticks and touchpad');
   setDetectedPad('Xbox Wireless Controller Extended Gamepad');
   expect(panel.el.querySelector('.pad-slots button')?.getAttribute('aria-label')).toBe('Base A: Empty');
   expect(panel.el.querySelector('.pad-slots')?.textContent).toContain('LBLT—');

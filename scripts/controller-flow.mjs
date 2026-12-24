@@ -199,7 +199,7 @@ export async function controllerFlow(page, url, production = false, interruptedL
   assert.deepEqual(targets,[0x40000001,0,0x40000002,0]);
   if (!production) {
     await tap(page,9);
-    await select(page,'.game-menu-pane.open','Controller spells');
+    await select(page,'.game-menu-pane.open','Hotkeys');
     for (const [layer, spell] of [['L1','Haste · utani hur'],['L2','Antidote · exana pox']]) {
       await select(page,'[data-pad-dialog]', layer + ' ✕: Empty');
       await select(page,'[data-pad-dialog]',spell);

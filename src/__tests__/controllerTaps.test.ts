@@ -55,6 +55,13 @@ describe('a short tap on L1 or L2 (#811, #821)', () => {
     expect(frame(80, [])).toEqual([]);
   });
 
+  it('counts both of two taps that follow each other without a pause', () => {
+    const frame = pad();
+    frame(10, ['l1']);
+    expect(frame(60, ['l2'])).toEqual(['previous']);
+    expect(frame(110, [])).toEqual(['next']);
+  });
+
   it('stays quiet when L2 was used with the right stick', () => {
     const frame = pad();
     frame(10, ['l2']); frame(30, ['l2'], {right: [.9, .9]}); frame(60, ['l2']);

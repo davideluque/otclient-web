@@ -4,6 +4,7 @@ import {
   type AnimatedSprite, type SpritePiece, type TintedTextureCache,
 } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
+import { tileCorners } from './tileCorners';
 import { createNameplate, type NameplateHandle } from './nameplate';
 import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { Direction } from '../player';
@@ -267,7 +268,7 @@ export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
   return (c.x + 0.5) * TILE_SIZE - (thing ? readPixelDisplacement(thing).x : 0);
 }
 
-const ATTACK_MARKER_COLOR = 0xff0000;
+const ATTACK_MARKER_COLOR = 0xff5144;
 
 /**
  * The classic client outlines the player's own attack target in red for as
@@ -282,9 +283,7 @@ export function showsAttackMarker(world: GameWorld, c: WorldCreature, targetId: 
 
 /** Inset so a server 0x86 square on the same creature stays visible around it. */
 function attackMarker(c: WorldCreature): Graphics {
-  const marker = new Graphics()
-    .rect(c.x * TILE_SIZE + 4, c.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8)
-    .stroke({ color: ATTACK_MARKER_COLOR, width: 2 });
+  const marker = tileCorners(ATTACK_MARKER_COLOR, { x: c.x * TILE_SIZE, y: c.y * TILE_SIZE, inset: 3.5, width: 1.25, alpha: 1 });
   marker.label = 'attack-target';
   return marker;
 }

@@ -68,7 +68,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,5);
     await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
     await expect(selected(settings)).toContainText('Minimap');
-    for (let i=0;i<3;i++) await tapStick(page,13);
+    for (let i=0; i<8 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
     await expect(selected(settings)).toContainText('Day and night');
     await expect(settings.locator('.settings-help')).toContainText('nights get dark');
     await tapStick(page,13);
@@ -291,7 +291,7 @@ test('a lost controller leaves Settings on a setting that still exists', async (
   await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
   await expect(selected(settings)).toContainText('Minimap');
   await page.keyboard.press('ArrowDown'); // the remote goes on from there
-  await expect(selected(settings)).toContainText('Health and mana bars');
+  await expect(selected(settings)).toContainText('Keep chat in view');
 });
 
 test('every explanation fits its two lines at each TV text size', async ({page}, info) => {

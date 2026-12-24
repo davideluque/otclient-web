@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChatManager } from '../lib/chat/ChatManager';
-import { createGlanceChatOverlay, GLANCE_IDLE_MS } from '../lib/chat/GlanceChatOverlay';
+import { createGlanceChatOverlay, GLANCE_IDLE_MS, keepChatInView } from '../lib/chat/GlanceChatOverlay';
 
 beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
+afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); document.documentElement.className = ''; localStorage.clear(); });
 
 it('goes idle a while after the last line and returns only with a new one', () => {
   const messages: object[] = [];
@@ -55,7 +55,29 @@ it('shows server news whatever tab is open, and leaves old speech where it was',
   const chat = createGlanceChatOverlay({ chatManager: manager as unknown as ChatManager, onOpenQuick: vi.fn() });
   chat.render();
   expect(chat.el.textContent).toContain('just now');
-  expect(chat.el.lastElementChild!.textContent).toContain('You see a door.');
+  expect(chat.el.firstElementChild!.textContent).toContain('You see a door.');
   expect(chat.el.childElementCount).toBe(2);
+  chat.destroy();
+});
+
+it('keeps the latest lines on the big screen, old ones too, unless the setting is off (#808)', () => {
+  document.documentElement.classList.add('tv-layout');
+  const line = (text: string, age: number, more = {}) => ({ senderName: 'Ann', text, timestamp: Date.now() - age, messageType: 'say', ...more });
+  const messages = [line('first', 900_000), line('Welcome!', 600_000, { system: true }), ...['a', 'b', 'c', 'd'].map(text => line(text, 1000))];
+  const chat = createGlanceChatOverlay({
+    chatManager: { activeChannel: { id: 0, messages }, unreadCount: 0 } as unknown as ChatManager, onOpenQuick: vi.fn(),
+  });
+  const lines = () => [...chat.el.querySelectorAll('.text')].map(el => el.textContent).reverse();
+  chat.render();
+  expect(lines()).toEqual(['Welcome!', 'a', 'b', 'c', 'd']);
+  // A hit that is not for this place leaves the rows alone.
+  const row = chat.el.firstElementChild;
+  messages.push(line('You lose 5 hitpoints.', 0, { system: true, inPreview: false }));
+  chat.render();
+  expect(chat.el.firstElementChild).toBe(row);
+  keepChatInView(false);
+  chat.render();
+  expect(lines()).toEqual(['b', 'c', 'd']);
+  expect(localStorage.getItem('jamera.chat.fades')).toBe('on');
   chat.destroy();
 });

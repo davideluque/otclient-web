@@ -1,5 +1,6 @@
 import '../ui/gamePanel.css';
-import { DEFAULT_CHANNEL_ID, type ChatManager } from './ChatManager';
+import { DEFAULT_CHANNEL_ID, type Channel, type ChatManager } from './ChatManager';
+import type { ChatMessage } from '../net/common/types';
 import { buildMessageRow, isPersistentGlanceMessage } from './chatDom';
 
 export interface GlanceChatOverlayHandle {
@@ -11,10 +12,22 @@ export interface GlanceChatOverlayHandle {
 
 const STYLE_ID = 'glance-chat-style';
 const GLANCE_MAX = 3;
-/** On the big screen the preview goes away this long after its last line. */
+/** Lines that stay in view on the big screen; what does not fit whole is left out. */
+const STAY_MAX = 5;
+/** Without "Keep chat in view" the preview on the big screen goes away this long after its last line. */
 export const GLANCE_IDLE_MS = 8000;
 /** Older speech does not come back beside a new line. */
 const CONVERSATION_MS = 60_000;
+
+const FADES_KEY = 'jamera.chat.fades';
+const root = document.documentElement;
+/** Settings → Display → Keep chat in view (#808), for the big screen. */
+export const chatStaysInView = (): boolean => !root.classList.contains('chat-fades');
+export function keepChatInView(on: boolean): void {
+  root.classList.toggle('chat-fades', !on);
+  try { localStorage.setItem(FADES_KEY, on ? 'off' : 'on'); } catch { /* Session only. */ }
+}
+try { root.classList.toggle('chat-fades', localStorage.getItem(FADES_KEY) === 'on'); } catch { /* Storage is optional. */ }
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -23,13 +36,13 @@ function ensureStyles(): void {
   style.textContent = `
     .chat-glance-stack {
       position: fixed; z-index: 19; pointer-events: auto;
-      display: flex; flex-direction: column;
+      display: flex; flex-direction: column-reverse; /* The newest line comes first. */
       max-width: min(58vw, 280px);
       font-family: system-ui, sans-serif; font-size: 0.72rem;
       user-select: none;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .chat-glance-stack > * + * { margin-top: 3px; }
+    .chat-glance-stack > * + * { margin-bottom: 3px; }
     @media (orientation: portrait) {
       .chat-glance-stack {
         left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
@@ -79,20 +92,25 @@ function ensureStyles(): void {
       text-align: center; display: none;
     }
     .chat-open-btn.has-unread .badge { display: block; }
-    /* Big screen (#693): plain lines on a soft shade, gone when nobody talks. */
+    /* Big screen (#693, #808): plain lines on a soft shade in the corner, at most seven rows high. The lines fill it from
+       the bottom, and the first that does not fit whole wraps to a next column, out of sight. */
     .tv-layout .chat-glance-stack {
       left: max(var(--game-inset-left, 0px), calc(20 * var(--gp-u))); bottom: max(var(--game-inset-bottom, 0px), calc(20 * var(--gp-u))); top: auto;
-      box-sizing: border-box; width: max(200px, 410 * var(--gp-u)); max-width: 50vw; padding: calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
+      box-sizing: border-box; width: max(200px, 410 * var(--gp-u)); max-width: 50vw; padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
       background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
-      font: 600 max(13px, 21 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
+      font: 600 max(13px, 18 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
+      flex-wrap: wrap; max-height: calc(9.1em + 32 * var(--gp-u)); overflow: hidden; contain: layout paint;
     }
     /* Room for the line that says what R3 does (gamepad/hud.css), also while it is empty: the chat never jumps. */
     .tv-layout.pad-input .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + max(26px, 34 * var(--gp-u)) + 10 * var(--gp-u)); }
     .tv-layout .chat-glance-stack:empty { display: none; }
-    .tv-layout .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
-    .tv-layout .chat-glance-stack > * + * { margin-top: calc(4 * var(--gp-u)); }
+    /* Play goes on under a panel, but its lines would stick out from behind it. */
+    .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }
+    .tv-layout.chat-fades .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
+    .tv-layout .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }
     .tv-layout .chat-glance-msg, .tv-layout .chat-glance-msg.faded, .tv-layout .chat-glance-msg.persistent {
-      background: none; color: var(--gp-text); border-radius: 0; padding: 0; line-height: inherit; opacity: 1; backdrop-filter: none;
+      background: none; color: var(--gp-text); border-radius: 0; box-sizing: border-box; padding: 0 calc(14 * var(--gp-u)) 0 0; line-height: inherit; opacity: 1; backdrop-filter: none;
+      flex: none; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
     .tv-layout .chat-glance-msg .timestamp { display: none; }
   `;
@@ -129,17 +147,26 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
   buttonEl.addEventListener('click', openQuick);
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  const render = (): void => {
-    const channel = opts.chatManager.activeChannel;
-    stack.replaceChildren();
-    if (!channel) return;
-
-    // The last few lines that belong in the preview, not the last few of
-    // everything. While people talk, only the newest server line joins them.
-    const age = (msg: { timestamp: number }) => Date.now() - msg.timestamp;
+  let shown: readonly ChatMessage[] = [];
+  const age = (msg: ChatMessage) => Date.now() - msg.timestamp;
+  /** The newest lines of the open channel, with the server's own: those go to Default whatever tab is open. */
+  const latest = (channel: Channel): ChatMessage[] => {
+    const last = (messages: readonly ChatMessage[], serverOnly: boolean) => {
+      const found: ChatMessage[] = [];
+      for (let i = messages.length - 1; i >= 0 && found.length < STAY_MAX; i--) {
+        if (messages[i].inPreview !== false && (!serverOnly || messages[i].system)) found.unshift(messages[i]);
+      }
+      return found;
+    };
+    const lines = last(channel.messages, false);
+    if (channel.id === DEFAULT_CHANNEL_ID) return lines;
+    const news = last(opts.chatManager.getChannel(DEFAULT_CHANNEL_ID)?.messages ?? [], true);
+    return [...lines, ...news].sort((a, b) => a.timestamp - b.timestamp).slice(-STAY_MAX);
+  };
+  /** The last few lines of what is going on now. While people talk, only the newest server line joins them. */
+  const current = (channel: Channel): ChatMessage[] => {
     let lines = channel.messages.filter((msg) => msg.inPreview !== false);
     if (channel.id !== DEFAULT_CHANNEL_ID) {
-      // The server's own lines go to Default; news must show whatever tab is open.
       const news = opts.chatManager.getChannel(DEFAULT_CHANNEL_ID)?.messages
         .filter((msg) => msg.system && msg.inPreview !== false && age(msg) < GLANCE_IDLE_MS) ?? [];
       if (news.length) lines = [...lines, ...news].sort((a, b) => a.timestamp - b.timestamp);
@@ -147,17 +174,21 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     const talking = lines.some((msg) => !msg.system && age(msg) < GLANCE_IDLE_MS);
     const serverLines = lines.filter((msg) => msg.system);
     const newest = serverLines[serverLines.length - 1];
-    const recent = (talking ? lines.filter((msg) => msg.system ? msg === newest : age(msg) < CONVERSATION_MS) : lines).slice(-GLANCE_MAX);
-    recent.forEach((msg, i) => {
-      const row = buildMessageRow(msg, 'chat-glance-msg');
-      const newer = recent.length - 1 - i;
-      if (isPersistentGlanceMessage(msg)) {
-        row.classList.add('persistent');
-      } else if (newer >= 1) {
-        row.classList.add('faded');
-      }
-      stack.appendChild(row);
-    });
+    return (talking ? lines.filter((msg) => msg.system ? msg === newest : age(msg) < CONVERSATION_MS) : lines).slice(-GLANCE_MAX);
+  };
+  const render = (): void => {
+    const channel = opts.chatManager.activeChannel;
+    const recent = !channel ? [] : root.classList.contains('tv-layout') && chatStaysInView() ? latest(channel) : current(channel);
+    // A hit in a fight is a message too, but not one of these: then the page stays as it is.
+    if (recent.length !== shown.length || recent.some((msg, i) => msg !== shown[i])) {
+      shown = recent;
+      stack.replaceChildren(...recent.map((msg, i) => {
+        const row = buildMessageRow(msg, 'chat-glance-msg');
+        if (isPersistentGlanceMessage(msg)) row.classList.add('persistent');
+        else if (i < recent.length - 1) row.classList.add('faded');
+        return row;
+      }).reverse());
+    }
 
     // Counted from when the last line came: old ones, read elsewhere or of another channel, do not come back.
     const last = recent[recent.length - 1];

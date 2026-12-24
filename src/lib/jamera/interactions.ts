@@ -6,6 +6,7 @@ import type { GameClient } from '../net/common/GameClient';
 import type { MapTile, MapTileItem, WalkDirection, WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import { DatAttr, type ThingType } from '../dat';
+import { isFurniture } from '../items/furniture';
 import { findWalkRoute } from './autowalk';
 import { TILE_SIZE } from '../../constants';
 import { screenToWorldPoint, screenToWorldTile, toCanvasSpace, floorChangeTileAtPointer } from './screenSpace';
@@ -84,6 +85,8 @@ export interface TileActions {
   walkOnTransition?: string;
   /** Use has a target (certain or a guess); 'open' for containers. */
   use: 'open' | 'use' | null;
+  /** That container is part of the room, like a depot locker: open it, but do not empty it in one go. */
+  furniture?: boolean;
   /** The certain result of Use, or null when Use is absent or only a guess. */
   useVerb?: UseVerb | null;
   /** The server's Use target, so a press can check it is still the same thing. */
@@ -515,6 +518,7 @@ export function bindInteractions(
         opts.sceneryIds?.has(useable.thingId) || opts.walkOnTransitions?.has(useable.thingId) ||
         lens === 1100 || lens === 1103),
       use: useable ? (isContainerItem(useable.thingId) ? 'open' : 'use') : null,
+      furniture: !!useable && isFurniture(datIndex?.get(useable.thingId)?.attrs),
       canUseWith: tileUseWithSource(position) !== null,
       canPickUp: pickupItem(position) !== null,
       canLook: topStackThingAtTile(position) !== null,

@@ -21,7 +21,7 @@ test('twenty 200 ms controller taps give ten tiles on road and ten on grass', as
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
   await page.locator('.full-chat-input-row input').fill('fixture record steps');
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.jameraWorld.getTile(100, 100, 7)?.items[0]?.id === 101);
   await tap(page, 10);
   await page.clock.pauseAt(new Date('2030-01-01T01:00:00Z'));

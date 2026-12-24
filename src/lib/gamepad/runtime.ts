@@ -21,7 +21,7 @@ export interface NpcShopHost {
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus, type Button } from './mapping';
-import { back, closeDialog, dialog, focusAction, focusStart, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
+import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, textEntry, topSurface } from './focus';
 import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
@@ -282,7 +282,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const stopFamily = onFamilyChange(() => { document.documentElement.dataset.padFamily = activeFamily(); });
   const guideLine = guide.appendChild(document.createElement('div'));
   guideLine.className = 'gp-hints';
-  const drawGuide = () => showHints(guideLine, buttonName, selectAndBack);
+  // A window of text has nothing to select.
+  const drawGuide = () => showHints(guideLine, buttonName, !scope || hasChoices(scope) ? selectAndBack : [[['circle'],'Back']]);
   drawGuide();
   guideLine.addEventListener('pad-input', event => {
     event.preventDefault();
@@ -300,7 +301,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (top !== scope) { scope?.removeAttribute('data-pad-top'); top?.setAttribute('data-pad-top',''); }
       scope = top;
       dirty = false;
-      guide.hidden = !scope || scope.matches('[data-pad-dialog]') || scope.dataset.padInput !== undefined || !!scope.querySelector('.gp-hints'); // These carry their own hints.
+      const own = !scope || scope.matches('[data-pad-dialog]') || scope.dataset.padInput !== undefined || !!scope.querySelector('.gp-hints'); // These carry their own hints.
+      const card = scope?.querySelector('.gp-card');
+      if (!own) (card ?? guide).appendChild(guideLine);
+      if (scope?.contains(guideLine) || !own) drawGuide();
+      guide.hidden = own || !!card;
       document.documentElement.classList.toggle('tv-modal-open', !!scope);
       if (scope && padInput()) focusStart(scope);
     }
@@ -649,6 +654,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
     }
   }
+  /** A panel asks for its field to be written at once; the event carries what to do when the keyboard closes. */
+  function write(event: Event) {
+    const field = event.target as HTMLInputElement, surface = topSurface();
+    if (surface) textEntry(surface, field, (event as CustomEvent<() => void>).detail);
+  }
+  document.addEventListener('pad-write', write);
   window.addEventListener('keydown', keydown, true);
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
@@ -768,6 +779,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
+      document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);

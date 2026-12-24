@@ -113,7 +113,7 @@ After a kill, **✕ Loot** appears at the bottom of the screen. ✕ opens the bo
 
 R3 opens any body, at any time.
 
-Facing a corpse, the line shows `R3 Open` and `Hold: Loot all`. Tap R3 to open it. Hold R3 and choose **Loot all** (the first entry) to empty it and close its window.
+Facing a corpse, the line shows `R3 Open` and `Hold: Loot all`. Tap R3 to open it. Hold R3 and choose **Loot all** (the first entry) to empty it and close its window. A depot locker or a chest only opens: **Loot all** is for bodies and bags on the floor.
 
 The open window explains itself. A gold border marks the active window and the selected slot; the D-pad moves the slot. Under the items the window shows:
 
@@ -146,3 +146,19 @@ The top line shows your gold and free capacity, the bottom line the total price 
 
 Spell buttons keep casting while the NPC prompt is shown.
 
+## Chat
+
+The latest chat lines stay at the bottom left while you play: at most seven rows, above what R3 does. Lines that need more than four rows are shortened there; the full chat has them whole. **Settings → Display → Keep chat in view** turns this off: the lines then fade eight seconds after the last one.
+
+**Chat** in the game menu opens the full chat. Its channels and private chats are tabs at the top; a number on a tab counts what was said there since you last looked.
+
+| In the full chat | Does |
+|---|---|
+| L1 / R1 | Previous / next tab |
+| ✕ | Selects: a tab, the message field (opens the keyboard), Send |
+| △ on the tabs | Closes that channel or private chat. Default always stays |
+| □, or the **+** tab | Asks for a player's name and starts a private chat with them |
+| ✕ on a word above the letters | Where you say something, the keyboard starts with quick words (hi, bye, yes, no, thanks, ? …) and your saved phrases. ✕ adds one to the line, Options is Done |
+| **#** | Lists every channel, to open one or open a closed one again |
+| Right stick | Scrolls the messages. New ones do not pull you down while you read further up |
+| ○ | Goes back: from the name or the list to the chat, then to the game |

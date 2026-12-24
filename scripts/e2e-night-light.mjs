@@ -15,7 +15,7 @@ test('the live map at night shows blue moonlight away from a warm lamp', async (
   await page.locator('.game-menu-pane').getByRole('button', {name:'Chat', exact:true}).click();
   await page.locator('.full-chat-input-row input').fill('fixture night');
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.jameraWorld.worldLight.level === 40);
   const pixels = await page.evaluate(() => {
     const app = window.jameraPixi;

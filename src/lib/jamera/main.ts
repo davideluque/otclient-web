@@ -34,7 +34,8 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
-import { onlyNpcInEarshot } from '../npcEarshot';
+import { npcsInEarshot } from '../npcEarshot';
+import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
@@ -78,7 +79,8 @@ import { createProxyProbe } from '../net/common/proxyProbe';
 import { isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
-import { bigScreenSizeSettings, hidesTouchControls, layoutSetting, loadLayoutChoice } from '../screenLayout';
+import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice } from '../screenLayout';
+import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { toggleFullScreen } from './fullScreen';
 
 // Settings → Controller → Button names. The order matches buttonNames.familyChoices.
@@ -436,8 +438,12 @@ const login = mountLoginScreen(root, {
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       channelLists,
+      buttonName: () => controller?.buttonName ?? null,
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
+    // Whose shop opens when several NPCs stand near: the one that answered the player.
+    const shopkeeper = createShopkeeperGuess();
+    teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {
       const atlas = assetPipeline.atlas;
@@ -481,8 +487,8 @@ const login = mountLoginScreen(root, {
       // Button names come from the controller once it has loaded, never imported up front.
       buttonName: () => controller?.buttonName ?? null,
       capacity: () => teardownStats?.capacity ?? null,
-      npcName: () => onlyNpcInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
-        world.getAllCreatures(), client.getProtocol().creature.isNpcId),
+      npcName: () => shopkeeper.name(npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
+        world.getAllCreatures(), client.getProtocol().creature.isNpcId)),
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();
@@ -580,6 +586,12 @@ const login = mountLoginScreen(root, {
         section: 'Display' as const, defaultValue:true, label: 'Minimap', obvious: true,
         get: () => teardownMinimap?.visible ?? false,
         set: (on) => teardownMinimap?.setVisible(on),
+      },
+      {
+        kind: 'toggle', section: 'Display', defaultValue: true, label: 'Keep chat in view', visible: isBigScreen,
+        hint: 'The latest lines stay at the bottom left while you play. Off: they fade when nobody talks.',
+        get: chatStaysInView,
+        set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
       ...(tvMode ? tvSettings : [...bigScreenSizeSettings(), layoutSetting(updateBigScreen)]).slice().reverse(),
       ...soundSettings.entries,

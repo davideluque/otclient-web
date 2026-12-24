@@ -8,7 +8,7 @@
   --gp-gold:#dcb765; --gp-selected:#6cb2ff; --gp-selected-fill:#22364c; --gp-danger:#ff8276;
   --gp-key-edge:#8d7a5a; --gp-shadow:0 4px 14px rgba(0,0,0,.55);
   --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
-  --gp-u:1px;
+  --gp-u:1px; --gp-fade:3em;
 }
 html.tv-layout { --gp-u:calc(100vw / 1280) }
 html.tv-layout[data-tv-text-size="1"] { --gp-u:calc(100vw / 1420) }
@@ -45,9 +45,9 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 .gp-list { position:relative; flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; scrollbar-width:none }
 .gp-list::-webkit-scrollbar { display:none }
 /* A longer list fades out where it goes on. */
-.gp-list.more-below { -webkit-mask-image:linear-gradient(#000 calc(100% - 3em),transparent) }
-.gp-list.more-above { -webkit-mask-image:linear-gradient(transparent,#000 3em) }
-.gp-list.more-above.more-below { -webkit-mask-image:linear-gradient(transparent,#000 3em,#000 calc(100% - 3em),transparent) }
+.gp-list.more-below { -webkit-mask-image:linear-gradient(#000 calc(100% - var(--gp-fade)),transparent) }
+.gp-list.more-above { -webkit-mask-image:linear-gradient(transparent,#000 var(--gp-fade)) }
+.gp-list.more-above.more-below { -webkit-mask-image:linear-gradient(transparent,#000 var(--gp-fade),#000 calc(100% - var(--gp-fade)),transparent) }
 
 .gp-row { display:flex; align-items:center; box-sizing:border-box; height:calc(52*var(--gp-u)); padding:0 calc(12*var(--gp-u)) 0 calc(6*var(--gp-u));
   border:2px solid transparent; border-bottom:1px solid var(--gp-divider); cursor:pointer }
@@ -80,6 +80,18 @@ html:not(.pad-input) .gp-hints { display:none }
 .tv-modal-open .gp-hints { visibility:hidden }
 .tv-modal-open [data-pad-top] .gp-hints { visibility:visible }
 
+/* A window over a dark shade: chat, changelog, players, a book. One frame, so one set of margins (#802): the shade
+   leaves the edges of the screen free, on a big screen also the status area (tv.css). */
+.gp-shade { --card-room:calc(100vh - 20px - var(--game-inset-top,0px) - var(--game-inset-bottom,0px));
+  position:fixed; top:0; right:0; bottom:0; left:0; z-index:60; box-sizing:border-box; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55);
+  padding:calc(10px + var(--game-inset-top,0px)) calc(10px + var(--game-inset-right,0px)) calc(10px + var(--game-inset-bottom,0px)) calc(10px + var(--game-inset-left,0px)) }
+.gp-shade.open { display:flex }
+.gp-panel.gp-card { position:relative; width:calc(720*var(--gp-u)); max-width:100%; max-height:min(calc(648*var(--gp-u)),var(--card-room)); font-weight:500; --gp-fade:1.2em }
+.gp-card .gp-head { align-items:center; padding-bottom:calc(6*var(--gp-u)); border-bottom:1px solid var(--gp-divider) }
+.gp-card button, .gp-card .gp-hints { font-weight:700 }
+.gp-card input, .gp-card textarea { min-width:0; font-size:max(16px,1em) } /* iOS zooms in on a smaller one. */
+@media (max-width:899px), (max-height:499px) { .gp-panel.gp-card { padding:8px 12px; font-size:17px } }
+
 .gp-button { flex:none; min-height:44px; padding:0 calc(18*var(--gp-u)); background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px }
 /* As strong as the page's own focus ring, which it replaces. */
 .gp-panel .gp-button:focus, .pad-active .gp-panel .gp-button:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
@@ -91,7 +103,7 @@ html:not(.pad-input) .gp-hints { display:none }
 .pad-input .gp-touch { display:none }
 
 /* Buttons and fields do not take over the font of the pane they are in. */
-.battle-list button, .vip-list button, .vip-list input, .full-chat button, .full-chat input, .spell-customizer button { font-family:inherit; font-weight:inherit }
+.battle-list button, .spell-customizer button { font-family:inherit; font-weight:inherit }
 
 /* Who is talking stands out, what the server tells you steps back. */
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }

@@ -29,7 +29,7 @@ test('party invite, revoke, join and leave from the Battle list', async ({page})
   await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill('fixture party invitation');
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
   await expect(player.locator('.markers')).toHaveText('⛨ Inviting you');
   await act('Join party');
   await expect(player.locator('.markers')).toHaveText('⛨ Leader');

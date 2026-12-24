@@ -200,7 +200,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     };
     // The way up or down comes before the body that lies on it.
     if (tile.body) useEntry();
-    if ((tile.use === 'open' || tile.body) && tile.inReach && containerOpened) {
+    if ((tile.use === 'open' && !tile.furniture || tile.body) && tile.inReach && containerOpened) {
       const snapshot = world.getTile(position.x,position.y,position.z)?.items.slice();
       entries.push({label:'Loot all',onSelect:() => {
         const current = world.getTile(position.x,position.y,position.z)?.items;
@@ -289,7 +289,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       if (hold) {
         // A corpse or chest names the hold that empties it (#699): the hold menu lists it first.
         const what = !target.verb ? target.hint.label
-          : target.verb === 'Open' && target.tile.use === 'open' && target.tile.inReach && containerOpened ? 'Loot all' : 'more';
+          : target.verb === 'Open' && target.tile.use === 'open' && !target.tile.furniture && target.tile.inReach && containerOpened ? 'Loot all' : 'more';
         // Short only below the press, which names the button.
         lines.push(lines.length && hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
       }

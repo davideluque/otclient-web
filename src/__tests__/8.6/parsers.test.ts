@@ -187,7 +187,13 @@ describe('8.6 chat', () => {
 
   it('0xAA NPC private (class 5) has a position (npc.cpp:913 → sendCreatureSay)', () => {
     const p = packet((o) => { o.addU32(0); o.addString('Sam'); o.addU16(0); o.addU8(5); addPos(o, 1, 2, 7); o.addString('Hello'); });
-    expect(protocol.chat.parseSpeak(p)).toMatchObject({ messageType: 'say', position: { x: 1, y: 2, z: 7 } });
+    expect(protocol.chat.parseSpeak(p)).toMatchObject({ messageType: 'say', position: { x: 1, y: 2, z: 7 }, toPlayer: true });
+    done(p);
+  });
+
+  it('0xAA what everybody hears is not marked as said to the player', () => {
+    const p = packet((o) => { o.addU32(0); o.addString('Sam'); o.addU16(0); o.addU8(1); addPos(o, 1, 2, 7); o.addString('Fresh bread!'); });
+    expect(protocol.chat.parseSpeak(p).toPlayer).toBeUndefined();
     done(p);
   });
 

@@ -49,7 +49,7 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   await page.locator('.game-menu-btn').click();
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
   // Default stays selected (#536); the checklist lives in its own tab.
-  await expect(page.locator('.full-chat-tabs button.active')).toHaveText('Default');
+  await expect(page.locator('.full-chat-tabs [aria-pressed=true]')).toHaveText('Default');
   await page.locator('.full-chat-tabs').getByRole('button', { name: 'Playtest' }).click();
   await expect(page.locator('.full-chat-messages')).toContainText('[tap] Stand still. Tap a direction once');
   await expect(page.locator('.full-chat-messages')).toContainText('When done type: /pt tap ok');
@@ -57,7 +57,7 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   await page.locator('.full-chat-input-row input').fill('/pt tap ok');
   await page.locator('.full-chat-input-row button').click();
   await expect(page.locator('.full-chat-messages')).toContainText('Saved: tap ok');
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
 
   // One short arrow-key tap from rest.
   const x0 = await page.evaluate(() => window.jameraWorld.playerX);

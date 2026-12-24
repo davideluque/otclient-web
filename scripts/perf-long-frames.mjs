@@ -19,7 +19,7 @@ async function say(page, text) {
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
   await page.locator('.full-chat-input-row input').fill(text);
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
 }
 
 test('long frames in a scripted session', async ({ page }) => {

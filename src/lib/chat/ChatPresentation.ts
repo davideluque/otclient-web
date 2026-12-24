@@ -6,6 +6,7 @@ import { createQuickChatView, type EmergencySpellAction } from './QuickChatView'
 import { createFullChatView, type FullChatViewHandle } from './FullChatView';
 import type { SendPacketFn } from './ChatUI';
 import type { ChatChannelActions } from './channelPicker';
+import type { PanelButtonName } from '../ui/gamePanel';
 
 export interface ChatPresentationOptions {
   chatManager: ChatManager;
@@ -15,6 +16,8 @@ export interface ChatPresentationOptions {
   parent?: HTMLElement;
   /** Channel list, joining and leaving; without it chat keeps its fixed tabs. */
   channelActions?: ChatChannelActions;
+  /** Names a button of the controller in use; null without one. */
+  buttonName?: () => PanelButtonName | null;
 }
 
 export interface ChatPresentationHandle {
@@ -89,6 +92,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     getDraft: () => chatManager.draft,
     setDraft: (text) => chatManager.setDraft(text),
     channelActions: opts.channelActions,
+    buttonName: opts.buttonName,
     onClose: () => {
       const restore = quickWasOpen ? 'quick' : modeBeforeFull;
       chatManager.setPresentationMode(restore);

@@ -25,38 +25,27 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .trade-pane {
-      position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
-      z-index: 40; width: min(360px, calc(100vw - 24px)); padding: 10px;
-      border: 1px solid var(--gp-frame); border-radius: 4px;
-      background: var(--gp-surface); color: var(--gp-text);
-      font: 500 .85rem var(--gp-font); font-feature-settings: "lnum","tnum"; user-select: none;
-    }
-    .trade-pane .trade-head { cursor: grab; font: 700 1.15rem var(--gp-title-font); color: var(--gp-gold); padding: 2px 2px 9px; }
-    .trade-pane .trade-offers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    /* --trade-cell: an item's side. On a phone it is what the window's width leaves for three in a row, twice. */
+    .trade-pane { top: 18%; left: 50%; transform: translateX(-50%); z-index: 40; width: min(calc(460*var(--gp-u)), 100vw - 24px);
+      --trade-cell: min(calc(52*var(--gp-u)), calc((100vw - 28px - 72*var(--gp-u)) / 6)); }
+    .trade-pane .trade-head { flex: none; }
+    .trade-pane .trade-offers { display: grid; grid-template-columns: 1fr 1fr; gap: calc(12*var(--gp-u)); margin-top: calc(6*var(--gp-u)); }
     .trade-pane .trade-offer { min-width: 0; }
-    .trade-pane .trade-name { color: var(--gp-text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trade-pane .trade-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .trade-pane .trade-grid {
-      display: grid; grid-template-columns: repeat(3, 42px); gap: 4px;
-      margin-top: 5px; max-height: 142px;
+      display: grid; grid-template-columns: repeat(3, var(--trade-cell)); gap: calc(5*var(--gp-u));
+      margin-top: calc(6*var(--gp-u)); max-height: calc(176*var(--gp-u));
     }
     .trade-pane .trade-item {
-      position: relative; width: 42px; height: 42px; padding: 0;
-      border: 1px solid var(--gp-frame); border-radius: 5px; background: var(--gp-sunken);
-      color: var(--gp-text); font-size: 0.62rem; cursor: pointer;
+      position: relative; width: var(--trade-cell); height: var(--trade-cell); padding: 0;
+      border: 1px solid var(--gp-frame); border-radius: 3px; background: var(--gp-sunken); font-size: .7em;
     }
     .trade-pane .trade-item canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
     .trade-pane .trade-count { position: absolute; right: 2px; bottom: 1px; color: white; text-shadow: 0 1px #000; }
-    .trade-pane .trade-empty { color: var(--gp-soft); padding: 12px 0; }
-    .trade-pane .trade-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+    .trade-pane .trade-empty { color: var(--gp-soft); padding: calc(12*var(--gp-u)) 0; }
+    .trade-pane .trade-actions { display: flex; justify-content: flex-end; margin-top: calc(10*var(--gp-u)); }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .trade-pane .trade-actions > * + * { margin-left: 8px; }
-    .trade-pane .trade-actions button {
-      min-height: 34px; padding: 0 14px; border: 1px solid var(--gp-frame); border-radius: 4px;
-      background: var(--gp-raised); color: var(--gp-text); font: inherit; cursor: pointer;
-    }
-    .trade-pane .trade-actions .accept { border-color: #6d965c; background: #294326; }
-    .trade-pane .trade-actions .accept:disabled { opacity: .45; cursor: default; }
   `;
   document.head.appendChild(style);
 }
@@ -139,7 +128,7 @@ export function bindTrade(
     stopFading();
     if (!pane) {
       pane = document.createElement('div');
-      pane.className = 'trade-pane';
+      pane.className = 'trade-pane gp-panel';
       pane.setAttribute('role', 'dialog');
       pane.setAttribute('aria-label', 'Trade');
     } else {
@@ -148,7 +137,7 @@ export function bindTrade(
       pane.replaceChildren();
     }
     const head = document.createElement('div');
-    head.className = 'trade-head';
+    head.className = 'trade-head gp-title';
     head.textContent = 'Trade';
     const offers = document.createElement('div');
     offers.className = 'trade-offers';
@@ -157,11 +146,12 @@ export function bindTrade(
     actions.className = 'trade-actions';
     const cancel = document.createElement('button');
     cancel.type = 'button';
+    cancel.className = 'gp-button';
     cancel.textContent = 'Cancel';
     cancel.addEventListener('click', () => send(protocol.actions.buildCloseTrade()));
     const accept = document.createElement('button');
     accept.type = 'button';
-    accept.className = 'accept';
+    accept.className = 'accept gp-button';
     accept.textContent = 'Accept';
     accept.disabled = !own || !counter;
     accept.addEventListener('click', () => {

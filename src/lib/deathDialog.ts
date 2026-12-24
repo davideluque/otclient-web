@@ -8,6 +8,8 @@
  * pattern): injected styles, no page-CSS deps.
  */
 
+import './ui/gamePanel.css';
+
 export interface DeathDialogOptions {
   /** Fired when the player taps Continue (or presses Escape). */
   onContinue(): void;
@@ -26,29 +28,10 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .death-dialog {
-      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 100;
-      display: flex; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.75);
-      font-family: system-ui, sans-serif;
-    }
-    .death-card {
-      width: min(92vw, 340px);
-      background: rgba(20,20,36,0.98); color: #e0e0e0;
-      border: 1px solid #555; border-radius: 12px;
-      padding: 28px 20px 22px; text-align: center;
-    }
-    .death-card .skull { font-size: 3rem; line-height: 1; }
-    .death-card .title { font-size: 1.2rem; font-weight: bold; margin-top: 12px; }
-    .death-card .subtitle { font-size: 0.85rem; color: #aaa; margin-top: 8px; }
-    .death-card .continue {
-      margin-top: 20px; padding: 10px 32px;
-      background: #333; color: #e0e0e0;
-      border: 1px solid #666; border-radius: 8px;
-      font-size: 0.95rem; cursor: pointer;
-    }
-    .death-card .continue:hover, .death-card .continue:active { background: #444; color: #fff; }
-    .death-card .continue:focus-visible { outline: 2px solid #888; outline-offset: 2px; }
+    .death-dialog { z-index: 100; background: rgba(0,0,0,.75); }
+    .death-dialog .death-card { width: calc(440*var(--gp-u)); align-items: center; padding: calc(24*var(--gp-u)); text-align: center; }
+    .death-card .skull { font-size: calc(56*var(--gp-u)); line-height: 1.1; }
+    .death-card .subtitle { margin: calc(8*var(--gp-u)) 0 calc(20*var(--gp-u)); color: var(--gp-soft); }
   `;
   document.head.appendChild(style);
 }
@@ -65,22 +48,22 @@ export function showDeathDialog(opts: DeathDialogOptions): DeathDialogHandle {
   ensureStyles();
 
   const el = document.createElement('div');
-  el.className = 'death-dialog';
+  el.className = 'death-dialog gp-shade open';
 
   const card = document.createElement('div');
-  card.className = 'death-card';
+  card.className = 'death-card gp-panel gp-card';
   const skull = document.createElement('div');
   skull.className = 'skull';
   skull.textContent = '💀';
-  const title = document.createElement('div');
-  title.className = 'title';
+  const title = document.createElement('h2');
+  title.className = 'title gp-title';
   title.textContent = 'You are dead.';
   const subtitle = document.createElement('div');
   subtitle.className = 'subtitle';
   subtitle.textContent = 'Your character will respawn at the temple.';
   const continueBtn = document.createElement('button');
   continueBtn.type = 'button';
-  continueBtn.className = 'continue';
+  continueBtn.className = 'continue gp-button';
   continueBtn.textContent = 'Continue';
   card.append(skull, title, subtitle, continueBtn);
   el.appendChild(card);

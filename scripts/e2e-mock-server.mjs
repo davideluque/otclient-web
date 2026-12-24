@@ -47,7 +47,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture target loss');
     await page.locator('.full-chat-input-row button').click();
-    await page.locator('.full-chat-close').click();
+    await page.keyboard.press('Escape');
     const attack = page.locator('.spell-bar button.anchor');
     // Each message shows for a moment only, and the second takes the place of the first: note them as they come.
     await page.evaluate(() => {
@@ -298,7 +298,7 @@ for (const edit of ['tile edit', 'tile and roof edit']) {
     await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture idle ' + edit);
     await page.locator('.full-chat-input-row button').click();
-    await page.locator('.full-chat-close').click();
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.jameraWorld.getTile(98,100,7)?.items[0]?.id === 105);
     // The fixture's new ground is purple. Reading the actual pixels catches a
     // world revision that reached the parser but never reached the tile layer.

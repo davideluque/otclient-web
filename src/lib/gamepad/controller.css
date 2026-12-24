@@ -17,6 +17,10 @@
   background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:#fff; line-height:calc(40*var(--gp-u)); white-space:nowrap }
 .pad-key-row { display:flex; justify-content:center }
 .pad-key-row button { box-sizing:border-box; width:calc(10% - 6*var(--gp-u)); min-height:calc(51*var(--gp-u)); margin:0 calc(3*var(--gp-u)) calc(6*var(--gp-u)); padding:0 }
+/* Words to say in one press, above the letters. Many saved phrases go on to the right. */
+.pad-words { justify-content:flex-start; overflow-x:auto; scrollbar-width:none }
+.pad-words::-webkit-scrollbar { display:none }
+.pad-words button { flex:1 0 auto; width:auto; max-width:60%; padding:0 calc(12*var(--gp-u)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .pad-key-actions { margin-top:calc(4*var(--gp-u)) }
 .pad-key-actions button { flex:1 1 auto; width:auto }
 .pad-key-actions [data-shortcut="triangle"] { width:22% }
@@ -80,7 +84,7 @@ html:not(.tv-layout) .tv-button-guide { display:none }
 html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 
 /* NPC conversation (#694, #743): low and compact, so the NPC and your character stay in view above it. */
-.npc-talk { z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12px); width:min(calc(680*var(--gp-u)),92vw) }
+.npc-talk { --gp-fade:1em; z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12px); width:min(calc(680*var(--gp-u)),92vw) }
 .tv-layout .npc-talk { bottom:5vh }
 .pad-active .gp-panel.npc-talk:focus, .npc-talk:focus { outline:none !important }
 /* Both parts keep their size, so nothing jumps when lines or answers change (#774). */
@@ -89,9 +93,6 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .npc-talk-new { position:absolute; right:0; bottom:calc(10*var(--gp-u)); padding:0 calc(10*var(--gp-u)); background:var(--gp-selected-fill); border:1px solid var(--gp-selected); border-radius:3px;
   color:#fff; font-size:.85em; cursor:pointer }
 .npc-talk-new[hidden] { display:none }
-.npc-talk .gp-list.more-below { -webkit-mask-image:linear-gradient(#000 calc(100% - 1em),transparent) }
-.npc-talk .gp-list.more-above { -webkit-mask-image:linear-gradient(transparent,#000 1em) }
-.npc-talk .gp-list.more-above.more-below { -webkit-mask-image:linear-gradient(transparent,#000 1em,#000 calc(100% - 1em),transparent) }
 .npc-talk-log p { margin:.1em 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 .npc-talk-log .own, .npc-talk-log .own b { color:var(--gp-soft); font-weight:500 }
 .npc-talk-log .npc > b:first-child { color:var(--gp-gold) }

@@ -31,33 +31,9 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .vip-list {
-      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60;
-      display: none; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.55); font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum";
-    }
-    .vip-list.open { display: flex; }
-    .vip-list .card {
-      width: min(92vw, 360px); max-height: min(70vh, 480px);
-      background: var(--gp-surface); color: var(--gp-text);
-      border: 1px solid var(--gp-frame); border-radius: 4px;
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    .vip-list .head {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 14px; border-bottom: 1px solid var(--gp-divider); font-size: 1.15rem; font-weight: 700; color: var(--gp-gold); font-family: var(--gp-title-font);
-    }
-    .vip-list .head button {
-      background: none; border: none; color: var(--gp-soft); font-size: 1rem;
-      cursor: pointer; padding: 2px 6px;
-    }
-    .vip-list .rows { padding: 6px 10px; }
-    .vip-list .empty { color: var(--gp-soft); text-align: center; padding: 14px 0; font-size: 0.95rem; }
-    .vip-list .row {
-      display: flex; align-items: center;
-      padding: 7px 4px; border-bottom: 1px solid var(--gp-divider);
-      font-size: 0.92rem;
-    }
+    .vip-list .card { width: calc(560*var(--gp-u)); }
+    .vip-list .empty { padding: calc(16*var(--gp-u)) 0; color: var(--gp-soft); text-align: center; }
+    .vip-list .row { display: flex; align-items: center; min-height: calc(46*var(--gp-u)); border-bottom: 1px solid var(--gp-divider); }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .vip-list .row > * + * { margin-left: 8px; }
     .vip-list .row .dot {
@@ -67,26 +43,10 @@ function ensureStyles(): void {
     .vip-list .row.online .dot { background: #00bc00; }
     .vip-list .row .name { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .vip-list .row.online .name { color: #fff; }
-    .vip-list .row .remove {
-      flex: none; background: none; border: none; color: var(--gp-soft); cursor: pointer;
-      font-size: 0.95rem; padding: 2px 6px;
-    }
+    .vip-list .row .remove { flex: none; padding: 2px 10px; background: none; border: none; color: var(--gp-soft); }
     .vip-list .row .remove:hover { color: #fff; }
-    .vip-list .add-row {
-      display: flex; padding: 8px 10px; border-top: 1px solid var(--gp-divider);
-    }
-    .vip-list .add-row > * + * { margin-left: 6px; }
-    .vip-list .add-row input {
-      flex: 1; background: var(--gp-sunken); color: var(--gp-text); border: 1px solid var(--gp-frame);
-      border-radius: 4px; padding: 8px 10px;
-      font-size: 16px; /* iOS focus auto-zoom floor */
-      outline: none;
-    }
-    .vip-list .add-row button {
-      font-size: 0.95rem;
-      background: var(--gp-raised); color: #fff; border: 1px solid var(--gp-frame);
-      border-radius: 4px; padding: 8px 14px; cursor: pointer;
-    }
+    .vip-list .add-row { display: flex; flex: none; padding-top: calc(10*var(--gp-u)); }
+    .vip-list .add-row input { flex: 1; margin-right: 8px; }
   `;
   document.head.appendChild(style);
 }
@@ -94,14 +54,14 @@ function ensureStyles(): void {
 export function createVipList(opts: VipListOptions, parent: HTMLElement = document.body): VipListHandle {
   ensureStyles();
   const el = document.createElement('div');
-  el.className = 'vip-list';
+  el.className = 'vip-list gp-shade';
   el.innerHTML = `
-    <div class="card">
-      <div class="head"><span>VIP</span><button type="button" aria-label="Close">✕</button></div>
+    <div class="card gp-panel gp-card">
+      <div class="head gp-head"><h2 class="gp-title">VIP</h2><button type="button" class="gp-close" aria-label="Close">✕</button></div>
       <div class="rows gp-list"></div>
       <div class="add-row">
-        <input type="text" placeholder="Add player by name..." autocomplete="off" maxlength="32" />
-        <button type="button">Add</button>
+        <input type="text" class="gp-field" placeholder="Add player by name..." autocomplete="off" maxlength="32" />
+        <button type="button" class="gp-button">Add</button>
       </div>
     </div>
   `;

@@ -63,6 +63,13 @@ it('arrow keys reach the tabs from the first row', () => {
   document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
   expect(document.activeElement?.textContent).toBe('Addons');
 });
+it('arrow keys on the Wear it button do not change the look', () => {
+  const t = open();
+  const wear = [...t.el.querySelectorAll('button')].find(b => b.textContent === 'Wear it')!;
+  wear.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+  wear.click();
+  expect(t.onWear).toHaveBeenCalledWith(offered.current);
+});
 it('back leaves without wearing anything', () => {
   const t = open();
   t.press('square', 'back');

@@ -188,8 +188,9 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   el.addEventListener('keydown', event => {
     event.stopPropagation(); // Held game keys stay out of the world behind.
     const input = KEYS[event.key];
-    // Enter and Space on a button are that button's own.
-    if (!input || input === 'activate' && event.target instanceof HTMLButtonElement) return;
+    // Enter and Space on a button are that button's own, and arrows there must not change the look.
+    const onButton = event.target instanceof HTMLButtonElement;
+    if (!input || onButton && (input === 'activate' || !tabs.contains(event.target as Node))) return;
     event.preventDefault();
     navigate(input, event.repeat, true);
   });

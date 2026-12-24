@@ -158,6 +158,9 @@ const TEMPORARY_REFUSALS = [
   'The game is just going down.',
   'Server is currently closed.',
   'Gameworld is starting up. Please wait.',
+  // One text from the game server, and the first line of the login server's.
+  'Gameworld is under maintenance. Please re-connect in a while.',
+  'Gameworld is under maintenance.',
   // The dropped session is still online.
   'You may only login with one character',
 ];

@@ -18,7 +18,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     await page.getByRole('button',{name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture diagnostics warning');
     await page.locator('.full-chat-input-row button').click();
-    await page.locator('.full-chat-close').click();
+    await page.keyboard.press('Escape');
     await openMenu(page);
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('tab',{name:'Advanced',exact:true}).click();

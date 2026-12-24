@@ -23,7 +23,7 @@ async function sayThroughChat(page,text) {
   await openChat(page);
   await page.locator('.full-chat-input-row input').fill(text);
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
   await neutral(page);
 }
 async function start(page,w=1280,h=720,full=false,checkpoint) {

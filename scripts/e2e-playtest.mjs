@@ -57,7 +57,7 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   await page.locator('.full-chat-input-row input').fill('/pt tap ok');
   await page.locator('.full-chat-input-row button').click();
   await expect(page.locator('.full-chat-messages')).toContainText('Saved: tap ok');
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
 
   // One short arrow-key tap from rest.
   const x0 = await page.evaluate(() => window.jameraWorld.playerX);

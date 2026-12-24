@@ -234,7 +234,6 @@ export async function checkLayout(page, info, width, height) {
     if (label === 'Chat' || label === 'Changelog') {
       const card = page.locator(label === 'Chat' ? '.full-chat-card' : '.changelog-card');
       await safe(card);
-      await clearsGuide(card);
     }
     await shot(label);
     if (label === 'Hotkeys') {
@@ -274,7 +273,7 @@ export async function checkLayout(page, info, width, height) {
   await fixture('letter');
   await safe(page.locator('.text-window .card'));
   await shot('letter');
-  await page.locator('.text-window [aria-label="Close"]').click();
+  await tap(page,1);
   await fixture('trade');
   await safe(page.locator('.trade-pane'));
   await shot('trade');
@@ -333,3 +332,117 @@ export async function checkLayout(page, info, width, height) {
   await safe(page.locator('.controller-hud'));
 }
 
+
+/** What of a panel leaves its frame: text and controls past the edge of whatever cuts them off, and lists too low to read. */
+function cutOff(panel) {
+  return panel.evaluate(root => {
+    const name = el => el.tagName.toLowerCase() + '.' + el.className + ' "' + (el.textContent || el.placeholder || '').trim().slice(0,30) + '"';
+    const found = [];
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      const style = getComputedStyle(el), r = el.getBoundingClientRect();
+      if (style.visibility === 'hidden' || !r.width || !r.height || /rect\(0/.test(style.clip)) continue;
+      const scrolls = /auto|scroll/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      if (scrolls && el.clientHeight < 4 * parseFloat(style.fontSize)) found.push('too low: ' + name(el));
+      const shows = el.matches('button,input,output,canvas') || [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim());
+      if (!shows || el === root) continue;
+      for (let box = el.parentElement; box; box = box === root ? null : box.parentElement) {
+        const cut = getComputedStyle(box), b = box.getBoundingClientRect();
+        if (cut.overflowY === 'visible' && box !== root) continue;
+        const across = !/auto|scroll/.test(cut.overflowX) && (r.left < b.left - 1 || r.right > b.right + 1);
+        const down = !/auto|scroll/.test(cut.overflowY) && (r.top < b.top - 1 || r.bottom > b.bottom + 1);
+        if (across || down) { found.push(name(el) + ' leaves ' + box.className); break; }
+        if (/auto|scroll/.test(cut.overflowY)) break; // It can be scrolled into view.
+      }
+    }
+    return found;
+  });
+}
+
+/** Every panel at every text size (#802): inside the margins of the screen, below the status, and nothing cut off. */
+export async function checkPanels(page, info, width, height) {
+  await page.setViewportSize({width,height});
+  await page.addInitScript(fakeController);
+  for (const [name,body] of Object.entries(mockAssets)) {
+    await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));
+  }
+  await page.goto('/jamera.html?tv=1&autologin=0&proxy=ws://127.0.0.1:18090');
+  await tap(page,9);
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.controller-hud')).toBeVisible();
+  const menu = async name => {
+    await openMenu(page);
+    await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
+  };
+  const say = async text => {
+    await page.locator('.full-chat-input-row input').fill(text);
+    await page.locator('.full-chat-input-row button').click();
+  };
+  const fixture = async name => {
+    await menu('Chat');
+    await page.evaluate(name => {
+      document.querySelector('.full-chat-input-row input').value = 'fixture ' + name;
+      document.querySelector('.full-chat-input-row button').click();
+      document.querySelector('.full-chat-close').click();
+    }, name);
+  };
+  const back = () => tap(page,1);
+  const settings = async button => {
+    await menu('Settings');
+    await page.getByRole('tab',{name:'Controller',exact:true}).click();
+    await page.getByRole('button',{name:button,exact:true}).click();
+  };
+  const panels = [
+    ['menu', '.game-menu-pane', () => openMenu(page)],
+    ['chat', '.full-chat-card', () => menu('Chat')],
+    ['channels', '.full-chat-card', async () => { await menu('Chat'); await page.getByRole('button',{name:'Channels'}).click(); }, 2],
+    ['vip', '.vip-list .card', () => menu('VIP')],
+    ['changelog', '.changelog-card', () => menu('Changelog')],
+    ['settings', '.settings-panel', () => menu('Settings')],
+    ['spells', '[data-pad-dialog]', () => menu('Controller spells')],
+    ['controls', '.pad-layout', () => tap(page,8)],
+    ['tester', '[data-pad-dialog]', () => settings('Test the buttons'), 0],
+    ['inventory', '.inventory-screen', () => menu('Inventory')],
+    ['outfit', '.outfit-dialog', () => menu('Outfit')],
+    ['map', '.map-screen', () => menu('Map')],
+    ['shop', '.shop-pane', () => fixture('shop')],
+    ['trade', '.trade-pane', () => fixture('trade')],
+    ['letter', '.text-window .card', () => fixture('letter')],
+    ['phrases', '[data-pad-dialog]', async () => { await press(page,4); await tap(page,8); await press(page,4,false); }],
+    ['keyboard', '.pad-keyboard', async () => { await menu('Chat'); await tap(page,13); await page.locator('.full-chat-input-row input').evaluate(el => el.focus()); await tap(page,0); }, 2],
+  ];
+  await menu('Chat');
+  for (let i=0; i<12; i++) await say('Line ' + i + (i % 4 ? '' : ' that is long enough to need a second row, because people also tell whole stories in the chat'));
+  await back();
+  // Text size and bar size, as the two settings store them. The largest of both leave the least room.
+  for (const [text,bars] of width === 1280 ? [[1,2],[2,2],[3,3]] : [[1,2],[3,3]]) {
+    await page.evaluate(([text,k]) => {
+      document.documentElement.dataset.tvTextSize = text;
+      document.documentElement.style.setProperty('--hud-k', k);
+    }, [text, bars === 3 ? 2.1 : 1.5]);
+    for (const [name, selector, open, backs = 1] of panels) {
+      const title = name + ' at text size ' + text;
+      await open();
+      const panel = page.locator(selector).first();
+      await expect(panel, title).toBeVisible();
+      if (width === 1280) await page.screenshot({path:info.outputPath(name + '-' + text + '.png')});
+      const r = await panel.boundingBox(), hud = await page.locator('.hud').boundingBox();
+      if (name !== 'menu') {
+        expect.soft(r.x, title + ': left').toBeGreaterThanOrEqual(width * .05 - 1);
+        expect.soft(r.y, title + ': top, below the status').toBeGreaterThanOrEqual(hud.y + hud.height - 1);
+        expect.soft(r.x + r.width, title + ': right').toBeLessThanOrEqual(width * .95 + 1);
+        expect.soft(r.y + r.height, title + ': bottom').toBeLessThanOrEqual(height * .95 + 1);
+        // The bar with the buttons takes room away: windows carry them inside.
+        const guide = await page.locator('.tv-button-guide').boundingBox();
+        if (guide) expect.soft(r.y + r.height, title + ': above the buttons').toBeLessThanOrEqual(guide.y + 1);
+        if (selector.includes('card')) expect.soft(guide, title + ': the buttons stand in it').toBeNull();
+      }
+      expect.soft(await cutOff(panel), title).toEqual([]);
+      if (name === 'tester') await page.keyboard.press('Escape');
+      for (let i=0; i<backs; i++) await back();
+      while (await page.evaluate(() => document.documentElement.classList.contains('tv-modal-open'))) await back();
+    }
+  }
+}

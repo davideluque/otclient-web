@@ -44,7 +44,7 @@ test('creature markers appear and clear in Battle text and as map icons', async 
     await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture markers ' + (enabled ? 'on' : 'off'));
     await page.locator('.full-chat-input-row button').click();
-    await page.locator('.full-chat-close').click();
+    await page.keyboard.press('Escape');
     if (enabled) {
       await expect(player.locator('.markers')).toHaveText('☠ Red ⛨ Leader');
       await expect.poll(mapName).toEqual(['Other player']);

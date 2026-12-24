@@ -24,39 +24,10 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .changelog-pane {
-      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60;
-      display: none; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.55);
-      font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum";
-    }
-    .changelog-pane.open { display: flex; }
-    .changelog-card {
-      width: min(92vw, 420px); max-height: min(75vh, 560px);
-      background: var(--gp-surface); color: var(--gp-text);
-      border: 1px solid var(--gp-frame); border-radius: 4px;
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    .changelog-head {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 14px; border-bottom: 1px solid var(--gp-divider);
-      font-weight: 700; color: var(--gp-gold); font-family: var(--gp-title-font); font-size: 1.06rem;
-    }
-    .changelog-head button {
-      background: none; border: none; color: var(--gp-soft);
-      font-size: 1rem; cursor: pointer; padding: 2px 6px;
-    }
-    .changelog-head button:hover, .changelog-head button:active { color: #fff; }
-    .changelog-list { padding: 8px 14px 14px; }
-    .changelog-date {
-      color: var(--gp-soft); font-size: 0.81rem; letter-spacing: 0.04em;
-      margin: 10px 0 4px; text-transform: uppercase;
-    }
-    .changelog-item {
-      font-size: 0.9rem; line-height: 1.4; margin: 0 0 6px;
-      padding-left: 14px; position: relative;
-    }
-    .changelog-item::before { content: '•'; position: absolute; left: 2px; color: var(--gp-soft); }
+    .changelog-list { padding-bottom: calc(8*var(--gp-u)); }
+    .changelog-date { margin: calc(12*var(--gp-u)) 0 calc(4*var(--gp-u)); color: var(--gp-soft); font-size: .9em; letter-spacing: .04em; }
+    .changelog-item { position: relative; margin: 0 0 calc(8*var(--gp-u)); padding-left: calc(18*var(--gp-u)); }
+    .changelog-item::before { content: '•'; position: absolute; left: calc(3*var(--gp-u)); color: var(--gp-soft); }
   `;
   document.head.appendChild(style);
 }
@@ -68,17 +39,19 @@ export function createChangelogPane(
   ensureStyles();
 
   const el = document.createElement('div');
-  el.className = 'changelog-pane';
+  el.className = 'changelog-pane gp-shade';
 
   const card = document.createElement('div');
-  card.className = 'changelog-card';
+  card.className = 'changelog-card gp-panel gp-card';
 
   const head = document.createElement('div');
-  head.className = 'changelog-head';
-  const title = document.createElement('span');
+  head.className = 'gp-head';
+  const title = document.createElement('h2');
+  title.className = 'gp-title';
   title.textContent = 'Changelog';
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
+  closeBtn.className = 'gp-close';
   closeBtn.textContent = '✕';
   closeBtn.setAttribute('aria-label', 'Close changelog');
   head.append(title, closeBtn);

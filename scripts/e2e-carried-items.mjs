@@ -17,7 +17,7 @@ for (const tv of [false, true]) {
     await page.locator('.game-menu-pane').getByRole('button', {name:'Chat',exact:true}).click();
     await page.locator('.full-chat-input-row input').fill('fixture carried items');
     await page.locator('.full-chat-input-row button').click();
-    await page.locator('.full-chat-close').click();
+    await page.keyboard.press('Escape');
 
     const cells = page.locator('.container-pane .cell.filled');
     await expect(cells).toHaveCount(2);

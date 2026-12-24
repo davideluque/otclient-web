@@ -337,7 +337,7 @@ test('walking changes nothing in the HUD and adds no layout work', async ({page}
   await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill('fixture record steps');
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.jameraWorld.getTile(100,100,7)?.items[0]?.id === 101);
   await page.waitForTimeout(9000); // The chat preview has gone.
   const cdp = await page.context().newCDPSession(page);

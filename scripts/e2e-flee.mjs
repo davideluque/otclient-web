@@ -125,7 +125,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill('fixture target loss');
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
   await tap(page,11);
   await tapStick(page,10);
   await page.waitForFunction(()=>window.jameraWorld.getCreature(0x40000001)?.health===0);

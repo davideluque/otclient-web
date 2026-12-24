@@ -299,6 +299,8 @@ function scrollText(scope: HTMLElement, by: 1 | -1): boolean {
   text.scrollTop += by * text.clientHeight / 4;
   return true;
 }
+/** Something in the surface can be selected. */
+export const hasChoices = (scope: HTMLElement): boolean => Array.from(scope.querySelectorAll<HTMLElement>(selectable)).some(visible);
 /** Selects what a surface marks with `data-pad-start`, if nothing in it is selected. */
 export function focusStart(scope: HTMLElement): void {
   if (document.activeElement !== document.body) return;

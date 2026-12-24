@@ -21,7 +21,7 @@ export interface NpcShopHost {
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus, type Button } from './mapping';
-import { back, closeDialog, dialog, focusAction, focusStart, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
+import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
@@ -277,7 +277,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const stopFamily = onFamilyChange(() => { document.documentElement.dataset.padFamily = activeFamily(); });
   const guideLine = guide.appendChild(document.createElement('div'));
   guideLine.className = 'gp-hints';
-  const drawGuide = () => showHints(guideLine, buttonName, selectAndBack);
+  // A window of text has nothing to select.
+  const drawGuide = () => showHints(guideLine, buttonName, !scope || hasChoices(scope) ? selectAndBack : [[['circle'],'Back']]);
   drawGuide();
   guideLine.addEventListener('pad-input', event => {
     event.preventDefault();
@@ -295,7 +296,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (top !== scope) { scope?.removeAttribute('data-pad-top'); top?.setAttribute('data-pad-top',''); }
       scope = top;
       dirty = false;
-      guide.hidden = !scope || scope.matches('[data-pad-dialog]') || scope.dataset.padInput !== undefined || !!scope.querySelector('.gp-hints'); // These carry their own hints.
+      const own = !scope || scope.matches('[data-pad-dialog]') || scope.dataset.padInput !== undefined || !!scope.querySelector('.gp-hints'); // These carry their own hints.
+      const card = scope?.querySelector('.gp-card');
+      if (!own) (card ?? guide).appendChild(guideLine);
+      if (scope?.contains(guideLine) || !own) drawGuide();
+      guide.hidden = own || !!card;
       document.documentElement.classList.toggle('tv-modal-open', !!scope);
       if (scope && padInput()) focusStart(scope);
     }

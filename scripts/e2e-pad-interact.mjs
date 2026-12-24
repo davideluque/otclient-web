@@ -19,7 +19,7 @@ async function enter(page,width,height,fixture,checkpoint) {
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill(fixture);
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
   await page.waitForFunction(id => window.jameraWorld?.getTile(101,100,7)?.items.some(i => i.id === id),
     fixture === 'fixture world read' ? 115 : 108);
   await neutral(page);

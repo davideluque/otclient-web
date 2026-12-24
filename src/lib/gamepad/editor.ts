@@ -119,6 +119,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
         gestureGrid();
       } else {
         words[selected] = word;
+        if (repeatSlots && !repeatable(word)) repeatSlots[selected] = false;
         change();
         grid();
       }

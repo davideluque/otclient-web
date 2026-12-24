@@ -25,9 +25,9 @@ export interface Hotkey {
 
 const known = new Map<string, Hotkey>();
 
-export const withName = (words: string, name: string): string => `${words} "${name.replaceAll('"', '').trim()}"`;
+export const withName = (words: string, name: string): string => `${words} "${name.replace(/"/g, '').trim()}"`;
 export const askEachTime = (words: string): string => withName(words, '?');
-export const sayHotkey = (label: string, text: string): string => `say:${label.replaceAll('|', '').trim()}|${text.trim()}`;
+export const sayHotkey = (label: string, text: string): string => `say:${label.replace(/\|/g, '').trim()}|${text.trim()}`;
 
 function read(binding: string): Hotkey {
   if (binding.startsWith('say:') && binding.includes('|')) {

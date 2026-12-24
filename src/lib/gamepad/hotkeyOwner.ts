@@ -24,16 +24,21 @@ export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Voc
   .filter(vocation => SPELLS.some(spell => spell.vocations?.includes(vocation)));
 
 const key = (owner: HotkeyOwner): string => 'jamera.vocation:' + owner.id;
+/** Holds the answer also where nothing can be saved. */
+const answers = new Map<string, Vocation>();
 /** The server never says it, so the player is asked once. */
 export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   if (!owner) return null;
+  const chosen = answers.get(owner.id);
+  if (chosen) return chosen;
   try {
     const saved = localStorage.getItem(key(owner));
     return vocations.find(vocation => vocation === saved) ?? null;
   } catch { return null; }
 }
 export function saveVocation(owner: HotkeyOwner, vocation: Vocation): void {
-  try { localStorage.setItem(key(owner), vocation); } catch { /* Asked again next time. */ }
+  answers.set(owner.id, vocation);
+  try { localStorage.setItem(key(owner), vocation); } catch { /* Asked again after the next start. */ }
 }
 
 export const canLearn = (spell: SpellDef, vocation: Vocation | null): boolean =>

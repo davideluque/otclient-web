@@ -43,6 +43,15 @@ it('asks the vocation once per character, then shows its spells by level and dim
   editor.close();
 });
 
+it('keeps the answer for this session when nothing can be saved', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+  const { loadVocation, saveVocation } = await import('../lib/gamepad/hotkeyOwner');
+  saveVocation(owner('Private'), 'monk');
+  expect(loadVocation(owner('Private'))).toBe('monk');
+  expect(loadVocation(owner('Another'))).toBeNull();
+  vi.restoreAllMocks();
+});
+
 it('marks a hotkey this character cannot use, and keeps it', async () => {
   const { openBindings } = await import('../lib/gamepad/editor');
   const { saveVocation } = await import('../lib/gamepad/hotkeyOwner');

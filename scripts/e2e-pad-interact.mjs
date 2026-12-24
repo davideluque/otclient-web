@@ -236,3 +236,40 @@ test('no button keeps a focus ring after a menu closes', async ({page}) => {
     return [style.borderColor, style.outlineStyle];
   })).toEqual(['rgb(108, 178, 255)','none']);
 });
+
+/** Holds a button until its ring shows and lets go in that same frame; says what the ring stood on. */
+const letGoAtRing = (page, button) => page.evaluate(button => new Promise((done, failed) => {
+  const b = window.testPad.buttons[button], since = performance.now();
+  b.value = 1; b.pressed = true;
+  requestAnimationFrame(function look() {
+    const ring = document.querySelector('.hold-ring');
+    if (!ring && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
+    const hint = ring && ring.parentElement.textContent + '|' + ring.parentElement.parentElement.textContent;
+    b.value = 0; b.pressed = false;
+    if (!ring) failed(Error('no ring'));
+    else requestAnimationFrame(() => requestAnimationFrame(() => done(hint)));
+  });
+}), button);
+
+test('a ring shows a hold; letting go early does neither the hold nor the tap (#832)', async ({page}, info) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000')); // Time to let go, also on a slow machine.
+  await enter(page,1920,1080,'fixture world use');
+  await face(page,1);
+  await expect(line(page)).toHaveText('R3 · Open');
+  const door = () => page.evaluate(() => window.jameraWorld.getTile(101,100,7).items.map(i => i.id).join());
+  const closed = await door();
+  expect(await letGoAtRing(page,11)).toContain('R3|');
+  await expect(page.locator('.hold-ring')).toHaveCount(0);
+  await expect(page.locator('.action-sheet')).toHaveCount(0);
+  expect(await door()).toBe(closed);
+  // L3 has no hint on the screen: one shows while it is held.
+  expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
+  await expect(page.locator('.controller-hud-notes')).not.toContainText('Stop attacking');
+  // A tap and a full hold right after it still work.
+  await expect(line(page)).toHaveText('R3 · Open');
+  await shortInteract(page);
+  await expect.poll(door).not.toBe(closed);
+  const actions = await sheet(page);
+  await expect(actions).toBeVisible();
+  await page.screenshot({path:info.outputPath('after-hold.png')});
+});

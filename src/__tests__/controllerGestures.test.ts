@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { gestureFrame, defaultGestures, GESTURE_HOLD_MS } from '../lib/gamepad/gestures';
+import { gestureFrame, defaultGestures, pollGesture } from '../lib/gamepad/gestures';
+import { DEFAULT_HOLD_MS, RING_MS } from '../lib/gamepad/holdTime';
 import type { Snapshot, Button } from '../lib/gamepad/mapping';
 
 function driver(classic = false) {
@@ -18,7 +19,7 @@ it('a short L3 press selects once on release and a long hold only stops', () => 
   expect(frame(100)).toEqual(['action:next']);
   expect(frame(150)).toEqual([]);
   frame(200,['l3']);
-  expect(frame(200 + GESTURE_HOLD_MS,['l3'])).toEqual(['action:stop']);
+  expect(frame(200 + DEFAULT_HOLD_MS,['l3'])).toEqual(['action:stop']);
   expect(frame(1200,['l3'])).toEqual([]);
   expect(frame(1300)).toEqual([]);
 });
@@ -26,7 +27,7 @@ it('a short L3 press selects once on release and a long hold only stops', () => 
 it('does not infer a hold from a slow frame that first samples a release', () => {
   const {frame} = driver();
   frame(20,['l3']);
-  expect(frame(GESTURE_HOLD_MS+40)).toEqual(['action:next']);
+  expect(frame(DEFAULT_HOLD_MS+40)).toEqual(['action:next']);
 });
 
 it('cancels an armed hold across a menu change, modifier change or disconnect', () => {
@@ -103,4 +104,46 @@ it('releases a short chord exactly once when its modifier and click lift togethe
   expect(frame(0, ['l1','l3'])).toEqual([]);
   expect(frame(100)).toEqual(['action:stop']);
   expect(frame(200)).toEqual([]);
+});
+
+it.each([[199,'action:next'],[200,null],[499,null]])('L3 let go after %i ms', (ms, fires) => {
+  const {frame} = driver();
+  frame(0,['l3']);
+  frame(ms,['l3']);
+  expect(frame(ms + 1)).toEqual(fires ? [fires] : []);
+});
+
+it('fires the hold at 500 ms, once, and nothing on release', () => {
+  const {frame} = driver();
+  frame(0,['l3']);
+  expect(frame(499,['l3'])).toEqual([]);
+  expect(frame(500,['l3'])).toEqual(['action:stop']);
+  expect(frame(900,['l3'])).toEqual([]);
+  expect(frame(910)).toEqual([]);
+});
+
+it('counts quick taps right before and right after a hold', () => {
+  const {frame} = driver();
+  frame(0,['l3']);
+  expect(frame(60)).toEqual(['action:next']);
+  frame(80,['l3']); frame(300,['l3']);
+  expect(frame(580,['l3'])).toEqual(['action:stop']);
+  expect(frame(600)).toEqual([]);
+  frame(620,['l3']);
+  expect(frame(680)).toEqual(['action:next']);
+});
+
+it('a button with one action never waits and is never cancelled by a slow release', () => {
+  const one = {press:'exura', hold:''};
+  const down = pollGesture(undefined,'cross',true,true,one,0);
+  expect(down.binding).toBe('exura');
+  const held = pollGesture(down.down,'cross',true,true,one,RING_MS + 50);
+  expect(held.down?.ring).toBeUndefined();
+});
+
+it('waits as long as the player chose', () => {
+  const both = {press:'a', hold:'b'};
+  const down = pollGesture(undefined,'cross',true,true,both,0,300).down;
+  expect(pollGesture(down,'cross',true,true,both,299,300).binding).toBeUndefined();
+  expect(pollGesture(down,'cross',true,true,both,300,300).binding).toBe('b');
 });

@@ -125,6 +125,11 @@
   background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
 .controller-world-action { white-space:pre-line }
 .controller-hud-loot .gp-key, .controller-r3 .gp-key { margin-right:calc(8*var(--gp-u)) }
+/* A hold on its way (#832): a ring goes around the button and is full when the hold counts. */
+[data-hold] { position:relative }
+.hold-ring { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none }
+.hold-ring path { fill:none; stroke:var(--gp-selected); stroke-width:3; stroke-linecap:round; stroke-dasharray:1 1; stroke-dashoffset:1; animation:hold-ring linear both }
+@keyframes hold-ring { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
 /* What R3 does: one line that never moves. The chat ends above it (GlanceChatOverlay). */
 .controller-r3 { position:fixed; left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(20*var(--gp-u)));
   display:flex; align-items:center; box-sizing:border-box; max-width:max(200px,calc(410*var(--gp-u))); height:calc(34*var(--gp-u)); min-height:26px; margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u));

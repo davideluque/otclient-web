@@ -1,6 +1,7 @@
 import { defaultGestures, gestureFrame, stickDirection, tapFrame, turnBindings, type Tap, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { spellByWords } from '../spells';
 import { namedAction } from './actions';
+import { DEFAULT_HOLD_MS, type Holding } from './holdTime';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
 import type { WalkDirection } from '../net/common/types';
@@ -52,6 +53,8 @@ export interface Mapping {
   retryCastAt: number;
   layer: number;
   gestures?: ReturnType<typeof gestureFrame>;
+  /** A press on its way to a hold, once its ring shows. */
+  holding?: Holding | null;
   /** L1 or L2 pressed alone a moment ago. */
   tap?: Tap | null;
 }
@@ -216,7 +219,7 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * With L2 held the right stick walks diagonally instead (#778).
  * `loot`: a body waits, so a new press of cross loots instead of casting (#770).
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -269,11 +272,15 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
   const allowGesture = !transition && mode !== 'ui' && !pressed.has('options') && !pressed.has('create');
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
-  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim');
+  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs);
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
   const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture, now);
   const panePress: Mapping['panePress'] = {};
+  let holding: Holding | null = null;
+  for (const down of Object.values(gestureState.down)) {
+    if (down.ring && !down.finished) holding = {button:down.key, binding:gestures[down.key].hold, since:down.since};
+  }
   if (mode === 'pane') {
     for (const button of paneButtons) {
       const old = prev.panePress?.[button];
@@ -281,8 +288,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const key = (pressed.has('l1') ? 'l1:' : '')+button;
       const choice = button === 'cross' ? {press:'pane:use',hold:'pane:options'} :
         pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold:'pane:close'};
-      const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now);
+      const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now,holdMs);
       if (result.down) panePress[button] = result.down;
+      if (result.down?.ring && !result.down.finished) holding = {button, binding:choice.hold, since:result.down.since};
       if (result.binding) actions.push(result.binding as PaneAction);
     }
   }
@@ -337,5 +345,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const opensOverlay = actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { panePress, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
+  return { panePress, holding, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
 }

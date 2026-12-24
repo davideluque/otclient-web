@@ -98,7 +98,7 @@ export async function press(page, index, held = true) {
   }), {index,held});
 }
 // Release on the next sampled frame, even when software rendering stalls.
-// A round trip to the test runner while down could turn a tap into a 450 ms hold.
+// A round trip to the test runner while down could turn a tap into a hold.
 export async function tap(page, index) {
   await page.evaluate(index => new Promise(done => {
     const button = window.testPad.buttons[index];

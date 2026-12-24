@@ -79,6 +79,7 @@ import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
+import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../gamepad/holdTime';
 import { hudSkillSettings } from '../hudSkills';
 import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice } from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
@@ -541,6 +542,10 @@ const login = mountLoginScreen(root, {
           options:familyOptions.map((label,value) => ({value,label})),
           get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
           set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
+        {kind:'choice' as const, group:'Buttons', defaultValue:DEFAULT_HOLD_MS, label:'How long to hold',
+          hint:'A ring fills around the button while you hold it. Let go before it is full and nothing happens.',
+          options:HOLD_CHOICES.map(ms => ({value:ms, label:ms / 1000 + ' s'})),
+          get:()=>controller?.holdMs ?? DEFAULT_HOLD_MS, set:(ms:number)=>controller?.changeHoldMs(ms)},
         {kind:'action' as const, group:'Buttons', label:'Test the buttons',hint:'See what the game receives when you press each button.',
           run:(button:HTMLButtonElement)=>controller?.showTester(button)},
         {kind:'action' as const, group:'Buttons', label:'Show the spell sets tip again',hint:'Explains again how to reach your other spells and the full layout.',

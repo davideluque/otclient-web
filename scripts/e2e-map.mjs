@@ -58,9 +58,9 @@ test('the controller opens the map, moves it, changes floor and walks to a place
 
   // Far outside what was explored.
   await stick(page,-1,-1);
-  // A slow machine draws, and so moves the map, only a few times a second.
-  await expect.poll(() => colours(page),{timeout:20_000}).toBeLessThanOrEqual(1);
-  await page.waitForTimeout(500);
+  // A slow machine draws, and so moves the map, only a few times a second. Some 10 tiles around the player are explored.
+  const start = await at(page);
+  await expect.poll(async () => start[0] - parseInt(await map.locator('.map-view').getAttribute('data-shows')),{timeout:30_000}).toBeGreaterThan(25);
   await stick(page,0,0);
   await tap(page,X);
   await expect(note).toHaveText('You have not been there yet.');

@@ -272,7 +272,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim');
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
-  const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture && mode === 'game', now);
+  const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture, now);
   const panePress: Mapping['panePress'] = {};
   if (mode === 'pane') {
     for (const button of paneButtons) {

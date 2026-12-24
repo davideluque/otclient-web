@@ -124,7 +124,8 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   title.textContent = 'Battle';
   let shownKeys = '';
   function setKeys(keys: TargetKeys | null): void {
-    const wanted = [keys?.previous ?? '', keys?.next ?? ''];
+    // The narrow header has room for "L1" or "✕", not for "Right stick →" or a combination.
+    const wanted = [keys?.previous, keys?.next].map(name => name && name.length <= 3 ? name : '');
     if (wanted.join('|') === shownKeys) return;
     shownKeys = wanted.join('|');
     title.replaceChildren('Battle');

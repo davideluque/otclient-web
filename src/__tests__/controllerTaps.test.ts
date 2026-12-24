@@ -1,4 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { createBattleList } from '../lib/battleList';
 import { idle, mapFrame, type Button, type Mode } from '../lib/gamepad/mapping';
 import { defaultGestures, TAP_MS } from '../lib/gamepad/gestures';
 
@@ -65,13 +67,35 @@ describe('a short tap on L1 or L2 (#811, #821)', () => {
     expect(frame(90, [], {left: [1, 0]})).toEqual(['next']);
   });
 
-  it('does nothing in a menu or a pane, also not when it closes during the tap', () => {
-    for (const mode of ['ui', 'pane'] as const) {
-      const frame = pad();
-      frame(10, ['l1'], {mode});
-      expect(frame(60, [], {mode})).toEqual([]);
-      frame(70, ['l1'], {mode}); frame(80, ['l1']);
-      expect(frame(100, [])).toEqual([]);
-    }
+  it('does nothing in a menu, also not when it closes during the tap', () => {
+    const frame = pad();
+    frame(5, [], {mode: 'ui'}); frame(10, ['l1'], {mode: 'ui'});
+    expect(frame(60, [], {mode: 'ui'})).toEqual([]);
+    frame(70, ['l1'], {mode: 'ui'}); frame(80, ['l1']);
+    expect(frame(100, [])).toEqual([]);
+  });
+
+  it('goes on beside a selected pane, but not as part of the pane\'s own combination', () => {
+    const frame = pad();
+    frame(5, [], {mode: 'pane'}); frame(10, ['l2'], {mode: 'pane'});
+    expect(frame(60, [], {mode: 'pane'})).toEqual(['next']);
+    frame(100, ['l1'], {mode: 'pane'});
+    expect(frame(110, ['l1', 'circle'], {mode: 'pane'})).toEqual(['pane:up']);
+    expect(frame(140, ['l1'], {mode: 'pane'})).toEqual([]);
+    expect(frame(160, [], {mode: 'pane'})).toEqual([]);
+  });
+});
+
+describe('the Battle header', () => {
+  it('draws the short button names around the title and leaves long ones out', () => {
+    const list = createBattleList({onSelect: () => {}});
+    const title = () => [...list.el.querySelector('.battle-title')!.childNodes].map(n => n.textContent);
+    list.setKeys({previous: 'L1', next: 'L2'});
+    expect(title()).toEqual(['L1', 'Battle', 'L2']);
+    list.setKeys({previous: 'Right stick ←', next: 'L3'});
+    expect(title()).toEqual(['Battle', 'L3']);
+    list.setKeys(null);
+    expect(title()).toEqual(['Battle']);
+    list.destroy();
   });
 });

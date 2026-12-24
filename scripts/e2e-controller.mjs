@@ -341,6 +341,20 @@ test('pad navigation keeps editable fields unfocused and pointer entry stays nat
   await expect(account).toHaveValue('123');
 });
 
+test('a tap on L2 and L1 steps through the targets, and the Battle pane shows it', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await fallbackSession(page);
+  await openMenu(page);
+  await page.getByRole('button',{name:'Battle',exact:true}).click();
+  const battle = page.locator('.battle-list');
+  await expect(battle).toBeVisible();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await tap(page,6);
+  await expect(battle.locator('.entry.targeted')).toHaveCount(1);
+  await expect(battle.locator('.battle-title .gp-key')).toHaveText(['L1','L2']);
+  if (process.env.SHOT) await page.screenshot({path:process.env.SHOT});
+});
+
 test('TV battle list clears the minimap and combat modes are available in Settings', async ({page}, info) => {
   test.setTimeout(90000);
   await fallbackSession(page);

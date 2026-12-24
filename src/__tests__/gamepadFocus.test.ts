@@ -28,15 +28,16 @@ it('does not search rendered chat history for navigation surfaces', async () => 
 });
 
 it('stops watching a list that its panel replaced, and the last one when it closes', () => {
+  const scrolls = (stop: { mock: { calls: unknown[][] } }) => stop.mock.calls.filter(([type]) => type === 'scroll').length;
   const panel = dialog('Lists');
   const first = panel.list(), stopFirst = vi.spyOn(first, 'removeEventListener');
   first.remove();
   const second = panel.list(), stopSecond = vi.spyOn(second, 'removeEventListener');
-  expect(stopFirst).toHaveBeenCalledOnce();
+  expect(scrolls(stopFirst)).toBe(1);
   expect(stopSecond).not.toHaveBeenCalled();
   panel.close();
-  expect(stopFirst).toHaveBeenCalledOnce();
-  expect(stopSecond).toHaveBeenCalledOnce();
+  expect(scrolls(stopFirst)).toBe(1);
+  expect(scrolls(stopSecond)).toBe(1);
 });
 
 it('clicking a hint of the text keyboard presses its key', () => {

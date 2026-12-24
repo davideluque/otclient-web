@@ -220,7 +220,11 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
 
   const outOfView = (row: HTMLElement): boolean => {
     const list = entriesEl.getBoundingClientRect(), at = row.getBoundingClientRect();
-    return at.top < list.top || at.bottom > list.bottom;
+    if (at.top < list.top || at.bottom > list.bottom) return true;
+    // Half of the 3em fade is too faint to read (gamePanel.css).
+    const faint = 1.5 * (parseFloat(getComputedStyle(entriesEl).fontSize) || 0), middle = at.top + at.height / 2;
+    return entriesEl.scrollTop > 1 && middle < list.top + faint
+      || entriesEl.scrollTop + entriesEl.clientHeight < entriesEl.scrollHeight - 1 && middle > list.bottom - faint;
   };
   const rows = new Map<number, ReturnType<typeof createRow>>();
   const empty = document.createElement('div');

@@ -39,6 +39,11 @@ describe('createBattleList', () => {
     try {
       expect(sorted(50)).toBe(0);
       expect(sorted(200)).toBe(165);
+      expect(sorted(68)).toBe(0); // The last row of a list that ends here is not faded.
+      Object.defineProperties(entriesEl, {clientHeight: {value:100}, scrollHeight: {value:300}});
+      entriesEl.style.fontSize = '16px';
+      expect(sorted(50)).toBe(0);
+      expect(sorted(68)).toBe(33);
     } finally { document.documentElement.classList.remove('pad-input'); list.destroy(); }
   });
 

@@ -188,6 +188,36 @@ describe('the shop with a controller that lacks buttons (#781)', () => {
     expect(t.onTrade).toHaveBeenCalledWith('buy', expect.objectContaining({ name: 'Rope' }), 1);
   });
 
+  it('lets the TV remote reach Buy and Sell: its arrows come as pad input without shoulder buttons', () => {
+    const t = open();
+    const arrow = (input: PadInput) =>
+      t.pane.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false, keys: true } }));
+    arrow('up');
+    expect(document.activeElement).toBe(tab(t, 'buy'));
+    arrow('right');
+    expect(tab(t, 'sell').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('stays on Buy and Sell when the server sends new numbers: the next press must not trade', () => {
+    setMissingButtons(['l1', 'r1']);
+    const t = open();
+    t.press('up'); t.press('right');
+    t.pane.update(shop({ money: 90 }));
+    expect(document.activeElement).toBe(tab(t, 'sell'));
+    t.press('activate');
+    expect(t.onTrade).not.toHaveBeenCalled();
+    t.press('up'); t.pane.update(shop({ money: 80 })); t.press('left');
+    expect(tab(t, 'buy').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('with only L1, pressing it on Sell stands on Buy', () => {
+    setMissingButtons(['r1']);
+    const t = open();
+    t.press('up'); t.press('right'); t.press('l1');
+    expect(tab(t, 'buy').getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(tab(t, 'buy'));
+  });
+
   it('with both shoulder buttons Up from the first row still goes round to the last', () => {
     const t = open();
     t.press('up');

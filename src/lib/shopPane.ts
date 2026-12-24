@@ -200,14 +200,13 @@ export function createShopPane(
   function across(by: 1 | -1, repeat: boolean): void {
     if (!onTabs()) { step(by, repeat); return; }
     setSide(by < 0 ? 'buy' : 'sell');
-    tabOf(side).focus();
   }
   const intoList = (): void => list.focus({ preventScroll: true });
 
   el.addEventListener('pad-input', event => {
-    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
+    const { input, repeat, keys } = (event as CustomEvent<PadInputDetail>).detail;
     switch (input) {
-      case 'up': up(repeat, padHas('l1') && padHas('r1')); break;
+      case 'up': up(repeat, !keys && padHas('l1') && padHas('r1')); break;
       case 'down': if (onTabs()) intoList(); else move(1, repeat); break;
       case 'left': case 'l2': across(-1, repeat); break;
       case 'right': case 'r2': across(1, repeat); break;
@@ -337,6 +336,7 @@ export function createShopPane(
   /** Rebuilds the rows of the open tab, keeping the selected entry. */
   function fill(): void {
     if (!shop) return;
+    const standing = onTabs();
     entries = shop.items.filter(item => priceOf(item) > 0);
     // What the player can sell comes first.
     if (side === 'sell') entries = [...entries.filter(owned), ...entries.filter(item => !owned(item))];
@@ -358,7 +358,8 @@ export function createShopPane(
     soldAt = side === 'sell' && now && owned(now) ? entries.indexOf(now) : -1;
     draw();
     reveal();
-    if (padInput()) list.focus();
+    // The server's news may come while the player stands on Buy or Sell: they stay there.
+    if (standing) tabOf(side).focus(); else if (padInput()) list.focus();
   }
 
   const stopPad = onPadChange(() => { if (shop) draw(); });

@@ -18,7 +18,7 @@ export interface Snapshot {
 export type Mode = 'game' | 'ui' | 'pane';
 export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
-  | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
+  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -218,8 +218,10 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * walk; the turn is sent when the walk stops and before a facing spell.
  * With L2 held the right stick walks diagonally instead (#778).
  * `loot`: a body waits, so a new press of cross loots instead of casting (#770).
+ * `holds`: whether cross or circle has a second job when held in the panel or
+ * container window in front (#832). Without one it acts on the press.
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS, paneHolds: (button: 'cross' | 'circle') => boolean = () => true): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -288,7 +290,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const old = prev.panePress?.[button];
       if (!pressed.has(button) && !old) continue;
       const key = (pressed.has('l1') ? 'l1:' : '')+button;
-      const hold = !paneHolds(button) ? '' : button === 'cross' ? 'pane:options' : 'pane:close';
+      const hold = holds?.(button) === false ? '' : button === 'cross' ? 'pane:options' : 'pane:close';
       const choice = button === 'cross' ? {press:'pane:use',hold} :
         pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold};
       const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now,holdMs);
@@ -297,15 +299,29 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       if (result.binding) actions.push(result.binding as PaneAction);
     }
   }
+  // Moving on before the button is up: the press belongs to what was selected when it went down.
+  let movedOn = false;
+  const uiPresses: Action[] = [];
+  for (const button of mode === 'ui' ? ['circle','cross'] as const : []) {
+    const old = prev.panePress?.[button], down = pressed.has(button);
+    if (!down && !old) continue;
+    const hold = holds?.(button) ? 'hold-' + button : '';
+    const choice = {press:button === 'cross' ? 'activate' : 'back', hold}, key = 'ui:' + (hold || button);
+    const moves = down && !!old && !old.finished && direction !== null && direction !== prev.direction;
+    const result = pollGesture(old,key,down && !moves,!transition,choice,now,holdMs);
+    if (moves) panePress[button] = {...old,finished:true}; else if (result.down) panePress[button] = result.down;
+    if (hold && result.down?.ring && !result.down.finished) holding.push({button, binding:hold, since:result.down.since});
+    if (result.binding) { uiPresses.push(result.binding as Action); movedOn ||= moves; }
+  }
   let repeatAt = prev.repeatAt;
   let repeatingSlots = 0;
   if (lookTurn !== null) actions.push({ turn: lookTurn });
   if (mode === 'ui') {
     if (edge('options')) actions.push('menu');
     else if (edge('create')) actions.push('sheet');
-    else if (edge('circle')) actions.push('back');
-    else if (edge('cross')) actions.push('activate');
-    else if (direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {
+    else actions.push(...uiPresses);
+    const steps = direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt);
+    if (steps && (!actions.length || movedOn)) {
       // A held direction repeats; menus such as Settings treat a repeat differently from a new press.
       actions.push(direction === prev.direction ? { focus: direction, repeat: true } : { focus: direction });
       repeatAt = now + (direction !== prev.direction ? 380 : 150);

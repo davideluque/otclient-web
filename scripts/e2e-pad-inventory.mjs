@@ -1,11 +1,20 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, select, tap } from './controller-flow.mjs';
+import { fakeController, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // #749, #464: with only the controller, open the inventory, wear and take off,
 // split a stack, move between bags, pick up from the floor, drop, and eat.
 
 const A = 0, B = 1, X = 2, L1 = 4, R1 = 5, L2 = 6, DOWN = 13, LEFT = 14, RIGHT = 15, TOUCHPAD = 17;
+
+/** Holds cross on the selected item until it is in the hand. Letting go does nothing more. */
+async function pickUp(page) {
+  const hints = page.locator('.inventory-screen .gp-hints');
+  await press(page,A);
+  try { await expect(hints).toContainText('Cancel'); }
+  finally { await press(page,A,false); }
+  await expect(hints).toContainText('Cancel');
+}
 
 /** Logs in with the pad and asks the mock for its bags. `delay` holds every message back by that many ms, each way. */
 async function enter(page, delay = 0) {
@@ -55,7 +64,7 @@ test('carry everything with the controller', async ({page}) => {
   await expect(tab).toHaveText('Backpack');
   const pack = await screen.locator('.inv-cell.selected').getAttribute('data-place');
   await expect(filled(pack)).toHaveCount(3);
-  await expect(hints).toContainText('Pick up');
+  await expect(hints).toContainText('hold: Move');
   if (process.env.SHOT) await page.screenshot({path:process.env.SHOT});
   const box = await screen.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -64,8 +73,8 @@ test('carry everything with the controller', async ({page}) => {
   // Choose 35 of the forty with L2, pick them up and change your mind.
   for (let i = 0; i < 5; i++) await tap(page,L2);
   await expect(screen.locator('output')).toHaveText('Selected: 35 of 40');
-  await tap(page,X);
-  await expect(hints).toContainText('Cancel');
+  await pickUp(page);
+  if (process.env.SHOT) await page.screenshot({path:process.env.SHOT.replace('.png','-carry.png')});
   await tap(page,B); // Cancel keeps everything where it was.
   await expect(screen).toBeVisible();
   await expect(cell(pack,0).locator('b')).toHaveText('40');
@@ -83,10 +92,10 @@ test('carry everything with the controller', async ({page}) => {
   await expect(tab).toHaveText('Backpack');
   await tap(page,LEFT); await tap(page,LEFT);
   for (let i = 0; i < 5; i++) await tap(page,L2);
-  await tap(page,X);
+  await pickUp(page);
   await tap(page,RIGHT); await tap(page,RIGHT);
   await expect(hints).toContainText('Put inside');
-  await tap(page,X);
+  await tap(page,A); // One press puts it down.
   await expect(cell(pack,0).locator('b')).toHaveText('5');
   await tap(page,RIGHT); await tap(page,RIGHT);
   await tap(page,A);
@@ -100,7 +109,7 @@ test('carry everything with the controller', async ({page}) => {
   await tap(page,A);
   await expect(filled(pack)).toHaveCount(2);
 
-  // Floor: the cursor starts on what lies there; two presses put it in the backpack.
+  // Floor: the cursor starts on what lies there; two presses of square still put it in the backpack.
   await tap(page,L1);
   await expect(tab).toHaveText('Floor');
   await expect(filled('floor')).toHaveCount(1);
@@ -108,19 +117,20 @@ test('carry everything with the controller', async ({page}) => {
   await expect(filled('floor')).toHaveCount(0);
   await expect(filled(pack)).toHaveCount(3);
 
-  // Wear it in the left hand, then take it off again: two presses.
+  // Wear it in the left hand, then take it off again: a hold and a press.
   await tap(page,R1);
-  await tap(page,X);
+  await pickUp(page);
   await tap(page,L1); await tap(page,L1);
   await expect(tab).toHaveText('Equipment');
   await tap(page,DOWN); await tap(page,LEFT);
   await expect(hints).toContainText('Wear');
-  await tap(page,X);
+  await tap(page,A);
   await expect(filled('worn')).toHaveCount(2);
   await expect(filled(pack)).toHaveCount(2);
   await tap(page,L1); await tap(page,L1);
   await tap(page,DOWN); await tap(page,LEFT);
-  await tap(page,X); await tap(page,X);
+  await pickUp(page);
+  await tap(page,A);
   await expect(filled('worn')).toHaveCount(1);
   await expect(filled(pack)).toHaveCount(3);
 
@@ -146,6 +156,19 @@ test('carry everything with the controller', async ({page}) => {
   await tap(page,TOUCHPAD);
   await expect(screen).toHaveCount(0);
   await expect(page.locator('.container-pane .window')).toHaveCount(0);
+
+  // Inside the bag a tap on circle goes one step back; a hold closes the bag, the backpack and the screen.
+  await tap(page,TOUCHPAD);
+  await expect(filled(pack)).toHaveCount(3);
+  for (let i = 0; i < 4 && !(await hints.textContent()).includes('Open'); i++) await tap(page,RIGHT);
+  await tap(page,A);
+  await expect(tab).toHaveText('Bag');
+  await expect(hints).toContainText('Back to backpack, hold: Close');
+  await press(page,B);
+  try { await expect(screen).toHaveCount(0); }
+  finally { await press(page,B,false); }
+  await expect(page.locator('.container-pane .window')).toHaveCount(0);
+  await expect(page.locator('.game-menu-pane')).toHaveCount(0); // Letting go reaches nothing behind it.
 });
 
 // #800: using a backpack that is open closes it, and the server ignores a second use within 200 ms.

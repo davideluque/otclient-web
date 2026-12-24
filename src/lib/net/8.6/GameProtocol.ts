@@ -193,6 +193,7 @@ export class GameProtocol implements GameProtocolSpec {
 
     this.player = {
       spellMana,
+      strikesFollowTarget: true,
       parseStats: parsePlayerStats,
       parseSkills: parsePlayerSkills,
       parseIcons: parsePlayerIcons,

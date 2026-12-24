@@ -545,6 +545,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         pendingFace.retryAt = now + 300;
       }
     }
+    let turned: Direction | undefined;
+    // A turn sent just before the cast is not in the world yet: the cast is told where it will face.
+    const castFacing = (words: string, facing?: Direction) => facing === undefined ? combat?.cast(words) : combat?.cast(words, facing);
     for (const action of next.actions) {
       if (tester && ui === tester.el) {
         // Options + ○ in either order, including the same frame.
@@ -552,8 +555,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         continue;
       }
       if (typeof action === 'object') {
-        if ('cast' in action) combat?.cast(action.cast);
-        else if ('turn' in action) turn(action.turn);
+        if ('cast' in action) castFacing(action.cast, turned ?? pendingFace?.direction);
+        else if ('turn' in action) { turn(action.turn); turned = action.turn; }
         else if ('paneMove' in action) { if (!recentRemote(arrowKeys[action.paneMove])) focusedPane?.move(action.paneMove); }
         else if (ui?.dataset.padStick !== undefined && !(['up','right','down','left'] as const).some(button => next.pressed.has(button))) continue;
         else if (ui && !arrowsMove && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);

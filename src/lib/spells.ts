@@ -24,6 +24,8 @@ export interface SpellDef {
   parameter?: 'player name' | 'creature name' | 'up or down';
   /** Aimed where the caster faces (direction="1" in the server's spells.xml). */
   facing?: true;
+  /** Hits one creature: the tile in front, or on servers that do so the attack target. */
+  strike?: true;
 }
 
 /**
@@ -87,9 +89,9 @@ export const SPELLS: readonly SpellDef[] = [
   // Attack
   { words: 'exori', name: 'Berserk', icon: '⚔️', cooldownMs: 4000 },
   { words: 'exori sonu', name: 'Berserk Paladin', icon: '🏹', cooldownMs: 4000 },
-  { words: 'exori mort', name: 'Force Strike', icon: '💀', cooldownMs: 2000, facing: true },
-  { words: 'exori vis', name: 'Energy Strike', icon: '⚡', cooldownMs: 2000, facing: true },
-  { words: 'exori flam', name: 'Flame Strike', icon: '🔥', cooldownMs: 2000, facing: true },
+  { words: 'exori mort', name: 'Force Strike', icon: '💀', cooldownMs: 2000, facing: true, strike: true },
+  { words: 'exori vis', name: 'Energy Strike', icon: '⚡', cooldownMs: 2000, facing: true, strike: true },
+  { words: 'exori flam', name: 'Flame Strike', icon: '🔥', cooldownMs: 2000, facing: true, strike: true },
   { words: 'exevo flam hur', name: 'Fire Wave', icon: '🌊', cooldownMs: 4000, facing: true },
   { words: 'exevo mort hur', name: 'Energy Wave', icon: '🌩️', cooldownMs: 4000, facing: true },
   { words: 'exevo vis lux', name: 'Energy Beam', icon: '📡', cooldownMs: 4000, facing: true },

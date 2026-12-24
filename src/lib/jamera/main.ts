@@ -414,7 +414,8 @@ const login = mountLoginScreen(root, {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
     }, () => readManualDirection() !== null);
-    teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop());
+    teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
+      text => teardownChat?.showGameMessage('statusSmall', text));
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
     teardownChat = bindChat(client, document.body, {
@@ -546,7 +547,7 @@ const login = mountLoginScreen(root, {
         { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls,
           hint: 'Your character walks after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: hidesTouchControls, hint: 'Stops you from attacking other players by accident.',
+        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: hidesTouchControls, hint: 'Stops an attack, a rune or a strike hotkey aimed at a player you are not fighting. Area spells can still hit players and give you a skull.',
           get: () => teardownCombatModes?.modes.state.secure ?? true,
           set: (on: boolean) => teardownCombatModes?.update({secure:on}) },
       ],

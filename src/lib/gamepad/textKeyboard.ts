@@ -34,14 +34,16 @@ export function textEntry(field: Field, closed?: () => void): void {
   const secret = field instanceof HTMLInputElement && field.type === 'password';
   const spaces = !numeric && field.dataset.padNoSpace === undefined;
   const next = field.dataset.padNext;
-  const hints: Hint[] = [[['square'], 'Delete', 'Delete all']];
-  if (!numeric) hints.push([['l1'], 'Capitals'], [['l2'], 'Symbols']);
-  if (spaces) hints.push([['r1'], 'Space']);
-  if (secret) hints.push([['r2'], 'Show']);
-  if (next) hints.push([['triangle'], next], [['options'], 'Done']);
-  else hints.push([['triangle', 'options'], 'Done']);
-  hints.push([['circle'], 'Back']);
-  const panel = dialog(field.getAttribute('aria-label') || 'Enter text', hints);
+  const hintsFor = (symbols: boolean): Hint[] => [
+    [['square'], 'Delete', 'Delete all'],
+    ...numeric || symbols ? [] : [[['l1'], 'Capitals']] as const,
+    ...numeric ? [] : [[['l2'], symbols ? 'Letters' : 'Symbols']] as const,
+    ...spaces ? [[['r1'], 'Space']] as const : [],
+    ...secret ? [[['r2'], 'Show']] as const : [],
+    ...next ? [[['triangle'], next], [['options'], 'Done']] as const : [[['triangle', 'options'], 'Done']] as const,
+    [['circle'], 'Back'],
+  ];
+  const panel = dialog(field.getAttribute('aria-label') || 'Enter text', hintsFor(false));
   panel.el.classList.add('pad-keyboard');
   if (field.dataset.padWords !== undefined) panel.el.classList.add('with-words');
 
@@ -86,6 +88,7 @@ export function textEntry(field: Field, closed?: () => void): void {
 
   function draw(focus?: string | { row: number; column: number }): void {
     grid.textContent = '';
+    panel.setHints(hintsFor(symbols));
     letters = [];
     // Only what is said gets words: a field for a password or a name does not ask for them.
     for (const words of field.dataset.padWords === undefined ? [] : [quickWords, savedPhrases()]) {
@@ -93,26 +96,35 @@ export function textEntry(field: Field, closed?: () => void): void {
       const line = row('pad-words');
       for (const word of words) panel.button(word, () => append(/\S$/.test(value) && word !== '?' ? ' ' + word : word), line);
     }
-    for (const chars of numeric ? NUMBERS : symbols ? SYMBOLS : LETTERS) {
+    const rows = (numeric ? NUMBERS : symbols ? SYMBOLS : LETTERS).map(chars => {
       const line = row('pad-chars');
       for (const char of chars) {
         const key = panel.button(char, () => append(capital(char)), line);
+        key.classList.add('pad-char');
         if (/[a-z]/.test(char)) letters.push({ key, char });
       }
-    }
-    const edit = row('pad-key-actions');
+      return line;
+    });
+    const finish = row('pad-key-actions');
+    // Beside the lowest characters, as on a phone: a row of their own would not fit with large text.
+    const [upper, lower] = numeric ? [finish, finish] : symbols ? [rows[3], rows[3]] : [rows[3], rows[4]];
+    const edit = (label: string, click: () => void, line: HTMLElement, shortcut?: string) => {
+      const key = panel.button(label, click, line);
+      key.classList.add('pad-edit');
+      if (shortcut) key.dataset.shortcut = shortcut;
+      return key;
+    };
     shift = null;
     if (!numeric) {
+      lower.prepend(edit(symbols ? 'Letters' : 'Symbols', () => { symbols = !symbols; draw(symbols ? 'Letters' : 'Symbols'); }, lower, 'l2'));
       if (!symbols) {
-        shift = panel.button('Shift', () => { locked = !locked; showCase(); }, edit);
-        shift.dataset.shortcut = 'l1';
+        shift = edit('Shift', () => { locked = !locked; showCase(); }, upper, 'l1');
+        upper.prepend(shift);
       }
-      panel.button(symbols ? 'Letters' : 'Symbols', () => { symbols = !symbols; draw(symbols ? 'Letters' : 'Symbols'); }, edit).dataset.shortcut = 'l2';
     }
-    if (spaces) panel.button('Space', () => append(' '), edit).dataset.shortcut = 'r1';
-    panel.button('Delete', () => { value = value.slice(0, -1); show(); }, edit).dataset.shortcut = 'square';
-    panel.button('Delete all', () => { value = ''; show(); }, edit);
-    const finish = row('pad-key-actions');
+    edit('Delete', () => { value = value.slice(0, -1); show(); }, upper, 'square');
+    edit('Delete all', () => { value = ''; show(); }, lower);
+    if (spaces) panel.button('Space', () => append(' '), finish).dataset.shortcut = 'r1';
     if (secret) {
       const reveal = panel.button('Show', () => { shown = !shown; reveal.setAttribute('aria-pressed', String(shown)); show(); }, finish);
       reveal.setAttribute('aria-pressed', String(shown));
@@ -123,8 +135,8 @@ export function textEntry(field: Field, closed?: () => void): void {
     panel.button('Cancel', () => panel.close(), finish).dataset.padBack = '';
     showCase();
     if (typeof focus === 'object') {
-      const line = grid.querySelectorAll('.pad-chars').item(Math.min(focus.row, grid.querySelectorAll('.pad-chars').length - 1));
-      (line.children.item(Math.min(focus.column, line.children.length - 1)) as HTMLElement).focus();
+      const keys = rows[Math.min(focus.row, rows.length - 1)].querySelectorAll<HTMLElement>('.pad-char');
+      keys[Math.min(focus.column, keys.length - 1)].focus();
       return;
     }
     const keys = Array.from(grid.querySelectorAll('button'));
@@ -133,8 +145,11 @@ export function textEntry(field: Field, closed?: () => void): void {
 
   /** L2 changes the page under the finger: the selection stays where it was. */
   function otherPage(): void {
-    const line = document.activeElement?.closest('.pad-chars') ?? null;
-    const at = line && { row: Array.from(grid.querySelectorAll('.pad-chars')).indexOf(line), column: Array.from(line.children).indexOf(document.activeElement!) };
+    const line = document.activeElement?.matches('.pad-char') ? document.activeElement.parentElement! : null;
+    const at = line && {
+      row: Array.from(grid.querySelectorAll('.pad-chars')).indexOf(line),
+      column: Array.from(line.querySelectorAll('.pad-char')).indexOf(document.activeElement!),
+    };
     const label = document.activeElement?.textContent ?? undefined;
     symbols = !symbols;
     draw(at ?? (label === 'Symbols' ? 'Letters' : label === 'Letters' ? 'Symbols' : label));

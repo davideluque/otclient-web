@@ -83,6 +83,6 @@ Left stick, right stick, L3 and Options work as always. When a monster hits you,
 | Talking to an NPC | ✕ say it, △ type, ○ says bye |
 | Chat | □ private chat, △ on a tab closes it, right stick scrolls |
 | Large map | ✕ walk there, □ back to you, L2 / R2 zoom |
-| Keyboard | □ delete, △ space, Options done, ○ cancel |
+| Keyboard | ✕ types, □ delete (hold 1 second: delete all), L1 capitals (hold; double tap locks), L2 letters / symbols, R1 space, R2 show the password (hold), △ and Options done, ○ cancel. In the login △ goes to the next field, then logs in |
 
 The line at the bottom of each panel always names its buttons.

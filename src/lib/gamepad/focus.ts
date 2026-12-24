@@ -117,11 +117,12 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
   document.body.appendChild(el);
   const cleanups: (() => void)[] = [];
   dialogCleanups.set(el, cleanups);
+  let setHints: (next: readonly Hint[]) => void = () => {};
   if (hints) {
     const line = document.createElement('p');
     line.className = 'gp-hints';
     el.appendChild(line);
-    const draw = () => showHints(line, buttonName, hints);
+    const draw = () => showHints(line, buttonName, hints!);
     line.addEventListener('pad-input', event => {
       const { input } = (event as CustomEvent<PadInputDetail>).detail;
       if (input === 'activate') return;
@@ -130,6 +131,7 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
       else el.querySelector<HTMLButtonElement>('[data-shortcut~="' + input + '"]')?.click();
     });
     draw();
+    setHints = next => { hints = next; draw(); };
     cleanups.push(onFamilyChange(draw), onPadChange(draw));
   }
   const button = (label: string, click: () => void, parent: HTMLElement = el) => {
@@ -144,6 +146,8 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
   const lists = new Map<HTMLElement, () => void>();
   cleanups.push(() => { for (const stop of lists.values()) stop(); });
   return { el, heading, button,
+    /** Other words for the buttons, when what they do changes. */
+    setHints: (next: readonly Hint[]) => setHints(next),
     /** The part that scrolls, without a scrollbar, when it is longer than the screen. */
     list(className = '') {
       // The spell editor replaces its list with every view.

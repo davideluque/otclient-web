@@ -6,7 +6,7 @@ let field: HTMLInputElement;
 let now = 0;
 const keyboard = () => document.querySelector<HTMLElement>('.pad-keyboard');
 const written = () => keyboard()!.querySelector('output')!.textContent;
-const rows = () => [...keyboard()!.querySelectorAll('.pad-chars')].map(row => row.textContent);
+const rows = () => [...keyboard()!.querySelectorAll('.pad-chars')].map(row => [...row.querySelectorAll('.pad-char')].map(key => key.textContent).join(''));
 const key = (label: string) => [...keyboard()!.querySelectorAll('button')].find(b => b.textContent === label);
 const frame = (...held: string[]) => { now += 50; return keyboardFrame(keyboard(), new Set(held), now); };
 const tap = (button: string) => { frame(button); frame(); };

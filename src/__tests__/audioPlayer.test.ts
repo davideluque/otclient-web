@@ -11,6 +11,7 @@ class FakeAudio {
   paused = true;
   onplaying: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onended: (() => void) | null = null;
   constructor() { channels.push(this); }
   play() { this.paused = false; return Promise.resolve(); }
   pause() { this.paused = true; }
@@ -213,6 +214,7 @@ it('fades out, changes the track and fades in, with one track at a time (#819)',
     expect(playing()[0].src).toContain('field.mp3');
     expect(playing()[0].volume).toBeGreaterThan(0);
     expect(playing()[0].volume).toBeLessThan(.5);
+    playing()[0].onended?.(); // The track runs out right now: the change still goes on.
     await vi.advanceTimersByTimeAsync(1500);
     expect(playing()).toHaveLength(1);
     expect(playing()[0].src).toContain('cave.mp3');

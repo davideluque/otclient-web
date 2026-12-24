@@ -54,6 +54,7 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     // A TV plays one track at a time and cuts the first off when a second
     // starts (#819): fade out, change, fade in.
     const from = old.level;
+    old.el.onended = null; // Its last seconds may run out during the fade: the change goes on.
     cancelFade = fade(fraction => { old.level = from*(1-fraction); refreshVolume(); },() => {
       cancelFade = null;
       silence(old);

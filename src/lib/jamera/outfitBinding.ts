@@ -43,7 +43,7 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
     panel = document.createElement('dialog');
     panel.setAttribute('aria-label','Change outfit');
     panel.className = 'outfit-dialog gp-panel gp-list';
-    panel.style.cssText = 'display:block;margin:auto;max-height:85vh';
+    panel.style.cssText = 'display:block;margin:auto';
     stopFade = watchFade(panel);
     const title = document.createElement('h2');
     title.className = 'gp-title';

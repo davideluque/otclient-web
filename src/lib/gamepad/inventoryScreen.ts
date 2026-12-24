@@ -405,7 +405,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     const own = make('div', 'inv-own', body);
     section('worn', own);
     section('floor', own);
-    for (const id of ids.slice(first, first + SHOWN)) section(id, body);
+    const shown = ids.slice(first, first + SHOWN);
+    el.style.setProperty('--inv-columns', String(WORN_COLUMNS + FLOOR_COLUMNS + CONTAINER_COLUMNS * shown.length));
+    for (const id of shown) section(id, body);
     for (const grid of body.querySelectorAll<HTMLElement>('.inv-grid')) {
       const chosen = grid.querySelector<HTMLElement>('.selected');
       if (chosen && grid.scrollHeight > grid.clientHeight) keepInView(grid, chosen); else updateFade(grid);

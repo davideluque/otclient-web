@@ -2,13 +2,46 @@ import { expect } from '@playwright/test';
 import { fakeController, openMenu, press, tap, tapStick } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
+/** What lies over the status area, or shows a panel behind it (#775). Dimming may only be under it. */
+async function overStatus(page) {
+  return page.evaluate(() => {
+    const hud = document.querySelector('.hud');
+    const parts = [...hud.querySelectorAll('.hud-level,.track,.num')];
+    // The status area lets clicks through, so it has to join the hit test for a moment.
+    for (const part of parts) part.style.pointerEvents = 'auto';
+    const found = new Set();
+    for (const part of parts) {
+      const r = part.getBoundingClientRect();
+      for (const x of [r.left+1, (r.left+r.right)/2, r.right-1]) for (const y of [r.top+1, r.bottom-1]) {
+        const stack = document.elementsFromPoint(x,y);
+        const own = stack.findIndex(el => hud.contains(el));
+        stack.forEach((el,i) => {
+          if (hud.contains(el) || el === document.body || el === document.documentElement || el.matches('canvas,#app')) return;
+          // The shade around a dialog is hit as the dialog itself; what counts is its panel.
+          const box = el.getBoundingClientRect();
+          if (el.matches('dialog') && (x < box.left || x > box.right || y < box.top || y > box.bottom)) return;
+          const colour = getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? [];
+          const alpha = colour.length === 4 ? Number(colour[3]) : 1;
+          // An open dialog takes the status area out of the hit test (own is -1).
+          if (i < own || alpha > .8) found.add((i < own ? 'over: ' : 'behind: ') + el.tagName.toLowerCase() + '.' + el.className);
+        });
+      }
+    }
+    for (const part of parts) part.style.pointerEvents = '';
+    return [...found];
+  });
+}
+
 export async function checkLayout(page, info, width, height) {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, r => r.fulfill({contentType:'application/octet-stream',body}));
   }
-  const shot = async name => page.screenshot({path:info.outputPath(name + '.png')});
+  const shot = async name => {
+    await page.screenshot({path:info.outputPath(name + '.png')});
+    if (await page.locator('.hud').isVisible()) expect.soft(await overStatus(page), name + ' leaves level, life, mana and experience free').toEqual([]);
+  };
   const safe = async locator => {
     await expect(locator).toBeVisible();
     const r = await locator.boundingBox();
@@ -121,6 +154,7 @@ export async function checkLayout(page, info, width, height) {
   await safe(outfit);
   await expect(page.locator('.tv-button-guide')).toBeVisible();
   await shot('outfit');
+  expect.soft(await outfit.evaluate(el => el.scrollHeight - el.clientHeight), 'the outfit window shows everything at once').toBeLessThanOrEqual(1);
   await tap(page,0);
   await expect(outfit.getByRole('combobox')).toHaveValue('129');
   await tap(page,1);

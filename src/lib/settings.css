@@ -44,6 +44,11 @@
 .settings-choice button:last-child { border-right-width:1px; border-radius:0 3px 3px 0 }
 html:not(.pad-input) .settings-choice button[aria-pressed=true] { background:var(--gp-key-edge); color:#fff }
 html:not(.pad-input) .selected .settings-choice button[aria-pressed=true] { background:var(--gp-selected); color:var(--gp-outline) }
+/* A long list shows only the chosen one too, between two steps wide enough for a finger. */
+html:not(.pad-input) .settings-choice.long { width:9.5em; margin:0 44px }
+.settings-choice.long button:not([aria-pressed=true]) { display:none }
+html:not(.pad-input) .settings-choice.long button { width:100%; border:1px solid var(--gp-frame); border-radius:3px }
+html:not(.pad-input) .settings-step { width:44px; color:var(--gp-text); font-size:calc(28*var(--gp-u)); line-height:1 }
 /* A controller steps through the choices: only the chosen one is in view. */
 .pad-input .settings-choice button { background:none; border:0; padding:0; color:inherit }
 .pad-input .settings-choice button:not([aria-pressed=true]) { display:none }

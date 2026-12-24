@@ -68,8 +68,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,5);
     await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
     await expect(selected(settings)).toContainText('Text size');
-    await expect(settings.locator('.settings-group:visible')).toHaveText(['Sizes','Light','Map and chat']);
-    for (let i=0; i<8 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
+    await expect(settings.locator('.settings-group:visible')).toHaveText(['Sizes','Under the bars','Light','Map and chat']);
+    for (let i=0; i<12 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
     await expect(selected(settings)).toContainText('Day and night');
     await expect(settings.locator('.settings-help')).toContainText('nights get dark');
     await tapStick(page,13);
@@ -146,6 +146,14 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await expect(settings.getByRole('switch',{name:'Tap to walk'})).toBeFocused();
     await expect(settings.locator('.gp-key')).toHaveCount(0);
     for (const name of ['Combat','Sound','Advanced','Display']) { await tab(settings,name).click(); await fits(settings); }
+    // Ten skills do not fit side by side: one is in view, with a step to either side.
+    const skill = settings.locator('.settings-row',{hasText:'First skill'});
+    await skill.getByRole('button',{name:'Next'}).click();
+    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Automatic');
+    await expect(page.locator('.hud-facts span')).toHaveCount(1);
+    await skill.getByRole('button',{name:'Previous'}).click();
+    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Off');
+    await expect(page.locator('.hud-facts span')).toHaveCount(0);
     const day = settings.getByRole('group',{name:'Day and night'});
     await day.getByRole('button',{name:'Fixed',exact:true}).click();
     await expect(settings.getByRole('slider',{name:'Brightness',exact:true})).toBeVisible();

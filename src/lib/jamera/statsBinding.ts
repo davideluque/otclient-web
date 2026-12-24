@@ -1,5 +1,6 @@
 import { createHud, type HudHandle } from '../hud';
-import { createSkillPane, SKILL_NAMES, type SkillPaneHandle } from '../skillPane';
+import { hudFacts, loadHudSkills } from '../hudSkills';
+import { createSkillPane, SKILL_NAMES, type SkillName, type SkillPaneHandle } from '../skillPane';
 import { createGameMenu, type GameMenuHandle, type GameMenuItem } from '../gameMenu';
 import type { PanelButtonName } from '../ui/gamePanel';
 import type { GameClient } from '../net/common/GameClient';
@@ -17,6 +18,8 @@ export interface StatsBindingHandle {
   readonly mana: number | null;
   /** Free capacity in whole ounces. */
   readonly capacity: number | null;
+  /** The choice of skills under the bars changed. */
+  drawFacts(): void;
   destroy(): void;
 }
 
@@ -50,6 +53,9 @@ export function bindStats(
   let hud: HudHandle | null = null;
   let pane: SkillPaneHandle | null = null;
   let paneOpen = false;
+  let magicLevel = 0;
+  const skillLevels = new Map<SkillName, number>();
+  const drawFacts = () => hud?.setFacts(hudFacts(loadHudSkills(), { magicLevel, capacity: capacity ?? 0, skills: skillLevels }));
 
   // The pane's own ✕ and the menu entry flip the SAME flag, so the next
   // menu tap re-opens instead of toggling into a hidden state.
@@ -73,6 +79,8 @@ export function bindStats(
     onStats?.(stats);
     if (!hud) hud = createHud(stats, parent);
     else hud.setStats(stats);
+    magicLevel = stats.magicLevel;
+    drawFacts();
     // The skills pane shows the character block from the same packet.
     if (!pane) pane = makePane();
     pane.setStats(stats);
@@ -82,7 +90,9 @@ export function bindStats(
     if (!pane) pane = makePane();
     for (const { key, name } of WIRE_TO_PANE) {
       pane.setSkill(name, skills[key].level, skills[key].percent);
+      skillLevels.set(name, skills[key].level);
     }
+    drawFacts();
   });
 
   const menu: GameMenuHandle = createGameMenu([
@@ -103,6 +113,7 @@ export function bindStats(
     get health() { return health; },
     get mana() { return mana; },
     get capacity() { return capacity; },
+    drawFacts,
     destroy: () => {
       dispatcher.off(op.PlayerStats);
       dispatcher.off(op.PlayerSkills);

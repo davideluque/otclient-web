@@ -1,5 +1,6 @@
 import './ui/gamePanel.css';
 import { createIcon } from './ui/icon';
+import type { HudFact } from './hudSkills';
 
 /**
  * HUD — level, health, mana and experience. Self-contained component
@@ -23,6 +24,8 @@ export interface HudStats {
 export interface HudHandle {
   readonly el: HTMLElement;
   setStats(stats: HudStats): void;
+  /** The line under the bars; empty takes it away. */
+  setFacts(facts: readonly HudFact[]): void;
   setVisible(visible: boolean): void;
   destroy(): void;
 }
@@ -68,6 +71,10 @@ function ensureStyles(): void {
     .hud .num small { font-size: inherit; }
     .hud .xp .num, .hud .hud-heart, .hud .hud-danger { display: none; }
 
+    .hud .hud-facts { position: absolute; top: calc(100% + 3px); left: 46px; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+    .hud .hud-facts b { font-weight: 800; color: #fff; }
+    .hud .hud-facts span + span { margin-left: 1em; }
+
     /* The big screen (#693): no box, the numbers beside the bars. --hud-u is one
        pixel of a 1280 by 720 page at the medium text and bar sizes (tv.css). */
     .tv-layout .hud {
@@ -95,6 +102,7 @@ function ensureStyles(): void {
     }
     .tv-layout .hud .hp .num { font-size: calc(26 * var(--hud-u)); }
     .tv-layout .hud .num small { font-size: calc(19 * var(--hud-u)); font-weight: 700; color: #ddd2ba; }
+    .tv-layout .hud .hud-facts { top: calc(76 * var(--hud-u)); left: calc(76 * var(--hud-u)); font-size: calc(20 * var(--hud-u)); line-height: calc(26 * var(--hud-u)); color: #ddd2ba; text-shadow: inherit; }
     .tv-layout .hud .hud-heart {
       width: calc(26 * var(--hud-u)); height: calc(26 * var(--hud-u)); margin-left: calc(12 * var(--hud-u)); vertical-align: middle; color: #e2493d;
     }
@@ -125,6 +133,7 @@ export function createHud(initial: HudStats, parent: HTMLElement = document.body
       <div class="hud-bar mp"><div class="track"><div class="fill"></div></div><div class="num"><b></b><small></small></div></div>
       <div class="hud-bar xp"><div class="track"><div class="fill"></div></div><div class="num"><b></b></div></div>
     </div>
+    <div class="hud-facts"></div>
   `;
   el.querySelector('.hp .num')?.append(createIcon(HEART, 'hud-heart'));
   parent.appendChild(el);
@@ -154,12 +163,27 @@ export function createHud(initial: HudStats, parent: HTMLElement = document.body
     el.classList.toggle('low', stats.maxHealth > 0 && health <= LOW_HEALTH);
   }
 
+  let factsShown = '';
+  function setFacts(facts: readonly HudFact[]): void {
+    const now = JSON.stringify(facts);
+    if (now === factsShown) return;
+    factsShown = now;
+    find('.hud-facts').replaceChildren(...facts.map(({ name, value }) => {
+      const fact = document.createElement('span');
+      fact.append(name + ' ', Object.assign(document.createElement('b'), { textContent: value }));
+      return fact;
+    }));
+    // What stands below the bars moves down by one line (tv.css, statusBar.ts).
+    document.documentElement.classList.toggle('hud-has-facts', facts.length > 0);
+  }
+
   setStats(initial);
 
   return {
     el,
     setStats,
+    setFacts,
     setVisible: (visible) => { el.style.display = visible ? '' : 'none'; },
-    destroy: () => el.remove(),
+    destroy: () => { document.documentElement.classList.remove('hud-has-facts'); el.remove(); },
   };
 }

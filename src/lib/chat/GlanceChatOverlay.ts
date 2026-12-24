@@ -55,7 +55,7 @@ function ensureStyles(): void {
         top: calc(52px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
         bottom: auto;
       }
-      .hud-has-facts .chat-glance-stack { top: calc(72px + var(--game-inset-top, env(safe-area-inset-top, 0px))); }
+      .hud-has-facts .chat-glance-stack { top: calc(118px + var(--game-inset-top, env(safe-area-inset-top, 0px))); }
     }
     .chat-glance-msg {
       background: rgba(0,0,0,0.55); color: #e8e8e8;

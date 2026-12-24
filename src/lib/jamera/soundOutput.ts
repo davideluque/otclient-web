@@ -1,7 +1,7 @@
 const primer = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAACAgICAgICAgICAgICAgICA';
 
-// Create and prime these elements synchronously when the user enables audio.
-// Some browsers grant playback permission to individual elements.
+// Create and prime the element synchronously when the user enables audio.
+// Some browsers grant playback permission to individual elements, so it is reused for every track.
 export function createSoundOutput(prime: boolean) {
   const Context = window.AudioContext || (window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
   let context:AudioContext | undefined;
@@ -16,7 +16,7 @@ export function createSoundOutput(prime: boolean) {
     el.preload = 'none'; el.src = primer;
     return {el,gain,level:0};
   }
-  const channels = [channel(),channel()];
+  const channels = [channel()]; // One: a TV cannot play two media elements at once.
   if (prime) {
     if (context?.state === 'suspended') void context.resume().catch(() => {});
     for (const {el} of channels) void el.play().catch(() => {});

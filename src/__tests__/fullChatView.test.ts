@@ -108,4 +108,33 @@ describe('createFullChatView', () => {
     expect(unread()).toEqual([['Default', '1'], ['Trade', undefined], ['Bob', '1']]);
     view.destroy();
   });
+  it('leaves an NPC\'s answers, already shown in its own panel, out of the count on Default', () => {
+    const manager = new ChatManager([{ id: 5, name: 'Trade' }]);
+    manager.setActiveChannel(5);
+    manager.setQuietSpeakers(['Sam']);
+    const say = (senderName: string) => manager.handleMessage(
+      { senderName, messageType: 'say', text: 'x', timestamp: 1, position: { x: 1, y: 1, z: 7 } });
+    say('Sam');
+    expect(manager.getChannel(0)?.unread).toBe(0);
+    say('Ann');
+    expect(manager.getChannel(0)?.unread).toBe(1);
+  });
+
+  it('lets a finger leave the name of a private chat: + again, or another tab', () => {
+    const manager = new ChatManager([{ id: 5, name: 'Trade' }]);
+    const view = createFullChatView(manager, new GameProtocol(), vi.fn(), document.body, {
+      channelActions: { requestList: vi.fn(), open: vi.fn(), openPrivate: vi.fn(), close: vi.fn() },
+    });
+    view.open();
+    const card = document.querySelector('.full-chat-card')!, plus = document.querySelector<HTMLElement>('.full-chat-new')!;
+    plus.click();
+    expect(card.classList.contains('naming')).toBe(true);
+    plus.click();
+    expect(card.classList.contains('naming')).toBe(false);
+    plus.click();
+    document.querySelector<HTMLElement>('[data-channel-id="5"]')!.click();
+    expect(card.classList.contains('naming')).toBe(false);
+    expect(manager.activeChannelId).toBe(5);
+    view.destroy();
+  });
 });

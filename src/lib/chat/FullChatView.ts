@@ -2,7 +2,7 @@ import { keyBadge, onPadChange, padHas, padInput, showHints, watchFade, type Hin
 import { buildMessageRow, makeSpan } from './chatDom';
 import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
-import type { GameProtocol } from '../net/common/types';
+import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { submitChatInput, type SendPacketFn } from './ChatUI';
 
 /**
@@ -161,7 +161,8 @@ export function createFullChatView(
     actions?.openPrivate(name);
     stopNaming();
   };
-  newBtn.addEventListener('click', askName);
+  // A finger has no Back button: + again puts the message field back.
+  newBtn.addEventListener('click', () => { if (naming()) stopNaming(); else askName(); });
   startBtn.addEventListener('click', startPrivate);
   nameEl.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
@@ -236,6 +237,7 @@ export function createFullChatView(
   };
 
   const show = (id: number): void => {
+    stopNaming();
     chatManager.setActiveChannel(id);
     renderTabs();
     renderMessages();
@@ -258,17 +260,20 @@ export function createFullChatView(
   });
 
   let drawn: number | null = null;
+  let rows: ChatMessage[] = [];
   const renderMessages = (): void => {
     const channel = chatManager.activeChannel;
     if (!channel) return;
-    // Someone reading further up stays there when a new line comes.
+    // Someone reading further up stays on the same line when a new one comes, also when the oldest one goes.
     const from = messagesEl.scrollTop, reading = drawn === channel.id && from + messagesEl.clientHeight < messagesEl.scrollHeight - 30;
+    const lines = [...messagesEl.children] as HTMLElement[];
+    const first = reading ? lines.findIndex(line => line.offsetTop + line.offsetHeight > from) : -1;
+    const held = first < 0 ? null : { msg: rows[first], above: from - lines[first].offsetTop };
     drawn = channel.id;
-    messagesEl.replaceChildren();
-    for (const msg of channel.messages) {
-      messagesEl.appendChild(buildMessageRow(msg));
-    }
-    messagesEl.scrollTop = reading ? from : messagesEl.scrollHeight;
+    rows = [...channel.messages];
+    messagesEl.replaceChildren(...rows.map(msg => buildMessageRow(msg)));
+    const line = held ? messagesEl.children[rows.indexOf(held.msg)] as HTMLElement | undefined : undefined;
+    messagesEl.scrollTop = !reading ? messagesEl.scrollHeight : line && held ? line.offsetTop + held.above : held ? 0 : from;
   };
 
   const handleSend = (): void => {

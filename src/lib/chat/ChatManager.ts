@@ -375,9 +375,12 @@ export class ChatManager {
     }
   }
 
-  /** The open channel is in view, in the chat or its preview. What the server says is nobody's message. */
+  /**
+   * The open channel is in view, in the chat or its preview. What the server says is nobody's message,
+   * and a line kept out of the preview was shown elsewhere.
+   */
   private countUnread(channel: Channel, msg: ChatMessage): void {
-    if (channel.id !== this._activeChannelId && !msg.system) channel.unread += 1;
+    if (channel.id !== this._activeChannelId && !msg.system && msg.inPreview !== false) channel.unread += 1;
   }
 
   private ensureChannelForMessage(msg: ChatMessage, channelId: number): void {

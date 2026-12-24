@@ -25,17 +25,19 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .trade-pane { top: 18%; left: 50%; transform: translateX(-50%); z-index: 40; width: min(calc(460*var(--gp-u)), 100vw - 24px); }
+    /* --trade-cell: an item's side. On a phone it is what the window's width leaves for three in a row, twice. */
+    .trade-pane { top: 18%; left: 50%; transform: translateX(-50%); z-index: 40; width: min(calc(460*var(--gp-u)), 100vw - 24px);
+      --trade-cell: min(calc(52*var(--gp-u)), calc((100vw - 28px - 72*var(--gp-u)) / 6)); }
     .trade-pane .trade-head { flex: none; }
     .trade-pane .trade-offers { display: grid; grid-template-columns: 1fr 1fr; gap: calc(12*var(--gp-u)); margin-top: calc(6*var(--gp-u)); }
     .trade-pane .trade-offer { min-width: 0; }
     .trade-pane .trade-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .trade-pane .trade-grid {
-      display: grid; grid-template-columns: repeat(3, calc(52*var(--gp-u))); gap: calc(5*var(--gp-u));
+      display: grid; grid-template-columns: repeat(3, var(--trade-cell)); gap: calc(5*var(--gp-u));
       margin-top: calc(6*var(--gp-u)); max-height: calc(176*var(--gp-u));
     }
     .trade-pane .trade-item {
-      position: relative; width: calc(52*var(--gp-u)); height: calc(52*var(--gp-u)); padding: 0;
+      position: relative; width: var(--trade-cell); height: var(--trade-cell); padding: 0;
       border: 1px solid var(--gp-frame); border-radius: 3px; background: var(--gp-sunken); font-size: .7em;
     }
     .trade-pane .trade-item canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }

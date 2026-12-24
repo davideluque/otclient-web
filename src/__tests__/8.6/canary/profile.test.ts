@@ -42,6 +42,11 @@ describe('the Canary profile', () => {
     expect([...protocol.quests!.buildRequestQuest(300).toUint8Array()]).toEqual([0xf1, 44, 1]);
   });
 
+  it('does not wait for a loot mark this server never sends', () => {
+    expect([protocol.effects.lootableEffectId, plain.effects.lootableEffectId]).toEqual([undefined, 252]);
+    expect(protocol.effects.experienceColor).toBe(215);
+  });
+
   it('answers a question window with window, button and choice', () => {
     expect([...protocol.choiceWindows!.buildAnswer(7, 1, 2).toUint8Array()]).toEqual([0xf9, 7, 0, 0, 0, 1, 2]);
   });

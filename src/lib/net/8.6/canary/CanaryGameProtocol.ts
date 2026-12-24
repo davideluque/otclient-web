@@ -1,6 +1,6 @@
 import type { PacketDispatcher } from '../../common/PacketDispatcher';
 import type {
-  ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, GameProtocol as GameProtocolSpec, MapProtocol,
+  ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, EffectsProtocol, GameProtocol as GameProtocolSpec, MapProtocol,
   PlayerProtocol, ProtocolConfig, QuestProtocol, ShopProtocol, TextWindowProtocol,
 } from '../../common/types';
 import { GameProtocol } from '../GameProtocol';
@@ -36,6 +36,7 @@ export class CanaryGameProtocol extends GameProtocol {
   declare readonly shop: ShopProtocol;
   declare readonly textWindows: TextWindowProtocol;
   declare readonly chat: ChatProtocol;
+  declare readonly effects: EffectsProtocol;
   declare readonly outfits: GameProtocolSpec['outfits'];
   readonly choiceWindows: ChoiceWindowProtocol = { parse: parseChoiceWindow, buildAnswer: buildChoiceAnswer };
   readonly quests: QuestProtocol = {
@@ -61,6 +62,9 @@ export class CanaryGameProtocol extends GameProtocol {
     this.player = { ...this.player, parseStats: parsePlayerStats, spellMana };
     this.shop = { ...this.shop, parseGoods: parseShopGoods };
     this.textWindows = { ...this.textWindows, parseTextWindow };
+    // Its mark on bodies the player may loot is for newer clients only. The white
+    // number of the experience (TEXTCOLOR_WHITE_EXP) tells a kill without a target.
+    this.effects = { ...this.effects, lootableEffectId: undefined, experienceColor: 215 };
     this.outfits = { ...this.outfits, parseWindow: parseOutfitWindow };
     this.chat = {
       ...this.chat,

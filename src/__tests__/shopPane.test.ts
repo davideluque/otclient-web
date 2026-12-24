@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buttonName } from '../lib/gamepad/buttonNames';
 import type { OpenShop } from '../lib/shop';
 import { createShopPane, type ShopPaneOptions } from '../lib/shopPane';
-import { stepAmount, type PadInput } from '../lib/ui/gamePanel';
+import { setMissingButtons, stepAmount, type PadInput } from '../lib/ui/gamePanel';
 
 const root = document.documentElement;
 const shop = (over: Partial<OpenShop> = {}): OpenShop => ({ npcName: 'Sam', owner: null, money: 100, goods: new Map([[2, 3], [4, 1]]), items: [
@@ -27,7 +27,7 @@ function open(over: Partial<OpenShop> = {}, opts: ShopPaneOptions = {}) {
   const selected = () => text('.row[aria-selected=true] .label');
   return { pane, onTrade, onClose, press, text, names, selected, clock };
 }
-afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); root.className = ''; });
+afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); root.className = ''; setMissingButtons([]); });
 
 describe('the shop with a controller', () => {
   it('selects the first entry and shows its amount, total, gold and capacity', () => {
@@ -161,7 +161,68 @@ describe('the shop with touch or a mouse', () => {
   });
 });
 
+describe('the shop with a controller that lacks buttons (#781)', () => {
+  const tab = (t: ReturnType<typeof open>, side: string) => t.pane.el.querySelector<HTMLButtonElement>('[data-shop-side=' + side + ']')!;
+
+  it('reaches Buy and Sell with Up from the first row when L1 or R1 is missing, and names only the one it has', () => {
+    setMissingButtons(['r1']);
+    const t = open();
+    expect(t.text('.gp-tabs')).toBe(buttonName('l1') + 'BuySell');
+    t.press('down'); t.press('up');
+    expect(document.activeElement).not.toBe(tab(t, 'buy'));
+    t.press('up');
+    expect(document.activeElement).toBe(tab(t, 'buy'));
+    t.press('right');
+    expect(document.activeElement).toBe(tab(t, 'sell'));
+    expect(tab(t, 'sell').getAttribute('aria-pressed')).toBe('true');
+    expect(t.text('.gp-hints')).toBe(buttonName('cross') + 'To the list' + buttonName('circle') + 'Back');
+    t.press('activate'); // On the tabs ✕ goes into the list: it never trades from there.
+    expect(t.onTrade).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(t.pane.el.querySelector('.gp-list'));
+    expect(t.text('.gp-hints')).toBe(buttonName('cross') + 'Sell' + buttonName('circle') + 'Back');
+    expect(t.selected()).toBe('Torch');
+    t.press('up'); t.press('left'); t.press('down');
+    expect(tab(t, 'buy').getAttribute('aria-pressed')).toBe('true');
+    expect(t.selected()).toBe('Rope');
+    t.press('activate');
+    expect(t.onTrade).toHaveBeenCalledWith('buy', expect.objectContaining({ name: 'Rope' }), 1);
+  });
+
+  it('with both shoulder buttons Up from the first row still goes round to the last', () => {
+    const t = open();
+    t.press('up');
+    expect(t.selected()).toBe('Anvil');
+    expect(document.activeElement).not.toBe(tab(t, 'buy'));
+  });
+
+  it('shows arrows on the amount when L2 and R2 are missing: the D-pad sides change it', () => {
+    setMissingButtons(['l2', 'r2']);
+    const t = open();
+    expect(t.text('.row[aria-selected=true] .gp-stepper')).toBe('←1→');
+    t.press('right');
+    expect(t.text('output')).toBe('2');
+  });
+});
+
 describe('the shop from a keyboard', () => {
+  it('goes up from the first row to Buy and Sell, as a TV remote has to', () => {
+    const pane = createShopPane(document.body, {});
+    pane.update(shop());
+    const list = pane.el.querySelector<HTMLElement>('.gp-list')!;
+    const key = (target: HTMLElement, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    list.focus();
+    key(list, 'ArrowUp');
+    const buy = pane.el.querySelector<HTMLButtonElement>('[data-shop-side=buy]')!, sell = pane.el.querySelector<HTMLButtonElement>('[data-shop-side=sell]')!;
+    expect(document.activeElement).toBe(buy);
+    key(buy, 'ArrowRight');
+    expect(document.activeElement).toBe(sell);
+    expect(sell.getAttribute('aria-pressed')).toBe('true');
+    key(sell, 'ArrowDown');
+    expect(document.activeElement).toBe(list);
+    pane.destroy();
+  });
+
+
   it('keeps focus on the tabs, and a held Enter on the button trades once', () => {
     const onTrade = vi.fn();
     const pane = createShopPane(document.body, { onTrade });

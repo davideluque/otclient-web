@@ -169,6 +169,48 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(page.locator(message)).toHaveText('Sam is too far away to talk.');
 });
 
+test('a controller without L1, R1, L2 and R2 buys and sells in the shop (#781)', async ({page}, info) => {
+  await enter(page);
+  await page.evaluate(async () => {
+    const {saveProfile, standardProfile} = await import('/src/lib/gamepad/device.ts');
+    saveProfile(window.testPad.id, {...standardProfile(), l1:null, r1:null, l2:null, r2:null});
+  });
+  await enter(page);
+  const x = await walkEastTo(page, 104);
+  await sayThroughChat(page, 'fixture npc');
+  await page.waitForFunction(x => window.jameraWorld.getAllCreatures().some(c => c.name === 'Sam' && c.x === x + 3), x);
+  await walkEastTo(page, x + 1);
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk: Sam');
+  await r3(page);
+  await expect(page.locator('.npc-talk')).toBeVisible();
+  await choose(page, 'trade');
+  await tap(page, 0);
+  const shop = page.locator('.shop-pane');
+  await expect(shop).toBeVisible();
+  // No names of buttons this pad does not have: arrows stand at the amount.
+  await expect(shop.locator('.gp-tabs .gp-key')).toHaveCount(0);
+  await expect(shop.locator('.row[aria-selected=true] .gp-stepper .gp-key')).toHaveText(['←','→']);
+  await page.waitForTimeout(300); // a press right after opening is not a purchase
+  await tap(page, 15);
+  await expect(shop.locator('output')).toHaveText('2');
+  await tap(page, 14);
+  await tap(page, 0);
+  await expect(shop.locator('.money')).toHaveText('Gold 46');
+  // Up from the first row stands on Buy; Right is Sell; ✕ goes into its list.
+  await tap(page, 12);
+  await expect(shop.locator('[data-shop-side="buy"]')).toBeFocused();
+  await tap(page, 15);
+  await expect(shop.locator('[data-shop-side="sell"]')).toBeFocused();
+  await expect(shop.locator('[data-shop-side="sell"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(shop.locator('.gp-hints')).toContainText('To the list');
+  await page.screenshot({path:info.outputPath('shop-without-shoulders.png')});
+  await tap(page, 0);
+  await expect(shop.locator('.gp-list')).toBeFocused();
+  await expect(shop.locator('.money')).toHaveText('Gold 46'); // Nothing was sold by that press.
+  await tap(page, 0);
+  await expect(shop.locator('.money')).toHaveText('Gold 48');
+});
+
 test('the Talk panel scrolls back with the right stick and never changes size (#774)', async ({page}, info) => {
   test.setTimeout(180_000); // Pictures at 1920 take a busy machine long.
   await enter(page, 1920, 1080);

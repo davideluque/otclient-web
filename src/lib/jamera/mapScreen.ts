@@ -119,6 +119,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     context.clearRect(0, 0, width, height);
     const left = Math.round(width / 2 - center.x * tile), top = Math.round(height / 2 - center.y * tile);
     shown = { left, top, tile, z };
+    view.dataset.shows = `${Math.floor(center.x)},${Math.floor(center.y)} at ${tile}`; // What a click goes by, for tests.
     const range = (from: number, size: number) => [Math.max(0, Math.floor(-from / tile / SIDE)), Math.min(SIDE - 1, Math.floor((size - from) / tile / SIDE))];
     const [x0, x1] = range(left, width), [y0, y1] = range(top, height);
     const keys: number[] = [];

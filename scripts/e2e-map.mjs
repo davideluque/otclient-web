@@ -113,6 +113,8 @@ test('the mouse drags, zooms and clicks a place on the map', async ({page}) => {
   await expect(map).toBeVisible(); // Dragging walks nowhere.
   await map.getByRole('button',{name:'Me'}).click();
   const before = await at(page);
+  // Clicks go by the picture on screen, which follows the wheel and the button a frame later.
+  await expect(map.locator('.map-view')).toHaveAttribute('data-shows',before[0]+','+before[1]+' at 18',{timeout:15_000});
   await page.mouse.click(middle[0]+18*2,middle[1]);
   await expect(map).toBeHidden();
   await expect.poll(async () => (await at(page))[0]).toBe(before[0]+2);

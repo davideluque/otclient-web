@@ -106,6 +106,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   /** Steps taken by the press still held. */
   let held = 0;
   const nav = new Map<SettingsSection,HTMLButtonElement>();
+  /** Too many options to stand side by side: one is in view, with a step to either side. */
+  const isLong = (entry: SettingsEntry) => entry.kind === 'choice' && entry.options.length > 4;
   const visible = (entry: SettingsEntry) => !entry.visible || entry.visible();
   const active = () => entries.filter(entry => entry.section === section && visible(entry));
   const isOpen = () => el.classList.contains('open');
@@ -137,16 +139,17 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     const chosen = current();
     for (const step of list.querySelectorAll('.settings-step')) step.remove();
     for (const [entry, {row, value, target}] of controls) {
+      const steps = pad ? entry === chosen : isLong(entry);
       row.classList.toggle('selected', entry === chosen);
       if (entry === chosen) target.setAttribute('aria-describedby', help.id); else target.removeAttribute('aria-describedby');
-      if (entry !== chosen || !pad || !value) continue;
+      if (!steps || !value) continue;
       for (const by of [-1, 1] as const) {
         const step = button('settings-step ' + (by < 0 ? 'less' : 'more'),'');
         step.tabIndex = -1;
         step.setAttribute('aria-label', by < 0 ? 'Previous' : 'Next');
         const trigger = by < 0 ? 'l2' : 'r2';
         // Left and right change the value too.
-        step.append(keyBadge(padHas(trigger) ? pad(trigger) : by < 0 ? '←' : '→'));
+        step.append(pad ? keyBadge(padHas(trigger) ? pad(trigger) : by < 0 ? '←' : '→') : by < 0 ? '‹' : '›');
         step.addEventListener('click', () => change(entry, by, false));
         if (by < 0) value.prepend(step); else value.append(step);
       }
@@ -285,13 +288,13 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         target = slider;
         value.append(slider,amount);
       } else {
-        const choice = element('div','settings-choice');
+        const choice = element('div','settings-choice' + (isLong(entry) ? ' long' : ''));
         choice.setAttribute('role','group');
         const options = entry.options.map(option => {
           const item = button('',option.label);
           item.addEventListener('click', event => {
-            // With a controller only the chosen option is in view: a pointer on it asks for the next one.
-            if (event.detail > 0 && padInput() && option.value === entry.get()) { activate(entry); return; }
+            // With a controller, and in a long list, only the chosen option is in view: a pointer on it asks for the next one.
+            if (event.detail > 0 && (padInput() || isLong(entry)) && option.value === entry.get()) { activate(entry); return; }
             entry.set(option.value);
             refresh();
           });

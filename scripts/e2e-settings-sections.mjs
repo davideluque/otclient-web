@@ -146,6 +146,14 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await expect(settings.getByRole('switch',{name:'Tap to walk'})).toBeFocused();
     await expect(settings.locator('.gp-key')).toHaveCount(0);
     for (const name of ['Combat','Sound','Advanced','Display']) { await tab(settings,name).click(); await fits(settings); }
+    // Ten skills do not fit side by side: one is in view, with a step to either side.
+    const skill = settings.locator('.settings-row',{hasText:'First skill'});
+    await skill.getByRole('button',{name:'Next'}).click();
+    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Automatic');
+    await expect(page.locator('.hud-facts span')).toHaveCount(1);
+    await skill.getByRole('button',{name:'Previous'}).click();
+    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Off');
+    await expect(page.locator('.hud-facts span')).toHaveCount(0);
     const day = settings.getByRole('group',{name:'Day and night'});
     await day.getByRole('button',{name:'Fixed',exact:true}).click();
     await expect(settings.getByRole('slider',{name:'Brightness',exact:true})).toBeVisible();

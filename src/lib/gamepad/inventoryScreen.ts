@@ -389,7 +389,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   /** What cross went down on. Its tap and its hold come later: new loot may have moved another item there by then. */
   let pressed: ReturnType<typeof itemAt> = null;
   el.addEventListener('pad-press', () => { pressed = carried ? null : itemAt(cursor); });
-  el.addEventListener('pointerdown', () => { pressed = null; }, true);
+  hints.addEventListener('pointerdown', () => { pressed = null; }); // A click on a hint is a press of its own.
   function onPressed(run: () => void): void {
     const was = pressed;
     pressed = null;

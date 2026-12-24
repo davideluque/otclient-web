@@ -312,7 +312,8 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     const result = pollGesture(moves ? since : old,key,down && !moves,!transition,choice,now,holdMs);
     if (moves && down) panePress[button] = {...since,finished:true}; else if (result.down) panePress[button] = result.down;
     if (hold && result.down?.ring && !result.down.finished) holding.push({button, binding:hold, since:result.down.since});
-    if (uiPresses.length) { // Circle came first: cross does nothing until it is pressed again.
+    // Circle is the careful one of the two: cross does nothing until it is pressed again.
+    if (uiPresses.length || button === 'cross' && panePress.circle && !panePress.circle.finished) {
       if (panePress[button]) panePress[button] = {...panePress[button],finished:true};
     } else if (result.binding) { uiPresses.push(result.binding as Action); movedOn = moves; }
   }

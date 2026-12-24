@@ -221,6 +221,14 @@ describe('a panel where cross has a second job (#832)', () => {
     both(['cross'],700);
     expect(both(['circle'],760)).toEqual(['back']);
   });
+  it('cross does nothing while circle is on its way, which has a hold when something is in hand', () => {
+    let state = mapFrame(idle(),pad([]),'ui',[],0);
+    const frame = (buttons: Button[], now: number) =>
+      (state = mapFrame(state,pad(buttons),'ui',[],now,undefined,undefined,false,500,button => button === 'circle')).actions;
+    expect([frame(['circle','cross'],10),frame([],90)]).toEqual([[],['back']]);
+    expect([frame(['circle'],200),frame(['circle','cross'],260),frame(['cross'],300),frame([],340)]).toEqual([[],[],['back'],[]]);
+    expect(frame(['cross'],400)).toEqual(['activate']);
+  });
   it('a press from the game or from another panel does nothing here', () => {
     let state = mapFrame(idle(),pad([]),'game',[],0);
     const holds = () => true;

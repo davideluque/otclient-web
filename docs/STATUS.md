@@ -1,6 +1,6 @@
 # Status
 
-Handover of 24 December 2026. The next session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the exact wish, what is known, and how to check it on the TV.
+Handover of 24 December 2026, with the owner's new order of the same day. Each session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the exact wish, what is known, and how to check it on the TV.
 
 This file is public. Private paths, addresses and accounts stay out of it.
 
@@ -14,67 +14,88 @@ This file is public. Private paths, addresses and accounts stay out of it.
 
 Waiting for a look on the real TV: the freeze with utani hur (#768), the music between a dungeon and a town (walk out, wait 10 seconds: it fades out and in), the protection zone icon, and target taps in a fight.
 
-## First: merge what is finished
+## The order of work
 
-One at a time, because main requires every branch to be up to date. Squash merges.
+The owner's order of 24 December. It replaces the earlier one. One thing is finished completely before the next, and a serious new bug goes first.
+
+**Step 1. Bugs seen on the TV**
+
+1. #800 Opening the inventory opens and closes the backpack. Record it first: one and several bags open, and slow server answers
+2. #847 Enter the game only when the first picture is ready
+3. #848 utani gran hur could be cast about three times at once
+4. #849 Walking into a tree makes a small step and jumps back
+5. #850 A yellow square jumps between the player and the creature hit by a strike spell
+6. #846 Safety mode: an honest text, and no strike at a player by accident
+7. #851 The character is sometimes drawn under a carpet (with the stairs fix, #823)
+8. #852 Login: "Press any button on your controller", then the real symbols
+
+**Step 2. Merge what is nearly done**
+
+9. The open pull requests, one at a time: #844 first, then #839, #840 and #841 (table below)
+10. The small bugs: #741, #599, #781, #758, #759, #740
+
+**Step 3. Controls and new wishes**
+
+11. #832 One rule for tap and hold, then #836 the on-screen keyboard, #834 the Hotkeys panel, #835 login music
+12. #853 Important server messages in one calm, fixed spot
+13. #854 Game menu: one entry "Character"
+14. #508 Create: a tap opens the chat, a hold the quick phrases
+15. #855 Quick phrases as a small panel at the bottom
+16. #856 Large map: one set of controls, and markers
+17. #857 Inventory: the amount line as one tidy line
+
+**Step 4. Play on a computer with a controller**
+
+18. #858 The same look and controls in a browser on a computer, with a page for friends in English and Spanish
+
+**Step 5. Last**
+
+19. #822 Sound effects (in #842)
+
+**Not now**
+
+- #798 the performance pass (with #830, #843, #690 and #441), #737 and #736 idle animations, #833 hotkey presets
+- #859 Playing on a phone: the very last wish. Until then nothing that works on phones may break
+- Everything under "Later" below
+
+## Pull requests that are nearly done
+
+Squash merges, one at a time.
 
 | Pull request | Branch | What | State |
 |---|---|---|---|
+| #844 | `fb-chat` | Chat in view, tabs, quick words, panel frames (#802, #808 to #810, #765) | Draft. Needs a Codex review and the browser tests listed in it |
 | #839 | `move-things` | Hold R3 → Move (#807) | Draft, ready. `git rebase --onto origin/main b294b3b` |
 | #840 | `settings-groups` | Grouped settings, hotkey size, frame rate and ping (#815 to #817) | Draft, ready. Stacked on #839 |
 | #841 | `hud-skills` | Two skills and capacity under the bars (#814) | Draft, ready. Stacked on #840 |
-| #844 | `fb-chat` | Chat in view, tabs, quick words, panel frames (#802, #808 to #810, #765) | Draft. Needs a Codex review and the browser tests listed in it |
-| #830 | `perf-scenes` | Measuring tools (#798) | Take the draw order change out, then merge |
-| #843 | `speed-check` | Warns when a change makes the game slower (#798) | Draft. After #830 |
 | #842 | `sound-effects` | Quiet sound effects (#822) | Draft, ready. **Merge last of everything** |
+| #830 | `perf-scenes` | Measuring tools (#798) | Not now. Take the draw order change out before merging |
+| #843 | `speed-check` | Warns when a change makes the game slower (#798) | Not now. After #830 |
 
 After a parent is squash-merged, rebase the next one with `git rebase --onto origin/main <old tip of the parent>`. `docs/tv/CONTROLS.md` then conflicts often: keep the rows of both sides.
 
 Older drafts that belong to nobody at the moment: #716, #650 and #572.
 
-## Open issues, in order
+## Other open issues
 
-**Bugs**
+**Bugs outside the order**
 
-1. #800 Opening the inventory closes and opens the backpack. Reopened: #826 did not fix it on the TV. The issue names the likely cause.
-2. #802 Panels that are cut off (in #844)
-3. #768 The freeze with utani hur: fixed here, confirm on the TV
-4. #838 7.6: blood on stairs may make them disappear
-5. #741 A very short press can be missed
-6. #740 A login refused for maintenance ends the reconnecting
-7. #758 The shop title can name the wrong NPC
-8. #759 "Loot all" on a depot locker
-9. #781 Shop and inventory with a pad whose shoulder buttons are not calibrated
-10. #599 The loot hint can stay on the world action at 1920×1080
-
-**What you notice most while playing**
-
-11. #807, #815, #816, #817, #814, #808, #809, #765, #810: finished, see the table above
-12. #798 Performance: opening panels in a fight first, then lag, memory and the login (also covers #690 and #441)
-13. #832 One rule for tap and hold
-14. #836 The same buttons on every on-screen keyboard
-15. #835 Music on the login screen
-16. #834 The Hotkeys panel with this server's own spells, per character
-17. #766 The loot window in the final style
-18. #737 and #736 Idle animations, and scenery that does not move in step
-19. #719 A last look at the remaining panels
+- #768 The freeze with utani hur: fixed, confirm on the TV
+- #838 7.6: blood on stairs may make them disappear
 
 **Fixed or built earlier, only a check on the TV is left**
 
-20. #454 black parts of the map, #451 creatures that move oddly, #449 a short press that walks two tiles, #472 the night look, #509 the explored map, #461 turning with the right stick, #443 LG's keyboard, #704 and #506 music, #447 the checklist
+- #454 black parts of the map, #451 creatures that move oddly, #449 a short press that walks two tiles, #472 the night look, #509 the explored map, #461 turning with the right stick, #443 LG's keyboard, #704 and #506 music, #447 the checklist
 
 **Later**
 
-21. #465 items on a hotkey, #466 attacking from the Battle list and #467 choosing a target without a pointer: check first what already works
-22. #457 the TV's screensaver, #503 LG's keyboard on purpose, #664 battery level, #535 the name above the player, #549 following moves one tile at a time
-23. #500 a cursor on the map, #508 quick chat on Create, #507 the rest of the saved settings, #756 the right equipment slot on 7.6
-24. #833 hotkey presets, #783 characters in the login scene
-25. #796 the macOS tests never finish, #615 and #592 playtest tools
-26. #597 the players' addresses through the proxy, #738 replacing published game files, #708 hosting, #605 and #606 server features
-
-**Last**
-
-27. #822 Sound effects (in #842)
+- #766 the loot window in the final style, #719 a last look at the remaining panels
+- #465 items on a hotkey, #466 attacking from the Battle list and #467 choosing a target without a pointer: check first what already works
+- #457 the TV's screensaver, #503 LG's keyboard on purpose, #664 battery level, #535 the name above the player, #549 following moves one tile at a time
+- #500 a cursor on the map, #507 the rest of the saved settings, #756 the right equipment slot on 7.6
+- #783 characters in the login scene
+- #796 the macOS tests never finish, #615 and #592 playtest tools
+- #597 the players' addresses through the proxy, #738 replacing published game files, #708 hosting, #605 and #606 server features
 
 ## Build and test
 
@@ -98,6 +119,10 @@ npm run tv:play                             # on the Mac: build, serve and open 
 ## How work gets merged
 
 Small pull requests. CI green, a Codex review, a short summary of it as a comment, everything answered, then a squash merge. A line in `src/lib/changelog/entries/` for everything a player sees. Never skip tests or go around branch protection.
+
+Something is only done when it looks right in a picture or recording at TV size (1920×1080 and 1280×720). What only the real TV can prove gets one short thing for the owner to try, in the issue.
+
+A fault of the game server is written as an issue in the server's own repository, `davideluque/otserver-860`, with the evidence. Never in the original project it was forked from.
 
 ## Decisions
 

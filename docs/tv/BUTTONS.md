@@ -79,6 +79,7 @@ Left stick, right stick, L3 and Options work as always. When a monster hits you,
 |---|---|
 | Settings | △ puts the setting back to its default |
 | Hotkeys, choosing what a button does | L1 / R1 change the group |
+| Menu → Character | ○ back to the menu |
 | Outfit | □ random, △ wear it, L2 / R2 turn |
 | Shop | L2 / R2 less / more |
 | Talking to an NPC | ✕ say it, △ type, ○ says bye |

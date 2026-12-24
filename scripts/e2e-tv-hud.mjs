@@ -520,6 +520,7 @@ test('circle closes a pane only right after it was opened', async ({page}) => {
     const pane = page.locator(selector);
     const toggle = async on => {
       await openMenu(page);
+      if (name === 'Skills') await select(page,'.game-menu-pane.open','Character');
       await expect(entry(name)).toHaveAttribute('aria-pressed', String(!on));
       if (process.env.SHOT && !on) await page.screenshot({path:process.env.SHOT.replace('.png', '-' + name + '.png')});
       await select(page,'.game-menu-pane.open',name);
@@ -566,6 +567,7 @@ test('an open Skills panel lies over the spell buttons', async ({page}) => {
   await enter(page,1280,720);
   await tap(page,OPTIONS);
   await expect(page.locator('.game-menu-pane.open')).toBeVisible();
+  await page.locator('.game-menu-pane').getByRole('button',{name:'Character',exact:true}).click();
   await page.locator('.game-menu-pane').getByRole('button',{name:'Skills',exact:true}).click();
   await expect(page.locator('.skill-pane')).toBeVisible();
   const layer = selector => page.locator(selector).evaluate(el => Number(getComputedStyle(el).zIndex));

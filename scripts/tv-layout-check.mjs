@@ -60,6 +60,7 @@ export async function checkLayout(page, info, width, height) {
   }
   const menu = async name => {
     await openMenu(page);
+    if (['Skills','Outfit','Look at yourself'].includes(name)) await page.locator('.game-menu-pane').getByRole('button',{name:'Character'}).click();
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
   const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
@@ -375,6 +376,7 @@ export async function checkPanels(page, info, width, height) {
   await expect(page.locator('.controller-hud')).toBeVisible();
   const menu = async name => {
     await openMenu(page);
+    if (['Skills','Outfit','Look at yourself'].includes(name)) await page.locator('.game-menu-pane').getByRole('button',{name:'Character'}).click();
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
   const say = async text => {

@@ -63,6 +63,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await expect(attack).toHaveText('⚔');
 
     await openMenu(page);
+    await page.getByRole('button',{name:'Character',exact:true}).click();
     await page.getByRole('button',{name:'Outfit',exact:true}).click();
     const outfit = page.getByRole('dialog',{name:'Change outfit'});
     const preview = outfit.locator('canvas');

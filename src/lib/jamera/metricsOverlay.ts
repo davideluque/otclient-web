@@ -101,14 +101,15 @@ export function createSimpleMetrics(parent: HTMLElement = document.body): Metric
   el.className = 'game-metrics simple';
   el.textContent = '— fps · — ms';
   parent.appendChild(el);
-  let ping: number | null = null;
-  setMetricsSink({ report: (name, ms) => { if (name === 'proxyRtt') ping = ms; } });
+  // The proxy answers the ping itself and says how long the game server takes: together the whole way.
+  let proxy: number | null = null, server = 0;
+  setMetricsSink({ report: (name, ms) => { if (name === 'proxyRtt') proxy = ms; else if (name === 'serverTurn') server = ms; } });
   let frames = 0, since = performance.now(), frame = 0;
   const tick = (): void => {
     frames++;
     const now = performance.now();
     if (now - since >= 1000) {
-      const text = Math.round(frames * 1000 / (now - since)) + ' fps · ' + (ping === null ? '—' : Math.max(1, Math.round(ping))) + ' ms';
+      const text = Math.round(frames * 1000 / (now - since)) + ' fps · ' + (proxy === null ? '—' : Math.max(1, Math.round(proxy + server))) + ' ms';
       if (text !== el.textContent) el.textContent = text;
       frames = 0; since = now;
     }

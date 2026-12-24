@@ -422,6 +422,23 @@ test('a cooldown sweep keeps its place while the player uses the mouse', async (
   })).toEqual({away:'hidden', kept:true, back:'visible', state:'running'});
 });
 
+test('large hotkeys stay clear of the minimap, the notes, the messages and the chat', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.tv.hotkeySize','3'));
+  await enter(page,1280,720);
+  await page.evaluate(() => {
+    const notes = document.querySelector('.controller-hud-notes');
+    notes.append(Object.assign(document.createElement('span'),{textContent:'A long tip that fills the whole line between the chat and the hotkeys'}));
+  });
+  const [keys, map, notes, chat, message] = [await box(page.locator('.controller-hud')), await box(page.locator('.minimap')),
+    await box(page.locator('.controller-hud-notes')), await box(page.locator('.chat-glance-stack')), await box(page.locator('.game-message-overlay'))];
+  expect(keys.width).toBeGreaterThan(300);
+  expect(keys.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
+  expect(notes.x + notes.width).toBeLessThanOrEqual(keys.x);
+  expect(notes.x).toBeGreaterThanOrEqual(chat.x + chat.width);
+  if (message) expect(message.x + message.width).toBeLessThanOrEqual(keys.x);
+  if (process.env.SHOT) await page.screenshot({path:process.env.SHOT.replace('.png','-large.png')});
+});
+
 test('buttons pressed in a menu never light the hotkeys, also not the press that closes it', async ({page}) => {
   await enter(page,1280,720);
   await page.evaluate(() => {

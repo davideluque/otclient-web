@@ -43,8 +43,9 @@ function ensureStyles(): void {
     }
     /* Big screen: over the pad's own notes, between the chat and the spell buttons (hud.css). */
     .tv-layout .game-message-overlay:not(.reading) {
-      left: auto; right: calc(max(var(--game-inset-right, 0px), 12 * var(--gp-u)) + 294 * var(--gp-u)); transform: none;
-      bottom: calc(max(var(--game-inset-bottom, 0px), 12 * var(--gp-u)) + 104 * var(--gp-u)); width: calc(440 * var(--gp-u));
+      --large: calc(286 * (max(1, var(--hotkey-k, 1)) - 1) * var(--gp-u)); /* What large hotkeys take (Settings). */
+      left: auto; right: calc(max(var(--game-inset-right, 0px), 12 * var(--gp-u)) + 294 * var(--gp-u) + var(--large)); transform: none;
+      bottom: calc(max(var(--game-inset-bottom, 0px), 12 * var(--gp-u)) + 104 * var(--gp-u)); width: calc(440 * var(--gp-u) - var(--large));
       font: 700 calc(19 * var(--gp-u))/1.3 var(--gp-font);
     }
     @media (max-width: 700px) {

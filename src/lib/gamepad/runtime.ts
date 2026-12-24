@@ -21,8 +21,8 @@ export interface NpcShopHost {
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus } from './mapping';
-import { back, closeDialog, dialog, focusAction, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
-import { setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
+import { back, closeDialog, dialog, focusAction, focusStart, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
+import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
 import { followInput, padUseEdges } from './inputSource';
@@ -288,6 +288,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       dirty = false;
       guide.hidden = !scope || scope.matches('[data-pad-dialog]') || scope.dataset.padInput !== undefined || !!scope.querySelector('.gp-hints'); // These carry their own hints.
       document.documentElement.classList.toggle('tv-modal-open', !!scope);
+      if (scope && padInput()) focusStart(scope);
     }
     return scope;
   }

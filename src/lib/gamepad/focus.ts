@@ -299,6 +299,12 @@ function scrollText(scope: HTMLElement, by: 1 | -1): boolean {
   text.scrollTop += by * text.clientHeight / 4;
   return true;
 }
+/** Selects what a surface marks with `data-pad-start`, if nothing in it is selected. */
+export function focusStart(scope: HTMLElement): void {
+  if (document.activeElement !== document.body) return;
+  const start = scope.querySelector<HTMLElement>('[data-pad-start]');
+  if (start && visible(start)) focusFromPad(scope, start);
+}
 export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true, repeat = false): void {
   if (padInputTo(scope, action === 'activate' ? action : (['up','right','down','left'] as const)[action], repeat, !fromPad)) return;
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);

@@ -58,12 +58,12 @@ describe('mountLoginScreen', () => {
     root.remove();
   });
 
-  it('renders an account + password form and a status line', () => {
+  it('renders an account + password form and nothing to report', () => {
     expect(root.querySelector('input[name="account"]')).toBeTruthy();
     expect(root.querySelector('input[name="password"]')).toBeTruthy();
     expect(root.querySelector('button[type="submit"]')).toBeTruthy();
     const status = root.querySelector('[data-role="status"]');
-    expect(status?.textContent).toBe('Idle.');
+    expect(status?.textContent).toBe('');
   });
 
   it('has a neutral heading and no server button unless one is offered', () => {
@@ -177,6 +177,8 @@ describe('mountLoginScreen', () => {
   });
 
   it('renders the character list when the server sends one', () => {
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onStateChange?.('character_list');
     // @ts-expect-error reaching into private events
     mounted.client.events.onCharacterList?.(
       [
@@ -547,5 +549,169 @@ describe('reconnect screen', () => {
     onLine.mockReturnValue(true);
     window.dispatchEvent(new Event('online'));
     expect(login).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('coming back', () => {
+  const char = (name: string) => ({ name, worldName: 'W', worldIp: '127.0.0.1', worldPort: 7172 });
+  let root: HTMLElement;
+  let mounted: ReturnType<typeof mountLoginScreen>;
+  let login: ReturnType<typeof vi.spyOn>;
+  let select: ReturnType<typeof vi.spyOn>;
+  let failure: { text: string; refusal?: 'later' | 'blocked' | 'final' } | null;
+  const role = (name: string) => root.querySelector<HTMLElement>(`[data-role="${name}"]`)!;
+  const field = (name: string) => root.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  function state(next: string) {
+    // @ts-expect-error driving private state for the test
+    mounted.client.state = next;
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onStateChange?.(next);
+  }
+  function list(...names: string[]) {
+    state('character_list');
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onCharacterList?.(names.map(char), 30, 'Hello');
+  }
+  const mount = (password = true) => { mounted = mountLoginScreen(root, { remember: { password } }); };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    failure = null;
+    login = vi.spyOn(GameClient.prototype, 'login').mockImplementation(async () => { state('logging_in'); });
+    select = vi.spyOn(GameClient.prototype, 'selectCharacter').mockResolvedValue();
+    vi.spyOn(GameClient.prototype, 'isCurrentAccount').mockReturnValue(true);
+    vi.spyOn(GameClient.prototype, 'failure', 'get').mockImplementation(() => failure);
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
+  afterEach(() => {
+    mounted.unmount();
+    root.remove();
+    localStorage.clear();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+  async function firstTime(remember: boolean) {
+    mount();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    if (remember) field('remember').click();
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada', 'Bo');
+    root.querySelectorAll<HTMLButtonElement>('.characters button')[1].click();
+    await Promise.resolve();
+    state('in_game');
+    mounted.levelSeen(12);
+  }
+
+  it('saves the login only when asked and only once it was right, and erases it at once', async () => {
+    await firstTime(false);
+    expect(JSON.stringify({ ...localStorage })).not.toContain('pw');
+    mounted.unmount();
+    mount();
+    field('account').value = '1';
+    field('password').value = 'wrong';
+    field('remember').click();
+    expect(role('remember-note').hidden).toBe(false);
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
+    list('Ada');
+    expect(localStorage.getItem('jamera.tv.password')).toBe('wrong');
+    state('disconnected');
+    field('remember').click();
+    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
+    expect(localStorage.getItem('jamera.tv.account')).toBeNull();
+  });
+
+  it('never saves the password where only the account may be saved', () => {
+    mount(false);
+    field('account').value = '1';
+    field('password').value = 'pw';
+    field('remember').click();
+    expect(role('remember-note').hidden).toBe(true);
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada');
+    expect(localStorage.getItem('jamera.tv.account')).toBe('1');
+    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
+  });
+
+  it('needs one press to play the last character again', async () => {
+    await firstTime(true);
+    mounted.unmount();
+    mount();
+    expect(role('welcome').hidden).toBe(false);
+    expect(root.querySelector('form')!.hidden).toBe(true);
+    expect(document.activeElement).toBe(role('continue'));
+    expect(role('continue').textContent).toBe('Continue as BoLevel 12');
+    role('continue').click();
+    expect(login).toHaveBeenLastCalledWith('1', 'pw');
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).toHaveBeenLastCalledWith(char('Bo'));
+  });
+
+  it('selects the last played one in the list and says nothing about premium', async () => {
+    await firstTime(true);
+    state('disconnected');
+    role('choose').click();
+    list('Ada', 'Bo');
+    expect(document.activeElement?.textContent).toBe('BoLevel 12Last played');
+    expect(role('characters').textContent).not.toMatch(/premium/i);
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes to another account and back', async () => {
+    await firstTime(true);
+    state('disconnected');
+    role('other-account').click();
+    expect(root.querySelector('form')!.hidden).toBe(false);
+    expect([field('account').value, field('password').value]).toEqual(['', '']);
+    mounted.back();
+    expect(role('welcome').hidden).toBe(false);
+    role('continue').click();
+    expect(login).toHaveBeenLastCalledWith('1', 'pw');
+  });
+
+  it('shows the form with the reason when the saved password is wrong now', async () => {
+    await firstTime(true);
+    state('disconnected');
+    role('continue').click();
+    failure = { text: 'Account name or password is not correct.', refusal: 'final' };
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onLoginError?.(failure.text);
+    state('disconnected');
+    expect(root.querySelector('form')!.hidden).toBe(false);
+    expect(role('error').textContent).toBe(failure.text);
+    vi.advanceTimersByTime(300_000);
+    expect(login).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries again by itself while the server is off, then goes on as asked', async () => {
+    await firstTime(true);
+    state('disconnected');
+    role('continue').click();
+    state('disconnected');
+    expect(role('reconnect-panel').hidden).toBe(false);
+    expect(role('reconnect-panel').textContent).toContain('Cannot reach the server');
+    vi.advanceTimersByTime(0);
+    state('disconnected');
+    expect(role('reconnect-progress').textContent).toBe('Trying again by itself in 1 s.');
+    vi.advanceTimersByTime(1000);
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(role('reconnect-panel').hidden).toBe(true);
+  });
+
+  it('stops trying when the player cancels', async () => {
+    mount();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    expect(document.activeElement).toBe(role('cancel'));
+    mounted.back();
+    expect(root.querySelector('form')!.hidden).toBe(false);
+    vi.advanceTimersByTime(300_000);
+    expect(login).toHaveBeenCalledTimes(1);
   });
 });

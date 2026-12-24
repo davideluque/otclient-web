@@ -1,0 +1,82 @@
+/* The page before the game: a title and one panel at the left, over a calm night sea.
+   Sizes in --gp-u and no flex gap, inset or :is(), as in gamePanel.css. */
+.jamera-login {
+  position:fixed; top:0; right:0; bottom:0; left:0; z-index:10; /* Above the game's canvas. */
+  box-sizing:border-box; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; overflow-y:auto; scrollbar-width:none;
+  padding:calc(28*var(--gp-u)) calc(16*var(--gp-u)) calc(28*var(--gp-u)) 5vw; color:var(--gp-text);
+  font:500 calc(20*var(--gp-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum";
+  background:
+    radial-gradient(60% 26% at 74% 88%,rgba(56,142,214,.30),transparent),
+    radial-gradient(34% 12% at 58% 76%,rgba(86,180,240,.20),transparent),
+    linear-gradient(#070b14 0,#0a1322 58%,#0d2036 66%,#081221 100%);
+}
+.jamera-login::-webkit-scrollbar { display:none }
+.jamera-login[hidden], .jamera-login [hidden] { display:none !important }
+.jamera-login > * { flex:none }
+.jamera-login > h1 { margin:0 0 calc(12*var(--gp-u)); color:var(--gp-text); font:700 calc(80*var(--gp-u))/1.1 var(--gp-title-font);
+  text-shadow:0 2px 3px rgba(0,0,0,.7),0 0 calc(18*var(--gp-u)) rgba(82,170,255,.55),0 0 calc(46*var(--gp-u)) rgba(56,142,255,.35) }
+
+.gp-panel.login-panel { position:relative; width:calc(440*var(--gp-u)); max-width:100% }
+.login-panel section, .login-panel form { display:flex; flex-direction:column }
+.login-panel .gp-title { flex:none; margin-bottom:calc(6*var(--gp-u)) }
+.login-panel p, .login-panel .status, .login-panel .error { font-weight:500; line-height:1.3; white-space:pre-line }
+.login-label { margin:calc(6*var(--gp-u)) 0 calc(3*var(--gp-u)); color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
+/* Under 16px, iOS Safari zooms the page into the field and stays there. */
+.login-panel .gp-field { width:100%; min-height:max(44px,calc(46*var(--gp-u))); font-size:max(16px,calc(22*var(--gp-u))) }
+.login-panel .gp-field:focus, .login-panel .gp-field.pad-field-ring { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
+.login-panel .gp-field[type=number] { -moz-appearance:textfield; appearance:textfield }
+.login-panel .gp-field::-webkit-inner-spin-button { display:none }
+.login-panel .gp-field::placeholder { color:transparent }
+.login-panel form > .gp-button { margin-top:calc(12*var(--gp-u)) }
+.login-panel .gp-button { min-height:max(44px,calc(46*var(--gp-u))) }
+.login-panel .gp-button:disabled { opacity:1; color:var(--gp-soft) }
+
+.login-remember { display:flex; align-items:center; margin-top:calc(10*var(--gp-u)); padding:calc(5*var(--gp-u)) calc(8*var(--gp-u)); border:2px solid transparent; border-radius:3px; cursor:pointer }
+.login-remember span { flex:1 }
+.login-remember:focus-within { border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
+.login-remember input { position:relative; flex:none; box-sizing:border-box; width:calc(48*var(--gp-u)); height:calc(26*var(--gp-u)); margin:0; -webkit-appearance:none; appearance:none; outline:none !important;
+  background:var(--gp-sunken); border:2px solid var(--gp-key-edge); border-radius:calc(13*var(--gp-u)); cursor:pointer }
+.login-remember input::after { content:''; position:absolute; top:calc(3*var(--gp-u)); left:calc(4*var(--gp-u)); width:calc(16*var(--gp-u)); height:calc(16*var(--gp-u)); border-radius:50%; background:var(--gp-soft) }
+.login-remember input:checked { background:var(--gp-key-edge) }
+.login-remember input:checked::after { left:auto; right:calc(4*var(--gp-u)); background:#fff }
+.login-note { margin:calc(4*var(--gp-u)) calc(8*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(18*var(--gp-u)) }
+
+.login-panel .login-row { display:flex; align-items:center; flex:none; box-sizing:border-box; width:100%; min-height:max(44px,calc(54*var(--gp-u))); padding:calc(4*var(--gp-u)) calc(12*var(--gp-u));
+  background:none; border:2px solid transparent; border-bottom:1px solid var(--gp-divider); border-radius:0; text-align:left }
+.login-panel .login-row:hover { background:var(--gp-raised) }
+.login-panel .login-row:focus { outline:none !important; background:var(--gp-selected-fill); border:2px solid var(--gp-selected); border-radius:3px; color:#fff }
+.login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
+.login-row:focus small { color:#cfd9e6 }
+.login-panel .continue { min-height:calc(78*var(--gp-u)); font-size:calc(24*var(--gp-u)) }
+.login-panel .server { margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent; color:var(--gp-soft); font-weight:500 }
+
+/* Five characters, and a part of the sixth under the fade: there are more. */
+.characters .gp-list { max-height:calc(5.5*68*var(--gp-u)) }
+.characters .login-row { height:calc(68*var(--gp-u)) }
+.characters .login-row .last { flex:none; margin-left:calc(12*var(--gp-u)); font-size:calc(18*var(--gp-u)) }
+.characters .motd { margin:0 0 calc(8*var(--gp-u)); overflow:hidden; max-height:3.9em; color:var(--gp-soft); font-weight:500; white-space:pre-line }
+
+.login-panel .status:empty, .login-panel .error:empty { display:none }
+.login-panel .status { padding:calc(6*var(--gp-u)) 0; font-size:calc(22*var(--gp-u)) }
+.login-panel .error { margin-top:calc(8*var(--gp-u)); color:var(--gp-danger) }
+.jamera-login.busy .status::before { content:''; display:inline-block; box-sizing:border-box; width:calc(22*var(--gp-u)); height:calc(22*var(--gp-u)); margin-right:calc(12*var(--gp-u)); vertical-align:middle;
+  border:calc(3*var(--gp-u)) solid var(--gp-divider); border-top-color:var(--gp-selected); border-radius:50%; animation:login-turn 1s linear infinite }
+@keyframes login-turn { to { transform:rotate(360deg) } }
+
+/* While reconnecting, only its own message (and the diagnostics link) is on screen. */
+.jamera-login.reconnecting .login-panel > *:not(.reconnect-panel):not(.gp-hints) { display:none !important }
+.reconnect-panel p { margin:calc(6*var(--gp-u)) 0 0 }
+.reconnect-panel .progress { color:#fff; font-weight:700 }
+.reconnect-panel .gp-button { margin-top:calc(10*var(--gp-u)) }
+
+.jamera-login > p { max-width:calc(440*var(--gp-u)); margin:calc(10*var(--gp-u)) 0 0; color:var(--gp-soft); text-shadow:0 1px 2px #000 }
+.jamera-login > [data-diagnostic-report] { margin-top:calc(10*var(--gp-u)) }
+
+@media (max-width:899px) {
+  .jamera-login { align-items:center; padding:max(16px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom)) }
+  .jamera-login > h1 { font-size:56px }
+}
+@media (max-height:499px) {
+  .jamera-login { padding-top:8px }
+  .jamera-login > h1 { margin-bottom:4px; font-size:34px }
+}

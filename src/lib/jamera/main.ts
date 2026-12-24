@@ -34,6 +34,7 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
+import { sayAloud } from '../chat/ChatUI';
 import { npcsInEarshot } from '../npcEarshot';
 import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
@@ -153,11 +154,16 @@ function loadController(firstPad?: number) {
     controller = mountController(tvMode, () => login.back(), text => {
       // Controller phrases can carry a typed /pt verdict; keep it local.
       if (teardownChat?.manager.handleLocalCommand(text)) return;
-      login.client.send(login.client.getProtocol().chat.buildSay(text));
+      const { client } = login, protocol = client.getProtocol();
+      if (teardownChat) sayAloud(teardownChat.manager, protocol, packet => client.send(packet), text);
+      else client.send(protocol.chat.buildSay(text));
     },
     () => teardownChat?.presentation.openFull(),
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
-    () => settingsPane?.refresh(), {firstPad, inputChanged: updateBigScreen, openMap, closeMap});
+    () => settingsPane?.refresh(), {sayToNpc: text => {
+      const { chat } = login.client.getProtocol();
+      login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
+    }, firstPad, inputChanged: updateBigScreen, openMap, closeMap});
     if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
     updateBigScreen();
     settingsPane?.refresh();
@@ -443,12 +449,15 @@ const login = mountLoginScreen(root, {
       text => teardownChat?.showGameMessage('statusSmall', text));
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
+    const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
+      world.getAllCreatures(), client.getProtocol().creature.isNpcId);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: text => controller?.refuseLoot(text),
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       channelLists,
+      npcNear: () => npcsAround().length > 0,
       buttonName: () => controller?.buttonName ?? null,
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
@@ -499,8 +508,7 @@ const login = mountLoginScreen(root, {
       // Button names come from the controller once it has loaded, never imported up front.
       buttonName: () => controller?.buttonName ?? null,
       capacity: () => teardownStats?.capacity ?? null,
-      npcName: () => shopkeeper.name(npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
-        world.getAllCreatures(), client.getProtocol().creature.isNpcId)),
+      npcName: () => shopkeeper.name(npcsAround()),
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();

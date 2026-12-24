@@ -48,6 +48,8 @@ export interface ControllerOptions {
   firstPad?: number;
   /** The controller became, or stopped being, the input in use. */
   inputChanged?: (pad: boolean) => void;
+  /** Speech meant for the NPC in the talk panel. */
+  sayToNpc?: (text: string) => void;
   openMap?: () => void;
   /** Closes the large map. False when it was not open. */
   closeMap?: () => boolean;
@@ -207,7 +209,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const self = chatWorld?.world.getCreature(chatWorld.world.playerCreatureId)?.name;
     chatWorld?.quiet?.([npc.name, ...self ? [self] : []]);
     conversation = openNpcConversation(npc, {
-      say,
+      say: options.sayToNpc ?? say,
       listen: chatWorld?.listen,
       shopOpen: () => chatWorld?.shop?.isOpen() === true,
       shopOwner: () => chatWorld?.shop?.owner() ?? null,

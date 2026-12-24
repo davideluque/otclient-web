@@ -319,9 +319,10 @@ export class GameWorld {
     return index < tile.things.length ? index : null;
   }
 
-  /** Mirror of otserv creatures.insert(begin): newest creature first. */
+  /** Add an arriving creature where the server's stack has it. */
   private insertCreature(tile: MapTile, creature: MapCreature): void {
-    tile.things.splice(this.creatureSectionStart(tile), 0, { kind: 'creature', creature });
+    const at = this.protocol.map.newCreature === 'first' ? this.creatureSectionStart(tile) : this.downSectionStart(tile);
+    tile.things.splice(at, 0, { kind: 'creature', creature });
     GameWorld.syncTileViews(tile);
   }
 
@@ -1089,8 +1090,6 @@ export class GameWorld {
         wc.direction = creature.direction;
         wc.lastMoveAt = performance.now();
       }
-      // Add creature to destination tile (front of its creature section,
-      // matching the server's creatures.insert(begin)).
       const toTile = this.getTile(event.toX, event.toY, event.toZ);
       if (toTile) {
         this.insertCreature(toTile, creature);

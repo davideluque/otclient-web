@@ -65,7 +65,7 @@ describe('the server button', () => {
   });
 
   it('selects one by its address and keeps the rest of the address', () => {
-    expect(serverPageUrl('http://localhost:5173/jamera.html?gamepad=1&server=second', 'first'))
+    expect(serverPageUrl('http://localhost:5173/jamera.html?gamepad=1&version=860&server=second', 'first'))
       .toBe('http://localhost:5173/jamera.html?gamepad=1&server=first');
   });
 

@@ -186,7 +186,7 @@ const ownServer = resolveServer({
   storage: deviceStorage(),
 });
 /** The page's second server, while it is the chosen one. */
-const second = chosenSecondServer();
+const second = chosenSecondServer;
 const server = { ...ownServer, ...second && { url: secondServerUrl(second, window.location), selected: 'second' as const } };
 const servers = serverOptions(ownServer, versionName(PROFILE_INFO[ownProfileVersion()].wireVersion),
   secondServer && { name: secondServer.name, chosen: second !== null });

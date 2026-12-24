@@ -47,10 +47,12 @@ export function secondServerUrl(server: SecondServer, page: Pick<Location, 'prot
 /** The second server when this build has one, chosen or not. */
 export const secondServer = parseSecondServer(import.meta.env?.VITE_SECOND_SERVER as string | undefined);
 
-/** The second server when this page plays on it. */
-export function chosenSecondServer(): SecondServer | null {
+function choose(): SecondServer | null {
   if (!secondServer || typeof window === 'undefined') return null;
   let storage: Store | null = null;
   try { storage = window.localStorage; } catch { /* Blocked: only the address can choose. */ }
   return secondServerChosen(window.location.search, storage) ? secondServer : null;
 }
+
+/** The second server when this page plays on it. Decided once: another tab may change the remembered choice. */
+export const chosenSecondServer: SecondServer | null = choose();

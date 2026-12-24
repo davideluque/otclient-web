@@ -130,7 +130,12 @@ async function main() {
     if (host.state === 'conflict') fail(host.message);
     return host.state === 'running';
   };
-  checkHost();
+  let other = null;
+  try { other = secondServer(env); } catch (error) { fail(error.message); }
+  // A host that started before OT2_HOST was set has no proxy for it.
+  if (checkHost() && other && !listeners(other.proxyPort).length) {
+    fail(`The TV host is running without ${other.name}. Stop it with Ctrl-C in its terminal, then run this again.`);
+  }
 
   // 2. Latest code.
   if (update) {
@@ -172,8 +177,6 @@ async function main() {
   }
 
   // The second server may be off: the first one can still be played.
-  let other = null;
-  try { other = secondServer(env); } catch (error) { fail(error.message); }
   if (other) {
     const up = (await Promise.all([other.loginPort, other.gamePort].map((p) => reachable(other.host, p)))).every(Boolean);
     if (up) say('✓', `${other.name} is answering on ${other.host}:${other.loginPort}/${other.gamePort}.`);

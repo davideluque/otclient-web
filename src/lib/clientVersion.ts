@@ -57,7 +57,7 @@ export function ownProfileVersion(): string {
 export function resolveClientVersion(): ClientVersion {
   return resolveClientVersionFrom(
     typeof window === 'undefined' ? '' : window.location.search,
-    chosenSecondServer()?.profile ?? import.meta.env.VITE_CLIENT_VERSION as string | undefined,
+    chosenSecondServer?.profile ?? import.meta.env.VITE_CLIENT_VERSION as string | undefined,
     isDevServer(),
   );
 }

@@ -25,6 +25,8 @@ export function serverOptions(server: ServerChoice, own: string, second: { name:
 export function serverPageUrl(href: string, key: string): string {
   const url = new URL(href);
   url.searchParams.set('server', key);
+  // A development override belongs to the server it was opened with.
+  url.searchParams.delete('version');
   return url.href;
 }
 

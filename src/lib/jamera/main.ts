@@ -533,7 +533,8 @@ const login = mountLoginScreen(root, {
     questLog?.destroy();
     questLog = bindQuestLog(client, () => controller?.buttonName ?? null);
     choiceWindows?.destroy();
-    choiceWindows = bindChoiceWindows(client, () => controller?.buttonName ?? null);
+    choiceWindows = bindChoiceWindows(client, () => controller?.buttonName ?? null,
+      () => logoutIntent?.request()); // Coming back at once would wake the character.
 
     teardownStatus?.destroy();
     teardownStatus = bindStatus(client);

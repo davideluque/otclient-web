@@ -993,6 +993,8 @@ export interface ChoiceWindow {
   /** The buttons that Escape and Enter press. */
   escapeButton: number;
   enterButton: number;
+  /** The button after which the server logs the character out, such as going to bed. */
+  logoutButton?: number;
 }
 export interface ChoiceWindowProtocol {
   parse(packet: InputPacket): ChoiceWindow;

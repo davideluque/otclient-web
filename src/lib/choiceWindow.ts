@@ -2,8 +2,11 @@ import type { GameClient } from './net/common/GameClient';
 import { openListWindow, type ListWindowHandle } from './listWindow';
 import type { PanelButtonName } from './ui/gamePanel';
 
-/** Questions the server asks in a window. Does nothing on a server that never asks one. */
-export function bindChoiceWindows(client: GameClient, buttonName: () => PanelButtonName | null): { destroy(): void } {
+/**
+ * Questions the server asks in a window. Does nothing on a server that never asks one.
+ * `loggingOut`: the answer sent makes the server log the character out.
+ */
+export function bindChoiceWindows(client: GameClient, buttonName: () => PanelButtonName | null, loggingOut?: () => void): { destroy(): void } {
   const { choiceWindows: protocol, serverOpcodes: { ChoiceWindow: op } } = client.getProtocol();
   if (!protocol || op === undefined) return { destroy() {} };
   const dispatcher = client.getDispatcher();
@@ -11,12 +14,13 @@ export function bindChoiceWindows(client: GameClient, buttonName: () => PanelBut
   function close(): void { shown?.destroy(); shown = null; }
 
   dispatcher.on(op, packet => {
-    const { windowId, title, text, buttons, choices, escapeButton, enterButton } = protocol.parse(packet);
+    const { windowId, title, text, buttons, choices, escapeButton, enterButton, logoutButton } = protocol.parse(packet);
     close(); // The newest question is the one that counts.
     let choice = 0;
     const answer = (button: number): void => {
       close();
       client.send(protocol.buildAnswer(windowId, button, choices[choice]?.id ?? 0));
+      if (button === logoutButton) loggingOut?.();
     };
     const escape = buttons.find(button => button.id === escapeButton);
     shown = openListWindow({

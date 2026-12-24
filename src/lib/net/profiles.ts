@@ -28,6 +28,8 @@ export interface ProfileInfo {
   readonly alsoStackable?: readonly number[];
   /** Items this server has and the asset set only counts past: they show the placeholder. */
   readonly withoutPicture?: readonly number[];
+  /** Beds that can be slept in on this server, as [first, last] runs. */
+  readonly beds?: ReadonlyArray<readonly [number, number]>;
 }
 
 export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
@@ -39,6 +41,10 @@ export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
     alsoStackable: [51380], // painted arrow
     // Stronger mana potions, then the storm arrows.
     withoutPicture: [53162, 53163, 53164, 53168, 53169, 53170, 53171, 53172],
+    beds: [[694, 726], [731, 745], [764, 767], [2487, 2510], [5495, 5502], [15506, 15517], [17917, 17928],
+      [26088, 26099], [32473, 32536], [32541, 32566], [32795, 32804], [34312, 34323], [35189, 35193], [35203, 35209],
+      [35851, 35886], [35928, 35939], [37023, 37034], [37193, 37204], [37786, 37797], [39429, 39440], [39781, 39792],
+      [42279, 42290], [42351, 42362], [48441, 48441]],
   },
 };
 

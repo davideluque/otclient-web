@@ -12,7 +12,7 @@ import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat, parseThings } from '../dat';
 import { ParseError } from '../parseError';
 import { resolveClientVersion, resolveVersionNumber } from '../clientVersion';
-import { withServerItems } from '../serverItems';
+import { withServerItems, withServerUses } from '../serverItems';
 import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
 import { parseItemKnowledge } from './itemKnowledge';
 import { OtbFlags, OtbGroups, parseOtb, type OtbFile, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
@@ -184,7 +184,7 @@ function openWebSet(set: WebAssetSet, limits: SheetLimits): { atlas: SpriteAtlas
     }
   };
   const dat = withServerItems(named('things', () => parseThings(set.things)));
-  const wireData = named('items', () => parseItemKnowledge(set.items));
+  const wireData = withServerUses(named('items', () => parseItemKnowledge(set.items)));
   setItemWireFlags(dat);
   const atlas = createStreamingAtlas({
     dat, spriteCount: set.spriteCount, sheetCount: set.sheets.length, setId: setIdOf(set), limits,

@@ -114,6 +114,19 @@ describe('a question of the server', () => {
     expect(shown()!.querySelector<HTMLElement>('.text')!.dataset.padScroll).toBe('stick');
   });
 
+  it('tells when an answer makes the server log the character out', () => {
+    const canary = makeClient('860-canary'), loggingOut = vi.fn();
+    bindChoiceWindows(canary.client, noPad, loggingOut);
+    vi.spyOn(canary.protocol.choiceWindows!, 'parse').mockReturnValue({ ...question, logoutButton: 1 });
+    for (const [answer, times] of [['back', 0], ['activate', 1]] as const) {
+      const out = new OutputPacket();
+      out.addU8(canary.protocol.serverOpcodes.ChoiceWindow!);
+      canary.dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+      press(answer);
+      expect(loggingOut).toHaveBeenCalledTimes(times);
+    }
+  });
+
   it('can always be closed', () => {
     const { send } = ask({ buttons: [], choices: [], escapeButton: 255, enterButton: 255 });
     press('activate', 'back');

@@ -26,8 +26,9 @@ export function parseChoiceWindow(packet: InputPacket): ChoiceWindow {
   let enterButton = packet.getU8();
   packet.getU8(); // priority: this client shows the newest question
   // That one names its two buttons the wrong way round: Escape would mean Okay there.
-  if (windowId === BED_WINDOW && escapeButton === 1 && enterButton === 0) [escapeButton, enterButton] = [enterButton, escapeButton];
-  return { windowId, title, text, buttons, choices, escapeButton, enterButton };
+  const bed = windowId === BED_WINDOW;
+  if (bed && escapeButton === 1 && enterButton === 0) [escapeButton, enterButton] = [enterButton, escapeButton];
+  return { windowId, title, text, buttons, choices, escapeButton, enterButton, ...bed && { logoutButton: enterButton } };
 }
 
 /** 0xF9 */

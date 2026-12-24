@@ -435,6 +435,14 @@ test('circle closes a pane only right after it was opened', async ({page}) => {
       if (on) await expect(pane).toBeVisible(); else await expect(pane).toBeHidden();
       await settle();
     };
+    if (name === 'Battle') {
+      // A rat two steps away is a fight: there circle stays a hotkey.
+      await toggle(true);
+      await expect(page.locator('.controller-hud')).not.toContainText('○ Close');
+      await toggle(false);
+      await hear(page, 0x6c, ...u16(100), ...u16(102), 7, 1); // The rat leaves.
+      expect(await page.evaluate(() => window.jameraWorld.getAllCreatures().map(c => c.name))).not.toContain('Rat');
+    }
     const before = await said();
     await toggle(true);
     await expect(pane.locator('button:not(.entry):visible')).toHaveCount(0); // No ✕ to click with a controller.

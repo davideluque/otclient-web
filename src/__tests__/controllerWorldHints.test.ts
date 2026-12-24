@@ -466,6 +466,22 @@ it('names Open and the Loot all hold on a reachable corpse (#699), and only Open
   controls.destroy();
 });
 
+it('opens a depot locker but never offers to empty it (#759)', () => {
+  const locker = {use:'open', useVerb:'Open', useTarget:{thingId:9, stackPos:1}, furniture:true} as const;
+  const t = live({'101,100': locker}, 0, [], () => {});
+  expect(t.controls.update(true, withHold, false, 400)).toBe('R3 · Open\nHold: more');
+  t.controls.options();
+  expect(sheetLabels()).toContain('Open');
+  expect(sheetLabels()).not.toContain('Loot all');
+  t.controls.destroy();
+  vi.restoreAllMocks();
+  const body = live({'101,100': {...locker, furniture:false}}, 0, [], () => {});
+  expect(body.controls.update(true, withHold, false, 400)).toBe('R3 · Open\nHold: Loot all');
+  body.controls.options();
+  expect(sheetLabels()).toContain('Loot all');
+  body.controls.destroy();
+});
+
 it('names the thing or creature a press is about when it is known', () => {
   vi.spyOn(performance, 'now').mockReturnValue(0);
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0, playerCreatureId: 1,

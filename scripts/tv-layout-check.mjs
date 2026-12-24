@@ -17,8 +17,12 @@ async function overStatus(page) {
         const own = stack.findIndex(el => hud.contains(el));
         stack.forEach((el,i) => {
           if (hud.contains(el) || el === document.body || el === document.documentElement || el.matches('canvas,#app')) return;
+          // The shade around a dialog is hit as the dialog itself; what counts is its panel.
+          const box = el.getBoundingClientRect();
+          if (el.matches('dialog') && (x < box.left || x > box.right || y < box.top || y > box.bottom)) return;
           const colour = getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? [];
           const alpha = colour.length === 4 ? Number(colour[3]) : 1;
+          // An open dialog takes the status area out of the hit test (own is -1).
           if (i < own || alpha > .8) found.add((i < own ? 'over: ' : 'behind: ') + el.tagName.toLowerCase() + '.' + el.className);
         });
       }

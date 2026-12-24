@@ -7,7 +7,7 @@ import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
 import { GAME_NAME } from '../gameName';
-import { defaultProxyUrl, type ServerName } from './proxyUrl';
+import { defaultProxyUrl } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
 import templateHtml from './loginScreen.html?raw';
@@ -33,8 +33,10 @@ export interface MountOptions {
    */
   proxyUrl?: string;
 
-  /** Show the server button: which server is selected, and how to change to the other one. */
-  server?: { selected: ServerName; change: () => void };
+  /** Show the server button: which server is selected, and how to change to the next one. */
+  server?: { label: string; change: () => void };
+  /** Keeps the saved login of this server apart from the page's own server. */
+  savedLoginFor?: string;
 
   /**
    * Tibia client version sent in the login packet. Canonical 7.6 servers
@@ -144,7 +146,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   root.appendChild(ui.container);
   const server = opts.server;
   if (server) {
-    ui.server.textContent = server.selected === 'live' ? 'Server: Live' : 'Server: Local';
+    ui.server.textContent = 'Server: ' + server.label;
     ui.server.hidden = false;
     ui.server.addEventListener('click', server.change);
   }
@@ -199,7 +201,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const { password } = opts.remember;
     ui.rememberLabel.textContent = password ? 'Remember me on this TV' : 'Remember account on this TV';
     ui.rememberRow.hidden = false;
-    const saved = loadLogin();
+    const saved = loadLogin(opts.savedLoginFor);
     if (saved) {
       ui.accountInput.value = saved.account;
       if (password) ui.passwordInput.value = saved.password ?? '';
@@ -211,7 +213,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     explainRemember();
     ui.remember.addEventListener('change', () => {
       explainRemember();
-      if (!ui.remember.checked) forgetLogin();
+      if (!ui.remember.checked) forgetLogin(opts.savedLoginFor);
     });
   }
   let lastState: GameClientState = 'disconnected';
@@ -306,7 +308,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     saveLogin({
       account: ui.accountInput.value, password: opts.remember.password ? ui.passwordInput.value : null,
       character: lastCharacter,
-    });
+    }, opts.savedLoginFor);
   }
   function cancelLogin(): void {
     cancelled = true;
@@ -316,7 +318,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   ui.cancel.addEventListener('click', cancelLogin);
   ui.back.addEventListener('click', goBack);
   ui.forget.addEventListener('click', () => {
-    forgetLogin();
+    forgetLogin(opts.savedLoginFor);
     savedFor = lastCharacter = null;
     ui.accountInput.value = '';
     ui.passwordInput.value = '';

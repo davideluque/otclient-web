@@ -34,6 +34,24 @@ This does steps 1 to 3 below and is safe to run again at any time:
 - Starts the TV host and keeps running until Ctrl-C. If the host is already running, it only rebuilds.
 - Opens the game on the TV once the host answers, restarting it if it was open so it loads the new build. Launch options pass through, e.g. `npm run tv:play -- --playtest --metrics`; run it again to change them, since an app that stays open keeps its old options. `--no-launch` skips this. If the TV is off or Developer Mode has expired, it warns and keeps serving.
 
+## Choose between two servers
+
+`tv:play` can offer a second game server on the login screen, for example Canary next to the current one. Add its address to `otclient-web/.env.tv.local`:
+
+```sh
+OT2_HOST=127.0.0.1
+```
+
+With an SSH tunnel to the machine the server runs on, the address is `127.0.0.1`, because the tunnel ends on this computer. Open the tunnel in its own terminal and keep it open while you play:
+
+```sh
+ssh -N -L 7571:127.0.0.1:7571 -L 7575:127.0.0.1:7575 <the machine of the server>
+```
+
+Then run `npm run tv:play` as always. On the login screen, go down to **Server** and press ✕ to change it. The TV remembers the choice, and each server keeps its own saved login. Without the tunnel the first server still works.
+
+The Mac's firewall must let the TV reach port 8095 as well; `TV_FIREWALL_TOGGLE=1` does that. Other values (`OT2_NAME`, `OT2_PROFILE`, the ports) are in `.env.tv.example`.
+
 ## Step by step
 
 Run each step from the folder that contains both the `otclient-web` and `jameraServer76` checkouts. The parentheses keep that folder as the working directory between steps.

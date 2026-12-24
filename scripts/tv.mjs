@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { closedBeforeLaunch } from './tv-app.mjs';
+import { secondProxyEnv, secondServer } from './second-server.mjs';
 import { launchServer, localServer, packagedServers } from './tv-servers.mjs';
 
 process.chdir(path.resolve(import.meta.dirname, '..'));
@@ -69,6 +70,20 @@ async function launch(options = process.argv) {
     resetPad: process.argv.includes('--reset-pad'), diagnostics: process.argv.includes('--diagnostics'), logs: process.argv.includes('--logs'), metrics: process.argv.includes('--metrics'), playtest: process.argv.includes('--playtest'),
   })]);
 }
+/** The proxy of the second game server. Without it the first one still plays, so a failure only warns. */
+function serveSecond() {
+  const server = secondServer(env);
+  if (!server) return null;
+  const proxy = spawn(process.execPath, ['--import', 'tsx', 'proxy/server.ts'], {
+    stdio: ['ignore', 'inherit', 'inherit'], env: secondProxyEnv(env, server),
+  });
+  active.add(proxy);
+  proxy.once('exit', (code, signal) => {
+    active.delete(proxy);
+    if (code !== 0 && signal !== 'SIGTERM' && signal !== 'SIGINT') console.warn(`! ${server.name} cannot be played: its proxy stopped (${signal || code}). Is port ${server.proxyPort} in use?`);
+  });
+  return proxy;
+}
 async function serve(onReady) {
   const url = localServer(env).origin;
   if (!env.OT_HOST) throw Error('Set OT_HOST in .env.tv.local.');
@@ -81,6 +96,7 @@ async function serve(onReady) {
     stdio: ['ignore','inherit','inherit','ipc'], env,
   });
   active.add(proxy);
+  const second = serveSecond();
   const exited = once(proxy, 'exit').then(([code, signal]) => {
     if (code !== 0 && signal !== 'SIGTERM' && signal !== 'SIGINT') throw Error('Proxy exited with ' + (signal || code));
     return false;
@@ -92,6 +108,7 @@ async function serve(onReady) {
     await exited;
   } finally {
     proxy.kill();
+    second?.kill();
     active.delete(proxy);
     await server.close();
   }

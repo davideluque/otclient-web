@@ -5,6 +5,7 @@ import { existsSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { secondServer } from './second-server.mjs';
 
 /** Pull only on a clean main; anything else keeps the player's local work untouched. */
 export function updatePlan(branch, porcelain) {
@@ -168,6 +169,15 @@ async function main() {
     for (let i = 0; i < 60 && !(up = await otUp()); i++) await new Promise((r) => setTimeout(r, 1000));
     if (!up) fail('The game server did not start listening within a minute. Check `docker compose logs` in OT_COMPOSE_DIR.');
     say('✓', 'Game server started.');
+  }
+
+  // The second server may be off: the first one can still be played.
+  let other = null;
+  try { other = secondServer(env); } catch (error) { fail(error.message); }
+  if (other) {
+    const up = (await Promise.all([other.loginPort, other.gamePort].map((p) => reachable(other.host, p)))).every(Boolean);
+    if (up) say('✓', `${other.name} is answering on ${other.host}:${other.loginPort}/${other.gamePort}.`);
+    else say('!', `${other.name} is not answering on ${other.host}:${other.loginPort}/${other.gamePort}. Is its SSH tunnel open? The first server works without it.`);
   }
 
   // 5. macOS firewall. With TV_FIREWALL_TOGGLE=1, Node is allowed only while this host runs.

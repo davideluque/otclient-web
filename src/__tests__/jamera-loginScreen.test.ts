@@ -77,7 +77,7 @@ describe('mountLoginScreen', () => {
   it('offers the server button only while disconnected', () => {
     const other = document.createElement('div');
     const change = vi.fn();
-    const screen = mountLoginScreen(other, { server: { selected: 'live', change } });
+    const screen = mountLoginScreen(other, { server: { label: 'Live', change } });
     const button = other.querySelector<HTMLButtonElement>('[data-role="server"]')!;
     expect(button.textContent).toBe('Server: Live');
     expect(button.hidden).toBe(false);

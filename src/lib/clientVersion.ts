@@ -16,6 +16,7 @@
 // canonical 7.6 (Jamera rejects its login), '860' Tibia 8.60, '860-canary'
 // Canary for 8.60 clients.
 
+import { chosenSecondServer } from './secondServer';
 import { isDevServer } from './devServer';
 import { PROFILE_INFO, isKnownProfileVersion, selectProfileVersion } from './net/profiles';
 
@@ -47,11 +48,16 @@ export function resolveClientVersionFrom(
   };
 }
 
+/** The profile of the page's own server, also while the second one is chosen. */
+export function ownProfileVersion(): string {
+  return selectProfileVersion(null, import.meta.env.VITE_CLIENT_VERSION as string | undefined);
+}
+
 /** The active client version for this page; safe outside a browser (no URL there). */
 export function resolveClientVersion(): ClientVersion {
   return resolveClientVersionFrom(
     typeof window === 'undefined' ? '' : window.location.search,
-    import.meta.env.VITE_CLIENT_VERSION as string | undefined,
+    chosenSecondServer()?.profile ?? import.meta.env.VITE_CLIENT_VERSION as string | undefined,
     isDevServer(),
   );
 }

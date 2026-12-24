@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProxyUrl, resolveProxyOverride, resolveServer, switchedServerUrl, type ServerSources } from '../lib/jamera/proxyUrl';
+import { defaultProxyUrl, resolveProxyOverride, resolveServer, type ServerSources } from '../lib/jamera/proxyUrl';
 
 function page(hostname: string): Pick<Location, 'hostname'> {
   return { hostname };
@@ -144,12 +144,5 @@ describe('resolveServer', () => {
     for (const bad of ['https://game.example', 'game.example', 'wss://user:pw@game.example', 'wss://game.example/?x=1', '  ']) {
       expect(dev({ liveServer: bad })).toEqual({ url: 'ws://localhost:8090', selected: 'local', canSwitch: false });
     }
-  });
-
-  it('switches by naming the other server, keeping the rest of the address', () => {
-    expect(switchedServerUrl('http://localhost:5173/jamera.html?gamepad=1', 'live'))
-      .toBe('http://localhost:5173/jamera.html?gamepad=1&server=local');
-    expect(switchedServerUrl('http://localhost:5173/jamera.html?server=local', 'local'))
-      .toBe('http://localhost:5173/jamera.html?server=live');
   });
 });

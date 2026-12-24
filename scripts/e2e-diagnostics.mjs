@@ -37,7 +37,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     await expect(page.getByRole('link',{name:'Save diagnostics'})).toBeVisible();
     await openMenu(page);
     await page.getByRole('button',{name:'Chat',exact:true}).click();
-    const header = page.locator('.full-chat-head');
+    const header = page.locator('.full-chat-card .gp-tabs'); // The chat's top row: tabs, + and #.
     await expect(header).toBeVisible();
     expect(await header.evaluate(el => {
       const r=el.getBoundingClientRect();

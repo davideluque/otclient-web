@@ -8,11 +8,16 @@ html.tv-layout {
   --below-status:calc(max(var(--game-inset-top,0px),20*var(--gp-u)) + 78*var(--hud-u));
   --panel-room:calc(95vh - var(--below-status));
   --panel-middle:calc((95vh + var(--below-status)) / 2);
+  /* The size unit where the room is low: a list keeps some rows, and the controller layout shows whole. */
+  --list-u:min(var(--gp-u),calc(var(--panel-room) / 500));
+  --layout-u:min(var(--gp-u),calc(var(--panel-room) / 640));
 }
 .tv-layout .hud {z-index:141}
 /* The shade behind the status ends where a panel can start. */
 html.tv-modal-open .hud::before {height:calc(168*var(--hud-u))}
 @media (min-width:900px) and (min-height:500px) {
+  html.tv-layout .settings-panel,html.tv-layout .inventory-screen {--gp-u:var(--list-u)}
+  html.tv-layout .pad-layout {--gp-u:var(--layout-u)}
   .tv-layout .settings-panel {top:var(--panel-middle);height:min(calc(648*var(--gp-u)),var(--panel-room))}
 }
 @media (max-width:899px), (max-height:499px) {
@@ -26,7 +31,8 @@ html.tv-layout .shop-pane {top:var(--below-status);max-height:var(--panel-room)}
 html.tv-layout .action-sheet.gp-panel,html.tv-layout dialog[aria-label="Change outfit"] {top:calc((87vh + var(--below-status)) / 2);max-height:calc(87vh - var(--below-status))}
 .tv-layout .full-chat,.tv-layout .changelog-pane,.tv-layout .vip-list,.tv-layout .spell-customizer,.tv-layout .text-window,.tv-layout .death-dialog {
   box-sizing:border-box;padding-top:var(--below-status);padding-bottom:13vh}
-.tv-layout .changelog-card,.tv-layout .spell-customizer .card,.tv-layout .vip-list .card,.tv-layout .text-window .card,.tv-layout .death-card {max-height:100%}
+.tv-layout .changelog-card,.tv-layout .spell-customizer .card,.tv-layout .vip-list .card,.tv-layout .text-window .card,.tv-layout .death-card {
+  max-height:calc(87vh - var(--below-status))} /* In vh: a dragged card leaves its frame. */
 
 .tv-layout .jamera-login {padding:5vh 5vw;overflow:auto}
 .tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:22rem;max-width:85vw}

@@ -19,9 +19,11 @@ export function makeDraggable(panel: HTMLElement, handle: HTMLElement): () => vo
     const viewport = readVisualViewport();
     const area = readPlayArea(viewport.width, viewport.height);
     const left = viewport.offsetLeft + area.x;
-    const top = viewport.offsetTop + area.y;
+    // On a big screen the status area stays free too (#775).
+    const status = document.documentElement.classList.contains('tv-layout') ? document.querySelector('.hud')?.getBoundingClientRect().bottom ?? 0 : 0;
+    const top = Math.max(viewport.offsetTop + area.y, status);
     const maxLeft = left + Math.max(0, area.width - panelWidth);
-    const maxTop = top + Math.max(0, area.height - panelHeight);
+    const maxTop = Math.max(top, viewport.offsetTop + area.y + area.height - panelHeight);
     panel.style.left = `${Math.min(maxLeft, Math.max(left, x))}px`;
     panel.style.top = `${Math.min(maxTop, Math.max(top, y))}px`;
   };

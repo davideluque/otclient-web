@@ -91,6 +91,11 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   // Every card fits on screen without scrolling the dialog.
   expect(await layout.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   await shot('full-layout');
+  // Nor with the largest text and health bars.
+  await page.evaluate(() => { document.documentElement.dataset.tvTextSize = '3'; document.documentElement.style.setProperty('--hud-k', '2'); });
+  expect(await layout.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await shot('full-layout-large');
+  await page.evaluate(() => { delete document.documentElement.dataset.tvTextSize; document.documentElement.style.removeProperty('--hud-k'); });
   await tap(page,CIRCLE);
   await expect(layout).toHaveCount(0);
 

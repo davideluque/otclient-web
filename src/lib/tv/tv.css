@@ -34,6 +34,7 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 /* Under the minimap, clear of the bars' numbers and the pad's buttons. */
 .tv-layout .game-metrics {left:auto!important;right:max(var(--game-inset-right),20*var(--gp-u));transform:none!important;
   top:calc(max(var(--game-inset-top),20*var(--gp-u)) + 184*var(--gp-u))!important;font-size:calc(14*var(--gp-u))!important;line-height:1.35!important}
+.tv-layout .game-metrics.simple {font-size:calc(18*var(--gp-u))!important}
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
 .tv-layout.pad-input .combat-modes {display:none!important}

@@ -19,7 +19,7 @@ import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
 import { stickTargetHint, stopLootingHint } from '../controllerHints';
-import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
+import { createMetricsOverlay, createSimpleMetrics, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
@@ -236,18 +236,17 @@ const launchMetrics = bindLaunchMetrics({
   onRequested: (on) => playtest?.metricsRequested(on),
 });
 
-// ?metrics=1: split lag by hop. Pings the proxy over the game socket every
+// While a readout shows: split lag by hop. Pings the proxy over the game socket every
 // 5 s (it answers itself, with its view of server turnaround) for the
 // overlay and the playtest latency breakdown. Off otherwise.
-const proxyProbe = params.get('metrics') === '1'
-  ? createProxyProbe({
-    onSample: (sample) => {
-      reportMetric('proxyRtt', sample.rttMs);
-      if (sample.serverN > 0) reportMetric('serverTurn', sample.serverP50);
-      playtest?.proxyLatency(sample);
-    },
-  })
-  : undefined;
+const proxyProbe = createProxyProbe({
+  enabled: () => metricsShown !== null || launchMetrics.requested,
+  onSample: (sample) => {
+    reportMetric('proxyRtt', sample.rttMs);
+    if (sample.serverN > 0) reportMetric('serverTurn', sample.serverP50);
+    if (launchMetrics.requested) playtest?.proxyLatency(sample);
+  },
+});
 
 /** Remembers how the player looks, for the character list. */
 let noticeOutfit = (): void => {};
@@ -526,36 +525,32 @@ const login = mountLoginScreen(root, {
     // Every option explains itself in one sentence or is marked obvious (ExplainedSettingsEntry).
     const settingsEntries: ExplainedSettingsEntry[] = [
       // Controller entries appear once a pad is connected, whenever support loaded.
+      // Most used first; what can undo a setup stands apart at the end (#817).
       ...[
-        {kind:'choice' as const, section:'Controller' as const, defaultValue:0, label:'Button names',
+        {kind:'action' as const, group:'Everyday', label:'See all the controls',hint:'Shows what every button and stick does, also how to walk diagonally.',
+          run:(button:HTMLButtonElement)=>controller?.openSheet(button)},
+        {kind:'action' as const, group:'Everyday', label:'Change the hotkeys',hint:'Choose the spell or action of every button, and which spells repeat while you hold them.',
+          run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
+        {kind:'toggle' as const, group:'Everyday', defaultValue:true, label:'Stop looting when hit', hint:stopLootingHint,
+          get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
+        {kind:'toggle' as const, group:'Everyday', defaultValue:false, label:'{r3} picks the target', hint:stickTargetHint,
+          get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
+        {kind:'choice' as const, group:'Buttons', defaultValue:0, label:'Button names',
           hint:'Automatic follows the controller in use. Choose one if the names look wrong.',
-          options:familyOptions.map((label,value) => ({value,label})), visible: () => !!controller?.hasDevice,
+          options:familyOptions.map((label,value) => ({value,label})),
           get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
           set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'{r3} picks the target', hint:stickTargetHint,
-          visible: () => !!controller?.hasDevice,
-          get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Stop looting when hit', hint:stopLootingHint,
-          visible: () => !!controller?.hasDevice,
-          get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
-        ...[
-          {label:'See all the controls',hint:'Shows what every button and stick does, also how to walk diagonally.',
-            run:(button:HTMLButtonElement)=>controller?.openSheet(button)},
-          {label:'Calibrate controller',hint:'Use this if a button or stick does the wrong thing.',
-            run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
-          {label:'Test the buttons',hint:'See what the game receives when you press each button.',
-            run:(button:HTMLButtonElement)=>controller?.showTester(button)},
-          {label:'Show the spell sets tip again',hint:'Explains again how to reach your other spells and the full layout.',
-            run:()=>controller?.showSpellTip()},
-          {label:'Spells that repeat while held',hint:'Choose which spells keep casting while you hold their button.',
-            run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
-          {label:'Use standard mapping',hint:'Goes back to the normal button layout and drops your calibration.',
-            run:()=>controller?.useStandard()},
-          {label:'Forget this controller',hint:'Deletes what is saved for this controller. You set it up again next time.',
-            run:()=>controller?.forgetCurrent()},
-        ].map(action => ({...action,kind:'action' as const,section:'Controller' as const,
-          visible:()=>!!controller?.hasDevice})),
-      ],
+        {kind:'action' as const, group:'Buttons', label:'Test the buttons',hint:'See what the game receives when you press each button.',
+          run:(button:HTMLButtonElement)=>controller?.showTester(button)},
+        {kind:'action' as const, group:'Buttons', label:'Show the spell sets tip again',hint:'Explains again how to reach your other spells and the full layout.',
+          run:()=>controller?.showSpellTip()},
+        {kind:'action' as const, group:'When something is wrong', label:'Calibrate controller',hint:'Use this if a button or stick does the wrong thing.',
+          run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
+        {kind:'action' as const, group:'When something is wrong', label:'Use standard mapping',hint:'Goes back to the normal button layout and drops your calibration.',
+          run:()=>controller?.useStandard()},
+        {kind:'action' as const, group:'When something is wrong', label:'Forget this controller',hint:'Deletes what is saved for this controller. You set it up again next time.',
+          run:()=>controller?.forgetCurrent()},
+      ].map(entry => ({...entry, section:'Controller' as const, visible:()=>!!controller?.hasDevice})),
       // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
       ...[
         { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance', visible: hidesTouchControls,
@@ -581,24 +576,12 @@ const login = mountLoginScreen(root, {
         get: () => teardownCombat?.attacking ?? false,
         set: (on) => teardownCombat?.setAttacking(on),
       },
-      {
-        kind: 'toggle',
-        section: 'Display' as const, defaultValue:true, label: 'Minimap', obvious: true,
-        get: () => teardownMinimap?.visible ?? false,
-        set: (on) => teardownMinimap?.setVisible(on),
-      },
-      {
-        kind: 'toggle', section: 'Display', defaultValue: true, label: 'Keep chat in view', visible: isBigScreen,
-        hint: 'The latest lines stay at the bottom left while you play. Off: they fade when nobody talks.',
-        get: chatStaysInView,
-        set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
-      },
-      ...(tvMode ? tvSettings : [...bigScreenSizeSettings(), layoutSetting(updateBigScreen)]).slice().reverse(),
+      ...(tvMode ? tvSettings : [...bigScreenSizeSettings(), layoutSetting(updateBigScreen)]),
       ...soundSettings.entries,
       {
         kind: 'toggle',
-        section: 'Advanced' as const, defaultValue:false, label: 'Show metrics',
-        hint: 'Shows frame rate and walking delay on screen. Only useful for finding problems.',
+        section: 'Advanced' as const, defaultValue:false, label: 'Show frame rate and ping',
+        hint: 'Pictures per second, and how long the way to the server and back takes. Under the minimap.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
@@ -619,7 +602,7 @@ const login = mountLoginScreen(root, {
         set: (on: boolean) => saveTapToWalk(on),
       }]),
       {
-        kind: 'choice', section: 'Display', defaultValue:1, label:'Day and night',
+        kind: 'choice', section: 'Display', group: 'Light', defaultValue:1, label:'Day and night',
         options:[{value:1,label:'Follow the game'},{value:0,label:'Fixed'}],
         getHint: () => loadLightMode() === 'follow' ? 'Follow the game: nights get dark and days are bright.'
           : 'Fixed: the world keeps the same brightness day and night.',
@@ -631,7 +614,7 @@ const login = mountLoginScreen(root, {
       },
       {
         kind: 'slider',
-        section: 'Display' as const, defaultValue:100, label: 'Night darkness',
+        section: 'Display' as const, group: 'Light', defaultValue:100, label: 'Night darkness',
         getLabel: () => loadLightMode() === 'follow' ? 'Night darkness' : 'Brightness',
         getHint: () => loadLightMode() === 'follow' ? 'How dark the world gets at night and in caves. Lower it if you cannot see monsters from the sofa.'
           : 'How bright the world is: higher is brighter.',
@@ -648,15 +631,27 @@ const login = mountLoginScreen(root, {
       ...(tvMode ? [] : [
       {
         kind: 'toggle' as const,
-        section: 'Display' as const, defaultValue:true, label: 'Keep the screen awake',
+        section: 'Display' as const, group: 'Light', defaultValue:true, label: 'Keep the screen awake',
         hint: 'Prevents sleep while the game is visible when the browser allows it.',
         get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
         set: (on: boolean) => screenWakeLock?.setEnabled(on),
       }
       ]),
+      {
+        kind: 'toggle',
+        section: 'Display' as const, group: 'Map and chat', defaultValue:true, label: 'Minimap', obvious: true,
+        get: () => teardownMinimap?.visible ?? false,
+        set: (on) => teardownMinimap?.setVisible(on),
+      },
+      {
+        kind: 'toggle', section: 'Display', group: 'Map and chat', defaultValue: true, label: 'Keep chat in view', visible: isBigScreen,
+        hint: 'The latest lines stay at the bottom left while you play. Off: they fade when nobody talks.',
+        get: chatStaysInView,
+        set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
+      },
       // Last in Display: a rare, destructive action stays out of the way of everyday choices.
       {
-        kind: 'action', section: 'Display' as const, label: 'Forget explored map',
+        kind: 'action', section: 'Display' as const, group: 'Map and chat', label: 'Forget explored map',
         hint: 'Clears the minimap colours saved on this device for this world.',
         run: () => {
           const sheet = showActionSheet({title:'Forget the explored map for this world?',actions:[
@@ -668,7 +663,7 @@ const login = mountLoginScreen(root, {
     ];
     settingsPane = createSettingsPane(settingsEntries, document.body, {buttonName: () => controller?.buttonName ?? null});
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
-    // a lag trace; otherwise the saved Show metrics choice applies. A TV
+    // a lag trace; otherwise the saved Show frame rate and ping choice applies. A TV
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     const withPad = () => controller !== null;
@@ -1456,6 +1451,7 @@ let spellCustomizer: SpellCustomizerHandle | null = null;
 let teardownCombatModes: CombatModesBindingHandle | null = null;
 let teardownStatus: StatusBindingHandle | null = null;
 let metricsOverlay: MetricsOverlayHandle | null = null;
+let metricsShown: 'all' | 'simple' | null = null;
 
 function streamReadout(s: StreamStats): string {
   const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
@@ -1465,7 +1461,17 @@ function streamReadout(s: StreamStats): string {
 }
 
 function setMetricsVisible(on: boolean): void {
-  if (on && !metricsOverlay) {
+  // The player's own choice shows frame rate and ping; the launch flag shows every number, for tests.
+  const wanted = !on ? null : launchMetrics.requested ? 'all' : 'simple';
+  if (metricsOverlay && wanted !== metricsShown) {
+    metricsOverlay.destroy();
+    metricsOverlay = null;
+  }
+  metricsShown = wanted;
+  if (wanted === 'simple' && !metricsOverlay) {
+    metricsOverlay = createSimpleMetrics(document.body);
+    proxyProbe.sampleNow();
+  } else if (wanted && !metricsOverlay) {
     metricsOverlay = createMetricsOverlay(document.body, tvMode || assetPipeline.atlas?.stream ? () => {
       const stream = assetPipeline.atlas?.stream;
       if (stream) return streamReadout(stream.stats);
@@ -1477,10 +1483,7 @@ function setMetricsVisible(on: boolean): void {
     // The probe's first sample lands at game-socket connect, before the
     // overlay (mounted on game enter) is listening; fetch one now rather
     // than leave the net line blank for a whole probe interval.
-    proxyProbe?.sampleNow();
-  } else if (!on && metricsOverlay) {
-    metricsOverlay.destroy();
-    metricsOverlay = null;
+    proxyProbe.sampleNow();
   }
 }
 let changelogPane: ChangelogPaneHandle | null = null;

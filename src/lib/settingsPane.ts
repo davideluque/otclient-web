@@ -8,6 +8,8 @@ export type SettingsSection = 'Gameplay' | 'Combat' | 'Display' | 'Controller' |
 const sections: SettingsSection[] = ['Gameplay', 'Combat', 'Display', 'Controller', 'Sound', 'Advanced'];
 interface Entry {
   section: SettingsSection;
+  /** Neighbours with the same group stand under one heading. */
+  group?: string;
   /** Label and hint name controller buttons as `{cross}`: the pane writes the name of the pad in use. */
   label: string;
   hint?: string;
@@ -172,6 +174,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       control.row.hidden = !shown.includes(entry);
       control.sync();
     }
+    for (const {node, section: of, group} of headings) node.hidden = of !== section || !shown.some(entry => entry.group === group);
     resetSection.hidden = !shown.some(entry => entry.kind !== 'action');
     resetSection.textContent = 'Reset ' + section + ' to defaults';
     draw();
@@ -231,7 +234,14 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     nav.set(name,tab);
     tabs.appendChild(tab);
   }
+  const headings: Array<{ node: HTMLElement; section: SettingsSection; group: string }> = [];
   for (const entry of entries) {
+    const last = headings.length ? headings[headings.length - 1] : undefined;
+    if (entry.group && (last?.section !== entry.section || last.group !== entry.group)) {
+      const node = element('div','settings-group',entry.group);
+      list.appendChild(node);
+      headings.push({node, section: entry.section, group: entry.group});
+    }
     const row = element('div','gp-row settings-row ' + entry.kind);
     const label = element('span','gp-label');
     let target: HTMLElement;

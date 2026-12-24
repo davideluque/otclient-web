@@ -57,6 +57,22 @@ describe('createProxyProbe', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('asks nothing while no readout shows', () => {
+    vi.useFakeTimers();
+    let shown = false;
+    const sent: string[] = [];
+    const probe = createProxyProbe({ onSample: () => {}, enabled: () => shown });
+    probe.attach((text) => { sent.push(text); return true; });
+    probe.receive('{"probe":1}');
+    vi.advanceTimersByTime(20000);
+    expect(sent).toEqual([]);
+    shown = true;
+    probe.sampleNow();
+    vi.advanceTimersByTime(5000);
+    expect(sent).toHaveLength(2);
+    probe.destroy();
+  });
+
   it('does not record a ping the socket refused', () => {
     vi.useFakeTimers();
     const samples: ProxyLatencySample[] = [];

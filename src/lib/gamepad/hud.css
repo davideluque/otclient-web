@@ -6,7 +6,7 @@
 .controller-hud { position:fixed; z-index:29; right:max(var(--game-inset-right,0px),calc(12*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
   /* A wide, low window has to fit this under the minimap (188 units with its margin).
      Never smaller than .6px, for a phone that chose the big-screen layout. */
-  --pad-u:max(.6px,min(var(--gp-u),(100vh - max(var(--game-inset-top,0px),20*var(--gp-u)) - max(var(--game-inset-bottom,0px),12*var(--gp-u)) - 188*var(--gp-u)) / 282));
+  --pad-u:max(.6px,min(var(--gp-u) * var(--hotkey-k,1),(100vh - max(var(--game-inset-top,0px),20*var(--gp-u)) - max(var(--game-inset-bottom,0px),12*var(--gp-u)) - 188*var(--gp-u)) / 282));
   width:calc(286*var(--pad-u)); height:calc(282*var(--pad-u)); pointer-events:none; user-select:none; color:var(--gp-text);
   font:800 calc(21*var(--pad-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum" }
 .controller-hud [hidden] { display:none !important }

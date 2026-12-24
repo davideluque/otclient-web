@@ -67,7 +67,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
 
     await tap(page,5);
     await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
-    await expect(selected(settings)).toContainText('Minimap');
+    await expect(selected(settings)).toContainText('Text size');
+    await expect(settings.locator('.settings-group:visible')).toHaveText(['Sizes','Light','Map and chat']);
     for (let i=0; i<8 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
     await expect(selected(settings)).toContainText('Day and night');
     await expect(settings.locator('.settings-help')).toContainText('nights get dark');
@@ -86,7 +87,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.evaluate(() => document.fonts.ready);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-display-'+width+'.png')});
-    await tapStick(page,13);
+    await tapStick(page,13); await tapStick(page,13);
     await expect(settings.locator('.gp-hints')).toHaveText('✕Open○Back');
     await tap(page,0);
     await expect(page.locator('.action-sheet')).toBeVisible();
@@ -97,17 +98,19 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
 
     await tap(page,5);
     await expect(tab(settings,'Controller')).toHaveAttribute('aria-selected','true');
+    await expect(selected(settings)).toContainText('See all the controls');
+    await expect(settings.locator('.settings-group:visible')).toHaveText(['Everyday','Buttons','When something is wrong']);
+    await tapStick(page,13); await tapStick(page,13);
+    await expect(selected(settings)).toContainText('Stop looting when hit');
     await tapStick(page,13);
     await expect(selected(settings)).toContainText('R3 picks the target');
     await expect(settings.locator('.settings-help .gp-key')).toHaveText(['R3','L3','R3','R3','L3']);
-    await tapStick(page,13);
-    await expect(selected(settings)).toContainText('Stop looting when hit');
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-controller-'+width+'.png')});
     // A list longer than the panel follows the selection and fades where it goes on.
     const list = settings.locator('.settings-list');
     await expect(list).toHaveClass(/more-below/);
-    await tapStick(page,12); await tapStick(page,12); await tapStick(page,12);
+    for (let i=0;i<4;i++) await tapStick(page,12);
     await expect(selected(settings)).toContainText('Forget this controller');
     await expect(selected(settings)).toBeInViewport({ratio:.97});
     await expect(list).toHaveClass(/more-above/);
@@ -118,7 +121,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(selected(settings)).toContainText('Music');
     await page.screenshot({path:info.outputPath('settings-sound-'+width+'.png')});
     await tap(page,5);
-    await expect(selected(settings)).toContainText('Show metrics');
+    await expect(selected(settings)).toContainText('Show frame rate and ping');
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-advanced-'+width+'.png')});
     await tap(page,1);
@@ -161,7 +164,8 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await expect(minimap).toHaveAttribute('aria-checked','false');
     await page.keyboard.press('Space');
     await expect(minimap).toHaveAttribute('aria-checked','true');
-    await page.keyboard.press('ArrowUp'); // keys reach the tabs from the first setting
+    // Keys reach the tabs from the first setting.
+    for (let i=0;i<8 && !await tab(settings,'Display').evaluate(el => el === document.activeElement);i++) await page.keyboard.press('ArrowUp');
     await expect(tab(settings,'Display')).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(tab(settings,'Sound')).toHaveAttribute('aria-selected','true');
@@ -238,7 +242,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await press(page,9); await tap(page,1); await press(page,9,false);
     await expect(tester).toHaveCount(0);
     await expect(settings.locator('.settings-help')).toContainText('See what the game receives');
-    await openRow('Spells that repeat while held');
+    await openRow('Change the hotkeys');
     const editor = await inFront('Hotkeys','✕Select○Back');
     await shot('spells');
     await select(page,'[data-pad-dialog]','L1 ✕: Empty');
@@ -252,7 +256,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Hotkeys','✕Select○Back');
     await shot('stick-bindings');
     await tap(page,1); await tap(page,1);
-    await expect(selected(settings)).toContainText('Spells that repeat while held');
+    await expect(selected(settings)).toContainText('Change the hotkeys');
     await tap(page,1);
     await expect(settings).toBeHidden();
 
@@ -289,7 +293,7 @@ test('a lost controller leaves Settings on a setting that still exists', async (
   await expect(recover).toBeFocused();
   await recover.click();
   await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
-  await expect(selected(settings)).toContainText('Minimap');
+  await expect(selected(settings)).toContainText('Text size');
   await page.keyboard.press('ArrowDown'); // the remote goes on from there
   await expect(selected(settings)).toContainText('Keep chat in view');
 });

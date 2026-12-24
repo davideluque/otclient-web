@@ -109,3 +109,7 @@ html:not(.pad-input) .gp-hints { display:none }
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }
 div.msg.system .text, .chat-glance-msg.system .text { color:var(--gp-soft) }
 .npc-word { color:var(--gp-gold); font-weight:700 }
+
+/* Frame rate and ping, when the player asked for them. */
+.game-metrics.simple { position:fixed; top:calc(8px + var(--game-inset-top,env(safe-area-inset-top,0px))); left:50%; transform:translateX(-50%); z-index:28; pointer-events:none;
+  color:var(--gp-text); font:700 13px/1.35 var(--gp-font); font-feature-settings:"lnum","tnum"; white-space:nowrap; text-shadow:0 0 2px var(--gp-outline),0 1px 2px var(--gp-outline),0 0 4px var(--gp-outline) }

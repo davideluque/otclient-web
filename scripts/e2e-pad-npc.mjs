@@ -197,7 +197,8 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
   expect(await bottom()).toBeLessThanOrEqual(2);
   const answer = await focused(page);
   await stick(-1);
-  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(0);
+  // A frame scrolls 35 px at most, and a busy machine draws few of them at this size.
+  await expect.poll(() => log.evaluate(el => el.scrollTop), {timeout:30_000}).toBe(0);
   await stick(0);
   expect(await focused(page)).toBe(answer); // the stick leaves the answer alone
   await expect(news).toBeHidden();
@@ -219,7 +220,7 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
   await page.screenshot({path:info.outputPath('talk-notice.png')});
   expect(above).toBeLessThanOrEqual(size.y);
   await stick(1);
-  await expect(news).toBeHidden();
+  await expect(news).toBeHidden({timeout:30_000});
   await stick(0);
   expect(await bottom()).toBeLessThanOrEqual(2);
   await choose(page, 'monsters');

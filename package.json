@@ -24,6 +24,8 @@
     "build:proxy": "esbuild proxy/server.ts --bundle --platform=node --target=node24 --format=cjs --log-level=warning --outfile=${PROXY_OUT:-dist-proxy/server.cjs}",
     "proxy": "npx tsx proxy/server.ts",
     "proxy:jamera": "OT_GAME_PORT=7171 npx tsx proxy/server.ts",
+    "perf:build": "node scripts/perf-build.mjs",
+    "perf:scenes": "tsx scripts/perf-scenes.ts",
     "tv:build": "tsc && vite build --config vite.tv.config.ts --mode tv && node scripts/tv-bundle.mjs",
     "tv:check": "node scripts/tv-bundle.mjs --check",
     "tv:smoke": "npm run tv:build && TV_SMOKE=1 npm run test:e2e",

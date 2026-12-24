@@ -12,15 +12,19 @@ function modulusOf(jwk) {
   return '0x' + Buffer.from(jwk.n, 'base64url').toString('hex');
 }
 
+export function writeRsaKey(file) {
+  const jwk = generateKeyPairSync('rsa', { modulusLength: 1024, publicExponent: 65537 }).privateKey.export({ format: 'jwk' });
+  writeFileSync(file, JSON.stringify(jwk), { mode: 0o600 });
+  return jwk;
+}
+
 export function mockRsaKey() {
   const existing = process.env.MOCK_RSA_KEY_FILE;
   if (existing) {
     return { file: existing, modulus: modulusOf(JSON.parse(readFileSync(existing, 'utf8'))) };
   }
-  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024, publicExponent: 65537 });
-  const jwk = privateKey.export({ format: 'jwk' });
   const file = join(mkdtempSync(join(tmpdir(), 'otclient-mock-rsa-')), 'key.json');
-  writeFileSync(file, JSON.stringify(jwk), { mode: 0o600 });
+  const jwk = writeRsaKey(file);
   process.env.MOCK_RSA_KEY_FILE = file;
   return { file, modulus: modulusOf(jwk) };
 }

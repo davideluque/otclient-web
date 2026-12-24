@@ -32,12 +32,12 @@ const MOCK_CHANNELS: ReadonlyArray<readonly [number, string]> = [
 ];
 
 const CLIENT_VERSION = 860;
-const RSA_BLOCK = 128;
-const CHARACTER = 'Trinity';
+export const RSA_BLOCK = 128;
+export const CHARACTER = 'Trinity';
 /** Account name the login server refuses, for error-path tests. */
 const REFUSED_ACCOUNT = 'refused';
 
-type Key = [number, number, number, number];
+export type Key = [number, number, number, number];
 
 /** The mock world's other player ('Other player'), the only party partner. */
 const OTHER_ID = 0x10000002;
@@ -124,7 +124,7 @@ function xtea(data: Buffer, key: Key, decrypt: boolean): void {
 }
 
 /** `U16 length, U32 adler32, body`, checksum over the body (outputmessage.h:55-63). */
-function checksumFrame(body: Buffer): Buffer {
+export function checksumFrame(body: Buffer): Buffer {
   const head = Buffer.alloc(6);
   head.writeUInt16LE(body.length + 4, 0);
   head.writeUInt32LE(adler32(body), 2);
@@ -132,7 +132,7 @@ function checksumFrame(body: Buffer): Buffer {
 }
 
 /** Encrypted frame: XTEA over `U16 innerLength, payload, 0x33 padding` (protocol.cpp:15-55). */
-function encryptedFrame(payload: Buffer, key: Key): Buffer {
+export function encryptedFrame(payload: Buffer, key: Key): Buffer {
   const inner = Buffer.alloc(Math.ceil((payload.length + 2) / 8) * 8, 0x33);
   inner.writeUInt16LE(payload.length, 0);
   payload.copy(inner, 2);
@@ -141,13 +141,13 @@ function encryptedFrame(payload: Buffer, key: Key): Buffer {
 }
 
 /** Strip and verify the checksum; null when it does not match (connection.cpp:303-343). */
-function verifiedBody(frame: Buffer): Buffer | null {
+export function verifiedBody(frame: Buffer): Buffer | null {
   if (frame.length < 4) return null;
   const body = frame.subarray(4);
   return adler32(body) === frame.readUInt32LE(0) ? body : null;
 }
 
-function decryptBody(body: Buffer, key: Key): Buffer | null {
+export function decryptBody(body: Buffer, key: Key): Buffer | null {
   if (body.length === 0 || body.length % 8) return null;
   const plain = Buffer.from(body);
   xtea(plain, key, true);
@@ -155,7 +155,7 @@ function decryptBody(body: Buffer, key: Key): Buffer | null {
   return length <= plain.length - 2 ? plain.subarray(2, 2 + length) : null;
 }
 
-class Reader {
+export class Reader {
   private offset = 0;
   private readonly buf: Buffer;
   constructor(buf: Buffer) { this.buf = buf; }
@@ -173,7 +173,7 @@ class Reader {
 }
 
 /** First RSA-decrypted byte must be 0, then the 4 × U32 XTEA key (protocol.cpp:162-170). */
-function readRsaBlock(reader: Reader): { key: Key; rest: Reader } | null {
+export function readRsaBlock(reader: Reader): { key: Key; rest: Reader } | null {
   if (reader.left < RSA_BLOCK) return null;
   const plain = new Reader(rsaDecrypt(reader.bytes(RSA_BLOCK)));
   if (plain.u8() !== 0) return null;
@@ -181,7 +181,7 @@ function readRsaBlock(reader: Reader): { key: Key; rest: Reader } | null {
 }
 
 /** Split a TCP stream on the U16 length prefix. */
-function onFrames(socket: net.Socket, handle: (frame: Buffer) => void): void {
+export function onFrames(socket: net.Socket, handle: (frame: Buffer) => void): void {
   let buffered = Buffer.alloc(0);
   socket.on('data', (data: Buffer) => {
     buffered = Buffer.concat([buffered, data]);
@@ -219,7 +219,7 @@ function writeMap(w: FrameWriter, width: number, height: number, z: number, left
 
 // --- Login server (ProtocolLogin::onRecvFirstMessage, protocollogin.cpp:707-771) ---
 
-function handleLogin(socket: net.Socket, frame: Buffer, gamePort: number): void {
+export function handleLogin(socket: net.Socket, frame: Buffer, gamePort: number): void {
   const body = verifiedBody(frame);
   if (!body) return void socket.destroy();
   const reader = new Reader(body);

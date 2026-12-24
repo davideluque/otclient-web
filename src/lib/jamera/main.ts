@@ -42,6 +42,8 @@ import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minima
 import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
+import { bindQuestLog, type QuestLogHandle } from '../questLog';
+import { bindChoiceWindows } from '../choiceWindow';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
 import { loadSpellSlots, saveSpellSlots } from '../spells';
@@ -372,6 +374,8 @@ const login = mountLoginScreen(root, {
     teardownVip?.destroy();
     teardownVip = null;
     outfits?.destroy(); outfits = null;
+    questLog?.destroy(); questLog = null;
+    choiceWindows?.destroy(); choiceWindows = null;
     spellCustomizer?.destroy();
     spellCustomizer = null;
     teardownCombatModes?.destroy();
@@ -525,6 +529,10 @@ const login = mountLoginScreen(root, {
     teardownVip = bindVip(client);
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
+    questLog?.destroy();
+    questLog = bindQuestLog(client, () => controller?.buttonName ?? null);
+    choiceWindows?.destroy();
+    choiceWindows = bindChoiceWindows(client, () => controller?.buttonName ?? null);
 
     teardownStatus?.destroy();
     teardownStatus = bindStatus(client);
@@ -708,6 +716,7 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Outfit', group: 'character', onSelect: () => outfits?.request() },
+      { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);
         controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null);
@@ -1474,6 +1483,8 @@ let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;
 let outfits: ReturnType<typeof bindOutfits> | null = null;
+let questLog: QuestLogHandle | null = null;
+let choiceWindows: ReturnType<typeof bindChoiceWindows> | null = null;
 let teardownVip: VipBindingHandle | null = null;
 let spellCustomizer: SpellCustomizerHandle | null = null;
 let teardownCombatModes: CombatModesBindingHandle | null = null;

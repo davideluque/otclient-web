@@ -24,7 +24,8 @@ test('a controller switches between the live and local server, and the device re
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
-  await expect.poll(() => sockets.length).toBe(1);
+  // This server does not know the account's protocol: the page keeps trying.
+  await expect.poll(() => sockets.length).toBeGreaterThan(0);
   expect(sockets[0].startsWith(LOCAL)).toBe(true);
 });
 

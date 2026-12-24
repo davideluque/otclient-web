@@ -386,7 +386,7 @@ test('remote can leave login fields while enumerated pads are idle', async ({pag
   await page.addInitScript(fakeController);
   await page.goto('/jamera.html?tv=1&autologin=0');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
-  await page.keyboard.press('ArrowDown');
+  // Selected from the start: one press on the remote opens the keyboard.
   await expect(page.getByLabel('Account number',{exact:true})).toBeFocused();
   await page.keyboard.press('ArrowDown');
   const password = page.getByLabel('Password',{exact:true});

@@ -18,6 +18,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
   let zonesOf = '';
   /** The towns are still on their way: without them a town would sound like the wilderness. */
   let waiting = false;
+  let failed = false;
   let worlds: Record<string,string> = {};
   /** The file being heard. */
   let playing = '';
@@ -60,6 +61,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
     // The music of the new place is already playing: it goes on.
     if (active && !again && playlists[next]?.some(track => track.file === playing)) {
       const heard = active, from = heard.level;
+      heard.el.onended = () => ended(heard); // A fade that was cancelled had taken it away.
       if (from < 1) cancelFade = fade(fraction => { heard.level = from+(1-from)*fraction; refreshVolume(); },() => { cancelFade = null; });
       return;
     }
@@ -79,6 +81,13 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
   }
   function silence(c:Channel) {
     c.el.onplaying = null; c.el.onended = null; c.el.onerror = null; c.el.pause();
+  }
+  function ended(c:Channel) {
+    if (c !== active || incoming) return;
+    cancelFade?.(); cancelFade = null;
+    active = null;
+    // The world has quiet moments between two tracks, the login screen has not.
+    gap = setTimeout(() => { if (mood) play(mood); },mood === 'login' ? 0 : 12000+Math.random()*18000);
   }
   function start(next:Mood) {
     if (!playlists || disposed) return;
@@ -118,13 +127,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
       credit(track.credit);
       cancelFade = fade(fraction => { c.level = fraction; refreshVolume(); },() => { cancelFade = null; });
     };
-    c.el.onended = () => {
-      if (c !== active || incoming) return;
-      cancelFade?.(); cancelFade = null;
-      active = null;
-      // The world has quiet moments between two tracks, the login screen has not.
-      gap = setTimeout(() => { if (mood) play(mood); },mood === 'login' ? 0 : 12000+Math.random()*18000);
-    };
+    c.el.onended = () => ended(c);
     resume();
   }
   const watcher = watchMood(play);
@@ -157,11 +160,12 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
     if (typeof file !== 'string' || !/^[a-z0-9-]+\.json$/.test(file)) return;
     waiting = true;
     let found: Zone[] = [];
-    try { found = await read(file); } catch { /* The place is then told by its floor alone. */ }
+    try { found = await read(file); } catch { failed = true; /* The place is then told by its floor alone, until the next visit. */ }
     if (of === zonesOf) { zones = found; waiting = false; }
   }
   function look() {
-    if (position() && world() !== zonesOf) void loadZones();
+    if (!position()) { if (failed) { failed = false; zonesOf = ''; } }
+    else if (world() !== zonesOf) void loadZones();
     if (!waiting || !position()) watcher.update(moodAt(position(),zones));
   }
   void load();

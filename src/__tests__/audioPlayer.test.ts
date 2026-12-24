@@ -289,3 +289,34 @@ it('loops on the login screen with a fade instead of a cut',async () => {
     expect(track.volume).toBeCloseTo(.5);
   } finally {music.destroy();}
 });
+
+it('still changes to the next track when a loop was starting while the player entered',async () => {
+  const {music,place} = await atLogin({login:[song],wilderness:[song,field]});
+  try {
+    const track = trackNow();
+    track.duration = 100; track.currentTime = 97.8;
+    place.at = position(); await vi.advanceTimersByTimeAsync(1100); // The loop fades out, then the world keeps the track.
+    expect(track.src).toContain('song.mp3');
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(track.volume).toBeCloseTo(.5);
+    track.onended?.();
+    await vi.advanceTimersByTimeAsync(31000);
+    expect(track.volume).toBe(0); // The next one is starting.
+  } finally {music.destroy();}
+});
+
+it('asks for the towns of a world again at the next visit when they could not be loaded',async () => {
+  const zones = vi.fn(() => { throw Error('offline'); });
+  vi.stubGlobal('fetch',vi.fn(async (url: URL) => String(url).endsWith('mock.json') ? zones()
+    : {ok:true,json:async () => ({tracks:{login:[song],wilderness:[field]},worlds:{mock:'mock.json'}})}));
+  const place: {at: ReturnType<typeof position> | null} = {at:null};
+  const music = startMusic(() => place.at,()=>50,world,vi.fn());
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    place.at = position(); await vi.advanceTimersByTimeAsync(5000);
+    expect(zones).toHaveBeenCalledOnce();
+    place.at = null; await vi.advanceTimersByTimeAsync(1000);
+    place.at = position(); await vi.advanceTimersByTimeAsync(1000);
+    expect(zones).toHaveBeenCalledTimes(2);
+  } finally {music.destroy();}
+});

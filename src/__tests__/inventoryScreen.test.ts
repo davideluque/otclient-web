@@ -152,17 +152,70 @@ describe('inventory screen', () => {
     expect(u.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
-  it('opens the backpack again when it was already open', () => {
+  /** Windows that were open before the screen: `from` says where each was opened from. */
+  function openBefore(...from: Array<'worn' | 'ground' | 'unknown'>): ContainerManager {
     const containers = new ContainerManager();
-    containers.open({ containerId: 0, containerItemId: BAG, name: 'backpack', capacity: 8, hasParent: false, items: [] } as never);
-    const t = setup({ containers }, false);
-    expect(t.sent).toHaveLength(1);
-    containers.close(0); // The server closes the open window instead.
-    expect(t.sent.map(p => p[0])).toEqual(['use', 'use']);
-    t.show(t.sent[1][4] as number, [{ id: GOLD, count: 1 }]);
+    from.forEach((where, at) => {
+      const containerId = where === 'unknown' ? at : containers.nextFreeId(false, where === 'worn')!;
+      containers.open({ containerId, containerItemId: BAG, name: where === 'ground' ? 'bag' : 'backpack', capacity: 8, hasParent: false, items: [{ id: GOLD, count: at + 1 }] } as never);
+    });
+    return containers;
+  }
+
+  it('sends nothing when the backpack is open already, and leaves it open (#800)', () => {
+    const t = setup({ containers: openBefore('worn') }, false);
+    expect(t.sent).toEqual([]);
     expect(t.tab()).toBe('Backpack');
+    expect(t.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-place')).toBe('0');
     t.press('back');
-    expect(t.sent.map(p => p[0])).toEqual(['use', 'use']); // It stays open, as the player had it.
+    expect(t.sent).toEqual([]); // It stays open, as the player had it.
+    expect(t.containers.get(0)).toBeDefined();
+  });
+
+  it('takes the only bag of that kind for the backpack rather than risk closing it (#800)', () => {
+    const t = setup({ containers: openBefore('unknown') }, false);
+    expect(t.sent).toEqual([]);
+    expect(t.tab()).toBe('Backpack');
+  });
+
+  it('finds the backpack among several open bags without sending anything (#800)', () => {
+    const t = setup({ containers: openBefore('ground', 'worn', 'ground') }, false);
+    expect(t.sent).toEqual([]);
+    expect(t.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-place')).toBe('1');
+    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Bag', 'Bag']);
+    t.press('back');
+    expect(t.sent).toEqual([]);
+  });
+
+  it('opens the backpack next to a bag of the same kind that came from the ground (#800)', () => {
+    const t = setup({ containers: openBefore('ground') }, false);
+    expect(t.sent).toEqual([['use', { x: 0xffff, y: 3, z: 0 }, BAG, 3, 1]]);
+    t.show(1, [{ id: GOLD, count: 1 }]);
+    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Bag']);
+    t.press('back');
+    expect(t.sent.at(-1)).toEqual(['close', 1]); // Only what this screen opened.
+  });
+
+  it('asks for the backpack again while the last screen is still closing it (#800)', () => {
+    const t = setup({}, false);
+    t.show(0, [{ id: GOLD, count: 1 }]);
+    t.press('back'); // Sends the close. The window is listed until the server answers.
+    document.body.replaceChildren();
+    const u = setup({ containers: t.containers }, false);
+    expect(u.sent).toEqual([['use', { x: 0xffff, y: 3, z: 0 }, BAG, 3, 1]]);
+    expect(names(u)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    t.containers.close(0);
+    expect(names(u)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    u.show(1, [{ id: GOLD, count: 1 }]);
+    expect(u.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-place')).toBe('1');
+    expect(u.sent).toHaveLength(1);
+  });
+
+  it('never uses the backpack a second time when a window closes (#800)', () => {
+    const t = setup({ containers: openBefore('worn') }, false);
+    t.containers.close(0); // Closed by the server, for any reason.
+    expect(t.sent).toEqual([]);
+    expect(names(t)).toEqual(['Equipment', 'Floor']);
   });
 
   it('sends loot to the worn backpack after the old one was dropped', () => {
@@ -212,11 +265,10 @@ describe('inventory screen', () => {
   });
 
   it('leaves the backpack open when a bag of the same kind on the ground is closed', () => {
-    const containers = new ContainerManager();
-    containers.open({ containerId: 5, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: false, items: [] } as never);
+    const containers = openBefore('ground');
     const t = setup({ containers }, false);
     t.show(t.sent[0][4] as number, []);
-    containers.close(5);
+    containers.close(0);
     expect(t.sent).toHaveLength(1);
   });
 
@@ -317,18 +369,6 @@ describe('inventory screen', () => {
       [s.querySelector('.inv-name')?.textContent, s.querySelectorAll('.inv-cell').length]);
     expect(seen).toEqual(known);
     expect(again.tab()).toBe('Backpack');
-  });
-
-  it('hides the window that was open while the server swaps it for the new one', () => {
-    const containers = new ContainerManager();
-    containers.open({ containerId: 0, containerItemId: BAG, name: 'backpack', capacity: 8, hasParent: false, items: [] } as never);
-    const t = setup({ containers }, false);
-    const names = () => [...t.screen.el.querySelectorAll('.inv-name')].map(n => n.textContent);
-    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
-    containers.close(0);
-    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
-    t.show(t.sent[1][4] as number, []);
-    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
   });
 
   it('opens a bag in the place of the outer one, and circle goes back up before it closes (#805)', () => {

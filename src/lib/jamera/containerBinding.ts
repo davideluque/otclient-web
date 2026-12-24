@@ -67,7 +67,7 @@ export function bindContainers(
       debugConsole?.warn('[jamera] container send failed:', e instanceof Error ? e.message : e);
     }
   };
-  const requestClose = (id: number) => send(protocol.containers.buildClose(id));
+  const requestClose = (id: number) => { send(protocol.containers.buildClose(id)); manager.markClosing(id); };
   if (parent) {
     pane = createContainerPane(parent, {
       renderThumb: opts.renderThumb,

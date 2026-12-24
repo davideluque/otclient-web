@@ -89,7 +89,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   function close(id:number) {
     const origin = origins.get(id);
     if (selected === id) leave();
-    send(protocol.containers.buildClose(id));
+    send(protocol.containers.buildClose(id)); manager.markClosing(id);
     if (origin) bodyDone?.(origin.position, origin.since);
   }
   /** A corpse, chest or bag on the ground closes once it is empty; what the player carries stays open. */
@@ -205,7 +205,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       if (!opened || opened === request.previous) continue;
       pending.delete(id);
       if (opened.itemId !== request.itemId) continue;
-      if (!withinReach(request.position)) { send(protocol.containers.buildClose(id)); continue; }
+      if (!withinReach(request.position)) { send(protocol.containers.buildClose(id)); manager.markClosing(id); continue; }
       origins.set(id,{position:request.position,window:opened,since:request.expires-WINDOW_ACK_MS});
       if (request.loot) takeAll(id);
       else select(id, request.body);
@@ -319,7 +319,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
         if (selected === id) leave();
         if (autoClose === id) autoClose = null;
         if (loot.active === id) loot.cancel();
-        send(protocol.containers.buildClose(id));
+        send(protocol.containers.buildClose(id)); manager.markClosing(id);
       }
     },
     refused(reason:string) {

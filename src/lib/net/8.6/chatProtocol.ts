@@ -170,6 +170,7 @@ export function parseCreatureSpeak(packet: InputPacket): ChatMessage {
     position,
     channelId,
     timestamp: Date.now(),
+    ...(wireClass === SpeakClass.PrivateNpcToPlayer ? { toPlayer: true } : null),
   };
 }
 

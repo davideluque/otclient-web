@@ -113,7 +113,7 @@ export function createBridge(
     const openedAt = performance.now();
     log(`[${id}] open ip=${ip} path=${path}`);
 
-    // ?probe=1 (client metrics mode): answer latency pings on this socket
+    // ?probe=1 (the game client asks for it, see latencyProbe.ts): answer latency pings on this socket
     // and time server turnaround — see proxy/latencyProbe.ts. Null otherwise,
     // so the forwarding path below pays one null check per message.
     const probe = wantsProbe(req.url) ? new TurnaroundTracker(createProfile76()) : null;

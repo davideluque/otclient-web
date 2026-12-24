@@ -44,12 +44,17 @@ it('follows a change of input while it is open and keeps a visible entry selecte
     document.body, () => button => button.toUpperCase());
   menu.open();
   entries(menu.el)[1].focus();
+  // The entries stay where they are under a pressed mouse button, until the menu opens again.
   html.className = '';
   await new Promise(done => setTimeout(done));
+  expect(entries(menu.el).map(b => b.textContent)).toEqual(['Skills','Close containers']);
+  menu.close(); menu.open();
   expect(entries(menu.el).map(b => b.textContent)).toEqual(['Skills','Hotkeys']);
-  expect(document.activeElement?.textContent).toBe('Skills');
+  entries(menu.el)[1].focus();
+  // At once: the press that switches back already moves the selection.
   html.className = 'pad-input';
-  await new Promise(done => setTimeout(done));
+  document.dispatchEvent(new Event('pad-input-changed'));
+  expect(document.activeElement?.textContent).toBe('Skills');
   expect(entries(menu.el).map(b => b.textContent)).toEqual(['Skills','Close containers']);
   menu.destroy();
 });

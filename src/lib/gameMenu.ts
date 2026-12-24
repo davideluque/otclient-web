@@ -68,7 +68,7 @@ function ensureStyles(): void {
     /* TV: inside the 5% margins, and low enough rows for every entry at each text size. */
     .tv-layout .game-menu-btn { z-index: 39; }
     .tv-layout .game-menu-pane.gp-panel {
-      top: 5vh; right: 5vw; bottom: auto; max-height: 90vh; width: calc(330*var(--gp-u));
+      top: 5vh; right: 5vw; bottom: auto; max-height: 90vh; width: min(90vw, calc(330*var(--gp-u)));
       border-width: 2px; border-radius: 4px; padding: calc(10*var(--gp-u)) calc(14*var(--gp-u));
     }
     .tv-layout .game-menu-pane .gp-head { min-height: 0; padding: 0 calc(8*var(--gp-u)); }
@@ -146,10 +146,7 @@ export function createGameMenu(
     pane.classList.add('open'); backdrop.classList.add('open');
     list.scrollTop = 0;
     updateFade(list);
-    // A finger or mouse needs no selected entry.
-    if (padInput() || document.documentElement.classList.contains('tv-layout')) {
-      selectFirst();
-    }
+    if (padInput()) selectFirst(); // A finger or mouse needs no selected entry.
   };
   const close = (): void => { pane.classList.remove('open'); backdrop.classList.remove('open'); };
 
@@ -162,9 +159,11 @@ export function createGameMenu(
   });
   const stopPad = onPadChange(() => {
     if (!isOpen()) return;
+    drawHints();
+    // A mouse button may be down on an entry, which must stay where it is until the next opening.
+    if (!padInput()) return;
     const selected = document.activeElement;
     arrange(); // An entry can belong to the controller or to touch only.
-    drawHints();
     if (selected instanceof HTMLElement && selected.hidden) selectFirst();
   });
   const stopFade = watchFade(list);

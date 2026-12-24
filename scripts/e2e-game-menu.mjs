@@ -86,7 +86,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
   });
 }
 
-for (const [width, height] of [[390,844], [844,390]]) {
+for (const [width, height] of [[390,844], [320,640], [844,390]]) {
   test('Big screen on a phone keeps rows for a finger at ' + width, async ({page}, info) => {
     await page.setViewportSize({width,height});
     await enterGame(page,false);

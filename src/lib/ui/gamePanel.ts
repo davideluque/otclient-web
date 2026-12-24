@@ -89,7 +89,8 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
 export function onPadChange(changed: () => void): () => void {
   const observer = new MutationObserver(changed);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pad-family', 'data-pad-missing'] });
-  return () => observer.disconnect();
+  document.addEventListener('pad-input-changed', changed);
+  return () => { observer.disconnect(); document.removeEventListener('pad-input-changed', changed); };
 }
 
 /** Fades the edge where a list goes on. Call it after filling or scrolling the list. */

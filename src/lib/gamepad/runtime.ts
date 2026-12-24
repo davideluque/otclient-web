@@ -70,6 +70,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const input = followInput(pad => {
     document.documentElement.classList.toggle('pad-input', pad);
     markPlaying();
+    // Open panels follow now: this same press may already move or select in them.
+    document.dispatchEvent(new Event('pad-input-changed'));
     if (!pad) reset();
     options.inputChanged?.(pad);
   }, tv);

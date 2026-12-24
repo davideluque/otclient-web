@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Container, Texture } from 'pixi.js';
+import { Container, Texture, type Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { tilePositionKey } from '../constants';
 import { DatAttr, ThingCategory, type ThingType } from '../lib/dat';
@@ -147,4 +147,96 @@ it('keeps coordinate patterns for a splash with no decoded subtype', () => {
   floor.update([view]);
   expect(getTexture).toHaveBeenCalledWith(1);
   floor.destroy();
+});
+
+describe('what lies on the floor is painted under whoever stands near it (#851)', () => {
+  const piece = (id: number, attrs: number[], width = 1, height = 1): ThingType => ({
+    id, category: ThingCategory.Item, attrs: new Map(attrs.map(a => [a, true as const])),
+    frameGroup: { width, height, exactSize: 32, layers: 1, numPatternX: 1, numPatternY: 1, numPatternZ: 1, animationPhases: 1,
+      spriteIds: Array.from({ length: width * height }, (_, n) => id * 10 + n) },
+  });
+  const GRASS = 200, CARPET = 201, BLOOD = 202, BODY = 203, TABLE = 204, ROCK = 205, DOOR = 206;
+  const things = new Map([
+    [GRASS, piece(GRASS, [DatAttr.Ground])],
+    [CARPET, piece(CARPET, [DatAttr.GroundBorder], 1, 2)],
+    [BLOOD, piece(BLOOD, [DatAttr.OnBottom, DatAttr.Splash])],
+    [BODY, piece(BODY, [DatAttr.LyingCorpse], 2, 2)],
+    [TABLE, piece(TABLE, [])],
+    [ROCK, piece(ROCK, [DatAttr.Ground, DatAttr.NotWalkable], 2, 2)],
+    [DOOR, piece(DOOR, [DatAttr.OnTop], 2, 2)],
+  ]);
+  const textures = new Map<number, Texture>();
+  const textureOf = (sprite: number) => textures.get(sprite) ?? textures.set(sprite, new Texture({ source: Texture.WHITE.source })).get(sprite)!;
+  /** Paint position of each thing of the tiles: the layer's order, then its place inside the layer. */
+  function painted(tiles: ResolvedTile[]) {
+    const floor = new TileFloor(things, textureOf);
+    floor.update(tiles);
+    const at = (id: number) => {
+      for (const layer of floor.container.children) {
+        const place = layer.children.findIndex(child => (child as Sprite).texture === textureOf(id * 10));
+        if (place >= 0) return { layer: layer.zIndex, place };
+      }
+      throw new Error('not painted: ' + id);
+    };
+    return { floor, at };
+  }
+
+  it('a carpet piece two tiles tall does not cover the creature on its upper tile', () => {
+    const { floor, at } = painted([tile(10, 5, [GRASS]), tile(10, 6, [GRASS + 0, CARPET])]);
+    // Before: the carpet came with the lower tile, after the creature above it.
+    expect(at(CARPET).layer).toBeLessThan(creatureDrawOrder(5, 10));
+    expect(at(CARPET).layer).toBeLessThan(creatureDrawOrder(6, 10));
+    floor.destroy();
+  });
+
+  it('the floor keeps its own order: ground of the upper tile, ground of the lower tile, then the carpet', () => {
+    const things2 = [tile(10, 5, [GRASS]), tile(10, 6, [BLOOD, CARPET])];
+    const { floor, at } = painted(things2);
+    expect(at(GRASS).layer).toBeLessThan(at(CARPET).layer);
+    expect(at(BLOOD).layer).toBe(at(CARPET).layer);
+    expect(at(BLOOD).place).toBeLessThan(at(CARPET).place);
+    floor.destroy();
+  });
+
+  it('a big body lies under the creature on the tile above it, and over the blood under it', () => {
+    const { floor, at } = painted([tile(10, 5, [GRASS]), tile(11, 6, [CARPET, BLOOD, BODY])]);
+    expect(at(BODY).layer).toBeLessThan(creatureDrawOrder(5, 10));
+    expect(at(BODY).layer).toBe(at(BLOOD).layer);
+    expect(at(BLOOD).place).toBeLessThan(at(BODY).place);
+    floor.destroy();
+  });
+
+  it('what stands on a tile keeps its place, and so does what lies on top of it', () => {
+    const { floor, at } = painted([tile(10, 6, [GRASS, TABLE, BODY])]);
+    expect(at(GRASS).layer).toBeLessThan(creatureDrawOrder(5, 10));
+    // The table and the body on it are painted with their tile, in the same order as before.
+    expect(at(TABLE).layer).toBe(creatureDrawOrder(6, 10) - 1);
+    expect(at(BODY).layer).toBe(at(TABLE).layer);
+    expect(at(TABLE).place).toBeLessThan(at(BODY).place);
+    floor.destroy();
+  });
+
+  it('rock that rises still hides who stands behind it', () => {
+    const { floor, at } = painted([tile(10, 5, [GRASS]), tile(10, 6, [ROCK, CARPET])]);
+    expect(at(ROCK).layer).toBeGreaterThan(creatureDrawOrder(5, 10));
+    expect(at(CARPET).layer).toBe(at(ROCK).layer);
+    floor.destroy();
+  });
+
+  it('a door frame stays above the creature, and the body under it is still floor', () => {
+    const { floor, at } = painted([tile(10, 6, [GRASS, DOOR, BODY])]);
+    expect(at(DOOR).layer).toBe(creatureDrawOrder(6, 10) + 1);
+    expect(at(BODY).layer).toBe(at(GRASS).layer);
+    floor.destroy();
+  });
+
+  it('takes the floor of a tile away with the tile', () => {
+    const { floor } = painted([tile(10, 6, [GRASS, TABLE])]);
+    expect(floor.container.children).toHaveLength(2);
+    const [ground] = floor.container.children;
+    floor.update([]);
+    expect(floor.container.children).toHaveLength(0);
+    expect(ground.destroyed).toBe(true);
+    floor.destroy();
+  });
 });

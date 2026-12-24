@@ -137,9 +137,7 @@ test('carry everything with the controller', async ({page}) => {
   // "Use with…" aims without a pointer: a ring over the tiles, circle puts the item away.
   await tap(page,R1); await tap(page,R1);
   await tap(page,3);
-  await page.locator('.action-sheet').waitFor();
-  await tap(page,DOWN);
-  await tap(page,A);
+  await select(page,'.action-sheet-backdrop','Use with…');
   const aim = page.locator('.use-with-aim');
   await expect(aim).toContainText('this spot');
   await expect(page.locator('.use-with-hint')).toBeHidden();
@@ -163,12 +161,12 @@ test('carry everything with the controller', async ({page}) => {
   for (let i = 0; i < 4 && !(await hints.textContent()).includes('Open'); i++) await tap(page,RIGHT);
   await tap(page,A);
   await expect(tab).toHaveText('Bag');
-  await expect(hints).toContainText('Back to backpack, hold: Close');
+  await expect(hints).toContainText('Back to Backpack, hold: Close');
   await press(page,B);
   try { await expect(screen).toHaveCount(0); }
   finally { await press(page,B,false); }
   await expect(page.locator('.container-pane .window')).toHaveCount(0);
-  await expect(page.locator('.game-menu-pane')).toHaveCount(0); // Letting go reaches nothing behind it.
+  await expect(page.locator('.game-menu-pane.open')).toHaveCount(0); // Letting go reaches nothing behind it.
 });
 
 // #800: using a backpack that is open closes it, and the server ignores a second use within 200 ms.

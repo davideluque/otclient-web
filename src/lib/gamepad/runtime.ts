@@ -289,6 +289,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   let lastCircle = -Infinity;
   let backTimer: ReturnType<typeof setTimeout> | undefined;
+  let enterTimer: ReturnType<typeof setTimeout> | undefined;
   let suspended = false;
   const blur = () => { suspended = true; reset(); };
   const focus = () => { suspended = false; reset(); };
@@ -348,7 +349,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { holdRing.stop(); padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; markPlaying(); }
+  function reset() { clearTimeout(enterTimer); holdRing.stop(); padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; markPlaying(); }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
@@ -505,9 +506,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
     if (ui && next.mode === 'ui' && state.mode === 'ui' && next.panePress?.cross && !state.pressed.has('cross')) {
+      clearTimeout(enterTimer); // The TV's own Enter for this press came first: it may become a hold.
       ui.dispatchEvent(new Event('pad-press'));
-      // The TV's own Enter for this press came first and has done the tap.
-      if (holds('cross') && recentRemote('Enter')) next.panePress.cross = {...next.panePress.cross, finished:true};
     }
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
       lastCircle = performance.now();
@@ -661,6 +661,21 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         e.preventDefault(); e.stopImmediatePropagation();
         return;
       }
+      const held = e.key === 'Enter' && profile && !wizard && duplicateMs > 0 ? currentScope() : null;
+      if (held?.dataset.padHolds?.split(' ').includes('cross')) {
+        // Cross can be held here, and some TVs send its Enter before the pad reports it.
+        // A moment later it is clear whether this was the pad or a remote's OK.
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (e.repeat || state.pressed.has('cross')) return;
+        held.dispatchEvent(new Event('pad-press'));
+        clearTimeout(enterTimer);
+        enterTimer = setTimeout(() => {
+          const pad = device.readSelected(); // A slow picture: the pad has it, but no frame has looked yet.
+          if (pad && profile && normalize(pad,profile).pressed.has('cross')) return;
+          if (currentScope() === held) padInputTo(held, 'activate');
+        }, duplicateMs);
+        return;
+      }
       const direction = arrowKeys.indexOf(e.key);
       if (profile && !wizard && (direction >= 0 || e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button,.pad-field-target,[data-gp-list]'))) {
         remoteKeys.set(e.key, performance.now());
@@ -809,7 +824,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     showSpellTip() { spellTip.showAgain(); },
     useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester, stampMenu,
     destroy() {
-      leave(false); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
+      leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
       document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);

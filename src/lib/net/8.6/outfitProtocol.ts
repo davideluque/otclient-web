@@ -8,30 +8,19 @@ import { readOutfit } from './creatureParser';
  * 0xC8 sendOutfitWindow (:5750-5884), plain client: the current outfit
  * (AddOutfit, mount included), `U16 n`, n × (`U16 lookType, String name,
  * U8 addons`), `U8 m`, m × (`U16 mountClientId, String name`).
- *
- * OutfitWindow models a contiguous lookType range (7.6); 8.60 sends a list
- * of owned outfits. Until the window can show a list, the range spans the
- * smallest to largest offered lookType, which may include gaps the server
- * refuses.
+ * The mounts are read past: the outfit window does not change the mount.
  */
 export function parseOutfitWindow(p: InputPacket): OutfitWindow {
   const current = readOutfit(p);
   const count = p.getU16();
-  let first = 0;
-  let last = 0;
-  for (let i = 0; i < count; i++) {
-    const lookType = p.getU16();
-    p.getString(); // name
-    p.getU8(); // addons
-    first = i === 0 ? lookType : Math.min(first, lookType);
-    last = i === 0 ? lookType : Math.max(last, lookType);
-  }
+  const choices = [];
+  for (let i = 0; i < count; i++) choices.push({ lookType: p.getU16(), name: p.getString(), addons: p.getU8() });
   const mounts = p.getU8();
   for (let i = 0; i < mounts; i++) {
     p.getU16();
     p.getString();
   }
-  return { current, first, last, canApply: count > 0 };
+  return { current, choices, canApply: count > 0 };
 }
 
 export function buildOutfitRequest(): OutputPacket {

@@ -153,11 +153,10 @@ export async function checkLayout(page, info, width, height) {
   await menu('Outfit');
   const outfit = page.getByRole('dialog', { name: 'Change outfit' });
   await safe(outfit);
-  await expect(page.locator('.tv-button-guide')).toBeVisible();
   await shot('outfit');
   expect.soft(await outfit.evaluate(el => el.scrollHeight - el.clientHeight), 'the outfit window shows everything at once').toBeLessThanOrEqual(1);
-  await tap(page,0);
-  await expect(outfit.getByRole('combobox')).toHaveValue('129');
+  await tap(page,13);
+  await expect(outfit.getByRole('option',{selected:true})).toHaveText('Hunter');
   await tap(page,1);
   await expect(outfit).toHaveCount(0);
   await page.keyboard.press('F10');

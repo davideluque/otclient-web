@@ -3,6 +3,12 @@ import type { InputPacket } from '../common/InputPacket';
 import { OutputPacket } from '../common/OutputPacket';
 import { ClientOp } from './opcodes';
 
+// The 7.6 window has no names. These are the ones the outfits carry since later versions list them.
+const NAMES: Readonly<Record<number, string>> = {
+  128: 'Citizen', 129: 'Hunter', 130: 'Mage', 131: 'Knight', 132: 'Nobleman', 133: 'Summoner', 134: 'Warrior',
+  136: 'Citizen', 137: 'Hunter', 138: 'Mage', 139: 'Knight', 140: 'Noblewoman', 141: 'Summoner', 142: 'Warrior',
+};
+
 // Protocol76::sendOutfitWindow sends AddCreatureOutfit followed by two inclusive lookType bounds.
 export function parseOutfitWindow(p: InputPacket): OutfitWindow {
   const lookType = p.getU8();
@@ -13,9 +19,11 @@ export function parseOutfitWindow(p: InputPacket): OutfitWindow {
   } else p.getU16(); // Item appearance
   const first = p.getU8();
   const last = p.getU8();
+  const choices = [];
+  for (let id = first; id <= last; id++) choices.push({ lookType: id, name: NAMES[id] ?? 'Outfit ' + (id - first + 1), addons: 0 });
   // Jamera offers [160,160] for PLAYERSEX_OLDMALE, but parseSetOutfit
   // passes a zero-initialised outfit to the game for that character type.
-  return { current, first, last, canApply: first !== 160 || last !== 160 };
+  return { current, choices, canApply: choices.length > 0 && (first !== 160 || last !== 160) };
 }
 
 export function buildOutfitRequest() {

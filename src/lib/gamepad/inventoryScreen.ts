@@ -53,6 +53,10 @@ const SHOWN = 3;
 const FLOOR_MS = 200;
 /** The server opens a bag well within this, or not at all. */
 const OPEN_MS = 5000;
+/** Spot index of the row that leads to the outer bag; items sent there go into it. */
+const UP = -1, UP_SLOT = 254;
+/** How big each kind of backpack was when last seen, to draw its place before it opens. */
+const capacities = new Map<number, number>();
 
 /** Where the cursor can be: `worn`, `floor`, or an open container by window id. */
 type Place = 'worn' | 'floor' | number;
@@ -61,10 +65,13 @@ interface Carried { from: Spot; ref: ThingRef; item: Readonly<MapTileItem>; amou
 
 /**
  * Everything the player wears, carries and stands next to, on one screen
- * (#749, #464). ✕ picks an item up and puts it down; picking up moves the
+ * (#749, #464). □ picks an item up and puts it down; picking up moves the
  * cursor to the likeliest place for it, so wearing, taking off and looting
  * are two presses on the same button. Afterwards the cursor is back where
  * the item came from, ready for the next one.
+ *
+ * Every part has its place from the first frame (#800): the backpack's before
+ * the server answers, and a bag inside a bag opens in the place of the outer one.
  */
 export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   const { client, containers } = host;
@@ -100,26 +107,47 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   let held = 0;
   let floorAt = 0;
   let floorSeen = '';
+  let tallest = 0;
   /** Windows this screen opened: they close with it. */
   const opened = new Set<number>();
   /** Windows of bags the player carries, not of a corpse or a depot. */
   const mine = new Set<number>();
   let pack: number | null = null;
+  let wornPack = host.equipment.get(PLAYER_BACKPACK_SLOT);
   /** A window that may be the backpack, opened before this screen. */
   let maybePack: number | null = null;
   /** Waiting for the server to open these windows; the cursor follows a bag the player opened. */
   const opening = new Map<number, { follow: boolean; expires: number }>();
+  /** Where a window's bag lies, when it was opened from another window here. */
+  const inside = new Map<number, Spot & { place: number; bag: MapTileItem }>();
+  /** Windows left for the outer one, until the server confirms. */
+  const leaving = new Set<number>();
 
   const send = (packet: Parameters<GameClient['send']>[0]): boolean => {
     try { return client.send(packet) !== false; } catch { return false; }
   };
-  const places = (): Place[] => ['worn', 'floor', ...containers.list.map(c => c.id)];
+  /** Asked for, not here yet. */
+  const packComing = () => pack !== null && opening.has(pack) && !containers.get(pack);
+  const outerOf = (id: number) => { const from = inside.get(id); return from && containers.get(from.place) ? from : undefined; };
+  /** The window to show for an outer one: the innermost bag opened from it. */
+  function innermost(id: number): number {
+    for (const [inner, from] of inside) if (from.place === id && containers.get(inner) && !leaving.has(inner)) return innermost(inner);
+    return id;
+  }
+  function windows(): number[] {
+    const open = containers.list.map(c => c.id).filter(id => id !== pack && !outerOf(id) && !(id === maybePack && packComing())).map(innermost);
+    // The backpack is always first, on its way or open.
+    return pack !== null && (packComing() || containers.get(pack)) ? [innermost(pack), ...open] : open;
+  }
+  const hasUp = (place: Place) => typeof place === 'number' && (outerOf(place) !== undefined || containers.get(place)?.hasParent === true);
+  const places = (): Place[] => ['worn', 'floor', ...windows()];
   const columnsOf = (place: Place) => place === 'worn' ? WORN_COLUMNS : place === 'floor' ? FLOOR_COLUMNS : CONTAINER_COLUMNS;
   const sizeOf = (place: Place): number => {
     if (place === 'worn') return WORN_GRID.length;
     if (place === 'floor') return 9;
     const container = containers.get(place);
-    return container ? Math.max(container.capacity, container.items.length) : 0;
+    if (!container) return place === pack ? capacities.get(wornPack?.id ?? 0) ?? 20 : 0;
+    return Math.max(container.capacity, container.items.length);
   };
   function floorPosition(index: number): WirePosition {
     const self = host.player();
@@ -153,7 +181,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   const countOf = (item: Readonly<MapTileItem>) => host.isStackable(item.id) ? Math.max(1, item.count ?? 1) : 1;
   function destination({ place, index }: Spot): WirePosition {
     if (place === 'worn') return inventorySlotPosition(WORN_GRID[index]);
-    return place === 'floor' ? floorPosition(index) : containerSlotPosition(place, index);
+    return place === 'floor' ? floorPosition(index) : containerSlotPosition(place, index === UP ? UP_SLOT : index);
   }
   function describe(item: Readonly<MapTileItem>): string {
     const name = host.nameOf(item.id);
@@ -164,8 +192,23 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   function placeName(place: Place): string {
     if (place === 'worn') return 'Equipment';
     if (place === 'floor') return 'Floor';
-    const name = containers.get(place)?.name ?? '';
+    const name = containers.get(place)?.name ?? 'backpack';
     return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+
+  const outerName = (id: number) => { const from = outerOf(id); return from ? placeName(from.place) : 'the outer bag'; };
+  /** Back to the bag this one lies in; false when it lies in none. */
+  function goUp(): boolean {
+    if (typeof cursor.place !== 'number' || !hasUp(cursor.place)) return false;
+    const id = cursor.place, from = outerOf(id);
+    if (!from) { send(protocol.containers.buildUp(id)); return true; }
+    leaving.add(id);
+    send(protocol.containers.buildClose(id));
+    const now = containers.get(from.place)!.items.indexOf(from.bag); // It may have shifted meanwhile.
+    cursor = { place: from.place, index: now < 0 ? from.index : now };
+    amountOf = null;
+    render();
+    return true;
   }
 
   /** The likeliest place for an item just picked up. */
@@ -175,9 +218,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       const worn = slot === null || slot === PLAYER_BACKPACK_SLOT && host.equipment.has(slot) ? -1 : WORN_GRID.indexOf(slot);
       return worn >= 0 ? { place: 'worn', index: worn } : from;
     }
-    const target = pack === null ? undefined : containers.get(pack);
+    const target = pack === null ? undefined : containers.get(innermost(pack));
     // Without a window that certainly is the backpack: the server puts it in the worn one.
-    if (!target || from.place === pack) return { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
+    if (!target || from.place === target.id) return { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
     const pile = host.isStackable(item.id) ? target.items.findIndex(other => other.id === item.id && countOf(other) < 100) : -1;
     return { place: target.id, index: pile >= 0 ? pile : target.items.length < target.capacity ? target.items.length : 0 };
   }
@@ -199,11 +242,13 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     if (!send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, id))) return false;
     opening.set(id, { follow, expires: performance.now() + OPEN_MS });
     opened.add(id);
+    leaving.delete(id);
+    if (typeof spot.place === 'number') inside.set(id, { place: spot.place, index: spot.index, bag: found.item }); else inside.delete(id);
     if (spot.place === 'worn' || typeof spot.place === 'number' && mine.has(spot.place)) mine.add(id); else mine.delete(id);
     return true;
   }
 
-  function primary(): void {
+  function pickOrPut(): void {
     if (!carried) {
       const found = itemAt(cursor);
       if (!found) return;
@@ -213,6 +258,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       render();
       return;
     }
+    if (typeof cursor.place === 'number' && !containers.get(cursor.place)) return; // The backpack is still on its way: keep holding.
     const { from, ref, amount: count } = carried;
     const still = stillThere(from, carried);
     carried = null;
@@ -226,8 +272,10 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     render();
   }
   function use(): void {
+    if (carried) { pickOrPut(); return; }
+    if (cursor.index === UP) { goUp(); return; }
     const found = itemAt(cursor);
-    if (!found || carried) return;
+    if (!found) return;
     if (host.isContainer(found.item.id)) { openAt(cursor, true); return; }
     if (host.needsTarget(found.item.id)) { useWith(cursor, found.ref); return; }
     if (canUse(found.item.id)) send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
@@ -259,7 +307,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
           onSelect: still(() => send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, host.player(), count))) });
       }
     }
-    if (container?.hasParent) actions.push({ label: 'Up a level', onSelect: () => send(protocol.containers.buildUp(container.id)) });
+    if (container && hasUp(container.id)) actions.push({ label: 'Back to ' + outerName(container.id), onSelect: goUp });
     if (container) actions.push({ label: 'Close ' + placeName(container.id), onSelect: () => send(protocol.containers.buildClose(container.id)) });
     if (!actions.length) return;
     sheet = showActionSheet({ title: found ? describe(found.item) : placeName(cursor.place), actions, onClose: () => { sheet = null; if (!closed) body.focus(); } });
@@ -284,6 +332,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     }
     return place === 'worn' ? WORN_GRID.indexOf(1) : 0;
   }
+  const gap = (a1: number, a2: number, b1: number, b2: number) => Math.max(0, a1 - b2, b1 - a2);
   /** The nearest slot in a direction, across the sections as they stand on screen. */
   function step(dx: number, dy: number): void {
     const cells = [...body.querySelectorAll<HTMLElement>('.inv-cell')];
@@ -294,7 +343,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     for (const cell of cells) {
       const rect = cell.getBoundingClientRect();
       const along = (rect.left - origin.left) * dx + (rect.top - origin.top) * dy;
-      const across = Math.abs((rect.left - origin.left) * dy) + Math.abs((rect.top - origin.top) * dx);
+      // The row that leads out of a bag is as wide as the grid: only a gap counts as sideways.
+      const across = Math.abs(dy) * gap(rect.left, rect.right, origin.left, origin.right)
+        + Math.abs(dx) * gap(rect.top, rect.bottom, origin.top, origin.bottom);
       if (along < 1) continue;
       const total = along + across * 3;
       if (total < cost) { cost = total; best = cell; }
@@ -325,11 +376,11 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       case 'r1': jump(1); break;
       case 'l2': changeAmount(-1, repeat); break;
       case 'r2': changeAmount(1, repeat); break;
-      case 'activate': if (!repeat) primary(); break;
-      case 'square': use(); break;
+      case 'activate': if (!repeat) use(); break;
+      case 'square': pickOrPut(); break;
       case 'triangle': more(); break;
       case 'back':
-        if (carried) { cursor = carried.from; carried = null; render(); } else close();
+        if (carried) { cursor = carried.from; carried = null; render(); } else if (!goUp()) close();
     }
   });
 
@@ -340,7 +391,8 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       case 'ArrowDown': step(0, 1); break;
       case 'ArrowLeft': step(-1, 0); break;
       case 'ArrowRight': step(1, 0); break;
-      case 'Enter': case ' ': if (!event.repeat) primary(); break;
+      case 'Enter': if (!event.repeat) use(); break;
+      case ' ': if (!event.repeat) pickOrPut(); break;
       default: return;
     }
     event.preventDefault();
@@ -355,7 +407,17 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     box.dataset.index = String(spot.index);
     const isCursor = spot.place === cursor.place && spot.index === cursor.index;
     box.classList.toggle('selected', isCursor);
-    box.addEventListener('click', () => { if (isCursor || carried) { cursor = spot; primary(); } else moveTo(spot); });
+    box.addEventListener('click', () => {
+      if (spot.index === UP && !carried) { cursor = spot; goUp(); }
+      else if (isCursor || carried) { cursor = spot; pickOrPut(); }
+      else moveTo(spot);
+    });
+    if (spot.index === UP) {
+      box.classList.add('inv-up');
+      box.textContent = '‹ ' + outerName(spot.place as number);
+      if (isCursor && carried) picture(box, carried.item, carried.amount, false, 'carried');
+      return box;
+    }
     const lifted = carried && carried.from.place === spot.place && carried.from.index === spot.index;
     const found = itemAt(spot);
     if (spot.place === 'floor' && spot.index === 4) box.classList.add('here');
@@ -372,12 +434,14 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   function section(place: Place, parent: HTMLElement): void {
     const box = make('section', 'inv-section', parent);
     const title = make('h3', '', box);
-    title.textContent = placeName(place);
+    const name = make('span', 'inv-name', title);
+    if (typeof place === 'number' && outerOf(place)) make('span', 'inv-path', name).textContent = outerName(place) + ' › ';
+    name.append(placeName(place));
     const container: OpenContainer | undefined = typeof place === 'number' ? containers.get(place) : undefined;
-    if (container) make('span', '', title).textContent = container.items.length + ' of ' + container.capacity;
+    if (container) make('span', 'inv-count', title).textContent = container.items.length + ' of ' + container.capacity;
     const grid = make('div', 'inv-grid gp-list', box);
     grid.style.gridTemplateColumns = 'repeat(' + columnsOf(place) + ', auto)';
-    for (let index = 0; index < sizeOf(place); index++) grid.appendChild(cell({ place, index }));
+    for (let index = hasUp(place) ? UP : 0; index < sizeOf(place); index++) grid.appendChild(cell({ place, index }));
   }
 
   function render(): void {
@@ -385,7 +449,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     const all = places();
     if (!all.includes(cursor.place)) cursor = { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
     if (carried && !all.includes(carried.from.place)) carried = null;
-    cursor.index = Math.min(cursor.index, Math.max(0, sizeOf(cursor.place) - 1));
+    cursor.index = Math.max(hasUp(cursor.place) ? UP : 0, Math.min(cursor.index, sizeOf(cursor.place) - 1));
+    const openPackWindow = pack === null ? undefined : containers.get(pack);
+    if (openPackWindow) capacities.set(openPackWindow.itemId, openPackWindow.capacity);
 
     tabs.replaceChildren(keyBadge(buttonName('l1')));
     for (const place of all) {
@@ -398,7 +464,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     }
     tabs.append(keyBadge(buttonName('r1')));
 
-    const ids = containers.list.map(c => c.id);
+    const ids = windows();
     const at = typeof cursor.place === 'number' ? ids.indexOf(cursor.place) : 0;
     const first = Math.max(0, Math.min(at - SHOWN + 1, ids.length - SHOWN));
     body.replaceChildren();
@@ -412,6 +478,8 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       const chosen = grid.querySelector<HTMLElement>('.selected');
       if (chosen && grid.scrollHeight > grid.clientHeight) keepInView(grid, chosen); else updateFade(grid);
     }
+    // A smaller bag in the same place keeps the screen as tall as it was.
+    if (body.offsetHeight > tallest) { tallest = body.offsetHeight; body.style.minHeight = tallest + 'px'; }
     const free = host.capacity();
     capacity.hidden = free === null;
     const strong = document.createElement('b');
@@ -428,13 +496,14 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     const label = make('span', 'gp-label', info);
     if (carried) label.textContent = 'Moving ' + describe(carried.item).toLowerCase();
     else if (subject) label.textContent = describe(subject);
+    else if (cursor.index === UP) label.textContent = 'Back to ' + outerName(cursor.place as number);
     else label.textContent = cursor.place === 'worn' ? WORN_NAMES[WORN_GRID[cursor.index]] + ': empty'
       : cursor.place === 'floor' ? cursor.index === 4 ? 'Floor under you' : 'Floor next to you' : 'Empty';
     const max = subject ? countOf(subject) : 1;
     if (max > 1) {
       const stepper = make('span', 'gp-stepper', info);
       stepper.append(keyBadge(buttonName('l2')));
-      make('output', '', stepper).textContent = String(carried ? carried.amount : found ? chosen(found) : max);
+      make('output', '', stepper).textContent = 'Selected: ' + (carried ? carried.amount : found ? chosen(found) : max) + ' of ' + max;
       stepper.append(keyBadge(buttonName('r2')));
     }
     const line: Hint[] = [];
@@ -442,16 +511,17 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     if (carried) {
       const home = carried.from.place === cursor.place && carried.from.index === cursor.index;
       const bag = found && host.isContainer(found.item.id) && cursor.place !== 'floor';
-      add('cross', home ? 'Put back' : bag ? 'Put inside' : cursor.place === 'floor' ? 'Drop here' : cursor.place === 'worn' ? 'Wear' : 'Put here');
+      add('square', home ? 'Put back' : cursor.index === UP ? 'Put in ' + outerName(cursor.place as number) : bag ? 'Put inside' : cursor.place === 'floor' ? 'Drop here' : cursor.place === 'worn' ? 'Wear' : 'Put here');
       add('circle', 'Cancel');
     } else {
       if (found) {
-        add('cross', 'Move');
         const verb = host.isContainer(found.item.id) ? 'Open' : host.needsTarget(found.item.id) ? 'Use with…' : host.useVerb(found.item.id);
-        if (verb || canUse(found.item.id)) add('square', verb ?? 'Use');
+        if (verb || canUse(found.item.id)) add('cross', verb ?? 'Use');
+        add('square', 'Pick up');
       }
+      if (cursor.index === UP) add('cross', 'Open');
       if (found || typeof cursor.place === 'number') add('triangle', 'More');
-      add('circle', 'Back');
+      add('circle', hasUp(cursor.place) ? 'Back to ' + outerName(cursor.place as number) : 'Close');
     }
     showHints(hints, buttonName, line);
   }
@@ -463,8 +533,15 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       opening.delete(id);
       if (id === pack) maybePack = null; // It opened next to that window: the other one is not the backpack.
       if (follow) cursor = { place: id, index: 0 };
-      else if (cursor.place === 'worn' && !carried) cursor = { place: id, index: 0 };
+      // Two bags asked for before either came share one place: the last one to come has it.
+      const from = inside.get(id);
+      for (const [other, its] of inside) if (from && other !== id && its.place === from.place && containers.get(other) && !leaving.has(other)) {
+        leaving.add(other);
+        send(protocol.containers.buildClose(other));
+      }
     }
+    for (const id of leaving) if (!containers.get(id)) leaving.delete(id);
+    for (const [id, from] of inside) if (!containers.get(from.place) || !containers.get(id) && !opening.has(id)) inside.delete(id);
     if (maybePack !== null && !containers.get(maybePack)) {
       // Using the worn backpack closed that window, so it was the backpack: open it again.
       maybePack = null;
@@ -477,9 +554,12 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     for (const id of opened) if (!containers.get(id) && !opening.has(id)) { opened.delete(id); mine.delete(id); }
     render();
   }
+  const resized = () => { tallest = 0; body.style.minHeight = ''; };
+  window.addEventListener('resize', resized);
   function close(): void {
     if (closed) return;
     closed = true;
+    window.removeEventListener('resize', resized);
     stopContainers(); stopWorn(); stopNames();
     sheet?.close();
     el.remove();
@@ -502,7 +582,6 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   }
 
   const stopContainers = containers.subscribe(windowsChanged);
-  let wornPack = host.equipment.get(PLAYER_BACKPACK_SLOT);
   const stopWorn = host.subscribeEquipment(() => {
     // Another backpack, or none: the open window is no longer where loot goes.
     const now = host.equipment.get(PLAYER_BACKPACK_SLOT);
@@ -515,7 +594,10 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   // The backpack is what this screen is for. A window of the same kind that is open already may
   // be the backpack or a bag on the ground; using the worn one tells: the server closes its window.
   function openPack(): void {
-    if (openAt({ place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) }, false)) pack = [...opening.keys()].pop() ?? null;
+    const before = pack;
+    if (!openAt({ place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) }, false)) return;
+    pack = [...opening.keys()].pop() ?? null;
+    if (pack !== null && (before === null || cursor.place === before)) cursor = { place: pack, index: 0 };
   }
   if (wornPack) {
     const { id } = wornPack;
@@ -530,6 +612,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     update(now) {
       if (closed || now - floorAt < FLOOR_MS) return;
       floorAt = now;
+      const waiting = opening.size;
+      forgetUnanswered();
+      if (opening.size !== waiting) render();
       const seen = Array.from({ length: 9 }, (_, i) => { const thing = host.floorItem(floorPosition(i)); return thing ? thing.thingId + 'x' + thing.item.count + '@' + thing.stackPos : ''; }).join() + host.capacity();
       if (seen !== floorSeen) { floorSeen = seen; render(); }
     },

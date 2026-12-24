@@ -35,7 +35,7 @@ for (const tv of [false, true]) {
       // The controller screen, worked with the TV remote's pointer: its hint line can be clicked.
       const screen = page.locator('.inventory-screen');
       await expect(screen.locator('.gp-tabs').getByRole('button', {name:'My backpack'})).toBeVisible();
-      await screen.locator('.gp-hints').getByText('Back', {exact:true}).click();
+      await screen.locator('.gp-hints').getByText('Close', {exact:true}).click();
       await expect(screen).toHaveCount(0);
       // The list form waits while the backpack's window still closes.
       await expect(page.locator('.container-pane .name')).toHaveText(['Nested bag']);

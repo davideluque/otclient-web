@@ -5,7 +5,7 @@ import { mockAssets } from './mock-assets.mjs';
 // #749, #464: with only the controller, open the inventory, wear and take off,
 // split a stack, move between bags, pick up from the floor, drop, and eat.
 
-const A = 0, B = 1, L1 = 4, R1 = 5, L2 = 6, DOWN = 13, LEFT = 14, RIGHT = 15, TOUCHPAD = 17;
+const A = 0, B = 1, X = 2, L1 = 4, R1 = 5, L2 = 6, DOWN = 13, LEFT = 14, RIGHT = 15, TOUCHPAD = 17;
 
 test('carry everything with the controller', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
@@ -42,7 +42,7 @@ test('carry everything with the controller', async ({page}) => {
   await expect(tab).toHaveText('Backpack');
   const pack = await screen.locator('.inv-cell.selected').getAttribute('data-place');
   await expect(filled(pack)).toHaveCount(3);
-  await expect(hints).toContainText('Move');
+  await expect(hints).toContainText('Pick up');
   if (process.env.SHOT) await page.screenshot({path:process.env.SHOT});
   const box = await screen.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -50,8 +50,8 @@ test('carry everything with the controller', async ({page}) => {
 
   // Choose 35 of the forty with L2, pick them up and change your mind.
   for (let i = 0; i < 5; i++) await tap(page,L2);
-  await expect(screen.locator('output')).toHaveText('35');
-  await tap(page,A);
+  await expect(screen.locator('output')).toHaveText('Selected: 35 of 40');
+  await tap(page,X);
   await expect(hints).toContainText('Cancel');
   await tap(page,B); // Cancel keeps everything where it was.
   await expect(screen).toBeVisible();
@@ -60,45 +60,54 @@ test('carry everything with the controller', async ({page}) => {
   // Take 35 into the nested bag: opening it puts the cursor inside it.
   await tap(page,RIGHT); await tap(page,RIGHT);
   await expect(hints).toContainText('Open');
-  await tap(page,2);
+  await tap(page,A);
   await expect(tab).toHaveText('Bag');
+  await expect(screen.locator('.inv-name').last()).toHaveText('Backpack › Bag');
   const bag = await screen.locator('.inv-cell.selected').getAttribute('data-place');
   await expect(filled(bag)).toHaveCount(1);
-  await tap(page,L1);
+  if (process.env.SHOT) await page.screenshot({path:process.env.SHOT.replace('.png','-bag.png')});
+  await tap(page,B); // One level up, not away, and back on the bag.
+  await expect(tab).toHaveText('Backpack');
+  await tap(page,LEFT); await tap(page,LEFT);
   for (let i = 0; i < 5; i++) await tap(page,L2);
-  await tap(page,A);
-  await tap(page,R1);
-  await tap(page,A);
-  await expect(filled(bag)).toHaveCount(2);
+  await tap(page,X);
+  await tap(page,RIGHT); await tap(page,RIGHT);
+  await expect(hints).toContainText('Put inside');
+  await tap(page,X);
   await expect(cell(pack,0).locator('b')).toHaveText('5');
-  await expect(cell(bag,0).locator('b')).toHaveText('35');
+  await tap(page,RIGHT); await tap(page,RIGHT);
+  await tap(page,A);
+  await expect(tab).toHaveText('Bag');
+  await expect(screen.locator('.inv-section').last().locator('.inv-item b').first()).toHaveText('35');
+  await tap(page,B);
+  await tap(page,LEFT); await tap(page,LEFT);
 
-  // Eat with the square button.
+  // Eat with the cross button.
   await tap(page,RIGHT);
-  await tap(page,2);
+  await tap(page,A);
   await expect(filled(pack)).toHaveCount(2);
 
   // Floor: the cursor starts on what lies there; two presses put it in the backpack.
   await tap(page,L1);
   await expect(tab).toHaveText('Floor');
   await expect(filled('floor')).toHaveCount(1);
-  await tap(page,A); await tap(page,A);
+  await tap(page,X); await tap(page,X);
   await expect(filled('floor')).toHaveCount(0);
   await expect(filled(pack)).toHaveCount(3);
 
   // Wear it in the left hand, then take it off again: two presses.
   await tap(page,R1);
-  await tap(page,A);
+  await tap(page,X);
   await tap(page,L1); await tap(page,L1);
   await expect(tab).toHaveText('Equipment');
   await tap(page,DOWN); await tap(page,LEFT);
   await expect(hints).toContainText('Wear');
-  await tap(page,A);
+  await tap(page,X);
   await expect(filled('worn')).toHaveCount(2);
   await expect(filled(pack)).toHaveCount(2);
   await tap(page,L1); await tap(page,L1);
   await tap(page,DOWN); await tap(page,LEFT);
-  await tap(page,A); await tap(page,A);
+  await tap(page,X); await tap(page,X);
   await expect(filled('worn')).toHaveCount(1);
   await expect(filled(pack)).toHaveCount(3);
 

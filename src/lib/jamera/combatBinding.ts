@@ -2,6 +2,7 @@ import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
 import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '../spellBar';
 import { loadSpellSlots, spellByWords, spellIconUrl } from '../spells';
+import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
 import type { GameClient } from '../net/common/GameClient';
 import type { GameWorld } from '../GameWorld';
 import type { ChannelListRequests } from '../chat/channelListRequests';
@@ -24,7 +25,11 @@ export interface CombatBindingHandle {
   /** Re-read the configured spell slots (the customizer's apply hook). */
   reloadSpells(): void;
   confirmStop(): void;
-  cast(words: string): boolean;
+  /**
+   * Casts a spell from a slot or hotkey. `facing` is a turn sent just before, which the world does
+   * not show yet. With secure mode on, a strike at a player who is not being fought is not cast.
+   */
+  cast(words: string, facing?: number): boolean;
   cooldownUntil(words: string): number;
   /** Mana the spell costs, 0 when it is not known. */
   manaCost(words: string): number;
@@ -76,8 +81,8 @@ function slotSpells(): BarSpell[] {
 }
 
 export function bindCombat(client: GameClient, world: GameWorld, restrict: boolean | (() => boolean) = false,
-  chase?: { readonly movementRevision?: number; readonly modes?: { readonly state: { readonly chase: boolean } }; beforeTarget(): void; deliberateTarget(): void; stopChase(): void },
-  channelLists?: ChannelListRequests, movesOtherwise?: () => void): CombatBindingHandle {
+  chase?: { readonly movementRevision?: number; readonly modes?: { readonly state: { readonly chase: boolean; readonly secure?: boolean } }; beforeTarget(): void; deliberateTarget(): void; stopChase(): void },
+  channelLists?: ChannelListRequests, movesOtherwise?: () => void, notice?: (text: string) => void): CombatBindingHandle {
   const protocol = client.getProtocol();
   // A controller that loads mid-session starts restricting targets to monsters then.
   const restrictTargets = () => typeof restrict === 'function' ? restrict() : restrict;
@@ -106,16 +111,23 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
 
   const deadlines = new Map<string, number>();
   const cooldownUntil = (words: string): number => deadlines.get(words) ?? 0;
-  function cast(words: string): boolean {
+  function cast(words: string, facing?: number): boolean {
     const spell = spellByWords(words);
     const now = performance.now();
     if (!spell || spell.parameter || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
+    const inTheWay = playerInTheWay({
+      world, facing, safety: chase?.modes?.state.secure ?? false,
+      // A newly chosen target is not the server's until its attack is sent.
+      targetId: queuedTarget ? 0 : currentTarget,
+      isPlayerId: protocol.creature.isPlayerId, strikeFollowsTarget: protocol.player.strikesFollowTarget ?? false,
+    }, spell);
+    if (inTheWay) { notice?.(heldBackText(inTheWay)); return false; }
     if (!send(protocol.chat.buildSay(spell.words))) return false;
     deadlines.set(words, performance.now() + spell.cooldownMs);
     bar.triggerCooldown(words);
     return true;
   }
-  const mountBar = () => createSpellBar({ spells: slotSpells(), onCast: cast, externalCooldown: true });
+  const mountBar = () => createSpellBar({ spells: slotSpells(), onCast: words => cast(words), externalCooldown: true });
   let bar: SpellBarHandle = mountBar();
 
   // The auto-attack toggle is the bar's corner anchor — the big button

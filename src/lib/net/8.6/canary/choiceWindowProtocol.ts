@@ -12,6 +12,9 @@ function readOptions(packet: InputPacket): ChoiceOption[] {
   return options;
 }
 
+/** What a button that changes nothing is called. */
+const DECLINES = /^(cancel|close|no|back|exit)$/i;
+
 /** 0xFA: a question with buttons and a list. */
 export function parseChoiceWindow(packet: InputPacket): ChoiceWindow {
   const windowId = packet.getU32();
@@ -19,9 +22,12 @@ export function parseChoiceWindow(packet: InputPacket): ChoiceWindow {
   const text = packet.getString();
   const buttons = readOptions(packet);
   const choices = readOptions(packet);
-  const escapeButton = packet.getU8();
-  const enterButton = packet.getU8();
+  let escapeButton = packet.getU8();
+  let enterButton = packet.getU8();
   packet.getU8(); // priority: this client shows the newest question
+  // The server's own question at a bed names the two the wrong way round: Escape would mean Okay there.
+  const declines = (id: number): boolean => buttons.some(button => button.id === id && DECLINES.test(button.text));
+  if (declines(enterButton) && !declines(escapeButton)) [escapeButton, enterButton] = [enterButton, escapeButton];
   return { windowId, title, text, buttons, choices, escapeButton, enterButton };
 }
 

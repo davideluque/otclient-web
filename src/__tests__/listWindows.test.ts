@@ -85,6 +85,23 @@ describe('a question of the server', () => {
     expect((() => { const { build } = ask(); press('back'); return build; })()).toHaveBeenCalledWith(77, 2, 5);
   });
 
+  it('never lets ○ mean Okay, though the bed of Canary names its buttons the wrong way round', () => {
+    const out = new OutputPacket();
+    out.addU32(0xffffffff);
+    out.addString('Choose a Skill'); out.addString('Please choose a skill:');
+    out.addU8(2); out.addString('Okay'); out.addU8(1); out.addString('Cancel'); out.addU8(0);
+    out.addU8(1); out.addString('Sword Fighting'); out.addU8(2);
+    out.addU8(1); out.addU8(0); // escape, enter
+    out.addU8(1);
+    const { choiceWindows } = resolveProtocolProfile('860-canary').createGameProtocol();
+    const parsed = choiceWindows!.parse(new InputPacket(out.toArrayBuffer()));
+    expect(parsed).toMatchObject({ windowId: 0xffffffff, escapeButton: 0, enterButton: 1 });
+    const { build } = ask(parsed);
+    press('back');
+    expect(build).toHaveBeenCalledWith(0xffffffff, 0, 2);
+    expect([...new Uint8Array(build.mock.results[0].value.toArrayBuffer())]).toEqual([0xf9, 255, 255, 255, 255, 0, 2]);
+  });
+
   it('can always be closed', () => {
     const { send } = ask({ buttons: [], choices: [], escapeButton: 255, enterButton: 255 });
     press('activate', 'back');

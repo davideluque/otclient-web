@@ -79,7 +79,7 @@ import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
-import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../gamepad/holdTime';
+import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
 import { hudSkillSettings } from '../hudSkills';
 import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice } from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';

@@ -127,6 +127,11 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       if (padHas('l1')) tabs.prepend(keyBadge(pad('l1')));
       if (padHas('r1')) tabs.append(keyBadge(pad('r1')));
     }
+    const tab = nav.get(section);
+    if (tab) { // On a narrow phone the sections scroll sideways.
+      const from = tabs.getBoundingClientRect(), at = tab.getBoundingClientRect();
+      tabs.scrollLeft += at.left + at.width / 2 - from.left - from.width / 2;
+    }
     const chosen = current();
     for (const step of list.querySelectorAll('.settings-step')) step.remove();
     for (const [entry, {row, value, target}] of controls) {

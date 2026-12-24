@@ -59,7 +59,10 @@ export function showNamedText(el: HTMLElement, text: string, name: PanelButtonNa
 
 let missing: ReadonlySet<string> = new Set();
 /** The controller tells which buttons its calibration left out. */
-export function setMissingButtons(buttons: readonly string[]): void { missing = new Set(buttons); }
+export function setMissingButtons(buttons: readonly string[]): void {
+  missing = new Set(buttons);
+  document.documentElement.dataset.padMissing = buttons.join(' '); // For onPadChange.
+}
 /** False for a button that a partly calibrated pad does not have. */
 export function padHas(button: PanelButton): boolean { return !missing.has(button); }
 
@@ -82,10 +85,10 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
   }
 }
 
-/** Calls back when a pad is picked up or put down, or its buttons get other names. */
+/** Calls back when a pad is picked up or put down, or its buttons get other names or are other ones. */
 export function onPadChange(changed: () => void): () => void {
   const observer = new MutationObserver(changed);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pad-family'] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pad-family', 'data-pad-missing'] });
   return () => observer.disconnect();
 }
 

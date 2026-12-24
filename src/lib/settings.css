@@ -64,7 +64,10 @@ html:not(.pad-input) .settings-panel .gp-hints { display:flex }
     width:auto; height:auto;
     padding:8px calc(12px + var(--game-inset-right,env(safe-area-inset-right,0px))) 8px calc(12px + var(--game-inset-left,env(safe-area-inset-left,0px))); border-width:0; transform:none; font-size:18px }
   html:not(.pad-input) .settings-panel .gp-hints { display:none }
-  .settings-tabs button { flex:1 1 auto; min-height:44px; font-size:16px }
+  .settings-tabs { overflow-x:auto; scrollbar-width:none }
+  .settings-tabs::-webkit-scrollbar { display:none }
+  .settings-tabs button { flex:1 0 auto; min-height:44px; padding:0 6px; font-size:16px }
+  .settings-tabs .gp-key { flex:none }
   .settings-row { height:auto; min-height:52px; padding:3px 8px }
   .settings-row.action > button { min-height:46px; padding:0 8px }
   .settings-row .gp-label { white-space:normal }

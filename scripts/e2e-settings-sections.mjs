@@ -366,7 +366,10 @@ for (const width of [390,320]) {
     const settings = page.locator('.settings-pane');
     await expect(settings).toBeVisible();
     const narrow = () => settings.locator('.settings-row:visible .gp-label').evaluateAll(all => all.filter(el => el.clientWidth < 150 || el.scrollWidth > el.clientWidth + 1).map(el => el.textContent));
-    for (let i=0;i<4;i++) { expect(await narrow()).toEqual([]); await page.screenshot({path:info.outputPath('settings-pad-'+width+'-'+i+'.png')}); await tap(page,5); }
+    for (let i=0;i<6;i++) { expect(await narrow()).toEqual([]); 
+      const off = await settings.locator('[role=tab][aria-selected=true]').evaluate(el => { const box = el.getBoundingClientRect(); return Math.max(-box.left, box.right - innerWidth); });
+      expect(off).toBeLessThanOrEqual(0);
+      await page.screenshot({path:info.outputPath('settings-pad-'+width+'-'+i+'.png')}); await tap(page,5); }
     await tap(page,1);
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Controller spells');

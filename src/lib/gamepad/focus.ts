@@ -1,5 +1,5 @@
 import { Direction } from '../player';
-import { keepInView, showHints, watchFade, type Hint, type PadInput, type PadInputDetail } from '../ui/gamePanel';
+import { keepInView, onPadChange, showHints, watchFade, type Hint, type PadInput, type PadInputDetail } from '../ui/gamePanel';
 import { markSyntheticBack } from '../syntheticBack';
 import { buttonName, onFamilyChange } from './buttonNames';
 
@@ -130,7 +130,7 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
       else el.querySelector<HTMLButtonElement>('[data-shortcut="' + input + '"]')?.click();
     });
     draw();
-    cleanups.push(onFamilyChange(draw));
+    cleanups.push(onFamilyChange(draw), onPadChange(draw));
   }
   const button = (label: string, click: () => void, parent: HTMLElement = el) => {
     const b = document.createElement('button');

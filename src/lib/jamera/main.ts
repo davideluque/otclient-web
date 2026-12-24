@@ -79,6 +79,7 @@ import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
+import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
 import { hudSkillSettings } from '../hudSkills';
 import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice } from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
@@ -542,6 +543,10 @@ const login = mountLoginScreen(root, {
           options:familyOptions.map((label,value) => ({value,label})),
           get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
           set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
+        {kind:'choice' as const, group:'Buttons', defaultValue:DEFAULT_HOLD_MS, label:'How long to hold',
+          hint:'A ring fills around the button while you hold it. Let go before it is full and nothing happens.',
+          options:HOLD_CHOICES.map(ms => ({value:ms, label:ms / 1000 + ' s'})),
+          get:()=>controller?.holdMs ?? DEFAULT_HOLD_MS, set:(ms:number)=>controller?.changeHoldMs(ms)},
         {kind:'action' as const, group:'Buttons', label:'Test the buttons',hint:'See what the game receives when you press each button.',
           run:(button:HTMLButtonElement)=>controller?.showTester(button)},
         {kind:'action' as const, group:'Buttons', label:'Show the spell sets tip again',hint:'Explains again how to reach your other spells and the full layout.',
@@ -740,7 +745,7 @@ const login = mountLoginScreen(root, {
     ], stats => {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
       noticeOutfit();
-      controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh();
+      controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close));
     controller?.stampMenu();
     playtest?.enterGame({
@@ -1091,7 +1096,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             () => ({x:world.playerX,y:world.playerY,z:world.playerZ}), id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Container) === true,
             id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from),
             id => teardownInteractions?.useVerbOf(id) ?? null);
-          if (teardownStats?.health != null) controller.health(teardownStats.health);
+          if (teardownStats?.health != null) controller.health(teardownStats.health, teardownStats.maxHealth ?? 0);
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),

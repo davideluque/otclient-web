@@ -4,11 +4,12 @@ import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import { tapVerb, type ItemKinds } from './itemVerb';
 import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
 
 /** What the screen needs from the game; the rules of what fits where stay with the server. */
-export interface InventoryHost {
+export interface InventoryHost extends ItemKinds {
   client: GameClient;
   containers: ContainerManager;
   /** Worn items by wire slot (1 head … 10 ammo). */
@@ -19,20 +20,21 @@ export interface InventoryHost {
   floorItem(position: WirePosition): (ThingRef & { item: Readonly<MapTileItem> }) | null;
   renderThumb(itemId: number, count?: number): HTMLCanvasElement | null;
   capacity(): number | null;
-  isContainer(itemId: number): boolean;
   isStackable(itemId: number): boolean;
-  /** The wire slot this item is worn in, or null when it is not worn or unknown. */
-  wornIn(itemId: number): number | null;
   nameOf(itemId: number): string | null;
-  /** What Use certainly does (Open, Eat, Read…), or null when unknown. */
-  useVerb(itemId: number): string | null;
   /** Tiles from the player to the edges of the screen, for aiming. */
   visibleTiles?(): { left: number; right: number; top: number; bottom: number };
-  /** Use needs a target: ropes, runes, potions. */
-  needsTarget(itemId: number): boolean;
   /** `done` runs when the item was used or put away. */
   armUseWith(from: ThingRef, done: () => void): void;
   closed?(): void;
+}
+
+/** An item of an open container that is in the hand from the start. The screen closes after that one move. */
+export interface CarryIn {
+  place: number;
+  index: number;
+  /** It was put down or put back. */
+  done(): void;
 }
 
 export interface InventoryScreen {
@@ -73,7 +75,7 @@ interface Carried { from: Spot; ref: ThingRef; item: Readonly<MapTileItem>; amou
  * Every part has its place from the first frame (#800): the backpack's before
  * the server answers, and a bag inside a bag opens in the place of the outer one.
  */
-export function openInventoryScreen(host: InventoryHost): InventoryScreen {
+export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): InventoryScreen {
   const { client, containers } = host;
   const protocol = client.getProtocol();
   const el = document.createElement('section');
@@ -273,7 +275,15 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, destination(cursor), count));
     }
     cursor = from;
-    render();
+    if (!endCarry()) render();
+  }
+  /** After the one move it was opened for, the screen goes away again. */
+  function endCarry(): boolean {
+    if (!carry) return false;
+    const { done } = carry;
+    close();
+    done();
+    return true;
   }
   function use(): void {
     if (carried) { pickOrPut(); return; }
@@ -282,10 +292,8 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     if (!found) return;
     if (host.isContainer(found.item.id)) { openAt(cursor, true); return; }
     if (host.needsTarget(found.item.id)) { useWith(cursor, found.ref); return; }
-    if (canUse(found.item.id)) send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
+    if (tapVerb(host, found.item.id)) send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
   }
-  /** The server refuses to use what is only worn. */
-  const canUse = (id: number): boolean => host.useVerb(id) !== null || host.wornIn(id) === null;
   function useWith(spot: Spot, ref: ThingRef): void {
     // The item is addressed through its window: that has to stay open until it is used.
     const bag = typeof spot.place === 'number' && opened.delete(spot.place) ? spot.place : null;
@@ -304,7 +312,10 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       const { ref, item } = found, spot = cursor;
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
+      const verb = tapVerb(host, item.id);
+      if (verb && !host.needsTarget(item.id)) actions.push({ label: verb, onSelect: still(use) });
       if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
+      actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       // A controller without L2 or R2 chooses how much of a pile here.
       const max = countOf(item), now = chosen(found);
       if (max > 1 && !hasTriggers()) {
@@ -378,6 +389,16 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     drawInfo();
   }
 
+  /** What cross went down on. Its tap and its hold come later: new loot may have moved another item there by then. */
+  let pressed: ReturnType<typeof itemAt> = null;
+  el.addEventListener('pad-press', () => { pressed = carried ? null : itemAt(cursor); });
+  hints.addEventListener('pointerdown', () => { pressed = null; }); // A click on a hint is a press of its own.
+  function onPressed(run: () => void): void {
+    const was = pressed;
+    pressed = null;
+    if (!was || stillThere(cursor, was)) run();
+  }
+
   el.addEventListener('pad-input', event => {
     const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
     event.preventDefault();
@@ -390,11 +411,13 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       case 'r1': jump(1); break;
       case 'l2': changeAmount(-1, repeat); break;
       case 'r2': changeAmount(1, repeat); break;
-      case 'activate': if (!repeat) use(); break;
+      case 'activate': if (!repeat) onPressed(use); break;
+      case 'hold-cross': if (!carried) onPressed(pickOrPut); break;
       case 'square': pickOrPut(); break;
       case 'triangle': more(); break;
+      case 'hold-circle': close(); break;
       case 'back':
-        if (carried) { cursor = carried.from; carried = null; render(); } else if (!goUp()) close();
+        if (carried) { cursor = carried.from; carried = null; if (!endCarry()) render(); } else if (!goUp()) close();
     }
   });
 
@@ -462,7 +485,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     if (closed) return;
     const all = places();
     if (!all.includes(cursor.place)) cursor = { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
-    if (carried && !all.includes(carried.from.place)) carried = null;
+    if (carried && !all.includes(carried.from.place)) { carried = null; carry = undefined; }
     cursor.index = Math.max(hasUp(cursor.place) ? UP : 0, Math.min(cursor.index, sizeOf(cursor.place) - 1));
     const openPackWindow = pack === null ? undefined : containers.get(pack);
     if (openPackWindow) capacities.set(openPackWindow.itemId, openPackWindow.capacity);
@@ -521,22 +544,26 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       if (hasTriggers()) stepper.append(keyBadge(buttonName('r2')));
     }
     const line: Hint[] = [];
-    const add = (button: PanelButton, text: string) => line.push([[button], text]);
+    /** Buttons that do something else when held: they wait for the release (#832). */
+    const holds: PanelButton[] = [];
+    const add = (button: PanelButton, text: string, hold?: string) => {
+      line.push([[button], text, hold]);
+      if (hold) holds.push(button);
+    };
     if (carried) {
       const home = carried.from.place === cursor.place && carried.from.index === cursor.index;
       const bag = found && host.isContainer(found.item.id) && cursor.place !== 'floor';
-      add('square', home ? 'Put back' : cursor.index === UP ? 'Put in ' + outerName(cursor.place as number) : bag ? 'Put inside' : cursor.place === 'floor' ? 'Drop here' : cursor.place === 'worn' ? 'Wear' : 'Put here');
-      add('circle', 'Cancel');
+      add('cross', home ? 'Put back' : cursor.index === UP ? 'Put in ' + outerName(cursor.place as number) : bag ? 'Put inside' : cursor.place === 'floor' ? 'Drop here' : cursor.place === 'worn' ? 'Wear' : 'Put here');
+      add('circle', 'Cancel', 'Close');
     } else {
       if (found) {
-        const verb = host.isContainer(found.item.id) ? 'Open' : host.needsTarget(found.item.id) ? 'Use with…' : host.useVerb(found.item.id);
-        if (verb || canUse(found.item.id)) add('cross', verb ?? 'Use');
-        add('square', 'Pick up');
+        add('cross', tapVerb(host, found.item.id) ?? '', 'Move');
       }
       if (cursor.index === UP) add('cross', 'Open');
       if (found || typeof cursor.place === 'number') add('triangle', 'More');
-      add('circle', hasUp(cursor.place) ? 'Back to ' + outerName(cursor.place as number) : 'Close');
+      if (hasUp(cursor.place)) add('circle', 'Back to ' + outerName(cursor.place as number), 'Close'); else add('circle', 'Close');
     }
+    el.dataset.padHolds = holds.join(' ');
     showHints(hints, buttonName, line);
   }
 
@@ -612,6 +639,10 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       pack = [...opening.keys()].pop() ?? null;
     }
     if (pack !== null) cursor = { place: pack, index: 0 };
+  }
+  if (carry) {
+    const { place, index } = carry;
+    if (windows().includes(place) && itemAt({ place, index })) { cursor = { place, index }; pickOrPut(); } else carry = undefined;
   }
   render();
   body.focus();

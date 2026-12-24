@@ -40,8 +40,9 @@ it('puts the main and secondary buttons on the focused window and moves the HUD 
   pane.focus('container:2');
   expect(texts('.pad-loot-item')).toEqual(['Stack of 3']);
   expect(texts('.pad-loot-main li')).toEqual([
-    buttonName('cross')+' Take', buttonName('create')+' Take all', buttonName('circle')+' Back to game']);
-  expect(texts('.pad-loot-minor li')).toEqual(['Hold '+buttonName('cross')+' Take some, more', 'Hold '+buttonName('circle')+' Close']);
+    buttonName('cross')+' Use, hold: Move', buttonName('square')+' Take', buttonName('create')+' Take all',
+    buttonName('circle')+' Back, hold: Close']);
+  expect(texts('.pad-loot-minor li')).toEqual([buttonName('triangle')+' More']);
   expect(help()?.querySelectorAll('.pad-badge')).toHaveLength(5);
   expect(pane.legend).toBe(lootFocusHint(buttonName));
   expect(pane.legend).toContain(buttonName('cross'));
@@ -55,11 +56,11 @@ it('names the selected item from what the client knows and offers its verb: Open
   open(2); pane.focus('container:2');
   pane.move(Direction.East);
   expect(texts('.pad-loot-item')).toEqual(['Bag']);
-  expect(texts('.pad-loot-minor li')[0]).toBe('Hold '+buttonName('cross')+' Open, more');
+  expect(texts('.pad-loot-main li')[0]).toBe(buttonName('cross')+' Open, hold: Move');
   pane.move(Direction.East);
   expect(texts('.pad-loot-item')).toEqual(['Food']);
-  expect(texts('.pad-loot-minor li')[0]).toBe('Hold '+buttonName('cross')+' Eat, more');
-  pane.armPrimary(); pane.action('pane:options');
+  expect(texts('.pad-loot-main li')[0]).toBe(buttonName('cross')+' Eat, hold: Move');
+  pane.action('pane:options');
   expect([...document.querySelectorAll('.action-sheet button')].map(b => b.textContent)).toContain('Eat');
   pane.destroy();
 });
@@ -68,7 +69,7 @@ it('follows a change of pad family without waiting for the next server update', 
   const {pane,open,texts} = setup();
   open(2); pane.focus('container:2');
   setFamilyChoice('xbox');
-  expect(texts('.pad-loot-main li')[0]).toBe(buttonName('cross','xbox')+' Take');
+  expect(texts('.pad-loot-main li')[0]).toBe(buttonName('cross','xbox')+' Use, hold: Move');
   pane.destroy();
 });
 
@@ -76,7 +77,7 @@ it('says Empty and offers only Close for an empty container', () => {
   const {pane,open,texts} = setup();
   open(2,[]); pane.focus('container:2');
   expect(texts('.pad-loot-item')).toEqual(['Empty']);
-  expect(texts('.pad-loot-main li')).toEqual(['Hold '+buttonName('circle')+' Close']);
+  expect(texts('.pad-loot-main li')).toEqual([buttonName('circle')+' Back, hold: Close']);
   expect(texts('.pad-loot-minor li')).toEqual([]);
   pane.destroy();
 });
@@ -84,7 +85,7 @@ it('says Empty and offers only Close for an empty container', () => {
 it('says Empty once the last item is taken', () => {
   const {pane,manager,open,texts} = setup();
   open(2,[{id:STACK,count:3}]); pane.focus('container:2');
-  pane.armPrimary(); pane.action('pane:use'); manager.removeItem(2,0);
+  pane.action('pane:take'); manager.removeItem(2,0);
   expect(texts('.pad-loot-item')).toEqual(['Empty']);
   pane.destroy();
 });
@@ -92,13 +93,13 @@ it('says Empty once the last item is taken', () => {
 it('says Taken only after the server removes the item, and shows a refusal instead when the backpack is full', () => {
   const {pane,manager,open,send,notice} = setup();
   open(2); pane.focus('container:2');
-  pane.armPrimary(); pane.action('pane:use');
+  pane.action('pane:take');
   expect(send).toHaveBeenCalledTimes(1);
   expect(notice).not.toHaveBeenCalled();
   manager.removeItem(2,0);
   expect(notice).toHaveBeenLastCalledWith('Taken.');
   notice.mockClear();
-  pane.armPrimary(); pane.action('pane:use');
+  pane.action('pane:take');
   pane.refused('You cannot put more objects in this container.');
   expect(notice).toHaveBeenLastCalledWith('You cannot put more objects in this container.');
   manager.removeItem(2,0); // a later, unrelated change is not a success
@@ -111,7 +112,7 @@ it('counts part of a stack leaving as Taken, and ignores an unrelated status lin
   pane.refused('You are exhausted.');
   expect(notice).not.toHaveBeenCalled();
   open(2); pane.focus('container:2');
-  pane.armPrimary(); pane.action('pane:options');
+  pane.action('pane:options');
   [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Take some…')!.click();
   [...document.querySelectorAll<HTMLButtonElement>('[data-pad-dialog] button')].find(b => b.textContent === 'Take')!.click();
   manager.updateItem(2,0,{id:STACK,count:2});
@@ -140,7 +141,7 @@ it('the player closing it says nothing extra', () => {
 it('damage while looting drops the help and forgets a pending take', () => {
   const {pane,manager,open,notice} = setup();
   open(2); pane.focus('container:2');
-  pane.armPrimary(); pane.action('pane:use');
+  pane.action('pane:take');
   pane.attacked(true);
   expect(document.querySelector('.pad-loot-help')).toBeNull();
   expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('damage'));
@@ -168,5 +169,44 @@ it('a nested bag names the way back up', () => {
   const {pane,open,texts} = setup();
   open(2,[{id:FOOD}],true); pane.focus('container:2');
   expect(texts('.pad-loot-minor li')).toContain(combo('l1','circle')+' Up a level');
+  pane.destroy();
+});
+
+it('uses with a tap, and hands the item to the inventory with a hold, which gives the place back (#832)', () => {
+  const pickUp = vi.fn<NonNullable<LootPaneLabels['pickUp']>>(() => { pane.leave(); });
+  const {pane,open,send,texts} = setup({pickUp, tapVerb: id => id === FOOD ? 'Eat' : id === STACK ? null : 'Open'});
+  open(2); pane.focus('container:2');
+  expect(texts('.pad-loot-main li')[0]).toBe(buttonName('cross')+' Hold: Move'); // Only worn: a tap does nothing.
+  pane.armPrimary(); pane.action('pane:use');
+  expect(send).not.toHaveBeenCalled();
+  pane.move(Direction.East); pane.move(Direction.East);
+  pane.armPrimary(); pane.action('pane:use');
+  expect(send.mock.calls[0][0].toUint8Array()[0]).toBe(0x82);
+  pane.armPrimary(); pane.action('pane:move');
+  expect(pickUp.mock.calls[0][0]).toEqual({place:2,index:2});
+  expect(pane.focused).toBe(false);
+  pickUp.mock.calls[0][1]();
+  expect(texts('.pad-loot-item')).toEqual(['Food']);
+  expect(send).toHaveBeenCalledOnce();
+  pane.destroy();
+});
+
+it('names the item where the server\'s items have names', () => {
+  const {pane,open,texts} = setup({nameOf: id => id === STACK ? 'gold coin' : id === FOOD ? 'ham' : null});
+  open(2); pane.focus('container:2');
+  expect(texts('.pad-loot-item')).toEqual(['Gold coin × 3']);
+  pane.move(Direction.East);
+  expect(texts('.pad-loot-item')).toEqual(['Bag']);
+  pane.move(Direction.East);
+  expect(texts('.pad-loot-item')).toEqual(['Ham']);
+  pane.destroy();
+});
+
+it('on a kill cross only takes everything: no hold, and square and triangle for one item', () => {
+  const {pane,open,texts,pos} = setup();
+  pane.expectWorld(2,pos,false,101,true); open(2);
+  expect(pane.holds('cross')).toBe(false);
+  expect(texts('.pad-loot-main li')).toEqual([
+    buttonName('cross')+' Take all', buttonName('square')+' Take', buttonName('circle')+' Close']);
   pane.destroy();
 });

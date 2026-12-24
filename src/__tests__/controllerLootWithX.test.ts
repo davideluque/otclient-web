@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // #770: after a kill the attack button opens the body and then takes everything.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
 import type { GameWorld, WorldCreature } from '../lib/GameWorld';
@@ -55,6 +55,9 @@ function setup() {
   } as unknown as InteractionsHandle;
   const player = () => ({x:world.playerX,y:world.playerY,z:7});
   control.bindLoot(client,manager,player,id => id === 106,id => id === 114,vi.fn());
+  control.bindInventory({client, containers:manager, equipment:new Map(), subscribeEquipment:() => () => {}, player,
+    floorItem:() => null, renderThumb:() => null, capacity:() => null, isContainer:id => id === 106, isStackable:id => id === 114,
+    wornIn:() => null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn()});
   control.bindWorld(new Container(),world,interactions,id => id >= RAT,combat as unknown as CombatBindingHandle,
     (id,position,all,itemId) => control.expectContainer(id,position,all,itemId));
 
@@ -190,6 +193,23 @@ it('fights after a hit from afar took the controls back, and offers the open bod
   expect(t.sent).toEqual([MOVE]);
 });
 
+it('fights after a hit with an item of the body in hand, too (#832)', () => {
+  const t = setup();
+  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
+  t.tap(3); // Everything the item can do.
+  [...document.querySelectorAll<HTMLElement>('.action-sheet button')].find(b => b.textContent === 'Move')!.click();
+  t.tick();
+  expect(document.querySelector('.inventory-screen .gp-hints')?.textContent).toContain('Cancel');
+  t.creatures.push({id:RAT+1,name:'Archer',x:104,y:100,z:7,health:100} as WorldCreature);
+  t.control.hitBy('Archer'); t.tick();
+  expect(document.querySelector('.inventory-screen')).toBeNull();
+  expect(document.querySelector('.pad-loot-help')).toBeNull();
+  t.tap(X);
+  expect(t.combat.cast).toHaveBeenCalledTimes(1);
+  t.tick(3000); t.tap(X); t.tap(X);
+  expect(t.sent).toEqual([MOVE]);
+});
+
 it('does not open a bag that lies where the body was', () => {
   const t = setup();
   t.kill(101); t.tick(300);
@@ -230,4 +250,92 @@ it('walking away closes the body', () => {
   t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
   t.world.playerX = 98; t.tick();
   expect(t.sent).toEqual([CLOSE]);
+});
+
+describe('circle while playing with a bag open (#832)', () => {
+  function bagOpen() {
+    const t = setup();
+    t.reply(1, 5); t.tick();
+    const spells = () => t.combat.cast.mock.calls.length;
+    const hold = (ms: number) => { t.button(CIRCLE,true); t.tick(); for (let spent = 0; spent < ms; spent += 20) t.tick(20); t.button(CIRCLE,false); t.tick(); };
+    const offered = () => !!document.querySelector('.pad-loot-close.on');
+    return {...t,spells,hold,offered};
+  }
+  // The window list of the page, so the hint has a window to stand on.
+  beforeEach(() => { document.body.innerHTML = '<div class="container-pane"><div data-container-id="5"></div></div>'; });
+
+  it('a tap is the hotkey, a hold closes the bag and says so on it', () => {
+    const t = bagOpen();
+    expect(t.offered()).toBe(true);
+    t.hold(60);
+    expect([t.spells(),t.sent]).toEqual([1,[]]);
+    t.hold(560);
+    expect([t.spells(),t.sent]).toEqual([1,[CLOSE]]);
+    expect(t.offered()).toBe(false);
+    t.tap(CIRCLE); t.button(CIRCLE,true); t.tick(); // On its way out already: the hotkey is back on the press.
+    expect(t.spells()).toBe(3);
+  });
+
+  it('is the hotkey at once with health missing, a target or a monster close', () => {
+    for (const trouble of ['health','target','monster'] as const) {
+      const t = bagOpen();
+      if (trouble === 'health') t.control.health(99,100);
+      else if (trouble === 'target') t.combat.targetId = RAT;
+      else t.creatures.push({id:RAT,name:'Rat',x:101,y:100,z:7,health:100} as WorldCreature);
+      t.tick(); t.tick();
+      expect(t.offered()).toBe(false);
+      t.button(CIRCLE,true); t.tick();
+      expect(t.spells()).toBe(1);
+      for (let i = 0; i < 40; i++) t.tick(20);
+      t.button(CIRCLE,false); t.tick();
+      expect([t.spells(),t.sent]).toEqual([1,[]]);
+      controller!.destroy();
+    }
+  });
+
+  it('the hint moves to the next window while the last one is still closing', () => {
+    document.body.innerHTML = '<div class="container-pane"><div data-container-id="2"></div><div data-container-id="5"></div></div>';
+    const t = bagOpen();
+    t.reply(1, 2); t.tick();
+    const on = () => document.querySelector('.pad-loot-close')?.closest<HTMLElement>('[data-container-id]')?.dataset.containerId;
+    expect(on()).toBe('5');
+    t.manager.markClosing(5); t.tick();
+    expect(on()).toBe('2');
+  });
+
+  it('a bag that goes away or turns into another one while the ring fills ends the hold, without a spell', () => {
+    for (const change of ['gone','replaced'] as const) {
+      const t = bagOpen();
+      t.button(CIRCLE,true); t.tick(); for (let i = 0; i < 15; i++) t.tick(20);
+      if (change === 'gone') t.manager.close(5); else t.reply(2, 5);
+      for (let i = 0; i < 40; i++) t.tick(20);
+      t.button(CIRCLE,false); t.tick();
+      expect([change,t.spells(),t.sent]).toEqual([change,0,[]]);
+      controller!.destroy();
+    }
+  });
+
+  it('does not offer to close while another set or a new Skills pane has circle', () => {
+    const t = bagOpen();
+    t.button(L1,true); t.tick();
+    expect(t.offered()).toBe(false);
+    t.button(L1,false); t.tick();
+    expect(t.offered()).toBe(true);
+    const close = vi.fn();
+    t.control.paneToggled(close); t.tick();
+    expect(t.offered()).toBe(false);
+    t.tap(CIRCLE);
+    expect([close.mock.calls.length,t.spells(),t.sent]).toEqual([1,0,[]]);
+  });
+
+  it('heals at once when damage comes in the middle of a hold', () => {
+    const t = bagOpen();
+    t.control.health(100,100);
+    t.button(CIRCLE,true); t.tick(); t.tick(300);
+    expect(t.spells()).toBe(0);
+    t.control.health(60,100); t.tick();
+    expect(t.spells()).toBe(1);
+    for (let i = 0; i < 40; i++) t.tick(20);
+    expect([t.spells(),t.sent]).toEqual([1,[]]);
+  });
 });

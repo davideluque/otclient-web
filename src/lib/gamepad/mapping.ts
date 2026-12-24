@@ -1,6 +1,7 @@
 import { defaultGestures, gestureFrame, stickDirection, tapFrame, turnBindings, type Tap, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { spellByWords } from '../spells';
 import { namedAction } from './actions';
+import { DEFAULT_HOLD_MS, type Holding } from '../holdTime';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
 import type { WalkDirection } from '../net/common/types';
@@ -15,9 +16,9 @@ export interface Snapshot {
   right: readonly [number, number];
 }
 export type Mode = 'game' | 'ui' | 'pane';
-export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
+export type PaneAction = 'pane:use'|'pane:move'|'pane:take'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
-  | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
+  | 'hold-cross' | 'hold-circle' | 'close-container' | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -52,9 +53,14 @@ export interface Mapping {
   retryCastAt: number;
   layer: number;
   gestures?: ReturnType<typeof gestureFrame>;
+  /** The presses on their way to a hold, once their ring shows. */
+  holding?: readonly Holding[];
   /** L1 or L2 pressed alone a moment ago. */
   tap?: Tap | null;
 }
+/** During play circle can wait for a hold that closes a container, but only while nothing is wrong (#832). */
+export interface Closing { calm: boolean; window: number | null }
+
 export function idle(): Mapping {
   return { actions: [], mode: 'ui', connected: false, pressed: new Set(), direction: null,
     held: null, blockDirection: false, repeatAt: 0, repeatingSlots: 0, retryCastAt: 0, layer: 0 };
@@ -69,7 +75,8 @@ const paneControls = [...paneButtons, 'create', ...cardinals] as const;
 export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number): Mapping {
   const pressed = new Set(prev.pressed);
   const panePress: Mapping['panePress'] = {};
-  for (const button of paneControls) {
+  const first = !snapshot.pressed.has('l1') && !snapshot.pressed.has('l2');
+  for (const button of first ? [...paneControls, 'square', 'triangle'] as const : paneControls) {
     if (snapshot.pressed.has(button)) pressed.add(button);
     else pressed.delete(button);
   }
@@ -215,8 +222,11 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * walk; the turn is sent when the walk stops and before a facing spell.
  * With L2 held the right stick walks diagonally instead (#778).
  * `loot`: a body waits, so a new press of cross loots instead of casting (#770).
+ * `holds`: whether cross or circle has a second job when held in the panel or
+ * container window in front (#832). Without one it acts on the press.
+ * `closing`: what holding circle closes during play.
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean, closing?: Closing): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -269,22 +279,48 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
   const allowGesture = !transition && mode !== 'ui' && !pressed.has('options') && !pressed.has('create');
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
-  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim');
+  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs);
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
   const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture, now);
   const panePress: Mapping['panePress'] = {};
+  const holding: Holding[] = [];
+  for (const down of Object.values(gestureState.down)) {
+    const binding = gestures[down.key].hold;
+    if (mode === 'pane' && binding === 'action:tile-options') continue; // Not while a container has the buttons.
+    if (down.ring && !down.finished) holding.push({button:down.key, binding, since:down.since});
+  }
   if (mode === 'pane') {
     for (const button of paneButtons) {
       const old = prev.panePress?.[button];
       if (!pressed.has(button) && !old) continue;
       const key = (pressed.has('l1') ? 'l1:' : '')+button;
-      const choice = button === 'cross' ? {press:'pane:use',hold:'pane:options'} :
-        pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold:'pane:close'};
-      const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now);
+      const hold = holds?.(button) === false ? '' : button === 'cross' ? 'pane:move' : 'pane:close';
+      const choice = button === 'cross' ? {press:'pane:use',hold} :
+        pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold};
+      const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now,holdMs);
       if (result.down) panePress[button] = result.down;
+      if (choice.hold && result.down?.ring && !result.down.finished) holding.push({button, binding:choice.hold, since:result.down.since});
       if (result.binding) actions.push(result.binding as PaneAction);
     }
+  }
+  // Moving on before the button is up: the press belongs to what was selected when it went down.
+  let movedOn = false;
+  const uiPresses: Action[] = [];
+  for (const button of mode === 'ui' ? ['circle','cross'] as const : []) {
+    const old = prev.panePress?.[button], down = pressed.has(button);
+    if (!down && !old) continue;
+    const hold = holds?.(button) ? 'hold-' + button : '';
+    const choice = {press:button === 'cross' ? 'activate' : 'back', hold}, key = 'ui:' + (hold || button);
+    const moves = !!hold && !transition && !old?.finished && direction !== null && direction !== prev.direction;
+    const since = old ?? {key, since:now, finished:false};
+    const result = pollGesture(moves ? since : old,key,down && !moves,!transition,choice,now,holdMs);
+    if (moves && down) panePress[button] = {...since,finished:true}; else if (result.down) panePress[button] = result.down;
+    if (hold && result.down?.ring && !result.down.finished) holding.push({button, binding:hold, since:result.down.since});
+    // Circle is the careful one of the two: cross does nothing until it is pressed again.
+    if (uiPresses.length || button === 'cross' && panePress.circle && !panePress.circle.finished) {
+      if (panePress[button]) panePress[button] = {...panePress[button],finished:true};
+    } else if (result.binding) { uiPresses.push(result.binding as Action); movedOn = moves; }
   }
   let repeatAt = prev.repeatAt;
   let repeatingSlots = 0;
@@ -292,9 +328,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   if (mode === 'ui') {
     if (edge('options')) actions.push('menu');
     else if (edge('create')) actions.push('sheet');
-    else if (edge('circle')) actions.push('back');
-    else if (edge('cross')) actions.push('activate');
-    else if (direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {
+    else actions.push(...uiPresses);
+    const steps = direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt);
+    if (steps && (!actions.length || movedOn)) {
       // A held direction repeats; menus such as Settings treat a repeat differently from a new press.
       actions.push(direction === prev.direction ? { focus: direction, repeat: true } : { focus: direction });
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
@@ -311,8 +347,31 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const turn = turnBindings.find(entry => entry.id === binding);
       actions.push(turn ? { turn: turn.direction } : namedAction(binding)?.action ?? { cast: binding });
     }
+    const run = (words: string) => { if (words) actions.push(namedAction(words)?.action ?? { cast: words }); };
+    // Circle with a container open: the hotkey comes on the release, a hold closes the container (#832).
+    // Once something is wrong it is the hotkey at once, also in the middle of the press.
+    const waiting = mode === 'game' ? prev.panePress?.circle : undefined;
+    const window = layer === 0 ? closing?.window ?? null : null, calm = !!closing?.calm;
+    if (waiting || mode === 'game' && edge('circle') && calm && window !== null && !repeatSlots?.[1]) {
+      const pending = !!waiting && !waiting.finished && !transition && layer === 0;
+      // A window that went away before the ring showed leaves a plain press of the hotkey.
+      const atOnce = pending && pressed.has('circle') && (!calm || window === null && !waiting.ring);
+      // The ring belongs to one window; before it shows, the press follows the hint.
+      const key = 'close:' + window, old = waiting && !waiting.ring ? {...waiting, key} : waiting;
+      const {down, binding} = atOnce ? {down:{...waiting, finished:true}, binding:'tap'}
+        : pollGesture(old, key, pressed.has('circle'), !transition && layer === 0, {press:'tap', hold:'close-container'}, now, holdMs);
+      if (down) panePress.circle = down;
+      if (down?.ring && !down.finished) holding.push({button:'circle', binding:'close-container', since:down.since});
+      if (binding === 'tap') run(bindings[1]); else if (binding === 'close-container') actions.push(binding);
+    }
     slots.forEach((button, i) => {
+      if (button === 'circle' && (waiting || panePress.circle) && mode === 'game') return;
       if (mode === 'pane' && (button === 'cross' || button === 'circle')) return;
+      // The first spell set rests in a container; L1 and L2 still cast theirs.
+      if (mode === 'pane' && layer === 0 && (button === 'square' || button === 'triangle')) {
+        if (edge(button)) actions.push(button === 'square' ? 'pane:take' : 'pane:options');
+        return;
+      }
       if (loot && layer === 0 && button === 'cross') {
         if (edge(button)) actions.push('loot');
         return;
@@ -337,5 +396,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const opensOverlay = actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { panePress, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
+  return { panePress, holding, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
 }

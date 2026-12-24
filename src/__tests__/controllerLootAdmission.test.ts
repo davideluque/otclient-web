@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
 import { mountController } from '../lib/gamepad/runtime';
-import { loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from '../lib/gamepad/bindings';
 import { showActionSheet } from '../lib/actionSheet';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -12,6 +12,7 @@ import { Direction } from '../lib/player';
 import { createWalkController } from '../lib/jamera/walkController';
 import { ClientOp } from '../lib/net/7.6/opcodes';
 import type { GameWorld } from '../lib/GameWorld';
+import { saveHoldMs } from '../lib/holdTime';
 
 let controller: ReturnType<typeof mountController> | undefined;
 beforeEach(() => vi.useFakeTimers({toFake:['setTimeout','setInterval','clearTimeout','clearInterval']}));
@@ -43,6 +44,10 @@ function fixture() {
   controller = control;
   const combat = {cooldownUntil:() => 0, manaCost:() => 0, cast:vi.fn(), attackNextMonster:vi.fn()};
   control.enter(combat as unknown as CombatBindingHandle);
+  const sword = 115;
+  control.bindInventory({client, containers:manager, equipment:new Map(), subscribeEquipment:() => () => {}, player:() => pos,
+    floorItem:() => null, renderThumb:() => null, capacity:() => null, isContainer:id => id===106, isStackable:id => id===114,
+    wornIn:id => id===sword ? 6 : null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn()});
   control.bindLoot(client,manager,() => pos, id => id===106, id => id===114, vi.fn());
   function tick(time:number) { now = time; frame(time); }
   function button(index:number, down:boolean) { pad.buttons[index] = {pressed:down,value:Number(down)}; }
@@ -54,7 +59,7 @@ function fixture() {
   }
   function open(id:number, counts?: number[]) { reserve(id); receive(id,counts); }
   function take(time:number) {
-    button(0,true); tick(time); button(0,false); tick(time+1);
+    button(2,true); tick(time); button(2,false); tick(time+1);
   }
   return {control,combat,open,reserve,receive,tick,button,pad,sent,take};
 }
@@ -76,7 +81,7 @@ it('accepts a new Cross hold after Tile actions closes and its Open reply arrive
   receive(1);
   await vi.waitFor(() => expect(control.blocksMovement).toBe(false));
   button(0,true); tick(50); tick(600);
-  expect(document.querySelector('.action-sheet')?.textContent ?? '').toContain('Take some');
+  expect(document.querySelector('.inventory-screen .gp-hints')?.textContent ?? '').toContain('Cancel'); // In hand.
 });
 
 it('lets a left stick already walking east continue as the server opens the first corpse', () => {
@@ -93,7 +98,7 @@ it('rechecks the walking stick between pane frames without consuming spell press
   const {control,combat,open,tick,button,pad} = fixture();
   open(1); tick(32);
   pad.axes[0] = 1; tick(48);
-  button(2,true); // Square still belongs to the spell bar in a pane.
+  button(5,true); // R1 still belongs to the spell bar in a pane.
   expect(control.stillHolding(Direction.East)).toBe(true);
   pad.axes[0] = 0; button(15,true); // The pane owns D-pad right.
   expect(control.stillHolding(Direction.East)).toBe(false);
@@ -104,13 +109,27 @@ it('rechecks the walking stick between pane frames without consuming spell press
   expect(control.heldDirection).toBeNull();
 });
 
-it('lights the spell buttons that still cast beside an open corpse, not the two the corpse uses', () => {
+it('rechecks the walking stick with the chosen hold time', () => {
+  saveHoldMs(1000);
+  try {
+    const {control,tick,button,pad} = fixture();
+    pad.axes[0] = 1; tick(32);
+    button(17,true); tick(48); // The touchpad: held for a second it opens the map.
+    vi.spyOn(performance,'now').mockReturnValue(700);
+    expect(control.stillHolding(Direction.East)).toBe(true);
+    vi.spyOn(performance,'now').mockReturnValue(1100);
+    expect(control.stillHolding(Direction.East)).toBe(false);
+  } finally { localStorage.clear(); }
+});
+
+it('lights the spell buttons that still cast beside an open corpse, not the four the corpse uses', () => {
   const {open,tick,button} = fixture();
   open(1); tick(32);
-  button(0,true); button(2,true); tick(48);
+  for (const index of [0,2,3,5]) button(index,true);
+  tick(48);
   const pressed = [...document.querySelectorAll<HTMLElement>('.controller-hud ul.on li')]
     .filter(li => li.dataset.pressed === 'true').map(li => li.dataset.key);
-  expect(pressed).toEqual(['square']);
+  expect(pressed).toEqual(['r1']);
 });
 
 it('sends no repeated move when a closed modal hands D-pad right to the corpse pane before a frame', () => {
@@ -153,7 +172,21 @@ it('accepts a new tap on the next corpse if Cross was physically released when t
   open(1); tick(32); button(0,true); tick(48);
   button(0,false); open(2);
   button(0,true); tick(64); button(0,false); tick(80);
-  expect(sent).toEqual([stackMove(2,0,5)]);
+  expect(sent.map(packet => [packet[0],packet[3]])).toEqual([[ClientOp.UseItem,0x42]]); // Used where it lies.
+});
+
+it('consumes Square already down when focus transfers to another corpse, but not a spell of another set', () => {
+  const previous = loadBindings(), words = [...previous];
+  words[14] = 'exura'; // L2 and Square.
+  saveBindings(words);
+  const {open,tick,button,combat,sent} = fixture();
+  saveBindings(previous);
+  open(1); tick(32);
+  button(2,true); open(2); tick(48); button(2,false); tick(64);
+  expect(sent).toHaveLength(0);
+  button(6,true); tick(80); button(2,true); open(3); tick(96);
+  expect(combat.cast).toHaveBeenCalledTimes(1);
+  expect(sent).toHaveLength(0);
 });
 
 it.each([false,true])('consumes Create pressed before the pane transfer, with L1 initially %s', l1Down => {
@@ -205,15 +238,15 @@ it('starts D-pad navigation and repeat afresh when neutral at transfer follows a
 it('preserves active targeting and repeating spells when a different corpse receives focus', () => {
   const previous = loadRepeatSlots();
   const repeats = [...previous];
-  repeats[2] = true;
+  repeats[4] = true;
   saveRepeatSlots(repeats);
   const {open,tick,button,combat} = fixture();
   saveRepeatSlots(previous);
   open(1); tick(32);
-  button(2,true); button(10,true); tick(48);
-  expect(combat.cast.mock.calls).toEqual([['utevo lux']]);
+  button(5,true); button(10,true); tick(48);
+  expect(combat.cast.mock.calls).toEqual([['utamo vita']]);
   open(2); button(10,false); tick(80);
   expect(combat.attackNextMonster).toHaveBeenCalledTimes(1);
   tick(168);
-  expect(combat.cast.mock.calls).toEqual([['utevo lux'],['utevo lux']]);
+  expect(combat.cast.mock.calls).toEqual([['utamo vita'],['utamo vita']]);
 });

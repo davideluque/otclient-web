@@ -1,8 +1,8 @@
 import { Direction } from '../player';
 import type { Snapshot } from './mapping';
 import { arrows, buttonName, combo } from './buttonNames';
+import { DEFAULT_HOLD_MS, RING_MS } from '../holdTime';
 
-export const GESTURE_HOLD_MS = 450;
 const stick = ['stickNorth','stickEast','stickSouth','stickWest'] as const;
 export const turnBindings = [
   { id: 'turn:north', label: 'Face north', direction: Direction.North },
@@ -55,6 +55,8 @@ export interface GestureDown<K extends string = Gesture> {
   key: K;
   since: number;
   finished: boolean;
+  /** The ring showed: letting go now does nothing. */
+  ring?: boolean;
 }
 interface GestureFrame {
   rightDirection: Direction | null;
@@ -85,20 +87,20 @@ export function stickDirection(stick: readonly [number, number], prev: Direction
   return ambiguous ? prev : dominant;
 }
 export function pollGesture<K extends string>(old: GestureDown<K> | undefined, key: K, active: boolean,
-  enabled: boolean, choice: GestureBinding, now: number): {down?:GestureDown<K>; binding?:string} {
-  if (!active) return enabled && old && !old.finished && old.key === key ? {binding:choice.press} : {};
+  enabled: boolean, choice: GestureBinding, now: number, holdMs = DEFAULT_HOLD_MS): {down?:GestureDown<K>; binding?:string} {
+  if (!active) return enabled && old && !old.finished && !old.ring && old.key === key ? {binding:choice.press} : {};
   if (!old) return {
     down:{key,since:now,finished:!enabled || !choice.hold},
     binding:enabled && !choice.hold ? choice.press : '',
   };
   if (old.finished) return {down:old};
   if (!enabled || old.key !== key) return {down:{...old,finished:true}};
-  if (now-old.since >= GESTURE_HOLD_MS) return {down:{...old,finished:true},binding:choice.hold};
-  return {down:old};
+  if (now-old.since >= holdMs) return {down:{...old,finished:true},binding:choice.hold};
+  return {down:now-old.since >= RING_MS ? {...old,ring:true} : old};
 }
 
 /** A tap longer than this only chose a hotkey set. */
-export const TAP_MS = 200;
+export const TAP_MS = RING_MS;
 export interface Tap { button: TapButton; since: number }
 /**
  * A short tap on L1 or L2, fired on release. Any other button or the right
@@ -124,7 +126,7 @@ export function tapFrame(previous: Tap | null, was: ReadonlySet<string>, pad: Sn
  * change consumes it through release, including when the game reopens.
  * `stickTaken` drops what the right stick was doing without firing it. */
 export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
-  layout: GestureBindings, now: number, stickTaken = false): GestureFrame {
+  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS): GestureFrame {
   const rightDirection = stickTaken ? null : stickDirection(pad.right, previous?.rightDirection ?? null);
   if ((!previous || previous === idleGestures) && rightDirection === null &&
     !pad.pressed.has('r3') && !pad.pressed.has('l3') && !pad.pressed.has('touchpad')) return idleGestures;
@@ -152,13 +154,13 @@ export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, 
         if (allow && !choice.hold && choice.press) bindings.push(choice.press);
       } else if (old.finished) {
         down[input] = old;
-      } else if (!enabled || old.key !== key || now - old.since >= GESTURE_HOLD_MS) {
+      } else if (!enabled || old.key !== key || now - old.since >= holdMs) {
         down[input] = {...old, finished:true};
         if (enabled && old.key === key && choice.hold) bindings.push(choice.hold);
       } else {
-        down[input] = old;
+        down[input] = now - old.since >= RING_MS ? {...old, ring:true} : old;
       }
-    } else if (enabled && old && !old.finished) {
+    } else if (enabled && old && !old.finished && !old.ring) {
       // A release observed after a delayed frame does not establish that the
       // button was still down at the hold deadline. Only a held sample can.
       const press = layout[old.key].press;

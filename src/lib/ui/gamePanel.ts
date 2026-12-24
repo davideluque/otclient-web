@@ -11,7 +11,9 @@ export type PanelButton = 'cross' | 'circle' | 'square' | 'triangle' | 'l1' | 'r
 export type PanelButtonName = (button: PanelButton) => string;
 
 /** What the controller sends to a `[data-pad-input]` surface as a cancelable `pad-input` event. */
-export type PadInput = 'up' | 'right' | 'down' | 'left' | 'activate' | 'back' | 'l1' | 'r1' | 'l2' | 'r2' | 'square' | 'triangle' | 'options';
+export type PadInput = 'up' | 'right' | 'down' | 'left' | 'activate' | 'back' | 'l1' | 'r1' | 'l2' | 'r2' | 'square' | 'triangle' | 'options'
+  /** Only where the surface lists the button in `data-pad-holds`; its tap then comes when it is let go (#832). */
+  | 'hold-cross' | 'hold-circle';
 export interface PadInputDetail {
   input: PadInput;
   repeat: boolean;
@@ -35,8 +37,9 @@ const PRESSED: Partial<Record<PanelButton, PadInput>> = {
   cross: 'activate', circle: 'back', square: 'square', triangle: 'triangle', l1: 'l1', r1: 'r1', l2: 'l2', r2: 'r2', options: 'options',
 };
 /** A TV remote's pointer has no buttons to press: clicking a hint does what its button does. */
-function pressOnClick(el: HTMLElement, button: PanelButton): void {
-  const input = PRESSED[button];
+function pressOnClick(el: HTMLElement, button: PanelButton, holds = false): void {
+  // A pointer cannot hold a button: where only a hold does something, the click is that hold.
+  const input = holds && button === 'cross' ? 'hold-cross' : PRESSED[button];
   if (!input) return;
   el.addEventListener('mousedown', event => event.preventDefault()); // The selected answer keeps the focus.
   el.addEventListener('click', () => {
@@ -66,21 +69,23 @@ export function setMissingButtons(buttons: readonly string[]): void {
 /** False for a button that a partly calibrated pad does not have. */
 export function padHas(button: PanelButton): boolean { return !missing.has(button); }
 
-export type Hint = readonly [buttons: readonly PanelButton[], label: string];
+/** `hold`: what holding the button does; an empty label means that a tap does nothing. */
+export type Hint = readonly [buttons: readonly PanelButton[], label: string, hold?: string];
 /** The panel's single line of button hints; empty without a controller. */
 export function showHints(line: HTMLElement, name: PanelButtonName | null, hints: readonly Hint[]): void {
   line.replaceChildren();
   if (!name) return;
-  for (const [buttons, label] of hints) {
+  for (const [buttons, label, hold] of hints) {
     if (!buttons.every(padHas)) continue;
     const text = document.createElement('span');
-    text.textContent = label;
+    text.textContent = hold ? label ? label + ', hold: ' + hold : 'Hold: ' + hold : label;
     const keys = buttons.map(button => {
       const key = keyBadge(name(button));
-      pressOnClick(key, button);
+      if (hold) key.dataset.hold = name(button); // Its ring fills here.
+      pressOnClick(key, button, !label);
       return key;
     });
-    pressOnClick(text, buttons[buttons.length - 1]);
+    pressOnClick(text, buttons[buttons.length - 1], !label);
     line.append(...keys, text);
   }
 }

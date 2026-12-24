@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
-import { openInventoryScreen, type InventoryHost } from '../lib/gamepad/inventoryScreen';
+import { openInventoryScreen, type CarryIn, type InventoryHost } from '../lib/gamepad/inventoryScreen';
 import type { MapTileItem, WirePosition } from '../lib/net/common/types';
 import { setMissingButtons } from '../lib/ui/gamePanel';
 
 const BAG = 1, SWORD = 2, GOLD = 3, FOOD = 4;
 
-function setup(over: Partial<InventoryHost> = {}, open = true) {
+function setup(over: Partial<InventoryHost> = {}, open = true, carry?: CarryIn) {
   const containers = over.containers ?? new ContainerManager();
   const equipment = new Map<number, MapTileItem>([[3, { id: BAG }]]);
   const sent: unknown[][] = [];
@@ -33,7 +33,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true) {
     isContainer: id => id === BAG, isStackable: id => id === GOLD,
     wornIn: id => id === SWORD ? 6 : null, nameOf: () => null, useVerb: id => id === FOOD ? 'Eat' : null,
     needsTarget: () => false, armUseWith: vi.fn(), ...over,
-  });
+  }, carry);
   const show = (id: number, items: MapTileItem[], name = 'backpack') =>
     containers.open({ containerId: id, containerItemId: BAG, name, capacity: 8, hasParent: false, items } as never);
   if (open) { show(0, [{ id: GOLD, count: 40 }, { id: SWORD }, { id: FOOD }]); sent.length = 0; }
@@ -241,10 +241,10 @@ describe('inventory screen', () => {
     const t = setup();
     const hint = (label: string) => [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;
     point(t.screen.el, '0', 1);
-    hint('Pick up').click();
+    hint('Hold: Move').click(); // A pointer cannot hold.
     expect(t.hints()).toContain('Cancel');
-    hint('Cancel').click();
-    expect(t.hints()).toContain('Pick up');
+    hint('Cancel, hold: Close').click();
+    expect(t.hints()).toContain('Move');
     hint('Close').click();
     expect(document.querySelector('.inventory-screen')).toBeNull();
   });
@@ -387,6 +387,125 @@ describe('inventory screen', () => {
     expect(t.hints()).toContain('Eat');
     t.press('activate');
     expect(t.sent).toEqual([['use', { x: 0xffff, y: 0x40, z: 2 }, FOOD, 2, 0]]);
+  });
+
+  describe('tap and hold (#832)', () => {
+    const holds = (t: ReturnType<typeof setup>) => t.screen.el.dataset.padHolds;
+
+    it('names both jobs of a button, and marks only those that have two', () => {
+      const t = setup();
+      point(t.screen.el, '0', 2);
+      expect(t.hints()).toBe('BottomEat, hold: MoveTopMoreRightClose');
+      expect(holds(t)).toBe('cross');
+      point(t.screen.el, '0', 1); // Only worn: a tap does nothing.
+      expect(t.hints()).toBe('BottomHold: MoveTopMoreRightClose');
+      point(t.screen.el, '0', 6); // Empty.
+      expect(holds(t)).toBe('');
+    });
+
+    it('picks up with a hold and puts down with one press', () => {
+      const t = setup();
+      point(t.screen.el, '0', 1);
+      t.press('hold-cross');
+      expect(t.hints()).toBe('BottomWearRightCancel, hold: Close');
+      expect(holds(t)).toBe('circle'); // Cross acts on the press now.
+      t.press('activate');
+      expect(t.sent).toEqual([['move', { x: 0xffff, y: 0x40, z: 1 }, SWORD, 1, { x: 0xffff, y: 6, z: 0 }, 1]]);
+    });
+
+    it('closes everything with a held circle, also with an item in hand', () => {
+      const t = setup();
+      t.press('hold-cross');
+      t.press('hold-circle');
+      expect(t.screen.el.isConnected).toBe(false);
+      expect(t.sent).toEqual([['close', 0]]);
+    });
+
+    it('does nothing when another item slid under the cursor during the press', () => {
+      const t = setup();
+      point(t.screen.el, '0', 2);
+      for (const input of ['activate', 'hold-cross']) {
+        t.screen.el.dispatchEvent(new Event('pad-press'));
+        t.containers.addItem(0, { id: FOOD });
+        t.press(input);
+        expect(t.sent).toEqual([]);
+        expect(t.hints()).not.toContain('Cancel');
+      }
+      t.screen.el.dispatchEvent(new Event('pad-press'));
+      t.press('activate'); // The next press is for what lies there now.
+      expect(t.sent).toHaveLength(1);
+    });
+
+    it('a pointer that picks another item during the press does not redirect it', () => {
+      const t = setup();
+      point(t.screen.el, '0', 1);
+      t.screen.el.dispatchEvent(new Event('pad-press'));
+      const food = t.screen.el.querySelector<HTMLElement>('.inv-cell[data-place="0"][data-index="2"]')!;
+      food.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      food.click();
+      t.press('activate');
+      expect(t.sent).toEqual([]);
+    });
+
+    it('a clicked hint is for what is selected now, also after a press that was cancelled', () => {
+      const t = setup();
+      t.screen.el.dispatchEvent(new Event('pad-press')); // Let go while the ring filled.
+      point(t.screen.el, '0', 2);
+      const hint = [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === 'Eat, hold: Move')!;
+      hint.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      hint.click();
+      expect(t.sent).toHaveLength(1);
+    });
+
+    it('lists using and moving under More as well', () => {
+      const t = setup();
+      point(t.screen.el, '0', 2);
+      t.press('triangle');
+      const names = () => [...document.querySelectorAll('.action-sheet button')].map(b => b.textContent);
+      expect(names().slice(0, 4)).toEqual(['Look', 'Eat', 'Use with…', 'Move']);
+      [...document.querySelectorAll<HTMLElement>('.action-sheet button')].find(b => b.textContent === 'Move')!.click();
+      expect(t.hints()).toContain('Cancel');
+    });
+  });
+
+  describe('opened from a container window with an item in hand (#832)', () => {
+    function carrying() {
+      const containers = new ContainerManager();
+      containers.open({ containerId: 5, containerItemId: 9, name: 'dead rat', capacity: 8, hasParent: false, items: [{ id: FOOD }, { id: GOLD, count: 7 }] } as never);
+      const done = vi.fn();
+      return { ...setup({ containers }, false, { place: 5, index: 1, done }), done };
+    }
+    const moves = (t: ReturnType<typeof carrying>) => t.sent.filter(packet => packet[0] === 'move');
+
+    it('one press puts it in the backpack, and the screen is gone', () => {
+      const t = carrying();
+      expect(t.hints()).toContain('Cancel');
+      t.press('activate');
+      expect(moves(t)).toEqual([['move', { x: 0xffff, y: 0x45, z: 1 }, GOLD, 1, { x: 0xffff, y: 3, z: 0 }, 7]]);
+      expect(t.screen.el.isConnected).toBe(false);
+      expect(t.done).toHaveBeenCalledOnce();
+      expect(t.containers.get(5)).toBeDefined(); // The body it came from stays open.
+    });
+
+    it('circle puts it back and goes back as well', () => {
+      const t = carrying();
+      t.press('back');
+      expect([moves(t), t.screen.el.isConnected, t.done.mock.calls.length]).toEqual([[], false, 1]);
+    });
+
+    it('a held circle closes the inventory without giving the window the controls', () => {
+      const t = carrying();
+      t.press('hold-circle');
+      expect([moves(t), t.screen.el.isConnected, t.done.mock.calls.length]).toEqual([[], false, 0]);
+    });
+
+    it('stays open as the usual inventory when the body is gone', () => {
+      const t = carrying();
+      t.containers.close(5);
+      expect(t.hints()).not.toContain('Cancel');
+      t.press('back');
+      expect(t.done).not.toHaveBeenCalled();
+    });
   });
 
   it('has every place from the first frame, and none moves when the backpack arrives (#800)', () => {

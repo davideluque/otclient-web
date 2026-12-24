@@ -200,7 +200,8 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     for (const line of text ? text.split('\n') : []) {
       const action = part(r3, 'action'), dot = line.indexOf(' · ');
       if (dot > 0) {
-        action.appendChild(keyBadge(line.slice(0, dot)));
+        const badge = action.appendChild(keyBadge(line.slice(0, dot)));
+        badge.dataset.hold = line.slice(0, dot).replace(/^Hold /, '');
         said(action).textContent = ' · ';
       }
       action.append(dot > 0 ? line.slice(dot + 3) : line);
@@ -229,6 +230,13 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     lootButton = name;
     loot.hidden = !show;
     loot.replaceChildren(...show ? [keyBadge(name), 'Loot'] : []);
+  },
+  /** Says what a hold on its way will do, for a button without a hint on screen. */
+  holdHint({ name, label }: { name: string; label: string }) {
+    const note = part(notes, 'controller-hud-hold', 'div'), badge = note.appendChild(keyBadge(name));
+    badge.dataset.hold = name;
+    note.append(label);
+    return { badge, remove: () => note.remove() };
   },
   /** The one-time spell sets tip (#695); false hides it. */
   tip: showTip,

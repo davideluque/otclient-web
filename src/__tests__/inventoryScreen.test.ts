@@ -86,10 +86,10 @@ describe('inventory screen', () => {
   it('wears an item from the backpack with two presses', () => {
     const t = setup();
     point(t.screen.el, '0', 1);
-    t.press('activate');
+    t.press('square');
     expect(t.tab()).toBe('Equipment');
     expect(t.hints()).toContain('Wear');
-    t.press('activate');
+    t.press('square');
     expect(t.sent).toEqual([['move', { x: 0xffff, y: 0x40, z: 1 }, SWORD, 1, { x: 0xffff, y: 6, z: 0 }, 1]]);
     expect(t.tab()).toBe('Backpack');
   });
@@ -99,16 +99,16 @@ describe('inventory screen', () => {
     t.show(5, [{ id: GOLD, count: 20 }], 'dead rat');
     point(t.screen.el, '5', 0);
     t.press('l2');
-    t.press('activate'); t.press('activate');
+    t.press('square'); t.press('square');
     expect(t.sent).toEqual([['move', { x: 0xffff, y: 0x45, z: 0 }, GOLD, 0, { x: 0xffff, y: 0x40, z: 0 }, 19]]);
   });
 
   it('sends nothing when the carried item is no longer where it was', () => {
     const t = setup();
     point(t.screen.el, '0', 1);
-    t.press('activate');
+    t.press('square');
     t.containers.addItem(0, { id: FOOD }); // Everything moves up one slot.
-    t.press('activate');
+    t.press('square');
     expect(t.sent).toEqual([]);
   });
 
@@ -116,16 +116,16 @@ describe('inventory screen', () => {
     const t = setup();
     t.show(5, [{ id: SWORD }], 'dead rat');
     point(t.screen.el, '5', 0);
-    t.press('activate');
+    t.press('square');
     t.containers.close(5);
     expect(t.hints()).not.toContain('Cancel');
-    t.press('activate');
+    t.press('square');
     expect(t.sent.filter(p => p[0] === 'move')).toEqual([]);
   });
 
   it('circle first cancels a move, then leaves', () => {
     const t = setup();
-    t.press('activate');
+    t.press('square');
     t.press('back');
     expect(t.screen.el.isConnected).toBe(true);
     t.press('back');
@@ -138,7 +138,7 @@ describe('inventory screen', () => {
     t.floor.set('11,10', { id: GOLD, count: 7 });
     t.screen.update(1000);
     point(t.screen.el, 'floor', 5);
-    t.press('activate'); t.press('activate');
+    t.press('square'); t.press('square');
     expect(t.sent).toEqual([['move', { x: 11, y: 10, z: 7 }, GOLD, 1, { x: 0xffff, y: 0x40, z: 0 }, 7]]);
   });
 
@@ -148,7 +148,7 @@ describe('inventory screen', () => {
     const u = setup({}, false);
     u.show(5, [{ id: SWORD }], 'bag'); // Same kind, open on the ground.
     point(u.screen.el, '5', 0);
-    u.press('activate'); u.press('activate');
+    u.press('square'); u.press('square');
     expect(u.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
@@ -171,7 +171,7 @@ describe('inventory screen', () => {
     t.wear();
     t.show(5, [{ id: SWORD }], 'dead rat');
     point(t.screen.el, '5', 0);
-    t.press('activate'); t.press('activate');
+    t.press('square'); t.press('square');
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
@@ -179,7 +179,7 @@ describe('inventory screen', () => {
     const t = setup();
     point(t.screen.el, '0', 1);
     expect(t.hints()).not.toContain('Use');
-    t.press('square');
+    t.press('activate');
     expect(t.sent).toEqual([]);
   });
 
@@ -187,11 +187,11 @@ describe('inventory screen', () => {
     const t = setup();
     const hint = (label: string) => [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;
     point(t.screen.el, '0', 1);
-    hint('Move').click();
+    hint('Pick up').click();
     expect(t.hints()).toContain('Cancel');
     hint('Cancel').click();
-    expect(t.hints()).toContain('Move');
-    hint('Back').click();
+    expect(t.hints()).toContain('Pick up');
+    hint('Close').click();
     expect(document.querySelector('.inventory-screen')).toBeNull();
   });
 
@@ -201,12 +201,12 @@ describe('inventory screen', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6000);
     t.floor.set('11,10', { id: BAG });
     point(t.screen.el, 'floor', 5);
-    t.press('square');
+    t.press('activate');
     expect(t.sent[1][4]).toBe(0);
     t.show(0, [{ id: SWORD }], 'bag');
     t.show(5, [{ id: SWORD }], 'dead rat');
     point(t.screen.el, '5', 0);
-    t.press('activate'); t.press('activate');
+    t.press('square'); t.press('square');
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
     clock.mockRestore();
   });
@@ -225,9 +225,9 @@ describe('inventory screen', () => {
     t.floor.set('11,10', { id: BAG });
     t.screen.update(1000);
     point(t.screen.el, 'floor', 5);
-    t.press('activate');
+    t.press('square');
     t.floor.set('11,10', { id: BAG });
-    t.press('activate');
+    t.press('square');
     expect(t.sent).toEqual([]);
   });
 
@@ -250,24 +250,24 @@ describe('inventory screen', () => {
     expect(t.sent).toEqual([]);
   });
 
-  it('picks up with Enter, once while it is held', () => {
+  it('picks up with the space bar, once while it is held', () => {
     const t = setup();
     const body = t.screen.el.querySelector('.inv-body')!;
-    const enter = (repeat: boolean) => body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
-    enter(false); enter(true);
+    const space = (repeat: boolean) => body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', repeat, bubbles: true, cancelable: true }));
+    space(false); space(true);
     expect(t.hints()).toContain('Cancel');
   });
 
   it('redraws both piles when the amount changes in hand, and forgets it afterwards', () => {
     const t = setup();
-    t.press('activate');
+    t.press('square');
     t.press('l2');
     expect(t.screen.el.querySelector('.carried b')?.textContent).toBe('39');
     t.press('back');
-    expect(t.screen.el.querySelector('output')?.textContent).toBe('40');
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 40 of 40');
     t.press('l2');
     t.containers.updateItem(0, 0, { id: GOLD, count: 10 });
-    expect(t.screen.el.querySelector('output')?.textContent).toBe('10');
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 10 of 10');
   });
 
   it('does not move an item from another tile after the player was pushed', () => {
@@ -276,9 +276,9 @@ describe('inventory screen', () => {
     t.floor.set('11,10', { id: GOLD, count: 7 }); t.floor.set('12,10', { id: GOLD, count: 7 });
     t.screen.update(1000);
     point(t.screen.el, 'floor', 5);
-    t.press('activate');
+    t.press('square');
     at.x = 11;
-    t.press('activate');
+    t.press('square');
     expect(t.sent).toEqual([]);
   });
 
@@ -287,7 +287,7 @@ describe('inventory screen', () => {
     const t = setup({ armUseWith, needsTarget: id => id === FOOD });
     point(t.screen.el, '0', 2);
     expect(t.hints()).toContain('Use with');
-    t.press('square');
+    t.press('activate');
     expect(armUseWith.mock.calls[0][0]).toEqual({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
     expect(t.sent).toEqual([]);
     armUseWith.mock.calls[0][1]();
@@ -295,11 +295,79 @@ describe('inventory screen', () => {
     expect(t.screen.el.isConnected).toBe(false);
   });
 
-  it('eats with the square button and names what it does', () => {
+  it('eats with the cross button and names what it does', () => {
     const t = setup();
     point(t.screen.el, '0', 2);
     expect(t.hints()).toContain('Eat');
-    t.press('square');
+    t.press('activate');
     expect(t.sent).toEqual([['use', { x: 0xffff, y: 0x40, z: 2 }, FOOD, 2, 0]]);
+  });
+
+  it('has every place from the first frame, and none moves when the backpack arrives (#800)', () => {
+    const t = setup({}, false);
+    const layout = () => [...t.screen.el.querySelectorAll<HTMLElement>('.inv-section')].map(s =>
+      [s.querySelector('.inv-name')?.textContent, s.querySelectorAll('.inv-cell').length]);
+    t.show(0, [], 'backpack');
+    const known = layout();
+    expect(known.map(([name]) => name)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    t.press('back');
+    t.containers.close(0);
+    const again = setup({}, false);
+    const seen = [...again.screen.el.querySelectorAll<HTMLElement>('.inv-section')].map(s =>
+      [s.querySelector('.inv-name')?.textContent, s.querySelectorAll('.inv-cell').length]);
+    expect(seen).toEqual(known);
+    expect(again.tab()).toBe('Backpack');
+  });
+
+  it('hides the window that was open while the server swaps it for the new one', () => {
+    const containers = new ContainerManager();
+    containers.open({ containerId: 0, containerItemId: BAG, name: 'backpack', capacity: 8, hasParent: false, items: [] } as never);
+    const t = setup({ containers }, false);
+    const names = () => [...t.screen.el.querySelectorAll('.inv-name')].map(n => n.textContent);
+    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
+    containers.close(0);
+    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
+    t.show(t.sent[1][4] as number, []);
+    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
+  });
+
+  it('opens a bag in the place of the outer one, and circle goes back up before it closes (#805)', () => {
+    const t = setup();
+    t.show(0, [{ id: GOLD, count: 5 }, { id: BAG }]);
+    point(t.screen.el, '0', 1);
+    t.press('activate');
+    const inner = t.sent.at(-1)![4] as number;
+    t.show(inner, [{ id: SWORD }], 'bag');
+    const names = () => [...t.screen.el.querySelectorAll('.inv-name')].map(n => n.textContent);
+    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack › Bag']);
+    expect(t.hints()).toContain('Back to Backpack');
+    t.press('back');
+    expect(t.sent.at(-1)).toEqual(['close', inner]);
+    expect(names()).toEqual(['Equipment', 'Floor', 'Backpack']);
+    expect(t.screen.el.querySelector<HTMLElement>('.inv-cell.selected')?.dataset.index).toBe('1');
+    t.containers.close(inner);
+    t.press('back');
+    expect(t.screen.el.isConnected).toBe(false);
+  });
+
+  it('puts a carried item into the outer bag', () => {
+    const t = setup();
+    t.show(0, [{ id: BAG }]);
+    point(t.screen.el, '0', 0); t.press('back');
+    t.press('activate');
+    const inner = t.sent.at(-1)![4] as number;
+    t.show(inner, [{ id: FOOD }], 'bag');
+    t.press('square');
+    point(t.screen.el, String(inner), -1);
+    expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x40 + inner, z: 0 }, FOOD, 0, { x: 0xffff, y: 0x40 + inner, z: 254 }, 1]);
+  });
+
+  it('goes up on the server when the outer window is not open here', () => {
+    const t = setup();
+    t.containers.open({ containerId: 5, containerItemId: BAG, name: 'bag', capacity: 8, hasParent: true, items: [] } as never);
+    point(t.screen.el, '5', 0);
+    t.press('back');
+    expect(t.sent.at(-1)).toEqual(['up', 5]);
+    expect(t.screen.el.isConnected).toBe(true);
   });
 });

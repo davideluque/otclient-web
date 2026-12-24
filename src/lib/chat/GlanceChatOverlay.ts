@@ -1,3 +1,4 @@
+import '../ui/gamePanel.css';
 import type { ChatManager } from './ChatManager';
 import { buildMessageRow, isPersistentGlanceMessage } from './chatDom';
 
@@ -10,6 +11,8 @@ export interface GlanceChatOverlayHandle {
 
 const STYLE_ID = 'glance-chat-style';
 const GLANCE_MAX = 3;
+/** On the big screen the preview goes away this long after its last line. */
+export const GLANCE_IDLE_MS = 8000;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -74,6 +77,20 @@ function ensureStyles(): void {
       text-align: center; display: none;
     }
     .chat-open-btn.has-unread .badge { display: block; }
+    /* Big screen (#693): plain lines on a soft shade, gone when nobody talks. */
+    .tv-layout .chat-glance-stack {
+      left: max(var(--game-inset-left, 0px), calc(20 * var(--gp-u))); bottom: max(var(--game-inset-bottom, 0px), calc(20 * var(--gp-u))); top: auto;
+      box-sizing: border-box; width: max(200px, 410 * var(--gp-u)); max-width: 50vw; padding: calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
+      background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
+      font: 600 max(13px, 21 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
+    }
+    .tv-layout .chat-glance-stack:empty { display: none; }
+    .tv-layout .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
+    .tv-layout .chat-glance-stack > * + * { margin-top: calc(4 * var(--gp-u)); }
+    .tv-layout .chat-glance-msg, .tv-layout .chat-glance-msg.faded, .tv-layout .chat-glance-msg.persistent {
+      background: none; color: var(--gp-text); border-radius: 0; padding: 0; line-height: inherit; opacity: 1; backdrop-filter: none;
+    }
+    .tv-layout .chat-glance-msg .timestamp { display: none; }
   `;
   document.head.appendChild(style);
 }
@@ -107,6 +124,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
   stack.addEventListener('click', openQuick);
   buttonEl.addEventListener('click', openQuick);
 
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const render = (): void => {
     const channel = opts.chatManager.activeChannel;
     stack.replaceChildren();
@@ -126,6 +144,13 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
       stack.appendChild(row);
     });
 
+    // Counted from when the last line came: old ones, read elsewhere or of another channel, do not come back.
+    const last = recent[recent.length - 1];
+    const left = last ? last.timestamp + GLANCE_IDLE_MS - Date.now() : 0;
+    clearTimeout(idleTimer);
+    stack.classList.toggle('idle', left <= 0);
+    if (left > 0) idleTimer = setTimeout(() => stack.classList.add('idle'), left);
+
     const unread = opts.chatManager.unreadCount;
     badgeEl.textContent = unread > 99 ? '99+' : String(unread);
     buttonEl.classList.toggle('has-unread', unread > 0);
@@ -136,6 +161,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     buttonEl,
     render,
     destroy: () => {
+      clearTimeout(idleTimer);
       stack.remove();
       buttonEl.remove();
     },

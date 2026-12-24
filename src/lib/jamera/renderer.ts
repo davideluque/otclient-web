@@ -198,6 +198,14 @@ export function bindRenderer(
     container.y = (area.y + area.height / 2) / zoom - (camY + 0.5) * TILE_SIZE;
   };
 
+  /** The part of the world the play area shows, in world pixels. */
+  const visibleX = (): { left: number; right: number } | undefined => {
+    if (!root) return undefined;
+    const zoom = app.stage?.scale?.x || 1;
+    const area = getPlayArea(app);
+    return { left: area.x / zoom - root.x, right: (area.x + area.width) / zoom - root.x };
+  };
+
   // Per-rebuild registry of creature display nodes at their build-time
   // base positions — the per-frame glide pass nudges these (and the
   // camera) by the interpolated fraction without rebuilding anything.
@@ -767,9 +775,10 @@ export function bindRenderer(
 
     const effectsSpan = spanBegin('effects');
     drawEffects(now);
-    combatTexts.update(world, now);
-    spanEnd(effectsSpan);
     glide(now);
+    // After the glide: the numbers keep clear of names where these are drawn now.
+    combatTexts.update(world, now, nameplates.values(), visibleX());
+    spanEnd(effectsSpan);
   };
 
   const onLightPref = (): void => update();

@@ -1,7 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { TEXT_RISE_PX, textJitterPx, textMotionAt } from '../lib/jamera/combatText';
+import { describe, expect, it, vi } from 'vitest';
+import { Container, Graphics } from 'pixi.js';
+import type { GameWorld } from '../lib/GameWorld';
+import { CombatTextRenderer, TEXT_RISE_PX, textJitterPx, textMotionAt, textSide } from '../lib/jamera/combatText';
 import { missilePattern, shotProgressAt } from '../lib/render/effects';
 import { ANIMATED_TEXT_TTL_MS, DISTANCE_SHOT_TTL_MS } from '../lib/GameWorld';
+
+// No canvas here to measure text with: every number is 20 by 16 pixels.
+vi.mock('../lib/render/worldText', async () => {
+  const { Container, Graphics } = await import('pixi.js');
+  return { createWorldText: () => {
+    const text = Object.assign(new Container(), { text: '', style: null, anchor: { set: () => {} } });
+    text.addChild(new Graphics().rect(0, 0, 20, 16).fill(0xffffff));
+    return text;
+  } };
+});
 
 describe('textJitterPx', () => {
   it('is deterministic for a given start stamp', () => {
@@ -39,6 +51,53 @@ describe('textMotionAt', () => {
 
   it('clamps past the lifetime instead of overshooting', () => {
     expect(textMotionAt(5000 + ANIMATED_TEXT_TTL_MS * 3, 5000)).toEqual({ rise: TEXT_RISE_PX, alpha: 0 });
+  });
+});
+
+describe('textSide', () => {
+  // A creature on tile (10, 10), its number 20 by 16 px; names are 11 px high.
+  const centerX = 10.5 * 32, tileY = 10 * 32;
+  const name = (tileX: number, tileYy: number, width: number) =>
+    ({ x: (tileX + 0.5) * 32 - width / 2, y: tileYy * 32 - 26, width, height: 16 });
+
+  it('is the right side, where even a very long name above stays free', () => {
+    expect(textSide(centerX, tileY, 16, 20, 16, [name(10, 10, 160)])).toBe(1);
+  });
+
+  it('is the left side when a name stands on the right', () => {
+    expect(textSide(centerX, tileY, 16, 20, 16, [name(10, 10, 40), name(11, 11, 40)])).toBe(-1);
+    expect(textSide(centerX, tileY, 16, 20, 16, [name(9, 11, 40)])).toBe(1);
+  });
+});
+
+describe('textSide at the edges', () => {
+  const centerX = 10.5 * 32, tileY = 10 * 32;
+  it('points inwards where the other side would leave the picture', () => {
+    const all = { left: 0, right: 11 * 32 };
+    expect(textSide(centerX, tileY, 16, 20, 16, [], all)).toBe(-1);
+    expect(textSide(centerX, tileY, 16, 20, 16, [], { left: 10 * 32, right: 20 * 32 })).toBe(1);
+    // Even next to a name: a number out of the picture says nothing.
+    expect(textSide(centerX, tileY, 16, 20, 16, [{ x: 9 * 32, y: tileY, width: 30, height: 16 }], all)).toBe(-1);
+  });
+  it('counts the outward jitter', () => {
+    const near = [{ x: 11 * 32 + 23, y: tileY, width: 30, height: 16 }];
+    expect(textSide(centerX, tileY, 16, 20, 16, near)).toBe(1);
+    expect(textSide(centerX, tileY, 22, 20, 16, near)).toBe(-1);
+  });
+});
+
+describe('CombatTextRenderer', () => {
+  it('keeps every number of one frame off the same name', () => {
+    const plate = new Container();
+    plate.addChild(new Graphics().rect(-20, 0, 40, 16).fill(0xffffff));
+    plate.position.set(11.5 * 32, 10 * 32);
+    const world = { playerZ: 7, animatedTexts: [0, 1, 2].map(i => ({ x: 10, y: 10, z: 7, color: 180, text: '25', startedAt: 1000 + i })) };
+    const texts = new CombatTextRenderer();
+    // An iterator that can be read once, like Map.values().
+    texts.update(world as unknown as GameWorld, 1000, [{ container: plate }].values());
+    const drawn = texts.getContainer().children;
+    expect(drawn).toHaveLength(3);
+    for (const text of drawn) expect(text.x).toBeLessThan(10 * 32 + 1);
   });
 });
 

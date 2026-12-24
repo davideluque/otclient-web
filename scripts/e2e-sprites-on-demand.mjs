@@ -111,3 +111,64 @@ test('8.60: play at once while the pictures load, and draw each when it arrives'
   await page.screenshot({ path: testInfo.outputPath('world.png') });
   expect(errors).toEqual([]);
 });
+
+test('8.60: coming back, the pictures of the place load before the game connection opens (#847)', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  let served = 0;
+  let held = Promise.resolve();
+  await page.route('**/assets/860/*', async (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    const body = set.get(name);
+    if (!body) return route.fulfill({ status: 404 });
+    if (!name.endsWith('.png')) return route.fulfill({ body });
+    await held;
+    served++;
+    return route.fulfill({ contentType: 'image/png', body });
+  });
+  /** How many sheets had been served when each game connection opened. */
+  const gameOpenedAt = [];
+  page.on('websocket', (socket) => { if (new URL(socket.url()).pathname.endsWith('/game')) gameOpenedAt.push(served); });
+  const chooseCharacter = async () => {
+    await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&proxy=' + PROXY_860);
+    await page.getByLabel('Account name', { exact: true }).fill('mockaccount');
+    await page.getByLabel('Password', { exact: true }).fill('secret');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByRole('button', { name: /Trinity/ }).click();
+  };
+
+  // The first visit: nothing is known about the place, so its pictures load in the world.
+  await chooseCharacter();
+  await page.waitForFunction(() => window.jameraAtlas?.stream.stats.firstPictureMs != null);
+  const needed = served;
+  expect(needed).toBeGreaterThan(0);
+  expect(gameOpenedAt).toEqual([0]);
+
+  // Coming back, with no picture answered yet: the character must not be in the world.
+  let release;
+  held = new Promise((resolve) => { release = resolve; });
+  served = 0;
+  await chooseCharacter();
+  await page.evaluate(() => {
+    window.sawProgressInWorld = false;
+    new MutationObserver(() => { window.sawProgressInWorld ||= !!document.querySelector('.picture-progress'); })
+      .observe(document.body, { childList: true, subtree: true });
+  });
+  await expect(page.locator('.jamera-login [data-role=status]')).toHaveText(/Loading pictures… 0 of \d+/);
+  await page.waitForTimeout(600);
+  expect(gameOpenedAt).toHaveLength(1);
+  expect(await page.evaluate(() => !!window.jameraWorld?.playerCreatureId)).toBe(false);
+
+  release();
+  await page.waitForFunction(() => window.jameraAtlas?.stream.stats.firstPictureMs != null);
+  // Every sheet of the place was there before the connection, and the world needed no other.
+  expect(gameOpenedAt).toHaveLength(2);
+  expect(gameOpenedAt[1]).toBeGreaterThan(0);
+  expect(gameOpenedAt[1]).toBeGreaterThanOrEqual(needed - 2); // Common effects load after the picture.
+  // Complete in its first frames: far sooner than a picture that loads in the world.
+  expect(await page.evaluate(() => window.jameraAtlas.stream.stats.firstPictureMs)).toBeLessThan(400);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.sawProgressInWorld)).toBe(false);
+  await expect(page.locator('.login-backdrop')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

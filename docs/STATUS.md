@@ -52,6 +52,10 @@ The owner's order of 24 December. It replaces the earlier one. One thing is fini
 
 19. #822 Sound effects (in #842)
 
+**Step 6. No shared code tied to one version or server**
+
+20. #862 After the list above, as separate small pull requests with no change for the player: move the remaining version checks (`dat.ts`, `assetPipeline.ts`, `main.ts`) into the profile, move general code out of `src/lib/jamera` to a neutral place, add an automatic check that fails when shared code imports a version folder, and write `docs/adding-a-version.md`. Canary (8.60 with extended assets) may come next: do not build it yet
+
 **Not now**
 
 - #798 the performance pass (with #830, #843, #690 and #441), #737 and #736 idle animations, #833 hotkey presets
@@ -128,7 +132,8 @@ A fault of the game server is written as an issue in the server's own repository
 
 - **No game files in git or on the public page**, original or converted, and no pictures of them. CI checks it (`scripts/check-public-files.ts`).
 - The game server belongs to another session: never restart or change it. Its data may be read.
-- 7.6 keeps working as it does. Code for one version lives in its own folder and is reached through `GameProtocol`.
+- 7.6, Jamera and 8.60 all keep working. The client is not tied to one version or server (the owner's rule of 24 December, #862): version differences live in `src/lib/net/<version>/`, server differences in a folder inside it (like `7.6/jamera`), and one profile chooses them. Shared code asks "does this server support X?", never "is this 860?". New code follows this now, in small files with one job each.
+- Before the game connection opens, the client loads the pictures of the place the character was last seen in, remembered on the device (#847). A character this device has never seen enters first and loads its pictures in the world: the client cannot know where it stands.
 - In the inventory ✕ uses and □ picks up. ✕ on a kill still loots. Hotkeys never wait, whatever else a button does. The one planned exception is in #832.
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.

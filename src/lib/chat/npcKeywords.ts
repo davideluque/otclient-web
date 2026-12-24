@@ -26,9 +26,11 @@ export function npcTextNodes(text: string): (string | HTMLElement)[] {
 }
 
 const OPEN_QUESTION = /^(and |but |so |well,? |ok,? )*(what|which|where|when|who|whom|whose|why|how)\b/i;
+/** "Where do you want to go? To Carlin, Venore or Edron?" */
+const PLACES = /^to\b.*\bor\b/i;
 /** Does the line ask something "yes" or "no" answers? "Where do you want to go?" does not. */
 export function asksYesOrNo(text: string): boolean {
-  return (plainNpcText(text).match(/[^.!?]*\?/g) ?? []).some(question => !OPEN_QUESTION.test(question.trim()));
+  return (plainNpcText(text).match(/[^.!?]*\?/g) ?? []).some(question => !OPEN_QUESTION.test(question.trim()) && !PLACES.test(question.trim()));
 }
 
 /** Is this how a banker greets? Many others mention a bank, for example to tell the way to it. */

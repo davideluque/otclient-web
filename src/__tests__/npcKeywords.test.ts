@@ -21,6 +21,7 @@ describe('NPC keywords', () => {
     ['And what can I do for you?', false],
     ['Which one? Do you like red?', true],
     ['I can help you.', false],
+    ["Where do you want to go? To {Carlin}, {Ab'Dendriel} or {Edron}?", false],
   ])('%s: yes or no is %s', (text, answer) => expect(asksYesOrNo(text)).toBe(answer));
 
   it('offers each word once, across several lines, without amounts, bye or the word just said', () => {

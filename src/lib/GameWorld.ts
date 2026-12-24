@@ -48,7 +48,12 @@ export const ANIMATED_TEXT_TTL_MS = 1000;
 /** Experience, body, loot mark and removal of one death are sent together. */
 const SAME_DEATH_MS = 250;
 export const DISTANCE_SHOT_TTL_MS = 300;
-export const TARGET_SQUARE_TTL_MS = 1000;
+/**
+ * How long a 0x86 square stays after the server last sent it. The original client keeps it about
+ * a second. A server that wants a lasting mark renews it once a second (the 8.60 server does, for
+ * players who fight each other), so the margin covers a renewal that comes a little late (#850).
+ */
+export const CREATURE_SQUARE_TTL_MS = 1200;
 
 function isAdjacentStep(from: TilePosition, to: TilePosition): boolean {
   return from.z === to.z
@@ -198,10 +203,12 @@ export class GameWorld {
   distanceShots: Array<DistanceShotEvent & { startedAt: number }> = [];
 
   /**
-   * The 0x86 attack-target flash (one at a time — a new square replaces
-   * the previous one, matching the single-target combat model).
+   * The 0x86 squares, by creature: each creature has its own, as in the
+   * original client. A server marks several at once (every monster that
+   * attacks the player, both players of a fight), and one shared square
+   * jumped between them (#850).
    */
-  targetSquare: (CreatureSquareEvent & { until: number }) | null = null;
+  creatureSquares = new Map<number, { color: number; until: number }>();
 
   /**
    * While true, syncSelfCreature records no glide origin. Set by
@@ -496,10 +503,10 @@ export class GameWorld {
     this.notifyChange();
   }
 
-  /** 0x86 — flash a square around a creature (attack target). */
+  /** 0x86 — a square around one creature, for a moment; sent again, it stays. */
   private handleCreatureSquare(packet: InputPacket): void {
-    const ev = this.protocol.effects.parseCreatureSquare(packet);
-    this.targetSquare = { ...ev, until: performance.now() + TARGET_SQUARE_TTL_MS };
+    const { creatureId, color }: CreatureSquareEvent = this.protocol.effects.parseCreatureSquare(packet);
+    this.creatureSquares.set(creatureId, { color, until: performance.now() + CREATURE_SQUARE_TTL_MS });
     this.notifyChange();
   }
 
@@ -519,8 +526,8 @@ export class GameWorld {
     if (this.distanceShots.length > 0) {
       this.distanceShots = this.distanceShots.filter((e) => now - e.startedAt < DISTANCE_SHOT_TTL_MS);
     }
-    if (this.targetSquare && now >= this.targetSquare.until) {
-      this.targetSquare = null;
+    for (const [creatureId, square] of this.creatureSquares) {
+      if (now >= square.until) this.creatureSquares.delete(creatureId);
     }
   }
 

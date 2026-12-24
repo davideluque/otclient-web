@@ -115,13 +115,13 @@ export function defaultPrepareWireData(
   setItemWireFlags(withServerItems(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, version))));
   if (version >= FIRST_VERSION_WITH_ROLES_FILE && roles !== undefined) {
     try {
-      return parseItemKnowledge(roles);
+      return withServerUses(parseItemKnowledge(roles));
     } catch (error) {
       debugConsole?.warn('[jamera-assets] item roles ignored:', error instanceof Error ? error.message : error);
     }
   }
   const parsedOtb = readAsset(loaded.otb, 'items.otb', (b) => parseOtb(b));
-  return version >= FIRST_VERSION_WITH_ROLES_FILE ? otbFlagWireData(parsedOtb) : wireDataFrom76Otb(parsedOtb);
+  return version >= FIRST_VERSION_WITH_ROLES_FILE ? withServerUses(otbFlagWireData(parsedOtb)) : wireDataFrom76Otb(parsedOtb);
 }
 
 /** Without a roles file: only what the flags say. Stairs, doors and food stay unknown. */

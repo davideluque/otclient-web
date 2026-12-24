@@ -1,4 +1,8 @@
-import { onPadChange, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
+import { onPadChange, showHints, watchFade, type Hint, type PadInput, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
+
+const KEYS: Readonly<Record<string, PadInput>> = {
+  ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', Enter: 'activate', ' ': 'activate', Escape: 'back',
+};
 
 export interface ListWindowRow { label: string; /** Small text at the right end. */ note?: string }
 export interface ListWindowButton { label: string; press: () => void }
@@ -61,6 +65,7 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', content.title);
   el.dataset.padInput = '';
+  el.dataset.gpList = ''; // OK on a remote counts here, and is not taken twice when a pad sends it too.
   el.tabIndex = -1;
   const card = element('div', 'card gp-panel gp-card');
   const head = element('div', 'gp-head');
@@ -124,8 +129,7 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
     showHints(hints, buttonName(), [...line, [['circle'], content.backLabel]]);
   }
 
-  el.addEventListener('pad-input', event => {
-    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
+  function handle(input: PadInput, repeat: boolean): boolean {
     const by = input === 'down' || input === 'right' ? 1 : -1;
     switch (input) {
       case 'up': case 'down':
@@ -142,9 +146,21 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
         else if (rows.length) content.open?.(selected);
         break;
       case 'back': content.back(); break;
-      default: return;
+      default: return false;
     }
+    return true;
+  }
+  el.addEventListener('pad-input', event => {
+    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
+    if (handle(input, repeat)) event.preventDefault();
+  });
+  // A keyboard, or OK on a remote. A button that has the focus keeps its own Enter.
+  el.addEventListener('keydown', event => {
+    const input = KEYS[event.key];
+    if (!input || event.target instanceof HTMLButtonElement && input === 'activate') return;
     event.preventDefault();
+    event.stopPropagation();
+    handle(input, event.repeat);
   });
 
   parent.append(el);

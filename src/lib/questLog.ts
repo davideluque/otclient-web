@@ -15,8 +15,10 @@ export function bindQuestLog(client: GameClient, buttonName: () => PanelButtonNa
   let quests: QuestInfo[] = [];
   /** The row to come back to. */
   let at = 0;
+  /** The quest that was asked for last; null once the player went on. */
+  let asked: number | null = null;
 
-  function close(): void { shown?.destroy(); shown = null; }
+  function close(): void { shown?.destroy(); shown = null; asked = null; }
   function showList(): void {
     close();
     shown = openListWindow({
@@ -25,14 +27,18 @@ export function bindQuestLog(client: GameClient, buttonName: () => PanelButtonNa
       rows: quests.map(quest => ({ label: quest.name, note: quest.completed ? 'Completed' : undefined })),
       selected: at,
       onSelect: row => { at = row; },
-      open: row => client.send(protocol!.buildRequestQuest(quests[row].id)),
+      open: row => {
+        if (asked === quests[row].id) return;
+        asked = quests[row].id;
+        client.send(protocol!.buildRequestQuest(asked));
+      },
       back: close, backLabel: 'Close',
     }, buttonName);
   }
   dispatcher.on(QuestLog, packet => { quests = protocol.parseLog(packet); at = 0; showList(); });
   dispatcher.on(QuestMissions, packet => {
     const { questId, missions } = protocol.parseQuest(packet);
-    if (!shown) return; // Closed before the answer came.
+    if (questId !== asked) return; // The player closed the log or chose another quest meanwhile.
     close();
     shown = openListWindow({
       title: quests.find(quest => quest.id === questId)?.name ?? 'Quest',

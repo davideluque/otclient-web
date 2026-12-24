@@ -51,6 +51,11 @@ describe('the quest log', () => {
     expect(shown()!.textContent).toContain('<b>Go</b> north.');
     press('back');
     expect(shown()!.querySelector('[aria-selected=true]')!.textContent).toContain('Bears');
+    answer(canary, 'QuestMissions', { questId: 9, missions: [] }); // A second answer, after going back.
+    expect(shown()!.querySelector('.gp-title')!.textContent).toBe('Quest log');
+    press('up', 'activate', 'down', 'activate');
+    answer(canary, 'QuestMissions', { questId: 3, missions: [] }); // Not the one chosen last.
+    expect(shown()!.querySelector('.gp-title')!.textContent).toBe('Quest log');
     press('back');
     expect(shown()).toBeNull();
     answer(canary, 'QuestMissions', { questId: 9, missions: [] });
@@ -125,6 +130,15 @@ describe('a question of the server', () => {
       press(answer);
       expect(loggingOut).toHaveBeenCalledTimes(times);
     }
+  });
+
+  it('is answered with OK on a remote or a keyboard, once for a held key', () => {
+    const { build } = ask();
+    const key = (key: string, repeat = false) => shown()!.dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }));
+    key('ArrowDown'); key('Enter', true);
+    expect(build).not.toHaveBeenCalled();
+    key('Enter');
+    expect(build).toHaveBeenCalledWith(77, 1, 6);
   });
 
   it('can always be closed', () => {

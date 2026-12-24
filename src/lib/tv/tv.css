@@ -73,3 +73,6 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
   transform:translate(-50%,-50%);
   max-width:86vw;
 }
+/* Everything in view without scrolling, also below the status area. */
+.tv-layout .outfit-dialog canvas {width:4.2em!important}
+.tv-layout .outfit-dialog label {padding:.15em .35em!important}

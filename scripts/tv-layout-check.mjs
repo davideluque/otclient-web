@@ -150,6 +150,7 @@ export async function checkLayout(page, info, width, height) {
   await safe(outfit);
   await expect(page.locator('.tv-button-guide')).toBeVisible();
   await shot('outfit');
+  expect.soft(await outfit.evaluate(el => el.scrollHeight - el.clientHeight), 'the outfit window shows everything at once').toBeLessThanOrEqual(1);
   await tap(page,0);
   await expect(outfit.getByRole('combobox')).toHaveValue('129');
   await tap(page,1);

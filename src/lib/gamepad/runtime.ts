@@ -7,6 +7,8 @@ import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
 import { openInventoryScreen, type InventoryHost, type InventoryScreen } from './inventoryScreen';
 import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
+import { openMoveAim } from './moveAim';
+import type { FloorItem } from '../jamera/interactions';
 import { openNpcConversation, type Conversation, type HeardLine } from './npcConversation';
 
 /** The NPC shop as the controller sees it: whose window is open, and closing it. */
@@ -118,6 +120,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let aimAt: { root: Parameters<typeof bindControllerWorld>[0]; world: GameWorld; interactions: Parameters<typeof bindControllerWorld>[2]; reach(): Reach } | null = null;
   function followAim() {
     aim?.update();
+    moving?.update();
     if (aimDone && !aim && !aimAt?.interactions.useWithArmed) { const done = aimDone; aimDone = null; done(); }
     if (aim || !aimAt?.interactions.useWithArmed || !input.pad || currentScope()) return;
     const { root, world, interactions } = aimAt;
@@ -127,6 +130,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       itemName: item === null ? null : inventoryHost?.nameOf(item) ?? null, targetId: combat?.targetId ?? 0,
       facing: world.getCreature(world.playerCreatureId)?.direction ?? null, reach: aimAt.reach, onClose: () => { aim = null; },
     });
+  }
+  let moving: ReturnType<typeof openMoveAim> | null = null;
+  function startMove(item: FloorItem) {
+    if (!aimAt) return;
+    moving?.close();
+    for (const pane of panes) pane.leave();
+    moving = openMoveAim(aimAt.root, aimAt.world, aimAt.interactions, item,
+      { itemName: inventoryHost?.nameOf(item.thingId) ?? null, onClose: () => { moving = null; } });
   }
   /** The large map belongs to the page, which also opens it with a mouse. */
   function showMap() {
@@ -681,7 +692,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     worldActions?.destroy(); worldActions = null; worldHint = ''; chatWorld = null;
     conversation?.close(); conversation = null;
     inventory?.close(); inventory = null; inventoryHost = null;
-    aim?.close(); aim = null; aimAt = null; aimDone = null;
+    aim?.close(); aim = null; moving?.close(); aimAt = null; aimDone = null;
     hud?.destroy(); hud = null; combat = null;
     sheet?.close(); sheet = null;
     editor?.close(); editor = null;
@@ -717,7 +728,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     bindWorld(...args: Parameters<typeof bindControllerWorld>) {
       worldActions?.destroy();
       worldActions = bindControllerWorld(...args);
-      aim?.close();
+      worldActions.moveWith(startMove);
+      aim?.close(); moving?.close();
       aimAt = { root: args[0], world: args[1], interactions: args[2], reach: () => inventoryHost?.visibleTiles?.() ?? { left: 7, right: 7, top: 5, bottom: 5 } };
     },
     bindLoot(...args: [Parameters<typeof bindLootPanes>[0], Parameters<typeof bindLootPanes>[1],

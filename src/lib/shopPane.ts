@@ -10,7 +10,7 @@ import type { ShopItem } from './net/common/types';
 import type { OpenShop } from './shop';
 import { makeDraggable } from './draggable';
 import {
-  keepInView, keyBadge, onPadChange, padInput, showHints, stepAmount, updateFade, type PadInputDetail, type PanelButtonName,
+  keepInView, keyBadge, onPadChange, padHas, padInput, showHints, stepAmount, updateFade, type PadInputDetail, type PanelButtonName,
 } from './ui/gamePanel';
 
 export type ShopSide = 'buy' | 'sell';
@@ -187,17 +187,33 @@ export function createShopPane(
     if (item && !obstacle(item)) opts.onTrade?.(side, item, amount);
   }
 
+  // Buy and Sell without L1 and R1 (a pad that lacks one, a keyboard, the TV's remote):
+  // Up from the first row stands on them, Left and Right choose, Down goes back into the list.
+  const onTabs = (): boolean => tabButtons.includes(document.activeElement as HTMLButtonElement);
+  const tabOf = (which: ShopSide): HTMLButtonElement => tabButtons[which === 'buy' ? 0 : 1];
+  function up(repeat: boolean, shoulders: boolean): void {
+    if (onTabs()) return;
+    const first = !entries.length || keyOf(entries[0]) === selected[side];
+    if (!first || shoulders) move(-1, repeat);
+    else if (!repeat) tabOf(side).focus();
+  }
+  function across(by: 1 | -1, repeat: boolean): void {
+    if (!onTabs()) { step(by, repeat); return; }
+    setSide(by < 0 ? 'buy' : 'sell');
+  }
+  const intoList = (): void => list.focus({ preventScroll: true });
+
   el.addEventListener('pad-input', event => {
-    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
+    const { input, repeat, keys } = (event as CustomEvent<PadInputDetail>).detail;
     switch (input) {
-      case 'up': move(-1, repeat); break;
-      case 'down': move(1, repeat); break;
-      case 'left': case 'l2': step(-1, repeat); break;
-      case 'right': case 'r2': step(1, repeat); break;
+      case 'up': up(repeat, !keys && padHas('l1') && padHas('r1')); break;
+      case 'down': if (onTabs()) intoList(); else move(1, repeat); break;
+      case 'left': case 'l2': across(-1, repeat); break;
+      case 'right': case 'r2': across(1, repeat); break;
       case 'l1': setSide('buy'); break;
       case 'r1': setSide('sell'); break;
-      // The press that opened the shop must not also buy its first entry.
-      case 'activate': if (!repeat && performance.now() - openedAt > 250) trade(); break;
+      // The press that opened the shop must not also buy its first entry. On the tabs it goes into the list.
+      case 'activate': if (onTabs()) intoList(); else if (!repeat && performance.now() - openedAt > 250) trade(); break;
       case 'back': opts.onClose?.(); break;
       default: return;
     }
@@ -210,9 +226,19 @@ export function createShopPane(
   // A keyboard on the focused list works like the pad. A held Enter never trades twice.
   list.addEventListener('keydown', event => {
     const by = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') move(by, event.repeat);
+    if (event.key === 'ArrowUp') up(event.repeat, false);
+    else if (event.key === 'ArrowDown') move(by, event.repeat);
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') step(by, event.repeat);
     else if (event.key === 'Enter' || event.key === ' ') { if (!event.repeat) trade(); }
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+
+  el.addEventListener('focusin', () => { if (shop) drawHints(); });
+  tabs.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') across(event.key === 'ArrowLeft' ? -1 : 1, event.repeat);
+    else if (event.key === 'ArrowDown') intoList();
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -238,10 +264,8 @@ export function createShopPane(
       target.replaceChildren(label, strong);
     }
     for (const badge of tabs.querySelectorAll('.gp-key')) badge.remove();
-    if (name) {
-      tabs.prepend(keyBadge(name('l1')));
-      tabs.append(keyBadge(name('r1')));
-    }
+    if (name && padHas('l1')) tabs.prepend(keyBadge(name('l1')));
+    if (name && padHas('r1')) tabs.append(keyBadge(name('r1')));
     for (const tab of tabButtons) tab.setAttribute('aria-pressed', String(tab.dataset.shopSide === side));
 
     const item = current();
@@ -265,10 +289,13 @@ export function createShopPane(
       confirm.textContent = side === 'buy' ? 'Buy' : 'Sell';
       confirm.disabled = problem !== null;
     }
-    showHints(hints, name, [
-      ...item && !obstacle(item) ? [[['cross'], side === 'buy' ? 'Buy' : 'Sell']] as const : [],
-      [['circle'], 'Back'],
-    ]);
+    drawHints();
+  }
+  /** On Buy and Sell themselves ✕ trades nothing: it goes into the list. */
+  function drawHints(): void {
+    const item = current();
+    const press = onTabs() ? 'To the list' : item && !obstacle(item) ? side === 'buy' ? 'Buy' : 'Sell' : null;
+    showHints(hints, padInput() ? opts.buttonName?.() ?? null : null, [...press ? [[['cross'], press]] as const : [], [['circle'], 'Back']]);
   }
 
   function stepper(name: PanelButtonName | null): HTMLElement {
@@ -278,7 +305,9 @@ export function createShopPane(
       created.type = 'button';
       created.tabIndex = -1;
       created.setAttribute('aria-label', by < 0 ? 'Less' : 'More');
-      if (name) created.append(keyBadge(name(by < 0 ? 'l2' : 'r2'))); else created.textContent = by < 0 ? '−' : '+';
+      const trigger = by < 0 ? 'l2' : 'r2';
+      // A pad without that trigger changes the amount with the D-pad's sides.
+      if (name) created.append(keyBadge(padHas(trigger) ? name(trigger) : by < 0 ? '←' : '→')); else created.textContent = by < 0 ? '−' : '+';
       created.addEventListener('click', event => { event.stopPropagation(); step(by, false); });
     };
     button(-1);
@@ -307,6 +336,7 @@ export function createShopPane(
   /** Rebuilds the rows of the open tab, keeping the selected entry. */
   function fill(): void {
     if (!shop) return;
+    const standing = onTabs();
     entries = shop.items.filter(item => priceOf(item) > 0);
     // What the player can sell comes first.
     if (side === 'sell') entries = [...entries.filter(owned), ...entries.filter(item => !owned(item))];
@@ -328,7 +358,8 @@ export function createShopPane(
     soldAt = side === 'sell' && now && owned(now) ? entries.indexOf(now) : -1;
     draw();
     reveal();
-    if (padInput()) list.focus();
+    // The server's news may come while the player stands on Buy or Sell: they stay there.
+    if (standing) tabOf(side).focus(); else if (padInput()) list.focus();
   }
 
   const stopPad = onPadChange(() => { if (shop) draw(); });

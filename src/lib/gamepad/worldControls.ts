@@ -5,7 +5,7 @@ import { TILE_SIZE } from '../../constants';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
 import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
-import type { InteractionsHandle } from '../jamera/interactions';
+import type { FloorItem, InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
@@ -48,6 +48,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let lastAct = { key:'', verb:'', at:-Infinity };
   /** The decision captured when R3 went down; undefined when no press is pending. */
   let armedKey: string | null | undefined;
+  /** Asks where a thing on the floor goes (#807). */
+  let mover: ((item: FloorItem) => void) | null = null;
   // Without a player test nothing counts as an NPC, so R3 never talks to a player.
   const isNpc = (id: number) => !!isPlayer && id !== world.playerCreatureId && !isMonster(id) && !isPlayer(id);
   /** The NPC the prompt names (#694), held briefly so a wandering NPC does not flicker. */
@@ -223,6 +225,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
     if (tile.canRotate) entries.push({label:'Rotate',onSelect:() => interactions.rotateTile(position)});
     if (tile.canPickUp) entries.push({label:'Pick up',onSelect:() => interactions.pickUpTile(position)});
+    const thing = tile.canPickUp && mover ? interactions.floorItem(position) : null;
+    if (thing) entries.push({label:'Move',onSelect:() => mover?.(thing)});
     if (monsterId !== null) {
       const stop = combat.targetId === monsterId;
       entries.push({label:stop ? 'Stop attack' : 'Attack',onSelect:() => {
@@ -331,5 +335,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function openBody(position: WirePosition, opened: (id: number, itemId: number) => void): void {
     interactions.openTile(position, opened);
   }
-  return {press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,openBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,openBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); }};
 }

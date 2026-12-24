@@ -4,7 +4,7 @@ import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { keepInView, keyBadge, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
+import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
 
 /** What the screen needs from the game; the rules of what fits where stay with the server. */
@@ -305,6 +305,13 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
       if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
+      // A controller without L2 or R2 chooses how much of a pile here.
+      const max = countOf(item), now = chosen(found);
+      if (max > 1 && !hasTriggers()) {
+        for (const [label, count] of [['Select 1', 1], ['Select half (' + (max >> 1) + ')', max >> 1], ['Select all (' + max + ')', max]] as const) {
+          if (count !== now) actions.push({ label, onSelect: still(() => { amountOf = item; amount = count; drawInfo(); }) });
+        }
+      }
       if (spot.place !== 'floor') {
         const count = chosen(found);
         actions.push({ label: count > 1 ? 'Drop ' + count : 'Drop',
@@ -357,6 +364,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     if (best) moveTo({ place: readPlace(best.dataset.place ?? 'worn'), index: Number(best.dataset.index) });
   }
   const readPlace = (value: string): Place => value === 'worn' || value === 'floor' ? value : Number(value);
+
+  /** Both buttons that change an amount: with one alone it could only go one way. */
+  const hasTriggers = (): boolean => padHas('l2') && padHas('r2');
 
   function changeAmount(by: 1 | -1, repeat: boolean): void {
     held = repeat ? held + 1 : 0;
@@ -506,9 +516,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     const max = subject ? countOf(subject) : 1;
     if (max > 1) {
       const stepper = make('span', 'gp-stepper', info);
-      stepper.append(keyBadge(buttonName('l2')));
+      if (hasTriggers()) stepper.append(keyBadge(buttonName('l2')));
       make('output', '', stepper).textContent = 'Selected: ' + (carried ? carried.amount : found ? chosen(found) : max) + ' of ' + max;
-      stepper.append(keyBadge(buttonName('r2')));
+      if (hasTriggers()) stepper.append(keyBadge(buttonName('r2')));
     }
     const line: Hint[] = [];
     const add = (button: PanelButton, text: string) => line.push([[button], text]);

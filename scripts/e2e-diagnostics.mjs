@@ -23,7 +23,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('tab',{name:'Advanced',exact:true}).click();
     const advanced = page.getByRole('tabpanel',{name:'Advanced'});
-    await expect(advanced).toContainText(/[1-9][0-9]* recorded entr/);
+    await expect(advanced).toContainText(/[1-9][0-9]* entr/);
     await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
     const [download] = await Promise.all([
       page.waitForEvent('download'), advanced.getByRole('button',{name:'Save diagnostics'}).click(),

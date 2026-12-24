@@ -571,7 +571,7 @@ const login = mountLoginScreen(root, {
         hint:'Saves a report to send when something goes wrong.',
         getValue:() => {
           const count = diagnosticsCount();
-          return count + (count === 1 ? ' recorded entry' : ' recorded entries');
+          return count + (count === 1 ? ' entry' : ' entries');
         },
         run:saveDiagnostics,
       },

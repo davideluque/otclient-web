@@ -361,6 +361,8 @@ for (const width of [390,320]) {
     await page.getByRole('button',{name:'Log in'}).click();
     await page.getByRole('button',{name:/Trinity/}).click();
     await expect(page.locator('.game-menu-btn')).toBeAttached();
+    // A full report has the longest count next to its name.
+    await page.evaluate(async () => { const {recordUnhandledOpcode} = await import('/src/lib/diagnostics.ts'); for (let i=0;i<64;i++) recordUnhandledOpcode(i); });
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Settings');
     const settings = page.locator('.settings-pane');

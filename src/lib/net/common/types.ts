@@ -953,11 +953,16 @@ export interface ClientOpcodes {
  * parser/builder functions directly.
  */
 export type PlayerOutfit = MapCreature['outfit'];
+export interface OutfitChoice {
+  lookType: number;
+  name: string;
+  /** Bits of the addons the player may wear with it. */
+  addons: number;
+}
 export interface OutfitWindow {
   canApply: boolean;
   current: PlayerOutfit;
-  first: number;
-  last: number;
+  choices: OutfitChoice[];
 }
 export interface GameProtocol {
   readonly outfits: {

@@ -13,7 +13,9 @@ it.each([
 ] as const)('consumes outfit and offered range, leaving the next opcode', (bytes,lookType,head) => {
   const p = new InputPacket(Uint8Array.from([...bytes,0xaa]).buffer);
   const choice = parseOutfitWindow(p);
-  expect(choice).toMatchObject({current:{lookType,head},first:128,last:134,canApply:true});
+  expect(choice).toMatchObject({current:{lookType,head},canApply:true});
+  expect(choice.choices.map(c => c.name)).toEqual(['Citizen','Hunter','Mage','Knight','Nobleman','Summoner','Warrior']);
+  expect(choice.choices.map(c => c.lookType)).toEqual([128,129,130,131,132,133,134]);
   expect(p.getU8()).toBe(0xaa);
 });
 
@@ -21,4 +23,9 @@ it.each([
 it('marks the legacy style offered to old male characters as read-only', () => {
   const bytes = Uint8Array.from([160, 1, 2, 3, 4, 160, 160]);
   expect(parseOutfitWindow(new InputPacket(bytes.buffer)).canApply).toBe(false);
+});
+
+it('numbers the outfits it has no name for', () => {
+  const p = new InputPacket(Uint8Array.from([142,1,2,3,4,142,144]).buffer);
+  expect(parseOutfitWindow(p).choices.map(c => c.name)).toEqual(['Warrior','Outfit 2','Outfit 3']);
 });

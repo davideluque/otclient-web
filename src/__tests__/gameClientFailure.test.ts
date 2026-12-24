@@ -101,6 +101,8 @@ describe('8.6 refusals', () => {
     'The game is just going down.\nPlease try again later.',
     'Server is currently closed.\nPlease try again later.',
     'Gameworld is starting up. Please wait.',
+    'Gameworld is under maintenance. Please re-connect in a while.', // The game server's text.
+    'Gameworld is under maintenance.\nPlease re-connect in a while.', // The login server's.
     'You may only login with one character\nof your account at the same time.',
   ])('%s passes by itself', (message) => { expect(classifyRefusal(message)).toBe('later'); });
 

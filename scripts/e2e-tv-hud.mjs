@@ -117,6 +117,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
 
 for (const [width,height] of [[1280,720],[1920,1080]]) {
   test('player status shows bars, experience, a hit, low health and conditions at ' + width, async ({page}, info) => {
+    test.setTimeout(120_000); // Pictures at 1920: close to a minute on a busy machine.
     const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
     const icons = mask => hear(page, 0xa2, mask);
     await enter(page,width,height);

@@ -38,7 +38,7 @@ it('stays with a body the server swaps for its next stage, but not with another 
   const again = {containerId:2,containerItemId:99,name:'Corpse',capacity:6,hasParent:false,items:[{id:110,count:3},{id:111}]};
   manager.open(again); // 8.60, ten seconds after the kill.
   expect(pane.focused).toBe(true);
-  pane.armPrimary(); pane.action('pane:use');
+  pane.action('pane:take');
   expect(send).toHaveBeenCalledOnce();
   expect(Array.from(send.mock.calls[0][0].toUint8Array())).toContain(111);
   manager.open({...again,name:'Bag'});
@@ -63,7 +63,7 @@ it('moves the selected stack and ignores a stale item action after a server upda
   const stale = [...document.querySelectorAll('button')].find(b=>b.textContent==='Use')!;
   manager.removeItem(2,0); stale.click();
   expect(send).not.toHaveBeenCalled();
-  pane.move(Direction.West); pane.armPrimary(); pane.action('pane:use');
+  pane.move(Direction.West); pane.action('pane:take');
   expect(send.mock.calls[0][0].toUint8Array()[0]).toBe(0x78);
   pane.destroy();
 });
@@ -93,7 +93,7 @@ it('treats a filled vial as one item even when its fluid subtype is greater than
   open(2); manager.updateItem(2,0,{id:112,count:7});
   pane.focus('container:2'); pane.armPrimary(); pane.action('pane:options');
   expect([...document.querySelectorAll('button')].map(b=>b.textContent)).not.toContain('Take some…');
-  pane.armPrimary(); pane.action('pane:use');
+  pane.action('pane:take');
   expect(send.mock.calls[0][0].toUint8Array()[14]).toBe(1);
   pane.action('pane:take-all');
   expect(send.mock.calls[1][0].toUint8Array()[14]).toBe(1);

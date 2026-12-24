@@ -1,4 +1,4 @@
-import { buttonName, combo, onFamilyChange } from './buttonNames';
+import { buttonName, onFamilyChange } from './buttonNames';
 import { lootFocusHint } from '../controllerHints';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
 import type { ContainerManager, OpenContainer } from '../containers';
@@ -10,6 +10,7 @@ import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } fr
 import type { Direction } from '../player';
 import { createContainerLoot } from './containerLoot';
 import { dialog } from './focus';
+import { drawLootHelp } from './lootPaneHelp';
 import type { PaneAction } from './mapping';
 import { movePaneSlot } from './paneNavigation';
 
@@ -27,6 +28,10 @@ export interface LootPaneLabels {
   nextPane?: () => string;
   /** What Use certainly does with a carried item (Open, Eat, Read…), or null when unknown. */
   useVerb?: (itemId: number) => string | null;
+  /** What a tap on cross does with it, or null for nothing (#832). */
+  tapVerb?: (itemId: number) => string | null;
+  /** Opens the inventory with this item in hand; `back` runs once it is put down or put back. */
+  pickUp?: (from: { place: number; index: number }, back: () => void) => void;
 }
 
 /**
@@ -104,12 +109,26 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   function take(id:number, index:number, item:MapTileItem, count:number) {
     if (moveItem(id,index,item,count,BACKPACK)) pendingTake = {id,item,expires:performance.now()+WINDOW_ACK_MS};
   }
-  /** The verb Hold ✕ offers first for this item: the one the player would look for. */
-  function itemVerb(item:MapTileItem): string | null {
-    if (isContainer(item.id)) return 'Open';
-    if (quantityOf(item) > 1) return 'Take some';
-    const verb = labels.useVerb?.(item.id);
-    return verb && verb !== 'Use' ? verb : null;
+  const verbOf = (item:MapTileItem): string | null =>
+    labels.tapVerb ? labels.tapVerb(item.id) : isContainer(item.id) ? 'Open' : labels.useVerb?.(item.id) ?? 'Use';
+  /** Tap on cross (#832): opens, eats, reads or uses the item where it lies. */
+  function use(id:number, index:number, item:MapTileItem) {
+    const window = manager.get(id), verb = verbOf(item);
+    if (!window || verb === null) return;
+    const from = {position:containerSlotPosition(id,index),thingId:item.id,stackPos:index};
+    if (verb === 'Use with…' && armUseWith) { armUseWith(from); return; }
+    if (isContainer(item.id)) replacements.set(id,{previous:window,itemId:item.id,expires:performance.now()+WINDOW_ACK_MS});
+    carriedItemUse(client,from,isContainer(item.id),() => id).onSelect();
+  }
+  /** Hold on cross: the inventory takes over for one move, then this window has the controls again. */
+  function pickUp(id:number, index:number) {
+    const window = manager.get(id), body = looting;
+    labels.pickUp?.({place:id,index},() => {
+      if (selected !== null || !window || manager.get(id) !== window) return;
+      select(id,body);
+      slot = Math.min(index,Math.max(0,window.items.length-1)); selectedItem = window.items[slot];
+      paint();
+    });
   }
   function describe(item:MapTileItem | undefined): string {
     if (!item) return 'Empty slot';
@@ -119,57 +138,13 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     return quantityOf(item) > 1 ? 'Stack of ' + quantityOf(item) : kind;
   }
   function renderHelp(container:OpenContainer): HTMLElement {
-    const el = document.createElement('div');
-    el.className = 'pad-loot-help';
-    const line = (className:string, ...parts:Array<string | Node>) => {
-      const row = el.appendChild(document.createElement('div'));
-      row.className = className;
-      row.append(...parts);
-      return row;
-    };
-    const badge = (text:string) => {
-      const key = document.createElement('kbd');
-      key.className = 'pad-badge';
-      key.textContent = text;
-      return key;
-    };
-    const entry = (list:HTMLElement, hold:boolean, keys:string, what:string) => {
-      const item = list.appendChild(document.createElement('li'));
-      const key = badge(keys);
-      if (hold) key.dataset.hold = keys;
-      item.append(...(hold ? ['Hold '] : []), key, ' ' + what);
-    };
     const open = manager.list;
-    if (open.length > 1) {
-      const next = labels.nextPane?.() ?? '';
-      const index = [...open].sort((a,b) => a.id - b.id).indexOf(container);
-      line('pad-loot-switch', 'Window ' + (index + 1) + ' of ' + open.length, ...(next ? [' · ', badge(next), ' Next'] : []));
-    }
-    const main = document.createElement('ul');
-    main.className = 'pad-loot-main';
-    const minor = document.createElement('ul');
-    minor.className = 'pad-loot-minor';
-    const onGround = origins.has(container.id);
-    if (!container.items.length) {
-      line('pad-loot-item', 'Empty');
-      entry(main, !onGround, buttonName('circle'), 'Close');
-    } else {
-      line('pad-loot-item', describe(container.items[slot]));
-      if (looting) entry(main, false, buttonName('cross'), 'Take all');
-      else {
-        entry(main, false, buttonName('cross'), 'Take');
-        entry(main, false, buttonName('create'), 'Take all');
-      }
-      entry(main, false, buttonName('circle'), onGround ? 'Close' : 'Back to game');
-      const item = container.items[slot];
-      const verb = item ? itemVerb(item) : null;
-      entry(minor, true, buttonName('cross'), verb ? verb + ', more' : 'More');
-      if (!onGround) entry(minor, true, buttonName('circle'), 'Close');
-    }
-    if (container.hasParent) entry(minor, false, combo('l1','circle'), 'Up a level');
-    el.append(main);
-    if (minor.childElementCount) el.append(minor);
-    return el;
+    const item = container.items[slot];
+    return drawLootHelp({
+      window: open.length > 1 ? {index:[...open].sort((a,b) => a.id - b.id).indexOf(container) + 1,count:open.length,next:labels.nextPane?.() ?? ''} : null,
+      item: container.items.length ? describe(item) : null, verb: item ? verbOf(item) : null,
+      looting, onGround: origins.has(container.id), hasParent: container.hasParent,
+    });
   }
   function dismiss() { sheet?.close(); quantity?.close(); sheet = null; quantity = null; }
   function paint() {
@@ -268,15 +243,11 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   function options(id:number, index:number, item:MapTileItem) {
     dismiss();
     const from = {position:containerSlotPosition(id,index),thingId:item.id,stackPos:index};
-    const use = carriedItemUse(client,from,isContainer(item.id),() => id);
     const actions:ActionSheetAction[] = [{label:'Take',onSelect:() => { take(id,index,item,quantityOf(item)); }}];
     if (quantityOf(item) > 1) actions.push({label:'Take some…',onSelect:() => takeSome(id,index,item)});
-    const verb = labels.useVerb?.(item.id);
-    actions.push({label:!isContainer(item.id) && (verb === 'Eat' || verb === 'Read') ? verb : use.label,onSelect:() => {
-      const window = manager.get(id);
-      if (window && isContainer(item.id)) replacements.set(id,{previous:window,itemId:item.id,expires:performance.now()+WINDOW_ACK_MS});
-      use.onSelect();
-    }});
+    const verb = verbOf(item);
+    if (verb && verb !== 'Use with…') actions.push({label:verb,onSelect:() => use(id,index,item)});
+    if (labels.pickUp) actions.push({label:'Move',onSelect:() => pickUp(id,index)});
     if (armUseWith) actions.push({label:'Use with…',onSelect:() => armUseWith(from)});
     actions.push({label:'Look',onSelect:() => { send(protocol.actions.buildLookAt(from.position,item.id,index)); }},
       {label:'Drop',onSelect:() => { moveItem(id,index,item,quantityOf(item),player()); }});
@@ -296,9 +267,9 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     keys:() => manager.list.map(c => keyFor(c.id)),
     focus(key:string) { const c = manager.list.find(c => keyFor(c.id) === key); if (c) select(c.id); },
     leave,
-    /** A window on the ground closes either way, and an empty place has nothing to choose from: one job, so no hold. */
+    /** One job, so no hold: ○ on a window on the ground, ✕ on a kill (it takes everything) and on an empty place. */
     holds(button:'cross'|'circle') {
-      return selected !== null && (button === 'circle' ? !origins.has(selected) : !!manager.get(selected)?.items[slot]);
+      return selected !== null && (button === 'circle' ? !origins.has(selected) : !looting && !!manager.get(selected)?.items[slot]);
     },
     armPrimary() {
       const container = selected === null ? undefined : manager.get(selected);
@@ -364,7 +335,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       const id = selected, container = manager.get(id);
       if (!container) return;
       if (action === 'pane:use' && looting) { takeAll(id); return; }
-      if (action === 'pane:use' || action === 'pane:options') {
+      if (action === 'pane:use' || action === 'pane:move') {
         if (!pressedItem || loot.active === id) { pressedItem = null; return; }
         const pressed = pressedItem;
         pressedItem = null;
@@ -376,8 +347,14 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
         if (send(protocol.containers.buildUp(id))) replacements.set(id,{previous:container,expires:performance.now()+WINDOW_ACK_MS});
       }
       else if (action === 'pane:take-all') takeAll(id);
-      else if (container.items[slot] && action === 'pane:use') take(id,slot,container.items[slot],quantityOf(container.items[slot]));
-      else if (container.items[slot] && action === 'pane:options') options(id,slot,container.items[slot]);
+      else {
+        const item = container.items[slot];
+        if (!item || loot.active === id) return;
+        if (action === 'pane:use') use(id,slot,item);
+        else if (action === 'pane:move') pickUp(id,slot);
+        else if (action === 'pane:take') take(id,slot,item,quantityOf(item));
+        else if (action === 'pane:options') options(id,slot,item);
+      }
     },
     destroy() { leave(); loot.destroy(); off(); stopNames(); pending.clear(); origins.clear(); replacements.clear(); },
   };

@@ -279,6 +279,6 @@ describe('Settings explanations', () => {
     expect(defaultGestures(true).r3.press).not.toBe('action:interact');
     expect(on).toContain('R3 no longer opens doors');
     expect(namedText(stickTargetHint, button => buttonName(button, 'xbox'))).toContain('RS targets the next monster and LS stops attacking');
-    expect(namedText(stopLootingHint, button => buttonName(button, 'xbox'))).toContain('A and B go back to your spells');
+    expect(namedText(stopLootingHint, button => buttonName(button, 'xbox'))).toContain('A, B, X and Y go back to your spells');
   });
 });

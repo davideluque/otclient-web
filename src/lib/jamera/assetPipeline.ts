@@ -12,7 +12,7 @@ import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat, parseThings } from '../dat';
 import { ParseError } from '../parseError';
 import { resolveClientVersion, resolveVersionNumber } from '../clientVersion';
-import { withServerPiles } from '../serverPiles';
+import { withServerItems } from '../serverItems';
 import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
 import { parseItemKnowledge } from './itemKnowledge';
 import { OtbFlags, OtbGroups, parseOtb, type OtbFile, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
@@ -112,7 +112,7 @@ const FIRST_VERSION_WITH_ROLES_FILE = 860;
 export function defaultPrepareWireData(
   loaded: JameraLoadedFiles, roles?: string, version = resolveVersionNumber(),
 ): WireData {
-  setItemWireFlags(withServerPiles(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, version))));
+  setItemWireFlags(withServerItems(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, version))));
   if (version >= FIRST_VERSION_WITH_ROLES_FILE && roles !== undefined) {
     try {
       return parseItemKnowledge(roles);
@@ -183,7 +183,7 @@ function openWebSet(set: WebAssetSet, limits: SheetLimits): { atlas: SpriteAtlas
       throw new AssetParseError(name, error);
     }
   };
-  const dat = withServerPiles(named('things', () => parseThings(set.things)));
+  const dat = withServerItems(named('things', () => parseThings(set.things)));
   const wireData = named('items', () => parseItemKnowledge(set.items));
   setItemWireFlags(dat);
   const atlas = createStreamingAtlas({

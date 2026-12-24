@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { diagnosticsText } from '../lib/diagnostics';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
@@ -82,5 +83,28 @@ describe('packet bounds (#690)', () => {
     d.setPacketBounds(null);
     d.dispatch(makePacket(1));
     expect(log.at(-1)).toBe('one');
+  });
+});
+
+describe('packets this client cannot read', () => {
+  const messages = (): string[] => JSON.parse(diagnosticsText()).map((entry: { message: string }) => entry.message);
+
+  it('names the packet and the one before it, drops the rest of the frame and reads the next frame', () => {
+    const d = new PacketDispatcher(), known = vi.fn();
+    d.on(1, known);
+    d.dispatch(makePacket(1, 0x7e, 1, 1));
+    expect(messages().at(-1)).toBe('Unhandled opcode 0x7e after 0x01');
+    d.dispatch(makePacket(0x7d));
+    expect(messages().at(-1)).toBe('Unhandled opcode 0x7d after 0x01');
+    d.dispatch(makePacket(1));
+    expect(known).toHaveBeenCalledTimes(2);
+  });
+
+  it('names a packet that ends too early', () => {
+    const d = new PacketDispatcher();
+    d.on(1, () => {});
+    d.on(2, packet => { packet.getU32(); });
+    expect(() => d.dispatch(makePacket(1, 2, 9))).toThrow();
+    expect(messages().at(-1)).toBe('Broken packet 0x02 after 0x01');
   });
 });

@@ -1,4 +1,4 @@
-// Only fixed descriptions and one validated opcode byte may enter this buffer.
+// Only fixed descriptions, validated opcode bytes and picture numbers may enter this buffer.
 type Failure = 'Packet send failed' | 'Malformed packet dropped' | 'Corrupt frame dropped'
   | 'Game renderer failed to start' | 'Map expansion failed' | 'Asset loading failed'
   | 'Sprite atlas build failed' | 'Sprite sheet failed to load'
@@ -25,10 +25,22 @@ export function recordFailure(message: Failure): void {
   if (enabled) showFailure();
 }
 
-export function recordUnhandledOpcode(opcode: number): void {
-  if (Number.isInteger(opcode) && opcode >= 0 && opcode <= 255) {
-    append('warn', 'Unhandled opcode 0x' + opcode.toString(16).padStart(2, '0'));
-  }
+const isByte = (value: number | null): value is number => Number.isInteger(value) && value! >= 0 && value! <= 255;
+const hex = (byte: number): string => '0x' + byte.toString(16).padStart(2, '0');
+/** The packet before is often the one that was read wrongly. */
+const after = (previous: number | null): string => isByte(previous) ? ' after ' + hex(previous) : '';
+
+export function recordUnhandledOpcode(opcode: number, previous: number | null = null): void {
+  if (isByte(opcode)) append('warn', 'Unhandled opcode ' + hex(opcode) + after(previous));
+}
+
+/** A packet that ended before everything in it was read. */
+export function recordBrokenPacket(opcode: number, previous: number | null): void {
+  if (isByte(opcode)) append('warn', 'Broken packet ' + hex(opcode) + after(previous));
+}
+
+export function recordMissingPicture(kind: 'item' | 'creature' | 'effect' | 'missile', id: number): void {
+  if (Number.isInteger(id) && id > 0 && id <= 0xffff) append('warn', 'No picture for ' + kind + ' ' + id);
 }
 
 export function diagnosticsText(): string {

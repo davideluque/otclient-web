@@ -1,7 +1,9 @@
 // What an id outside the asset set looks like: a grey box with a question mark.
 
 import { BufferImageSource, Texture } from 'pixi.js';
-import type { ThingCategory, ThingType } from '../dat';
+import { debugConsole } from '../debugConsole';
+import { recordMissingPicture } from '../diagnostics';
+import { ThingCategory, type ThingType } from '../dat';
 
 /** Sprite id of the placeholder; no set has this many sprites. */
 export const MISSING_SPRITE = 0xffffffff;
@@ -37,6 +39,13 @@ export function missingTexture(): Texture {
   return texture;
 }
 
+const KINDS = {
+  [ThingCategory.Item]: 'item',
+  [ThingCategory.Creature]: 'creature',
+  [ThingCategory.Effect]: 'effect',
+  [ThingCategory.Missile]: 'missile',
+} as const;
+
 /**
  * Things by id. `get` answers with a placeholder for a real id the set does
  * not have, so everything that draws a thing shows it without a special case.
@@ -44,6 +53,8 @@ export function missingTexture(): Texture {
  */
 export class ThingIndex extends Map<number, ThingType> {
   private readonly missing: ThingType;
+  /** Asked for without having a picture: each one is noted once. */
+  private readonly noted = new Set<number>();
 
   constructor(things: readonly ThingType[], category: ThingCategory) {
     super();
@@ -58,6 +69,14 @@ export class ThingIndex extends Map<number, ThingType> {
   }
 
   get(id: number): ThingType | undefined {
-    return super.get(id) ?? (id > 0 ? this.missing : undefined);
+    const thing = super.get(id);
+    if (thing || !(id > 0)) return thing;
+    if (!this.noted.has(id)) {
+      this.noted.add(id);
+      const kind = KINDS[this.missing.category];
+      recordMissingPicture(kind, id);
+      debugConsole?.warn(`No picture for ${kind} ${id}`);
+    }
+    return this.missing;
   }
 }

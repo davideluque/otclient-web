@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { gestureFrame, defaultGestures, pollGesture } from '../lib/gamepad/gestures';
-import { DEFAULT_HOLD_MS, RING_MS } from '../lib/gamepad/holdTime';
+import { DEFAULT_HOLD_MS, RING_MS } from '../lib/holdTime';
 import type { Snapshot, Button } from '../lib/gamepad/mapping';
 
 function driver(classic = false) {

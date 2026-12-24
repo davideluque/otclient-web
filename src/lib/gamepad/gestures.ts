@@ -1,7 +1,7 @@
 import { Direction } from '../player';
 import type { Snapshot } from './mapping';
 import { arrows, buttonName, combo } from './buttonNames';
-import { DEFAULT_HOLD_MS, RING_MS } from './holdTime';
+import { DEFAULT_HOLD_MS, RING_MS } from '../holdTime';
 
 const stick = ['stickNorth','stickEast','stickSouth','stickWest'] as const;
 export const turnBindings = [

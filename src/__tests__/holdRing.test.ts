@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest';
 import { createHoldRing } from '../lib/gamepad/holdRing';
-import { DEFAULT_HOLD_MS, loadHoldMs, saveHoldMs } from '../lib/gamepad/holdTime';
+import { DEFAULT_HOLD_MS, loadHoldMs, saveHoldMs } from '../lib/holdTime';
 
 afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
 

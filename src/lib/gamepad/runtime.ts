@@ -36,7 +36,7 @@ import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
 import { gestureBinding, openPadLayout } from './padLayout';
 import { createHoldRing, type HoldHint } from './holdRing';
-import { loadHoldMs, saveHoldMs, type Holding } from './holdTime';
+import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
 import { createSpellSetsTip } from './spellSetsTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';

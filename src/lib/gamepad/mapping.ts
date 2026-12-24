@@ -1,7 +1,7 @@
 import { defaultGestures, gestureFrame, stickDirection, tapFrame, turnBindings, type Tap, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { spellByWords } from '../spells';
 import { namedAction } from './actions';
-import { DEFAULT_HOLD_MS, type Holding } from './holdTime';
+import { DEFAULT_HOLD_MS, type Holding } from '../holdTime';
 import { Direction } from '../player';
 import { directionFromKnob } from '../joystick';
 import type { WalkDirection } from '../net/common/types';

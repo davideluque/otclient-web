@@ -1,4 +1,4 @@
-import type { Gesture } from './gestures';
+import type { Gesture } from './gamepad/gestures';
 
 /**
  * One rule for tap and hold (#832): a tap does the main thing, a hold the

@@ -1,4 +1,4 @@
-import { RING_MS } from './holdTime';
+import { RING_MS } from '../holdTime';
 
 const SVG = 'http://www.w3.org/2000/svg';
 

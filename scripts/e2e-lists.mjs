@@ -157,11 +157,16 @@ for (const [width, height, tv] of [[1280,720,true], [390,844,false], [844,390,fa
     });
     const chat = page.locator('.full-chat.open');
     await expect(chat.locator('.full-chat-messages .msg').last()).toBeInViewport();
-    await expect(chat.locator('.full-chat-tabs .active')).toBeInViewport({ratio:.9});
+    await expect(chat.locator('.full-chat-tabs [aria-pressed=true]')).toBeInViewport({ratio:.9});
     await expect(chat.locator('.full-chat-input-row input')).toBeInViewport({ratio:1});
     expect(await chat.locator('.full-chat-messages').evaluate(el => [el.clientHeight > 90, el.scrollWidth - el.clientWidth])).toEqual([true,0]);
     expect(await bars(page)).toEqual([]);
     await page.screenshot({path:info.outputPath('chat-many-'+width+'x'+height+'.png')});
+    const tabs = chat.locator('.full-chat-tabs');
+    expect(await tabs.evaluate(el => el.clientHeight / el.querySelector('button').offsetHeight)).toBeCloseTo(2,1); // Whole rows.
+    await tabs.hover();
+    await page.mouse.wheel(0,-5000);
+    await expect(tabs.getByRole('button',{name:'Default'})).toBeInViewport({ratio:.9});
     await page.evaluate(() => { window.testChat.close(); window.testVip.open(); });
     const vip = page.locator('.vip-list.open');
     const row = vip.locator('.row').first();

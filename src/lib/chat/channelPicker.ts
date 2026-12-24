@@ -33,30 +33,16 @@ function ensureStyles(): void {
       color: var(--gp-text);
     }
     .chat-channel-picker > * + * { margin-top: 8px; }
-    .chat-channel-picker h2 { margin: 0; color: var(--gp-gold); font-family: var(--gp-title-font); font-size: 1.3em; font-weight: 600; }
+    .chat-channel-picker h2 { flex: none; }
     .chat-channel-picker .chat-channel-list { display: flex; flex-direction: column; }
-    .chat-channel-picker .chat-channel-list button { flex: none; }
-    .chat-channel-picker .chat-channel-list > * + * { margin-top: 4px; }
-    .chat-channel-picker .chat-channel-status { color: var(--gp-soft); font-size: .9em; }
-    .chat-channel-picker button {
-      background: var(--gp-raised); color: var(--gp-text); border: 1px solid var(--gp-frame); border-radius: 4px;
-      padding: 8px 12px; min-height: 40px; text-align: left; cursor: pointer;
-    }
-    .chat-channel-picker button:focus-visible { outline: 2px solid var(--gp-selected); outline-offset: 1px; }
-    .chat-channel-picker .chat-channel-private { display: flex; }
-    .chat-channel-picker .chat-channel-private > * + * { margin-left: 6px; }
-    .chat-channel-picker .chat-channel-private input {
-      flex: 1; min-width: 0; background: var(--gp-sunken); color: var(--gp-text); border: 1px solid var(--gp-frame);
-      border-radius: 4px; padding: 8px 10px; font-size: 16px; outline: none;
-    }
-    .chat-channel-picker .chat-channel-private button { text-align: center; }
+    .chat-channel-picker .chat-channel-list .gp-button { margin-bottom: calc(6*var(--gp-u)); text-align: left; }
+    .chat-channel-picker .chat-channel-status { color: var(--gp-soft); }
   `;
   document.head.appendChild(style);
 }
 
 /**
- * The channel list: one button per joinable channel, a field to start a
- * private conversation by name, and Back. Plain buttons and a text field
+ * The channel list: one button per joinable channel, and Back. Plain buttons
  * inside the chat surface, so touch, keyboard and the controller's D-pad
  * all reach every entry. `done` runs after a choice or Back.
  */
@@ -67,6 +53,7 @@ export function createChannelPicker(actions: ChatChannelActions, done: () => voi
   el.setAttribute('aria-label', 'Channels');
 
   const title = document.createElement('h2');
+  title.className = 'gp-title';
   title.textContent = 'Open a channel';
 
   const list = document.createElement('div');
@@ -77,40 +64,16 @@ export function createChannelPicker(actions: ChatChannelActions, done: () => voi
   status.textContent = 'Loading channels…';
   list.appendChild(status);
 
-  const privateRow = document.createElement('div');
-  privateRow.className = 'chat-channel-private';
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.autocomplete = 'off';
-  nameInput.placeholder = 'Player name';
-  nameInput.setAttribute('aria-label', 'Private chat with');
-  const privateBtn = document.createElement('button');
-  privateBtn.type = 'button';
-  privateBtn.textContent = 'Private chat';
-  privateRow.append(nameInput, privateBtn);
-
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
-  backBtn.className = 'chat-channel-back';
+  backBtn.className = 'chat-channel-back gp-button gp-touch';
   backBtn.textContent = 'Back';
   // The controller's Back presses the first [data-pad-back] in the surface.
   backBtn.dataset.padBack = '';
 
-  el.append(title, list, privateRow, backBtn);
+  el.append(title, list, backBtn);
 
   let destroyed = false;
-  const openPrivate = (): void => {
-    const name = nameInput.value.trim();
-    if (!name) return;
-    actions.openPrivate(name);
-    done();
-  };
-  privateBtn.addEventListener('click', openPrivate);
-  nameInput.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    openPrivate();
-  });
   backBtn.addEventListener('click', () => done());
 
   actions.requestList((channels) => {
@@ -124,6 +87,7 @@ export function createChannelPicker(actions: ChatChannelActions, done: () => voi
     for (const channel of channels) {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.className = 'gp-button';
       btn.textContent = channel.name;
       btn.dataset.channelId = String(channel.id);
       btn.addEventListener('click', () => {

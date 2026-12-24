@@ -67,21 +67,21 @@ async function joinTalkLeave(page, listed, channel) {
   const picker = page.locator('.chat-channel-picker');
   await expect(picker.locator('.chat-channel-list button')).toHaveText(listed);
   await picker.getByRole('button', { name: channel, exact: true }).click();
-  await expect(tabs.locator('button.active')).toHaveText(channel);
+  await expect(tabs.locator('[aria-pressed=true]')).toHaveText(channel);
 
   await say(page, `hello ${channel}`);
   await expect(page.locator('.full-chat-messages')).toContainText(`Trinity: hello ${channel}`);
 
   await page.getByRole('button', { name: `Leave ${channel}` }).click();
   await expect(tabs.getByRole('button', { name: channel, exact: true })).toHaveCount(0);
-  await expect(tabs.locator('button.active')).toHaveText('Default');
+  await expect(tabs.locator('[aria-pressed=true]')).toHaveText('Default');
 }
 
 async function privateConversation(page) {
-  await page.getByRole('button', { name: 'Channels' }).click();
-  await page.getByLabel('Private chat with').fill('Bob');
-  await page.getByRole('button', { name: 'Private chat', exact: true }).click();
-  await expect(page.locator('.full-chat-tabs button.active')).toHaveText('Bob');
+  await page.getByRole('button', { name: 'New private chat' }).click();
+  await page.getByLabel('Name of the player').fill('Bob');
+  await page.getByRole('button', { name: 'Start private chat' }).click();
+  await expect(page.locator('.full-chat-tabs [aria-pressed=true]')).toHaveText('Bob');
   await say(page, 'psst');
   const messages = page.locator('.full-chat-messages');
   await expect(messages).toContainText('You: psst');
@@ -96,7 +96,7 @@ test('7.6: login tabs are joined, channels open from the list, private chat open
   await openFullChat(page);
   // The login tabs are joined: the server's confirmation names them.
   await expect(page.locator('.full-chat-tabs')).toContainText('Game-Chat');
-  await expect(page.locator('.full-chat-tabs button.active')).toHaveText('Default');
+  await expect(page.locator('.full-chat-tabs [aria-pressed=true]')).toHaveText('Default');
 
   await joinTalkLeave(page, ['Game-Chat', 'Trade', 'RL-Chat', 'Help'], 'RL-Chat');
   await privateConversation(page);
@@ -128,7 +128,7 @@ test('controller: the D-pad reaches the channel list and Back closes it', async 
   await select(page, '.full-chat', 'Channels');
   await expect(page.locator('.chat-channel-list button')).toHaveCount(4);
   await select(page, '.full-chat', 'Help');
-  await expect(page.locator('.full-chat-tabs button.active')).toHaveText('Help');
+  await expect(page.locator('.full-chat-tabs [aria-pressed=true]')).toHaveText('Help');
 
   await select(page, '.full-chat', 'Channels');
   await expect(page.locator('.chat-channel-picker')).toBeVisible();
@@ -137,3 +137,67 @@ test('controller: the D-pad reaches the channel list and Back closes it', async 
   await expect(page.locator('.full-chat.open')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+  test('controller: tabs, a private chat by name and unread messages at ' + width, async ({ page }, info) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(fakeController);
+    await login76(page, '&tv=1');
+    await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+    await tap(page, 9);
+    await enter76(page);
+    const tabs = page.locator('.full-chat-tabs'), active = tabs.locator('[aria-pressed=true]');
+    const hints = page.locator('.full-chat .gp-hints');
+    const shot = name => page.screenshot({ path: info.outputPath(name + '-' + width + '.png') });
+
+    await tap(page, 9);
+    await select(page, '.game-menu-pane.open', 'Chat');
+    await expect(active).toBeFocused(); // The controller begins on the tabs.
+    await expect(hints).toHaveText('✕Select□Private chat○Back');
+    await tap(page, 5);
+    await expect(active).toHaveText('Game-Chat');
+    await expect(active).toBeFocused();
+    await expect(hints).toContainText('△Close channel');
+    await tap(page, 5);
+    await expect(active).toHaveText('Trade');
+    await tap(page, 3);
+    await expect(tabs).not.toContainText('Trade');
+    await expect(active).toHaveText('Default');
+    await tap(page, 4);
+    await expect(active).toHaveText('Help');
+
+    // Square: the keyboard opens at once, Circle leaves it and stays in the chat.
+    await tap(page, 2);
+    await expect(page.getByRole('dialog', { name: 'Name of the player' })).toBeVisible();
+    await shot('name');
+    await tap(page, 1);
+    await expect(page.locator('.pad-keyboard')).toHaveCount(0);
+    await expect(page.locator('.full-chat-private')).toBeHidden();
+    // The + tab does the same, reached with the arrows.
+    await select(page, '.full-chat', 'New private chat');
+    await select(page, '.pad-keyboard', 'b');
+    await tap(page, 9);
+    await expect(active).toHaveText('b');
+
+    // The receiver answers while another tab is open.
+    await page.locator('.full-chat-input-row input').fill('psst');
+    await page.locator('.full-chat-input-row button').click();
+    await tap(page, 4);
+    await expect(active).toHaveText('Help');
+    await page.evaluate(() => {
+      const say = (name, text) => window.jameraChat.manager.handleMessage({ senderName: name, messageType: 'privateFrom', text, timestamp: Date.now() });
+      for (let i = 0; i < 12; i++) say('b', 'Are you there?');
+      say('Sir Lancelot of the Lake', 'Hello!');
+    });
+    await expect(tabs.getByRole('button', { name: 'b, 12 unread' })).toHaveAttribute('data-unread', '12');
+    await shot('tabs');
+    await tap(page, 5);
+    await expect(active).toHaveText('b');
+    await expect(active).not.toHaveAttribute('data-unread', /./);
+
+    await tap(page, 1);
+    await expect(page.locator('.full-chat')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+}

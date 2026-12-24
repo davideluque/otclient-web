@@ -21,7 +21,7 @@ export interface NpcShopHost {
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus, type Button } from './mapping';
-import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
+import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, textEntry, topSurface } from './focus';
 import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
@@ -646,6 +646,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       }
     }
   }
+  /** A panel asks for its field to be written at once; the event carries what to do when the keyboard closes. */
+  function write(event: Event) {
+    const field = event.target as HTMLInputElement, surface = topSurface();
+    if (surface) textEntry(surface, field, (event as CustomEvent<() => void>).detail);
+  }
+  document.addEventListener('pad-write', write);
   window.addEventListener('keydown', keydown, true);
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
@@ -765,6 +771,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
+      document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);

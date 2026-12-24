@@ -172,7 +172,7 @@ describe.each(versions)('%s channel picker', (_name, make) => {
 
     dispatcher.dispatch(serverPacket((o) => { o.addU8(0xac); o.addU16(3); o.addString('World Chat'); }));
     expect(binding.manager.activeChannelId).toBe(3);
-    const active = document.querySelector('.full-chat-tabs button.active');
+    const active = document.querySelector('.full-chat-tabs [aria-pressed=true]');
     expect(active?.textContent).toBe('World Chat');
 
     (document.querySelector('.full-chat-tab-close') as HTMLButtonElement).click();
@@ -185,11 +185,13 @@ describe.each(versions)('%s channel picker', (_name, make) => {
     const protocol = make();
     const { client, dispatcher, sent, channelLists } = makeClient(protocol);
     const binding = bindChat(client, document.body, { channelLists });
-    binding.presentation.openChannels();
+    binding.presentation.openFull();
 
-    const name = document.querySelector('.chat-channel-private input') as HTMLInputElement;
+    (document.querySelector('.full-chat-new') as HTMLButtonElement).click();
+    const name = document.querySelector('.full-chat-private input') as HTMLInputElement;
+    expect(document.activeElement).toBe(name);
     name.value = 'Bob';
-    (document.querySelector('.chat-channel-private button') as HTMLButtonElement).click();
+    (document.querySelector('.full-chat-private button') as HTMLButtonElement).click();
     expect(sent.at(-1)).toEqual(bytes(protocol.chat.buildOpenPrivateChannel('Bob')));
 
     dispatcher.dispatch(serverPacket((o) => { o.addU8(0xad); o.addString('Bob'); }));

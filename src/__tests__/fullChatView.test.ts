@@ -51,4 +51,61 @@ describe('createFullChatView', () => {
     view.destroy();
     expect(document.querySelector('.full-chat')).toBeNull();
   });
+
+  it('moves through the tabs with the shoulders, closes one with triangle and asks for a name with square (#809)', () => {
+    const manager = new ChatManager([{ id: 5, name: 'Trade' }, { id: 6, name: 'Help' }]);
+    const close = vi.fn((id: number) => manager.removeChannel(id)), openPrivate = vi.fn();
+    const view = createFullChatView(manager, new GameProtocol(), vi.fn(), document.body, {
+      channelActions: { requestList: vi.fn(), open: vi.fn(), openPrivate, close },
+    });
+    view.open();
+    const pad = (input: string) => view.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } }));
+    const tab = (id: number) => document.querySelector<HTMLElement>(`[data-channel-id="${id}"]`)!;
+
+    pad('l1'); // Round the end to the last one.
+    expect(manager.activeChannelId).toBe(6);
+    pad('r1'); pad('r1');
+    expect(manager.activeChannelId).toBe(5);
+
+    pad('triangle'); // Not on the tabs.
+    expect(close).not.toHaveBeenCalled();
+    tab(5).focus();
+    pad('r1');
+    expect(document.activeElement).toBe(tab(6));
+    pad('triangle');
+    expect(close).toHaveBeenCalledWith(6);
+    expect(document.activeElement).toBe(tab(0));
+    pad('triangle'); // Default stays.
+    expect(close).toHaveBeenCalledTimes(1);
+
+    pad('square');
+    const name = document.querySelector<HTMLInputElement>('.full-chat-private input')!;
+    name.value = 'Bob';
+    name.dispatchEvent(new Event('change')); // Done on the controller's keyboard.
+    expect(openPrivate).toHaveBeenCalledWith('Bob');
+    pad('square');
+    pad('back');
+    expect(view.el.classList.contains('open')).toBe(true);
+    pad('back');
+    expect(view.el.classList.contains('open')).toBe(false);
+    view.destroy();
+  });
+
+  it('counts what people said on the tabs that are not open (#809)', () => {
+    const manager = new ChatManager([{ id: 5, name: 'Trade' }]);
+    const view = createFullChatView(manager, new GameProtocol(), vi.fn());
+    const say = (more: object) => manager.handleMessage({ senderName: 'Ann', messageType: 'say', text: 'x', timestamp: 1, ...more });
+    const unread = () => [...document.querySelectorAll<HTMLElement>('[data-channel-id]')].map(tab => [tab.textContent, tab.dataset.unread]);
+    say({ messageType: 'channel', channelId: 5 });
+    view.open();
+    say({ messageType: 'channel', channelId: 5 });
+    say({ senderName: 'Bob', messageType: 'privateFrom' });
+    say({});
+    expect(unread()).toEqual([['Default', undefined], ['Trade', '2'], ['Bob', '1']]);
+    document.querySelector<HTMLElement>('[data-channel-id="5"]')!.click();
+    say({ system: true });
+    say({});
+    expect(unread()).toEqual([['Default', '1'], ['Trade', undefined], ['Bob', '1']]);
+    view.destroy();
+  });
 });

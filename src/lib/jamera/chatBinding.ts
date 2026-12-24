@@ -9,6 +9,7 @@ import type { TextMessageKind } from '../net/common/types';
 import { routeServerText } from '../chat/serverTextRouting';
 import { createGameMessageOverlay } from './gameMessageOverlay';
 import { loadSpellSlots, spellByWords } from '../spells';
+import type { PanelButtonName } from '../ui/gamePanel';
 
 /**
  * Wires the chat stack to a live game session: server speak packets
@@ -59,6 +60,8 @@ export interface ChatBindingOptions {
    * nothing hands it the reply.
    */
   channelLists?: ChannelListRequests;
+  /** Names a button of the controller in use; null without one. */
+  buttonName?: () => PanelButtonName | null;
 }
 
 const EMERGENCY_SPELL_LIMIT = 3;
@@ -74,7 +77,6 @@ export function bindChat(
   // Server tabs appear when the server confirms a join (0xAC), so a refused
   // login join (e.g. Trade for a player without vocation) shows no dead tab.
   const manager = new ChatManager();
-  const gameMessages = createGameMessageOverlay(parent);
 
   const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
     try {
@@ -142,6 +144,7 @@ export function bindChat(
     sendPacket: send,
     parent,
     channelActions,
+    buttonName: opts.buttonName,
     getEmergencySpells: () => loadSpellSlots()
       .slice(0, EMERGENCY_SPELL_LIMIT)
       .map((words) => {
@@ -153,6 +156,9 @@ export function bindChat(
         };
       }),
   });
+
+  // After the full chat, which it may stand over (see its style).
+  const gameMessages = createGameMessageOverlay(parent);
 
   const dispatcher = client.getDispatcher();
   const op = protocol.serverOpcodes;

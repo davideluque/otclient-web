@@ -8,6 +8,8 @@ export interface Channel {
   id: number;
   name: string;
   messages: ChatMessage[];
+  /** What people said here since the player last looked. */
+  unread: number;
   /** Set on private-conversation tabs: the other player's name. */
   privateWith?: string;
 }
@@ -190,7 +192,7 @@ export class ChatManager {
   addChannel(id: number, name: string, activate = false): void {
     const existing = this.channels.get(id);
     const activates = activate && this._activeChannelId !== id;
-    if (activates) this._activeChannelId = id;
+    if (activates) this.activate(id);
     if (existing) {
       if (existing.name !== name || activates) {
         existing.name = name;
@@ -199,7 +201,7 @@ export class ChatManager {
       return;
     }
 
-    this.channels.set(id, { id, name, messages: [] });
+    this.channels.set(id, { id, name, messages: [], unread: 0 });
     this.notifyChannelsChanged();
   }
 
@@ -208,7 +210,7 @@ export class ChatManager {
     if (!removed) return;
 
     if (this._activeChannelId === id) {
-      this._activeChannelId = DEFAULT_CHANNEL_ID;
+      this.activate(DEFAULT_CHANNEL_ID);
     }
     this.notifyChannelsChanged();
   }
@@ -221,8 +223,8 @@ export class ChatManager {
     const existing = this.findPrivateChannel(name);
     const id = existing?.id ?? this.nextPrivateChannelId++;
     const activates = activate && this._activeChannelId !== id;
-    if (activates) this._activeChannelId = id;
-    if (!existing) this.channels.set(id, { id, name, messages: [], privateWith: name });
+    if (activates) this.activate(id);
+    if (!existing) this.channels.set(id, { id, name, messages: [], unread: 0, privateWith: name });
     if (!existing || activates) this.notifyChannelsChanged();
     return id;
   }
@@ -260,9 +262,15 @@ export class ChatManager {
 
   setActiveChannel(id: number): void {
     if (this.channels.has(id) && this._activeChannelId !== id) {
-      this._activeChannelId = id;
+      this.activate(id);
       this.notifyStateChanged();
     }
+  }
+
+  private activate(id: number): void {
+    this._activeChannelId = id;
+    const channel = this.channels.get(id);
+    if (channel) channel.unread = 0;
   }
 
   getChannel(id: number): Channel | undefined {
@@ -304,12 +312,13 @@ export class ChatManager {
 
     if (channel) {
       this.appendMessage(channel, msg);
+      if (!this.isIncomingPrivate(msg)) this.countUnread(channel, msg); // Counted in its own tab.
     }
     // Incoming private messages also open (or fill) the sender's tab; they
     // stay in Default too, so the glance overlay keeps showing them.
     if (this.isIncomingPrivate(msg)) {
       const tab = this.channels.get(this.openPrivateChannel(msg.senderName));
-      if (tab && tab !== channel) this.appendMessage(tab, msg);
+      if (tab && tab !== channel) { this.appendMessage(tab, msg); this.countUnread(tab, msg); }
     }
 
     if (!quiet && msg.position && this.hasSpeechBubbleMessageType(msg.messageType)) {
@@ -364,6 +373,11 @@ export class ChatManager {
     if (channel.messages.length > MAX_MESSAGES_PER_CHANNEL) {
       channel.messages.shift();
     }
+  }
+
+  /** The open channel is in view, in the chat or its preview. What the server says is nobody's message. */
+  private countUnread(channel: Channel, msg: ChatMessage): void {
+    if (channel.id !== this._activeChannelId && !msg.system) channel.unread += 1;
   }
 
   private ensureChannelForMessage(msg: ChatMessage, channelId: number): void {

@@ -441,7 +441,7 @@ describe('inventory screen', () => {
       point(t.screen.el, '0', 2);
       t.press('triangle');
       const names = () => [...document.querySelectorAll('.action-sheet button')].map(b => b.textContent);
-      expect(names().slice(0, 3)).toEqual(['Look', 'Eat', 'Move']);
+      expect(names().slice(0, 4)).toEqual(['Look', 'Eat', 'Use with…', 'Move']);
       [...document.querySelectorAll<HTMLElement>('.action-sheet button')].find(b => b.textContent === 'Move')!.click();
       expect(t.hints()).toContain('Cancel');
     });

@@ -311,8 +311,8 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
       const verb = verbOf(item);
       if (verb && !host.needsTarget(item.id)) actions.push({ label: verb, onSelect: still(use) });
-      actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
+      actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       // A controller without L2 or R2 chooses how much of a pile here.
       const max = countOf(item), now = chosen(found);
       if (max > 1 && !hasTriggers()) {

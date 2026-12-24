@@ -205,6 +205,22 @@ describe('a panel where cross has a second job (#832)', () => {
     expect(frame(['cross','right'],470)).toEqual([{focus:Direction.East}]); // The ring showed: cancelled.
     expect(frame(['cross','right'],720)).toEqual([]);
   });
+  it('a direction in the very frame of the press or the release loses neither of them', () => {
+    const frame = panel();
+    expect(frame(['cross','right'],0)).toEqual(['activate',{focus:Direction.East}]);
+    expect(frame(['cross','right'],600)).toEqual([{focus:Direction.East,repeat:true}]); // No hold: it is used up.
+    frame([],620);
+    frame(['cross'],700);
+    expect(frame(['left'],760)).toEqual(['activate',{focus:Direction.West}]);
+  });
+  it('circle wins over cross in the same frame, and cross then does nothing', () => {
+    const frame = panel(() => false);
+    expect(frame(['circle','cross'],0)).toEqual(['back']);
+    expect([frame(['circle','cross'],600),frame([],620)]).toEqual([[],[]]);
+    const both = panel();
+    both(['cross'],700);
+    expect(both(['circle'],760)).toEqual(['back']);
+  });
   it('a press from the game or from another panel does nothing here', () => {
     let state = mapFrame(idle(),pad([]),'game',[],0);
     const holds = () => true;

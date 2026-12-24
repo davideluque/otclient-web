@@ -307,11 +307,14 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     if (!down && !old) continue;
     const hold = holds?.(button) ? 'hold-' + button : '';
     const choice = {press:button === 'cross' ? 'activate' : 'back', hold}, key = 'ui:' + (hold || button);
-    const moves = down && !!old && !old.finished && direction !== null && direction !== prev.direction;
-    const result = pollGesture(old,key,down && !moves,!transition,choice,now,holdMs);
-    if (moves) panePress[button] = {...old,finished:true}; else if (result.down) panePress[button] = result.down;
+    const moves = !!hold && !transition && !old?.finished && direction !== null && direction !== prev.direction;
+    const since = old ?? {key, since:now, finished:false};
+    const result = pollGesture(moves ? since : old,key,down && !moves,!transition,choice,now,holdMs);
+    if (moves && down) panePress[button] = {...since,finished:true}; else if (result.down) panePress[button] = result.down;
     if (hold && result.down?.ring && !result.down.finished) holding.push({button, binding:hold, since:result.down.since});
-    if (result.binding) { uiPresses.push(result.binding as Action); movedOn ||= moves; }
+    if (uiPresses.length) { // Circle came first: cross does nothing until it is pressed again.
+      if (panePress[button]) panePress[button] = {...panePress[button],finished:true};
+    } else if (result.binding) { uiPresses.push(result.binding as Action); movedOn = moves; }
   }
   let repeatAt = prev.repeatAt;
   let repeatingSlots = 0;

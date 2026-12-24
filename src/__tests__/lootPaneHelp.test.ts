@@ -41,7 +41,7 @@ it('puts the main and secondary buttons on the focused window and moves the HUD 
   expect(texts('.pad-loot-item')).toEqual(['Stack of 3']);
   expect(texts('.pad-loot-main li')).toEqual([
     buttonName('cross')+' Use, hold: Move', buttonName('square')+' Take', buttonName('create')+' Take all',
-    buttonName('circle')+' Back to game, hold: Close']);
+    buttonName('circle')+' Back, hold: Close']);
   expect(texts('.pad-loot-minor li')).toEqual([buttonName('triangle')+' More']);
   expect(help()?.querySelectorAll('.pad-badge')).toHaveLength(5);
   expect(pane.legend).toBe(lootFocusHint(buttonName));
@@ -77,7 +77,7 @@ it('says Empty and offers only Close for an empty container', () => {
   const {pane,open,texts} = setup();
   open(2,[]); pane.focus('container:2');
   expect(texts('.pad-loot-item')).toEqual(['Empty']);
-  expect(texts('.pad-loot-main li')).toEqual([buttonName('circle')+' Back to game, hold: Close']);
+  expect(texts('.pad-loot-main li')).toEqual([buttonName('circle')+' Back, hold: Close']);
   expect(texts('.pad-loot-minor li')).toEqual([]);
   pane.destroy();
 });
@@ -188,6 +188,17 @@ it('uses with a tap, and hands the item to the inventory with a hold, which give
   pickUp.mock.calls[0][1]();
   expect(texts('.pad-loot-item')).toEqual(['Food']);
   expect(send).toHaveBeenCalledOnce();
+  pane.destroy();
+});
+
+it('names the item where the server\'s items have names', () => {
+  const {pane,open,texts} = setup({nameOf: id => id === STACK ? 'gold coin' : id === FOOD ? 'ham' : null});
+  open(2); pane.focus('container:2');
+  expect(texts('.pad-loot-item')).toEqual(['Gold coin × 3']);
+  pane.move(Direction.East);
+  expect(texts('.pad-loot-item')).toEqual(['Bag']);
+  pane.move(Direction.East);
+  expect(texts('.pad-loot-item')).toEqual(['Ham']);
   pane.destroy();
 });
 

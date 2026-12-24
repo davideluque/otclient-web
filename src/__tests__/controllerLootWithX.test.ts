@@ -55,6 +55,9 @@ function setup() {
   } as unknown as InteractionsHandle;
   const player = () => ({x:world.playerX,y:world.playerY,z:7});
   control.bindLoot(client,manager,player,id => id === 106,id => id === 114,vi.fn());
+  control.bindInventory({client, containers:manager, equipment:new Map(), subscribeEquipment:() => () => {}, player,
+    floorItem:() => null, renderThumb:() => null, capacity:() => null, isContainer:id => id === 106, isStackable:id => id === 114,
+    wornIn:() => null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn()});
   control.bindWorld(new Container(),world,interactions,id => id >= RAT,combat as unknown as CombatBindingHandle,
     (id,position,all,itemId) => control.expectContainer(id,position,all,itemId));
 
@@ -187,6 +190,23 @@ it('fights after a hit from afar took the controls back, and offers the open bod
   expect(t.combat.cast).toHaveBeenCalledTimes(1);
   t.tick(3000); t.tap(X); t.tap(X);
   expect(t.used).toHaveLength(1);
+  expect(t.sent).toEqual([MOVE]);
+});
+
+it('fights after a hit with an item of the body in hand, too (#832)', () => {
+  const t = setup();
+  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
+  t.tap(3); // Everything the item can do.
+  [...document.querySelectorAll<HTMLElement>('.action-sheet button')].find(b => b.textContent === 'Move')!.click();
+  t.tick();
+  expect(document.querySelector('.inventory-screen .gp-hints')?.textContent).toContain('Cancel');
+  t.creatures.push({id:RAT+1,name:'Archer',x:104,y:100,z:7,health:100} as WorldCreature);
+  t.control.hitBy('Archer'); t.tick();
+  expect(document.querySelector('.inventory-screen')).toBeNull();
+  expect(document.querySelector('.pad-loot-help')).toBeNull();
+  t.tap(X);
+  expect(t.combat.cast).toHaveBeenCalledTimes(1);
+  t.tick(3000); t.tap(X); t.tap(X);
   expect(t.sent).toEqual([MOVE]);
 });
 

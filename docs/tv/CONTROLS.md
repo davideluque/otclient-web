@@ -120,7 +120,7 @@ Facing a corpse, the line shows `R3 Open` and `Hold: Loot all`. Tap R3 to open i
 
 The open window explains itself. A gold border marks the active window and the selected slot; the D-pad moves the slot. Under the items the window shows:
 
-- what the selected slot holds, as far as the client knows (it knows item numbers, not names): **Stack of 5**, **Bag**, **Food**, **Something to read** or **Item**;
+- what the selected slot holds: its name on 8.60; on 7.6, whose game files have no names, **Stack of 5**, **Bag**, **Food**, **Something to read** or **Item**;
 - the main buttons: tap **✕** to open, eat, read or use the item where it lies, and hold ✕ to pick it up: the inventory opens with the item in your hand, one more ✕ puts it down, and you are back in the window. **□ Take** puts the whole stack in your backpack, **Create · Take all** everything, one item at a time. After ✕ Loot, ✕ only means **Take all**. **○ Close** closes a body or a bag on the ground. In your own backpack or bag a tap on ○ goes **back to the game** and leaves the window open; holding it closes the bag;
 - **△ More**: everything you can do with the item, with **Take some**, **Look**, **Drop** and **Use with…**; and **L1 + ○ · Up a level** inside a nested bag;
 - with several windows open, **Window 1 of 2** and the button that switches (L1 + R3 by default, or your own binding for **Focus next pane**).

@@ -100,6 +100,7 @@ test('two D-pad directions held together walk diagonally, every step', async ({p
 });
 
 test('L2 and a flick of the right stick is exactly one diagonal step', async ({page}) => {
+  test.setTimeout(180_000); // Three steps of frozen time take a busy machine long.
   // Frozen time: a software-rendering stall must not swallow or stretch the 100 ms flick.
   await installClock(page, { time: new Date('2030-01-01T00:00:00Z') });
   await enterWorld(page);

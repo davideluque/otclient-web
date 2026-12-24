@@ -119,7 +119,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   /** Waiting for the server to open these windows; the cursor follows a bag the player opened. */
   const opening = new Map<number, { follow: boolean; expires: number }>();
   /** Where a window's bag lies, when it was opened from another window here. */
-  const inside = new Map<number, Spot & { place: number }>();
+  const inside = new Map<number, Spot & { place: number; bag: MapTileItem }>();
   /** Windows left for the outer one, until the server confirms. */
   const leaving = new Set<number>();
 
@@ -135,8 +135,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     return id;
   }
   function windows(): number[] {
-    const open = containers.list.map(c => c.id).filter(id => !outerOf(id) && !(id === maybePack && packComing())).map(innermost);
-    return packComing() ? [pack!, ...open] : open;
+    const open = containers.list.map(c => c.id).filter(id => id !== pack && !outerOf(id) && !(id === maybePack && packComing())).map(innermost);
+    // The backpack is always first, on its way or open.
+    return pack !== null && (packComing() || containers.get(pack)) ? [innermost(pack), ...open] : open;
   }
   const hasUp = (place: Place) => typeof place === 'number' && (outerOf(place) !== undefined || containers.get(place)?.hasParent === true);
   const places = (): Place[] => ['worn', 'floor', ...windows()];
@@ -203,7 +204,8 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     if (!from) { send(protocol.containers.buildUp(id)); return true; }
     leaving.add(id);
     send(protocol.containers.buildClose(id));
-    cursor = { place: from.place, index: from.index };
+    const now = containers.get(from.place)!.items.indexOf(from.bag); // It may have shifted meanwhile.
+    cursor = { place: from.place, index: now < 0 ? from.index : now };
     amountOf = null;
     render();
     return true;
@@ -241,7 +243,7 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     opening.set(id, { follow, expires: performance.now() + OPEN_MS });
     opened.add(id);
     leaving.delete(id);
-    if (typeof spot.place === 'number') inside.set(id, { place: spot.place, index: spot.index }); else inside.delete(id);
+    if (typeof spot.place === 'number') inside.set(id, { place: spot.place, index: spot.index, bag: found.item }); else inside.delete(id);
     if (spot.place === 'worn' || typeof spot.place === 'number' && mine.has(spot.place)) mine.add(id); else mine.delete(id);
     return true;
   }
@@ -530,9 +532,15 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       opening.delete(id);
       if (id === pack) maybePack = null; // It opened next to that window: the other one is not the backpack.
       if (follow) cursor = { place: id, index: 0 };
+      // Two bags asked for before either came share one place: the last one to come has it.
+      const from = inside.get(id);
+      for (const [other, its] of inside) if (from && other !== id && its.place === from.place && containers.get(other) && !leaving.has(other)) {
+        leaving.add(other);
+        send(protocol.containers.buildClose(other));
+      }
     }
     for (const id of leaving) if (!containers.get(id)) leaving.delete(id);
-    for (const id of inside.keys()) if (!containers.get(id) && !opening.has(id)) inside.delete(id);
+    for (const [id, from] of inside) if (!containers.get(from.place) || !containers.get(id) && !opening.has(id)) inside.delete(id);
     if (maybePack !== null && !containers.get(maybePack)) {
       // Using the worn backpack closed that window, so it was the backpack: open it again.
       maybePack = null;

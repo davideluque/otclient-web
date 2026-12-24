@@ -370,4 +370,54 @@ describe('inventory screen', () => {
     expect(t.sent.at(-1)).toEqual(['up', 5]);
     expect(t.screen.el.isConnected).toBe(true);
   });
+
+  const names = (t: ReturnType<typeof setup>) => [...t.screen.el.querySelectorAll('.inv-name')].map(n => n.textContent);
+  /** A backpack in window 0 with these things, and the bag at `index` opened from it. */
+  const nested = (items: MapTileItem[], index: number) => {
+    const t = setup();
+    t.show(0, items);
+    const open = (at: number) => { point(t.screen.el, '0', at); t.press('activate'); return t.sent.at(-1)![4] as number; };
+    return { ...t, open, inner: open(index) };
+  };
+
+  it('keeps the backpack before a body that was open already', () => {
+    const containers = new ContainerManager();
+    containers.open({ containerId: 0, containerItemId: 9, name: 'dead rat', capacity: 8, hasParent: false, items: [] } as never);
+    const t = setup({ containers }, false);
+    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Dead rat']);
+    t.show(t.sent[0][4] as number, []);
+    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack', 'Dead rat']);
+  });
+
+  it('comes back to the bag itself after things moved in the outer one', () => {
+    const t = nested([{ id: GOLD, count: 5 }, { id: BAG }], 1);
+    t.show(t.inner, [{ id: SWORD }], 'bag');
+    t.containers.addItem(0, { id: SWORD });
+    t.press('back');
+    expect(t.screen.el.querySelector<HTMLElement>('.inv-cell.selected')?.dataset.index).toBe('2');
+  });
+
+  it('forgets where a bag came from when the outer window closes and its number is used again', () => {
+    const t = nested([{ id: BAG }, { id: BAG }], 1);
+    t.show(t.inner, [{ id: BAG }], 'bag');
+    t.containers.close(0);
+    point(t.screen.el, String(t.inner), 0); t.press('back'); // Picked up by the second tap: put back.
+    t.press('activate');
+    const next = t.sent.at(-1)![4] as number;
+    expect(next).toBe(0);
+    t.show(next, [{ id: SWORD }], 'bag');
+    expect(names(t)).toEqual(['Equipment', 'Floor', 'Bag › Bag']);
+  });
+
+  it('shows the last of two bags that were opened before either came', () => {
+    const t = nested([{ id: BAG }, { id: SWORD }, { id: BAG }], 2);
+    const second = t.open(0);
+    expect(second).not.toBe(t.inner);
+    t.show(second, [{ id: FOOD }], 'bag');
+    t.show(t.inner, [{ id: GOLD, count: 2 }], 'bag');
+    expect(t.sent.at(-1)).toEqual(['close', second]);
+    expect(t.screen.el.querySelector<HTMLElement>('.inv-cell.selected')?.dataset.place).toBe(String(t.inner));
+    t.press('back');
+    expect(names(t)).toEqual(['Equipment', 'Floor', 'Backpack']);
+  });
 });

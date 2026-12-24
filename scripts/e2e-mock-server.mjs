@@ -49,9 +49,15 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await page.locator('.full-chat-input-row button').click();
     await page.locator('.full-chat-close').click();
     const attack = page.locator('.spell-bar button.anchor');
+    // Each message shows for a moment only, and the second takes the place of the first: note them as they come.
+    await page.evaluate(() => {
+      const seen = window.targetsSeen = new Set();
+      new MutationObserver(() => {
+        for (const [text] of document.body.textContent.matchAll(/Target \d{10}/g)) seen.add(text);
+      }).observe(document.body, {childList:true, subtree:true, characterData:true});
+    });
     await attack.click();
-    await expect(page.getByText('Target 1073741825').first()).toBeVisible();
-    await expect(page.getByText('Target 1073741826').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => [...window.targetsSeen])).toEqual(['Target 1073741825','Target 1073741826']);
     await expect(attack).toHaveText('✋');
     await attack.click();
     await expect(attack).toHaveText('⚔');

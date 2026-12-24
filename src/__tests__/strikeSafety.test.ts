@@ -61,6 +61,15 @@ describe('safety on: a strike does not hit a player by accident (#846)', () => {
     expect(playerInTheWay(view(others, { targetId: RAT, strikeFollowsTarget: false }), strike)?.id).toBe(BOT);
   });
 
+  it('a protected player is never a target: secure mode makes the server refuse that attack', () => {
+    // The client still shows the choice, the server has no target, the strike goes to the tile in front.
+    expect(playerInTheWay(view([who(BOT, 101, 100)], { targetId: BOT }), strike)?.id).toBe(BOT);
+    expect(playerInTheWay(view([who(BOT, 101, 100), who(FRIEND, 100, 98)], { targetId: FRIEND }), strike)?.id).toBe(BOT);
+    // A marked player can be attacked, also with secure mode on.
+    expect(playerInTheWay(view([who(BOT, 101, 100, { skull: 'White' })], { targetId: BOT }), strike)).toBeNull();
+    expect(playerInTheWay(view([who(BOT, 101, 100), who(FRIEND, 100, 98, { skull: 'Red' })], { targetId: FRIEND }), strike)).toBeNull();
+  });
+
   it('a turn that is on its way counts: the strike lands where the character will face', () => {
     const south = who(BOT, 100, 101);
     expect(playerInTheWay(view([south]), strike)).toBeNull();

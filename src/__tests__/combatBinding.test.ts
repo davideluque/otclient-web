@@ -152,6 +152,30 @@ describe('bindCombat', () => {
       combat.destroy();
     });
 
+    it('a newly chosen target is not the server\'s yet: until its attack is sent, the tile in front counts', () => {
+      // A server whose strikes go to the attack target (8.x).
+      const { client, sent } = makeClient();
+      const protocol = client.getProtocol();
+      const follows = Object.assign(Object.create(protocol) as typeof protocol, { player: { ...protocol.player, strikesFollowTarget: true } });
+      vi.spyOn(client, 'getProtocol').mockReturnValue(follows);
+      const WOLF = 0x40000002, BEAR = 0x40000003;
+      const all = [{ id: ME, x: 100, y: 100, z: 7, health: 100, direction: 1 }, { id: BOT, name: 'Bubble', x: 101, y: 100, z: 7, health: 100 },
+        { id: WOLF, name: 'Wolf', x: 100, y: 98, z: 7, health: 100 }, { id: BEAR, name: 'Bear', x: 100, y: 102, z: 7, health: 100 }];
+      const world = Object.assign(makeWorld(all), { playerCreatureId: ME, getCreature: (id: number) => all.find(c => c.id === id) });
+      const combat = bindCombat(client, world, false, modes(true), undefined, undefined, vi.fn());
+      expect(combat.attackTarget(WOLF)).toBe(true);
+      expect(combat.cast('exori flam')).toBe(true); // Goes to the wolf, not to the tile in front.
+      vi.advanceTimersByTime(2100);
+      // Another target: the old attack is stopped first, the new one waits for the server's answer.
+      expect(combat.attackTarget(BEAR)).toBe(true);
+      expect(combat.targetId).toBe(BEAR);
+      const says = () => sent.filter(packet => packet[0] === 0x96).length;
+      const before = says();
+      expect(combat.cast('exori flam')).toBe(false);
+      expect(says()).toBe(before);
+      combat.destroy();
+    });
+
     it('a turn sent just before the cast counts: turning towards the player holds the strike back', () => {
       const { combat, sent } = strikeAt({ id: RAT, name: 'Rat' });
       expect(combat.cast('exori flam', 1)).toBe(true);

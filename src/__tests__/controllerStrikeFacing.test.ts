@@ -53,3 +53,16 @@ it('walking east and looking south: the turn goes first and the cast knows it', 
   expect(t.turn).toHaveBeenCalledWith(Direction.South);
   expect(t.combat.cast).toHaveBeenCalledWith('exori flam', Direction.South);
 });
+
+it('standing still: a turn, then the strike on a later frame, before the world shows the turn', () => {
+  const t = setup();
+  t.pad.axes = [0,0,0,1]; t.tick(); t.tick();
+  t.pad.axes = [0,0,0,0]; t.tick();
+  expect(t.turn).toHaveBeenCalledWith(Direction.South);
+  t.button(X,true); t.tick(); t.button(X,false); t.tick();
+  expect(t.combat.cast).toHaveBeenLastCalledWith('exori flam', Direction.South);
+  // Long after, the world is trusted again.
+  t.tick(2000);
+  t.button(X,true); t.tick(); t.button(X,false); t.tick();
+  expect(t.combat.cast).toHaveBeenLastCalledWith('exori flam');
+});

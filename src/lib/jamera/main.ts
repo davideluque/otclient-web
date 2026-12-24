@@ -435,6 +435,7 @@ const login = mountLoginScreen(root, {
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       channelLists,
+      castSpell: words => teardownCombat?.cast(words) ?? false,
     });
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {

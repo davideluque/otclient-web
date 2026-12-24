@@ -12,7 +12,7 @@ export interface StrikeView {
   world: GameWorld;
   /** Safety (secure mode) is on. */
   safety: boolean;
-  /** The creature under attack, 0 for none. */
+  /** The creature the server was told to attack, 0 for none or while a new choice is still on its way. */
   targetId: number;
   isPlayerId: (id: number) => boolean;
   /** This server sends a strike to the attack target when there is one, else to the tile in front. */
@@ -37,12 +37,14 @@ const protectedBySafety = (player: WorldCreature): boolean => player.skull === u
 export function playerInTheWay(view: StrikeView, spell: SpellDef): WorldCreature | null {
   const { world } = view;
   if (!view.safety || !spell.strike) return null;
-  if (view.strikeFollowsTarget && (world.getCreature(view.targetId)?.health ?? 0) > 0) return null;
+  const protectedPlayer = (c: WorldCreature): boolean => view.isPlayerId(c.id) && protectedBySafety(c);
+  // With secure mode on the server refuses to attack a protected player, so such a target is none.
+  const target = world.getCreature(view.targetId);
+  if (view.strikeFollowsTarget && target && target.health > 0 && !protectedPlayer(target)) return null;
   const self = world.getCreature(world.playerCreatureId);
   const ahead = AHEAD[view.facing ?? self?.direction ?? -1];
   if (!self || !ahead) return null;
   const x = self.x + ahead[0], y = self.y + ahead[1];
-  return world.getAllCreatures().find((c) => c.id !== self.id && c.id !== view.targetId
-    && c.x === x && c.y === y && c.z === self.z
-    && c.health > 0 && view.isPlayerId(c.id) && protectedBySafety(c)) ?? null;
+  return world.getAllCreatures().find((c) => c.id !== self.id && c.x === x && c.y === y && c.z === self.z
+    && c.health > 0 && protectedPlayer(c)) ?? null;
 }

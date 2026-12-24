@@ -164,6 +164,13 @@ export async function select(page, selector, label) {
   throw Error('Failed to select ' + label);
 }
 
+/** R1 until the spell picker shows this group. */
+export async function openGroup(page, label) {
+  const open = () => page.evaluate(() => (document.querySelector('.pad-editor [role=tab][aria-selected=true]') || {}).textContent);
+  for (let i = 0; i < 6 && await open() !== label; i++) await tap(page,5);
+  assert.equal(await open(),label);
+}
+
 export async function controllerFlow(page, url, production = false, interruptedLogin = false, onWorldReady) {
   await page.goto(url);
   await until(() => page.evaluate(() => window.padPolls > 2), 'controller polling');
@@ -200,8 +207,9 @@ export async function controllerFlow(page, url, production = false, interruptedL
   if (!production) {
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Hotkeys');
-    for (const [layer, spell] of [['L1','Haste · utani hur'],['L2','Antidote · exana pox']]) {
+    for (const [layer, group, spell] of [['L1','Support','Haste · utani hur'],['L2','Healing','Antidote · exana pox']]) {
       await select(page,'[data-pad-dialog]', layer + ' ✕: Empty');
+      await openGroup(page,group);
       await select(page,'[data-pad-dialog]',spell);
     }
     await tap(page,1);

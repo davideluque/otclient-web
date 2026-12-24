@@ -1,8 +1,8 @@
 import { askEachTime, parseHotkey, sayHotkey, withName } from '../hotkey';
 import { SPELLS, spellIconUrl, spellSymbol, type SpellDef, type SpellGroup } from '../spells';
-import type { PadInputDetail } from '../ui/gamePanel';
+import { padInput, type PadInputDetail } from '../ui/gamePanel';
 import { namedActions } from './actions';
-import type { dialog } from './focus';
+import { focusStart, type dialog } from './focus';
 import { turnBindings } from './gestures';
 import { canLearn, loadVocation, saveVocation, vocationName, vocations, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
@@ -31,6 +31,7 @@ export interface PickerOptions {
 
 /** The spells and actions a button can get, in groups. Draws into the Hotkeys panel; the result puts its keys back. */
 export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, current, turns, assign }: PickerOptions): () => void {
+  const { el } = panel;
   let group = lastGroup();
   const tabs = panel.el.appendChild(document.createElement('div'));
   tabs.className = 'gp-tabs';
@@ -52,6 +53,7 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     const text = button.appendChild(document.createElement('span'));
     text.append(title);
     if (detail) text.appendChild(document.createElement('small')).textContent = detail;
+    button.setAttribute('aria-label', [title, detail].filter(Boolean).join(' · '));
     if (binding && binding === current) button.dataset.current = '';
     return button;
   }
@@ -104,6 +106,7 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     const use = () => { if (said.value.trim()) assign(sayHotkey(label.value, said.value)); };
     const button = panel.button('Use this text', use, list);
     button.classList.add('pad-choice');
+    said.dataset.padStart = '';
     said.dataset.padNext = 'Use this text';
     said.addEventListener('pad-next', use);
     for (const phrase of savedPhrases()) choice(phrase, 'My phrase', sayHotkey('', phrase));
@@ -125,6 +128,8 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
       for (const entry of namedActions) choice(entry.label, '', entry.id);
     } else customForm();
     if (focusTab) tabButtons[groups.findIndex(({ id }) => id === group)].focus();
+    // The controller starts at a text field without giving it the focus, which would open the TV's own keyboard.
+    else if (group === 'custom') { if (padInput()) focusStart(el); }
     else (list.querySelector<HTMLElement>('[data-current]') ?? list.querySelector('button'))?.focus();
   }
   function show(next: Group, focusTab = false): void {
@@ -137,7 +142,6 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     show(groups[(at + by + groups.length) % groups.length].id, focusTab);
   }
 
-  const { el } = panel;
   el.dataset.padInput = '';
   function input(event: Event): void {
     const { input } = (event as CustomEvent<PadInputDetail>).detail;

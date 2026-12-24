@@ -296,6 +296,10 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     keys:() => manager.list.map(c => keyFor(c.id)),
     focus(key:string) { const c = manager.list.find(c => keyFor(c.id) === key); if (c) select(c.id); },
     leave,
+    /** A window on the ground closes either way, and an empty place has nothing to choose from: one job, so no hold. */
+    holds(button:'cross'|'circle') {
+      return selected !== null && (button === 'circle' ? !origins.has(selected) : !!manager.get(selected)?.items[slot]);
+    },
     armPrimary() {
       const container = selected === null ? undefined : manager.get(selected);
       pressedItem = container ? {container,slot,item:container.items[slot]} : null;

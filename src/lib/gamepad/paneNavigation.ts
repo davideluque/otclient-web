@@ -19,6 +19,8 @@ export interface PaneParticipant {
   leave(): void;
   move(direction: Direction): void;
   armPrimary?(): void;
+  /** Whether holding this button does something else than a tap here; both do when it is left out. */
+  holds?(button: 'cross' | 'circle'): boolean;
   action(action: import('./mapping').PaneAction): void;
   readonly legend: string;
 }

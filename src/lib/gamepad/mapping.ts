@@ -53,8 +53,8 @@ export interface Mapping {
   retryCastAt: number;
   layer: number;
   gestures?: ReturnType<typeof gestureFrame>;
-  /** A press on its way to a hold, once its ring shows. */
-  holding?: Holding | null;
+  /** The presses on their way to a hold, once their ring shows. */
+  holding?: readonly Holding[];
   /** L1 or L2 pressed alone a moment ago. */
   tap?: Tap | null;
 }
@@ -219,7 +219,7 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * With L2 held the right stick walks diagonally instead (#778).
  * `loot`: a body waits, so a new press of cross loots instead of casting (#770).
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS, paneHolds: (button: 'cross' | 'circle') => boolean = () => true): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -277,20 +277,21 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
   const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture, now);
   const panePress: Mapping['panePress'] = {};
-  let holding: Holding | null = null;
+  const holding: Holding[] = [];
   for (const down of Object.values(gestureState.down)) {
-    if (down.ring && !down.finished) holding = {button:down.key, binding:gestures[down.key].hold, since:down.since};
+    if (down.ring && !down.finished) holding.push({button:down.key, binding:gestures[down.key].hold, since:down.since});
   }
   if (mode === 'pane') {
     for (const button of paneButtons) {
       const old = prev.panePress?.[button];
       if (!pressed.has(button) && !old) continue;
       const key = (pressed.has('l1') ? 'l1:' : '')+button;
-      const choice = button === 'cross' ? {press:'pane:use',hold:'pane:options'} :
-        pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold:'pane:close'};
+      const hold = !paneHolds(button) ? '' : button === 'cross' ? 'pane:options' : 'pane:close';
+      const choice = button === 'cross' ? {press:'pane:use',hold} :
+        pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold};
       const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now,holdMs);
       if (result.down) panePress[button] = result.down;
-      if (result.down?.ring && !result.down.finished) holding = {button, binding:choice.hold, since:result.down.since};
+      if (choice.hold && result.down?.ring && !result.down.finished) holding.push({button, binding:choice.hold, since:result.down.since});
       if (result.binding) actions.push(result.binding as PaneAction);
     }
   }

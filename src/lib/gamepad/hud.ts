@@ -92,10 +92,9 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   tip.setAttribute('role', 'status');
   const prompt = part(notes, 'controller-world-action', 'div');
   const loot = part(notes, 'controller-hud-loot', 'div');
-  const holding = part(notes, 'controller-hud-loot', 'div');
   // Always in the same corner, away from the chat: what R3 does here.
   const r3 = part(el, 'controller-r3', 'p');
-  empty.hidden = tip.hidden = prompt.hidden = loot.hidden = holding.hidden = r3.hidden = true;
+  empty.hidden = tip.hidden = prompt.hidden = loot.hidden = r3.hidden = true;
   parent.appendChild(el);
 
   let family = activeFamily();
@@ -232,12 +231,12 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     loot.hidden = !show;
     loot.replaceChildren(...show ? [keyBadge(name), 'Loot'] : []);
   },
-  /** What a hold on its way will do, for a button without a hint on screen; gives the badge for its ring. */
-  hold(hold: { name: string; label: string } | null): HTMLElement | null {
-    holding.hidden = !hold;
-    const badge = hold && keyBadge(hold.name);
-    holding.replaceChildren(...badge ? [badge, hold.label] : []);
-    return badge;
+  /** Says what a hold on its way will do, for a button without a hint on screen. */
+  holdHint({ name, label }: { name: string; label: string }) {
+    const note = part(notes, 'controller-hud-hold', 'div'), badge = note.appendChild(keyBadge(name));
+    badge.dataset.hold = name;
+    note.append(label);
+    return { badge, remove: () => note.remove() };
   },
   /** The one-time spell sets tip (#695); false hides it. */
   tip: showTip,

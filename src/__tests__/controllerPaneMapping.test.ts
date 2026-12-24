@@ -30,6 +30,26 @@ it('uses cross/circle taps and holds exclusively, and consumes input on pane tra
   expect(frame(['circle'],'game',1450).actions).toEqual([]);
   expect(frame([],'game',1500).actions).toEqual([]);
 });
+it('a button without a hold in this window acts on the press and shows no ring', () => {
+  const pad = (buttons: Button[]): Snapshot => ({pressed:new Set(buttons),left:[0,0],right:[0,0]});
+  const words = Array(24).fill('exura'), only = (button: 'cross' | 'circle') => button === 'cross';
+  const step = (prev: ReturnType<typeof idle>, buttons: Button[], now: number) =>
+    mapFrame(prev,pad(buttons),'pane',words,now,undefined,undefined,false,500,only);
+  let state = step(step(idle(),[],0),['circle'],10);
+  expect(state.actions).toEqual(['pane:leave']);
+  state = step(state,['circle'],300);
+  expect([state.actions,state.holding]).toEqual([[],[]]);
+  state = step(state,[],320);
+  expect(state.actions).toEqual([]);
+  state = step(step(state,['cross'],400),['cross'],620);
+  expect(state.holding).toEqual([{button:'cross',binding:'pane:options',since:400}]);
+});
+it('shows every hold on its way when two buttons are held', () => {
+  const frame = driver();
+  frame([],'game',0);
+  frame(['l3','r3'],'game',10);
+  expect(frame(['l3','r3'],'game',250).holding?.map(hold => hold.button).sort()).toEqual(['l3','r3']);
+});
 it('keeps combat on L3 and uses Create for Take all while a container is focused', () => {
   const frame = driver();
   frame([],'pane',0);

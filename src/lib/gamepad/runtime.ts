@@ -35,7 +35,7 @@ import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
 import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
 import { gestureBinding, openPadLayout } from './padLayout';
-import { createHoldRing } from './holdRing';
+import { createHoldRing, type HoldHint } from './holdRing';
 import { loadHoldMs, saveHoldMs, type Holding } from './holdTime';
 import { createSpellSetsTip } from './spellSetsTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
@@ -237,11 +237,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let hud: ReturnType<typeof createControllerHUD> | null = null;
   let holdMs = loadHoldMs();
   /** The drawn button of a hold on its way, and what it will do. */
-  function holdHint({button, binding}: Holding): {name: string; label: string} {
+  function holdHint({button, binding, since}: Holding): HoldHint {
     const label = binding === 'pane:options' ? 'More' : binding === 'pane:close' ? 'Close' : gestureBinding(binding);
-    return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label};
+    return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
-  const holdRing = createHoldRing(hold => hud?.hold(hold) ?? null);
+  const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
   const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0, pressed: new Set()};
   function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
@@ -499,8 +499,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (circle && state.connected) { closeNewPane(); closeNewPane = null; swallowed = true; }
     }
     if (!snapshot?.pressed.has('circle')) swallowed = false;
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, !!body, holdMs);
-    holdRing.update(next.holding ? {...holdHint(next.holding), since: next.holding.since, ms: holdMs} : null, now);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, !!body, holdMs, button => focusedPane?.holds?.(button) ?? true);
+    holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {

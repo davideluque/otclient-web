@@ -186,7 +186,7 @@ describe('mountLoginScreen', () => {
         { name: 'Squirrel', worldName: 'Jamera', worldIp: '127.0.0.1', worldPort: 7172 },
       ],
       0,
-      'Welcome.',
+      '12\nWelcome.',
     );
 
     const list = root.querySelector('[data-role="characters"]') as HTMLElement;
@@ -682,6 +682,8 @@ describe('coming back', () => {
     state('disconnected');
     expect(root.querySelector('form')!.hidden).toBe(false);
     expect(role('error').textContent).toBe(failure.text);
+    expect(field('account').value).toBe('1');
+    expect(field('password').dataset.padStart).toBe('');
     vi.advanceTimersByTime(300_000);
     expect(login).toHaveBeenCalledTimes(2);
   });

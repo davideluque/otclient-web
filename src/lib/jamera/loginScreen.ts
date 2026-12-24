@@ -93,7 +93,7 @@ export interface MountOptions {
    */
   autoLogin?: { account: number; password: string };
 
-  /** On a TV: offer to remember the login. Only builds that never go to a public page may save the password. */
+  /** On a TV: offer to remember the login. Only builds for a private page may save the password. */
   remember?: { password: boolean };
 
   /** The connected controller's button names; null without one. */
@@ -166,6 +166,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   let knownLogin = ui.accountInput.value !== '' && ui.passwordInput.value !== '';
   /** The player asked for the form, or must correct it there. */
   let wantsForm = false;
+  /** The server refused this login: the password is the first thing to correct. */
+  let retypePassword = false;
   /** The character to enter with as soon as the list arrives ("Continue as"). */
   let goingOnAs: PlayedCharacter | null = null;
   /** The login that "Use another account" cleared, for Back. */
@@ -209,7 +211,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       : shown === 'busy' ? ui.cancel
         : shown === 'queue' ? ui.cancelQueue
           : shown === 'characters' ? ui.characterListEl.querySelector<HTMLElement>('.last-played') ?? ui.characterListEl.querySelector('button')
-            : !ui.accountInput.value ? ui.accountInput : !ui.passwordInput.value ? ui.passwordInput : ui.loginButton;
+            : !ui.accountInput.value ? ui.accountInput : retypePassword || !ui.passwordInput.value ? ui.passwordInput : ui.loginButton;
     if (!start) return;
     // A focused text field opens the keyboard of a phone or TV. The controller finds it by its mark.
     start.dataset.padStart = '';
@@ -394,7 +396,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     } else if (state === 'disconnected' && reconnector.phase === 'trying') {
       const failure = client.failure;
       // Only the player can fix a final refusal: back to the form, which shows the server's text.
-      if (failure?.refusal === 'final') forgetSelection();
+      if (failure?.refusal === 'final') {
+        forgetSelection();
+        wantsForm = true;
+        retypePassword = true;
+      }
       else {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         reconnector.failed(failure?.refusal);
@@ -406,7 +412,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         lossReason = failure?.text ?? 'The server did not answer in time.';
         clearError(ui);
         reconnector.lost();
-      } else wantsForm = true;
+      } else {
+        wantsForm = true;
+        retypePassword = true;
+      }
     }
     if (state === 'disconnected' && reconnector.phase === 'idle') goingOnAs = null;
     lastState = state;
@@ -487,6 +496,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
 
     giveUp();
     cancelled = false;
+    retypePassword = false;
     presentAt = Date.now();
     const parsedAccount = parseLoginAccount(ui.accountInput.value, profile.accountKind);
     if (!parsedAccount.ok) {
@@ -723,10 +733,11 @@ function renderCharacterList(
   title.className = 'gp-title';
   title.textContent = characters.length ? 'Choose a character' : 'This account has no characters yet';
   ui.characterListEl.appendChild(title);
-  if (motd) {
+  const message = motd?.replace(/^\d+\n/, '').trim(); // Servers number their message of the day.
+  if (message) {
     const motdEl = document.createElement('p');
     motdEl.className = 'motd';
-    motdEl.textContent = motd;
+    motdEl.textContent = message;
     ui.characterListEl.appendChild(motdEl);
   }
 

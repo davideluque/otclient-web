@@ -62,7 +62,8 @@ test('controller can download and dismiss an account-server refusal without expo
   const link=page.getByRole('link',{name:'Save diagnostics'});
   await expect(link).toBeVisible();
   // A report must leave the parent login controls reachable without dismissing it.
-  await tap(page,13);
+  await expect(page.getByRole('button',{name:'Edit Password'})).toBeFocused();
+  await tap(page,12);
   await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
   const [download]=await Promise.all([page.waitForEvent('download'),select(page,'.jamera-login','Save diagnostics')]);
   const report=JSON.parse(await readFile(await download.path(),'utf8'));

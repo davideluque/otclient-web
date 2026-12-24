@@ -129,7 +129,7 @@ export async function checkLayout(page, info, width, height) {
     await closeSettings();
   }
   await page.goto('/jamera.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
-  await safe(page.locator('.tv-button-guide'));
+  await safe(page.locator('.login-panel'));
   await shot('login');
   await tap(page,9);
   await page.getByLabel('Account number').focus();
@@ -294,6 +294,9 @@ export async function checkLayout(page, info, width, height) {
   await shot('connection-closed');
   await closed.getByRole('button',{name:'Return to login'}).click();
   await page.evaluate(() => { window.mockOffline = false; });
+  await safe(page.locator('.login-panel'));
+  await shot('welcome-back');
+  await page.getByRole('button',{name:'Use another account'}).click();
   await page.getByLabel('Account number').fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
@@ -304,11 +307,11 @@ export async function checkLayout(page, info, width, height) {
   await shot('death');
   // Jamera closes the socket after a death. The death card explains it, so no network notice.
   await page.evaluate(() => window.dropMockSession());
-  await expect(page.getByLabel('Account number')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue as Trinity'})).toBeVisible();
   await safe(page.locator('.death-card'));
   await expect(closed).toBeHidden();
   await page.reload();
-  await page.waitForSelector('.tv-button-guide');
+  await page.waitForSelector('.login-panel');
   await page.evaluate(() => { setTimeout(() => { throw Error('Layout check'); }); });
   await safe(page.locator('.tv-render-error'));
   await shot('error-banner');

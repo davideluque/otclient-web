@@ -65,7 +65,13 @@ class Player {
   button(index: number, down: boolean) {
     return this.page.evaluate(([i, on]) => { const b = (window as never as { testPad: { buttons: { pressed: boolean; value: number }[] } }).testPad.buttons[i as number]; b.pressed = !!on; b.value = on ? 1 : 0; }, [index, down]);
   }
-  async tap(index: number) { await this.button(index, true); await wait(120); await this.button(index, false); await wait(120); }
+  /** Waits until the game has looked at the controller a few times, however slow its frames are. */
+  private async seen() {
+    const polls = () => this.page.evaluate(() => (window as never as { padPolls: number }).padPolls);
+    const from = await polls();
+    for (let i = 0; i < 100 && await polls() < from + 4; i++) await wait(30);
+  }
+  async tap(index: number) { await this.button(index, true); await this.seen(); await this.button(index, false); await this.seen(); }
   say(text: string) {
     return this.page.evaluate((words) => {
       const { jameraClient: client } = window as never as { jameraClient?: { send(p: unknown): void; getProtocol(): { chat: { buildSay(t: string): unknown } } } };

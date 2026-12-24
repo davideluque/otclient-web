@@ -17,7 +17,7 @@ export interface SceneWorld {
   people: Look[]; monsters: { name: string; look: Look }[];
 }
 
-const TOWN: Place = { x: 1000, y: 983 };
+const TOWN: Place = { x: 1000, y: 981 };
 const Z = 7;
 const person = (lookType: number, head: number, body: number, legs: number, feet: number, addons = 0): Look => ({ lookType, head, body, legs, feet, addons });
 

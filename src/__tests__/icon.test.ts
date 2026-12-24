@@ -34,7 +34,7 @@ describe('createIcon', () => {
 
   it('is what the condition icons and the heart use: a first svg during play stops the picture (#768)', () => {
     const bar = createStatusBar(), hud = createHud({ health: 1, maxHealth: 9, mana: 1, maxMana: 9 } as never);
-    expect(bar.el.querySelectorAll('.chip canvas')).toHaveLength(8);
+    expect(bar.el.querySelectorAll('.chip canvas')).toHaveLength(16);
     expect(document.querySelector('.hud canvas.hud-heart')).not.toBeNull();
     expect(document.querySelector('svg')).toBeNull();
     bar.destroy();

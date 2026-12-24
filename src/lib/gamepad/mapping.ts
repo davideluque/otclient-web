@@ -279,7 +279,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const panePress: Mapping['panePress'] = {};
   const holding: Holding[] = [];
   for (const down of Object.values(gestureState.down)) {
-    if (down.ring && !down.finished) holding.push({button:down.key, binding:gestures[down.key].hold, since:down.since});
+    const binding = gestures[down.key].hold;
+    if (mode === 'pane' && binding === 'action:tile-options') continue; // Not while a container has the buttons.
+    if (down.ring && !down.finished) holding.push({button:down.key, binding, since:down.since});
   }
   if (mode === 'pane') {
     for (const button of paneButtons) {

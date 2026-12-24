@@ -50,6 +50,12 @@ it('shows every hold on its way when two buttons are held', () => {
   frame(['l3','r3'],'game',10);
   expect(frame(['l3','r3'],'game',250).holding?.map(hold => hold.button).sort()).toEqual(['l3','r3']);
 });
+it('shows no ring in a container for a hold that only works in the world', () => {
+  const frame = driver();
+  frame([],'pane',0);
+  frame(['l3','r3'],'pane',10);
+  expect(frame(['l3','r3'],'pane',250).holding?.map(hold => hold.button)).toEqual(['l3']);
+});
 it('keeps combat on L3 and uses Create for Take all while a container is focused', () => {
   const frame = driver();
   frame([],'pane',0);

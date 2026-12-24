@@ -12,6 +12,7 @@ import { Direction } from '../lib/player';
 import { createWalkController } from '../lib/jamera/walkController';
 import { ClientOp } from '../lib/net/7.6/opcodes';
 import type { GameWorld } from '../lib/GameWorld';
+import { saveHoldMs } from '../lib/holdTime';
 
 let controller: ReturnType<typeof mountController> | undefined;
 beforeEach(() => vi.useFakeTimers({toFake:['setTimeout','setInterval','clearTimeout','clearInterval']}));
@@ -102,6 +103,19 @@ it('rechecks the walking stick between pane frames without consuming spell press
   tick(64);
   expect(combat.cast).toHaveBeenCalledTimes(1);
   expect(control.heldDirection).toBeNull();
+});
+
+it('rechecks the walking stick with the chosen hold time', () => {
+  saveHoldMs(1000);
+  try {
+    const {control,tick,button,pad} = fixture();
+    pad.axes[0] = 1; tick(32);
+    button(17,true); tick(48); // The touchpad: held for a second it opens the map.
+    vi.spyOn(performance,'now').mockReturnValue(700);
+    expect(control.stillHolding(Direction.East)).toBe(true);
+    vi.spyOn(performance,'now').mockReturnValue(1100);
+    expect(control.stillHolding(Direction.East)).toBe(false);
+  } finally { localStorage.clear(); }
 });
 
 it('lights the spell buttons that still cast beside an open corpse, not the two the corpse uses', () => {

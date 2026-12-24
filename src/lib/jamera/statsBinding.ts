@@ -19,6 +19,7 @@ export interface StatsBindingHandle {
   readonly mana: number | null;
   /** Free capacity in whole ounces. */
   readonly capacity: number | null;
+  readonly level: number | null;
   /** The choice of skills under the bars changed. */
   drawFacts(): void;
   /** Arrows and bolts left in the quiver, or null without one. */
@@ -54,6 +55,7 @@ export function bindStats(
   let maxHealth: number | null = null;
   let mana: number | null = null;
   let capacity: number | null = null;
+  let level: number | null = null;
   let hud: HudHandle | null = null;
   let pane: SkillPaneHandle | null = null;
   let paneOpen = false;
@@ -85,6 +87,7 @@ export function bindStats(
     maxHealth = stats.maxHealth;
     mana = stats.mana;
     capacity = stats.capacity;
+    level = stats.level;
     onStats?.(stats);
     if (!hud) hud = createHud(stats, parent);
     else hud.setStats(stats);
@@ -123,6 +126,7 @@ export function bindStats(
     get maxHealth() { return maxHealth; },
     get mana() { return mana; },
     get capacity() { return capacity; },
+    get level() { return level; },
     drawFacts,
     setAmmunition: left => { ammunition = left; drawFacts(); },
     destroy: () => {

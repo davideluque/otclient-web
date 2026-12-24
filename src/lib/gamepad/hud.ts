@@ -1,7 +1,8 @@
 import './hud.css';
 import { keyBadge } from '../ui/gamePanel';
 import { createIcon } from '../ui/icon';
-import { spellByWords, spellIconUrl, spellSymbol } from '../spells';
+import { parseHotkey } from '../hotkey';
+import { spellIconUrl, spellSymbol } from '../spells';
 import { emptySetHint, spellSetsTip } from '../controllerHints';
 import { actionIconUrl } from './actionIcons';
 import { namedAction } from './actions';
@@ -24,10 +25,15 @@ const symbols: Partial<Record<Button, string>> = {
   triangle: svg(`<path ${stroke} d="M12 4.6L20 18H4z"/>`),
 };
 
+/** "Heal Friend · Bob", or the words of a spell this server does not have. */
+function hotkeyName(words: string): string {
+  const { spell, tag, label } = parseHotkey(words);
+  return spell ? spell.name + (tag ? ' · ' + tag : '') : label;
+}
 /** The names of what one spell set holds. */
 export function setLabels(bindings: readonly string[], layer: number): string[] {
   return bindings.slice(layer * SLOTS, (layer + 1) * SLOTS).filter(words => words)
-    .map(words => namedAction(words)?.label ?? spellByWords(words)?.name ?? words);
+    .map(words => namedAction(words)?.label ?? hotkeyName(words));
 }
 
 /** What decides whether a slot can be used now. The caller may reuse one object. */
@@ -35,6 +41,8 @@ export interface HudState {
   /** Mana the player has; null before the server says. */
   mana: number | null;
   manaCost(words: string): number;
+  /** The character can use this spell at all; false dims it. */
+  usable?(words: string): boolean;
   /** Buttons down now. */
   pressed: ReadonlySet<Button>;
 }
@@ -107,10 +115,11 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
 
   function drawSlot(slot: Slot, layer: number, index: number, words: string) {
     const command = namedAction(words);
-    const spell = command ? undefined : spellByWords(words);
+    const hotkey = command ? undefined : parseHotkey(words);
+    const spell = hotkey?.spell;
     const name = slotNames()[index], combo = slotCombo(layer, index);
     slot.words = words;
-    slot.spell = !!words && !command;
+    slot.spell = !!spell;
     slot.until = 0;
     slot.el.dataset.words = words;
     flag(slot.el, 'empty', !words);
@@ -119,18 +128,20 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     slot.held.textContent = combo.slice(0, combo.length - name.length);
     const symbol = family === 'playstation' ? symbols[slotButtons[index]] : undefined;
     if (symbol) { slot.key.innerHTML = symbol; said(slot.key).textContent = name; } else slot.key.textContent = name;
-    slot.label.textContent = ' ' + (command?.label || words || '—');
+    slot.label.textContent = ' ' + (command?.label || hotkey?.label || '—');
     slot.art.replaceChildren();
     const src = command ? actionIconUrl(command.id) : spell && spellIconUrl(spell);
     if (src) {
       const image = slot.art.appendChild(document.createElement('img'));
       image.src = src;
-      image.alt = command?.label ?? spell!.name;
+      image.alt = command?.label ?? hotkeyName(words);
     } else if (words) {
       const glyph = part(slot.art, 'glyph');
       glyph.setAttribute('aria-hidden', 'true');
-      glyph.dataset.glyph = spell ? spellSymbol(spell) : '•';
+      glyph.dataset.glyph = spell ? spellSymbol(spell) : hotkey?.text !== undefined ? '💬' : '•';
     }
+    // Who a spell is for, or the short name of the player's own words.
+    if (hotkey?.tag) part(slot.art, 'pad-tag').textContent = hotkey.tag;
   }
 
   function drawSets(bindings: readonly string[]) {
@@ -164,7 +175,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   /** `watched`: the slot was already on screen the last time. */
   function cool(slot: Slot, until: number, now: number, watched: boolean) {
     const cooling = until > now;
-    const full = cooling ? spellByWords(slot.words!)?.cooldownMs ?? until - now : 0;
+    const full = cooling ? parseHotkey(slot.words!).spell?.cooldownMs ?? until - now : 0;
     // A cast made this frame is stamped a little later than the frame itself.
     const left = Math.min(until - now, full);
     if (cooling && until !== slot.until) {
@@ -255,6 +266,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
       if (slot.words) filled = true;
       cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
       flag(slot.el, 'nomana', !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana);
+      flag(slot.el, 'unusable', !!slot.words && state?.usable?.(slot.words) === false);
       flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
     });
     // A set with nothing in it says where to fill it.

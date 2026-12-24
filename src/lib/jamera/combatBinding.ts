@@ -2,6 +2,7 @@ import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
 import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '../spellBar';
 import { loadSpellSlots, spellByWords, spellIconUrl, spellSymbol } from '../spells';
+import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
 import type { GameClient } from '../net/common/GameClient';
 import type { GameWorld } from '../GameWorld';
@@ -115,11 +116,13 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
 
   const deadlines = new Map<string, number>();
   const sentAt = new Map<string, number>();
-  const cooldownUntil = (words: string): number => deadlines.get(words) ?? 0;
-  function cast(words: string, facing?: number): boolean {
-    const spell = spellByWords(words);
+  const cooldownUntil = (binding: string): number => deadlines.get(parseHotkey(binding).spell?.words ?? binding) ?? 0;
+  function cast(binding: string, facing?: number): boolean {
+    const hotkey = parseHotkey(binding), { spell } = hotkey;
     const now = performance.now();
-    if (!spell || spell.parameter || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
+    if (!spell || !isReady(hotkey)) return false;
+    const { words } = spell;
+    if (now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     const inTheWay = playerInTheWay({
       world, facing, safety: chase?.modes?.state.secure ?? false,
       // A newly chosen target is not the server's until its attack is sent.
@@ -127,7 +130,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       isPlayerId: protocol.creature.isPlayerId, strikeFollowsTarget: protocol.player.strikesFollowTarget ?? false,
     }, spell);
     if (inTheWay) { notice?.(heldBackText(inTheWay)); return false; }
-    if (!send(protocol.chat.buildSay(spell.words))) return false;
+    if (!send(protocol.chat.buildSay(spell.parameter ? binding : words))) return false;
     const wait = Math.min(spell.cooldownMs, UNCONFIRMED_MS);
     sentAt.set(words, performance.now());
     deadlines.set(words, performance.now() + wait);
@@ -310,7 +313,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     cast,
     said,
     cooldownUntil,
-    manaCost: words => protocol.player.spellMana?.[words] ?? 0,
+    manaCost: binding => protocol.player.spellMana?.[parseHotkey(binding).spell?.words ?? binding] ?? 0,
     castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return currentTarget; },

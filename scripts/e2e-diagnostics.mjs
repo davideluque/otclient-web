@@ -29,7 +29,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
       page.waitForEvent('download'), advanced.getByRole('button',{name:'Save diagnostics'}).click(),
     ]);
     const entries = JSON.parse(await readFile(await download.path(),'utf8'));
-    expect(entries).toContainEqual({level:'warn',message:'Unhandled opcode 0xfe',time:expect.any(String)});
+    expect(entries).toContainEqual({level:'warn',message:expect.stringMatching(/^Unhandled opcode 0xfe after 0x[0-9a-f]{2}$/),time:expect.any(String)});
     if (width === 1280) await page.keyboard.press('Escape'); // A TV has no close button.
     else await page.getByRole('button',{name:'Close settings'}).click();
     // Simulate renderer failure after admission, while chat is still usable.

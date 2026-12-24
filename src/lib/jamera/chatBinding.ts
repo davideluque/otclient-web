@@ -1,5 +1,5 @@
 import { debugConsole } from '../debugConsole';
-import { ChatManager, GUILD_CHANNEL_TAB_ID } from '../chat/ChatManager';
+import { ChatManager, DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID } from '../chat/ChatManager';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import type { ChatChannelActions } from '../chat/channelPicker';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
@@ -13,9 +13,9 @@ import { loadSpellSlots, spellByWords } from '../spells';
 /**
  * Wires the chat stack to a live game session: server speak packets
  * (0xAA) land in the ChatManager, server text messages (0xB4 — status
- * lines, console text) go to the middle overlay or the left preview by
- * kind (chat/serverTextRouting.ts) and, mostly, the default channel's
- * history as "Server", channel
+ * lines, console text) go to the default channel's history as "Server" and,
+ * by kind (chat/serverTextRouting.ts), to the left preview or the notice
+ * near the bottom, channel
  * open/close packets keep tabs in sync, and the input box sends through
  * the client. Registered after registerWireSkips so these handlers
  * override the discard consumers per opcode.
@@ -62,6 +62,8 @@ export interface ChatBindingOptions {
 }
 
 const EMERGENCY_SPELL_LIMIT = 3;
+/** A refusal repeated sooner than this is one line in the chat. */
+const REPEATED_NOTICE_MS = 10_000;
 
 export function bindChat(
   client: GameClient,
@@ -188,7 +190,7 @@ export function bindChat(
   dispatcher.on(op.TextMessage, (p) => {
     const { messageClass, text } = protocol.chat.parseTextMessage(p);
     const route = routeServerText(messageClass, text);
-    if (route.middle) gameMessages.show(messageClass, text);
+    if (route.notice) gameMessages.show(messageClass, text);
     if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass, text)) opts.onSmallStatus(text);
     const attacker = protocol.chat.damageAttacker(messageClass, text);
     if (attacker) opts.onHitBy?.(attacker);
@@ -200,6 +202,11 @@ export function bindChat(
       }
     }
     if (!route.history) return;
+    if (route.notice) {
+      const lines = manager.getChannel(DEFAULT_CHANNEL_ID)?.messages ?? [];
+      const last = lines[lines.length - 1];
+      if (last?.system && last.text === text && Date.now() - last.timestamp < REPEATED_NOTICE_MS) return;
+    }
     manager.handleMessage({
       senderName: 'Server',
       system: true,

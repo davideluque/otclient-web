@@ -10,7 +10,7 @@ it('goes idle a while after the last line and returns only with a new one', () =
   const messages: object[] = [];
   const say = (text: string) => { messages.push({ id: messages.length, sender: 'Ann', text, timestamp: Date.now(), mode: 'say' }); };
   const chat = createGlanceChatOverlay({
-    chatManager: { activeChannel: { messages }, unreadCount: 0 } as unknown as ChatManager, onOpenQuick: vi.fn(),
+    chatManager: { activeChannel: { id: 0, messages }, unreadCount: 0 } as unknown as ChatManager, onOpenQuick: vi.fn(),
   });
   const idle = () => chat.el.classList.contains('idle');
   say('hello'); chat.render();
@@ -30,15 +30,32 @@ it('goes idle a while after the last line and returns only with a new one', () =
 
 it('does not bring back lines that came while the full chat was open, or old ones of another channel', () => {
   const line = (text: string, age: number) => ({ senderName: 'Ann', text, timestamp: Date.now() - age, messageType: 'say' });
-  const manager = { activeChannel: { messages: [line('long ago', 60_000)] }, unreadCount: 0 };
+  const manager = { activeChannel: { id: 0, messages: [line('long ago', 60_000)] }, unreadCount: 0 };
   const chat = createGlanceChatOverlay({ chatManager: manager as unknown as ChatManager, onOpenQuick: vi.fn() });
   const idle = () => chat.el.classList.contains('idle');
   chat.render();
   expect(idle()).toBe(true);
-  manager.activeChannel = { messages: [line('just now', GLANCE_IDLE_MS - 1000)] };
+  manager.activeChannel = { id: 0, messages: [line('just now', GLANCE_IDLE_MS - 1000)] };
   chat.render();
   expect(idle()).toBe(false);
   vi.advanceTimersByTime(1000); // Only what is left of its time.
   expect(idle()).toBe(true);
+  chat.destroy();
+});
+
+it('shows server news whatever tab is open, and leaves old speech where it was', () => {
+  const now = Date.now();
+  const speech = (text: string, age: number) => ({ senderName: 'Ann', text, timestamp: now - age, messageType: 'say' });
+  const server = (text: string, age: number) => ({ ...speech(text, age), senderName: '', system: true });
+  const manager = {
+    activeChannel: { id: 7, messages: [speech('minutes ago', 300_000), speech('just now', 2000)] },
+    getChannel: () => ({ id: 0, messages: [server('old news', 20_000), speech('said in Default', 500), server('You see a door.', 1000)] }),
+    unreadCount: 0,
+  };
+  const chat = createGlanceChatOverlay({ chatManager: manager as unknown as ChatManager, onOpenQuick: vi.fn() });
+  chat.render();
+  expect(chat.el.textContent).toContain('just now');
+  expect(chat.el.lastElementChild!.textContent).toContain('You see a door.');
+  expect(chat.el.childElementCount).toBe(2);
   chat.destroy();
 });

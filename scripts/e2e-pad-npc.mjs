@@ -8,8 +8,8 @@ import { mockAssets } from './mock-assets.mjs';
 
 const prompt = '.controller-world-action';
 
-async function enter(page) {
-  await page.setViewportSize({width:1280,height:720});
+async function enter(page, width = 1280, height = 720) {
+  await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
   // Keep the game socket, so a test can have the mock hit the player at an exact moment.
   await page.addInitScript(() => {
@@ -29,12 +29,15 @@ async function enter(page) {
   await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId));
 }
 
-/** Left stick east until the server confirms `x`, then let go and wait for the step to settle. */
+/** One D-pad press a tile, so a slow machine never walks past `x`. */
 async function walkEastTo(page, x) {
-  await page.evaluate(() => { window.testPad.axes[0] = 1; });
-  try { await page.waitForFunction(x => window.jameraWorld.playerX >= x, x); }
-  finally { await page.evaluate(() => { window.testPad.axes[0] = 0; }); }
-  await page.waitForTimeout(600);
+  const at = () => page.evaluate(() => window.jameraWorld.playerX);
+  for (let from = await at(); from < x; from = await at()) {
+    await tap(page, 15);
+    // A press can fall in the frame in which the game takes over the controller: press again then.
+    const moved = await page.waitForFunction(from => window.jameraWorld.playerX > from, from, {timeout:2500}).then(() => true, () => false);
+    if (moved) await page.waitForTimeout(600);
+  }
   return page.evaluate(() => window.jameraWorld.playerX);
 }
 
@@ -60,6 +63,19 @@ async function r3(page) {
     button.value = 1; button.pressed = true;
     requestAnimationFrame(() => { button.value = 0; button.pressed = false; requestAnimationFrame(done); });
   }));
+}
+
+/** D-pad right, and down at the end of a row, until `answer` is selected. */
+async function choose(page, answer) {
+  for (let i = 0; i < 24; i++) {
+    const before = await focused(page);
+    if (before === answer) return;
+    await tap(page, 15);
+    if (await focused(page) !== before) continue;
+    await tap(page, 13);
+    for (let j = 0; j < 8 && await focused(page) !== answer; j++) await tap(page, 14); // back to the row's start
+  }
+  expect(await focused(page)).toBe(answer);
 }
 
 const focused = page => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
@@ -98,12 +114,13 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(talk).toBeVisible();
   await insideSafeArea(page, '.npc-talk');
   await expect(talk.locator('.npc-talk-log')).toContainText('Sam: Hello, Trinity!');
-  await expect.poll(() => focused(page)).toBe('Trade');
+  await expect.poll(() => focused(page)).toBe('bags'); // the first word, as the NPC wrote it
   await expect(talk.locator('.gp-hints')).toBeVisible();
   await expect(page.locator('.tv-button-guide')).toBeHidden(); // one line of hints only
   await expect(page.locator('.chat-glance-stack')).not.toContainText('Hello, Trinity!'); // said once, in the panel
 
-  // ✕ on Trade: the shop opens with its first entry selected.
+  await choose(page, 'trade');
+  // ✕ on trade: the shop opens with its first entry selected.
   await tap(page, 0);
   const shop = page.locator('.shop-pane');
   const chosen = shop.locator('.row[aria-selected=true]');
@@ -132,11 +149,11 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await tap(page, 0);
   await expect(shop.locator('.money')).toHaveText('Gold 48');
 
-  // ○ closes the shop and the conversation comes back on Trade; ○ again says bye.
+  // ○ closes the shop and the conversation comes back with nothing selected; ○ again says bye.
   await tap(page, 1);
   await expect(shop).toBeHidden();
   await expect(talk).toBeVisible();
-  await expect.poll(() => focused(page)).toBe('Trade');
+  await expect(talk.locator('.npc-talk-answers button:focus')).toHaveCount(0);
   await tap(page, 1);
   await expect(talk).toHaveCount(0);
   await page.waitForFunction(() => window.mockReplies.messages.some(m => m.endsWith('Good bye, Trinity.')));
@@ -151,6 +168,68 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(page.locator(prompt)).toHaveText('Sam is too far away to talk.');
 });
 
+test('the Talk panel scrolls back with the right stick and never changes size (#774)', async ({page}, info) => {
+  test.setTimeout(180_000); // Pictures at 1920 take a busy machine long.
+  await enter(page, 1920, 1080);
+  const x = await walkEastTo(page, 104);
+  await sayRaw(page, 'fixture npc');
+  await expect(page.locator(prompt)).toHaveText('Move closer to talk to Sam');
+  await tap(page, 2); // the first pad press after the pointer setup, as in the test above
+  await walkEastTo(page, x + 1);
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
+  await r3(page);
+  const talk = page.locator('.npc-talk'), log = talk.locator('.npc-talk-log'), news = talk.locator('.npc-talk-new');
+  await expect.poll(() => focused(page)).toBe('bags');
+  const size = await talk.boundingBox();
+  await page.screenshot({path:info.outputPath('talk-first.png')});
+  for (const [answer, reply] of [['bags', 'They carry'], ['bread', 'Baked this'], ['bags', 'They carry']]) {
+    await choose(page, answer);
+    await page.waitForTimeout(300); // a press right after new answers is ignored
+    const before = await log.locator('p').count();
+    await tap(page, 0);
+    await expect(log.locator('p')).toHaveCount(before + 2);
+    await expect(log.locator('p').last()).toContainText(reply);
+    expect(await talk.boundingBox()).toEqual(size);
+  }
+  await page.screenshot({path:info.outputPath('talk-many-answers.png')});
+  const bottom = () => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const stick = value => page.evaluate(value => { window.testPad.axes[3] = value; }, value);
+  expect(await bottom()).toBeLessThanOrEqual(2);
+  const answer = await focused(page);
+  await stick(-1);
+  // A frame scrolls 35 px at most, and a busy machine draws few of them at this size.
+  await expect.poll(() => log.evaluate(el => el.scrollTop), {timeout:30_000}).toBe(0);
+  await stick(0);
+  expect(await focused(page)).toBe(answer); // the stick leaves the answer alone
+  await expect(news).toBeHidden();
+  await sayRaw(page, 'yes');
+  await expect(news).toBeVisible();
+  expect(await log.evaluate(el => el.scrollTop)).toBe(0);
+  expect(await talk.boundingBox()).toEqual(size);
+  await page.screenshot({path:info.outputPath('talk-new-message.png')});
+  // A short server message stands on the panel, not on its text (#773).
+  const above = await page.evaluate(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...rest) => later(run, ms === 2000 ? 15000 : ms, ...rest); // Time for the picture.
+    const text = 'You are exhausted.';
+    window.gameSocket.dispatchEvent(new MessageEvent('message',
+      {data:new Uint8Array([text.length + 4, 0, 0xb4, 0x17, text.length, 0, ...Array.from(text, c => c.charCodeAt(0))]).buffer}));
+    return document.querySelector('.game-message-overlay .message').getBoundingClientRect().bottom;
+  });
+  await page.waitForTimeout(500); // it fades in
+  await page.screenshot({path:info.outputPath('talk-notice.png')});
+  expect(above).toBeLessThanOrEqual(size.y);
+  await stick(1);
+  await expect(news).toBeHidden({timeout:30_000});
+  await stick(0);
+  expect(await bottom()).toBeLessThanOrEqual(2);
+  await choose(page, 'monsters');
+  const box = await talk.locator('.npc-talk-answers').boundingBox(), button = await page.locator('.npc-talk-answers button:focus').boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(box.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
+  await page.screenshot({path:info.outputPath('talk-last-answer.png')});
+});
+
 test('taking damage in the shop drops the shop and conversation and gives walking back', async ({page}) => {
   await enter(page);
   const x = await walkEastTo(page, 104);
@@ -162,7 +241,8 @@ test('taking damage in the shop drops the shop and conversation and gives walkin
   await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
   await r3(page);
   await expect(page.locator('.npc-talk')).toBeVisible();
-  await expect.poll(() => focused(page)).toBe('Trade');
+  await expect.poll(() => focused(page)).toBe('bags');
+  await choose(page, 'trade');
   await tap(page, 0);
   await expect(page.locator('.shop-pane')).toBeVisible();
   // Poison keeps naming the snake that is long gone: the shop stays.

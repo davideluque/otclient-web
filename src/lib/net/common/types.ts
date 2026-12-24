@@ -228,7 +228,7 @@ export interface ChatMessage {
   /**
    * Client-side only. `false` keeps the line in the chat history but out of
    * the left-hand glance preview and the unread count: it was already shown
-   * in the middle of the screen (see chat/serverTextRouting.ts).
+   * elsewhere on screen (see chat/serverTextRouting.ts).
    */
   inPreview?: boolean;
   /** Client-side only. An NPC said it: words in {brackets} are its keywords. */

@@ -54,7 +54,7 @@ for (const input of ['controller','keyboard','touch']) {
       await choose('Rat');
       await expect.poll(()=>attacks).toContain(rat);
       const cdp=phone ? await context.newCDPSession(page) : null;
-      // The notice lives 4.5 s from the chase-off edge. On a starved runner the east wait
+      // The notice lives 2 s from the chase-off edge. On a starved runner the east wait
       // below can outlast it, so record each notice as the overlay shows it.
       if (pad) await page.evaluate(()=>{
         window.shownGameMessages=[];

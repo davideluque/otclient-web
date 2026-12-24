@@ -1,5 +1,5 @@
 import '../ui/gamePanel.css';
-import type { ChatManager } from './ChatManager';
+import { DEFAULT_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { buildMessageRow, isPersistentGlanceMessage } from './chatDom';
 
 export interface GlanceChatOverlayHandle {
@@ -13,6 +13,8 @@ const STYLE_ID = 'glance-chat-style';
 const GLANCE_MAX = 3;
 /** On the big screen the preview goes away this long after its last line. */
 export const GLANCE_IDLE_MS = 8000;
+/** Older speech does not come back beside a new line. */
+const CONVERSATION_MS = 60_000;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -131,14 +133,25 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     if (!channel) return;
 
     // The last few lines that belong in the preview, not the last few of
-    // everything: server lines shown mid-screen must not push talk out.
-    const recent = channel.messages.filter((msg) => msg.inPreview !== false).slice(-GLANCE_MAX);
+    // everything. While people talk, only the newest server line joins them.
+    const age = (msg: { timestamp: number }) => Date.now() - msg.timestamp;
+    let lines = channel.messages.filter((msg) => msg.inPreview !== false);
+    if (channel.id !== DEFAULT_CHANNEL_ID) {
+      // The server's own lines go to Default; news must show whatever tab is open.
+      const news = opts.chatManager.getChannel(DEFAULT_CHANNEL_ID)?.messages
+        .filter((msg) => msg.system && msg.inPreview !== false && age(msg) < GLANCE_IDLE_MS) ?? [];
+      if (news.length) lines = [...lines, ...news].sort((a, b) => a.timestamp - b.timestamp);
+    }
+    const talking = lines.some((msg) => !msg.system && age(msg) < GLANCE_IDLE_MS);
+    const serverLines = lines.filter((msg) => msg.system);
+    const newest = serverLines[serverLines.length - 1];
+    const recent = (talking ? lines.filter((msg) => msg.system ? msg === newest : age(msg) < CONVERSATION_MS) : lines).slice(-GLANCE_MAX);
     recent.forEach((msg, i) => {
       const row = buildMessageRow(msg, 'chat-glance-msg');
-      const age = recent.length - 1 - i;
+      const newer = recent.length - 1 - i;
       if (isPersistentGlanceMessage(msg)) {
         row.classList.add('persistent');
-      } else if (age >= 1) {
+      } else if (newer >= 1) {
         row.classList.add('faded');
       }
       stack.appendChild(row);

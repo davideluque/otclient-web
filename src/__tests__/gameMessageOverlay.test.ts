@@ -25,40 +25,72 @@ describe('game message overlay', () => {
     overlay.destroy();
   });
 
-  it('shows server messages in the game window and expires them', () => {
+  it('shows one line, replaced by the next and gone after two seconds', () => {
     vi.useFakeTimers();
     const overlay = createGameMessageOverlay();
-    overlay.show('infoDescription', 'You see a dead rat.');
-    expect(overlay.el.textContent).toContain('You see a dead rat.');
-    vi.advanceTimersByTime(5000);
-    expect(overlay.el.textContent).not.toContain('You see a dead rat.');
-    overlay.destroy();
-  });
-
-  it('does not let a continuous identical movement warning linger forever', () => {
-    vi.useFakeTimers();
-    const overlay = createGameMessageOverlay();
-    overlay.show('warning', 'There is not enough room.');
-    for (let elapsed = 0; elapsed < 8000; elapsed += 1000) {
-      vi.advanceTimersByTime(1000);
-      overlay.show('warning', 'There is not enough room.');
-    }
-    expect(overlay.el.querySelectorAll('.message')).toHaveLength(0);
-
-    // The cooldown follows the final duplicate attempt. Once the server
-    // has been quiet for five seconds, the same warning may be shown again.
-    vi.advanceTimersByTime(5000);
-    overlay.show('warning', 'There is not enough room.');
+    overlay.show('statusSmall', 'You are exhausted.');
+    vi.advanceTimersByTime(1500);
+    overlay.show('statusSmall', 'There is no way.');
     expect(overlay.el.querySelectorAll('.message')).toHaveLength(1);
+    expect(overlay.el.textContent).toBe('There is no way.');
+    vi.advanceTimersByTime(1500);
+    expect(overlay.el.textContent).toBe('There is no way.');
+    vi.advanceTimersByTime(600);
+    expect(overlay.el.textContent).toBe('');
     overlay.destroy();
   });
 
-  it('still shows different notices independently', () => {
+  it('combines repeats: walking into a wall does not keep the line on screen', () => {
     vi.useFakeTimers();
     const overlay = createGameMessageOverlay();
-    overlay.show('warning', 'There is not enough room.');
-    overlay.show('warning', 'Sorry, not possible.');
-    expect(overlay.el.querySelectorAll('.message')).toHaveLength(2);
+    const wall = () => overlay.show('statusSmall', 'There is not enough room.');
+    wall();
+    const line = overlay.el.firstElementChild;
+    for (let i = 0; i < 3; i++) { vi.advanceTimersByTime(500); wall(); }
+    expect(overlay.el.firstElementChild).toBe(line);
+    for (let i = 0; i < 6; i++) { vi.advanceTimersByTime(500); wall(); }
+    expect(overlay.el.childElementCount).toBe(0);
+    // Quiet for two seconds: the next one is news again.
+    vi.advanceTimersByTime(2100);
+    wall();
+    expect(overlay.el.childElementCount).toBe(1);
+    overlay.destroy();
+  });
+
+  it('stands above chat lines it would cover, and stays low beside them', () => {
+    const overlay = createGameMessageOverlay();
+    const chat = document.body.appendChild(document.createElement('div'));
+    chat.className = 'chat-glance-stack';
+    chat.textContent = 'Hello';
+    // happy-dom lays the notice out as an empty box at the origin.
+    chat.getBoundingClientRect = () => ({ left: -10, right: 10, top: -10, bottom: 10 }) as DOMRect;
+    overlay.show('statusSmall', 'You are exhausted.');
+    expect(overlay.el.style.bottom).toBe(`${innerHeight + 18}px`);
+    chat.getBoundingClientRect = () => ({ left: 20, right: 30, top: -10, bottom: 10 }) as DOMRect;
+    overlay.show('statusSmall', 'There is no way.');
+    expect(overlay.el.style.bottom).toBe('');
+    overlay.destroy();
+  });
+
+  it('shows the game\'s own longer notes in full', () => {
+    const overlay = createGameMessageOverlay();
+    overlay.show('consoleOrange', 'Full screen was refused by the browser. Press F11 or use the menu of the browser.');
+    expect(overlay.el.querySelector('.long')).not.toBeNull();
+    overlay.show('statusSmall', 'There is no way.');
+    expect(overlay.el.querySelector('.long')).toBeNull();
+    overlay.destroy();
+  });
+
+  it('stands above the Talk panel while that is open', () => {
+    const overlay = createGameMessageOverlay();
+    const talk = document.body.appendChild(document.createElement('section'));
+    talk.className = 'npc-talk';
+    talk.getBoundingClientRect = () => ({ top: innerHeight - 300, height: 280 }) as DOMRect;
+    overlay.show('statusSmall', 'You are exhausted.');
+    expect(overlay.el.style.bottom).toBe('308px');
+    talk.remove();
+    overlay.show('statusSmall', 'There is no way.');
+    expect(overlay.el.style.bottom).toBe('');
     overlay.destroy();
   });
 });

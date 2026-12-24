@@ -353,7 +353,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     const word = text.toLowerCase();
     if (word === 'hi' || word === 'hello') {
       npc.focused = true;
-      send(npcSay('Hello, Trinity! I sell bags and bread. Say trade.'));
+      send(npcSay('Hello, Trinity! I sell {bags} and {bread}. Say {trade}.'));
     } else if (!npc.focused) {
       return false;
     } else if (word === 'trade') {
@@ -371,6 +371,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       const from = { x: npc.x, y: npc.y };
       npc.x += 3;
       send(npcSay('Fine. I have work to do.').u8(0x6d).pos(from.x, from.y, player.z).u8(1).pos(npc.x, npc.y, player.z));
+    } else if (word === 'bags') {
+      send(npcSay('They carry {bread}, tools from {Thais} and whatever you find in the {old mine}. Ask me about my {job}, the {harbour}, the {weather}, the {king}, {rumours}, {fishing} or {monsters}.'));
+    } else if (word === 'bread') {
+      send(npcSay('Baked this morning with flour from the mill behind the hill. Do not forget to look at my {bags}.'));
     } else if (word === 'yes') {
       send(npcSay('Yes? What do you need?'));
     } else return false;

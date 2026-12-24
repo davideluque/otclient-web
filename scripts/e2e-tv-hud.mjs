@@ -264,6 +264,47 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(chat).toContainText('Hello again');
   });
 
+  test('a short server message is one line near the bottom, clear of everything else at ' + width, async ({page}, info) => {
+    test.setTimeout(120_000);
+    await enter(page,width,height);
+    const server = (kind,text) => hear(page, 0xb4, kind, ...str(text));
+    const notice = page.locator('.game-message-overlay .message'), chat = page.locator('.chat-glance-stack');
+    await hear(page, ...stats({hp:20}));
+    await hear(page, 0xaa, ...str('Other player'), 1, ...u16(100), ...u16(100), 7, ...str('Anyone for a hunt? The bridge north of town is full of trolls again.'));
+    await server(0x16,'You see a very long description of a sword, which nobody could read in two seconds.');
+    await expect(chat).toContainText('You see a very long');
+    await expect(notice).toHaveCount(0);
+    const longest = 'You cannot put any more objects in here, says Sam Li';
+    expect(longest).toHaveLength(52);
+    for (const size of ['1','3','2']) {
+      await page.evaluate(value => { document.documentElement.dataset.tvTextSize = value; }, size);
+      await server(0x17,'You are exhausted.');
+      await server(0x17,longest);
+      await server(0x17,longest);
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toHaveText(longest);
+      const {b, cut, others} = await page.evaluate(() => {
+        const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
+        const line = document.querySelector('.game-message-overlay .message');
+        return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-hud-tip']
+          .map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
+      });
+      expect(cut).toBeLessThanOrEqual(0);
+      expect(b.height).toBeLessThan(height * .07);
+      expect(b.y).toBeGreaterThan(height * .6);
+      for (const other of others) expect(overlap(b,other)).toBe(false);
+      await expect(notice).toHaveCount(0,{timeout:4000});
+      await page.waitForTimeout(2100); // after that a repeat is news again
+    }
+    await page.evaluate(() => {
+      const later = window.setTimeout;
+      window.setTimeout = (run, ms, ...rest) => later(run, ms === 2000 ? 15000 : ms, ...rest); // Time for the picture.
+    });
+    await server(0x17,'You are exhausted.');
+    await page.waitForTimeout(500); // it fades in
+    await page.screenshot({path:info.outputPath('notice-' + width + '.png')});
+  });
+
   test('the target has thin red corners and damage numbers stay off names at ' + width, async ({page}, info) => {
     await enter(page,width,height);
     // The Wolf steps out onto free ground, left of the player.

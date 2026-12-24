@@ -57,12 +57,16 @@ export interface CombatBindingHandle {
    */
   followTarget(id: number): boolean;
   /** 0xBE — cancel attack, follow and walking; also releases auto-attack. */
+  /** The player's own words came back from the server, which it does only for a spell that worked. */
+  said(text: string): void;
   stopAll(): void;
   destroy(): void;
 }
 
 const RETARGET_MS = 500;
 const CANCEL_RETRY_MS = 5000;
+/** A cast that failed can be tried again after this; a longer cooldown counts once the server repeats the words. */
+const UNCONFIRMED_MS = 4000;
 /** A channel list not back by then is treated as lost, so auto-attack can't stall on it. */
 const STOP_BARRIER_TIMEOUT_MS = 5000;
 
@@ -110,6 +114,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   };
 
   const deadlines = new Map<string, number>();
+  const sentAt = new Map<string, number>();
   const cooldownUntil = (words: string): number => deadlines.get(words) ?? 0;
   function cast(words: string, facing?: number): boolean {
     const spell = spellByWords(words);
@@ -123,9 +128,19 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     }, spell);
     if (inTheWay) { notice?.(heldBackText(inTheWay)); return false; }
     if (!send(protocol.chat.buildSay(spell.words))) return false;
-    deadlines.set(words, performance.now() + spell.cooldownMs);
-    bar.triggerCooldown(words);
+    const wait = Math.min(spell.cooldownMs, UNCONFIRMED_MS);
+    sentAt.set(words, performance.now());
+    deadlines.set(words, performance.now() + wait);
+    bar.triggerCooldown(words, wait);
     return true;
+  }
+  function said(text: string): void {
+    const words = text.split('"')[0].trim().toLowerCase();
+    const spell = spellByWords(words), at = sentAt.get(words);
+    if (!spell || at === undefined || spell.cooldownMs <= UNCONFIRMED_MS) return;
+    sentAt.delete(words);
+    deadlines.set(words, at + spell.cooldownMs);
+    bar.triggerCooldown(words, Math.max(0, at + spell.cooldownMs - performance.now()));
   }
   const mountBar = () => createSpellBar({ spells: slotSpells(), onCast: words => cast(words), externalCooldown: true });
   let bar: SpellBarHandle = mountBar();
@@ -293,6 +308,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     reloadSpells,
     confirmStop,
     cast,
+    said,
     cooldownUntil,
     manaCost: words => protocol.player.spellMana?.[words] ?? 0,
     castSlot: index => bar.castSlot(index),

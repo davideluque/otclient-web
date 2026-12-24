@@ -471,6 +471,7 @@ const login = mountLoginScreen(root, {
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
+    teardownChat.manager.subscribe(msg => { if (msg.senderName === character?.name) teardownCombat?.said(msg.text); });
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {
       const atlas = assetPipeline.atlas;

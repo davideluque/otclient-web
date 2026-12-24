@@ -43,7 +43,7 @@ export function readSpell({ path, text }: SpellScript): SpellDef | null {
   const level = amount(text, call(text, 'level')), mana = amount(text, call(text, 'mana'));
   return {
     words, name, group: groupOf(path, words, quoted(call(text, 'group'))[0]),
-    cooldownMs: amount(text, call(text, 'cooldown')) ?? 2000,
+    cooldownMs: amount(text, call(text, 'cooldown')) || 2000, // Some say 0; the client still needs a pause.
     ...level && { level },
     ...mana && { mana },
     // "elder druid" is a druid; without a list everybody can cast it.

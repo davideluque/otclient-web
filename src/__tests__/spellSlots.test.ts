@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SLOTS, SPELLS, loadSpellSlots, saveSpellSlots, spellByWords, spellIconUrl, spellSlug, spellSymbol } from '../lib/spells';
+import { DEFAULT_SLOTS, SPELLS, loadSpellSlots, saveSpellSlots, spellIconUrl, spellSlug, spellSymbol } from '../lib/spells';
+import { spellsOf } from '../lib/net/createProtocol';
 import { createSpellCustomizer } from '../lib/spellCustomizer';
+
+const JAMERA = spellsOf('761');
+const spellByWords = (words: string) => JAMERA.find(spell => spell.words === words);
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -12,10 +16,10 @@ afterEach(() => {
 describe('spell registry + slot persistence', () => {
   it('covers the full server spell list with unique words', () => {
     // 38 instants + 34 conjures from jameraServer76's spells.xml.
-    expect(SPELLS.length).toBe(72);
-    expect(new Set(SPELLS.map((s) => s.words)).size).toBe(SPELLS.length);
-    expect(new Set(SPELLS.map((s) => spellSlug(s.name))).size).toBe(SPELLS.length);
-    for (const s of SPELLS) {
+    expect(JAMERA.length).toBe(72);
+    expect(new Set(JAMERA.map((s) => s.words)).size).toBe(JAMERA.length);
+    expect(new Set(JAMERA.map((s) => spellSlug(s.name))).size).toBe(JAMERA.length);
+    for (const s of JAMERA) {
       expect(s.words.length).toBeGreaterThan(2);
       expect(s.name.length).toBeGreaterThan(2);
       expect(spellSymbol(s).length).toBeGreaterThan(0);

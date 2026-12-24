@@ -122,9 +122,11 @@ export async function select(page, selector, label) {
     const decision = await page.evaluate(({selector,label}) => {
       const root = document.querySelector(selector);
       if (!root) return 'wait';
+      // Without its second line. This runs in Chromium 79: no ?. here.
+      const nameOf = e => { const name = e.querySelector('.gp-label'); return name && name.firstChild && name.firstChild.textContent; };
       const items = Array.from(root.querySelectorAll('button:enabled,input:enabled,a[tabindex="0"]')).filter(e => e.getClientRects().length);
       const dest = items.find(e => (e.getAttribute('aria-label') || e.textContent).trim() === label || e.textContent.trim().startsWith(label + '  ·')
-        || (e.querySelector('.gp-label')?.firstChild?.textContent ?? '') === label);
+        || nameOf(e) === label);
       if (!dest) return 'wait';
       const current = items.indexOf(document.activeElement && document.activeElement.classList.contains('pad-field-target')
         ? document.activeElement.previousElementSibling : document.activeElement);

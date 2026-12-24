@@ -439,6 +439,20 @@ test('large hotkeys stay clear of the minimap, the notes, the messages and the c
   if (process.env.SHOT) await page.screenshot({path:process.env.SHOT.replace('.png','-large.png')});
 });
 
+test('on a phone held sideways the skills, the conditions and the chat stand below each other', async ({page}, info) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.hud.skills', JSON.stringify({first:'auto',second:'auto',capacity:true})));
+  await enter(page,844,390,'tv=0');
+  await hear(page, ...stats({hp:1185, max:1185, mana:850, maxMana:900}));
+  await hear(page, 0xa1, 12,5, 11,5, 71,40, 10,0, 14,0, 68,20, 10,0);
+  await hear(page, 0xa2, 255);
+  await expect(page.locator('.chat-glance-stack .chat-glance-msg').first()).toBeVisible();
+  const [facts, icons, chat] = [await box(page.locator('.hud-facts')), await box(page.locator('.status-bar')), await box(page.locator('.chat-glance-stack .chat-glance-msg').first())];
+  await page.screenshot({path:info.outputPath('phone-sideways-facts.png')});
+  expect(overlap(facts, icons)).toBe(false);
+  expect(overlap(facts, chat)).toBe(false);
+  expect(overlap(icons, chat)).toBe(false);
+});
+
 test('two skills and the capacity stand in a line under the bars', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('jamera.hud.skills', JSON.stringify({first:'auto',second:'auto',capacity:true})));
   await enter(page,1280,720);

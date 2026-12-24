@@ -31,6 +31,11 @@ const MOCK_CHANNELS: ReadonlyArray<readonly [number, string]> = [
   [3, 'World Chat'], [4, 'English Chat'], [5, 'Advertising'], [9, 'Help'],
 ];
 
+/** Offered outfits: lookType, name, the addons the player has. */
+const MOCK_OUTFITS: ReadonlyArray<readonly [number, string, number]> = [
+  [125, 'Hunter', 0], [127, 'Mage', 1], [128, 'Citizen', 3],
+];
+
 const CLIENT_VERSION = 860;
 const RSA_BLOCK = 128;
 const CHARACTER = 'Trinity';
@@ -439,6 +444,22 @@ function gameSession(socket: net.Socket): void {
       }
       case 0xa3: case 0xa4: case 0xa5: case 0xa6: case 0xa7: case 0xa8:
         handleParty(opcode, reader);
+        break;
+      // sendOutfitWindow :5752: the current outfit, the offered ones with their addons, one mount.
+      case 0xd2: {
+        const w = new FrameWriter().u8(0xc8).u16(128).u8(78).u8(69).u8(58).u8(95).u8(0).u16(0);
+        w.u16(MOCK_OUTFITS.length);
+        for (const [look, name, addons] of MOCK_OUTFITS) w.u16(look).str(name).u8(addons);
+        send(w.u8(1).u16(368).str('Widow Queen'));
+        break;
+      }
+      // parseSetOutfit :2594: answered with the player's new look, addons and mount included.
+      case 0xd3:
+        if (reader.left === 9) {
+          const w = new FrameWriter().u8(0x8e).u32(PLAYER_ID);
+          for (const byte of reader.bytes(9)) w.u8(byte);
+          send(w);
+        }
         break;
       default: break;
     }

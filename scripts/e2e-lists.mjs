@@ -81,7 +81,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await open('Outfit');
     await expect(page.locator('dialog.outfit-dialog')).toBeVisible();
     await inside('dialog.outfit-dialog');
-    await expect(page.locator('.tv-button-guide')).toHaveText('✕Select○Back');
+    await expect(page.locator('.tv-button-guide')).toBeHidden();
+    await expect(page.locator('.outfit-dialog .gp-hints')).toHaveText('✕Next: Head□Random△Wear it○Back');
     await shot('outfit');
     await tap(page,1);
 

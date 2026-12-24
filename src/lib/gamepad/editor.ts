@@ -15,7 +15,7 @@ export function buttonFor(binding: string, words: readonly string[], gestures: G
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
 export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
-  const name = readOnly ? 'Controller layout' : 'Controller spells';
+  const name = readOnly ? 'Controller layout' : 'Hotkeys';
   const panel = dialog(name);
   panel.el.classList.add('pad-editor');
   const clear = () => panel.el.querySelectorAll('div,button').forEach(el => el.remove());
@@ -26,8 +26,8 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     if (!gestures) return;
     view = gestureGrid;
     clear();
-    panel.heading.textContent = 'Stick and touchpad bindings';
-    if (!hasTouchpad()) panel.heading.textContent = 'Stick bindings';
+    panel.heading.textContent = 'Taps, sticks and touchpad';
+    if (!hasTouchpad()) panel.heading.textContent = 'Taps and sticks';
     panel.touchButton('Back to slots', grid).dataset.padBack = '';
     const rows = panel.list('pad-gestures');
     // A pad without a touchpad (Xbox, Nintendo) hides that row.
@@ -72,7 +72,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
         if (selected === index && !readOnly) b.focus();
       });
     });
-    if (gestures) panel.button(hasTouchpad() ? 'Stick and touchpad bindings' : 'Stick bindings', gestureGrid);
+    if (gestures) panel.button(hasTouchpad() ? 'Taps, sticks and touchpad' : 'Taps and sticks', gestureGrid);
     const close = panel.touchButton('Close', () => {
       panel.close();
       if (returnTo?.isConnected) returnTo.focus();
@@ -85,11 +85,11 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     const target = selectedGesture;
     const title = () => {
       panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + (target.name === 'l1' || target.name === 'l2' ? 'short tap' : target.edge)
-        : 'Spell for ' + slotCombo(Math.floor(selected / slotButtons.length), selected % slotButtons.length);
+        : 'Hotkey for ' + slotCombo(Math.floor(selected / slotButtons.length), selected % slotButtons.length);
     };
     view = title;
     title();
-    panel.touchButton(target ? 'Back to stick bindings' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
+    panel.touchButton(target ? 'Back to taps and sticks' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
     if (!target && repeatSlots && !namedAction(words[selected])) {
       const repeat = panel.button('Repeat while held', () => {
         repeatSlots[selected] = !repeatSlots[selected];

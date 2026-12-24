@@ -15,7 +15,7 @@ async function enterGame(page, tv) {
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.game-menu-btn')).toBeAttached(); // A pad hides it: Options opens the menu.
 }
-const withPad = ['Skills','Inventory','Map','Outfit','Battle','Focus next pane','Close containers','Chat','VIP','Controller spells','Settings','Changelog','Log out'];
+const withPad = ['Skills','Inventory','Map','Outfit','Battle','Focus next pane','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('every entry fits on one TV screen and answers the controller at ' + width, async ({page}, info) => {
@@ -70,7 +70,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     const menu = page.locator('.game-menu-pane');
     await page.locator('.game-menu-btn').click();
     await expect(menu.locator('button:visible')).toHaveText(
-      ['Skills','Inventory','Map','Outfit','Battle','Chat','VIP','Hotkeys','Settings','Full screen','Changelog','Log out']);
+      ['Skills','Inventory','Map','Outfit','Battle','Chat','VIP','Touch spells','Settings','Full screen','Changelog','Log out']);
     await expect(menu.locator('.gp-hints')).toBeHidden();
     await expect(menu.locator('button:focus')).toHaveCount(0);
     expect(await menu.evaluate(pane => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < 44).length)).toBe(0);
@@ -81,7 +81,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await page.mouse.click(20,height/2);
     await expect(menu).toBeHidden();
     await page.locator('.game-menu-btn').click();
-    await menu.getByRole('button',{name:'Hotkeys'}).click();
+    await menu.getByRole('button',{name:'Touch spells'}).click();
     await expect(page.locator('.spell-customizer')).toBeVisible();
   });
 }

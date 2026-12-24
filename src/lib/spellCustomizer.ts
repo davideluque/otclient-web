@@ -154,7 +154,7 @@ export function createSpellCustomizer(
   const showSlots = (): void => {
     pickingSlot = -1;
     el.classList.remove('picking');
-    titleEl.textContent = 'Hotkeys';
+    titleEl.textContent = 'Touch spells';
   };
 
   const assign = (def: SpellDef): void => {

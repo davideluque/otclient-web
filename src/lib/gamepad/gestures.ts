@@ -108,13 +108,16 @@ export function tapFrame(previous: Tap | null, was: ReadonlySet<string>, pad: Sn
   const alone = (button: TapButton | null) => ![...pad.pressed].some(b => b !== button && !walkButtons.has(b))
     && Math.max(Math.abs(pad.right[0]), Math.abs(pad.right[1])) < TURN_RELEASE;
   if (!enabled) return {tap: null};
-  if (previous) {
-    if (now - previous.since > TAP_MS) return {tap: null};
-    if (!pad.pressed.has(previous.button)) return alone(null) ? {tap: null, fired: previous.button} : {tap: null};
-    return {tap: alone(previous.button) ? previous : null};
+  if (previous && pad.pressed.has(previous.button)) {
+    return {tap: now - previous.since <= TAP_MS && alone(previous.button) ? previous : null};
   }
-  const button = tapButtons.find(b => pad.pressed.has(b) && !was.has(b));
-  return {tap: button && alone(button) ? {button, since: now} : null};
+  // Taps in quick succession: one shoulder can go down in the very frame the other is let go.
+  const button = tapButtons.find(b => pad.pressed.has(b) && !was.has(b)) ?? null;
+  const clean = alone(button);
+  return {
+    tap: button && clean ? {button, since: now} : null,
+    ...(previous && clean && now - previous.since <= TAP_MS ? {fired: previous.button} : {}),
+  };
 }
 
 /** A gesture is armed by its physical edge. Suspension or a modifier

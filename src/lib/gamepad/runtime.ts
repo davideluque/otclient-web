@@ -221,8 +221,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
     else if (pane && !ui) hud?.prompt(pane.legend);
+    else if (closeNewPane && !ui) hud?.prompt(buttonName('circle') + ' Close');
     else hud?.prompt('');
   }
+  /** Closes the pane that was just opened from the menu, until the player does anything else (#813). */
+  let closeNewPane: (() => void) | null = null;
+  /** The menu it was opened from, which takes a moment to go. */
+  let paneMenu: HTMLElement | null = null;
+  /** Circle closed that pane: no hotkey until it is let go. */
+  let swallowed = false;
   let sheet: ReturnType<typeof openPadLayout> | null = null;
   /** The one-time tip about the L1 / L2 spell sets (#695). */
   const spellTip = createSpellSetsTip();
@@ -311,7 +318,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; state = idle(); dirty = true; markPlaying(); }
+  function reset() { padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; markPlaying(); }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
@@ -452,7 +459,17 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // A press made in a menu stays the menu's until it is let go, also after it closed the menu.
     for (const button of snapshot && ui ? snapshot.pressed : []) menuPresses.add(button);
     for (const button of menuPresses) if (!snapshot?.pressed.has(button)) menuPresses.delete(button);
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, !!body);
+    if (ui && ui !== paneMenu) closeNewPane = null; // Something else opened meanwhile.
+    if (closeNewPane && !ui) {
+      // Only the very next press can close it: fighting, walking or any other button gives circle back.
+      const others = snapshot && [...snapshot.pressed].some(b => b !== 'circle' && !state.pressed.has(b)) 
+        || !!snapshot && Math.max(Math.hypot(...snapshot.left), Math.hypot(...snapshot.right)) >= STICK_REST;
+      const circle = snapshot?.pressed.has('circle') && !state.pressed.has('circle');
+      if (!combat || combat.targetId || worldActions?.inFight(circle ? now : undefined) || focusedPane || others || state.held !== null) closeNewPane = null;
+      else if (circle && state.connected) { closeNewPane(); closeNewPane = null; swallowed = true; }
+    }
+    if (!snapshot?.pressed.has('circle')) swallowed = false;
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, !!body);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
@@ -576,7 +593,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hud.r3(prompt ?? '');
       // Buttons that act on a container or body light no spell; the others still cast.
       hud.loot(!!body && next.layer === 0 && !!snapshot && !pane && !!bodies?.calm(now));
-      const taken = pane ? ['cross', 'circle'] : body && next.layer === 0 ? ['cross'] : [];
+      const taken = swallowed ? ['circle'] : pane ? ['cross', 'circle'] : body && next.layer === 0 ? ['cross'] : [];
       hudState.pressed = new Set([...next.pressed].filter(b => !taken.includes(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
@@ -584,6 +601,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
   }, undefined, undefined, undefined, options.firstPad);
   function keydown(e: KeyboardEvent) {
+    // Walking or typing on a keyboard or remote gives circle back as well.
+    if (e.isTrusted && !currentScope() && (e.key.startsWith('Arrow') || e.key.length === 1)) closeNewPane = null;
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {
       e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
     } else if (tv && e.keyCode === 404) {
@@ -731,6 +750,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     buttonName,
     /** The controller is the input used last (always on a TV). */
     get padInput() { return input.pad; },
+    /** A pane was opened (with its close) or closed from the menu. */
+    paneToggled(close: (() => void) | null) { closeNewPane = input.pad ? close : null; paneMenu = currentScope(); },
     /** The buttons that step through the targets, while the pad is in use. */
     targetKeys() { return input.pad ? { previous: buttonFor('action:previous', words, gestures), next: buttonFor('action:next', words, gestures) } : null; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */

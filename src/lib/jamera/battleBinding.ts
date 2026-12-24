@@ -71,7 +71,9 @@ export function bindBattleList(
 
   const refresh = (): void => {
     const targetId = combat()?.targetId ?? 0;
-    const entries = battleCandidates(world).slice(0, 25)
+    const near = battleCandidates(world);
+    // The target always has its row, also in a crowd.
+    const entries = near.filter((entry, i) => i < 25 || entry.id === targetId)
       .map((entry) => ({ ...entry, targeted: entry.id === targetId }));
     list.setEntries(entries);
     list.setKeys(keys());

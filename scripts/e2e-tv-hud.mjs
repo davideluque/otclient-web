@@ -2,7 +2,7 @@
 // What the server would say is written straight into the game socket, so each state is exact.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openMenu, press, tap} from './controller-flow.mjs';
+import {fakeController, openMenu, press, select, tap} from './controller-flow.mjs';
 
 const CROSS = 0, L1 = 4, L2 = 6, OPTIONS = 9;
 const spells = ['exori','exura gran','action:next','utani hur','utamo vita','exevo flam hur',
@@ -109,7 +109,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     }))).toEqual([[4000,true],[4000,true],[4000,true]]);
     await shot('spells-cooling');
     await press(page,L2);
-    await expect(page.locator('.controller-hud-empty')).toHaveText('No spells here yet. Options → Controller spells');
+    await expect(page.locator('.controller-hud-empty')).toHaveText('No hotkeys here yet. Options → Hotkeys');
     await shot('spells-empty-set');
     await press(page,L2,false);
   });
@@ -417,6 +417,50 @@ test('buttons pressed in a menu never light the hotkeys, also not the press that
   await press(page,CROSS);
   await expect(page.locator('.controller-hud li[data-pressed=true]')).toHaveCount(1);
   await press(page,CROSS,false);
+});
+
+test('circle closes a pane only right after it was opened', async ({page}) => {
+  await enter(page,1280,720);
+  await hear(page, ...stats({mana:850, maxMana:900}));
+  const said = () => page.evaluate(() => window.mockReplies.messages.filter(m => m.includes('exura gran')).length);
+  const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const entry = name => page.locator('.game-menu-pane').getByRole('button',{name,exact:true});
+  for (const [name, selector] of [['Battle','.battle-list'],['Skills','.skill-pane']]) {
+    const pane = page.locator(selector);
+    const toggle = async on => {
+      await openMenu(page);
+      await expect(entry(name)).toHaveAttribute('aria-pressed', String(!on));
+      if (process.env.SHOT && !on) await page.screenshot({path:process.env.SHOT.replace('.png', '-' + name + '.png')});
+      await select(page,'.game-menu-pane.open',name);
+      if (on) await expect(pane).toBeVisible(); else await expect(pane).toBeHidden();
+      await settle();
+    };
+    const before = await said();
+    await toggle(true);
+    await expect(pane.locator('button:not(.entry):visible')).toHaveCount(0); // No ✕ to click with a controller.
+    await expect(page.locator('.controller-hud')).toContainText('○ Close');
+    await tap(page,1);
+    await expect(pane).toBeHidden();
+    await settle();
+    expect(await said()).toBe(before);
+    // Walking gives circle back to its hotkey, and the pane stays.
+    await toggle(true);
+    await page.evaluate(() => { window.testPad.buttons[15].pressed = true; });
+    await settle(); await settle();
+    await page.evaluate(() => { window.testPad.buttons[15].pressed = false; });
+    await expect(page.locator('.controller-hud')).not.toContainText('○ Close');
+    await tap(page,1);
+    await expect.poll(said).toBe(before + 1);
+    await expect(pane).toBeVisible();
+    await toggle(false);
+    // So does walking with a keyboard or the remote.
+    await toggle(true);
+    await expect(page.locator('.controller-hud')).toContainText('○ Close');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.controller-hud')).not.toContainText('○ Close');
+    await toggle(false);
+    await page.waitForTimeout(1500); // The spell's own cooldown.
+  }
 });
 
 test('an open Skills panel lies over the spell buttons', async ({page}) => {

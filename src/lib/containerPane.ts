@@ -149,7 +149,8 @@ export function createContainerPane(
     if (container.hasParent) {
       head.appendChild(headerButton('⬆', () => opts.onUp?.(container.id)));
     }
-    head.appendChild(headerButton('✕', () => opts.onClose?.(container.id)));
+    const close = head.appendChild(headerButton('✕', () => opts.onClose?.(container.id)));
+    close.classList.add('gp-touch'); // A controller in use hides it.
     stopWindowDrags.push(makeDraggable(el, head));
     const grid = document.createElement('div');
     grid.className = 'grid';

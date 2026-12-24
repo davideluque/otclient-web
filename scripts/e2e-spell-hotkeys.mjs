@@ -16,7 +16,7 @@ test('a saved argument spell is disabled until replaced in Hotkeys', async ({ pa
 
   await expect(page.locator('.spell-bar button[title*="player name"]')).toBeDisabled();
   await page.locator('.game-menu-btn').click();
-  await page.getByRole('button', { name: 'Hotkeys', exact: true }).click();
+  await page.getByRole('button', { name: 'Touch spells', exact: true }).click();
   const editor = page.locator('.spell-customizer');
   await editor.locator('.slot').first().click();
   await expect(editor.locator('.pick').filter({ hasText: 'Heal Friend' })).toBeDisabled();

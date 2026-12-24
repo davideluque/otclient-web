@@ -49,7 +49,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   await tap(page,9);
   await expect(page.locator('.game-menu-pane.open')).toBeVisible();
   await expect(page.locator('.tv-button-guide')).toHaveText('ASelectBBack');
-  await expect(page.locator('.game-menu-pane.open button',{hasText:'Controller spells'})).toBeVisible();
+  await expect(page.locator('.game-menu-pane.open button',{hasText:'Hotkeys'})).toBeVisible();
   await expect(page.locator('.game-menu-pane.open button',{hasText:'Full screen'})).toBeVisible();
   await tap(page,9);
   await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);

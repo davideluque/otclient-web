@@ -65,7 +65,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await expect(tag(1)).toHaveAttribute('data-held','true');
   await expect(tag(2)).toHaveAttribute('data-held','true');
   await expect(hud.locator('ul.on li[data-empty=true]')).toHaveCount(6);
-  await expect(hud.locator('.controller-hud-empty')).toHaveText('No spells here yet. Options → Controller spells');
+  await expect(hud.locator('.controller-hud-empty')).toHaveText('No hotkeys here yet. Options → Hotkeys');
   await shot('both-held-empty');
   await press(page,L1,false);
   await expect(hud.locator('strong').first()).toHaveText('L2');

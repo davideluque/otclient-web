@@ -23,7 +23,7 @@
 
 [data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
 
-/* Controller spells: a column for each button, a row for each held set. */
+/* Hotkeys: a column for each button, a row for each held set. */
 .pad-slots { display:grid; grid-template-columns:auto repeat(6,minmax(0,1fr)); align-items:center; justify-items:center }
 .pad-slots strong { padding-right:calc(10*var(--gp-u)); justify-self:start; white-space:nowrap }
 .pad-slots strong .gp-key { margin-right:calc(3*var(--gp-u)) }

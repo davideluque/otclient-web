@@ -239,17 +239,17 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(tester).toHaveCount(0);
     await expect(settings.locator('.settings-help')).toContainText('See what the game receives');
     await openRow('Spells that repeat while held');
-    const editor = await inFront('Controller spells','✕Select○Back');
+    const editor = await inFront('Hotkeys','✕Select○Back');
     await shot('spells');
     await select(page,'[data-pad-dialog]','L1 ✕: Empty');
-    await expect(editor.getByRole('heading')).toHaveText('Spell for L1 + ✕');
+    await expect(editor.getByRole('heading')).toHaveText('Hotkey for L1 + ✕');
     for (let i=0;i<8;i++) await tapStick(page,13);
     await expect(editor.locator('.pad-choices')).toHaveClass(/more-above.*more-below|more-below.*more-above/);
-    await inFront('Controller spells','✕Select○Back');
+    await inFront('Hotkeys','✕Select○Back');
     await shot('spell-picker');
     await tap(page,1);
-    await select(page,'[data-pad-dialog]','Stick and touchpad bindings');
-    await inFront('Controller spells','✕Select○Back');
+    await select(page,'[data-pad-dialog]','Taps, sticks and touchpad');
+    await inFront('Hotkeys','✕Select○Back');
     await shot('stick-bindings');
     await tap(page,1); await tap(page,1);
     await expect(selected(settings)).toContainText('Spells that repeat while held');
@@ -383,7 +383,7 @@ for (const width of [390,320]) {
       await page.screenshot({path:info.outputPath('settings-pad-'+width+'-'+i+'.png')}); await tap(page,5); }
     await tap(page,1);
     await tap(page,9);
-    await select(page,'.game-menu-pane.open','Controller spells');
+    await select(page,'.game-menu-pane.open','Hotkeys');
     const slot = page.locator('.pad-slots .gp-button').first();
     await expect(slot).toBeVisible();
     expect((await slot.boundingBox()).width).toBeGreaterThan(75);

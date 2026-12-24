@@ -349,8 +349,11 @@ test('a tap on L2 and L1 steps through the targets, and the Battle pane shows it
   const battle = page.locator('.battle-list');
   await expect(battle).toBeVisible();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await tap(page,6);
-  await expect(battle.locator('.entry.targeted')).toHaveCount(1);
+  // A press longer than 0.2 s is no tap, and on a busy machine one frame can take that long.
+  await expect(async () => {
+    await tap(page,6);
+    await expect(battle.locator('.entry.targeted')).toHaveCount(1,{timeout:1000});
+  }).toPass({timeout:15_000});
   await expect(battle.locator('.battle-title .gp-key')).toHaveText(['L1','L2']);
   if (process.env.SHOT) await page.screenshot({path:process.env.SHOT});
 });

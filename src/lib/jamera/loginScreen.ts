@@ -144,6 +144,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   const client = new GameClient(proxyUrl, events, protocol);
   if (opts.proxyProbe) client.setProxyProbe(opts.proxyProbe);
 
+  const serverName = server?.selected;
+  /** The character of this login played last: "Continue as". */
+  let lastCharacter: PlayedCharacter | null = null;
+  const explainRemember = () => { ui.rememberNote.hidden = !opts.remember?.password || !ui.remember.checked; };
   if (opts.remember) {
     const { password } = opts.remember;
     ui.rememberLabel.textContent = password ? 'Remember me on this TV' : 'Remember account on this TV';
@@ -152,12 +156,13 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (saved) {
       ui.accountInput.value = saved.account;
       if (password) ui.passwordInput.value = saved.password ?? '';
-      ui.remember.checked = true;
+      // Who saved only the account name before did not agree to a saved password.
+      ui.remember.checked = !password || saved.password !== null;
+      if (saved.character?.server === serverName) lastCharacter = saved.character;
     }
-    const explain = () => { ui.rememberNote.hidden = !password || !ui.remember.checked; };
-    explain();
+    explainRemember();
     ui.remember.addEventListener('change', () => {
-      explain();
+      explainRemember();
       if (!ui.remember.checked) forgetLogin();
     });
   }
@@ -171,19 +176,20 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   /** The character to enter with as soon as the list arrives ("Continue as"). */
   let goingOnAs: PlayedCharacter | null = null;
   /** The login that "Use another account" cleared, for Back. */
-  let setAside: { account: string; password: string } | null = null;
+  let setAside: { account: string; password: string; remember: boolean; lastCharacter: PlayedCharacter | null } | null = null;
   /** The player stopped the running login, so its end is no failure. */
   let cancelled = false;
   const view = (): LoginView => {
     const state = lastState;
     if (state === 'character_list') return 'characters';
     if (state !== 'disconnected') return state === 'queued' ? 'queue' : 'busy';
-    return knownLogin && !wantsForm && loadPlayed().length > 0 ? 'welcome' : 'form';
+    return knownLogin && !wantsForm && lastCharacter ? 'welcome' : 'form';
   };
   let shown: LoginView | null = null;
   function drawHints(): void {
     const back: Hint = [['circle'], shown === 'busy' ? 'Cancel' : 'Back'];
     const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'form' && setAside !== null;
+    ui.back.hidden = padInput() || !canGoBack || !ui.reconnectPanel.hidden || shown === 'busy';
     showHints(ui.hints, padInput() ? opts.buttonName?.() ?? null : null,
       [[['cross'], shown === 'characters' && ui.reconnectPanel.hidden ? 'Play' : 'Select'], ...canGoBack ? [back] : []]);
   }
@@ -199,8 +205,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.server.hidden = !server || next !== 'welcome' && next !== 'form';
     ui.container.classList.toggle('busy', next === 'busy');
     if (next === 'welcome') {
-      const [last] = loadPlayed();
-      ui.continue.replaceChildren(characterLabel('Continue as ' + last.name, last.level === undefined ? '' : 'Level ' + last.level));
+      const last = lastCharacter as PlayedCharacter;
+      const level = loadPlayed().find(c => c.name === last.name && c.world === last.world)?.level;
+      ui.continue.replaceChildren(characterLabel('Continue as ' + last.name, level === undefined ? '' : 'Level ' + level));
     }
     drawHints();
     if (changed && ui.reconnectPanel.hidden) select();
@@ -215,7 +222,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (!start) return;
     // A focused text field opens the keyboard of a phone or TV. The controller finds it by its mark.
     start.dataset.padStart = '';
-    if (!(start instanceof HTMLInputElement)) start.focus({ preventScroll: true });
+    // The death notice outlives the game and keeps the keys until it is closed.
+    if (!(start instanceof HTMLInputElement) && !document.activeElement?.closest('.death-dialog')) start.focus({ preventScroll: true });
     const list = start.closest<HTMLElement>('.gp-list');
     if (list) keepInView(list, start);
   }
@@ -223,21 +231,32 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     goingOnAs = as;
     ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
   }
-  ui.continue.addEventListener('click', () => { startLogin(loadPlayed()[0] ?? null); });
+  ui.continue.addEventListener('click', () => { startLogin(lastCharacter); });
   ui.choose.addEventListener('click', () => { startLogin(null); });
   ui.otherAccount.addEventListener('click', () => {
     wantsForm = true;
-    setAside = { account: ui.accountInput.value, password: ui.passwordInput.value };
+    setAside = { account: ui.accountInput.value, password: ui.passwordInput.value, remember: ui.remember.checked, lastCharacter };
+    lastCharacter = null;
+    ui.remember.checked = false; // Whoever comes next decides for themselves.
+    explainRemember();
     ui.accountInput.value = '';
     ui.passwordInput.value = '';
     draw();
   });
+  function remember(): void {
+    if (!opts.remember || !ui.remember.checked) return;
+    saveLogin({
+      account: ui.accountInput.value, password: opts.remember.password ? ui.passwordInput.value : null,
+      character: lastCharacter && { ...lastCharacter, server: serverName },
+    });
+  }
   function cancelLogin(): void {
     cancelled = true;
     forgetSelection();
     client.disconnect();
   }
   ui.cancel.addEventListener('click', cancelLogin);
+  ui.back.addEventListener('click', goBack);
   ui.hints.addEventListener('pad-input', event => {
     if ((event as CustomEvent<PadInputDetail>).detail.input !== 'back') return;
     event.preventDefault();
@@ -251,6 +270,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     else if (shown === 'form' && setAside) {
       ui.accountInput.value = setAside.account;
       ui.passwordInput.value = setAside.password;
+      ui.remember.checked = setAside.remember;
+      explainRemember();
+      lastCharacter = setAside.lastCharacter;
       setAside = null;
       wantsForm = false;
       clearError(ui);
@@ -382,7 +404,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (state === 'entering_game') reconnector.progress();
     if (state === 'in_game') {
       reconnector.entered();
-      if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName });
+      if (selectedCharacter) {
+        lastCharacter = { name: selectedCharacter.name, world: selectedCharacter.worldName };
+        rememberPlayed(lastCharacter);
+        remember();
+      }
       wantsForm = false;
       opts.onEnterGame?.(client, selectedCharacter);
     }
@@ -405,14 +431,14 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         lossReason = failure?.text ?? 'The server did not answer in time.';
         reconnector.failed(failure?.refusal);
       }
-    } else if (state === 'disconnected' && lastState === 'logging_in' && !cancelled) {
+    } else if (state === 'disconnected' && (lastState === 'logging_in' || lastState === 'entering_game' && selectedCharacter) && !cancelled) {
       // The server is off or restarting: it is tried again until it answers. A refusal needs the player.
       const failure = client.failure;
       if (failure?.refusal === undefined || failure.refusal === 'later') {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         clearError(ui);
         reconnector.lost();
-      } else {
+      } else if (lastState === 'logging_in') {
         wantsForm = true;
         retypePassword = true;
       }
@@ -428,9 +454,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   events.onCharacterList = (characters, _premiumDays, motd) => {
     knownLogin = true;
     setAside = null;
-    if (opts.remember && ui.remember.checked) {
-      saveLogin({ account: ui.accountInput.value, password: opts.remember.password ? ui.passwordInput.value : null });
-    }
+    // Another account may have been typed over the last one.
+    if (!characters.some(c => c.name === lastCharacter?.name && c.worldName === lastCharacter.world)) lastCharacter = null;
+    remember();
     const generation = selectionGeneration;
     const enter = async (char: CharacterInfo) => {
       try {
@@ -554,6 +580,7 @@ interface UiHandles {
   continue: HTMLButtonElement;
   choose: HTMLButtonElement;
   otherAccount: HTMLButtonElement;
+  back: HTMLButtonElement;
   rememberRow: HTMLElement;
   rememberLabel: HTMLElement;
   remember: HTMLInputElement;
@@ -605,6 +632,7 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
     continue: container.querySelector('[data-role=continue]')!,
     choose: container.querySelector('[data-role=choose]')!,
     otherAccount: container.querySelector('[data-role=other-account]')!,
+    back: container.querySelector('[data-role=back]')!,
     rememberRow: container.querySelector('.login-remember')!,
     rememberLabel: container.querySelector('.login-remember span')!,
     remember: container.querySelector('input[name=remember]')!,

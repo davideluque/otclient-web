@@ -2,10 +2,15 @@
  * What this device remembers for coming back. The saved login is plain text in the page's own
  * storage: the player turns it on, is told so, and turning it off erases it.
  */
-const ACCOUNT = 'jamera.tv.account', PASSWORD = 'jamera.tv.password', PLAYED = 'jamera.characters';
+const ACCOUNT = 'jamera.tv.account', PASSWORD = 'jamera.tv.password', CHARACTER = 'jamera.tv.character', PLAYED = 'jamera.characters';
 const MOST_CHARACTERS = 30;
 
-export interface SavedLogin { account: string; password: string | null }
+export interface SavedLogin {
+  account: string;
+  password: string | null;
+  /** Who this account played last, and on which server. */
+  character: { name: string; world: string; server?: string } | null;
+}
 
 /** A character played on this device, with what was last seen of it. */
 export interface PlayedCharacter { name: string; world: string; level?: number }
@@ -13,15 +18,23 @@ export interface PlayedCharacter { name: string; world: string; level?: number }
 export function loadLogin(): SavedLogin | null {
   try {
     const account = localStorage.getItem(ACCOUNT);
-    return account === null ? null : { account, password: localStorage.getItem(PASSWORD) };
+    if (account === null) return null;
+    let character = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(CHARACTER) ?? 'null');
+      if (typeof saved?.name === 'string' && typeof saved.world === 'string') character = saved;
+    } catch { /* Then there is nobody to continue as. */ }
+    return { account, password: localStorage.getItem(PASSWORD), character };
   } catch { return null; }
 }
 
-export function saveLogin({ account, password }: SavedLogin): void {
+export function saveLogin({ account, password, character }: SavedLogin): void {
   try {
     localStorage.setItem(ACCOUNT, account);
     if (password === null) localStorage.removeItem(PASSWORD);
     else localStorage.setItem(PASSWORD, password);
+    if (character) localStorage.setItem(CHARACTER, JSON.stringify(character));
+    else localStorage.removeItem(CHARACTER);
   } catch { /* Storage disabled: the player types it again. */ }
 }
 
@@ -29,6 +42,7 @@ export function forgetLogin(): void {
   try {
     localStorage.removeItem(PASSWORD);
     localStorage.removeItem(ACCOUNT);
+    localStorage.removeItem(CHARACTER);
   } catch { /* Nothing was saved. */ }
 }
 

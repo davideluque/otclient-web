@@ -672,6 +672,89 @@ describe('coming back', () => {
     expect(login).toHaveBeenLastCalledWith('1', 'pw');
   });
 
+  it('does not start saving a password for someone who saved only the account name', () => {
+    localStorage.setItem('jamera.tv.account', '1');
+    mount();
+    expect(field('account').value).toBe('1');
+    expect(field('remember').checked).toBe(false);
+    field('password').value = 'pw';
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada');
+    expect(localStorage.getItem('jamera.tv.password')).toBeNull();
+  });
+
+  it('asks the next account anew whether to save its password', async () => {
+    await firstTime(true);
+    state('disconnected');
+    role('other-account').click();
+    expect(field('remember').checked).toBe(false);
+    expect(role('remember-note').hidden).toBe(true);
+    field('account').value = '2';
+    field('password').value = 'second';
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Cy');
+    expect(JSON.stringify({ ...localStorage })).not.toContain('second');
+    expect(localStorage.getItem('jamera.tv.password')).toBe('pw');
+  });
+
+  it('continues only as a character of the saved account', async () => {
+    await firstTime(true);
+    state('disconnected');
+    role('other-account').click();
+    field('account').value = '2';
+    field('password').value = 'second';
+    field('remember').click();
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Cy');
+    mounted.unmount();
+    mount();
+    expect(role('welcome').hidden).toBe(true);
+    expect(field('account').value).toBe('2');
+  });
+
+  it('tries again when the game server does not answer, with the same character', async () => {
+    await firstTime(true);
+    state('disconnected');
+    role('choose').click();
+    list('Ada', 'Bo');
+    root.querySelectorAll<HTMLButtonElement>('.characters button')[0].click();
+    await Promise.resolve();
+    state('entering_game');
+    failure = { text: 'The server cannot be reached.' };
+    state('disconnected');
+    expect(role('reconnect-panel').hidden).toBe(false);
+    failure = null;
+    await vi.advanceTimersByTimeAsync(20_000);
+    list('Ada', 'Bo');
+    await Promise.resolve();
+    expect(select).toHaveBeenLastCalledWith(char('Ada'));
+  });
+
+  it('leaves the keys to the death notice', async () => {
+    await firstTime(true);
+    const notice = document.createElement('div');
+    notice.className = 'death-dialog';
+    const button = notice.appendChild(document.createElement('button'));
+    document.body.appendChild(notice);
+    button.focus();
+    state('disconnected');
+    expect(role('welcome').hidden).toBe(false);
+    expect(document.activeElement).toBe(button);
+    notice.remove();
+  });
+
+  it('has a Back button for the mouse in the list', async () => {
+    await firstTime(true);
+    state('disconnected');
+    expect(role('back').hidden).toBe(true);
+    role('choose').click();
+    list();
+    expect(role('back').hidden).toBe(false);
+    const leave = vi.spyOn(mounted.client, 'disconnect');
+    role('back').click();
+    expect(leave).toHaveBeenCalled();
+  });
+
   it('shows the form with the reason when the saved password is wrong now', async () => {
     await firstTime(true);
     state('disconnected');

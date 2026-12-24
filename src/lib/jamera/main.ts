@@ -44,6 +44,8 @@ import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
+import type { HotkeyOwner } from '../gamepad/hotkeyOwner';
+import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
 import { loadSpellSlots, saveSpellSlots } from '../spells';
@@ -148,6 +150,8 @@ let logoutIntent: LogoutIntent | null = null;
 // Jamera closes the socket after a death; the death dialog already explains it.
 let diedThisSession = false;
 let removedThisSession = false;
+/** Whose hotkeys the controller uses, also when it is connected in the middle of a game. */
+let hotkeyOwner: HotkeyOwner | null = null;
 // Issue #474: a server that drops the player's creature but keeps the socket
 // open would otherwise strand the player on an empty world.
 let teardownSelfRemoval: (() => void) | null = null;
@@ -167,7 +171,7 @@ function loadController(firstPad?: number) {
       const { chat } = login.client.getProtocol();
       login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
     }, firstPad, inputChanged: updateBigScreen, openMap, closeMap});
-    if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
+    if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); bindPadWorld?.(); controller.stampMenu(); }
     updateBigScreen();
     settingsPane?.refresh();
     login.refresh();
@@ -452,7 +456,12 @@ const login = mountLoginScreen(root, {
     }, () => readManualDirection() !== null);
     teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
-    controller?.enter(teardownCombat);
+    hotkeyOwner = character ? {
+      id: activeVersion.profileVersion + '/' + character.name,
+      level: () => teardownStats?.level ?? null,
+      people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
+    } : null;
+    controller?.enter(teardownCombat, hotkeyOwner);
     teardownChat?.destroy();
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
       world.getAllCreatures(), client.getProtocol().creature.isNpcId);

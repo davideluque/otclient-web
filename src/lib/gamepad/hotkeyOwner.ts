@@ -1,0 +1,50 @@
+import { parseHotkey } from '../hotkey';
+import { SPELLS, type SpellDef, type Vocation } from '../spells';
+import { namedAction } from './actions';
+
+/** The character the hotkeys belong to, and the players a spell can be for. */
+export interface HotkeyOwner {
+  /** Server and name: what the hotkeys are saved under. */
+  id: string;
+  level(): number | null;
+  people(): People;
+}
+export interface People {
+  party: string[];
+  nearby: string[];
+  vip: { name: string; online: boolean }[];
+}
+
+const vocationNames: Readonly<Record<Vocation, string>> = {
+  knight: 'Knight', paladin: 'Paladin', druid: 'Druid', sorcerer: 'Sorcerer', monk: 'Monk', none: 'No vocation yet',
+};
+export const vocationName = (vocation: Vocation): string => vocationNames[vocation];
+/** The vocations this server's spells know; empty where its list does not say. */
+export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Vocation[])
+  .filter(vocation => SPELLS.some(spell => spell.vocations?.includes(vocation)));
+
+const key = (owner: HotkeyOwner): string => 'jamera.vocation:' + owner.id;
+/** The server never says it, so the player is asked once. */
+export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
+  if (!owner) return null;
+  try {
+    const saved = localStorage.getItem(key(owner));
+    return vocations.find(vocation => vocation === saved) ?? null;
+  } catch { return null; }
+}
+export function saveVocation(owner: HotkeyOwner, vocation: Vocation): void {
+  try { localStorage.setItem(key(owner), vocation); } catch { /* Asked again next time. */ }
+}
+
+export const canLearn = (spell: SpellDef, vocation: Vocation | null): boolean =>
+  !vocation || !spell.vocations || spell.vocations.includes(vocation);
+
+/** Why this character cannot use a hotkey now, in a word or two; null when it can. */
+export function whyNot(binding: string, vocation: Vocation | null, level: number | null): string | null {
+  if (!binding || namedAction(binding)) return null;
+  const { spell, text } = parseHotkey(binding);
+  if (text !== undefined) return null;
+  if (!spell) return 'Not on this server';
+  if (!canLearn(spell, vocation)) return 'Other vocation';
+  return level !== null && (spell.level ?? 0) > level ? 'Level ' + spell.level : null;
+}

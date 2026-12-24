@@ -10,6 +10,8 @@ import type { GameClient } from '../net/common/GameClient';
  */
 export interface VipBindingHandle {
   readonly list: VipListHandle;
+  /** Everybody on the list. */
+  people(): { name: string; online: boolean }[];
   destroy(): void;
 }
 
@@ -61,6 +63,7 @@ export function bindVip(client: GameClient, parent: HTMLElement = document.body)
 
   return {
     list,
+    people: () => [...entries.values()],
     destroy: () => {
       dispatcher.off(op.VipState);
       dispatcher.off(op.VipLogin);

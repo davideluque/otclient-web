@@ -1,5 +1,6 @@
 import './hud.css';
 import { keyBadge } from '../ui/gamePanel';
+import { createIcon } from '../ui/icon';
 import { spellByWords, spellIconUrl } from '../spells';
 import { emptySetHint, spellSetsTip } from '../controllerHints';
 import { actionIconUrl } from './actionIcons';
@@ -14,7 +15,7 @@ const FRESH_MS = 300;
 
 const stroke = 'fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
 const svg = (body: string) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
-const DROP = svg('<path fill="currentColor" d="M12 2.5c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z"/>');
+const DROP = [{ d: 'M12 2.5c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z' }];
 /** PlayStation's symbols, drawn: the font's own differ in size and weight. */
 const symbols: Partial<Record<Button, string>> = {
   cross: svg(`<path ${stroke} d="M6 6l12 12M18 6L6 18"/>`),
@@ -71,7 +72,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
       part(item, 'pad-shade', 'i');
       sweep.append(...['span', 'span', 'b'].map(tag => document.createElement(tag)));
       const seconds = part(item, 'pad-seconds');
-      part(item, 'pad-drop').innerHTML = DROP;
+      part(item, 'pad-drop').append(createIcon(DROP));
       part(item, 'pad-glow', 'i');
       const held = said(item), key = part(item, 'pad-key'), label = said(item);
       return {el: item, art, held, key, label, seconds, sweep, words: null, spell: false, until: 0};

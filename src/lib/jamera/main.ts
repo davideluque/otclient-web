@@ -261,7 +261,8 @@ const login = mountLoginScreen(root, {
   } : undefined,
   proxyProbe,
   remember: tvMode ? { password: import.meta.env.MODE === 'tv' } : undefined,
-  buttonName: () => controller?.buttonName ?? null,
+  // A browser reports a controller only after its first button press: no button is named before (#852).
+  buttonName: () => controller?.hasDevice ? controller.buttonName : null,
   clientVersion,
   profileVersion,
   rsaModulus,

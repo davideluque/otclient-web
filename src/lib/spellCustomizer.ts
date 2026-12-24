@@ -1,5 +1,5 @@
 import { watchFade } from './ui/gamePanel';
-import { SPELLS, SPELL_SLOT_COUNT, spellByWords, spellIconUrl, type SpellDef } from './spells';
+import { SPELLS, SPELL_SLOT_COUNT, spellByWords, spellIconUrl, spellSymbol, type SpellDef } from './spells';
 import { makeDraggable } from './draggable';
 
 /**
@@ -80,11 +80,11 @@ function iconEl(def: SpellDef): HTMLElement {
     img.draggable = false;
     img.addEventListener('error', () => {
       img.remove();
-      icon.textContent = def.icon;
+      icon.textContent = spellSymbol(def);
     });
     icon.appendChild(img);
   } else {
-    icon.textContent = def.icon;
+    icon.textContent = spellSymbol(def);
   }
   return icon;
 }
@@ -159,8 +159,8 @@ export function createSpellCustomizer(
     // appears exactly once — the house commands sit at the registry's
     // tail and would otherwise reopen a second "Instant" section.
     const groups: Array<{ title: string; spells: SpellDef[] }> = [
-      { title: 'Instant', spells: SPELLS.filter((s) => !s.conjure) },
-      { title: 'Conjure & runes', spells: SPELLS.filter((s) => s.conjure) },
+      { title: 'Instant', spells: SPELLS.filter((s) => s.group !== 'conjure') },
+      { title: 'Conjure & runes', spells: SPELLS.filter((s) => s.group === 'conjure') },
     ];
     for (const { title, spells } of groups) {
       const head = document.createElement('div');

@@ -1,7 +1,7 @@
 import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
 import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '../spellBar';
-import { loadSpellSlots, spellByWords, spellIconUrl } from '../spells';
+import { loadSpellSlots, spellByWords, spellIconUrl, spellSymbol } from '../spells';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
 import type { GameClient } from '../net/common/GameClient';
 import type { GameWorld } from '../GameWorld';
@@ -72,7 +72,7 @@ function slotSpells(): BarSpell[] {
     const def = spellByWords(words);
     return {
       id: words,
-      label: def ? `${def.icon} ${def.name.split(' ')[0]}` : words,
+      label: def ? `${spellSymbol(def)} ${def.name.split(' ')[0]}` : words,
       disabledReason: def?.parameter ? `Requires ${def.parameter}. Cast from chat.` : undefined,
       iconUrl: def ? spellIconUrl(def) : null,
       cooldownMs: def?.cooldownMs ?? 2000,

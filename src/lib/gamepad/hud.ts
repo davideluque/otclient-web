@@ -1,7 +1,7 @@
 import './hud.css';
 import { keyBadge } from '../ui/gamePanel';
 import { createIcon } from '../ui/icon';
-import { spellByWords, spellIconUrl } from '../spells';
+import { spellByWords, spellIconUrl, spellSymbol } from '../spells';
 import { emptySetHint, spellSetsTip } from '../controllerHints';
 import { actionIconUrl } from './actionIcons';
 import { namedAction } from './actions';
@@ -129,7 +129,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     } else if (words) {
       const glyph = part(slot.art, 'glyph');
       glyph.setAttribute('aria-hidden', 'true');
-      glyph.dataset.glyph = spell?.icon ?? '•';
+      glyph.dataset.glyph = spell ? spellSymbol(spell) : '•';
     }
   }
 

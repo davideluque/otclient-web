@@ -20,7 +20,7 @@ const CHAT: ServerTextRoute = { notice: false, preview: true, history: true };
 const HISTORY_ONLY: ServerTextRoute = { notice: false, preview: false, history: true };
 
 /** What fits the notice's one line on a TV. */
-const NOTICE_MAX = 52;
+export const NOTICE_MAX = 52;
 /** Sign and book text the server appends to a Look (item.cpp allowDistRead). */
 const READ_TEXT = /(?:You read: |\bwrote(?: on [^:\n]+)?: )/;
 

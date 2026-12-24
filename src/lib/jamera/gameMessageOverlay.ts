@@ -1,6 +1,6 @@
 import '../ui/gamePanel.css';
 import type { TextMessageKind } from '../net/common/types';
-import { isReadText } from '../chat/serverTextRouting';
+import { isReadText, NOTICE_MAX } from '../chat/serverTextRouting';
 import { font, radius, space, zIndex } from '../ui/tokens';
 
 export interface GameMessageOverlayHandle {
@@ -16,9 +16,9 @@ const REPEAT_MS = 2000;
 const READ_MIN_MS = 4500;
 const READ_MAX_MS = 20000;
 
-/** Sign text stays long enough to read from the sofa: a base plus time per character. */
+/** Long text stays long enough to read from the sofa: a base plus time per character. */
 function messageTtl(reading: boolean, text: string): number {
-  if (!reading) return MESSAGE_TTL_MS;
+  if (!reading && text.length <= NOTICE_MAX) return MESSAGE_TTL_MS;
   return Math.min(READ_MAX_MS, Math.max(READ_MIN_MS, 1500 + text.length * 70));
 }
 
@@ -58,6 +58,8 @@ function ensureStyles(): void {
       font-size: 1.05rem; line-height: 1.35; white-space: pre-wrap; overflow-wrap: break-word; overflow-wrap: anywhere;
       max-height: 40vh; overflow: hidden; background: rgba(0,0,0,0.74);
     }
+    /* The game's own longer notes stand nowhere else, so they are shown in full. */
+    .game-message-overlay .message.long { white-space: normal; }
     @keyframes game-message-in { from { opacity: 0; transform: translateY(4px); } }
   `;
   document.head.appendChild(style);
@@ -96,7 +98,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       if (repeated) return;
       const reading = isReadText(messageClass, text);
       const message = document.createElement('div');
-      message.className = `message ${classNameFor(messageClass)}${reading ? ' reading' : ''}`;
+      message.className = `message ${classNameFor(messageClass)}${reading ? ' reading' : text.length > NOTICE_MAX ? ' long' : ''}`;
       message.textContent = text;
       el.classList.toggle('reading', reading);
       el.style.bottom = '';

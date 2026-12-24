@@ -72,6 +72,15 @@ describe('game message overlay', () => {
     overlay.destroy();
   });
 
+  it('shows the game\'s own longer notes in full', () => {
+    const overlay = createGameMessageOverlay();
+    overlay.show('consoleOrange', 'Full screen was refused by the browser. Press F11 or use the menu of the browser.');
+    expect(overlay.el.querySelector('.long')).not.toBeNull();
+    overlay.show('statusSmall', 'There is no way.');
+    expect(overlay.el.querySelector('.long')).toBeNull();
+    overlay.destroy();
+  });
+
   it('stands above the Talk panel while that is open', () => {
     const overlay = createGameMessageOverlay();
     const talk = document.body.appendChild(document.createElement('section'));

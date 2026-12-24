@@ -42,7 +42,7 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
     expect(reminder).toBeVisible(),
     character.click(),
   ]);
-  await page.clock.fastForward(5000);
+  await page.clock.fastForward(20_000); // A long note stays as long as it takes to read.
   expect(await reminder.count()).toBe(0);
   await page.waitForFunction(() => window.jameraPixi?.stage.children[0]?.children.length);
 

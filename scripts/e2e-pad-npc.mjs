@@ -34,8 +34,9 @@ async function walkEastTo(page, x) {
   const at = () => page.evaluate(() => window.jameraWorld.playerX);
   for (let from = await at(); from < x; from = await at()) {
     await tap(page, 15);
-    await page.waitForFunction(from => window.jameraWorld.playerX > from, from);
-    await page.waitForTimeout(600);
+    // A press can fall in the frame in which the game takes over the controller: press again then.
+    const moved = await page.waitForFunction(from => window.jameraWorld.playerX > from, from, {timeout:2500}).then(() => true, () => false);
+    if (moved) await page.waitForTimeout(600);
   }
   return page.evaluate(() => window.jameraWorld.playerX);
 }

@@ -15,7 +15,7 @@ const MARK_MS = 250;
 const HIT_MS = 3000;
 
 /** `item`: what fell. Anything else that opens on that tile later is not this body. */
-export interface Body extends WirePosition { readonly at: number; mine: boolean; readonly item: number | undefined }
+export interface Body extends WirePosition { readonly at: number; mine: boolean; readonly item: number }
 
 /**
  * The bodies the player may loot with the attack button (#770). 8.60 marks
@@ -43,9 +43,9 @@ export function trackLootBodies(world: GameWorld, interactions: InteractionsHand
     targeted.delete(id);
     const mine = world.mayLootAt({ x, y, z }) ?? (attacked || world.earnedExperience());
     if (mine || attacked) killedAt = now;
-    const { use, useTarget } = interactions.describeTile({ x, y, z });
-    if (use !== 'open') return; // It left no body.
-    bodies = [{ x, y, z, at: now, mine, item: useTarget?.thingId }, ...bodies.filter(body => !at(body, { x, y, z }))];
+    const found = openable({ x, y, z });
+    if (!found) return; // It left no body.
+    bodies = [{ x, y, z, at: now, mine, item: found.thingId }, ...bodies.filter(body => !at(body, { x, y, z }))];
   }
   world.onCreatureDied = died;
 
@@ -57,9 +57,13 @@ export function trackLootBodies(world: GameWorld, interactions: InteractionsHand
     return false;
   }
 
+  function openable(position: WirePosition) {
+    const { use, useTarget, body } = interactions.describeTile(position);
+    return use === 'open' ? useTarget : body;
+  }
+
   function there(body: Body): boolean {
-    const { use, useTarget } = interactions.describeTile(body);
-    return use === 'open' && useTarget?.thingId === body.item;
+    return openable(body)?.thingId === body.item;
   }
 
   /** Once per frame, before `next`. */

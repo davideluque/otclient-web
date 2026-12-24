@@ -28,17 +28,16 @@ export const parseTileReplace = readers.parseTileReplace;
 /**
  * 0x6A payload after the position (sendAddTileItem :5176-5192,
  * sendAddCreature :5300-5310): `U8 stackpos`, then an item or a creature
- * block. GameWorld inserts by stack priority, which is how the server
- * computed that stackpos, so it is read past.
+ * block.
  */
-export function parseTileAdd(packet: InputPacket): MapThing {
-  packet.getU8(); // stackpos
+export function parseTileAdd(packet: InputPacket): { thing: MapThing; stackPos: number } {
+  const stackPos = packet.getU8();
   const peek = packet.peekU16();
   if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
     packet.getU16();
-    return { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) };
+    return { stackPos, thing: { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) } };
   }
-  return { kind: 'item', item: parseItem(packet) };
+  return { stackPos, thing: { kind: 'item', item: parseItem(packet) } };
 }
 
 /**

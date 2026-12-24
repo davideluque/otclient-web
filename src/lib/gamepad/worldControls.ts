@@ -187,12 +187,25 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (!target) return;
     const {position,tile,monsterId} = target;
     const entries: ActionSheetAction[] = [];
-    if (tile.use === 'open' && tile.inReach && containerOpened) {
+    const useEntry = () => {
+      if (!tile.use || !tile.inReach) return;
+      const named = tile.useTarget;
+      entries.push({label:tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'), onSelect:() => {
+        // Only the object the menu named: a moved corpse must not turn into eating what lay under it.
+        const now = interactions.describeTile(position).useTarget;
+        if (named && now?.thingId === named.thingId && now.stackPos === named.stackPos) {
+          interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
+        }
+      }});
+    };
+    // The way up or down comes before the body that lies on it.
+    if (tile.body) useEntry();
+    if ((tile.use === 'open' || tile.body) && tile.inReach && containerOpened) {
       const snapshot = world.getTile(position.x,position.y,position.z)?.items.slice();
       entries.push({label:'Loot all',onSelect:() => {
         const current = world.getTile(position.x,position.y,position.z)?.items;
         if (snapshot && current && current.length === snapshot.length && current.every((item,i) => item === snapshot[i])) {
-          interactions.useTile(position,(id,itemId) => containerOpened(id,position,true,itemId));
+          interactions.openTile(position,(id,itemId) => containerOpened(id,position,true,itemId));
         }
       }});
     }
@@ -205,16 +218,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       const npc = nearby;
       entries.push({label:'Talk to ' + npc.name,onSelect:() => { if (canHear(npc.id)) talk({id:npc.id, name:npc.name}); }});
     }
-    if (tile.use && tile.inReach) {
-      const named = tile.useTarget;
-      entries.push({label:tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'), onSelect:() => {
-        // Only the object the menu named: a moved corpse must not turn into eating what lay under it.
-        const now = interactions.describeTile(position).useTarget;
-        if (named && now?.thingId === named.thingId && now.stackPos === named.stackPos) {
-          interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
-        }
-      }});
-    }
+    if (!tile.body) useEntry();
     if (tile.canUseWith) entries.push({label:'Use with…',onSelect:() => interactions.armTileUseWith(position)});
     if (tile.canLook) entries.push({label:'Look',onSelect:() => interactions.lookAtTile(position)});
     if (tile.canRotate) entries.push({label:'Rotate',onSelect:() => interactions.rotateTile(position)});
@@ -325,7 +329,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   const inFight = () => fighting;
   /** Open the body the attack button offers; its window reports to `opened`. */
   function openBody(position: WirePosition, opened: (id: number, itemId: number) => void): void {
-    if (interactions.describeTile(position).use === 'open') interactions.useTile(position, opened);
+    interactions.openTile(position, opened);
   }
   return {press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,openBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); }};
 }

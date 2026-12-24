@@ -164,7 +164,7 @@ it('offers Rotate only when the aimed tile reports a rotatable item', () => {
 });
 
 /** World stub whose tiles can change between frames; front is east (101,100). */
-function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatures: Spot[] = []) {
+function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatures: Spot[] = [], containerOpened?: () => void) {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const sam = {id:77, name:'Sam', x:101, y:100, z:7};
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0, tileRevision: 0, creatureRevision: 0, playerCreatureId: 1,
@@ -177,7 +177,7 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const interactions = { describeTile: describe, useTile, lookAtTile } as unknown as InteractionsHandle;
   const combat = {attackTarget, targetId};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
-    combat as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id === 5);
+    combat as unknown as CombatBindingHandle, containerOpened, undefined, undefined, id => id === 5);
   const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, r3, false, now); };
   const at = (now: number) => clock.mockReturnValue(now);
   return {controls, world, tiles, frame, at, useTile, lookAtTile, attackTarget, combat};
@@ -267,6 +267,20 @@ it('offers the other tile’s action on hold: a door in front keeps Climb underf
   [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Climb underfoot')!.click();
   expect(t.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
   t.controls.destroy();
+});
+
+it('climbs from a ladder with a body on it or in front, and lists both on hold', () => {
+  const t = live({'100,100': {use:'use', useVerb:'Climb', useTarget:{thingId:9, stackPos:1}, body:{thingId:8, stackPos:2}},
+    '101,100': {use:'open', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}}, 0, [], () => {});
+  expect(t.frame(400)).toContain('R3 · Climb');
+  t.controls.options();
+  expect(sheetLabels().slice(0, 2)).toEqual(['Climb', 'Loot all']);
+  expect(sheetLabels()).toContain('Open ahead');
+  t.controls.destroy();
+  vi.restoreAllMocks();
+  const npc = live({...ladderUnder, '101,100': {creatureId:77, use:'open', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}});
+  expect(npc.frame(400)).toBe('R3 · Talk: Sam');
+  npc.controls.destroy();
 });
 
 // #713 review fixes.

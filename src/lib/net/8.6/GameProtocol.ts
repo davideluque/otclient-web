@@ -217,6 +217,7 @@ export class GameProtocol implements GameProtocolSpec {
     this.actions = {
       buildLookAt: buildLookAtPacket,
       buildUseItem: buildUseItemPacket,
+      usesSentStack: true, // Tile::getUseItem
       groundUseStack,
       buildUseItemWith: buildUseItemWithPacket,
       buildUpdateTextWindow: buildUpdateTextWindowPacket,

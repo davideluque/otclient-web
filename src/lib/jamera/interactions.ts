@@ -3,7 +3,7 @@ import { getPlayArea } from './viewport';
 import { debugConsole } from '../debugConsole';
 import type { Application } from 'pixi.js';
 import type { GameClient } from '../net/common/GameClient';
-import type { MapTileItem, WalkDirection, WirePosition } from '../net/common/types';
+import type { MapTile, MapTileItem, WalkDirection, WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import { DatAttr, type ThingType } from '../dat';
 import { findWalkRoute } from './autowalk';
@@ -41,6 +41,8 @@ export interface InteractionsHandle {
   useVerbOf(itemId: number): UseVerb | null;
   /** Use a reachable container or tap-useable item; never start a walk. */
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
+  /** Open the reachable container or body on a tile, also when Use climbs there. */
+  openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
   /** Hands a whole route to the server, which walks it. */
   walkRoute(route: WalkDirection[]): void;
@@ -86,6 +88,8 @@ export interface TileActions {
   useVerb?: UseVerb | null;
   /** The server's Use target, so a press can check it is still the same thing. */
   useTarget?: { thingId: number; stackPos: number } | null;
+  /** A container or body lying on the ladder that Use climbs. */
+  body?: { thingId: number; stackPos: number } | null;
   /** The thing Look describes is a sign, blackboard or other distance-readable. */
   readable?: boolean;
   /** That readable thing, so a press can check it is still the same sign. */
@@ -429,10 +433,25 @@ export function bindInteractions(
     return displacedCreature(clientX, clientY) ?? topCreatureAtTile(worldTileAtPointer(clientX, clientY));
   }
 
+  /** The way up or down on this tile where the server lets it be used below a body, or -1. */
+  function climbStackPos(tile: Readonly<MapTile>): number {
+    if (!protocol.actions.usesSentStack) return -1;
+    return tile.things.findIndex((thing) => thing.kind === 'item' && useVerbOf(thing.item.id) === 'Climb');
+  }
+
+  function bodyOnLadder(position: WirePosition): ThingRef | null {
+    const tile = world.getTile(position.x, position.y, position.z);
+    if (!tile || climbStackPos(tile) < 0) return null;
+    const stackPos = tile.things.findIndex((thing) => thing.kind === 'item' && isContainerItem(thing.item.id));
+    const thing = tile.things[stackPos];
+    return thing?.kind === 'item' ? { position, thingId: thing.item.id, stackPos } : null;
+  }
+
   function directUseItem(position: WirePosition): (ThingRef & { verb: UseVerb | null }) | null {
     const tile = world.getTile(position.x, position.y, position.z);
     if (!tile) return null;
-    const stackPos = world.groundUseStackPos(tile, hasServerAction);
+    const climb = climbStackPos(tile);
+    const stackPos = climb < 0 ? world.groundUseStackPos(tile, hasServerAction) : climb;
     if (stackPos === null) return null;
     const thing = tile.things[stackPos];
     if (thing.kind !== 'item') return null;
@@ -487,6 +506,7 @@ export function bindInteractions(
       loaded: world.getTile(position.x, position.y, position.z) !== undefined,
       useVerb: useable?.verb ?? null,
       useTarget: useable ? { thingId: useable.thingId, stackPos: useable.stackPos } : null,
+      body: bodyOnLadder(position),
       readable,
       lookTarget: readable ? look : null,
       inReach: isWithinReach(position),
@@ -505,6 +525,12 @@ export function bindInteractions(
 
   function useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean {
     return isWithinReach(position) && sendUseItem(directUseItem(position),onContainer);
+  }
+
+  function openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean {
+    if (!isWithinReach(position)) return false;
+    const body = bodyOnLadder(position);
+    return body ? sendUseItem(body, onContainer) : describeTile(position).use === 'open' && useTile(position, onContainer);
   }
 
   function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {
@@ -929,7 +955,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, lookAtTile, walkRoute, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, openTile, lookAtTile, walkRoute, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     get useWithItem() { return armedUseWith?.thingId ?? null; },
     armUseWith, armTileUseWith,

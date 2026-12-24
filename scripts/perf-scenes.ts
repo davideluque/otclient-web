@@ -90,19 +90,19 @@ class Player {
   }
 }
 
-interface Scene { name: string; at: 'town' | 'field'; people?: number; monsters?: number; fight?: number; play(p: Player, place: Place): Promise<Record<string, number> | void> }
+interface Scene { name: string; at: 'town' | 'field'; people?: number; monsters?: number; fight?: number; walks?: true; play(p: Player, place: Place): Promise<Record<string, number> | void> }
 const REACH = 11;
 const walkLane = (p: Player, place: Place, ms: number, meanwhile?: (t: number) => Promise<void>) => p.walk(ms, place.x - REACH, place.x + REACH, meanwhile);
 
 const SCENES: Scene[] = [
   { name: 'standing', at: 'field', play: () => wait(6000) },
-  { name: 'haste', at: 'town', people: 12, async play(p, place) {
+  { name: 'haste', at: 'town', people: 12, walks: true, async play(p, place) {
     let cast = false;
     await walkLane(p, place, 11000, async t => { if (!cast && t > 1500) { cast = true; await p.say('utani hur'); } });
   } },
-  { name: 'town', at: 'town', people: 40, play: (p, place) => walkLane(p, place, 10000) },
-  { name: 'monsters', at: 'field', monsters: 50, play: (p, place) => walkLane(p, place, 10000) },
-  { name: 'fight', at: 'field', monsters: 50, fight: 1000, play: (p, place) => walkLane(p, place, 10000) },
+  { name: 'town', at: 'town', people: 40, walks: true, play: (p, place) => walkLane(p, place, 10000) },
+  { name: 'monsters', at: 'field', monsters: 50, walks: true, play: (p, place) => walkLane(p, place, 10000) },
+  { name: 'fight', at: 'field', monsters: 50, fight: 1000, walks: true, play: (p, place) => walkLane(p, place, 10000) },
   { name: 'panels', at: 'field', monsters: 30, fight: 1000, async play(p) {
     for (let i = 0; i < 2; i++) {
       await p.tap(TOUCHPAD); await wait(900); await p.tap(CIRCLE); await wait(500);
@@ -110,7 +110,7 @@ const SCENES: Scene[] = [
       p.server.openShop(); await wait(1200); await p.tap(CIRCLE); await wait(500);
     }
   } },
-  { name: 'press', at: 'field', monsters: 20, async play(p) {
+  { name: 'press', at: 'field', monsters: 20, walks: true, async play(p) {
     // From the stick to the first moved picture, standing still before each.
     const delays: number[] = [];
     for (let i = 0; i < 12; i++) {
@@ -169,7 +169,9 @@ async function measure(p: Player, scene: Scene, world: SceneWorld, runName: stri
   await reset();
   if (process.env.PROFILE) { await p.cdp.send('Profiler.enable'); await p.cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await p.cdp.send('Profiler.start'); }
   const before = await metrics(p.cdp), start = performance.now();
+  const walked = server.steps.made;
   const extra = await scene.play(p, place) ?? {};
+  if (scene.walks && server.steps.made - walked < 5) throw new Error('The player did not walk in "' + scene.name + '"');
   const seconds = (performance.now() - start) / 1000, after = await metrics(p.cdp), seen = await reset();
   server.fight(0);
   if (process.env.PROFILE) writeFileSync(`${process.env.PROFILE}/${scene.name}-${runName}.cpuprofile`, JSON.stringify((await p.cdp.send('Profiler.stop')).profile));
@@ -216,6 +218,7 @@ async function run(dist: string, world: SceneWorld, scenes: Scene[], runName: st
     server.link = { rttMs: env('RTT', 0), jitterMs: env('JITTER', 0), hiccupMs: env('HICCUP', 0), hiccupEveryMs: env('HICCUP', 0) ? 5000 : 0 };
     const out: Record<string, Sample> = {};
     const p = new Player(page, cdp, server);
+    await p.tap(CIRCLE); // The game takes a controller into use at its first press.
     for (const scene of scenes) {
       out[scene.name] = { ...await measure(p, scene, world, runName), usable: Math.round(usable), entered: Math.round(entered) };
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/scene-${scene.name}.png` });

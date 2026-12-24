@@ -124,9 +124,10 @@ export function createNameplate(
       fontSize: 9,
       fontWeight: 'bold',
       fill: colorForPercent(healthPercent),
-      stroke: { color: 0x000000, width: 2 },
+      // Pointed corners would put spikes on letters like M and W.
+      stroke: { color: 0x000000, width: 2, join: 'round' },
     }),
-  });
+  }, true);
   nameText.anchor.set(0.5, 1);
   nameText.y = -NAME_GAP;
   container.addChild(nameText, bar);

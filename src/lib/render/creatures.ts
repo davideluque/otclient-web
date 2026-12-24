@@ -52,7 +52,7 @@ export function creatureDrawnAt(
 }
 
 interface CreatureSlot {
-  /** Body sprites first, then the attack marker when shown. */
+  /** Body sprites first, then the attack marker when it is not in the plate layer. */
   node: Container;
   /** What the body children show; '' when nothing is drawn. */
   bodyKey: string;
@@ -100,6 +100,7 @@ export class CreatureSprites {
   endPass(): void {
     for (const [id, slot] of this.slots) {
       if (slot.seen === this.generation) continue;
+      slot.marker?.destroy();
       slot.node.destroy({ children: true });
       this.slots.delete(id);
     }
@@ -131,7 +132,10 @@ export class CreatureSprites {
   }
 
   destroy(): void {
-    for (const slot of this.slots.values()) slot.node.destroy({ children: true });
+    for (const slot of this.slots.values()) {
+      slot.marker?.destroy();
+      slot.node.destroy({ children: true });
+    }
     this.slots.clear();
   }
 }
@@ -142,12 +146,13 @@ export class CreatureSprites {
  * draw-order position, so a creature on z paints between tiles(z) and
  * tiles(z−1) and roofs occlude the people under them. North-to-south
  * within each floor so southern creatures overlap the ones behind them,
- * matching the tile painter order. Nameplates go into the SAME per-floor
- * container as their creature — a roof that hides a creature must hide
- * its nameplate too. The one exception is the PLAYER's own plate, which
- * goes into `selfPlateLayer` (above both tile parents): standing under a
- * stairwell opening, the floor-above ground paints exactly where the
- * plate hangs, and the player's own name must never vanish while the
+ * matching the tile painter order. Nameplates and the attack marker go
+ * into `plateLayer`, above the light overlay, or night makes them
+ * unreadable (#762). A creature under a drawn upper floor keeps them in
+ * its own floor's container: a roof that hides a creature must hide its
+ * nameplate too. The PLAYER's own plate is always in the layer: standing
+ * under a stairwell opening, the floor-above ground paints exactly where
+ * the plate hangs, and the player's own name must never vanish while the
  * player is visible. Exported for tests.
  *
  * Creature nodes persist in `sprites` across calls. Every drawn node is
@@ -163,7 +168,7 @@ export function drawCreatures(
   nameplates: Map<number, NameplateHandle>,
   isMoving: (creature: WorldCreature) => boolean,
   now: number,
-  selfPlateLayer: Container | null,
+  plateLayer: Container | null,
   targetId = 0,
   sprites = new CreatureSprites(),
   facingOf: (creature: WorldCreature) => number = (c) => c.direction,
@@ -182,6 +187,7 @@ export function drawCreatures(
     appended.add(parent);
   };
 
+  const upperFloors = [...layersByZ.keys()].filter((z) => z < world.playerZ);
   const seen = new Set<number>();
   for (const [z, container] of layersByZ) {
     const visible = (byFloor.get(z) ?? []).filter((c) =>
@@ -191,10 +197,13 @@ export function drawCreatures(
 
     for (const c of visible) {
       const facing = facingOf(c);
+      const slot = sprites.slotFor(c.id);
+      const topLayer = z === world.playerZ
+        && (c.id === world.playerCreatureId || !underUpperFloor(world, atlas, c, upperFloors)) ? plateLayer : null;
       const sprite = updateCreatureNode(
-        sprites.slotFor(c.id), facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
+        slot, facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
         showsAttackMarker(world, c, targetId),
-        c.id === world.playerCreatureId, z === world.playerZ,
+        c.id === world.playerCreatureId, z === world.playerZ, topLayer,
       );
       if (sprite) {
         // The glide pass offsets the node from its build-time origin.
@@ -202,6 +211,9 @@ export function drawCreatures(
         sprite.zIndex = creatureDrawOrder(c.y, c.x);
         append(container, sprite);
         movables.push({ node: sprite, baseX: 0, baseY: 0, c, isSprite: true });
+      }
+      if (slot.marker && slot.marker.parent === topLayer) {
+        movables.push({ node: slot.marker, baseX: 0, baseY: 0, c, isSprite: false });
       }
 
       // Nameplate (name + six-band health bar) above the creature's tile.
@@ -221,10 +233,8 @@ export function drawCreatures(
       }
       plate.container.x = plateCenterX(c, atlas);
       plate.container.y = c.y * TILE_SIZE - 14;
-      const plateParent = c.id === world.playerCreatureId && selfPlateLayer
-        ? selfPlateLayer
-        : container;
-      plate.container.zIndex = plateParent === selfPlateLayer ? 0 : creatureDrawOrder(c.y, c.x);
+      const plateParent = topLayer ?? container;
+      plate.container.zIndex = topLayer ? 0 : creatureDrawOrder(c.y, c.x);
       // A drawn body needs its plate immediately after it. A body-less
       // creature already in this parent keeps its sorted position.
       if (sprite || plate.container.parent !== plateParent) append(plateParent, plate.container);
@@ -268,6 +278,27 @@ export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
   return (c.x + 0.5) * TILE_SIZE - (thing ? readPixelDisplacement(thing).x : 0);
 }
 
+/**
+ * Whether something on a drawn upper floor covers the creature's tile or the
+ * one north of it, where the nameplate hangs. Floor z − n is drawn n tiles up
+ * and left, and larger things reach up and left from their tile.
+ */
+function underUpperFloor(world: GameWorld, atlas: SpriteAtlas, c: WorldCreature, upperFloors: readonly number[]): boolean {
+  for (const z of upperFloors) {
+    const shift = c.z - z;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = 0; dx <= 1; dx++) {
+        const covers = world.getTile(c.x + shift + dx, c.y + shift + dy, z)?.items.some(({ id }) => {
+          const size = atlas.datIndex.get(id)?.frameGroup;
+          return dx < (size?.width ?? 1) && dy < (size?.height ?? 1);
+        });
+        if (covers) return true;
+      }
+    }
+  }
+  return false;
+}
+
 const ATTACK_MARKER_COLOR = 0xff5144;
 
 /**
@@ -303,6 +334,7 @@ function updateCreatureNode(
   marked: boolean,
   isSelf: boolean,
   onPlayerFloor: boolean,
+  topLayer: Container | null,
 ): Container | null {
   const { node } = slot;
   let bodyKey = creatureBodyKey(c, animationPhase);
@@ -341,12 +373,18 @@ function updateCreatureNode(
     slot.bodyKey = bodyKey;
   }
 
-  // Children share the outfit's interpolated position and roof occlusion.
   const markerKey = marked ? `${c.x}:${c.y}` : '';
   if (markerKey !== slot.markerKey) {
     slot.marker?.destroy();
-    slot.marker = marked ? node.addChild(attackMarker(c)) : null;
+    slot.marker = marked ? attackMarker(c) : null;
     slot.markerKey = markerKey;
+  }
+  // As a child of the body it shares the body's position and roof occlusion.
+  const markerParent = topLayer ?? node;
+  if (slot.marker && slot.marker.parent !== markerParent) {
+    slot.marker.position.set(0, 0);
+    // Behind the names in the top layer, in front of the body otherwise.
+    markerParent.addChildAt(slot.marker, topLayer ? 0 : node.children.length);
   }
 
   if (node.children.length > 0) return node;

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
 import { creatureDrawOrder } from '../lib/render/tileFloor';
-import { drawCreatures, plateCenterX } from '../lib/render/creatures';
+import { CreatureSprites, drawCreatures, plateCenterX } from '../lib/render/creatures';
 import type { NameplateHandle } from '../lib/render/nameplate';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -12,11 +12,11 @@ import { TILE_SIZE } from '../constants';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
 
 /**
- * The self nameplate must land in the dedicated top layer (drawn above
- * the above-floor tiles), not the per-floor container — standing under
- * a stairwell opening, the floor-above ground paints exactly where the
- * plate hangs, which hid the player's own name after descending.
- * Everyone else's plate stays per-floor so roofs keep hiding them.
+ * Nameplates land in the dedicated top layer, above the light overlay, so
+ * that night does not darken them (#762). Under a drawn upper floor a plate
+ * stays with its own floor, so roofs keep hiding it. The self plate never
+ * does: under a stairwell opening the floor-above ground paints exactly
+ * where it hangs, which hid the player's own name after descending.
  */
 
 // lookType 0 skips sprite rendering before the atlas is touched, so the
@@ -44,7 +44,7 @@ function worldWith(creatures: WorldCreature[]): GameWorld {
 
 describe('drawCreatures nameplate parenting', () => {
   const draw = (
-    world: GameWorld, floorLayer: Container, selfPlateLayer: Container | null,
+    world: GameWorld, floorLayer: Container, plateLayer: Container | null,
     nameplates = new Map<number, NameplateHandle>(),
   ) => {
     drawCreatures(
@@ -55,22 +55,22 @@ describe('drawCreatures nameplate parenting', () => {
       nameplates,
       () => false,
       1000,
-      selfPlateLayer,
+      plateLayer,
     );
     return nameplates;
   };
 
-  it('parents the SELF plate into the top layer, others per-floor', () => {
+  it('parents every plate in the open into the top layer', () => {
     const world = worldWith([
       creature(1, 'Player', 50, 60, 8),
       creature(2, 'An NPC', 52, 60, 8),
     ]);
     const floorLayer = new Container();
-    const selfPlateLayer = new Container();
-    const nameplates = draw(world, floorLayer, selfPlateLayer);
+    const plateLayer = new Container();
+    const nameplates = draw(world, floorLayer, plateLayer);
 
-    expect(nameplates.get(1)?.container.parent).toBe(selfPlateLayer);
-    expect(nameplates.get(2)?.container.parent).toBe(floorLayer);
+    expect(nameplates.get(1)?.container.parent).toBe(plateLayer);
+    expect(nameplates.get(2)?.container.parent).toBe(plateLayer);
   });
 
   it('keeps a sprite-less NPC plate behind the southern row after a redraw', () => {
@@ -95,6 +95,56 @@ describe('drawCreatures nameplate parenting', () => {
     const nameplates = draw(world, floorLayer, null);
 
     expect(nameplates.get(1)?.container.parent).toBe(floorLayer);
+  });
+});
+
+describe('drawCreatures under a drawn upper floor', () => {
+  const ROOF = 500, BIG_ROOF = 501;
+  const atlas = {
+    datIndex: new Map([[ROOF, 1], [BIG_ROOF, 2]].map(([id, size]) => [id, { attrs: new Map(), frameGroup: { width: size, height: size } }])),
+  } as unknown as SpriteAtlas;
+
+  // The NPC stands on (54, 60, 8); a tile on floor 7 is drawn one tile up and left of its own place.
+  function plateParent(roof: { x: number; y: number; id: number } | null, npcId = 2, drawn = [8, 7]) {
+    const world = worldWith([creature(1, 'Player', 50, 60, 8), creature(npcId, 'An NPC', 54, 60, 8)]);
+    if (roof) {
+      // @ts-expect-error private store
+      world.tiles.set({ x: roof.x, y: roof.y, z: 7, items: [{ id: roof.id }], creatures: [], things: [] });
+    }
+    const layers = new Map(drawn.map((z) => [z, new Container()]));
+    const plateLayer = new Container();
+    const sprites = new CreatureSprites();
+    const plates = new Map<number, NameplateHandle>();
+    drawCreatures(world, atlas, layers, new Map(), plates, () => false, 1000, plateLayer, 2, sprites);
+    const marker = plateLayer.children.find((child) => child.label === 'attack-target');
+    const top = plates.get(npcId)!.container.parent === plateLayer;
+    // The marker of the attacked creature goes where its name goes.
+    if (npcId === 2) expect(marker !== undefined).toBe(top);
+    sprites.destroy();
+    expect(marker?.destroyed ?? true).toBe(true);
+    return top ? 'top' : 'floor';
+  }
+
+  it('keeps the plate with its floor when a roof covers the creature or its name', () => {
+    expect(plateParent({ x: 55, y: 61, id: ROOF })).toBe('floor'); // over the body
+    expect(plateParent({ x: 55, y: 60, id: ROOF })).toBe('floor'); // over the name
+  });
+
+  it('shows the plate on top beside a roof, and when that roof is not drawn', () => {
+    expect(plateParent(null)).toBe('top');
+    expect(plateParent({ x: 56, y: 61, id: ROOF })).toBe('top');
+    expect(plateParent({ x: 55, y: 62, id: ROOF })).toBe('top');
+    expect(plateParent({ x: 54, y: 61, id: ROOF })).toBe('top');
+    expect(plateParent({ x: 55, y: 61, id: ROOF }, 2, [8])).toBe('top');
+  });
+
+  it('counts how far a large roof piece reaches up and left', () => {
+    expect(plateParent({ x: 56, y: 62, id: BIG_ROOF })).toBe('floor');
+    expect(plateParent({ x: 57, y: 61, id: BIG_ROOF })).toBe('top');
+  });
+
+  it('always shows the own plate on top', () => {
+    expect(plateParent({ x: 55, y: 61, id: ROOF }, 1)).toBe('top');
   });
 });
 

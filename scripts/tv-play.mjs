@@ -183,14 +183,14 @@ async function main() {
     } catch { /* firewall tool unavailable */ }
   }
 
-  // Open OTClient on the TV once the host answers. Closing first makes the TV
+  // Open the game on the TV once the host answers. Closing first makes the TV
   // load the fresh build and launch options. A TV that is off only warns.
   const flags = launchPlan(process.argv.slice(2));
   const openApp = async () => {
     if (!flags) return;
     let up = false;
     for (let i = 0; i < 30 && !(up = await reachable(env.HOST_IP, ports[0])); i++) await new Promise((r) => setTimeout(r, 1000));
-    if (!up) { say('!', 'The TV host did not answer, so OTClient was not opened on the TV.'); return; }
+    if (!up) { say('!', 'The TV host did not answer, so the game was not opened on the TV.'); return; }
     const run = (cmd, args) => new Promise((done) => {
       let out = '';
       const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'], env });
@@ -203,11 +203,11 @@ async function main() {
     await run(process.execPath, ['scripts/tv.mjs', 'close']);
     const running = await run('ares-launch', ['-d', env.TV_DEVICE || 'sofa', '--running']);
     if (running.ok && running.out.includes('org.otclient.tv')) {
-      say('!', 'Could not close OTClient on the TV, so it would keep its old build and options. Close it with the remote, then run this again.');
+      say('!', 'Could not close the game on the TV, so it would keep its old build and options. Close it with the remote, then run this again.');
       return;
     }
-    if ((await run(process.execPath, ['scripts/tv.mjs', 'launch', ...flags])).ok) say('📺', `Opened OTClient on the TV${flags.length > 1 ? ' with ' + flags.slice(1).join(' ') : ''}.`);
-    else say('!', 'Could not open OTClient on the TV. Check that it is on and Developer Mode is active, then run this again.');
+    if ((await run(process.execPath, ['scripts/tv.mjs', 'launch', ...flags])).ok) say('📺', `Opened the game on the TV${flags.length > 1 ? ' with ' + flags.slice(1).join(' ') : ''}.`);
+    else say('!', 'Could not open the game on the TV. Check that it is on and Developer Mode is active, then run this again.');
   };
 
   // 6. Serve until Ctrl-C. Check again: the host may have started or stopped meanwhile.

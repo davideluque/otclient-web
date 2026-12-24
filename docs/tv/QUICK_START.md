@@ -32,7 +32,7 @@ This does steps 1 to 3 below and is safe to run again at any time:
 - Starts the game server with `docker compose up -d` in `OT_COMPOSE_DIR` (set it in `.env.tv.local`) when the server is not answering, and asks you to start Docker Desktop if Docker is not running.
 - Warns when the macOS firewall would block the TV, or with `TV_FIREWALL_TOGGLE=1` allows Node only while the host runs (see above).
 - Starts the TV host and keeps running until Ctrl-C. If the host is already running, it only rebuilds.
-- Opens OTClient on the TV once the host answers, restarting it if it was open so it loads the new build. Launch options pass through, e.g. `npm run tv:play -- --playtest --metrics`; run it again to change them, since an app that stays open keeps its old options. `--no-launch` skips this. If the TV is off or Developer Mode has expired, it warns and keeps serving.
+- Opens the game on the TV once the host answers, restarting it if it was open so it loads the new build. Launch options pass through, e.g. `npm run tv:play -- --playtest --metrics`; run it again to change them, since an app that stays open keeps its old options. `--no-launch` skips this. If the TV is off or Developer Mode has expired, it warns and keeps serving.
 
 ## Step by step
 
@@ -62,13 +62,13 @@ Starts the Jamera OT server and its database in the background. If they are alre
 
 Serves the TV build to the TV over HTTP and runs the WebSocket proxy that connects the TV to the game server. Keep this terminal open while you play, and press Ctrl-C to stop.
 
-**On the TV:** press Home, open **OTClient** and log in.
+**On the TV:** press Home, open **Ardora** (named OTClient until you install the launcher again) and log in.
 
 ## If something does not work
 
 | Symptom | Try |
 | --- | --- |
-| OTClient is missing from the TV | Developer Mode expired. Extend it in the Developer Mode app, then run `(cd otclient-web && npm run tv:deploy)` to rebuild, reinstall and launch. |
+| Ardora is missing from the TV | Developer Mode expired. Extend it in the Developer Mode app, then run `(cd otclient-web && npm run tv:deploy)` to rebuild, reinstall and launch. |
 | The TV says it cannot reach the host | Check that step 3 is running. The host's LAN address may have changed: update `HOST_IP` in `otclient-web/.env.tv.local` and run `(cd otclient-web && npm run tv:deploy)`. If the address is right, check that the host's firewall allows the TV to connect to the HTTP and WebSocket ports. |
 | The app opens but shows an old version | Close and reopen OTClient on the TV after step 1. No reinstall is needed. |
 | Login fails | Check that step 2 is running (`(cd jameraServer76/docker && docker compose ps)`) and that `OT_HOST` and the OT ports in `otclient-web/.env.tv.local` point at it. |

@@ -6,6 +6,7 @@ import type { ProxyProbePort } from '../net/common/proxyProbe';
 import { parseAccount, type ParsedAccount } from '../net/common/account';
 import type { AccountKind } from '../net/common/types';
 import { JAMERA_PROFILE_VERSION, resolveProtocolProfile } from '../net/createProtocol';
+import { GAME_NAME } from '../gameName';
 import { defaultProxyUrl, type ServerName } from './proxyUrl';
 // Vite `?raw` import: ships the file contents as a string at build time.
 // Keeps the markup + styles out of the TS source so the file stays readable.
@@ -404,6 +405,7 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
   const container = document.createElement('div');
   container.className = 'jamera-login';
   container.innerHTML = templateHtml;
+  container.querySelector('h1')!.textContent = GAME_NAME;
   const accountInput = container.querySelector('input[name="account"]') as HTMLInputElement;
   if (accountKind === 'name') {
     // Account names need a text keyboard on phones, without auto-capitalisation

@@ -53,7 +53,7 @@ async function isRunning() {
     let out = '';
     child.stdout.on('data', (chunk) => { out += chunk; });
     const [code] = await once(child, 'close');
-    if (code !== 0) throw Error('Could not check whether OTClient is still open on the TV. Check that it is on and Developer Mode is active.');
+    if (code !== 0) throw Error('Could not check whether the game is still open on the TV. Check that it is on and Developer Mode is active.');
     return out.includes(id);
   } finally { active.delete(child); }
 }
@@ -62,7 +62,7 @@ async function launch(options = process.argv) {
   const server = launchServer(env, options);
   // An open app only relaunches its current page, which keeps the server it has.
   if ((options.includes('--live') || options.includes('--local')) && !await closedBeforeLaunch(close, isRunning)) {
-    throw Error('Could not close OTClient on the TV, so it would stay on its current server. Close it with the remote, then run this again.');
+    throw Error('Could not close the game on the TV, so it would stay on its current server. Close it with the remote, then run this again.');
   }
   await run('ares-launch', ['-d', device, id, '-p', JSON.stringify({
     ...server,

@@ -11,8 +11,6 @@ html.tv-layout {font-size:calc(14px + .55vw);
 .tv-layout .jamera-login form > :not([hidden]) ~ input:not([hidden]),
 .tv-layout .jamera-login form > :not([hidden]) ~ button:not([hidden]),
 .tv-layout .jamera-login .characters > :not([hidden]) ~ button:not([hidden]) {margin-top:calc(.5rem + .18rem)}
-.tv-layout .game-menu-pane {width:17rem}
-.tv-layout .game-menu-pane button {font-size:1rem}
 .tv-layout .changelog-card,.tv-layout .spell-customizer .card {max-height:85vh}
 /* Under the minimap, clear of the bars' numbers and the pad's buttons. */
 .tv-layout .game-metrics {left:auto!important;right:max(var(--game-inset-right),20*var(--gp-u));transform:none!important;
@@ -32,13 +30,9 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-layout .jamera-login form,.tv-layout .jamera-login .characters {width:42vw}
 .tv-layout .jamera-login label {font-size:1rem;line-height:1.4}
 .tv-layout .jamera-login input[type="checkbox"] {width:1.15rem;height:1.15rem;vertical-align:middle}
-.tv-layout .game-menu-pane.open {box-sizing:border-box;right:5vw;top:5vh;bottom:12vh;padding:.35rem}
-.tv-layout .game-menu-pane button {padding:.35rem .75rem}
-.tv-layout .game-menu-btn {z-index:39}
 
 .tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}
 
-.tv-layout .game-menu-pane {transition:none}
 .tv-modal-open .controller-hud {visibility:hidden}
 .tv-layout .full-chat {padding-bottom:13vh}
 .tv-layout .full-chat-card {width:76vw}

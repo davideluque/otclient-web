@@ -1,24 +1,84 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest';
-import { createGameMenu, type ExplainedMenuItem } from '../lib/gameMenu';
+import { createGameMenu } from '../lib/gameMenu';
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => { document.body.replaceChildren(); document.documentElement.className = ''; });
 
-it('requires every entry the game shows to explain itself or be marked obvious', () => {
-  const menu: ExplainedMenuItem[] = [
-    {label:'VIP',hint:'Your friends list.',onSelect:()=>{}},
-    {label:'Chat',obvious:true,onSelect:()=>{}},
-    // @ts-expect-error an entry with no hint and no obvious mark is refused by tsc
-    {label:'Mystery',onSelect:()=>{}},
-  ];
-  expect(menu).toHaveLength(3);
+const item = (label: string, group: string, visible?: () => boolean) => ({label, group, visible, onSelect: () => {}});
+const entries = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('.game-menu-list button')).filter(b => !b.hidden);
+
+it('shows names only, with a line where a new group begins, also when its first entry is hidden', () => {
+  let pad = false;
+  const menu = createGameMenu([item('Skills','a'), item('Focus next pane','b',() => pad), item('Battle','b'), item('Log out','c')]);
+  const groups = () => entries(menu.el).filter(b => b.classList.contains('starts-group')).map(b => b.textContent);
+  menu.open();
+  expect(entries(menu.el).map(b => b.textContent)).toEqual(['Skills','Battle','Log out']);
+  expect(groups()).toEqual(['Battle','Log out']);
+  pad = true;
+  menu.open();
+  expect(groups()).toEqual(['Focus next pane','Log out']);
+  menu.destroy();
 });
 
-it('shows menu hints under the label while the entry keeps its name', () => {
-  const menu = createGameMenu([{label:'VIP',hint:'Your friends list: see who is online.',onSelect:()=>{}},{label:'Chat',onSelect:()=>{}}]);
-  const [vip, chat] = Array.from(menu.el.querySelectorAll<HTMLButtonElement>('.game-menu-pane button'));
-  expect(vip.getAttribute('aria-label')).toBe('VIP');
-  expect(vip.querySelector('.game-menu-hint')?.textContent).toBe('Your friends list: see who is online.');
-  expect(chat.querySelector('.game-menu-hint')).toBeNull();
-  expect(chat.textContent).toBe('Chat');
+it('selects the first entry for a controller and names its buttons once', () => {
+  document.documentElement.className = 'pad-input';
+  const menu = createGameMenu([item('Hotkeys','a',() => false), item('Skills','a')], document.body, () => button => button.toUpperCase());
+  menu.open();
+  expect(document.activeElement?.textContent).toBe('Skills');
+  expect(menu.el.querySelector('.gp-hints')?.textContent).toBe('CROSSSelectCIRCLEBack');
+  menu.destroy();
+});
+
+it('leaves the focus alone when a finger or mouse opens it', () => {
+  const menu = createGameMenu([item('Skills','a')]);
+  menu.open();
+  expect(document.activeElement).toBe(document.body);
+  menu.destroy();
+});
+
+it('follows a change of input while it is open and keeps a visible entry selected', async () => {
+  const html = document.documentElement;
+  const pad = () => html.classList.contains('pad-input');
+  html.className = 'pad-input';
+  const menu = createGameMenu([item('Skills','a'), item('Close containers','b',pad), item('Hotkeys','b',() => !pad())],
+    document.body, () => button => button.toUpperCase());
+  menu.open();
+  entries(menu.el)[1].focus();
+  // The entries stay where they are under a pressed mouse button, until the menu opens again.
+  html.className = '';
+  await new Promise(done => setTimeout(done));
+  expect(entries(menu.el).map(b => b.textContent)).toEqual(['Skills','Close containers']);
+  menu.close(); menu.open();
+  expect(entries(menu.el).map(b => b.textContent)).toEqual(['Skills','Hotkeys']);
+  entries(menu.el)[1].focus();
+  // At once: the press that switches back already moves the selection.
+  html.className = 'pad-input';
+  document.dispatchEvent(new Event('pad-input-changed'));
+  expect(document.activeElement?.textContent).toBe('Skills');
+  expect(entries(menu.el).map(b => b.textContent)).toEqual(['Skills','Close containers']);
+  menu.destroy();
+});
+
+it('closes when Back in its line of hints is clicked', () => {
+  document.documentElement.className = 'pad-input';
+  const menu = createGameMenu([item('Skills','a')], document.body, () => button => button.toUpperCase());
+  menu.open();
+  menu.el.querySelector<HTMLElement>('.gp-hints span:last-child')!.click();
+  expect(menu.el.querySelector('.game-menu-pane')!.classList.contains('open')).toBe(false);
+  menu.destroy();
+});
+
+it('opens the selected entry when Select is clicked, and selects one first if none is', () => {
+  document.documentElement.className = 'pad-input';
+  let opened = 0;
+  const menu = createGameMenu([{...item('Skills','a'), onSelect: () => { opened++; }}], document.body, () => button => button.toUpperCase());
+  menu.open();
+  const select = () => Array.from(menu.el.querySelectorAll<HTMLElement>('.gp-hints span')).find(el => el.textContent === 'Select')!.click();
+  (document.activeElement as HTMLElement).blur(); // The remote's pointer pressed the title.
+  select();
+  expect(document.activeElement?.textContent).toBe('Skills');
+  expect(opened).toBe(0);
+  select();
+  expect(opened).toBe(1);
+  menu.destroy();
 });

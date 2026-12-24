@@ -80,7 +80,7 @@ The remote's arrow keys and a keyboard work the same way; as they have no L1 and
 | Skills, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. |
 | Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
-| Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
+| Hotkeys | Edit the three touch-bar slots. Hidden while a controller is in use: **Controller spells** edits the pad's separate 24 slots. |
 | Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. The selected setting is explained under the list. |
 | Log out | Leave the current game. |
 

@@ -106,6 +106,10 @@ npm run tv:play                             # on the Mac: build, serve and open 
 - It listens only on its own machine: login on port 7571, game on 7575. From another computer, use an SSH tunnel.
 - On a development machine: `OT_HOST=127.0.0.1 OT_LOGIN_PORT=7571 OT_GAME_PORT=7575 WS_HOST=127.0.0.1 WS_PORT=8095 npm run proxy`, then `npm run dev` with `VITE_CLIENT_VERSION=860` and `VITE_SECOND_SERVER="Canary|860-canary|8095"`, and choose Canary on the login screen.
 - On the TV: [QUICK_START.md](tv/QUICK_START.md), "Choose between two servers".
+- After "hi" its NPCs hear only speech meant for them (kind 4). The talk panel speaks that way, so nobody else reads your bank business. What is typed in the chat near an NPC goes out both ways: aloud, and to the NPC.
+- Bankers there name no words, so the panel offers balance, deposit all and withdraw, then amounts.
+- Its window at a bed names Okay and Cancel the wrong way round. The client corrects that one window, so ○ never puts the character to sleep.
+- Seen working there with the controller on 24 December: log in, stairs, ladders and doors, fight and loot, eat, spells, outfit, bags, shop (sell and buy), bank, private messages, a friend online, a trade between two players, writing and reading a book, a quest and the quest log, the boat to Carlin and back, dying and coming back.
 - More than five quick connections from one address are blocked for three seconds, and more than 25 packets a second end the connection.
 
 ## How work gets merged

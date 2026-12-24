@@ -90,10 +90,11 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
     list.dataset.gpList = '';
     list.setAttribute('role', 'listbox');
   } else make('p', 'gp-empty', list).textContent = 'This server does not let you change this outfit.';
-  const actions = make('div', 'outfit-actions gp-touch', el);
-  actions.hidden = !canApply;
-  makeButton('gp-button', 'Random', shuffle, actions);
-  makeButton('gp-button', 'Wear it', wear, actions);
+  if (canApply) {
+    const actions = make('div', 'outfit-actions gp-touch', el);
+    makeButton('gp-button', 'Random', shuffle, actions);
+    makeButton('gp-button', 'Wear it', wear, actions);
+  }
   const hints = make('p', 'gp-hints', el);
 
   function turn(by: 1 | -1): void {
@@ -108,7 +109,7 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   }
   function wear(): void { opts.onWear(worn()); }
   function toggleAddon(): void {
-    addons = (addons & ownAddons()) ^ (ownAddons() & 1 << addonAt);
+    addons ^= ownAddons() & 1 << addonAt; // What other outfits wear stays.
     draw();
   }
 
@@ -199,10 +200,12 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   // A finger or mouse can slide over the colours.
   const pick = (event: PointerEvent): void => {
     if (!isColour(part) || !(event.buttons & 1)) return;
-    const { left: x, top: y, width, height } = list.getBoundingClientRect();
-    const place = (at: number, size: number, count: number): number => Math.max(0, Math.min(count - 1, Math.floor(at / size * count)));
+    // From the first cell to the last, so that padding does not count. A slide past the edge keeps to it.
+    const first = list.children[0].getBoundingClientRect(), last = list.children[PALETTE_SIZE - 1].getBoundingClientRect();
+    const place = (at: number, from: number, to: number, count: number): number =>
+      Math.max(0, Math.min(count - 1, Math.floor((at - from) / (to - from) * count)));
     const rows = PALETTE_SIZE / HSI_H_STEPS;
-    select(place(event.clientY - y, height, rows) * HSI_H_STEPS + place(event.clientX - x, width, HSI_H_STEPS));
+    select(place(event.clientY, first.top, last.bottom, rows) * HSI_H_STEPS + place(event.clientX, first.left, last.right, HSI_H_STEPS));
   };
   list.addEventListener('pointerdown', pick);
   list.addEventListener('pointermove', pick);

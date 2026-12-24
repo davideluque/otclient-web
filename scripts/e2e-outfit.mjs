@@ -90,6 +90,12 @@ for (const [width, height] of [[390,844], [844,390], [1100,700]]) {
     await dialog.getByRole('button',{name:'Addons',exact:true}).click();
     await dialog.getByRole('option',{name:/First addon/}).click();
     await dialog.getByRole('button',{name:'Legs',exact:true}).click();
+    // Every cell answers up to its own edge.
+    for (const [index, at] of [[0,.9],[18,.1],[114,.9],[132,.1]]) {
+      const cell = page.locator('.colours > *').nth(index), box = await cell.boundingBox();
+      await page.mouse.click(box.x + box.width*at, box.y + box.height*at);
+      await expect(cell).toHaveAttribute('aria-selected','true');
+    }
     // Slide from one colour to another.
     const from = await dialog.getByLabel('Colour 1',{exact:true}).boundingBox(), to = await dialog.getByLabel('Colour 25',{exact:true}).boundingBox();
     await page.mouse.move(from.x + from.width/2, from.y + from.height/2);

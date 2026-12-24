@@ -53,6 +53,13 @@ it('puts on only addons the player has, and keeps the mount', () => {
   t.press('l1', 'down', 'triangle');
   expect(t.onWear).toHaveBeenLastCalledWith({ ...offered.current, addons: 0 });
 });
+it('changing addons of one outfit leaves those of another', () => {
+  const t = open({ current: { ...offered.current, lookType: 128, addons: 3 }, choices: [offered.choices[0], { lookType: 129, name: 'Hunter', addons: 1 }] });
+  t.press('down', 'activate', 'activate', 'triangle');
+  expect(t.onWear).toHaveBeenLastCalledWith({ ...offered.current, addons: 0 });
+  t.press('l1', 'up', 'triangle');
+  expect(t.onWear).toHaveBeenLastCalledWith({ ...offered.current, lookType: 128, addons: 2 });
+});
 it('has no addons tab where no outfit has any', () => {
   expect(open({ choices: [{ lookType: 128, name: 'Citizen', addons: 0 }] }).text('.gp-tabs')).not.toContain('Addons');
 });
@@ -82,4 +89,5 @@ it('shows an outfit the server does not let the player change, and nothing to we
   expect(t.onWear).not.toHaveBeenCalled();
   expect(t.text('.gp-hints')).toBe(buttonName('circle') + 'Back');
   expect(t.text('.gp-list')).toContain('does not let you change');
+  expect([...t.el.querySelectorAll('button')].map(b => b.textContent)).not.toContain('Wear it'); // Nor for a mouse.
 });

@@ -35,6 +35,8 @@ import type { ObjectRoles } from './objectRoles';
  * and sends UseItemEx instead of walking/looking/using; a long-press,
  * the hint's ✕, or cancelUseWith disarms without sending.
  */
+export type FloorItem = ThingRef & { count: number; item: Readonly<MapTileItem> };
+
 export interface InteractionsHandle {
   describeTile(position: WirePosition): TileActions;
   /** The certain result of using this item, or null when Use is unknown. */
@@ -48,7 +50,9 @@ export interface InteractionsHandle {
   walkRoute(route: WalkDirection[]): void;
   pickUpTile(position: WirePosition): boolean;
   /** The top item of a tile in reach, when it can be moved. */
-  floorItem(position: WirePosition): (ThingRef & { count: number; item: Readonly<MapTileItem> }) | null;
+  floorItem(position: WirePosition): FloorItem | null;
+  /** Moves what floorItem gave, if it is still the top item there. */
+  moveFloorItem(item: FloorItem, destination: WirePosition): boolean;
   /** 0x85 — rotate the tile's top item; only when the .dat marks it Rotatable. */
   rotateTile(position: WirePosition): boolean;
   /** Consume an armed use-with, even when the target disappeared. */
@@ -537,6 +541,11 @@ export function bindInteractions(
     return send(protocol.actions.buildMoveThing(item.position, item.thingId, item.stackPos, destination, item.count));
   }
 
+  function moveFloorItem(item: FloorItem, destination: WirePosition): boolean {
+    const now = pickupItem(item.position);
+    return now?.item === item.item && moveItem(now, destination);
+  }
+
   function pickUpTile(position: WirePosition): boolean {
     const item = pickupItem(position);
     return !!item && moveItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT));
@@ -955,7 +964,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, openTile, lookAtTile, walkRoute, pickUpTile, floorItem: pickupItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, openTile, lookAtTile, walkRoute, pickUpTile, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     get useWithItem() { return armedUseWith?.thingId ?? null; },
     armUseWith, armTileUseWith,

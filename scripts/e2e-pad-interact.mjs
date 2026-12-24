@@ -184,6 +184,27 @@ test('controller picks up an available ground item from tile actions', async ({p
   await page.waitForFunction(() => !window.jameraWorld.getTile(100,100,7).items.some(i => i.id === 113));
 });
 
+test('Move asks where a ground item goes, and square puts it in the backpack', async ({page}) => {
+  await enter(page,1280,720,'fixture world pickup');
+  await face(page,0);
+  await expect(page.locator('.controller-r3')).toHaveText('Hold R3 · Pick up');
+  await sheet(page);
+  await select(page,'.action-sheet-backdrop','Move');
+  const aim = page.locator('.use-with-aim');
+  await expect(aim).toContainText('where?');
+  await expect(aim).not.toContainText('Move here');
+  await tap(page,15);
+  await expect(aim).toContainText('Move here');
+  if (process.env.SHOT) await page.screenshot({path:process.env.SHOT});
+  await tap(page,1);
+  await expect(aim).toHaveCount(0);
+  await sheet(page);
+  await select(page,'.action-sheet-backdrop','Move');
+  await tap(page,2);
+  await expect(aim).toHaveCount(0);
+  await page.waitForFunction(() => !window.jameraWorld.getTile(100,100,7).items.some(i => i.id === 113));
+});
+
 test('no button keeps a focus ring after a menu closes', async ({page}) => {
   await enter(page,1280,720,'fixture world use');
   // Buttons on the game screen, not in a menu, that draw a ring.

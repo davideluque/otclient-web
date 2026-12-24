@@ -402,7 +402,7 @@ export async function checkPanels(page, info, width, height) {
     ['vip', '.vip-list .card', () => menu('VIP')],
     ['changelog', '.changelog-card', () => menu('Changelog')],
     ['settings', '.settings-panel', () => menu('Settings')],
-    ['spells', '[data-pad-dialog]', () => menu('Controller spells')],
+    ['spells', '[data-pad-dialog]', () => menu('Hotkeys')],
     ['controls', '.pad-layout', () => tap(page,8)],
     ['tester', '[data-pad-dialog]', () => settings('Test the buttons'), 0],
     ['inventory', '.inventory-screen', () => menu('Inventory')],

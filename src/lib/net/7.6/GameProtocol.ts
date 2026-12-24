@@ -167,6 +167,8 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.map = {
+      // Tile::__addThing inserts at creatures.begin(), and the tile is sent from there.
+      newCreature: 'first',
       isPositionVisible,
       parsePosition,
       parseDescription: parseMapDescription,

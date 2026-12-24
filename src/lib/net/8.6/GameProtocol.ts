@@ -147,6 +147,8 @@ export class GameProtocol implements GameProtocolSpec {
     };
 
     this.map = {
+      // Tile::getClientStack sends creatures->rbegin() first: the oldest one.
+      newCreature: 'last',
       isPositionVisible,
       parsePosition,
       parseDescription: parseMapDescription,

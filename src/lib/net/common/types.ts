@@ -349,6 +349,12 @@ export interface LoginProtocol {
 }
 
 export interface MapProtocol {
+  /**
+   * Where the server counts a creature that steps onto an occupied tile:
+   * before the creatures already there, or after them. Stack positions
+   * name the wrong creature when this differs from the server.
+   */
+  readonly newCreature: 'first' | 'last';
   isPositionVisible(viewer: WirePosition, position: WirePosition): boolean;
   /**
    * Consume the 5-byte position prefix `(U16 x, U16 y, U8 z)` that the

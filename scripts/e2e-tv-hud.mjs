@@ -201,7 +201,7 @@ test('a phone that chose the big screen keeps readable bars, all condition icons
   const sizes = await page.locator('.hud .num, .hud .num small').evaluateAll(all => all.map(n => parseFloat(getComputedStyle(n).fontSize)));
   expect(Math.min(...sizes)).toBeGreaterThan(11);
   const map = await box(page.locator('.minimap')), menu = await box(page.locator('.game-menu-btn'));
-  const chips = page.locator('.status-bar .chip.on svg');
+  const chips = page.locator('.status-bar .chip.on canvas');
   await expect(chips).toHaveCount(8);
   for (const other of [page.locator('.hud'), page.locator('.hud .hp .num'), ...await chips.all()]) {
     const b = await box(other);

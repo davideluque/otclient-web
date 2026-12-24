@@ -1,4 +1,5 @@
 import './ui/gamePanel.css';
+import { createIcon } from './ui/icon';
 
 /**
  * HUD — level, health, mana and experience. Self-contained component
@@ -109,7 +110,7 @@ function ensureStyles(): void {
   document.head.appendChild(style);
 }
 
-const HEART = '<svg class="hud-heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21C5 15.5 2.5 12 2.5 8.3A5 5 0 0 1 12 6a5 5 0 0 1 9.5 2.3C21.5 12 19 15.500 12 21z"/></svg>';
+const HEART = [{ d: 'M12 21C5 15.5 2.5 12 2.5 8.3A5 5 0 0 1 12 6a5 5 0 0 1 9.5 2.3C21.5 12 19 15.500 12 21z' }];
 
 export function createHud(initial: HudStats, parent: HTMLElement = document.body): HudHandle {
   ensureStyles();
@@ -120,11 +121,12 @@ export function createHud(initial: HudStats, parent: HTMLElement = document.body
     <div class="hud-danger"></div>
     <div class="hud-level"></div>
     <div class="hud-bars">
-      <div class="hud-bar hp"><div class="track"><div class="trail"></div><div class="fill"></div></div><div class="num"><b></b><small></small>${HEART}</div></div>
+      <div class="hud-bar hp"><div class="track"><div class="trail"></div><div class="fill"></div></div><div class="num"><b></b><small></small></div></div>
       <div class="hud-bar mp"><div class="track"><div class="fill"></div></div><div class="num"><b></b><small></small></div></div>
       <div class="hud-bar xp"><div class="track"><div class="fill"></div></div><div class="num"><b></b></div></div>
     </div>
   `;
+  el.querySelector('.hp .num')?.append(createIcon(HEART, 'hud-heart'));
   parent.appendChild(el);
 
   const levelEl = el.querySelector('.hud-level') as HTMLElement;

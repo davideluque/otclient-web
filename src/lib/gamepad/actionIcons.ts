@@ -38,7 +38,7 @@ const signs: Record<string, Sign> = {
 function draw({ main, over, overLight = '#b9dcff', overDark = '#6cb2ff' }: Sign): string {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', { willReadFrequently: true }); // Read back at once: never through the graphics chip.
   if (!g) return '';
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
     const edge = Math.min(x, y, SIZE - 1 - x, SIZE - 1 - y);

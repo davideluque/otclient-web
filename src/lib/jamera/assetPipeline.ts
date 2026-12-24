@@ -9,10 +9,10 @@ import { DESKTOP_SHEET_LIMITS, type SheetLimits } from '../webAssets/sheetStore'
 import { createStreamingAtlas } from '../webAssets/streamingAtlas';
 import { loadSheet } from '../webAssets/loadSheet';
 import { setItemWireFlags } from '../net/common/itemFlags';
-import { DatAttr, parseDat, parseThings, type DatFile } from '../dat';
+import { parseDat, parseThings } from '../dat';
 import { ParseError } from '../parseError';
 import { resolveClientVersion, resolveVersionNumber } from '../clientVersion';
-import { PROFILE_INFO } from '../net/profiles';
+import { withServerPiles } from '../serverPiles';
 import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
 import { parseItemKnowledge } from './itemKnowledge';
 import { OtbFlags, OtbGroups, parseOtb, type OtbFile, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
@@ -104,13 +104,6 @@ export interface AssetPipeline {
   onAtlasReady(waiter: ((atlas: SpriteAtlas) => void) | null): void;
   /** Once, with the atlas: now, or when it is built. For what no session owns. */
   withAtlas(use: (atlas: SpriteAtlas) => void): void;
-}
-
-/** The server writes an amount with these too: one it knows as a pile and the asset set does not would shift everything after it. */
-function withServerPiles(dat: DatFile): DatFile {
-  const piles = new Set(PROFILE_INFO[resolveClientVersion().profileVersion].alsoStackable);
-  for (const thing of dat.items) if (piles.has(thing.id)) thing.attrs.set(DatAttr.Stackable, true);
-  return dat;
 }
 
 /** Asset sets from here on have no doors, floor changes or 7.6 server ids in items.otb. */

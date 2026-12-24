@@ -35,7 +35,7 @@ fi
 
 # Check the Tibia files before the slow build.
 case "$VITE_CLIENT_VERSION" in
-  860) asset_set=860; asset_source="${ASSETS_860_DIR:-}" ;;
+  860 | 860-canary) asset_set=860; asset_source="${ASSETS_860_DIR:-}" ;;
   760 | 761) asset_set=760; asset_source="${ASSETS_760_DIR:-public/assets/760}"
     # A checkout without 7.6 files keeps the published set. A folder you name must be complete.
     [[ -n "${ASSETS_760_DIR:-}" || -f "$asset_source/Tibia.spr" ]] || asset_source='' ;;

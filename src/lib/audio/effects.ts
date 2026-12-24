@@ -72,7 +72,7 @@ export function createEffects(volume: () => number): EffectPlayer {
   const last = new Map<Effect, number>();
   let playing = 0;
   // Browsers let sound start on a press only. On a TV the pad's presses do not count as one, but its app may play right away.
-  const wake = (): void => { if (context?.state === 'suspended') void context.resume().catch(() => {}); };
+  const wake = (): void => { if (volume() && open()?.state === 'suspended') void context?.resume().catch(() => {}); };
   const events = ['pointerdown', 'keydown', 'touchend'] as const;
   for (const event of events) document.addEventListener(event, wake, true);
 

@@ -49,6 +49,17 @@ it('plays the same sound with a rest between, and never many at once', () => {
   expect(started[0].gain).toBeLessThan(.1);
 });
 
+it('a press readies the sound before the first one is due', () => {
+  const resume = vi.fn(() => Promise.resolve());
+  vi.stubGlobal('AudioContext', class extends FakeContext { override state = 'suspended'; override resume = resume; });
+  const loud = createEffects(() => 40), silent = createEffects(() => 0);
+  document.dispatchEvent(new Event('pointerdown'));
+  expect(resume).toHaveBeenCalledOnce();
+  loud.destroy(); silent.destroy();
+  document.dispatchEvent(new Event('pointerdown'));
+  expect(resume).toHaveBeenCalledOnce();
+});
+
 it('is silent at 0%', () => {
   createEffects(() => 0).play('hit');
   expect(started).toHaveLength(0);

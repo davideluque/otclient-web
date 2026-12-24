@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { idle, mapFrame, type Button, type Mode } from '../lib/gamepad/mapping';
+import { idle, mapFrame, type Button, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 import { Direction } from '../lib/player';
 
 const bindings = Array.from({length: 24}, (_, i) => String(i));
@@ -165,4 +165,52 @@ it('dispatches a Quick chat slot once and stops the walk, leaving Create unchang
   expect(frame(['create']).actions).toEqual(['sheet']);
   frame([]);
   expect(frame(['l1','create']).actions).toEqual(['phrases']);
+});
+
+describe('a panel where cross has a second job (#832)', () => {
+  const pad = (buttons: Button[]): Snapshot => ({pressed:new Set(buttons),left:[0,0],right:[0,0]});
+  function panel(second: () => boolean = () => true) {
+    let state = mapFrame(idle(),pad([]),'ui',[],0);
+    return (buttons: Button[], now: number) => {
+      state = mapFrame(state,pad(buttons),'ui',[],now,undefined,undefined,false,500,button => button === 'cross' && second());
+      return state.actions;
+    };
+  }
+  it('taps on release, holds at 500 ms, and does nothing in between', () => {
+    const frame = panel();
+    expect([frame(['cross'],10),frame([],90)]).toEqual([[],['activate']]);
+    expect([frame(['cross'],100),frame(['cross'],320),frame([],400)]).toEqual([[],[],[]]);
+    expect([frame(['cross'],500),frame(['cross'],1000),frame([],1100)]).toEqual([[],['hold-cross'],[]]);
+  });
+  it('circle, with one job, still acts on the press', () => {
+    const frame = panel();
+    expect([frame(['circle'],10),frame([],900)]).toEqual([['back'],[]]);
+  });
+  it('the press that picked something up never also puts it down', () => {
+    let carrying = false;
+    const frame = panel(() => !carrying);
+    frame(['cross'],0);
+    expect(frame(['cross'],500)).toEqual(['hold-cross']);
+    carrying = true;
+    expect([frame(['cross'],520),frame([],540)]).toEqual([[],[]]);
+    expect(frame(['cross'],560)).toEqual(['activate']);
+  });
+  it('moving on before the button is up uses what it went down on, then moves', () => {
+    const frame = panel();
+    frame(['cross'],0);
+    expect(frame(['cross','right'],80)).toEqual(['activate',{focus:Direction.East}]);
+    expect(frame(['right'],120)).toEqual([]);
+    frame([],130);
+    frame(['cross'],200); frame(['cross'],450);
+    expect(frame(['cross','right'],470)).toEqual([{focus:Direction.East}]); // The ring showed: cancelled.
+    expect(frame(['cross','right'],720)).toEqual([]);
+  });
+  it('a press from the game or from another panel does nothing here', () => {
+    let state = mapFrame(idle(),pad([]),'game',[],0);
+    const holds = () => true;
+    for (const [mode,buttons,now] of [['game',['cross'],10],['ui',['cross'],20],['ui',['cross'],700],['ui',[],720]] as const) {
+      state = mapFrame(state,pad([...buttons]),mode,[],now,undefined,undefined,false,500,holds);
+      expect(state.actions).toEqual([]);
+    }
+  });
 });

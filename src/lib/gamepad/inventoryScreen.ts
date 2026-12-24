@@ -286,6 +286,11 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
   }
   /** The server refuses to use what is only worn. */
   const canUse = (id: number): boolean => host.useVerb(id) !== null || host.wornIn(id) === null;
+  /** What a tap on cross does with an item, or null for nothing. */
+  function verbOf({ id }: Readonly<MapTileItem>): string | null {
+    if (host.isContainer(id)) return 'Open';
+    return host.needsTarget(id) ? 'Use with…' : host.useVerb(id) ?? (canUse(id) ? 'Use' : null);
+  }
   function useWith(spot: Spot, ref: ThingRef): void {
     // The item is addressed through its window: that has to stay open until it is used.
     const bag = typeof spot.place === 'number' && opened.delete(spot.place) ? spot.place : null;
@@ -304,6 +309,9 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       const { ref, item } = found, spot = cursor;
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
+      const verb = verbOf(item);
+      if (verb && !host.needsTarget(item.id)) actions.push({ label: verb, onSelect: still(use) });
+      actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
       // A controller without L2 or R2 chooses how much of a pile here.
       const max = countOf(item), now = chosen(found);
@@ -378,6 +386,16 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
     drawInfo();
   }
 
+  /** What cross went down on. Its tap and its hold come later: new loot may have moved another item there by then. */
+  let pressed: ReturnType<typeof itemAt> = null;
+  el.addEventListener('pad-press', () => { pressed = carried ? null : itemAt(cursor); });
+  el.addEventListener('pointerdown', () => { pressed = null; }, true);
+  function onPressed(run: () => void): void {
+    const was = pressed;
+    pressed = null;
+    if (!was || stillThere(cursor, was)) run();
+  }
+
   el.addEventListener('pad-input', event => {
     const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
     event.preventDefault();
@@ -390,9 +408,11 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       case 'r1': jump(1); break;
       case 'l2': changeAmount(-1, repeat); break;
       case 'r2': changeAmount(1, repeat); break;
-      case 'activate': if (!repeat) use(); break;
+      case 'activate': if (!repeat) onPressed(use); break;
+      case 'hold-cross': if (!carried) onPressed(pickOrPut); break;
       case 'square': pickOrPut(); break;
       case 'triangle': more(); break;
+      case 'hold-circle': close(); break;
       case 'back':
         if (carried) { cursor = carried.from; carried = null; render(); } else if (!goUp()) close();
     }
@@ -521,22 +541,26 @@ export function openInventoryScreen(host: InventoryHost): InventoryScreen {
       if (hasTriggers()) stepper.append(keyBadge(buttonName('r2')));
     }
     const line: Hint[] = [];
-    const add = (button: PanelButton, text: string) => line.push([[button], text]);
+    /** Buttons that do something else when held: they wait for the release (#832). */
+    const holds: PanelButton[] = [];
+    const add = (button: PanelButton, text: string, hold?: string) => {
+      line.push([[button], text, hold]);
+      if (hold) holds.push(button);
+    };
     if (carried) {
       const home = carried.from.place === cursor.place && carried.from.index === cursor.index;
       const bag = found && host.isContainer(found.item.id) && cursor.place !== 'floor';
-      add('square', home ? 'Put back' : cursor.index === UP ? 'Put in ' + outerName(cursor.place as number) : bag ? 'Put inside' : cursor.place === 'floor' ? 'Drop here' : cursor.place === 'worn' ? 'Wear' : 'Put here');
-      add('circle', 'Cancel');
+      add('cross', home ? 'Put back' : cursor.index === UP ? 'Put in ' + outerName(cursor.place as number) : bag ? 'Put inside' : cursor.place === 'floor' ? 'Drop here' : cursor.place === 'worn' ? 'Wear' : 'Put here');
+      add('circle', 'Cancel', 'Close');
     } else {
       if (found) {
-        const verb = host.isContainer(found.item.id) ? 'Open' : host.needsTarget(found.item.id) ? 'Use with…' : host.useVerb(found.item.id);
-        if (verb || canUse(found.item.id)) add('cross', verb ?? 'Use');
-        add('square', 'Pick up');
+        add('cross', verbOf(found.item) ?? '', 'Move');
       }
       if (cursor.index === UP) add('cross', 'Open');
       if (found || typeof cursor.place === 'number') add('triangle', 'More');
-      add('circle', hasUp(cursor.place) ? 'Back to ' + outerName(cursor.place as number) : 'Close');
+      if (hasUp(cursor.place)) add('circle', 'Back to ' + outerName(cursor.place as number), 'Close'); else add('circle', 'Close');
     }
+    el.dataset.padHolds = holds.join(' ');
     showHints(hints, buttonName, line);
   }
 

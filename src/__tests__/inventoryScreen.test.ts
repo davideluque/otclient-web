@@ -241,10 +241,10 @@ describe('inventory screen', () => {
     const t = setup();
     const hint = (label: string) => [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;
     point(t.screen.el, '0', 1);
-    hint('Pick up').click();
+    hint('Hold: Move').click(); // A pointer cannot hold.
     expect(t.hints()).toContain('Cancel');
-    hint('Cancel').click();
-    expect(t.hints()).toContain('Pick up');
+    hint('Cancel, hold: Close').click();
+    expect(t.hints()).toContain('Move');
     hint('Close').click();
     expect(document.querySelector('.inventory-screen')).toBeNull();
   });
@@ -387,6 +387,64 @@ describe('inventory screen', () => {
     expect(t.hints()).toContain('Eat');
     t.press('activate');
     expect(t.sent).toEqual([['use', { x: 0xffff, y: 0x40, z: 2 }, FOOD, 2, 0]]);
+  });
+
+  describe('tap and hold (#832)', () => {
+    const holds = (t: ReturnType<typeof setup>) => t.screen.el.dataset.padHolds;
+
+    it('names both jobs of a button, and marks only those that have two', () => {
+      const t = setup();
+      point(t.screen.el, '0', 2);
+      expect(t.hints()).toBe('BottomEat, hold: MoveTopMoreRightClose');
+      expect(holds(t)).toBe('cross');
+      point(t.screen.el, '0', 1); // Only worn: a tap does nothing.
+      expect(t.hints()).toBe('BottomHold: MoveTopMoreRightClose');
+      point(t.screen.el, '0', 6); // Empty.
+      expect(holds(t)).toBe('');
+    });
+
+    it('picks up with a hold and puts down with one press', () => {
+      const t = setup();
+      point(t.screen.el, '0', 1);
+      t.press('hold-cross');
+      expect(t.hints()).toBe('BottomWearRightCancel, hold: Close');
+      expect(holds(t)).toBe('circle'); // Cross acts on the press now.
+      t.press('activate');
+      expect(t.sent).toEqual([['move', { x: 0xffff, y: 0x40, z: 1 }, SWORD, 1, { x: 0xffff, y: 6, z: 0 }, 1]]);
+    });
+
+    it('closes everything with a held circle, also with an item in hand', () => {
+      const t = setup();
+      t.press('hold-cross');
+      t.press('hold-circle');
+      expect(t.screen.el.isConnected).toBe(false);
+      expect(t.sent).toEqual([['close', 0]]);
+    });
+
+    it('does nothing when another item slid under the cursor during the press', () => {
+      const t = setup();
+      point(t.screen.el, '0', 2);
+      for (const input of ['activate', 'hold-cross']) {
+        t.screen.el.dispatchEvent(new Event('pad-press'));
+        t.containers.addItem(0, { id: FOOD });
+        t.press(input);
+        expect(t.sent).toEqual([]);
+        expect(t.hints()).not.toContain('Cancel');
+      }
+      t.screen.el.dispatchEvent(new Event('pad-press'));
+      t.press('activate'); // The next press is for what lies there now.
+      expect(t.sent).toHaveLength(1);
+    });
+
+    it('lists using and moving under More as well', () => {
+      const t = setup();
+      point(t.screen.el, '0', 2);
+      t.press('triangle');
+      const names = () => [...document.querySelectorAll('.action-sheet button')].map(b => b.textContent);
+      expect(names().slice(0, 3)).toEqual(['Look', 'Eat', 'Move']);
+      [...document.querySelectorAll<HTMLElement>('.action-sheet button')].find(b => b.textContent === 'Move')!.click();
+      expect(t.hints()).toContain('Cancel');
+    });
   });
 
   it('has every place from the first frame, and none moves when the backpack arrives (#800)', () => {

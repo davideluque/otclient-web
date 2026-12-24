@@ -238,7 +238,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let holdMs = loadHoldMs();
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
-    const label = binding === 'pane:options' ? 'More' : binding === 'pane:close' ? 'Close' : gestureBinding(binding);
+    const label = binding === 'pane:options' ? 'More' : binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' ? 'Close' : gestureBinding(binding);
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
@@ -499,10 +499,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (circle && state.connected) { closeNewPane(); closeNewPane = null; swallowed = true; }
     }
     if (!snapshot?.pressed.has('circle')) swallowed = false;
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, !!body, holdMs, button => focusedPane?.holds?.(button) ?? true);
+    const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : focusedPane?.holds?.(button) ?? true;
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, !!body, holdMs, holds);
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
+    if (ui && next.mode === 'ui' && state.mode === 'ui' && next.panePress?.cross && !state.pressed.has('cross')) {
+      ui.dispatchEvent(new Event('pad-press'));
+      // The TV's own Enter for this press came first and has done the tap.
+      if (holds('cross') && recentRemote('Enter')) next.panePress.cross = {...next.panePress.cross, finished:true};
+    }
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
       lastCircle = performance.now();
       clearTimeout(backTimer);
@@ -592,6 +598,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (ui?.dataset.padStick !== undefined && !(['up','right','down','left'] as const).some(button => next.pressed.has(button))) continue;
         else if (ui && !arrowsMove && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
+      else if (action === 'hold-cross' || action === 'hold-circle') { if (ui) padInputTo(ui, action); }
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
         if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();

@@ -149,7 +149,7 @@ A fault of the game server is written as an issue in the server's own repository
 
 ## Known problems
 
-- An empty `/tmp/.git` on the shared machine (made by another user) breaks three asset tests locally. Run the unit tests with `TMPDIR` set to a folder of your own. CI is not affected.
+- An empty `/tmp/.git` folder on the shared machine (not from this project) breaks three asset tests locally. Run the unit tests with `TMPDIR` set to a folder of your own. CI is not affected.
 - A test with the simulated controller can pass while the TV shows something else, as with #800. Tests that check the messages to the server are stronger than tests that look at the layout.
 - CI takes about 25 minutes. Some browser tests depend on timing; #829 repaired the three that failed most.
 - The `browser` job on macOS runs into its limit and is not required (#796).

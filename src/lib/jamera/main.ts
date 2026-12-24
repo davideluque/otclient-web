@@ -73,6 +73,7 @@ import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } fr
 import { startPlaytest } from '../playtest/session';
 import { padInput } from '../ui/gamePanel';
 import { createProxyProbe } from '../net/common/proxyProbe';
+import { isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
 import { bigScreenSizeSettings, hidesTouchControls, layoutSetting, loadLayoutChoice } from '../screenLayout';
@@ -434,7 +435,7 @@ const login = mountLoginScreen(root, {
     teardownInventory = bindInventory(client, document.body, {
       isContainer,
       isRotatable,
-      nextContainerId: () => teardownContainers ? teardownContainers.manager.nextFreeId() : null,
+      nextContainerId: (wornBackpack) => teardownContainers ? teardownContainers.manager.nextFreeId(false, wornBackpack) : null,
       // Lazy atlas read: the bundle may still be loading when the pane
       // binds; slots re-render on every 0x78, so thumbnails appear as
       // soon as the atlas exists.
@@ -991,7 +992,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       ? bindInteractions(client, world, app, atlas.datIndex, {
         // Client-chosen window id for 0x82: the first free one, so a
         // second container opens beside the first instead of over it.
-        nextContainerId: (_target,exclusive) => teardownContainers ? teardownContainers.manager.nextFreeId(exclusive) : null,
+        nextContainerId: (target,exclusive) => teardownContainers ? teardownContainers.manager.nextFreeId(exclusive, isWornBackpackPosition(target.position)) : null,
         walkOnTransitions: assetPipeline.walkOnTransitions ?? undefined,
         sceneryIds: assetPipeline.sceneryIds ?? undefined,
         floorChangeIds: assetPipeline.floorChangeIds ?? undefined,

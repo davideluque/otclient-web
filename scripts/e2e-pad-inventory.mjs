@@ -7,14 +7,25 @@ import { mockAssets } from './mock-assets.mjs';
 
 const A = 0, B = 1, X = 2, L1 = 4, R1 = 5, L2 = 6, DOWN = 13, LEFT = 14, RIGHT = 15, TOUCHPAD = 17;
 
-test('carry everything with the controller', async ({page}) => {
+/** Logs in with the pad and asks the mock for its bags. `delay` holds every message back by that many ms, each way. */
+async function enter(page, delay = 0) {
   await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);
   await page.addInitScript(() => {
     const Native = window.WebSocket;
+    window.sentToGame = [];
     window.WebSocket = class extends Native {
       constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }
+      // Byte 2 of a frame is its opcode: the mock's 7.6 stream is not encrypted.
+      send(data) { if (this === window.gameSocket) window.sentToGame.push(new Uint8Array(data)[2]); return super.send(data); }
     };
+  });
+  if (delay) await page.routeWebSocket(/18090/, ws => {
+    const server = ws.connectToServer(), later = run => setTimeout(run, delay);
+    server.onMessage(message => later(() => ws.send(message)));
+    ws.onMessage(message => later(() => server.send(message)));
+    server.onClose((code, reason) => later(() => ws.close({code, reason})));
+    ws.onClose((code, reason) => later(() => server.close({code, reason})));
   });
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
@@ -25,11 +36,13 @@ test('carry everything with the controller', async ({page}) => {
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
   await page.waitForFunction(() => window.jameraWorld?.getCreature(window.jameraWorld.playerCreatureId));
-  await page.evaluate(text => {
-    const payload = [0x96, 1, text.length & 0xff, text.length >> 8, ...Array.from(text, c => c.charCodeAt(0))];
-    window.gameSocket.send(new Uint8Array([payload.length & 0xff, payload.length >> 8, ...payload]));
-  }, 'fixture inventory');
+  await toServer(page, [0x96, 1, 17, 0, ...Array.from('fixture inventory', c => c.charCodeAt(0))]);
   await page.waitForFunction(() => window.jameraWorld.getTile(window.jameraWorld.playerX + 1, window.jameraWorld.playerY, window.jameraWorld.playerZ)?.items.some(i => i.id === 113));
+}
+const toServer = (page, payload) => page.evaluate(payload => window.gameSocket.send(new Uint8Array([payload.length & 0xff, payload.length >> 8, ...payload])), payload);
+
+test('carry everything with the controller', async ({page}) => {
+  await enter(page);
 
   const screen = page.locator('.inventory-screen');
   const cell = (place, index) => screen.locator('.inv-cell[data-place="' + place + '"][data-index="' + index + '"]');
@@ -133,4 +146,56 @@ test('carry everything with the controller', async ({page}) => {
   await tap(page,TOUCHPAD);
   await expect(screen).toHaveCount(0);
   await expect(page.locator('.container-pane .window')).toHaveCount(0);
+});
+
+// #800: using a backpack that is open closes it, and the server ignores a second use within 200 ms.
+// So opening the inventory may send nothing when the backpack is open, however slow the answers are.
+const USE = 0x82, CLOSE = 0x87, BAG = 106;
+for (const delay of [0, 130]) test('opening the inventory leaves open bags alone' + (delay ? ', with answers ' + delay + ' ms late' : ''), async ({page}) => {
+  await enter(page, delay);
+  const windows = page.locator('.container-pane .window');
+  const screen = page.locator('.inventory-screen');
+  // The backpack, then the bag inside it in a window of its own: two bags of one kind.
+  await toServer(page, [USE, 0xff, 0xff, 3, 0, 0, BAG, 0, 3, 0]);
+  await expect(windows).toHaveCount(1);
+  await page.waitForTimeout(250);
+  await toServer(page, [USE, 0xff, 0xff, 0x40, 0, 2, BAG, 0, 2, 1]);
+  await expect(windows).toHaveCount(2);
+  await page.waitForTimeout(250 + 2 * delay);
+  await page.evaluate(() => { window.sentToGame.length = 0; });
+
+  for (let press = 0; press < 3; press++) {
+    await tap(page,TOUCHPAD);
+    await expect(screen.locator('.gp-tabs [aria-pressed=true]')).toHaveText('Backpack');
+    await expect(screen.locator('.inv-cell[data-place="0"] .inv-item')).toHaveCount(3);
+    await expect(screen.locator('.gp-tabs button')).toHaveText(['Equipment', 'Floor', 'Backpack', 'Bag']);
+    // Long enough for a use, the server's close and a second use to cross the slow line.
+    await page.waitForTimeout(300 + 4 * delay);
+    await expect(screen.locator('.inv-cell[data-place="0"] .inv-item')).toHaveCount(3);
+    if (process.env.SHOT && !press) await page.screenshot({path:process.env.SHOT.replace('.png','-open-' + delay + '.png')});
+    await tap(page,TOUCHPAD);
+    await expect(screen).toHaveCount(0);
+    await expect(windows).toHaveCount(2);
+  }
+  await page.waitForTimeout(300 + 4 * delay);
+  const sent = await page.evaluate(() => window.sentToGame);
+  expect(sent.filter(opcode => opcode === USE || opcode === CLOSE)).toEqual([]);
+  await expect(windows).toHaveCount(2);
+
+  // With the bags closed the screen opens the backpack itself and closes it again. Opened once more
+  // before the server has answered that close, it asks again instead of keeping a window that is going.
+  await toServer(page, [CLOSE, 0]);
+  await toServer(page, [CLOSE, 1]);
+  await expect(windows).toHaveCount(0);
+  await tap(page,TOUCHPAD);
+  await expect(screen.locator('.inv-cell[data-place="0"] .inv-item')).toHaveCount(3);
+  await tap(page,TOUCHPAD);
+  await tap(page,TOUCHPAD);
+  await expect(screen.locator('.gp-tabs [aria-pressed=true]')).toHaveText('Backpack');
+  await page.waitForTimeout(400 + 4 * delay);
+  await expect(screen.locator('.gp-tabs button')).toHaveText(['Equipment', 'Floor', 'Backpack']);
+  await expect(screen.locator('.inv-section').last().locator('.inv-item')).toHaveCount(3);
+  await tap(page,TOUCHPAD);
+  await expect(screen).toHaveCount(0);
+  await expect(windows).toHaveCount(0);
 });

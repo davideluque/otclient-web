@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it } from 'vitest';
-import { Container } from 'pixi.js';
+import { describe, expect, it, vi } from 'vitest';
+import { CanvasTextMetrics, Container } from 'pixi.js';
 import { creatureDrawOrder } from '../lib/render/tileFloor';
 import { CreatureSprites, drawCreatures, plateCenterX } from '../lib/render/creatures';
 import type { NameplateHandle } from '../lib/render/nameplate';
@@ -10,6 +10,11 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { DatAttr } from '../lib/dat';
 import { TILE_SIZE } from '../constants';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
+
+// No canvas here to measure text with: every letter is 6 pixels wide.
+vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation((text = '') => (
+  { width: text.length * 6, height: 13 } as CanvasTextMetrics
+));
 
 /**
  * Nameplates land in the dedicated top layer, above the light overlay, so
@@ -102,11 +107,18 @@ describe('drawCreatures under a drawn upper floor', () => {
   const ROOF = 500, BIG_ROOF = 501;
   const atlas = {
     datIndex: new Map([[ROOF, 1], [BIG_ROOF, 2]].map(([id, size]) => [id, { attrs: new Map(), frameGroup: { width: size, height: size } }])),
+    creatureIndex: new Map([[128, {
+      attrs: new Map([[DatAttr.Displacement, { x: 8, y: 8 }]]),
+      frameGroup: { width: 1, height: 1, layers: 1, numPatternX: 4, numPatternY: 1, numPatternZ: 1, animationPhases: 1, spriteIds: [] },
+    }]]),
   } as unknown as SpriteAtlas;
 
   // The NPC stands on (54, 60, 8); a tile on floor 7 is drawn one tile up and left of its own place.
-  function plateParent(roof: { x: number; y: number; id: number } | null, npcId = 2, drawn = [8, 7]) {
-    const world = worldWith([creature(1, 'Player', 50, 60, 8), creature(npcId, 'An NPC', 54, 60, 8)]);
+  function plateParent(roof: { x: number; y: number; id: number } | null, npcId = 2, drawn = [8, 7],
+    { name = 'Rat', lookType = 0, drawnAt = { x: 54, y: 60 } } = {}) {
+    const npc = creature(npcId, name, 54, 60, 8);
+    npc.outfit!.lookType = lookType;
+    const world = worldWith([creature(1, 'Player', 50, 60, 8), npc]);
     if (roof) {
       // @ts-expect-error private store
       world.tiles.set({ x: roof.x, y: roof.y, z: 7, items: [{ id: roof.id }], creatures: [], things: [] });
@@ -115,7 +127,8 @@ describe('drawCreatures under a drawn upper floor', () => {
     const plateLayer = new Container();
     const sprites = new CreatureSprites();
     const plates = new Map<number, NameplateHandle>();
-    drawCreatures(world, atlas, layers, new Map(), plates, () => false, 1000, plateLayer, 2, sprites);
+    drawCreatures(world, atlas, layers, new Map(), plates, () => false, 1000, plateLayer, 2, sprites,
+      undefined, (c) => (c.id === npcId ? drawnAt : c));
     const marker = plateLayer.children.find((child) => child.label === 'attack-target');
     const top = plates.get(npcId)!.container.parent === plateLayer;
     // The marker of the attacked creature goes where its name goes.
@@ -141,6 +154,29 @@ describe('drawCreatures under a drawn upper floor', () => {
   it('counts how far a large roof piece reaches up and left', () => {
     expect(plateParent({ x: 56, y: 62, id: BIG_ROOF })).toBe('floor');
     expect(plateParent({ x: 57, y: 61, id: BIG_ROOF })).toBe('top');
+  });
+
+  it('keeps the plate with its floor until the drawn body has left the roof', () => {
+    const roof = { x: 54, y: 61, id: ROOF }; // drawn over (53, 60), west of the NPC
+    const walking = (x: number) => plateParent(roof, 2, [8, 7], { drawnAt: { x, y: 60 } });
+    expect(walking(53)).toBe('floor'); // the server moved it, the step is not drawn yet
+    expect(walking(53.9)).toBe('floor');
+    expect(walking(54)).toBe('top');
+    // Walking in, it is covered from the first step on.
+    expect(plateParent({ x: 55, y: 61, id: ROOF }, 2, [8, 7], { drawnAt: { x: 53.1, y: 60 } })).toBe('floor');
+  });
+
+  it('counts how far the name and the bar reach over the tiles beside them', () => {
+    const named = (x: number, name: string, lookType = 0) =>
+      plateParent({ x, y: 60, id: ROOF }, 2, [8, 7], { name, lookType });
+    const long = 'A creature with a long name';
+    expect(named(54, 'Rat')).toBe('top');
+    expect(named(56, 'Rat')).toBe('top');
+    expect(named(54, long)).toBe('floor');
+    expect(named(56, long)).toBe('floor');
+    // Outfit 128 is displaced by 8 pixels, and the whole plate with it: the bar reaches west.
+    expect(named(54, 'Rat', 128)).toBe('floor');
+    expect(named(56, 'Rat', 128)).toBe('top');
   });
 
   it('always shows the own plate on top', () => {

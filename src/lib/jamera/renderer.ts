@@ -519,6 +519,9 @@ export function bindRenderer(
     forgetGoneCreatures(playback, (id) => id === world.playerCreatureId || world.getCreature(id) !== undefined, now);
     const motionStates = new Map<number, PlaybackState>();
     const movingIds: number[] = [];
+    // Drawn away from their own tile. When one arrives, also by a jump, a
+    // roof over the place it left no longer counts.
+    const awayIds: number[] = [];
     let anyWalking = false;
     for (const c of world.getAllCreatures()) {
       if (!drawnBelow.includes(c.z) && !drawnAbove.includes(c.z)) continue;
@@ -526,6 +529,7 @@ export function bindRenderer(
       const state = stateAt(c, p, playbackT, now);
       motionStates.set(c.id, state);
       if (state.moving) movingIds.push(c.id);
+      if (state.x !== c.x || state.y !== c.y) awayIds.push(c.id);
       if (playbackT < settleAt(c, p)) anyWalking = true;
     }
     // A live prediction chain keeps the loop armed through its glides,
@@ -674,7 +678,7 @@ export function bindRenderer(
 
     // ── Creature layers (cheap): poses + creature state ──
     // Refresh creatures on newly visible floors as well as on pose changes.
-    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}`;
+    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}:${awayIds.join()}`;
     const target = getTargetId?.() ?? 0;
     if (ck !== creatureKey || target !== paintedTarget) {
       const creaturesSpan = spanBegin('creatures');
@@ -683,6 +687,7 @@ export function bindRenderer(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
         now, plateLayer, target, creatureSprites, (c) => motionStates.get(c.id)?.facing ?? c.direction,
+        (c) => motionStates.get(c.id) ?? c,
       );
       spanEnd(creaturesSpan);
       creatureKey = ck;

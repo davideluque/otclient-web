@@ -104,6 +104,8 @@ function drawIcon(label: string, bitmap: readonly string[], color: number, x: nu
 export interface NameplateHandle {
   readonly container: Container;
   update(name: string, healthPercent: number, markers?: CreatureMarkers): void;
+  /** How far the name, bar and icons reach to either side of the centre, in world pixels. */
+  halfWidth(): number;
   destroy(): void;
 }
 
@@ -204,6 +206,7 @@ export function createNameplate(
   return {
     container,
     update,
+    halfWidth: () => Math.max(nameText.width / 2, BAR_WIDTH / 2 + (skullIcon || shieldIcon ? ICON_GAP + ICON_SIZE : 0)),
     destroy: () => {
       stopBlink();
       container.destroy({ children: true });

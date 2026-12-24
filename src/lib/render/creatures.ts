@@ -172,6 +172,7 @@ export function drawCreatures(
   targetId = 0,
   sprites = new CreatureSprites(),
   facingOf: (creature: WorldCreature) => number = (c) => c.direction,
+  drawnAt: (creature: WorldCreature) => { x: number; y: number } = (c) => c,
 ): CreatureDisplay[] {
   const movables: CreatureDisplay[] = [];
   const x1 = world.playerX - HALF_W_LEFT - GLIDE_PAD;
@@ -198,8 +199,31 @@ export function drawCreatures(
     for (const c of visible) {
       const facing = facingOf(c);
       const slot = sprites.slotFor(c.id);
-      const topLayer = z === world.playerZ
-        && (c.id === world.playerCreatureId || !underUpperFloor(world, atlas, c, upperFloors)) ? plateLayer : null;
+
+      // Nameplate (name + six-band health bar) above the creature's tile.
+      // Like Tibia, only creatures on the player's own floor are named;
+      // an unseen plate is destroyed below and rebuilt on return.
+      let plate: NameplateHandle | undefined;
+      let topLayer: Container | null = null;
+      if (z === world.playerZ) {
+        seen.add(c.id);
+        // Skull / party-shield state is drawn as icons beside the bar; the
+        // battle list keeps the textual form.
+        const markers = { skull: c.skull, shield: c.shield, sharedExp: c.sharedExp };
+        plate = nameplates.get(c.id);
+        if (!plate) {
+          plate = createNameplate(c.name, c.health, markers);
+          nameplates.set(c.id, plate);
+        } else {
+          plate.update(c.name, c.health, markers);
+        }
+        plate.container.x = plateCenterX(c, atlas);
+        plate.container.y = c.y * TILE_SIZE - 14;
+        if (plateLayer && (c.id === world.playerCreatureId || !underUpperFloor(world, atlas, c, upperFloors, drawnAt(c), plate))) {
+          topLayer = plateLayer;
+        }
+      }
+
       const sprite = updateCreatureNode(
         slot, facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
         showsAttackMarker(world, c, targetId),
@@ -216,23 +240,7 @@ export function drawCreatures(
         movables.push({ node: slot.marker, baseX: 0, baseY: 0, c, isSprite: false });
       }
 
-      // Nameplate (name + six-band health bar) above the creature's tile.
-      // Like Tibia, only creatures on the player's own floor are named;
-      // an unseen plate is destroyed below and rebuilt on return.
-      if (c.z !== world.playerZ) continue;
-      seen.add(c.id);
-      // Skull / party-shield state is drawn as icons beside the bar; the
-      // battle list keeps the textual form.
-      const markers = { skull: c.skull, shield: c.shield, sharedExp: c.sharedExp };
-      let plate = nameplates.get(c.id);
-      if (!plate) {
-        plate = createNameplate(c.name, c.health, markers);
-        nameplates.set(c.id, plate);
-      } else {
-        plate.update(c.name, c.health, markers);
-      }
-      plate.container.x = plateCenterX(c, atlas);
-      plate.container.y = c.y * TILE_SIZE - 14;
+      if (!plate) continue;
       const plateParent = topLayer ?? container;
       plate.container.zIndex = topLayer ? 0 : creatureDrawOrder(c.y, c.x);
       // A drawn body needs its plate immediately after it. A body-less
@@ -278,22 +286,40 @@ export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
   return (c.x + 0.5) * TILE_SIZE - (thing ? readPixelDisplacement(thing).x : 0);
 }
 
+interface TileRect { x1: number; y1: number; x2: number; y2: number }
+
 /**
- * Whether something on a drawn upper floor covers the creature's tile or the
- * one north of it, where the nameplate hangs. Floor z − n is drawn n tiles up
- * and left, and larger things reach up and left from their tile.
+ * Whether something on a drawn upper floor covers the creature or its
+ * nameplate, anywhere between the place it is drawn at and its own tile: the
+ * body glides after the server has moved it.
  */
-function underUpperFloor(world: GameWorld, atlas: SpriteAtlas, c: WorldCreature, upperFloors: readonly number[]): boolean {
-  for (const z of upperFloors) {
-    const shift = c.z - z;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = 0; dx <= 1; dx++) {
-        const covers = world.getTile(c.x + shift + dx, c.y + shift + dy, z)?.items.some(({ id }) => {
-          const size = atlas.datIndex.get(id)?.frameGroup;
-          return dx < (size?.width ?? 1) && dy < (size?.height ?? 1);
-        });
-        if (covers) return true;
-      }
+function underUpperFloor(
+  world: GameWorld, atlas: SpriteAtlas, c: WorldCreature, upperFloors: readonly number[],
+  drawnAt: { x: number; y: number }, plate: NameplateHandle,
+): boolean {
+  if (upperFloors.length === 0) return false;
+  const body: TileRect = {
+    x1: Math.min(c.x, Math.floor(drawnAt.x)), y1: Math.min(c.y, Math.floor(drawnAt.y)),
+    x2: Math.max(c.x, Math.ceil(drawnAt.x)), y2: Math.max(c.y, Math.ceil(drawnAt.y)),
+  };
+  // The plate hangs over the row north of the body.
+  const centre = plate.container.x - c.x * TILE_SIZE, half = plate.halfWidth();
+  const above: TileRect = {
+    x1: body.x1 + Math.floor((centre - half) / TILE_SIZE), y1: body.y1 - 1,
+    x2: body.x2 + Math.ceil((centre + half) / TILE_SIZE) - 1, y2: body.y2 - 1,
+  };
+  return upperFloors.some((z) => floorCovers(world, atlas, z, c.z - z, body) || floorCovers(world, atlas, z, c.z - z, above));
+}
+
+/** Floor z is drawn `shift` tiles up and left, and larger things reach up and left from their tile. */
+function floorCovers(world: GameWorld, atlas: SpriteAtlas, z: number, shift: number, { x1, y1, x2, y2 }: TileRect): boolean {
+  for (let y = y1; y <= y2 + 1; y++) {
+    for (let x = x1; x <= x2 + 1; x++) {
+      const covers = world.getTile(x + shift, y + shift, z)?.items.some(({ id }) => {
+        const size = atlas.datIndex.get(id)?.frameGroup;
+        return x - x2 < (size?.width ?? 1) && y - y2 < (size?.height ?? 1);
+      });
+      if (covers) return true;
     }
   }
   return false;

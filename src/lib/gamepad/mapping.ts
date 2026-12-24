@@ -182,8 +182,8 @@ function followRightStick(prev: RightStick | null, pad: Snapshot, playing: boole
   const since = transition ? -Infinity : prev?.since ?? now;
   let job = prev?.job ?? 'aim';
   if (job === 'diagonal' && transition) job = 'spent';
-  // A stick that slips while R3 is clicked does not turn away from the door or NPC.
-  else if (job === 'aim' && pad.pressed.has('r3')) job = 'spent';
+  // A stick that slips while R3 is clicked neither turns nor walks away from the door or NPC.
+  else if (pad.pressed.has('r3') && (job === 'aim' || job === 'diagonal' && (prev?.diagonal ?? null) === null)) job = 'spent';
   else if (job === 'aim' && l2) job = now - since < DIAGONAL_CLAIM ? 'diagonal' : 'spent';
   return { job, since,
     aimAt: job === 'aim' ? pad.right : job === 'diagonal' ? CENTRE : prev?.aimAt ?? CENTRE,

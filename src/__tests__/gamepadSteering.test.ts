@@ -473,6 +473,14 @@ describe('L2 and the right stick walk diagonally (#778)', () => {
     frame(['l2', 'r3']);
     expect(frame(['l2', 'r3'], polar(45)).held).toBeNull();
     expect(frame(['l2'], polar(45)).held).toBeNull();
+    // Also when it had begun to move just before the click.
+    frame([]);
+    expect(frame(['l2'], [.32, -.32]).held).toBeNull();
+    expect(frame(['l2', 'r3'], [.65, -.65]).held).toBeNull();
+    // A walk that had begun goes on.
+    frame([]);
+    expect(frame(['l2'], polar(45)).held).toBe(NE);
+    expect(frame(['l2', 'r3'], polar(45)).held).toBe(NE);
   });
 
   it('works when the stick is bound to spells, and casts none of them', () => {

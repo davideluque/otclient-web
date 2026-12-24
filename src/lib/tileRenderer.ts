@@ -2,6 +2,7 @@ import { itemPattern } from './itemPattern';
 import { Container, Sprite, Texture, BufferImageSource, Rectangle } from 'pixi.js';
 import type { ResolvedTile } from './tileMap';
 import type { AnimationTiming, DatFile, ThingType, FrameGroup } from './dat';
+import { liesFlat, risesUp } from './render/flatThings';
 import { loopingPhaseAt } from './animationPhase';
 import { DatAttr } from './dat';
 import { SPRITE_SIZE } from './spr';
@@ -363,6 +364,8 @@ export function renderTile(
   datIndex: Map<number, ThingType>,
   getTexture: (spriteId: number) => Texture | null,
   getTopContainer?: () => Container,
+  /** Where the tile's floor goes when it is painted before everything that stands on any tile. */
+  getFloorContainer?: () => Container,
 ): void {
   const screenX = tile.x * TILE_SIZE;
   const screenY = tile.y * TILE_SIZE;
@@ -371,13 +374,17 @@ export function renderTile(
   // this one shift up by. We accumulate it as we walk the stack so a table
   // on a carpet renders raised above the floor.
   let elevation = 0;
+  // The floor is the tile's things from the bottom up for as long as they lie flat.
+  let floor = !!getFloorContainer;
 
   for (const item of tile.items) {
     const thingType = datIndex.get(item.clientId);
     if (!thingType) {
       continue;
     }
-    const layerContainer = thingType.attrs.has(DatAttr.OnTop) ? getTopContainer?.() ?? container : container;
+    const onTop = thingType.attrs.has(DatAttr.OnTop);
+    if (floor && !onTop && (!liesFlat(thingType) || risesUp(thingType))) floor = false;
+    const layerContainer = onTop ? getTopContainer?.() ?? container : floor ? getFloorContainer!() : container;
     const displacement = readPixelDisplacement(thingType);
 
     const fg = thingType.frameGroup;

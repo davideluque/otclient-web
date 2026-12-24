@@ -62,6 +62,8 @@ export interface ChatBindingOptions {
   channelLists?: ChannelListRequests;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
+  /** Casts a quick-chat spell button through the same checks as a hotkey (cooldown, secure mode). */
+  castSpell?: (words: string) => boolean;
 }
 
 const EMERGENCY_SPELL_LIMIT = 3;
@@ -152,7 +154,7 @@ export function bindChat(
         return {
           id: words,
           label: def?.name ?? words,
-          onCast: () => send(protocol.chat.buildSay(words)),
+          onCast: () => opts.castSpell ? opts.castSpell(words) : send(protocol.chat.buildSay(words)),
         };
       }),
   });

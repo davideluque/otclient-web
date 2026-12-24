@@ -48,6 +48,9 @@ export interface ControllerOptions {
   closeMap?: () => boolean;
 }
 
+/** How long a sent turn is trusted without the world showing it. */
+const TURN_KNOWN_MS = 1500;
+
 export function mountController(tv: boolean, cancelCharacterSelect: () => void, say: (text: string) => void, fullChat: () => void, turn: (direction: Direction) => void, deviceChanged: () => void,
   options: ControllerOptions = {}) {
   function relaunch(event: Event) {
@@ -83,7 +86,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   document.documentElement.classList.toggle('pad-input', input.pad);
   const hint = document.createElement('p');
   hint.textContent = typeof navigator.getGamepads === 'function'
-    ? 'Press and release a controller button to connect.'
+    ? 'Press any button on your controller.'
     : 'Gamepad API unavailable. Open device diagnostics to check controller inputs.';
   document.querySelector('.jamera-login')?.appendChild(hint);
   const words = loadBindings();
@@ -91,6 +94,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
+  /** The last turn sent, until the world shows it: a strike right after it lands where the character will face. */
+  let turnSent: { direction: Direction; until: number } | null = null;
   // A flick can start and end between two looks of the walk controller: such a diagonal still owes its step.
   let unseenDiagonal: WalkDirection | null = null;
   let diagonalTaps: WalkDirection[] = [];
@@ -550,6 +555,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         pendingFace.retryAt = now + 300;
       }
     }
+    if (turnSent && (now > turnSent.until || next.walk !== null || worldActions?.settledFacing(now) === turnSent.direction)) turnSent = null;
+    // A turn sent just before the cast is not in the world yet: the cast is told where it will face.
+    const castFacing = (words: string, facing?: Direction) => facing === undefined ? combat?.cast(words) : combat?.cast(words, facing);
     for (const action of next.actions) {
       if (tester && ui === tester.el) {
         // Options + ○ in either order, including the same frame.
@@ -557,8 +565,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         continue;
       }
       if (typeof action === 'object') {
-        if ('cast' in action) combat?.cast(action.cast);
-        else if ('turn' in action) turn(action.turn);
+        if ('cast' in action) castFacing(action.cast, turnSent?.direction ?? pendingFace?.direction);
+        else if ('turn' in action) { turn(action.turn); turnSent = { direction: action.turn, until: now + TURN_KNOWN_MS }; }
         else if ('paneMove' in action) { if (!recentRemote(arrowKeys[action.paneMove])) focusedPane?.move(action.paneMove); }
         else if (ui?.dataset.padStick !== undefined && !(['up','right','down','left'] as const).some(button => next.pressed.has(button))) continue;
         else if (ui && !arrowsMove && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);

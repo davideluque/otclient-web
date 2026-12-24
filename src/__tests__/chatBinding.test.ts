@@ -297,3 +297,24 @@ describe('bindChat', () => {
     expect(document.body.querySelectorAll('button').length).toBe(0);
   });
 });
+
+describe('quick-chat spell buttons (#846)', () => {
+  it('cast through the host, so a hotkey\'s checks (secure mode, cooldown) apply to them too', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(window, 'visualViewport', { configurable: true,
+      value: { offsetTop: 0, offsetLeft: 0, width: window.innerWidth, height: window.innerHeight - 200, addEventListener() {}, removeEventListener() {} } });
+    const { client, sent } = makeClient();
+    const castSpell = vi.fn(() => false);
+    const chat = bindChat(client, document.body, { castSpell });
+    document.querySelector<HTMLInputElement>('.quick-chat-bar input, .quick-chat input')!.dispatchEvent(new Event('focus'));
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.quick-chat-emergency button')];
+    expect(buttons.length).toBeGreaterThan(0);
+    sent.length = 0;
+    buttons[0].click();
+    expect(castSpell).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(0);
+    chat.destroy();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(window, 'visualViewport');
+  });
+});

@@ -507,10 +507,6 @@ const login = mountLoginScreen(root, {
           visible:()=>!!controller?.hasDevice, 
           hint:'While you walk, pushing the right stick sideways walks diagonally. You do not need this for the D-pad: two directions held together already walk diagonally.',
           get:()=>controller?.bendWalk ?? false, set:(on:boolean)=>controller?.setBendWalk(on)},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Outline what I can use',
-          visible:()=>!!controller?.hasDevice, hint:'Keeps an outline on the door, ladder or corpse in front of you that you would use.',
-          get:()=>controller?.highlightTile ?? false,
-          set:(on:boolean)=>controller?.setHighlightTile(on)},
         ...[
           {label:'Calibrate controller',hint:'Use this if a button or stick does the wrong thing.',
             run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
@@ -1037,7 +1033,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           }
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world),
-            client.getProtocol().creature.isPlayerId);
+            client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null);
         };
         bindPadWorld();
       } : undefined,

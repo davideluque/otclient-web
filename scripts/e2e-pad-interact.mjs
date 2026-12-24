@@ -57,43 +57,14 @@ async function sheet(page) {
   finally { await press(page,11,false); }
   return page.locator('.action-sheet');
 }
-async function geometry(page,x,y) {
-  await expect.poll(() => page.evaluate(([x,y]) => {
-    const root = window.jameraPixi.stage.children[0];
-    const frame = root.getChildByLabel('Controller interaction tile');
-    const bounds = frame?.visible ? frame.getBounds() : null;
-    const tileMin = root.toGlobal({x:x*32,y:y*32});
-    const tileMax = root.toGlobal({x:(x+1)*32,y:(y+1)*32});
-    const prompt = document.querySelector('.controller-world-action')?.getBoundingClientRect();
-    if (bounds && prompt &&
-      Math.abs((bounds.minX+bounds.maxX)/2 - (tileMin.x+tileMax.x)/2) < 2 &&
-      Math.abs((bounds.minY+bounds.maxY)/2 - (tileMin.y+tileMax.y)/2) < 2 &&
-      bounds.width > 16 && bounds.height > 16 && prompt.width > 0 && prompt.left >= innerWidth*.05-2 &&
-      prompt.right <= innerWidth*.95+2 && prompt.bottom <= innerHeight*.95+2) return null;
-
-    // expect.poll prints its last sample when the five-second geometry check fails.
-    const active = document.activeElement;
-    return {
-      expectedTile: { x, y, left:tileMin.x, top:tileMin.y, right:tileMax.x, bottom:tileMax.y },
-      outline: bounds ? { left:bounds.minX, top:bounds.minY, right:bounds.maxX, bottom:bounds.maxY } : null,
-      outlineVisible: !!frame?.visible,
-      prompt: prompt ? { left:prompt.left, top:prompt.top, right:prompt.right, bottom:prompt.bottom } : null,
-      viewport: { width:innerWidth, height:innerHeight },
-      highlightEnabled: localStorage.getItem('jamera.controller.highlightTile') === 'true',
-      settingsOpen: !!document.querySelector('.settings-pane.open'),
-      focus: { tag:active?.tagName, inSettings:!!active?.closest('.settings-pane'), onMenu:!!active?.closest('.game-menu-btn') },
-    };
-  },[x,y])).toBeNull();
-}
+const line = page => page.locator('.controller-r3 .action').first();
 for (const [width, height] of [[1280,720], [390,844]]) {
-  test('default interaction outline stays hidden at ' + width, async ({page}, info) => {
+  test('R3 marks the tile it tried only for a moment, and its line never moves, at ' + width, async ({page}, info) => {
     await enter(page, width, height, 'fixture world use');
     await face(page, 1);
-    await expect(page.locator('.controller-world-action')).toHaveText('R3 · Open');
+    await expect(line(page)).toHaveText('R3 · Open');
+    const place = await page.locator('.controller-r3').boundingBox();
     await page.screenshot({path: info.outputPath('door-' + width + '.png')});
-    const visible = () => page.evaluate(() => window.jameraPixi.stage.children[0]
-      .getChildByLabel('Controller interaction tile').visible);
-    expect(await visible()).toBe(false);
     await page.evaluate(() => {
       const outline = window.jameraPixi.stage.children[0].getChildByLabel('Controller interaction flash');
       window.tileFlashes = [];
@@ -110,7 +81,10 @@ for (const [width, height] of [[1280,720], [390,844]]) {
     await expect.poll(() => page.evaluate(() => window.tileFlashes)).toEqual([[101,100]]);
     await expect.poll(() => page.evaluate(() => window.jameraPixi.stage.children[0]
       .getChildByLabel('Controller interaction flash').visible)).toBe(false);
-    expect(await visible()).toBe(false);
+    await face(page, 2);
+    await expect(line(page)).toHaveText('R3 · Use');
+    const now = await page.locator('.controller-r3').boundingBox();
+    expect([now.x, now.y, now.height]).toEqual([place.x, place.y, place.height]);
   });
 }
 
@@ -118,19 +92,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
   walkthrough('controller uses the facing tile and underfoot corpse at ' + width, {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
     checkpoint('Login and select the character');
     await enter(page,width,height,'fixture world use',checkpoint);
-    checkpoint('Face the door and enable the interaction outline');
-    const prompt = page.locator('.controller-world-action');
+    checkpoint('Face the door');
+    const prompt = line(page);
     await face(page,1);
     await expect(prompt).toHaveText('R3 · Open');
-    await openMenu(page);
-    await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await page.getByRole('tab',{name:'Controller',exact:true}).click();
-    const highlight = page.getByRole('switch',{name:'Outline what I can use'});
-    await expect(highlight).toHaveAttribute('aria-checked','false');
-    await highlight.click();
-    await expect(highlight).toHaveAttribute('aria-checked','true');
-    await tap(page,1);
-    await geometry(page,101,100);
     await press(page,4);
     await expect(prompt).toBeHidden();
     await press(page,4,false);
@@ -146,7 +111,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     checkpoint('Face north and await the underfoot prompt');
     await face(page,0); // Another player is north. The corpse underfoot wins.
     // A corpse also names the hold that loots it (#699).
-    await expect(prompt).toHaveText(/^R3 · Open\s+Hold R3 · Loot all$/);
+    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: Loot all$/);
     checkpoint('Hold R3 and check the tile actions');
     const actions = await sheet(page);
     await expect(actions.getByRole('button',{name:'Attack'})).toHaveCount(0);
@@ -177,7 +142,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
 
 test('controller reads a sign with Look and eats berries from an empty bush one press at a time', async ({page}) => {
   await enter(page,1280,720,'fixture world read');
-  const prompt = page.locator('.controller-world-action');
+  const prompt = line(page);
   await face(page,1);
   await expect(prompt).toHaveText('R3 · Read');
   await shortInteract(page);
@@ -201,9 +166,7 @@ test('controller reads a sign with Look and eats berries from an empty bush one 
 test('controller picks up an available ground item from tile actions', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await page.waitForTimeout(420); // Past the 300 ms prompt delay, even on an otherwise idle tile.
-  await expect(page.locator('.controller-world-action')).toBeHidden();
-  expect(await page.evaluate(() => window.jameraPixi.stage.children[0].getChildByLabel('Controller interaction tile').visible)).toBe(false);
+  await expect(page.locator('.controller-r3')).toHaveText('Hold: Pick up'); // A press alone does nothing here.
   const actions = await sheet(page);
   await expect(actions.getByRole('button',{name:'Pick up'})).toBeVisible();
   await expect(actions.getByRole('button',{name:'Use',exact:true})).toHaveCount(0);

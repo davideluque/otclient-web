@@ -86,6 +86,8 @@ function ensureStyles(): void {
       background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
       font: 600 max(13px, 21 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
     }
+    /* Room for the line that says what R3 does (gamepad/hud.css), also while it is empty: the chat never jumps. */
+    .tv-layout.pad-input .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + max(26px, 34 * var(--gp-u)) + 10 * var(--gp-u)); }
     .tv-layout .chat-glance-stack:empty { display: none; }
     .tv-layout .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
     .tv-layout .chat-glance-stack > * + * { margin-top: calc(4 * var(--gp-u)); }

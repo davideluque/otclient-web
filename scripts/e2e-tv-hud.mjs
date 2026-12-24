@@ -286,7 +286,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       const {b, cut, others} = await page.evaluate(() => {
         const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
         const line = document.querySelector('.game-message-overlay .message');
-        return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-hud-tip']
+        return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3','.controller-hud-tip']
           .map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
       });
       expect(cut).toBeLessThanOrEqual(0);
@@ -374,7 +374,7 @@ test('walking changes nothing in the HUD and adds no layout work', async ({page}
   await info.attach('walking',{body:JSON.stringify({shown,hidden}),contentType:'application/json'});
   expect(shown.tiles).toBeGreaterThan(2);
   // The minimap repaints its canvas; no element changes, except the short prompt that belongs to the tile ahead.
-  expect(shown.changes.filter(c => !c.includes('controller-world-action'))).toEqual([]);
+  expect(shown.changes.filter(c => !c.includes('controller-world-action') && !c.includes('controller-r3'))).toEqual([]);
   expect(shown.moving.filter(p => !['transform','opacity','offset','computedOffset','easing','composite'].includes(p))).toEqual([]);
 });
 

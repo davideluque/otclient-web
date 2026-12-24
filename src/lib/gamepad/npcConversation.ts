@@ -63,6 +63,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   panel.el.classList.add('gp-panel', 'npc-talk');
   delete panel.el.dataset.padDialog;
   panel.el.dataset.padInput = '';
+  panel.el.dataset.padR3 = '';
   panel.el.tabIndex = -1; // Holds the focus while no answer is selected.
   const said = document.createElement('div');
   said.className = 'npc-talk-said';

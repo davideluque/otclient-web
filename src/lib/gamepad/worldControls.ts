@@ -1,5 +1,5 @@
 import { tileCorners } from '../render/tileCorners';
-import { Graphics, type Container } from 'pixi.js';
+import type { Container } from 'pixi.js';
 import { Direction } from '../player';
 import { TILE_SIZE } from '../../constants';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
@@ -8,7 +8,6 @@ import type { GameWorld } from '../GameWorld';
 import type { InteractionsHandle } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
-import { isBigScreen } from '../screenLayout';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
 import { describesCreature } from '../net/common/damageText';
@@ -20,21 +19,21 @@ export type Talk = (npc: TalkTarget) => void;
 
 /** A second press of the same decision inside this window is the same press. */
 const DOUBLE_PRESS_MS = 600;
+/** How long the corners around the tile R3 tried take to fade. */
+const MARK_MS = 500;
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
   containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void,
-  selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean) {
-  const outline = tileCorners(0xffffff);
-  outline.label = 'Controller interaction tile';
-  outline.visible = false;
-  root.addChild(outline);
-  const pulse = new Graphics().rect(2,2,TILE_SIZE-4,TILE_SIZE-4).fill({color:0xffffff,alpha:0.18});
+  selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean,
+  itemName: (id: number) => string | null = () => null) {
+  const pulse = tileCorners(0xffffff);
   pulse.label = 'Controller interaction flash';
   pulse.visible = false;
   root.addChild(pulse);
   let flash: WirePosition | null = null;
   let flashUntil = 0;
+  let flashStrength = 1;
   let lastMovement = performance.now();
   let lastSteps = world.selfSteps;
   let sheet: ActionSheetHandle | null = null;
@@ -59,12 +58,6 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let lastHp = -1;
   let damagedAt = -Infinity;
   let nearbyChoice: InteractionAim | null = null;
-  /** The tile the prompt of the last update is about, if it is about one. */
-  let promptTile: WirePosition | null = null;
-  let promptOnCreature = false;
-  let page = { width:innerWidth, height:innerHeight };
-  const resized = () => { page = { width:innerWidth, height:innerHeight }; };
-  window.addEventListener('resize', resized);
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
@@ -143,6 +136,23 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       default: return false;
     }
   }
+  /** Shows for a moment which tile R3 tried; faint when there was nothing to do. */
+  function mark(position: WirePosition, strength: number) {
+    flash = position;
+    flashStrength = strength;
+    flashUntil = performance.now() + MARK_MS;
+    pulse.position.set(position.x * TILE_SIZE, position.y * TILE_SIZE);
+    pulse.visible = true;
+    pulse.alpha = strength;
+    world.onChange?.();
+  }
+  /** What the press is about: the creature's or the thing's name, when known. */
+  function subject(target: InteractionAim): string {
+    if (target.method === 'talk') return npcName(target);
+    if (target.method === 'attack') return target.monsterId === null ? '' : world.getCreature(target.monsterId)?.name ?? '';
+    const thing = target.method === 'look' ? target.tile.lookTarget : target.tile.useTarget;
+    return (thing && itemName(thing.thingId)) ?? '';
+  }
   /** R3 went down: remember what the prompt promised at that moment. */
   function press() {
     armedKey = shownKey ?? decide()?.key ?? null;
@@ -153,7 +163,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const target = decide();
     // The faced tile has not arrived: R3 waits silently (#713), whatever NPC is about.
     if (target?.tile.loaded === false) return '';
-    if (!target?.verb) return nearby && !fighting ? 'Move closer to talk to ' + nearby.name : 'Nothing to do here';
+    if (!target?.verb) {
+      if (nearby && !fighting) return 'Move closer to talk to ' + nearby.name;
+      if (target) mark(target.position, .4);
+      return 'Nothing to do here';
+    }
     // The world changed since the press began or the prompt was drawn: send
     // nothing; the next frame redraws the prompt.
     if (expected !== null && expected !== target.key) return '';
@@ -164,12 +178,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       (lastAct.key === target.key || lastAct.verb === 'Eat' && target.verb === 'Eat')) return '';
     if (!act(target, talk)) return '';
     lastAct = { key:target.key, verb:target.verb, at:now };
-    flash = target.position;
-    flashUntil = now + 180;
-    pulse.position.set(flash.x * TILE_SIZE, flash.y * TILE_SIZE);
-    pulse.visible = true;
-    pulse.alpha = 1;
-    world.onChange?.();
+    if (target.verb !== 'Talk') mark(target.position, 1); // The conversation itself shows who was meant.
     return '';
   }
   function options(talk?: Talk) {
@@ -247,74 +256,46 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (!entries.length) return;
     sheet?.close();
     sheet = showActionSheet({title:'Tile actions',actions:entries});
+    sheet.el.dataset.padR3 = '';
     sheet.el.querySelector('button')?.focus();
   }
-  function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, highlight: boolean, now: number) {
+  function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, now: number) {
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
     lastSteps = world.selfSteps;
     track(now);
     const target = playing ? decide() : null;
-    const label = target?.hint ? bindingLabel(target.hint.binding) : '';
     if (flash) {
       // Fade only during explicit use. A second press restarts the pulse.
       const remaining = world.playerZ === flash.z ? Math.max(0, flashUntil - now) : 0;
-      pulse.alpha = Math.min(1, remaining / 180);
+      pulse.alpha = flashStrength * Math.min(1, remaining / MARK_MS);
       pulse.visible = remaining > 0;
       if (!remaining) flash = null;
       world.onChange?.();
     }
-    const marked = highlight && label && target ? target.position : null;
-    const changed = outline.visible !== !!marked || (marked &&
-      (outline.x !== marked.x * TILE_SIZE || outline.y !== marked.y * TILE_SIZE));
-    if (changed) {
-      outline.visible = !!marked;
-      if (marked) outline.position.set(marked.x * TILE_SIZE, marked.y * TILE_SIZE);
-      world.onChange?.();
-    }
     const still = now - lastMovement >= 300;
     shownKey = null;
-    promptTile = null;
-    promptOnCreature = !!target && target.tile.creatureId !== null && target.tile.creatureId !== undefined;
-    if (still && target?.verb && target.hint?.binding === 'action:interact' && label) {
-      shownKey = target.key;
-      promptTile = target.position;
-      const name = target.verb === 'Talk' ? npcName(target) : '';
-      const line = label + ' · ' + (target.verb === 'Talk' ? name ? 'Talk to ' + name : 'Talk' : target.verb);
-      // A corpse or chest also names the hold that empties it (#699): the same entry the hold menu lists first.
-      const hold = target.verb === 'Open' && target.tile.use === 'open' && target.tile.inReach && containerOpened ? bindingLabel('action:tile-options') : '';
-      return hold ? line + '\n' + hold + ' · Loot all' : line;
+    if (still && target?.hint) {
+      const press = bindingLabel('action:interact'), hold = bindingLabel('action:tile-options');
+      const lines: string[] = [];
+      if (target.verb && target.hint.binding === 'action:interact' && press) {
+        shownKey = target.key;
+        const name = subject(target);
+        lines.push(press + ' · ' + target.verb + (name && ': ' + name));
+      }
+      if (hold) {
+        // A corpse or chest names the hold that empties it (#699): the hold menu lists it first.
+        const what = !target.verb ? target.hint.label
+          : target.verb === 'Open' && target.tile.use === 'open' && target.tile.inReach && containerOpened ? 'Loot all' : 'more';
+        lines.push(hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
+      }
+      return lines.join('\n');
     }
-    if (!target?.hint && target?.tile.walkOnTransition && still) {
-      promptTile = target.position;
-      return 'Walk onto ' + target.tile.walkOnTransition;
-    }
+    if (!target?.hint && target?.tile.walkOnTransition && still) return 'Walk onto ' + target.tile.walkOnTransition;
     // Never offer Talk where the NPC cannot hear it.
     if (still && playing && nearby && !nearby.canHear && !fighting && !target?.verb && target?.tile.loaded !== false) {
       return 'Move closer to talk to ' + nearby.name;
     }
     return '';
-  }
-  /**
-   * Screen point under the tile the prompt is about, or above it. Null when it is about none,
-   * or when it would leave the page or cover the player on either side: it then goes to the notes.
-   */
-  function promptAt(): { x: number; y: number; above: boolean } | null {
-    if (!promptTile) return null;
-    const { x, y } = promptTile;
-    const self = root.toGlobal({ x:world.playerX * TILE_SIZE, y:world.playerY * TILE_SIZE });
-    const selfEnd = root.toGlobal({ x:(world.playerX + 1) * TILE_SIZE, y:(world.playerY + 1) * TILE_SIZE });
-    // Room for two lines at the large text size; measuring the real one would cost a layout.
-    const unit = isBigScreen() ? Math.max(.6, page.width / 1160) : 1;
-    const half = 120 * unit, height = 68 * unit;
-    for (const above of [false, true]) {
-      // A creature carries its name and health above its tile.
-      const point = root.toGlobal({ x:(x + .5) * TILE_SIZE, y:(above ? y - (promptOnCreature ? .9 : .1) : y + 1.1) * TILE_SIZE });
-      const top = above ? point.y - height : point.y;
-      const fits = point.x >= half && point.x + half <= page.width && top >= 0 && top + height <= page.height;
-      const coversSelf = point.x - half < selfEnd.x && point.x + half > self.x && top < selfEnd.y && top + height > self.y;
-      if (fits && !coversSelf) return { x:point.x, y:point.y, above };
-    }
-    return null;
   }
   /** Where the character faces once its step has finished, or null while it is still moving. */
   function settledFacing(now: number): number | null {
@@ -345,5 +326,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function openBody(position: WirePosition, opened: (id: number, itemId: number) => void): void {
     if (interactions.describeTile(position).use === 'open') interactions.useTile(position, opened);
   }
-  return {press,use,options,update,promptAt,settledFacing,health,inFight,enemyInView,bodies,openBody,destroy() { bodies.destroy(); window.removeEventListener('resize', resized); sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,openBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); }};
 }

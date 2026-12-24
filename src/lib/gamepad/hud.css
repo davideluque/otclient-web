@@ -118,8 +118,16 @@
 @media (max-height:520px) { .pad-active:not(.tv-layout) .controller-hud-notes { width:70vw } }
 .controller-hud-notes > * { box-sizing:border-box; max-width:100%; margin:calc(6*var(--gp-u)) 0 0; padding:calc(5*var(--gp-u)) calc(12*var(--gp-u)); text-align:center;
   background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
-/* What R3 does hangs under the tile it does it to. */
-.controller-world-action.at-tile { position:fixed; left:0; top:0; max-width:none; margin:0; padding:calc(4*var(--gp-u)) calc(10*var(--gp-u)) calc(4*var(--gp-u)) calc(5*var(--gp-u)); white-space:nowrap }
-.controller-world-action .gp-key, .controller-hud-loot .gp-key { margin-right:calc(8*var(--gp-u)) }
-.controller-world-action .gp-key ~ .gp-key { margin-left:calc(12*var(--gp-u)) }
+.controller-world-action { white-space:pre-line }
+.controller-hud-loot .gp-key, .controller-r3 .gp-key { margin-right:calc(8*var(--gp-u)) }
+/* What R3 does: one line that never moves. The chat ends above it (GlanceChatOverlay). */
+.controller-r3 { position:fixed; left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(20*var(--gp-u)));
+  display:flex; align-items:center; box-sizing:border-box; max-width:max(200px,calc(410*var(--gp-u))); height:calc(34*var(--gp-u)); min-height:26px; margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u));
+  background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow); font-weight:700; font-size:max(13px,19*var(--gp-u)); white-space:nowrap }
+.controller-r3[hidden] { display:none }
+.controller-r3 .action { overflow:hidden; text-overflow:ellipsis }
+.controller-r3 .action + .action { flex:none; margin-left:calc(16*var(--gp-u)); color:var(--gp-soft) }
+/* Beside the button that opens the chat. */
+.pad-active:not(.tv-layout) .controller-r3 { left:calc(60px + var(--game-inset-left,0px)); bottom:calc(14px + var(--game-inset-bottom,0px)); max-width:60vw }
+@media (orientation:portrait) { .pad-active:not(.tv-layout) .controller-r3 { bottom:calc(102px + var(--game-inset-bottom,0px)) } }
 @media (prefers-reduced-motion:reduce) { .controller-hud ul, .controller-hud strong { transition:none } }

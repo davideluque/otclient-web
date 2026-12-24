@@ -148,26 +148,20 @@ describe('what a slot shows', () => {
   });
 });
 
-describe('the prompt', () => {
-  it('hangs under its tile with the button as a badge, and moves without being redrawn', () => {
+describe('the R3 line', () => {
+  it('shows the press with its button as a badge and the long press after it', () => {
     const hud = createControllerHUD();
-    const box = hud.el.querySelector<HTMLElement>('.controller-world-action')!;
-    expect(box.hidden).toBe(true);
-    hud.prompt('R3 · Open\nHold R3 · Loot all', {x: 640.2, y: 400});
-    expect(box.textContent).toBe('R3 · Open\nHold R3 · Loot all');
-    expect([...box.querySelectorAll('.gp-key')].map(key => key.textContent)).toEqual(['R3', 'Hold R3']);
-    expect(box.style.transform).toContain('translate(640px,400px)');
-    expect(box.style.transform).toContain('translate(-50%,0)');
-    const badge = box.querySelector('.gp-key');
-    hud.prompt('R3 · Open\nHold R3 · Loot all', {x: 700, y: 400});
-    expect(box.style.transform).toContain('translate(700px,400px)');
-    expect(box.querySelector('.gp-key')).toBe(badge);
-    hud.prompt('R3 · Open\nHold R3 · Loot all', {x: 700, y: 400, above: true});
-    expect(box.style.transform).toContain('translate(-50%,-100%)');
+    const line = hud.el.querySelector<HTMLElement>('.controller-r3')!;
+    expect(line.hidden).toBe(true);
+    hud.r3('R3 · Open: chest\nHold: Loot all');
+    expect([...line.querySelectorAll('.action')].map(part => part.textContent)).toEqual(['R3 · Open: chest', 'Hold: Loot all']);
+    expect([...line.querySelectorAll('.gp-key')].map(key => key.textContent)).toEqual(['R3']);
+    // Messages have their own place and leave the line alone.
     hud.prompt('Nothing to do here');
-    expect([box.style.transform, box.classList.contains('at-tile'), box.textContent]).toEqual(['', false, 'Nothing to do here']);
-    hud.prompt('');
-    expect(box.hidden).toBe(true);
+    expect(hud.el.querySelector('.controller-world-action')!.textContent).toBe('Nothing to do here');
+    expect(line.hidden).toBe(false);
+    hud.r3('');
+    expect(line.hidden).toBe(true);
     hud.destroy();
   });
 });

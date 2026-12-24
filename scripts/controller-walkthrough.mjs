@@ -18,7 +18,7 @@ function observeWalkthrough(prefix) {
   };
 
   const sheets = document.getElementsByClassName('action-sheet');
-  const guides = document.getElementsByClassName('controller-world-action');
+  const guides = document.getElementsByClassName('controller-r3');
   let lastFocus, lastSheet, lastGuide, lastFrame, lastReport = -Infinity;
   function frame(at) {
     const gapMs = lastFrame === undefined ? 0 : Math.round(at - lastFrame);

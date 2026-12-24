@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openMenu, press, select, tap, tapStick} from './controller-flow.mjs';
+import { openGroup,fakeController, openMenu, press, select, tap, tapStick} from './controller-flow.mjs';
 
 async function enterGame(page, tv) {
   if (tv) await page.addInitScript(fakeController);
@@ -255,9 +255,10 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await shot('spells');
     await select(page,'[data-pad-dialog]','L1 ✕: Empty');
     await expect(editor.getByRole('heading')).toHaveText('Hotkey for L1 + ✕');
+    await openGroup(page,'Conjure');
     for (let i=0;i<8;i++) await tapStick(page,13);
     await expect(editor.locator('.pad-choices')).toHaveClass(/more-above.*more-below|more-below.*more-above/);
-    await inFront('Hotkeys','✕Select○Back');
+    await inFront('Hotkeys','L1R1Group✕Select○Back');
     await shot('spell-picker');
     await tap(page,1);
     await select(page,'[data-pad-dialog]','Taps, sticks and touchpad');

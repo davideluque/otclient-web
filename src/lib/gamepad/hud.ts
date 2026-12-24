@@ -141,6 +141,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
       glyph.dataset.glyph = spell ? spellSymbol(spell) : hotkey?.text !== undefined ? '💬' : '•';
     }
     // Who a spell is for, or the short name of the player's own words.
+    flag(slot.el, 'tagged', !!hotkey?.tag);
     if (hotkey?.tag) part(slot.art, 'pad-tag').textContent = hotkey.tag;
   }
 

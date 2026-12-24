@@ -49,6 +49,9 @@
 /* Set but not usable yet, or not by this character. */
 .gp-button.low { color:var(--gp-soft) }
 .low .pad-choice-icon { opacity:.45 }
+/* The panel keeps its size from group to group. */
+.pad-input .pad-choices { min-height:min(calc(400*var(--gp-u)),50vh); align-content:start; grid-auto-rows:minmax(calc(68*var(--gp-u)),auto) }
+.pad-names .gp-field { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
 .pad-names h3 { margin:calc(12*var(--gp-u)) 0 calc(4*var(--gp-u)) }
 /* Touch: names do not fit beside each other. */
 @media (max-width:899px) {

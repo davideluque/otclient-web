@@ -1,3 +1,4 @@
+import { diagnosticsCount } from '../lib/diagnostics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameClient } from '../lib/net/common/GameClient';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -64,6 +65,20 @@ describe('why the connection ended', () => {
     const plain = await enter(new GameProtocol());
     plain.socket.frame(0x14, ...text('You are already logged in.'));
     expect(plain.client.failure?.refusal).toBe('final');
+  });
+});
+
+describe('problem reports', () => {
+  it.each([['Account name or password is not correct.', 0], ['Your IP address is banned.', 1]])('%s', async (message, reports) => {
+    const client = new GameClient('ws://proxy', {}, new GameProtocol());
+    const before = diagnosticsCount();
+    const attempt = client.login('1', 'mock');
+    const socket = FakeSocket.last;
+    socket.onopen?.();
+    await attempt;
+    socket.frame(0x0a, ...text(message));
+    expect(client.failure?.text).toBe(message);
+    expect(diagnosticsCount() - before).toBe(reports);
   });
 });
 

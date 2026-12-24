@@ -396,7 +396,8 @@ export class GameClient {
     const response = this.protocol.login.parseLoginResponse(packet);
 
     if (this.protocol.login.isLoginError(response)) {
-      recordFailure('Account login refused');
+      // A mistyped password is no fault to report.
+      if (!/password/i.test(response.message)) recordFailure('Account login refused');
       this.refuse(response.message);
       return;
     }

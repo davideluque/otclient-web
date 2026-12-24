@@ -166,7 +166,7 @@ export interface RightStick {
   /** `spent`: this push does nothing more. */
   job: 'aim' | 'diagonal' | 'spent';
   since: number;
-  /** The position that turning, looking and the stick's own bindings go by. */
+  /** The position that turning, looking and, while its job is `aim`, the stick's own bindings go by. */
   aimAt: Stick;
   diagonal: WalkDirection | null;
 }
@@ -267,7 +267,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
   const allowGesture = !transition && mode !== 'ui' && !pressed.has('options') && !pressed.has('create');
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
-  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture && !claimed, gestures, now);
+  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim');
+  // A push that already cast something is not a diagonal as well.
+  if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
   const panePress: Mapping['panePress'] = {};
   if (mode === 'pane') {
     for (const button of paneButtons) {

@@ -492,4 +492,45 @@ describe('L2 and the right stick walk diagonally (#778)', () => {
     expect(frame([]).actions).toEqual([]);
     expect(frame([], [1, 0]).actions).toEqual([{ cast: 'exura' }]);
   });
+
+  it('a push that already cast its spell does not become a diagonal as well', () => {
+    const gestures = defaultGestures(false);
+    gestures.stickEast = { press: 'exura', hold: '' };
+    const clock = { now: 0 }, frame = pad(gestures, clock);
+    expect(frame([], polar(60)).actions).toEqual([{ cast: 'exura' }]);
+    clock.now = 16;
+    const state = frame(['l2'], polar(60));
+    expect(state.held).toBeNull();
+    expect(state.actions).toEqual([]);
+    frame(['l2']);
+    expect(frame(['l2'], polar(60)).held).toBe(NE);
+  });
+
+  it.each(['l2', 'r3'] as const)('%s taking the push cancels the binding it was holding for', button => {
+    const gestures = defaultGestures(false);
+    gestures.r3 = { press: '', hold: '' };
+    gestures.stickEast = { press: 'exura', hold: 'exura gran' };
+    const clock = { now: 0 }, frame = pad(gestures, clock);
+    frame([], [1, 0]);
+    clock.now = 200;
+    expect(frame([button], [1, 0]).actions).toEqual([]);
+    clock.now = 600;
+    expect(frame([button], [1, 0]).actions).toEqual([]);
+    expect(frame([], [1, 0]).actions).toEqual([]);
+    expect(frame([]).actions).toEqual([]);
+  });
+
+  it('claiming a push for a diagonal leaves the other gestures alone', () => {
+    const clock = { now: 0 }, frame = pad(undefined, clock);
+    frame(['l3']);
+    clock.now = 400;
+    frame(['l3'], polar(45));
+    clock.now = 416;
+    // The touchpad goes down on the very frame that L2 claims the push.
+    const claim = frame(['l3', 'l2', 'touchpad'], polar(45));
+    expect(claim.walk).toBe(NE); // Not `held`: the inventory opens, so no step is sent.
+    expect(claim.actions).toEqual(['inventory']);
+    clock.now = 460;
+    expect(frame(['l3', 'l2', 'touchpad'], polar(45)).actions).toEqual(['stop']);
+  });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, tap } from './controller-flow.mjs';
+import { fakeController, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // #749, #464: with only the controller, open the inventory, wear and take off,
@@ -198,4 +198,29 @@ for (const delay of [0, 130]) test('opening the inventory leaves open bags alone
   await tap(page,TOUCHPAD);
   await expect(screen).toHaveCount(0);
   await expect(windows).toHaveCount(0);
+});
+
+test('a controller without L2 and R2 chooses how much of a pile from More (#781)', async ({page}, info) => {
+  await enter(page);
+  await page.evaluate(async () => {
+    const {saveProfile, standardProfile} = await import('/src/lib/gamepad/device.ts');
+    saveProfile(window.testPad.id, {...standardProfile(), l2:null, r2:null});
+  });
+  await enter(page);
+  const screen = page.locator('.inventory-screen');
+  await tap(page,TOUCHPAD);
+  const amount = screen.locator('output');
+  await expect(amount).toHaveText('Selected: 40 of 40');
+  await expect(screen.locator('.gp-stepper .gp-key')).toHaveCount(0); // No names of buttons this pad does not have.
+  await tap(page,3); // △ More
+  await select(page,'.action-sheet-backdrop','Select half (20)');
+  await expect(amount).toHaveText('Selected: 20 of 40');
+  await page.screenshot({path:info.outputPath('amount-without-triggers.png')});
+  await tap(page,3);
+  await expect(page.locator('.action-sheet')).toContainText('Select all (40)');
+  await select(page,'.action-sheet-backdrop','Select 1');
+  await expect(amount).toHaveText('Selected: 1 of 40');
+  await tap(page,X);
+  await expect(screen.locator('.gp-hints')).toContainText('Cancel');
+  await expect(screen.locator('.inv-cell.selected .inv-item:not(.carried) b')).toHaveText('39'); // One is in the hand.
 });

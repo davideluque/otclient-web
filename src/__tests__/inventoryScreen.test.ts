@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
 import { openInventoryScreen, type InventoryHost } from '../lib/gamepad/inventoryScreen';
 import type { MapTileItem, WirePosition } from '../lib/net/common/types';
+import { setMissingButtons } from '../lib/ui/gamePanel';
 
 const BAG = 1, SWORD = 2, GOLD = 3, FOOD = 4;
 
@@ -46,7 +47,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true) {
 const point = (el: HTMLElement, place: string, index: number) =>
   el.querySelector<HTMLElement>('.inv-cell[data-place="' + place + '"][data-index="' + index + '"]')!.click();
 
-afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); setMissingButtons([]); });
 
 describe('inventory screen', () => {
   it('opens the backpack, starts in it, and closes it again', () => {
@@ -320,6 +321,39 @@ describe('inventory screen', () => {
     t.press('l2');
     t.containers.updateItem(0, 0, { id: GOLD, count: 10 });
     expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 10 of 10');
+  });
+
+  it('chooses an amount from More when the controller has no L2 or R2 (#781)', () => {
+    setMissingButtons(['l2']);
+    const t = setup();
+    const choices = () => [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')];
+    expect(t.screen.el.querySelector('.gp-stepper .gp-key')).toBeNull();
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 40 of 40');
+    t.press('triangle');
+    expect(choices().map(b => b.textContent)).toEqual(expect.arrayContaining(['Select 1', 'Select half (20)']));
+    choices().find(b => b.textContent === 'Select half (20)')!.click();
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 20 of 40');
+    t.press('triangle');
+    expect(choices().map(b => b.textContent)).toEqual(expect.arrayContaining(['Select 1', 'Select all (40)', 'Drop 20']));
+    choices().find(b => b.textContent === 'Select 1')!.click();
+    t.press('square');
+    expect(t.screen.el.querySelector('.carried b')?.textContent ?? '1').toBe('1');
+  });
+
+  it('offers no amounts in More with both triggers, or for a single thing', () => {
+    const t = setup();
+    t.press('triangle');
+    const labels = () => [...document.querySelectorAll('.action-sheet button')].map(b => b.textContent);
+    expect(labels().some(l => l?.startsWith('Select'))).toBe(false);
+    expect(t.screen.el.querySelectorAll('.gp-stepper .gp-key')).toHaveLength(2);
+    document.querySelector<HTMLElement>('.action-sheet button:last-child')?.click();
+    setMissingButtons(['l2', 'r2']);
+    document.body.querySelector('.action-sheet-backdrop')?.remove();
+    const single = setup();
+    point(single.screen.el, '0', 1);
+    single.press('back');
+    single.press('triangle');
+    expect(labels().some(l => l?.startsWith('Select'))).toBe(false);
   });
 
   it('does not move an item from another tile after the player was pushed', () => {

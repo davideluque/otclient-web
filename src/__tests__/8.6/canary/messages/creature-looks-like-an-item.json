@@ -1,0 +1,14 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "A creature takes the looks of an item.",
+  "bytes": "8e 0b 00 00 10 00 00 26 0b",
+  "fields": {
+    "id": 268435467,
+    "outfit": {
+      "look_type": 0,
+      "look_item": 2854
+    }
+  }
+}

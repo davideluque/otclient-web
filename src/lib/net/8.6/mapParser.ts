@@ -1,5 +1,5 @@
 import type { InputPacket } from '../common/InputPacket';
-import type { MapThing, TileTransform } from '../common/types';
+import type { MapCreature, MapThing, TileTransform } from '../common/types';
 import {
   CREATURE_KNOWN,
   CREATURE_UNKNOWN,
@@ -19,44 +19,47 @@ import { parseCreature } from './creatureParser';
  * 7.6 readers are reused with the 8.60 creature block. What changed is that
  * tile add / transform carry the stack position.
  */
-const readers = createTileStreamReaders(parseCreature);
-export const parseMapDescription = readers.parseMapDescription;
-export const parseTileSlot = readers.parseTileSlot;
-export const parseFloorStream = readers.parseFloorStream;
-export const parseTileReplace = readers.parseTileReplace;
-
-/**
- * 0x6A payload after the position (sendAddTileItem :5176-5192,
- * sendAddCreature :5300-5310): `U8 stackpos`, then an item or a creature
- * block.
- */
-export function parseTileAdd(packet: InputPacket): { thing: MapThing; stackPos: number } {
-  const stackPos = packet.getU8();
-  const peek = packet.peekU16();
-  if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
-    packet.getU16();
-    return { stackPos, thing: { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) } };
+export function createMapReaders(parseCreature: (packet: InputPacket, isNew: boolean) => MapCreature) {
+  /**
+   * 0x6A payload after the position (sendAddTileItem :5176-5192,
+   * sendAddCreature :5300-5310): `U8 stackpos`, then an item or a creature
+   * block.
+   */
+  function parseTileAdd(packet: InputPacket): { thing: MapThing; stackPos: number } {
+    const stackPos = packet.getU8();
+    const peek = packet.peekU16();
+    if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
+      packet.getU16();
+      return { stackPos, thing: { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) } };
+    }
+    return { stackPos, thing: { kind: 'item', item: parseItem(packet) } };
   }
-  return { stackPos, thing: { kind: 'item', item: parseItem(packet) } };
+
+  /**
+   * 0x6B payload after the position: `U8 stackpos`, then one of
+   * - `U16 0x63, U32 id, U8 direction` — a turn (sendCreatureTurn :4295-4315)
+   * - a 0x61/0x62 creature block (sendUpdateTileCreature :5233-5252)
+   * - an item (sendUpdateTileItem :5194-5210)
+   */
+  function parseTileTransform(packet: InputPacket): { stackPos: number; change: TileTransform } {
+    const stackPos = packet.getU8();
+    const peek = packet.peekU16();
+    if (peek === TRANSFORM_TURN) {
+      packet.getU16();
+      const { creatureId, direction } = parseCreatureTurn(packet);
+      return { stackPos, change: { kind: 'turn', creatureId, direction } };
+    }
+    if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
+      packet.getU16();
+      return { stackPos, change: { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) } };
+    }
+    return { stackPos, change: { kind: 'item', item: parseItem(packet) } };
+  }
+
+  return { ...createTileStreamReaders(parseCreature), parseCreature, parseTileAdd, parseTileTransform };
 }
 
-/**
- * 0x6B payload after the position: `U8 stackpos`, then one of
- * - `U16 0x63, U32 id, U8 direction` — a turn (sendCreatureTurn :4295-4315)
- * - a 0x61/0x62 creature block (sendUpdateTileCreature :5233-5252)
- * - an item (sendUpdateTileItem :5194-5210)
- */
-export function parseTileTransform(packet: InputPacket): { stackPos: number; change: TileTransform } {
-  const stackPos = packet.getU8();
-  const peek = packet.peekU16();
-  if (peek === TRANSFORM_TURN) {
-    packet.getU16();
-    const { creatureId, direction } = parseCreatureTurn(packet);
-    return { stackPos, change: { kind: 'turn', creatureId, direction } };
-  }
-  if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
-    packet.getU16();
-    return { stackPos, change: { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) } };
-  }
-  return { stackPos, change: { kind: 'item', item: parseItem(packet) } };
-}
+export const mapReaders = createMapReaders(parseCreature);
+export const {
+  parseMapDescription, parseTileSlot, parseFloorStream, parseTileReplace, parseTileAdd, parseTileTransform,
+} = mapReaders;

@@ -1,0 +1,15 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "Something to read. The item is written like in any other message; writer and date follow.",
+  "bytes": "96 01 00 00 00 ff 0a 0b 00 0b 00 48 65 6c 6c 6f 20 74 68 65 72 65 00 00 00 00",
+  "fields": {
+    "window": 1,
+    "item": 2815,
+    "longest": 11,
+    "text": "Hello there",
+    "writer": "",
+    "date": ""
+  }
+}

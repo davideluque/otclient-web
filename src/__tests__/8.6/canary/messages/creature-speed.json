@@ -1,0 +1,11 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "A creature's speed: the one its steps are made with.",
+  "bytes": "8f 08 00 00 10 6e 02",
+  "fields": {
+    "id": 268435464,
+    "speed": 622
+  }
+}

@@ -274,7 +274,7 @@ export function bindRenderer(
   };
   const stepMsFor = (c: WorldCreature, from: PlaybackSample): number => {
     const diagonal = from.x !== c.x && from.y !== c.y;
-    return expectedStepMs(c.speed, groundSpeedAt(c.x, c.y, c.z), diagonal, world.diagonalStepCost(c.id));
+    return expectedStepMs(c.speed, groundSpeedAt(c.x, c.y, c.z), diagonal, world.diagonalStepCost(c.id), world.stepBeatMs);
   };
 
   const playbackFor = (c: WorldCreature): PlaybackBuffer => {
@@ -492,10 +492,11 @@ export function bindRenderer(
       seenSelfSteps = world.selfSteps;
       const pos = { x: world.playerX, y: world.playerY, z: world.playerZ };
       // A step nothing predicted (follow, chase) glides over the server's
-      // next-step delay: the ground of the tile entered, doubled after a
+      // next-step delay: the ground of the tile entered, times the cost of a
       // diagonal (otserv Creature::getSleepTicks/getStepDuration).
       reconcileSelfMoves(prewalk, seenSelfPos, pos, delta, now, (to, diagonal) =>
-        serverStepMs(world.getCreature(world.playerCreatureId)?.speed ?? 0, groundSpeedAt(to.x, to.y, to.z), diagonal));
+        serverStepMs(world.getCreature(world.playerCreatureId)?.speed ?? 0, groundSpeedAt(to.x, to.y, to.z), diagonal,
+          world.diagonalStepCost(world.playerCreatureId), world.stepBeatMs));
       seenSelfPos = pos;
       settlePrewalk(prewalk, now, RENDER_DELAY_MS);
       // Face the predicted step as it happens. The server only turns

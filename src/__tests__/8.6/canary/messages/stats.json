@@ -1,0 +1,21 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "The player's numbers. Health and mana have 2 bytes, not 4.",
+  "bytes": "a0 4f 03 c5 03 84 ca 01 00 80 b8 31 00 3c 00 01 5e 01 5e 01 06 00 64 d8 09",
+  "fields": {
+    "health": 847,
+    "max_health": 965,
+    "capacity_x100": 117380,
+    "experience": 3258496,
+    "level": 60,
+    "level_percent": 1,
+    "mana": 350,
+    "max_mana": 350,
+    "magic_level": 6,
+    "magic_percent": 0,
+    "soul": 100,
+    "stamina_minutes": 2520
+  }
+}

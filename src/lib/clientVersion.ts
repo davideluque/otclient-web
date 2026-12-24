@@ -13,13 +13,14 @@
 //   2. VITE_CLIENT_VERSION   build-time env (.env / .env.local)
 //   3. '761'                 the Jamera profile
 // Unknown values are skipped. Profile keys: '761' Jamera (default), '760'
-// canonical 7.6 (Jamera rejects its login), '860' Tibia 8.60.
+// canonical 7.6 (Jamera rejects its login), '860' Tibia 8.60, '860-canary'
+// Canary for 8.60 clients.
 
 import { isDevServer } from './devServer';
 import { PROFILE_INFO, isKnownProfileVersion, selectProfileVersion } from './net/profiles';
 
 export interface ClientVersion {
-  /** Protocol profile key ('760', '761', '860'); see net/createProtocol.ts. */
+  /** Protocol profile key (a key of net/profiles.ts); see net/createProtocol.ts. */
   readonly profileVersion: string;
   /** Asset directory relative to the app base URL, e.g. 'assets/760'. */
   readonly assetsDir: string;

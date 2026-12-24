@@ -446,6 +446,8 @@ export interface CreatureProtocol {
   isNpcId(id: number): boolean;
   /** How many straight steps' time the server charges this creature for a diagonal one (lastStepCost). */
   diagonalStepCost(id: number): number;
+  /** The server rounds a step's time up to a multiple of this. Absent: it does not round. */
+  readonly stepBeatMs?: number;
   parseMove(packet: InputPacket): CreatureMoveEvent;
   parseTurn(packet: InputPacket): CreatureTurnEvent;
   parseHealth(packet: InputPacket): CreatureHealthEvent;
@@ -888,6 +890,9 @@ export interface ServerOpcodes {
   readonly ShopOpen?: number;
   readonly ShopGoods?: number;
   readonly ShopClose?: number;
+  readonly ChoiceWindow?: number;
+  readonly QuestLog?: number;
+  readonly QuestMissions?: number;
   readonly TradeRequest: number;
   readonly TradeRequestAck: number;
   readonly TradeClose: number;
@@ -971,7 +976,49 @@ export interface OutfitWindow {
   current: PlayerOutfit;
   choices: OutfitChoice[];
 }
+/** One line of a question window: what it says and the number that answers it. */
+export interface ChoiceOption {
+  id: number;
+  text: string;
+}
+/** A question the server asks in a window with buttons and, sometimes, a list. */
+export interface ChoiceWindow {
+  windowId: number;
+  title: string;
+  text: string;
+  buttons: ChoiceOption[];
+  choices: ChoiceOption[];
+  /** The buttons that Escape and Enter press. */
+  escapeButton: number;
+  enterButton: number;
+}
+export interface ChoiceWindowProtocol {
+  parse(packet: InputPacket): ChoiceWindow;
+  /** `choice`: the number of the chosen line, 0 when the window has none. */
+  buildAnswer(windowId: number, button: number, choice: number): OutputPacket;
+}
+
+export interface QuestInfo {
+  id: number;
+  name: string;
+  completed: boolean;
+}
+export interface QuestMissions {
+  questId: number;
+  missions: Array<{ name: string; description: string }>;
+}
+export interface QuestProtocol {
+  buildRequestLog(): OutputPacket;
+  buildRequestQuest(questId: number): OutputPacket;
+  parseLog(packet: InputPacket): QuestInfo[];
+  parseQuest(packet: InputPacket): QuestMissions;
+}
+
 export interface GameProtocol {
+  /** Question windows; absent on servers that never ask one. */
+  readonly choiceWindows?: ChoiceWindowProtocol;
+  /** The quest log; absent on servers without one. */
+  readonly quests?: QuestProtocol;
   readonly outfits: {
     request(): OutputPacket;
     set(choice: PlayerOutfit): OutputPacket;

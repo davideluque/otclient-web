@@ -1,0 +1,18 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "A creature changes its looks. No mount at the end.",
+  "bytes": "8e 0b 00 00 10 82 00 01 02 03 04 03",
+  "fields": {
+    "id": 268435467,
+    "outfit": {
+      "look_type": 130,
+      "head": 1,
+      "body": 2,
+      "legs": 3,
+      "feet": 4,
+      "addons": 3
+    }
+  }
+}

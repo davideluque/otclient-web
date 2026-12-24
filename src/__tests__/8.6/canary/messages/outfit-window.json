@@ -1,0 +1,80 @@
+{
+  "version": "8.60",
+  "server": "canary",
+  "from": "server",
+  "about": "The outfits the player may wear. The count has 1 byte, and a list of mounts follows.",
+  "bytes": "c8 80 00 4e 45 3a 4c 00 0c 80 00 07 00 43 69 74 69 7a 65 6e 00 81 00 06 00 48 75 6e 74 65 72 00 82 00 04 00 4d 61 67 65 00 83 00 06 00 4b 6e 69 67 68 74 00 84 00 08 00 4e 6f 62 6c 65 6d 61 6e 00 85 00 08 00 53 75 6d 6d 6f 6e 65 72 00 86 00 07 00 57 61 72 72 69 6f 72 00 8f 00 09 00 42 61 72 62 61 72 69 61 6e 00 90 00 05 00 44 72 75 69 64 00 91 00 06 00 57 69 7a 61 72 64 00 92 00 08 00 4f 72 69 65 6e 74 61 6c 00 20 07 04 00 4d 6f 6e 6b 00 00",
+  "fields": {
+    "now": {
+      "look_type": 128,
+      "head": 78,
+      "body": 69,
+      "legs": 58,
+      "feet": 76,
+      "addons": 0
+    },
+    "choices": [
+      {
+        "look_type": 128,
+        "name": "Citizen",
+        "addons": 0
+      },
+      {
+        "look_type": 129,
+        "name": "Hunter",
+        "addons": 0
+      },
+      {
+        "look_type": 130,
+        "name": "Mage",
+        "addons": 0
+      },
+      {
+        "look_type": 131,
+        "name": "Knight",
+        "addons": 0
+      },
+      {
+        "look_type": 132,
+        "name": "Nobleman",
+        "addons": 0
+      },
+      {
+        "look_type": 133,
+        "name": "Summoner",
+        "addons": 0
+      },
+      {
+        "look_type": 134,
+        "name": "Warrior",
+        "addons": 0
+      },
+      {
+        "look_type": 143,
+        "name": "Barbarian",
+        "addons": 0
+      },
+      {
+        "look_type": 144,
+        "name": "Druid",
+        "addons": 0
+      },
+      {
+        "look_type": 145,
+        "name": "Wizard",
+        "addons": 0
+      },
+      {
+        "look_type": 146,
+        "name": "Oriental",
+        "addons": 0
+      },
+      {
+        "look_type": 1824,
+        "name": "Monk",
+        "addons": 0
+      }
+    ],
+    "mounts": []
+  }
+}

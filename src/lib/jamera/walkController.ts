@@ -77,8 +77,10 @@ export interface WalkControllerOptions {
   solidAhead?: (to: { x: number; y: number; z: number }) => boolean;
   /** Which way the character faces now, as on the wire (0–3). */
   facing?: () => number | undefined;
-  /** The server's expected straight step duration (ms) on a tile; diagonals double it here. */
+  /** The server's expected straight step duration (ms) on a tile. */
   stepMs?: (occupied: {x: number; y: number; z: number}) => number;
+  /** How many straight steps' time the server charges for a diagonal one. */
+  diagonalCost?: () => number;
   /** A move was due but held back this tick, and why (playtest). */
   onBlocked?: (gate: WalkGate) => void;
 }
@@ -105,7 +107,7 @@ const MAX_OUTSTANDING = 2;
 const PREQUEUE_AFTER_MS = 140;
 /** Initial estimate until a send from rest is confirmed. */
 const INITIAL_RTT_MS = 60;
-/** Server step cost of a diagonal (creature.cpp lastStepCost). */
+/** Server step cost of a diagonal (creature.cpp lastStepCost) where nobody says otherwise. */
 const DIAGONAL_STEP_COST = 2;
 /** Server delay factor for a diagonal requested mid-step (Creature::getWalkDelay). */
 const DIAGONAL_WAIT_FACTOR = 1.5;
@@ -148,8 +150,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   let lastSentDir: WalkDirection | null = null;
   let suppressUntil = 0;
   let suppressedDirs: ReadonlySet<WalkDirection | null> = new Set();
-  // The tile self stands on was entered diagonally, so it is held twice as long.
+  // The tile self stands on was entered diagonally, so it is held longer.
   let occupiedDiagonal = false;
+  const diagonalCost = (): number => opts.diagonalCost?.() ?? DIAGONAL_STEP_COST;
   // The last turn towards something solid, so that holding the direction sends it once.
   let turned: { dir: WalkDirection; until: number } | null = null;
 
@@ -187,7 +190,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       // The queued lookahead only starts walking now — give it a full
       // window from this confirmation, not from its (early) send time.
       if (sent.length > 0) {
-        const occupied = (opts.stepMs?.(position) ?? 0) * (occupiedDiagonal ? DIAGONAL_STEP_COST : 1);
+        const occupied = (opts.stepMs?.(position) ?? 0) * (occupiedDiagonal ? diagonalCost() : 1);
         sent[0].deadline = Math.max(sent[0].deadline, now + occupied + stepTimeoutMs);
       }
     }
@@ -227,9 +230,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     if (sent.some((s) => s.queued)) return block('queued');
     const occupiedTile = opts.stepMs?.(position);
     const occupiedDuration = occupiedTile === undefined ? undefined
-      : occupiedTile * (occupiedDiagonal ? DIAGONAL_STEP_COST : 1);
+      : occupiedTile * (occupiedDiagonal ? diagonalCost() : 1);
     const lastDuration = sent[0]
-      ? (opts.stepMs?.(stepDestination(position, sent[0].dir)) ?? 0) * (isDiagonal(sent[0].dir) ? DIAGONAL_STEP_COST : 1)
+      ? (opts.stepMs?.(stepDestination(position, sent[0].dir)) ?? 0) * (isDiagonal(sent[0].dir) ? diagonalCost() : 1)
       : occupiedDuration ?? 0;
     if (isDiagonal(dir)) {
       // A diagonal reaching the server mid-step waits 1.5× the remainder,

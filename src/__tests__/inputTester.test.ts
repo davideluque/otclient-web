@@ -13,6 +13,7 @@ it('lights up the buttons that are down and shows both signed stick vectors', ()
   tester.update({pressed:new Set(['l2']),left:[-.5,1],right:[0,0]});
   expect(tester.el.querySelectorAll('.pad-tester-keys .gp-key')).toHaveLength(17);
   expect(down(tester)).toEqual(['L2']);
+  expect([...tester.el.querySelectorAll('.pad-tester-keys .gp-key')].map(key => key.getAttribute('aria-label')).filter(name => name?.endsWith(' down') && name !== 'D-pad down up')).toEqual(['L2 down']);
   expect(text(tester)).toBe('Left stick: -0.50, 1.00 · Right stick: 0.00, 0.00');
   tester.update({pressed:new Set(),left:[0,0],right:[0,0]});
   expect(down(tester)).toEqual([]);

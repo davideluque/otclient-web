@@ -257,9 +257,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const drawGuide = () => showHints(guideLine, buttonName, selectAndBack);
   drawGuide();
   guideLine.addEventListener('pad-input', event => {
-    if ((event as CustomEvent<PadInputDetail>).detail.input !== 'back') return;
     event.preventDefault();
-    goBack(currentScope());
+    const surface = currentScope(), { input } = (event as CustomEvent<PadInputDetail>).detail;
+    if (input === 'back') goBack(surface);
+    // Like the button itself, inside the panel in front: nothing there may be selected yet.
+    else if (input === 'activate' && surface) focusAction(surface, 'activate');
   });
   const stopGuideNames = onFamilyChange(drawGuide);
   document.body.appendChild(guide);

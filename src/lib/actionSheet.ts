@@ -45,7 +45,7 @@ function ensureStyles(): void {
       padding: 10px calc(10px + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(10px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(10px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
     }
     .tv-layout .action-sheet.gp-panel {
-      right: auto; bottom: auto; left: 50%; top: 47%; transform: translate(-50%,-50%); width: calc(560*var(--gp-u)); max-height: 76vh;
+      right: auto; bottom: auto; left: 50%; top: 47%; transform: translate(-50%,-50%); width: min(94vw, calc(560*var(--gp-u))); max-height: 76vh;
       border-width: 2px; border-radius: 4px; padding: calc(12*var(--gp-u)) calc(20*var(--gp-u));
     }
     .action-sheet .gp-title { flex: none; margin-bottom: 8px; white-space: normal; }

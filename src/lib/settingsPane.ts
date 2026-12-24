@@ -294,6 +294,12 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       row.append(label,value);
     }
     list.appendChild(row);
+    // Before the control acts: Safari does not focus a button that is clicked.
+    row.addEventListener('click', () => {
+      if (entry === current()) return;
+      selected.set(section, entry);
+      draw();
+    }, true);
     row.addEventListener('click', event => {
       if (target.contains(event.target as Node)) return;
       if (entry.kind === 'action') target.click(); else controls.get(entry)?.focus();

@@ -34,7 +34,11 @@
 .pad-gestures .gp-button, .pad-choices .gp-button { margin:calc(3*var(--gp-u)); padding:calc(4*var(--gp-u)) calc(10*var(--gp-u)); font-size:calc(18*var(--gp-u)); line-height:1.2; text-align:left }
 .pad-choices .gp-button { height:calc(100% - 6*var(--gp-u)); min-height:calc(56*var(--gp-u)) }
 /* Touch: names do not fit beside each other. */
-@media (max-width:899px) { .pad-choices { grid-template-columns:minmax(0,1fr) } }
+@media (max-width:899px) {
+  .pad-choices { grid-template-columns:minmax(0,1fr) }
+  .pad-slots { flex:none; grid-template-columns:auto repeat(6,minmax(88px,1fr)); overflow-x:auto; scrollbar-width:none }
+  .pad-slots::-webkit-scrollbar { display:none }
+}
 
 .pad-tester-keys { display:flex; flex-wrap:wrap; max-width:calc(700*var(--gp-u)) }
 .pad-tester-keys .gp-key { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }

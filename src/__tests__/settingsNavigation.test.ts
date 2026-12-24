@@ -207,6 +207,15 @@ describe('Settings with a mouse', () => {
     expect(selected()).toEqual(['Fight stance']);
   });
 
+  it('selects the row whose switch is clicked, also in a browser that does not focus it', () => {
+    const {pane, state, selected} = setup();
+    root.classList.remove('pad-input');
+    pane.open();
+    pane.el.querySelectorAll<HTMLElement>('.settings-row [role=switch]')[1].click();
+    expect(state.secure).toBe(false);
+    expect(selected()).toEqual(['Secure mode']);
+  });
+
   it('steps on when a pointer on a TV presses the value or its buttons', () => {
     const {pane, pad, state} = setup();
     pane.open();

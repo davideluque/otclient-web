@@ -347,3 +347,32 @@ test('the text keyboard is usable on a screen lower than itself', async ({page})
   await expect(keyboard.locator('.pad-key-actions button:focus')).toBeInViewport({ratio:.99});
   expect(await keyboard.evaluate(el => el.offsetWidth - el.clientWidth)).toBeLessThanOrEqual(4);
 });
+
+for (const width of [390,320]) {
+  test('a phone with a controller keeps names and spell slots readable at ' + width, async ({page}, info) => {
+    await page.setViewportSize({width,height:844});
+    await page.addInitScript(fakeController);
+    for (const [filename, body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + filename, route => route.fulfill({body}));
+    await page.goto('/jamera.html?gamepad=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+    await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+    await tap(page,9);
+    await page.getByLabel('Account number').fill('1');
+    await page.getByLabel('Password',{exact:true}).fill('mock');
+    await page.getByRole('button',{name:'Log in'}).click();
+    await page.getByRole('button',{name:/Trinity/}).click();
+    await expect(page.locator('.game-menu-btn')).toBeAttached();
+    await tap(page,9);
+    await select(page,'.game-menu-pane.open','Settings');
+    const settings = page.locator('.settings-pane');
+    await expect(settings).toBeVisible();
+    const narrow = () => settings.locator('.settings-row:visible .gp-label').evaluateAll(all => all.filter(el => el.clientWidth < 150 || el.scrollWidth > el.clientWidth + 1).map(el => el.textContent));
+    for (let i=0;i<4;i++) { expect(await narrow()).toEqual([]); await page.screenshot({path:info.outputPath('settings-pad-'+width+'-'+i+'.png')}); await tap(page,5); }
+    await tap(page,1);
+    await tap(page,9);
+    await select(page,'.game-menu-pane.open','Controller spells');
+    const slot = page.locator('.pad-slots .gp-button').first();
+    await expect(slot).toBeVisible();
+    expect((await slot.boundingBox()).width).toBeGreaterThan(75);
+    await page.screenshot({path:info.outputPath('spells-pad-'+width+'.png')});
+  });
+}

@@ -14,6 +14,7 @@ export function openInputTester(returnTo?: HTMLElement) {
     keys.replaceChildren(...buttons.map(button => {
       const key = keyBadge(buttonName(button));
       key.dataset.button = button;
+      key.setAttribute('role','img');
       return key;
     }));
   }
@@ -29,7 +30,9 @@ export function openInputTester(returnTo?: HTMLElement) {
   button.focus();
   return { ...panel, close, update(snapshot: Snapshot | null) {
     for (const key of keys.children) {
-      key.classList.toggle('down', !!snapshot?.pressed.has((key as HTMLElement).dataset.button as Button));
+      const button = (key as HTMLElement).dataset.button as Button, down = !!snapshot?.pressed.has(button);
+      key.classList.toggle('down', down);
+      key.setAttribute('aria-label', buttonName(button) + (down ? ' down' : ' up'));
     }
     const at = (stick: Snapshot['left']) => stick.map(n => n.toFixed(2)).join(', ');
     const text = snapshot ? 'Left stick: ' + at(snapshot.left) + ' · Right stick: ' + at(snapshot.right)

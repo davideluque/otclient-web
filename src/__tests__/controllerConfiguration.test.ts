@@ -54,6 +54,7 @@ it('keeps a text of my own with its short name, and never repeats it', () => {
   said.value = 'Follow me | now'; label.value = 'Come';
   choose2('Use this text');
   expect(words[0]).toBe('say:Come|Follow me | now');
+  expect(repeat.slice(0, 2)).toEqual([false, true]);
   expect(editor.el.querySelector('.pad-slots button')?.textContent).toBe('Come');
   editor.el.querySelector('button')!.click();
   expect(editor.el.querySelector('input')?.value).toBe('Follow me | now');

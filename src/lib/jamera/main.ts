@@ -457,7 +457,8 @@ const login = mountLoginScreen(root, {
     teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
     hotkeyOwner = character ? {
-      id: activeVersion.profileVersion + '/' + character.name,
+      // Not the server's address: that changes with the network of the computer it goes through.
+      id: [activeVersion.profileVersion, character.worldName, character.name].join('/'),
       level: () => teardownStats?.level ?? null,
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;

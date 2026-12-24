@@ -63,9 +63,9 @@ export function bindContainers(
     sheet?.close();
     sheet = null;
   };
-  const send = (packet: Parameters<GameClient['send']>[0]): void => {
+  const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
     try {
-      client.send(packet);
+      client.send(packet, fromPlayer);
     } catch (e) {
       debugConsole?.warn('[jamera] container send failed:', e instanceof Error ? e.message : e);
     }
@@ -164,7 +164,7 @@ export function bindContainers(
     manager,
     closeLeftovers() {
       leftovers?.stop();
-      leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id)));
+      leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));
     },
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {

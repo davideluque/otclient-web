@@ -1,8 +1,8 @@
 import { MAX_CONTAINER_ID, type ContainerManager } from './containers';
 
-/** The server hangs up on a client that sends too much in a second, so only the usual few go at once. */
-const AT_ONCE = 4;
-const EVERY_MS = 150;
+/** 8.60 hangs up on a client that sends more than 25 messages in a second. */
+const AT_ONCE = 8;
+const EVERY_MS = 50;
 
 /**
  * A character that stayed online while the connection was gone still has its
@@ -24,8 +24,12 @@ export function closeLeftoverContainers(manager: ContainerManager, sendClose: (i
   while (next < AT_ONCE) closeNext();
   timer = setTimeout(goOn, EVERY_MS);
   return {
-    /** True when this close only answers the tidying up: a window asked for since then keeps its number. */
-    answered: (id: number): boolean => unanswered.delete(id),
+    /**
+     * True when this close only answers the tidying up: a window asked for since
+     * then keeps its number. Answers come in order, so once the window is open
+     * the close is a real one.
+     */
+    answered: (id: number): boolean => unanswered.delete(id) && !manager.get(id),
     stop: (): void => clearTimeout(timer),
   };
 }

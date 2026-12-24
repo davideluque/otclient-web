@@ -11,10 +11,10 @@ afterEach(() => { vi.useRealTimers(); });
 
 function session() {
   const protocol = new GameProtocol(), dispatcher = new PacketDispatcher();
-  const closed: number[] = [];
+  const closed: number[] = [], fromPlayer = new Set<boolean>();
   const client = {
     getProtocol: () => protocol, getDispatcher: () => dispatcher,
-    send: (packet: OutputPacket) => { const b = new Uint8Array(packet.toArrayBuffer()); if (b[0] === 0x87) closed.push(b[1]); return true; },
+    send: (packet: OutputPacket, player = true) => { fromPlayer.add(player); const b = new Uint8Array(packet.toArrayBuffer()); if (b[0] === 0x87) closed.push(b[1]); return true; },
   } as unknown as GameClient;
   const binding = bindContainers(client);
   const answer = (id: number) => {
@@ -22,17 +22,24 @@ function session() {
     dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
   };
   const opened = (id: number) => binding.manager.open({containerId:id,containerItemId:1,name:'bag',capacity:8,hasParent:false,items:[]});
-  return {binding,manager:binding.manager,closed,answer,opened};
+  return {binding,manager:binding.manager,closed,fromPlayer,answer,opened};
 }
 
-it('closes every window the server may still have open, never many in one second', () => {
+it('closes every window the server may still have open, not all at once and not as the player', () => {
   const t = session();
   t.binding.closeLeftovers();
-  expect(t.closed).toEqual([0,1,2,3]);
+  expect(t.closed).toEqual([0,1,2,3,4,5,6,7]);
   vi.advanceTimersByTime(1000);
-  expect(t.closed.length).toBeLessThan(12);
-  vi.advanceTimersByTime(5000);
   expect(t.closed).toEqual(Array.from({length:16},(_,id) => id));
+  expect(t.fromPlayer.size === 1 && t.fromPlayer.has(false)).toBe(true);
+});
+
+it('a server that never answered the tidying up can still close a window', () => {
+  const t = session();
+  t.binding.closeLeftovers();
+  t.opened(0);
+  t.answer(0);
+  expect(t.manager.list).toEqual([]);
 });
 
 it('the late answer does not take the number away from a bag asked for since then', () => {
@@ -50,10 +57,10 @@ it('the late answer does not take the number away from a bag asked for since the
 it('leaves windows of this session alone and stops with it', () => {
   const t = session();
   t.binding.closeLeftovers();
-  t.opened(5);
-  vi.advanceTimersByTime(400);
-  expect(t.closed).toEqual([0,1,2,3,4]);
+  t.opened(9);
+  vi.advanceTimersByTime(110);
+  expect(t.closed).toEqual([0,1,2,3,4,5,6,7,8]);
   t.binding.destroy();
   vi.advanceTimersByTime(5000);
-  expect(t.closed).toEqual([0,1,2,3,4]);
+  expect(t.closed).toEqual([0,1,2,3,4,5,6,7,8]);
 });

@@ -34,7 +34,8 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
-import { onlyNpcInEarshot } from '../npcEarshot';
+import { npcsInEarshot } from '../npcEarshot';
+import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
 import type { PartyHost } from '../partyActions';
@@ -438,6 +439,9 @@ const login = mountLoginScreen(root, {
       channelLists,
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
+    // Whose shop opens when several NPCs stand near: the one that answered the player.
+    const shopkeeper = createShopkeeperGuess();
+    teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {
       const atlas = assetPipeline.atlas;
@@ -481,8 +485,8 @@ const login = mountLoginScreen(root, {
       // Button names come from the controller once it has loaded, never imported up front.
       buttonName: () => controller?.buttonName ?? null,
       capacity: () => teardownStats?.capacity ?? null,
-      npcName: () => onlyNpcInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
-        world.getAllCreatures(), client.getProtocol().creature.isNpcId),
+      npcName: () => shopkeeper.name(npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
+        world.getAllCreatures(), client.getProtocol().creature.isNpcId)),
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();

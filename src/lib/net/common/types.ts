@@ -233,6 +233,8 @@ export interface ChatMessage {
   inPreview?: boolean;
   /** Client-side only. An NPC said it: words in {brackets} are its keywords. */
   fromNpc?: boolean;
+  /** Said to this player alone, as an NPC answers where the server keeps such talk private. */
+  toPlayer?: boolean;
   /** Client-side only. The server tells the player something; nobody is talking. */
   system?: boolean;
 }

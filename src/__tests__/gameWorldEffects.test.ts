@@ -9,7 +9,7 @@ import {
   MAGIC_EFFECT_TTL_MS,
   ANIMATED_TEXT_TTL_MS,
   DISTANCE_SHOT_TTL_MS,
-  TARGET_SQUARE_TTL_MS,
+  CREATURE_SQUARE_TTL_MS,
 } from '../lib/GameWorld';
 
 const protocol = new GameProtocol();
@@ -121,27 +121,60 @@ describe('GameWorld combat-effect packets', () => {
     expectTrailingParsed(world);
   });
 
-  it('0x86 sets the target square, replacing any previous one', () => {
-    const { world, dispatcher } = makeWorld();
-    vi.spyOn(performance, 'now').mockReturnValue(5000);
+  const square = (creatureId: number, color: number) => {
+    const out = new OutputPacket();
+    out.addU8(0x86);
+    out.addU32(creatureId);
+    out.addU8(color);
+    return out;
+  };
 
-    const first = new OutputPacket();
-    first.addU8(0x86);
-    first.addU32(9);
-    first.addU8(0);
+  it('0x86 puts a square on that creature and leaves the squares of others alone (#850)', () => {
+    const { world, dispatcher } = makeWorld();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
+
+    const first = square(9, 0);
     addTrailingWorldLight(first);
     dispatcher.dispatch(new InputPacket(first.toArrayBuffer()));
-
-    expect(world.targetSquare).toEqual({ creatureId: 9, color: 0, until: 5000 + TARGET_SQUARE_TTL_MS });
+    expect([...world.creatureSquares]).toEqual([[9, { color: 0, until: 5000 + CREATURE_SQUARE_TTL_MS }]]);
     expectTrailingParsed(world);
 
-    const second = new OutputPacket();
-    second.addU8(0x86);
-    second.addU32(11);
-    second.addU8(0);
-    dispatcher.dispatch(new InputPacket(second.toArrayBuffer()));
+    now.mockReturnValue(5300);
+    dispatcher.dispatch(new InputPacket(square(11, 210).toArrayBuffer()));
+    expect([...world.creatureSquares.keys()]).toEqual([9, 11]);
+    expect(world.creatureSquares.get(11)).toEqual({ color: 210, until: 5300 + CREATURE_SQUARE_TTL_MS });
+  });
 
-    expect(world.targetSquare?.creatureId).toBe(11);
+  it('a fight between players: the server renews two squares in turn, and both stay (#850)', () => {
+    const { world, dispatcher } = makeWorld();
+    const now = vi.spyOn(performance, 'now');
+    const ME = 1, BOT = 2, YELLOW = 210;
+    const shown: string[] = [];
+    // Each player's own think renews its square once a second, half a second apart here.
+    for (let ms = 0; ms <= 5000; ms += 100) {
+      now.mockReturnValue(10_000 + ms);
+      if (ms % 1000 === 0) dispatcher.dispatch(new InputPacket(square(ME, YELLOW).toArrayBuffer()));
+      if (ms % 1000 === 500) dispatcher.dispatch(new InputPacket(square(BOT, YELLOW).toArrayBuffer()));
+      world.pruneEffects(10_000 + ms);
+      if (ms >= 500) shown.push([...world.creatureSquares.keys()].sort().join('+'));
+    }
+    expect(new Set(shown)).toEqual(new Set(['1+2']));
+
+    // The fight is over: no more renewals, and both squares go.
+    world.pruneEffects(10_000 + 5500 + CREATURE_SQUARE_TTL_MS);
+    expect(world.creatureSquares.size).toBe(0);
+  });
+
+  it('a renewal that comes a little late does not make the square blink (#850)', () => {
+    const { world, dispatcher } = makeWorld();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    dispatcher.dispatch(new InputPacket(square(2, 210).toArrayBuffer()));
+    world.pruneEffects(1150);
+    expect(world.creatureSquares.has(2)).toBe(true);
+    now.mockReturnValue(1150);
+    dispatcher.dispatch(new InputPacket(square(2, 210).toArrayBuffer()));
+    world.pruneEffects(2300);
+    expect(world.creatureSquares.has(2)).toBe(true);
   });
 });
 
@@ -172,18 +205,18 @@ describe('GameWorld.pruneEffects', () => {
     expect(world.distanceShots).toHaveLength(0);
     expect(world.magicEffects).toHaveLength(1);
     expect(world.animatedTexts).toHaveLength(1);
-    expect(world.targetSquare).not.toBeNull();
+    expect(world.creatureSquares.size).toBe(1);
 
     // One tick before the 1000ms lifetimes: still live.
     world.pruneEffects(5000 + MAGIC_EFFECT_TTL_MS - 1);
     expect(world.magicEffects).toHaveLength(1);
     expect(world.animatedTexts).toHaveLength(1);
-    expect(world.targetSquare).not.toBeNull();
+    expect(world.creatureSquares.size).toBe(1);
 
-    world.pruneEffects(5000 + Math.max(MAGIC_EFFECT_TTL_MS, ANIMATED_TEXT_TTL_MS, TARGET_SQUARE_TTL_MS));
+    world.pruneEffects(5000 + Math.max(MAGIC_EFFECT_TTL_MS, ANIMATED_TEXT_TTL_MS, CREATURE_SQUARE_TTL_MS));
     expect(world.magicEffects).toHaveLength(0);
     expect(world.animatedTexts).toHaveLength(0);
-    expect(world.targetSquare).toBeNull();
+    expect(world.creatureSquares.size).toBe(0);
   });
 
   it('prunes per entry, not per array', () => {

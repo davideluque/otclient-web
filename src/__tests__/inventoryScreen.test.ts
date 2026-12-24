@@ -196,6 +196,21 @@ describe('inventory screen', () => {
     expect(t.sent.at(-1)).toEqual(['close', 1]); // Only what this screen opened.
   });
 
+  it('asks for the backpack again while the last screen is still closing it (#800)', () => {
+    const t = setup({}, false);
+    t.show(0, [{ id: GOLD, count: 1 }]);
+    t.press('back'); // Sends the close. The window is listed until the server answers.
+    document.body.replaceChildren();
+    const u = setup({ containers: t.containers }, false);
+    expect(u.sent).toEqual([['use', { x: 0xffff, y: 3, z: 0 }, BAG, 3, 1]]);
+    expect(names(u)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    t.containers.close(0);
+    expect(names(u)).toEqual(['Equipment', 'Floor', 'Backpack']);
+    u.show(1, [{ id: GOLD, count: 1 }]);
+    expect(u.screen.el.querySelector('.inv-cell.selected')?.getAttribute('data-place')).toBe('1');
+    expect(u.sent).toHaveLength(1);
+  });
+
   it('never uses the backpack a second time when a window closes (#800)', () => {
     const t = setup({ containers: openBefore('worn') }, false);
     t.containers.close(0); // Closed by the server, for any reason.

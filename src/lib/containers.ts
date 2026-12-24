@@ -32,6 +32,8 @@ export class ContainerManager {
   private pendingOpenIds = new Map<number, number>();
   /** What the last request for each window number was for, until the answer. */
   private asked = new Map<number, { fromWornSlot: boolean; expiresAt: number }>();
+  /** Windows this client asked the server to close. They stay listed until the answer. */
+  private closingIds = new Set<number>();
   private listeners = new Set<() => void>();
 
   /** Open windows sorted by id — stable pane order across updates. */
@@ -50,6 +52,7 @@ export class ContainerManager {
    */
   open(event: ContainerOpenEvent): void {
     this.pendingOpenIds.delete(event.containerId);
+    this.closingIds.delete(event.containerId);
     const asked = this.asked.get(event.containerId);
     this.asked.delete(event.containerId);
     const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
@@ -69,6 +72,7 @@ export class ContainerManager {
   close(id: number): void {
     this.pendingOpenIds.delete(id);
     this.asked.delete(id);
+    this.closingIds.delete(id);
     if (this.containers.delete(id)) this.notify();
   }
 
@@ -134,6 +138,19 @@ export class ContainerManager {
     this.containers.clear();
     this.pendingOpenIds.clear();
     this.asked.clear();
+    this.closingIds.clear();
+  }
+
+  /**
+   * Call when a close for this window is sent. Until the server answers the
+   * window is still listed, but nobody should build on it: it is about to go.
+   */
+  markClosing(id: number): void {
+    if (this.containers.has(id)) this.closingIds.add(id);
+  }
+
+  isClosing(id: number): boolean {
+    return this.closingIds.has(id);
   }
 
   subscribe(listener: () => void): () => void {

@@ -197,6 +197,19 @@ describe('ContainerManager', () => {
     expect(manager.get(worn)?.fromWornSlot).toBeUndefined();
   });
 
+  it('knows a window that was asked to close until the server answers (#800)', () => {
+    const manager = new ContainerManager();
+    const bag = { containerId: 0, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] };
+    manager.markClosing(0); // Nothing there: nothing to wait for.
+    manager.open(bag);
+    expect(manager.isClosing(0)).toBe(false);
+    manager.markClosing(0);
+    expect(manager.isClosing(0)).toBe(true);
+    manager.close(0);
+    manager.open(bag);
+    expect(manager.isClosing(0)).toBe(false);
+  });
+
   it('knows a replaced window by what was asked for last (#800)', () => {
     const manager = new ContainerManager();
     for (let id = 0; id <= 15; id++) manager.open({ containerId: id, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] });

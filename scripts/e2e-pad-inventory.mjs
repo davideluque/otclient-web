@@ -181,4 +181,21 @@ for (const delay of [0, 130]) test('opening the inventory leaves open bags alone
   const sent = await page.evaluate(() => window.sentToGame);
   expect(sent.filter(opcode => opcode === USE || opcode === CLOSE)).toEqual([]);
   await expect(windows).toHaveCount(2);
+
+  // With the bags closed the screen opens the backpack itself and closes it again. Opened once more
+  // before the server has answered that close, it asks again instead of keeping a window that is going.
+  await toServer(page, [CLOSE, 0]);
+  await toServer(page, [CLOSE, 1]);
+  await expect(windows).toHaveCount(0);
+  await tap(page,TOUCHPAD);
+  await expect(screen.locator('.inv-cell[data-place="0"] .inv-item')).toHaveCount(3);
+  await tap(page,TOUCHPAD);
+  await tap(page,TOUCHPAD);
+  await expect(screen.locator('.gp-tabs [aria-pressed=true]')).toHaveText('Backpack');
+  await page.waitForTimeout(400 + 4 * delay);
+  await expect(screen.locator('.gp-tabs button')).toHaveText(['Equipment', 'Floor', 'Backpack']);
+  await expect(screen.locator('.inv-section').last().locator('.inv-item')).toHaveCount(3);
+  await tap(page,TOUCHPAD);
+  await expect(screen).toHaveCount(0);
+  await expect(windows).toHaveCount(0);
 });

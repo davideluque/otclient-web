@@ -452,6 +452,7 @@ test('on a phone held sideways the skills, the conditions and the chat stand bel
   expect(overlap(facts, icons)).toBe(false);
   expect(overlap(facts, chat)).toBe(false);
   expect(overlap(icons, chat)).toBe(false);
+  expect(overlap(await box(page.locator('.minimap')), chat)).toBe(false);
 });
 
 test('two skills and the capacity stand in a line under the bars', async ({page}) => {

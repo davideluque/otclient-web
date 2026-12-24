@@ -55,7 +55,11 @@ function ensureStyles(): void {
         top: calc(52px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
         bottom: auto;
       }
-      .hud-has-facts .chat-glance-stack { top: calc(118px + var(--game-inset-top, env(safe-area-inset-top, 0px))); }
+      /* Below the condition icons, beside the minimap. */
+      .hud-has-facts .chat-glance-stack {
+        left: calc(104px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+        top: calc(118px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
+      }
     }
     .chat-glance-msg {
       background: rgba(0,0,0,0.55); color: #e8e8e8;

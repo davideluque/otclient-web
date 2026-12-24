@@ -71,6 +71,8 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   /** How to close the last window while playing, and whether that counts right now. */
   let closeHint: HTMLElement | null = null;
   let closes = false;
+  const serials = new WeakMap<OpenContainer, number>();
+  let serial = 0;
   const last = (): OpenContainer | undefined => manager.list.filter(c => !manager.isClosing(c.id)).pop();
   /** A single take waits for the server: "Taken" only once the item left the window. */
   let pendingTake: {id:number; item:MapTileItem; expires:number} | null = null;
@@ -272,8 +274,13 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   return {
     get focused() { return selected !== null; },
-    /** The window that holding circle closes while playing. */
-    get closable() { return last()?.id ?? null; },
+    /** The window that holding circle closes while playing: a new number for each content, also in the same place. */
+    get closable() {
+      const window = last();
+      if (!window) return null;
+      if (!serials.has(window)) serials.set(window,++serial);
+      return serials.get(window)!;
+    },
     /** Once per frame: whether holding circle closes a window right now. */
     offerClose(on:boolean) {
       if (on !== closes) { closes = on; closeHint?.classList.toggle('on',on); }

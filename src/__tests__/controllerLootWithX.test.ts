@@ -303,6 +303,18 @@ describe('circle while playing with a bag open (#832)', () => {
     expect(on()).toBe('2');
   });
 
+  it('a bag that goes away or turns into another one while the ring fills ends the hold, without a spell', () => {
+    for (const change of ['gone','replaced'] as const) {
+      const t = bagOpen();
+      t.button(CIRCLE,true); t.tick(); for (let i = 0; i < 15; i++) t.tick(20);
+      if (change === 'gone') t.manager.close(5); else t.reply(2, 5);
+      for (let i = 0; i < 40; i++) t.tick(20);
+      t.button(CIRCLE,false); t.tick();
+      expect([change,t.spells(),t.sent]).toEqual([change,0,[]]);
+      controller!.destroy();
+    }
+  });
+
   it('does not offer to close while another set or a new Skills pane has circle', () => {
     const t = bagOpen();
     t.button(L1,true); t.tick();

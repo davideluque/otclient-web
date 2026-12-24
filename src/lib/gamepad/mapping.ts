@@ -320,12 +320,14 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const slot = layer * slots.length + i;
       const words = bindings[slot];
       if (!words || !pressed.has(button)) return;
-      const first = edge(button);
       const command = namedAction(words);
       if (command) {
-        if (first) actions.push(command.action);
+        if (edge(button)) actions.push(command.action);
         return;
       }
+      // Damage takes the controls from a container window: a heal pressed in that very frame counts.
+      const letGo = prev.connected && prev.mode === 'pane' && mode === 'game';
+      const first = edge(button) || letGo && !prev.pressed.has(button);
       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
       if (repeatSlots?.[slot] && (first || armed)) repeatingSlots |= 1 << i;
       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Direction } from '../lib/player';
 import { mapFrame, idle, type Button, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 
@@ -39,4 +39,23 @@ it('keeps combat on L3 and uses Create for Take all while a container is focused
   frame(['cross'],'pane',500);
   expect(frame(['cross'],'pane',1000).actions).toEqual(['pane:options']);
   expect(frame([],'pane',1100).actions).toEqual([]);
+});
+
+describe('leaving a container window for a fight', () => {
+  const frame = (state: ReturnType<typeof idle>, buttons: string[], mode: 'game' | 'pane' | 'ui', now: number) =>
+    mapFrame(state, {pressed: new Set(buttons) as never, left: [0, 0], right: [0, 0]}, mode, Array(24).fill('exura'), now);
+
+  it('casts a hotkey pressed in the very frame the window lets go', () => {
+    const inWindow = frame(frame(idle(), [], 'pane', 0), [], 'pane', 16);
+    expect(frame(inWindow, ['circle'], 'game', 32).actions).toContainEqual({cast: 'exura'});
+  });
+
+  it('casts nothing for a button that was already down there or in a menu', () => {
+    const held = frame(frame(idle(), [], 'pane', 0), ['circle'], 'pane', 16);
+    expect(frame(held, ['circle'], 'game', 32).actions).toEqual([]);
+    // Create meant taking everything there, not opening the list of controls.
+    expect(frame(frame(idle(), [], 'pane', 0), ['create'], 'game', 16).actions).toEqual([]);
+    const menu = frame(frame(idle(), [], 'ui', 0), [], 'ui', 16);
+    expect(frame(menu, ['circle'], 'game', 32).actions).toEqual([]);
+  });
 });

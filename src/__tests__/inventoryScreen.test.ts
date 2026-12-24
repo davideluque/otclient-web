@@ -436,6 +436,27 @@ describe('inventory screen', () => {
       expect(t.sent).toHaveLength(1);
     });
 
+    it('a pointer that picks another item during the press does not redirect it', () => {
+      const t = setup();
+      point(t.screen.el, '0', 1);
+      t.screen.el.dispatchEvent(new Event('pad-press'));
+      const food = t.screen.el.querySelector<HTMLElement>('.inv-cell[data-place="0"][data-index="2"]')!;
+      food.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      food.click();
+      t.press('activate');
+      expect(t.sent).toEqual([]);
+    });
+
+    it('a clicked hint is for what is selected now, also after a press that was cancelled', () => {
+      const t = setup();
+      t.screen.el.dispatchEvent(new Event('pad-press')); // Let go while the ring filled.
+      point(t.screen.el, '0', 2);
+      const hint = [...t.screen.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === 'Eat, hold: Move')!;
+      hint.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      hint.click();
+      expect(t.sent).toHaveLength(1);
+    });
+
     it('lists using and moving under More as well', () => {
       const t = setup();
       point(t.screen.el, '0', 2);

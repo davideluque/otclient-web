@@ -31,6 +31,21 @@ it('focuses only a matching controller-opened corpse and forgets it on server cl
   pane.destroy();
 });
 
+it('stays with a body the server swaps for its next stage, but not with another container', () => {
+  const {pane,manager,open,pos,send} = setup();
+  pane.expectWorld(2,pos,false,101); open(2);
+  pane.move(Direction.East);
+  const again = {containerId:2,containerItemId:99,name:'Corpse',capacity:6,hasParent:false,items:[{id:110,count:3},{id:111}]};
+  manager.open(again); // 8.60, ten seconds after the kill.
+  expect(pane.focused).toBe(true);
+  pane.armPrimary(); pane.action('pane:use');
+  expect(send).toHaveBeenCalledOnce();
+  expect(Array.from(send.mock.calls[0][0].toUint8Array())).toContain(111);
+  manager.open({...again,name:'Bag'});
+  expect(pane.focused).toBe(false);
+  pane.destroy();
+});
+
 it('leaves focus and keeps the pane on an attack, with a reversible preference', () => {
   const {pane,open,manager,notice} = setup();
   open(2); pane.focus('container:2'); pane.attacked(false);

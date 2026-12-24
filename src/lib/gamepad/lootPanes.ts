@@ -29,6 +29,16 @@ export interface LootPaneLabels {
   useVerb?: (itemId: number) => string | null;
 }
 
+/**
+ * The same container once more? 8.60 swaps a body for its next stage ten
+ * seconds after the kill, under another item id, and sends its window again.
+ */
+function sentAgain(before: OpenContainer, now: OpenContainer): boolean {
+  return now.name === before.name && now.capacity === before.capacity && now.hasParent === before.hasParent
+    && now.items.length === before.items.length
+    && now.items.every((item, i) => item.id === before.items[i].id && item.count === before.items[i].count);
+}
+
 export function bindLootPanes(client: GameClient, manager: ContainerManager, player: () => WirePosition,
   isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void, focusChanged?: () => void,
   labels: LootPaneLabels = {}, bodyDone?: (position:WirePosition, since:number) => void) {
@@ -210,7 +220,13 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       if (origin && origin.window === request.previous) origin.window = current;
       if (selected === id && selectedWindow === request.previous) select(id, looting);
     }
-    for (const [id,origin] of origins) if (manager.get(id) !== origin.window) origins.delete(id);
+    for (const [id,origin] of origins) {
+      const current = manager.get(id);
+      if (current === origin.window) continue;
+      if (!current || !sentAgain(origin.window, current)) { origins.delete(id); continue; }
+      if (selected === id && selectedWindow === origin.window) { selectedWindow = current; selectedItem = current.items[slot]; pressedItem = null; }
+      origin.window = current;
+    }
     if (pendingTake) {
       const window = manager.get(pendingTake.id);
       if (!window || pendingTake.expires <= now) pendingTake = null;

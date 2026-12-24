@@ -275,7 +275,12 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     /** The window that holding circle closes while playing. */
     get closable() { return last()?.id ?? null; },
     /** Once per frame: whether holding circle closes a window right now. */
-    offerClose(on:boolean) { if (on !== closes) { closes = on; closeHint?.classList.toggle('on',on); } },
+    offerClose(on:boolean) {
+      if (on !== closes) { closes = on; closeHint?.classList.toggle('on',on); }
+      // A window on its way out hands the hint over before the server answers.
+      const id = closeHint?.closest<HTMLElement>('[data-container-id]')?.dataset.containerId;
+      if (id !== undefined && id !== String(last()?.id)) paint();
+    },
     /** Holding circle while playing: closes the last window in the row, the one that says so. */
     closeLast() { const window = last(); if (window) { close(window.id); paint(); } },
     /** The focused body was opened with the attack button. */

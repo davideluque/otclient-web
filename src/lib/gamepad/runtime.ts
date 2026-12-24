@@ -507,7 +507,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     if (!snapshot?.pressed.has('circle')) swallowed = false;
     const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : focusedPane?.holds?.(button) ?? true;
-    const closing = {calm: !hurt && !combat?.targetId && !worldActions?.inFight(now), window: swallowed ? null : lootPanes?.closable ?? null};
+    const closable = ui || focusedPane || swallowed ? null : lootPanes?.closable ?? null;
+    // Looking for a fight reads all creatures: only with a window to close.
+    const closing = {calm: closable !== null && !hurt && !combat?.targetId && !worldActions?.inFight(now), window: closable};
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, !!body, holdMs, holds, closing);
     lootPanes?.offerClose(next.mode === 'game' && next.layer === 0 && closing.calm && !closeNewPane && !repeatSlots[1]);
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);

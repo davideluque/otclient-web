@@ -293,6 +293,16 @@ describe('circle while playing with a bag open (#832)', () => {
     }
   });
 
+  it('the hint moves to the next window while the last one is still closing', () => {
+    document.body.innerHTML = '<div class="container-pane"><div data-container-id="2"></div><div data-container-id="5"></div></div>';
+    const t = bagOpen();
+    t.reply(1, 2); t.tick();
+    const on = () => document.querySelector('.pad-loot-close')?.closest<HTMLElement>('[data-container-id]')?.dataset.containerId;
+    expect(on()).toBe('5');
+    t.manager.markClosing(5); t.tick();
+    expect(on()).toBe('2');
+  });
+
   it('does not offer to close while another set or a new Skills pane has circle', () => {
     const t = bagOpen();
     t.button(L1,true); t.tick();

@@ -95,7 +95,7 @@ function ensureStyles(): void {
     /* Big screen: under the bars of the HUD. */
     .tv-layout .status-bar {
       z-index: 31; /* Over the shade behind the bars. */
-      top: calc(max(var(--game-inset-top, 0px), 20 * var(--gp-u)) + 83 * var(--hud-u));
+      top: calc(max(var(--game-inset-top, 0px), 20 * var(--gp-u)) + (83 + var(--hud-line, 0)) * var(--hud-u));
       left: calc(max(var(--game-inset-left, 0px), 20 * var(--gp-u)) + 76 * var(--hud-u));
       /* Up to the minimap and the menu button beside it. */
       max-width: calc(100vw - 2 * max(var(--game-inset-left, 0px), 20 * var(--gp-u)) - 76 * var(--hud-u) - 190 * var(--gp-u) - 56px);

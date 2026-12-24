@@ -68,8 +68,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,5);
     await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
     await expect(selected(settings)).toContainText('Text size');
-    await expect(settings.locator('.settings-group:visible')).toHaveText(['Sizes','Light','Map and chat']);
-    for (let i=0; i<8 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
+    await expect(settings.locator('.settings-group:visible')).toHaveText(['Sizes','Under the bars','Light','Map and chat']);
+    for (let i=0; i<12 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
     await expect(selected(settings)).toContainText('Day and night');
     await expect(settings.locator('.settings-help')).toContainText('nights get dark');
     await tapStick(page,13);

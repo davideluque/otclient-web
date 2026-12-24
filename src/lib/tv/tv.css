@@ -5,7 +5,7 @@ html.tv-layout {font-size:calc(14px + .55vw);
 /* Level, life, mana and experience stay in view (#775): over every dimmed screen, and each large panel starts
    below them. --below-status is their lower edge, --panel-room what is left above the bottom margin. */
 html.tv-layout {
-  --below-status:calc(max(var(--game-inset-top,0px),20*var(--gp-u)) + 78*var(--hud-u));
+  --below-status:calc(max(var(--game-inset-top,0px),20*var(--gp-u)) + (78 + var(--hud-line,0))*var(--hud-u));
   --panel-room:calc(95vh - var(--below-status));
   --panel-middle:calc((95vh + var(--below-status)) / 2);
   /* The size unit where the room is low: a list keeps some rows, and the controller layout shows whole. */
@@ -38,7 +38,8 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
 .tv-layout.pad-input .combat-modes {display:none!important}
-.tv-layout .battle-list {--minimap-clearance:0px;top:calc(max(var(--game-inset-top),20*var(--gp-u)) + 134*var(--hud-u))}
+.tv-layout .battle-list {--minimap-clearance:0px;top:calc(max(var(--game-inset-top),20*var(--gp-u)) + (134 + var(--hud-line,0))*var(--hud-u))}
+.tv-layout.hud-has-facts {--hud-line:27}
 
 html.tv-layout[data-tv-text-size="1"] {font-size:calc(12px + .5vw)}
 html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}

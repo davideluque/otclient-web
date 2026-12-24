@@ -177,8 +177,8 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   },
   {
     id: 'padloot', issue: '#463', title: 'Loot a corpse with the controller',
-    steps: ['Hold ✕ as soon as the first stack is marked, then take five stacks and take damage while selecting a slot'],
-    verdictHint: 'report whether the first hold opened Actions, missed or duplicate takes out of five, and whether damage restored combat controls',
+    steps: ['Hold ✕ as soon as the first stack is marked and put it in your backpack with ✕, then take five stacks with □ and take damage while selecting a slot'],
+    verdictHint: 'report whether the first hold picked the stack up, missed or duplicate takes out of five, and whether damage restored combat controls',
     tvOnly: true,
   },
   {

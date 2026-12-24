@@ -16,7 +16,7 @@ export interface Snapshot {
   right: readonly [number, number];
 }
 export type Mode = 'game' | 'ui' | 'pane';
-export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
+export type PaneAction = 'pane:use'|'pane:move'|'pane:take'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
   | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
@@ -72,7 +72,8 @@ const paneControls = [...paneButtons, 'create', ...cardinals] as const;
 export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number): Mapping {
   const pressed = new Set(prev.pressed);
   const panePress: Mapping['panePress'] = {};
-  for (const button of paneControls) {
+  const first = !snapshot.pressed.has('l1') && !snapshot.pressed.has('l2');
+  for (const button of first ? [...paneControls, 'square', 'triangle'] as const : paneControls) {
     if (snapshot.pressed.has(button)) pressed.add(button);
     else pressed.delete(button);
   }
@@ -290,7 +291,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const old = prev.panePress?.[button];
       if (!pressed.has(button) && !old) continue;
       const key = (pressed.has('l1') ? 'l1:' : '')+button;
-      const hold = holds?.(button) === false ? '' : button === 'cross' ? 'pane:options' : 'pane:close';
+      const hold = holds?.(button) === false ? '' : button === 'cross' ? 'pane:move' : 'pane:close';
       const choice = button === 'cross' ? {press:'pane:use',hold} :
         pressed.has('l1') ? {press:'pane:up',hold:''} : {press:'pane:leave',hold};
       const result = pollGesture(old,key,pressed.has(button),allowGesture,choice,now,holdMs);
@@ -344,6 +345,11 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     }
     slots.forEach((button, i) => {
       if (mode === 'pane' && (button === 'cross' || button === 'circle')) return;
+      // The first spell set rests in a container; L1 and L2 still cast theirs.
+      if (mode === 'pane' && layer === 0 && (button === 'square' || button === 'triangle')) {
+        if (edge(button)) actions.push(button === 'square' ? 'pane:take' : 'pane:options');
+        return;
+      }
       if (loot && layer === 0 && button === 'cross') {
         if (edge(button)) actions.push('loot');
         return;

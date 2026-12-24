@@ -64,12 +64,26 @@ async function holdSheet(page,index) {
   finally { await press(page,index,false); }
   await neutral(page);
 }
+/** Triangle lists everything that can be done with the selected item. */
+async function more(page) {
+  await short(page,3);
+  await expect(page.locator('.action-sheet-backdrop')).toBeVisible();
+}
+/** Holds Cross until the selected item is in the hand, in the inventory. */
+async function pickUp(page) {
+  const hints = page.locator('.inventory-screen .gp-hints');
+  await press(page,0);
+  try { await expect(hints).toContainText('Cancel'); }
+  finally { await press(page,0,false); }
+  await neutral(page);
+  await expect(hints).toContainText('Cancel');
+}
 async function open(page) {
   await short(page,11);
   await expect(page.locator(marker)).toHaveText('5');
   await expect(page.locator(help)).toContainText('Stack of 5');
-  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Take\s*Create Take all\s*○ Close/);
-  await expect(page.locator(prompt)).toHaveText('✕ and ○ act on the container, not spells');
+  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Use, hold: Move\s*□ Take\s*Create Take all\s*○ Close/);
+  await expect(page.locator(prompt)).toHaveText('✕, ○, □ and △ act on the container, not spells');
 }
 const overlaps = (a,b) => a.x < b.x+b.width && b.x < a.x+a.width && a.y < b.y+b.height && b.y < a.y+a.height;
 /** The help stays on screen and off the items, the character and the chat (#699). */
@@ -146,19 +160,27 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
       expect(changes[1].help).toBeNull();
       return;
     }
-    checkpoint('Hold Cross and navigate the stack amount dialog');
-    await holdSheet(page,0);
+    checkpoint('Open More and navigate the stack amount dialog');
+    await more(page);
     await select(page,'.action-sheet-backdrop','Take some…');
     await select(page,'[data-pad-dialog]','More');
     await expect(page.locator('[data-pad-dialog] output')).toHaveText('2');
     await select(page,'[data-pad-dialog]','Take');
     await expect(page.locator(marker)).toHaveText('3');
     await expect(page.locator(prompt)).toHaveText('Taken.');
-    checkpoint('Take the remaining stack and use the food');
+    checkpoint('Hold Cross to pick up the rest, put it back, then into the backpack');
+    await pickUp(page);
+    await short(page,1);
+    await expect(page.locator('.inventory-screen')).toHaveCount(0);
+    await expect(page.locator(marker)).toHaveText('3'); // The window has the controls again, on the same item.
+    await pickUp(page);
+    await page.screenshot({path:'test-results/container-in-hand.png'});
     await short(page,0);
-    await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
-    await holdSheet(page,0);
-    await select(page,'.action-sheet-backdrop','Use');
+    await expect(page.locator('.inventory-screen')).toHaveCount(0);
+    await expect(page.locator('.container-pane [data-pad-focused] .cell.filled')).toHaveCount(2);
+    await expect(page.locator(help)).toBeVisible();
+    checkpoint('Use the next item with a tap');
+    await short(page,0);
     await expect(page.locator('.container-pane .cell.filled')).toHaveCount(1);
     checkpoint('Check server acknowledgements in chat');
     await ackCount(page,'Backpack received',2);
@@ -170,9 +192,8 @@ test('nested bags reuse their window and can return to the parent, leave or clos
     await open(page);
     await short(page,15); await short(page,15);
     await expect(page.locator(help+' .pad-loot-item')).toHaveText('Bag');
-    await expect(page.locator(help+' .pad-loot-minor')).toContainText('Hold ✕ Open, more');
-    await holdSheet(page,0);
-    await select(page,'.action-sheet-backdrop','Open');
+    await expect(page.locator(help+' .pad-loot-main')).toContainText('✕ Open, hold: Move');
+    await short(page,0);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
     await expect(page.locator(help+' .pad-loot-minor')).toContainText('L1 + ○ Up a level');
     await press(page,4); await short(page,1); await press(page,4,false);
@@ -211,7 +232,7 @@ test('after a kill Cross opens the body, takes everything and closes it; what do
   const hint = page.locator('.controller-hud-loot');
   await expect(hint).toBeHidden();
   expect(await killAndLoot(page,'fixture kill')).toBe('✕Loot');
-  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Take all\s*○ Close/);
+  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Take all\s*□ Take\s*○ Close/);
   await expect(hint).toBeHidden();
   await page.screenshot({path:info.outputPath('x-loot-window.png')});
   await short(page,0);
@@ -252,8 +273,8 @@ test('Loot all empties and closes the corpse without taking focus; a full backpa
 test('left stick and spell work while looting, damage frees controls, and walking away closes the corpse',async({page})=>{
   await start(page);
   await open(page);
-  await short(page,2); // square, independent of the two pane buttons
-  const spell=(await page.locator('.controller-hud li').nth(2).getAttribute('data-words'));
+  await short(page,5); // R1, which the window leaves to the spells
+  const spell=(await page.locator('.controller-hud li').nth(4).getAttribute('data-words'));
   await page.waitForFunction(spell=>window.mockReplies.messages.some(m=>m.endsWith(spell)),spell);
   await sayThroughChat(page,'fixture loot damage');
   await expect(page.locator(prompt)).toContainText('damage');
@@ -301,15 +322,15 @@ for (const [width,height,heldAtFocus] of [[1280,720,false],[390,844,false],[1280
     if (!heldAtFocus) await cross(true);
     await page.clock.runFor(50);
     await page.clock.fastForward(600);
-    const sheet = page.locator('.action-sheet');
+    const inHand = page.locator('.inventory-screen .gp-hints');
     if (heldAtFocus) {
-      await expect(sheet).toHaveCount(0);
+      await expect(inHand).toHaveCount(0);
       await cross(false);
       await page.clock.runFor(50);
       await expect(page.locator(marker)).toHaveText('5');
       return;
     }
     await page.screenshot({path:info.outputPath('first-hold-'+width+'x'+height+'.png')});
-    await expect(sheet.getByRole('button',{name:'Take some…'})).toBeVisible();
+    await expect(inHand).toContainText('Cancel');
   });
 }

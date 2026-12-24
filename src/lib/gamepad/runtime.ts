@@ -5,7 +5,8 @@ import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from '
 import { bindLootPanes } from './lootPanes';
 import { cyclePane, type PaneParticipant } from './paneNavigation';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
-import { openInventoryScreen, type InventoryHost, type InventoryScreen } from './inventoryScreen';
+import { tapVerb } from './itemVerb';
+import { openInventoryScreen, type CarryIn, type InventoryHost, type InventoryScreen } from './inventoryScreen';
 import { openUseWithAim, type Reach, type UseWithAim } from './useWithAim';
 import { openMoveAim } from './moveAim';
 import type { FloorItem } from '../jamera/interactions';
@@ -153,13 +154,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
       && gestures[button === 'touchpad' ? button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
   }
-  function showInventory() {
+  function showInventory(carry?: CarryIn) {
     if (inventory) { inventory.close(); return; }
     if (!inventoryHost) return;
     for (const pane of panes) pane.leave();
     const host = inventoryHost;
     inventory = openInventoryScreen({ ...host, closed: () => { inventory = null; },
-      armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } });
+      armUseWith: (from, done) => { host.armUseWith(from, done); aimDone = done; } }, carry);
   }
   /**
    * Being attacked while talking or trading (#720 review): drop the amount
@@ -238,7 +239,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let holdMs = loadHoldMs();
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
-    const label = binding === 'pane:options' ? 'More' : binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' ? 'Close' : gestureBinding(binding);
+    const label = binding === 'pane:move' || binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' ? 'Close' : gestureBinding(binding);
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
@@ -634,7 +635,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hud.r3(prompt ?? '');
       // Buttons that act on a container or body light no spell; the others still cast.
       hud.loot(!!body && next.layer === 0 && !!snapshot && !pane && !!bodies?.calm(now));
-      const taken = swallowed ? ['circle'] : pane ? ['cross', 'circle'] : body && next.layer === 0 ? ['cross'] : [];
+      const taken = swallowed ? ['circle'] : pane ? ['cross', 'circle', ...next.layer === 0 ? ['square', 'triangle'] : []] : body && next.layer === 0 ? ['cross'] : [];
       hudState.pressed = new Set([...next.pressed].filter(b => !taken.includes(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
@@ -770,12 +771,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
         beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()),
-        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]}, (position, since) => worldActions?.bodies.forget(position, since));
+        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6],
+          tapVerb: id => inventoryHost ? tapVerb(inventoryHost,id) : args[6]?.(id) ?? null,
+          pickUp: (from, back) => showInventory({...from, done: back})}, (position, since) => worldActions?.bodies.forget(position, since));
       panes.push(lootPanes);
     },
     /** What the inventory screen works with, for as long as the player is in the game. */
     bindInventory(host: InventoryHost) { inventoryHost = host; },
-    showInventory,
+    showInventory: () => showInventory(),
     expectContainer(id:number,position:import('../net/common/types').WirePosition,all:boolean,itemId:number) {
       lootPanes?.expectWorld(id,position,all,itemId);
     },

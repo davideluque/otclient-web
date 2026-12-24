@@ -12,22 +12,24 @@ This file is public. Private paths, addresses and accounts stay out of it.
 - **From the feedback of 24 December:** stairs under a body or blood (#803, #823), hotkeys stay dark for presses in a menu (#801), new inventory buttons and bags in bags (#804 to #806), all 8.60 status icons (#820), music that fades between areas (#819), the new outfit screen (#818), panes that turn on and off and that ○ closes right after opening (#813), and "Hotkeys" as the name (#812).
 - **Books under bookcases (#769)** had a different cause than the stairs and is fixed as well.
 
-Waiting for a look on the real TV: the freeze with utani hur (#768), the music between a dungeon and a town (walk out, wait 10 seconds: it fades out and in), the protection zone icon, and target taps in a fight.
+Waiting for a look on the real TV: the eight bugs of step 1 below, the freeze with utani hur (#768), the music between a dungeon and a town (walk out, wait 10 seconds: it fades out and in), the protection zone icon, and target taps in a fight.
 
 ## The order of work
 
 The owner's order of 24 December. It replaces the earlier one. One thing is finished completely before the next, and a serious new bug goes first.
 
-**Step 1. Bugs seen on the TV**
+**Step 1. Bugs seen on the TV: done on 24 December, waiting for the owner's look on the TV**
 
-1. #800 Opening the inventory opens and closes the backpack. Record it first: one and several bags open, and slow server answers
-2. #847 Enter the game only when the first picture is ready
-3. #848 utani gran hur could be cast about three times at once
-4. #849 Walking into a tree makes a small step and jumps back
-5. #850 A yellow square jumps between the player and the creature hit by a strike spell
-6. #846 Safety mode: an honest text, and no strike at a player by accident
-7. #851 The character is sometimes drawn under a carpet (with the stairs fix, #823)
-8. #852 Login: "Press any button on your controller", then the real symbols
+1. #800 The backpack stays open when the inventory opens (#861)
+2. #847 The pictures of the place load on the login screen before the game connection opens (#863)
+3. #848 utani gran hur: measured, one press is one cast and the server refuses the rest. No change was needed
+4. #849 Walking into something solid turns the character, without the small step (#864)
+5. #850 Every creature keeps its own square (#865)
+6. #846 Secure mode: an honest text, and a strike hotkey is held back at a player (#866)
+7. #851 What lies on the floor is painted under whoever stands near it (#867)
+8. #852 Login: "Press any button on your controller.", then the controller's own symbols (#868)
+
+What to try on the TV for each is the last comment of its issue.
 
 **Step 2. Merge what is nearly done**
 
@@ -134,6 +136,9 @@ A fault of the game server is written as an issue in the server's own repository
 - The game server belongs to another session: never restart or change it. Its data may be read.
 - 7.6, Jamera and 8.60 all keep working. The client is not tied to one version or server (the owner's rule of 24 December, #862): version differences live in `src/lib/net/<version>/`, server differences in a folder inside it (like `7.6/jamera`), and one profile chooses them. Shared code asks "does this server support X?", never "is this 860?". New code follows this now, in small files with one job each.
 - Before the game connection opens, the client loads the pictures of the place the character was last seen in, remembered on the device (#847). A character this device has never seen enters first and loads its pictures in the world: the client cannot know where it stands.
+- Walking into something solid still sends the step to the server and only stops drawing it (#849): the client's picture of the map can be wrong, and a step it refused to send would lock the player out of a free tile.
+- Secure mode in the client follows the server's own rule (a player whose skull you see as none is protected) and adds party members (#846). Only strike hotkeys and spell buttons are held back; typed spells and area spells are not.
+- What lies flat on the floor (ground, borders and carpets, pools, bodies) is painted before everything that stands on any tile (#851). Rock that rises keeps its place and still hides who is behind it.
 - In the inventory ✕ uses and □ picks up. ✕ on a kill still loots. Hotkeys never wait, whatever else a button does. The one planned exception is in #832.
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.
@@ -144,6 +149,7 @@ A fault of the game server is written as an issue in the server's own repository
 
 ## Known problems
 
+- An empty `/tmp/.git` folder on the shared machine (not from this project) breaks three asset tests locally. Run the unit tests with `TMPDIR` set to a folder of your own. CI is not affected.
 - A test with the simulated controller can pass while the TV shows something else, as with #800. Tests that check the messages to the server are stronger than tests that look at the layout.
 - CI takes about 25 minutes. Some browser tests depend on timing; #829 repaired the three that failed most.
 - The `browser` job on macOS runs into its limit and is not required (#796).

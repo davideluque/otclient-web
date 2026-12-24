@@ -155,10 +155,12 @@ export class CreatureSprites {
  * the plate hangs, and the player's own name must never vanish while the
  * player is visible. Exported for tests.
  *
- * Creature nodes persist in `sprites` across calls. Every drawn node is
- * still re-appended to its parent in draw order and the parent re-sorted,
- * so equal-zIndex ties (a body and its own plate, creatures sharing a
- * tile) resolve exactly as when each call built fresh sprites.
+ * Creature nodes persist in `sprites` across calls. When their order in a
+ * parent is no longer the draw order they are all re-appended and the parent
+ * re-sorted, so equal-zIndex ties (a body and its own plate, creatures
+ * sharing a tile) resolve exactly as when each call built fresh sprites.
+ * Otherwise the parent is left alone: touching it makes Pixi rebuild its
+ * draw list with every tile in it.
  */
 export function drawCreatures(
   world: GameWorld,
@@ -182,10 +184,11 @@ export function drawCreatures(
 
   const byFloor = partitionByFloor(world.getAllCreatures(), [...layersByZ.keys()]);
   sprites.beginPass();
-  const appended = new Set<Container>();
+  const drawn = new Map<Container, Container[]>();
   const append = (parent: Container, node: Container): void => {
-    parent.addChild(node);
-    appended.add(parent);
+    const nodes = drawn.get(parent);
+    if (nodes) nodes.push(node);
+    else drawn.set(parent, [node]);
   };
 
   const upperFloors = [...layersByZ.keys()].filter((z) => z < world.playerZ);
@@ -224,6 +227,9 @@ export function drawCreatures(
         }
       }
 
+      // The glide pass sorts by the same place; the tile's would undo it each time.
+      const place = drawnAt(c);
+      const order = creatureDrawOrder(place.y, place.x);
       const sprite = updateCreatureNode(
         slot, facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
         showsAttackMarker(world, c, targetId),
@@ -232,7 +238,7 @@ export function drawCreatures(
       if (sprite) {
         // The glide pass offsets the node from its build-time origin.
         sprite.position.set(0, 0);
-        sprite.zIndex = creatureDrawOrder(c.y, c.x);
+        sprite.zIndex = order;
         append(container, sprite);
         movables.push({ node: sprite, baseX: 0, baseY: 0, c, isSprite: true });
       }
@@ -242,7 +248,7 @@ export function drawCreatures(
 
       if (!plate) continue;
       const plateParent = topLayer ?? container;
-      plate.container.zIndex = topLayer ? 0 : creatureDrawOrder(c.y, c.x);
+      plate.container.zIndex = topLayer ? 0 : order;
       // A drawn body needs its plate immediately after it. A body-less
       // creature already in this parent keeps its sorted position.
       if (sprite || plate.container.parent !== plateParent) append(plateParent, plate.container);
@@ -251,9 +257,11 @@ export function drawCreatures(
       });
     }
   }
-  // Re-appending an existing child moves it to the end without marking
-  // the parent for sorting; a fresh sprite used to mark it.
-  for (const parent of appended) {
+  for (const [parent, nodes] of drawn) {
+    if (inDrawOrder(parent, nodes)) continue;
+    for (const node of nodes) parent.addChild(node);
+    // Re-appending an existing child moves it to the end without marking
+    // the parent for sorting; a fresh sprite used to mark it.
     if (parent.sortableChildren) parent.sortDirty = true;
   }
   sprites.endPass();
@@ -264,6 +272,23 @@ export function drawCreatures(
     }
   }
   return movables;
+}
+
+/** Whether the parent already draws these nodes as appending them in turn would. */
+function inDrawOrder(parent: Container, nodes: readonly Container[]): boolean {
+  if (nodes.some((node) => node.parent !== parent)) return false;
+  const wanted = new Set(nodes);
+  const current = parent.children.filter((child) => wanted.has(child));
+  let expected = nodes;
+  if (parent.sortableChildren) {
+    const byOrder = (a: Container, b: Container): number => a.zIndex - b.zIndex;
+    current.sort(byOrder);
+    expected = [...nodes].sort(byOrder);
+  } else if (parent.children.length > nodes.length) {
+    // Without sorting the nodes belong at the end.
+    return parent.children.slice(-nodes.length).every((child, i) => child === nodes[i]);
+  }
+  return current.every((child, i) => child === expected[i]);
 }
 
 /**

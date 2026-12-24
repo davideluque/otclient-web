@@ -23,7 +23,10 @@ for (const tv of [0,1]) {
     await expect(page.getByRole('slider',{name:'Night darkness'})).toHaveValue('100');
     const overlay = () => page.evaluate(() => window.jameraPixi.stage.children[0].children.some(c => c.blendMode === 'multiply'));
     await expect.poll(overlay).toBe(true);
-    await day.getByRole('button',{name:'Fixed',exact:true}).click();
+    // A TV shows only the chosen option; Right on it asks for the next one.
+    if (tv) { await follow.focus(); await page.keyboard.press('ArrowRight'); }
+    else await day.getByRole('button',{name:'Fixed',exact:true}).click();
+    await expect(day.locator('[aria-pressed=true]')).toHaveText('Fixed');
     await expect.poll(overlay).toBe(false);
     await level.focus();
     await page.keyboard.press('Home');

@@ -2,14 +2,46 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSettingsPane } from '../lib/settingsPane';
+import { setMissingButtons, type PadInput, type PadInputDetail } from '../lib/ui/gamePanel';
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => { document.body.replaceChildren(); document.documentElement.className = ''; setMissingButtons([]); });
 
 function sw(label: string): HTMLButtonElement {
   return document.querySelector(`.settings-switch[aria-label="${label}"]`) as HTMLButtonElement;
 }
 
+function press(el: HTMLElement, input: PadInput) {
+  el.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input', {cancelable:true, detail:{input, repeat:false}}));
+}
+
 describe('createSettingsPane', () => {
+  it('reaches the sections with the D-pad alone when the pad has no shoulder buttons mapped', () => {
+    document.documentElement.className = 'pad-input';
+    let on = false;
+    const pane = createSettingsPane([
+      { kind: 'toggle' as const, section:'Display', defaultValue:false, label: 'One', get: () => on, set: (v: boolean) => { on = v; } },
+      { kind: 'toggle' as const, section:'Combat', defaultValue:false, label: 'Two', get: () => on, set: (v: boolean) => { on = v; } },
+    ], document.body, {buttonName: () => button => button.toUpperCase()});
+    const keys = () => [...pane.el.querySelectorAll('.gp-key')].map(key => key.textContent);
+    pane.open();
+    press(pane.el, 'right'); // Not the default any more, so Reset is offered.
+    expect(keys()).toEqual(['L1','R1','L2','R2','TRIANGLE','CIRCLE']);
+    press(pane.el, 'up');
+    expect(document.activeElement?.getAttribute('role')).toBe('switch'); // With L1 and R1, up goes round.
+    setMissingButtons(['l1','r1','l2','r2','triangle']);
+    pane.refresh();
+    expect(keys()).toEqual(['←','→','CIRCLE']);
+    press(pane.el, 'up');
+    const tab = () => document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.textContent : null;
+    const first = tab();
+    expect(first).not.toBeNull();
+    press(pane.el, 'right');
+    expect(tab()).not.toBe(first);
+    press(pane.el, 'down');
+    expect(document.activeElement?.getAttribute('role')).toBe('switch');
+    pane.destroy();
+  });
+
   it('clicking a switch writes through set() and re-reads get()', () => {
     let on = false;
     const pane = createSettingsPane([
@@ -52,24 +84,26 @@ describe('createSettingsPane', () => {
     pane.destroy();
   });
 
-  it('closes via ✕ and backs out from settings to the section list before closing', () => {
+  it('opens on the first setting and closes with ✕, Escape or a click beside it', () => {
     const pane = createSettingsPane([
       { kind: 'toggle', section:'Display', defaultValue:false, label: 'X', get: () => false, set: () => {} },
     ]);
     const el = document.querySelector('.settings-pane') as HTMLElement;
+    const open = () => el.classList.contains('open');
     pane.open();
+    expect(document.activeElement).toBe(sw('X'));
     (document.querySelector('.settings-head button') as HTMLButtonElement).click();
-    expect(el.classList.contains('open')).toBe(false);
+    expect(open()).toBe(false);
 
     pane.open();
-    const back = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
-    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));
-    expect(document.activeElement).toBe(sw('X'));
-    back();
-    expect(el.classList.contains('open')).toBe(true);
-    expect(document.activeElement?.getAttribute('role')).toBe('tab');
-    back();
-    expect(el.classList.contains('open')).toBe(false);
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    expect(open()).toBe(false);
+
+    pane.open();
+    (el.querySelector('.settings-panel') as HTMLElement).click();
+    expect(open()).toBe(true);
+    el.click();
+    expect(open()).toBe(false);
 
     pane.destroy();
     expect(document.querySelector('.settings-pane')).toBeNull();
@@ -85,7 +119,7 @@ it('runs a settings action from its labelled row and supplies the focus return b
     const button = Array.from(pane.el.querySelectorAll('button')).find(b => b.textContent === 'Controller input tester')!;
     button.click();
     expect(invoked).toBe(button);
-    expect(button.closest('.settings-row')?.textContent).toContain('Inspect the pad.');
+    expect(pane.el.querySelector('.settings-help')?.textContent).toBe('Inspect the pad.');
   } finally { pane.destroy(); }
 });
 
@@ -93,25 +127,14 @@ it('keeps focus on a visible row when a device disconnects', () => {
   let connected = true;
   const pane = createSettingsPane([
     {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>true,set:()=>{}},
-    {kind:'toggle',section:'Controller',label:'Classic sticks',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
+    {kind:'toggle',section:'Controller',label:'Stop looting when hit',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
   ]);
   pane.open();
-  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'right',pad:true}}));
-  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'next',pad:true}}));
-  expect(document.activeElement).toBe(sw('Classic sticks'));
+  press(pane.el,'r1');
+  expect(document.activeElement).toBe(sw('Stop looting when hit'));
   connected = false;
   pane.refresh();
   expect(document.activeElement).toBe(sw('Minimap'));
-  pane.destroy();
-});
-
-it('shows the left and right controls in the slider legend', () => {
-  const pane = createSettingsPane([{kind:'slider',section:'Display',label:'Brightness',defaultValue:100,min:0,max:100,step:5,get:()=>100,set:()=>{}}]);
-  pane.open();
-  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'right',pad:true}}));
-  pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'left',pad:true}}));
-  expect(pane.el.querySelector('.settings-legend')?.textContent).toContain('←→');
-  expect(pane.el.querySelector('.settings-legend')?.textContent).not.toContain('✕Change');
   pane.destroy();
 });
 
@@ -133,14 +156,12 @@ it('moves focus to the default option after a controller reset so Space keeps it
     options:[{value:1,label:'Small'},{value:2,label:'Medium'},{value:3,label:'Large'}],
     get:()=>size,set:v=>{size=v;}}]);
   const option = (label: string) => Array.from(pane.el.querySelectorAll<HTMLElement>('.settings-choice button')).find(b => b.textContent === label)!;
-  const input = (action: string) => pane.el.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
   try {
     pane.open();
-    input('right'); // into Display
-    input('right');
+    press(pane.el,'right');
     expect(size).toBe(3);
     expect(document.activeElement).toBe(option('Large'));
-    input('reset');
+    press(pane.el,'triangle');
     expect(size).toBe(2);
     expect(option('Medium').getAttribute('aria-pressed')).toBe('true');
     expect(document.activeElement).toBe(option('Medium'));

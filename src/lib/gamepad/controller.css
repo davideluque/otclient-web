@@ -1,27 +1,56 @@
-[data-pad-dialog] { position:fixed; z-index:140; top:8%; bottom:8%; left:10%; right:10%; overflow:auto;
-  color:#f1f0e7;background:#202329;border:2px solid #959184;border-radius:10px;padding:1.2rem;font:1rem/1.4 system-ui,sans-serif; }
-[data-pad-dialog] h2 { margin-bottom:.7rem }
-[data-pad-dialog] button { color:inherit;background:#383c42;border:1px solid #777;border-radius:5px;padding:.45em .7em;font:inherit;margin:2px }
-[data-pad-dialog] output { display:block; min-height:1.5em; overflow-wrap:anywhere }
-[data-pad-dialog].pad-keyboard { box-sizing:border-box; width:80vw }
+/* Panels the controller opens (calibration, spells, phrases, the on-screen keyboard): the look is ui/gamePanel.css. */
+[data-pad-dialog] { z-index:140; top:50%; left:50%; transform:translate(-50%,-50%); min-width:min(calc(420*var(--gp-u)),94vw); max-width:min(calc(1100*var(--gp-u)),94vw); max-height:90vh;
+  overflow-x:hidden; overflow-y:auto; scrollbar-width:none; /* A low phone screen: the keyboard is taller. */
+  box-shadow:0 0 0 1px var(--gp-outline),0 0 0 200vmax rgba(0,0,0,.45) }
+[data-pad-dialog]::-webkit-scrollbar { display:none }
+[data-pad-dialog]:focus { outline:none !important }
+[data-pad-dialog] .gp-title { flex:none; margin-bottom:calc(6*var(--gp-u)); white-space:normal }
+[data-pad-dialog] > .gp-hints { order:9 }
+[data-pad-dialog] > .gp-button { margin-top:calc(6*var(--gp-u)) }
+[data-pad-dialog] output { display:block; flex:none; min-height:1.5em; color:var(--gp-soft); overflow-wrap:anywhere }
+[data-pad-dialog] p { flex:none }
+.pad-actions { display:flex; flex:none; flex-wrap:wrap; margin:calc(8*var(--gp-u)) calc(-8*var(--gp-u)) 0 0 }
+.pad-actions .gp-button { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
+
+[data-pad-dialog].pad-keyboard { width:min(calc(1070*var(--gp-u)),94vw) }
+[data-pad-dialog].pad-keyboard output { box-sizing:border-box; height:calc(44*var(--gp-u)); margin-bottom:calc(10*var(--gp-u)); padding:0 calc(12*var(--gp-u)); overflow:hidden;
+  background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:#fff; line-height:calc(40*var(--gp-u)); white-space:nowrap }
 .pad-key-row { display:flex; justify-content:center }
-.pad-key-row button { box-sizing:border-box; width:calc(10% - 4px) }
-.pad-key-actions { margin-top:.4em }
-.pad-key-actions button { width:auto; min-width:calc(10% - 4px) }
-.pad-key-actions [data-shortcut="triangle"] { width:27% }
-.pad-keyboard p { margin:.4em 0 0; text-align:center }
-.pad-keyboard output { white-space:nowrap; overflow-x:auto }
-.tv-layout [data-pad-dialog].pad-keyboard { width:86vw; max-height:87vh; top:45.5% }
-.tv-layout .pad-keyboard h2 { margin-bottom:.25em }
+.pad-key-row button { box-sizing:border-box; width:calc(10% - 6*var(--gp-u)); min-height:calc(51*var(--gp-u)); margin:0 calc(3*var(--gp-u)) calc(6*var(--gp-u)); padding:0 }
+.pad-key-actions { margin-top:calc(4*var(--gp-u)) }
+.pad-key-actions button { flex:1 1 auto; width:auto }
+.pad-key-actions [data-shortcut="triangle"] { width:22% }
+
+[data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
+
+/* Controller spells: a column for each button, a row for each held set. */
+.pad-slots { display:grid; grid-template-columns:auto repeat(6,minmax(0,1fr)); align-items:center; justify-items:center }
+.pad-slots strong { padding-right:calc(10*var(--gp-u)); justify-self:start; white-space:nowrap }
+.pad-slots strong .gp-key { margin-right:calc(3*var(--gp-u)) }
+.pad-slots .gp-button { width:calc(100% - 6*var(--gp-u)); height:calc(62*var(--gp-u)); margin:calc(3*var(--gp-u)); padding:0 calc(6*var(--gp-u)); overflow:hidden; font-size:calc(18*var(--gp-u)); line-height:1.15 }
+.pad-gestures { display:grid; grid-template-columns:auto 1fr 1fr; align-items:center }
+.pad-gestures strong { padding-right:calc(14*var(--gp-u)) }
+.pad-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:calc(8*var(--gp-u)) }
+.pad-gestures .gp-button, .pad-choices .gp-button { margin:calc(3*var(--gp-u)); padding:calc(4*var(--gp-u)) calc(10*var(--gp-u)); font-size:calc(18*var(--gp-u)); line-height:1.2; text-align:left }
+.pad-choices .gp-button { height:calc(100% - 6*var(--gp-u)); min-height:calc(56*var(--gp-u)) }
+/* Touch: names do not fit beside each other. */
+@media (max-width:899px) {
+  .pad-choices { grid-template-columns:minmax(0,1fr) }
+  .pad-slots { flex:none; grid-template-columns:auto repeat(6,minmax(88px,1fr)); overflow-x:auto; scrollbar-width:none }
+  .pad-slots::-webkit-scrollbar { display:none }
+}
+
+.pad-tester-keys { display:flex; flex-wrap:wrap; max-width:calc(700*var(--gp-u)) }
+.pad-tester-keys .gp-key { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
+.pad-tester-keys .down { background:var(--gp-selected); border-color:var(--gp-selected); color:var(--gp-outline) }
 .pad-field-target { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); pointer-events:none }
-.pad-active .pad-field-ring, .pad-active :focus { outline:3px solid #ffdc68 !important; outline-offset:-3px }
+.pad-active .pad-field-ring, .pad-active :focus { outline:3px solid var(--gp-selected) !important; outline-offset:-3px }
 /* During play with the pad no button is selected. One can still hold the focus: closing Settings returns it to the menu button. */
 .pad-input:not(.tv-modal-open) button:focus { outline:none !important }
 
-[data-pad-dialog] button[aria-pressed=true] {background:#425f43;border-color:#a3d695}
-
-.phrase-buttons { display:flex; flex-wrap:wrap }
-.phrase-buttons button { max-width:100%; overflow-wrap:anywhere }
+.phrase-buttons, .phrase-row { display:flex; flex-wrap:wrap }
+[data-pad-dialog] h3 { margin:calc(6*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(19*var(--gp-u)) }
+.phrase-buttons .gp-button, .phrase-row .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:anywhere }
 
 .pad-active .container-pane [data-pad-focused] { border: 2px solid #ffda62; }
 .pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }

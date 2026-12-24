@@ -203,11 +203,11 @@ it('the binding editor redraws with the new names at once, and stops when closed
   const { resetButtonNames, setDetectedPad } = await import('../lib/gamepad/buttonNames');
   setDetectedPad('054c-0ce6-DualSense Wireless Controller');
   const panel = openBindings(Array<string>(24).fill(''), () => {}, true, undefined, defaultGestures(false));
-  expect(panel.el.textContent).toContain('✕ —');
+  expect(panel.el.querySelector('.pad-slots button')?.getAttribute('aria-label')).toBe('Base ✕: Empty');
   expect(panel.el.textContent).toContain('Stick and touchpad bindings');
   setDetectedPad('Xbox Wireless Controller Extended Gamepad');
-  expect(panel.el.textContent).toContain('A —');
-  expect(panel.el.textContent).toContain('LB + LT');
+  expect(panel.el.querySelector('.pad-slots button')?.getAttribute('aria-label')).toBe('Base A: Empty');
+  expect(panel.el.querySelector('.pad-slots')?.textContent).toContain('LBLT—');
   expect(panel.el.textContent).not.toContain('touchpad');
   panel.close();
   const text = panel.el.textContent;

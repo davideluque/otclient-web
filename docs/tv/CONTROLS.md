@@ -42,7 +42,7 @@ After an unexpected connection loss the game goes back to the same character by 
 | D-pad | Walk north, east, south or west. Release to stop issuing steps. The D-pad wins over the left stick. |
 | D-pad, two directions | Walk diagonally: hold up and right together for north-east, and so on. It takes 0.1 s, so rolling your thumb from up to right only turns. Let go of one to walk straight on. A diagonal costs two steps of time, as on the server. While an open container has the focus, the D-pad moves in that container instead. |
 | Left stick | Walk north, east, south or west, never diagonally. The character keeps its direction until the stick clearly points another way (about 10° past the corner), so a drifting thumb changes nothing. Clicking L3 does not start a walk or change its direction. |
-| Walk + right stick | The left stick (or D-pad) alone decides the path: the right stick never changes it. While walking, the right stick remembers where to look. When the walk stops the character faces that way (the direction it points, or the last one it pointed while walking), and just before a spell aimed where you face (strikes, waves, beams, Wild Growth) it turns that way first. If any right-stick direction is assigned to something other than turning, the stick keeps that assignment while walking. **Bend the walk with the right stick** in Settings → Controller (off by default) brings back the older steering: while walking, pushing the right stick sideways walks diagonally instead of looking. |
+| Walk + right stick | The left stick (or D-pad) alone decides the path: the right stick never changes it. While walking, the right stick remembers where to look. When the walk stops the character faces that way (the direction it points, or the last one it pointed while walking), and just before a spell aimed where you face (strikes, waves, beams, Wild Growth) it turns that way first. If any right-stick direction is assigned to something other than turning, the stick keeps that assignment while walking. **Walk diagonally with the right stick** in Settings → Controller (off by default) brings back the older steering: while walking, pushing the right stick sideways walks diagonally instead of looking. |
 | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
 | Right stick | Standing still, face north, east, south or west: one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Controller spells. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. A stick that slips while you click R3 turns nothing until it is let go. |
@@ -56,35 +56,32 @@ After an unexpected connection loss the game goes back to the same character by 
 | Create | Show or close your spell layout. |
 | L1 + Create | Open quick phrases. Choose a phrase to say it nearby. Enter text to say it once or save it as a button. Use **Remove** to delete a saved phrase. |
 
-**Classic sticks** in Settings restores immediate R3 target and L3 stop. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
+**R3 picks the target** in Settings makes R3 choose a monster and L3 stop attacking, both at once on the press; R3 then no longer opens doors. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 
-In menus, ✕ selects and ○ goes back. Settings opens on the list of sections (Combat first on the TV), with the panel on the right previewing the selected one. The side that does not have focus is dimmed, and an arrow on the section shows the way in.
+In menus, ✕ selects and ○ goes back. The line at the bottom of a panel names its buttons, and only the panel in front shows one. Settings opens with its first setting selected.
 
-| In Settings | Button | Does |
-|---|---|---|
-| Section list | Up / Down | Moves between sections; the panel follows |
-| Section list | Right or ✕ | Enters the section, on the row you last used there during this visit |
-| Section list | ○ | Closes Settings |
-| Switch or action row | Left | Returns to the section list |
-| Choice row | Left / Right | Previous / next option; left on the first option returns to the list. ✕ cycles through all options |
-| Slider row | Left / Right | Changes the value. Holding left stops at the minimum; a new press of left there returns to the list |
-| Any row | ○ | Returns to the section list |
-| Any row | △ | Resets that option |
-| Anywhere | L1 / R1 | Previous / next section, as a shortcut |
+| In Settings | Does |
+|---|---|
+| Up / Down | Moves between settings; from the last one a new press goes to the first |
+| L2 / R2 or Left / Right | Changes the selected setting: previous or next choice, slider down or up, switch off or on. The two buttons are drawn beside its value |
+| ✕ | Opens a row with an arrow, flips a switch or takes the next choice |
+| △ | Puts the selected setting back to its default. Shown only when it was changed |
+| L1 / R1 | Previous / next section |
+| ○ | Closes Settings |
 
-The remote's arrow keys and a keyboard follow the same table. The strip under the options explains the focused one in up to two lines; the legend below it names the buttons for that row. Returning from calibration, the button test or Controller spells lands on the row it was opened from. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+The remote's arrow keys and a keyboard work the same way; as they have no L1 and R1, Up from the first setting goes to the section tabs, where Left and Right change section and Down goes back in. One or two sentences under the list explain the selected setting. Returning from calibration, the button test or Controller spells lands on the setting it was opened from. On the on-screen keyboard □ deletes, △ is a space, Options is Done and ○ cancels. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
 
 | Game menu | What you can do |
 |---|---|
 | Controller spells | Choose a layer and button, then pick a spell, **Target next monster**, **Stop attacking**, **Quick chat**, or clear the slot. Actions fire once per press. **Repeat while held** is optional for spells. Spells that require a name or other argument are marked unavailable. |
-| Settings → Controller → Test the buttons | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back or the Close button. Automatic or recovery calibration opens this screen after saving. Calibration started in Settings returns to the same Settings row. |
+| Settings → Controller → Test the buttons | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back. Automatic or recovery calibration opens this screen after saving. Calibration started in Settings returns to the same Settings row. |
 | Settings → Controller → Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
 | Inventory | Opens the inventory screen with the controller; with a pointer it shows the side pane. |
 | Skills, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. |
 | Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Hotkeys | Edit the three touch-bar slots. **Controller spells** edits the pad's separate 24 slots. |
-| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. Options that are not obvious explain themselves in the strip under the list. |
+| Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. The selected setting is explained under the list. |
 | Log out | Leave the current game. |
 
 The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).
@@ -111,9 +108,9 @@ The open window explains itself. A gold border marks the active window and the s
 
 An empty window says **Empty** and offers only **Hold ○ · Close**. After a take, the HUD says **Taken.** once the server has moved the item, or shows the server's reason instead (for example **You cannot put more objects in this container.**). A full backpack also stops Take all. If the server closes the window, the HUD says **The container closed.**
 
-While a window has focus, the HUD line reads **✕ and ○ act on the container, not spells**. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Being hit gives ✕ and ○ back to spells immediately; poison or fire does not, unless whoever caused it is still in view. You can turn that off in Settings under **Leave loot on damage**.
+While a window has focus, the HUD line reads **✕ and ○ act on the container, not spells**. The left stick still walks. Your other spell buttons and combat targeting remain available. Walking away closes a corpse opened with the pad. Being hit gives ✕ and ○ back to spells immediately; poison or fire does not, unless whoever caused it is still in view. You can turn that off in Settings under **Stop looting when hit**.
 
-With Classic sticks, L3 stops and R3 selects a monster even on the L1 spell layer. Use **Focus next pane** in the game menu or assign a different binding to it.
+With **R3 picks the target** on, L3 stops and R3 selects a monster even on the L1 spell layer. Use **Focus next pane** in the game menu or assign a different binding to it.
 
 ## Talking to NPCs
 

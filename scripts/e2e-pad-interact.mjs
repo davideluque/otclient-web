@@ -125,11 +125,11 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await openMenu(page);
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('tab',{name:'Controller',exact:true}).click();
-    const highlight = page.getByRole('switch',{name:'Highlight the tile I can interact with'});
+    const highlight = page.getByRole('switch',{name:'Outline what I can use'});
     await expect(highlight).toHaveAttribute('aria-checked','false');
     await highlight.click();
     await expect(highlight).toHaveAttribute('aria-checked','true');
-    await page.getByRole('button',{name:'Close settings'}).click();
+    await tap(page,1);
     await geometry(page,101,100);
     await press(page,4);
     await expect(prompt).toBeHidden();

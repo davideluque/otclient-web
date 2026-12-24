@@ -19,9 +19,10 @@ export interface NpcShopHost {
   close(): void;
 }
 import { gestureLabel, gestureNames } from './gestures';
-import { activeFamily, buttonName, familyChoice, liveText, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
-import { idle, mapFrame, transferPaneFocus } from './mapping';
-import { back, closeDialog, dialog, focusAction, observeSurfaces, padInputTo, topSurface } from './focus';
+import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
+import { buttons, idle, mapFrame, transferPaneFocus } from './mapping';
+import { back, closeDialog, dialog, focusAction, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
+import { setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
 import { followInput, padUseEdges } from './inputSource';
@@ -251,23 +252,36 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   guide.className = 'tv-button-guide';
   // Panels outside the controller code redraw their button names on this.
   const stopFamily = onFamilyChange(() => { document.documentElement.dataset.padFamily = activeFamily(); });
-  const stopGuideNames = liveText(guide, () => 'D-pad Navigate   ·   ' + buttonName('cross') + ' Select   ·   ' + buttonName('circle') + ' Back');
+  const guideLine = guide.appendChild(document.createElement('div'));
+  guideLine.className = 'gp-hints';
+  const drawGuide = () => showHints(guideLine, buttonName, selectAndBack);
+  drawGuide();
+  guideLine.addEventListener('pad-input', event => {
+    event.preventDefault();
+    const surface = currentScope(), { input } = (event as CustomEvent<PadInputDetail>).detail;
+    if (input === 'back') goBack(surface);
+    // Like the button itself, inside the panel in front: nothing there may be selected yet.
+    else if (input === 'activate' && surface) focusAction(surface, 'activate');
+  });
+  const stopGuideNames = onFamilyChange(drawGuide);
   document.body.appendChild(guide);
   const observer = observeSurfaces(() => { dirty = true; });
   function currentScope() {
     if (dirty) {
-      scope = topSurface();
+      const top = topSurface();
+      if (top !== scope) { scope?.removeAttribute('data-pad-top'); top?.setAttribute('data-pad-top',''); }
+      scope = top;
       dirty = false;
-      guide.hidden = !scope || scope.matches('.settings-pane,.gp-panel'); // These carry their own hints.
+      guide.hidden = !scope || scope.matches('.gp-panel') || scope.dataset.padInput !== undefined; // These carry their own hints.
       document.documentElement.classList.toggle('tv-modal-open', !!scope);
     }
     return scope;
   }
-  function goBack(surface: HTMLElement | null, fromPad = true) {
+  function goBack(surface: HTMLElement | null) {
     const report = document.activeElement?.closest<HTMLElement>('[data-diagnostic-report]');
     if (report && surface?.contains(report)) report.querySelector<HTMLButtonElement>('[data-pad-back]')?.click();
     else if (surface?.matches('.jamera-login')) cancelCharacterSelect();
-    else back(surface, fromPad);
+    else back(surface);
   }
   // Options toggles the game menu: from any depth it closes every open surface.
   // A surface may step back inside itself (the spell picker returns to its slot
@@ -288,7 +302,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     stopWizard();
     wizard = calibrate((learned) => {
       if (id !== null) saveProfile(id, learned);
-      profile = learned;
+      useProfile(learned);
       stopWizard();
       if (returnTo?.isConnected) returnTo.focus();
       else showTester();
@@ -297,16 +311,22 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (returnTo?.isConnected) returnTo.focus();
     });
   }
+  function useProfile(next: Profile | null) {
+    profile = next;
+    markPlaying();
+    setMissingButtons(next ? buttons.filter(button => !next[button]) : []);
+    document.documentElement.dataset.padFamily = activeFamily(); // Open panels redraw their hints on this.
+  }
   function useStandard() {
     if (!id) return;
     saveProfile(id,'standard');
-    profile = standardProfile();
+    useProfile(standardProfile());
     controllerPaused = retryOnPress = false;
     reset();
   }
   function forgetCurrent() {
     if (id) forgetProfile(id);
-    profile = null;
+    useProfile(null);
     controllerPaused = true;
     reset();
   }
@@ -314,7 +334,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     stopWizard();
     rescue?.close();
     closePadNotice();
-    const panel = dialog('Controller recovery');
+    const panel = dialog('Controller recovery', null);
     rescue = panel;
     function close() { panel.close(); rescue = null; reset(); closedGame?.el.querySelector('button')?.focus(); }
     const calibrateButton = panel.button('Recalibrate', () => { close(); startCalibration(); });
@@ -339,14 +359,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     closePadNotice();
     noticeReturn = document.activeElement instanceof HTMLElement && document.activeElement.closest('.settings-pane.open')
       ? document.activeElement : null;
-    disconnectedPad = dialog('Controller disconnected. Reconnect and press a button.');
+    disconnectedPad = dialog('Controller disconnected. Reconnect and press a button.', null);
     const button = disconnectedPad.button('Continue without controller', closePadNotice);
     button.dataset.padBack = '';
     button.focus();
   }
   /** The game ended and nothing brings it back. While reconnecting, the login screen speaks for itself. */
   function networkNotice() {
-    const panel = dialog('Game connection closed. Retry to return to login.');
+    const panel = dialog('Game connection closed. Retry to return to login.', [[['cross'],'Select']]);
     closedGame = panel;
     const retry = panel.button('Retry', () => {
       panel.close(); closedGame = null; reset();
@@ -363,16 +383,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
     else if (!currentScope()) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures); }
   }
-  function settingsLegend(scope: HTMLElement | null) {
-    if (!scope?.matches('.settings-pane') || !profile) return;
-    // Name the position the action is bound to; an unassigned one shows a dash.
-    function label(key: 'cross'|'circle'|'l1'|'r1'|'triangle') {
-      return profile?.[key] ? buttonName(key) : '—';
-    }
-    scope.dispatchEvent(new CustomEvent('settings-controller',{detail:{
-      activate:label('cross'),back:label('circle'),previous:label('l1'),next:label('r1'),reset:label('triangle'),
-    }}));
-  }
   let lastSample = 0;
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
   // Without a profile (or while calibrating), any raw button with real travel is a press.
@@ -386,8 +396,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       deviceChanged();
       hint.hidden = id !== null;
       stopWizard();
-      profile = pad ? loadProfile(pad) : null;
-      markPlaying();
+      useProfile(pad ? loadProfile(pad) : null);
       if (pad && disconnectedPad) closePadNotice();
       // A TV asks the player to reconnect. A computer goes back to keyboard and mouse without a dialog (below).
       if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
@@ -429,16 +438,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       for (const action of next.actions) {
         if (typeof action === 'object' && 'focus' in action) padKeys.set(arrowKeys[action.focus], performance.now());
         if (typeof action === 'object' && 'paneMove' in action) padKeys.set(arrowKeys[action.paneMove], performance.now());
-      }
-    }
-    if (ui?.matches('.settings-pane') && state.connected && state.mode === next.mode) {
-      const shortcut = (['l1','r1','triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
-      if (shortcut) {
-        state = next;
-        settingsLegend(ui);
-        const action = {l1:'previous',r1:'next',triangle:'reset'}[shortcut];
-        ui.dispatchEvent(new CustomEvent('settings-input',{detail:{action,pad:true}}));
-        return;
       }
     }
     if (inventory && ui === inventory.el && state.connected && state.mode === next.mode && inventoryPressed(next.pressed, state.pressed)) {
@@ -513,7 +512,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'phrases') openPhrases(say,fullChat);
       else if (action === 'quick-chat') openQuickChat(say,fullChat,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null);
     }
-    if (next.actions.length) settingsLegend(document.querySelector<HTMLElement>('.settings-pane.open'));
     if (combat && hud) {
       const pane = activePane(); // A press above can leave or enter a pane this frame.
       const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
@@ -527,7 +525,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }, undefined, undefined, undefined, options.firstPad);
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {
-      e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope(), false);
+      e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) showRescue();
@@ -535,7 +533,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat && performance.now()-lastCircle > 200) {
         clearTimeout(backTimer);
-        backTimer = setTimeout(() => goBack(currentScope(), false), id !== null ? 100 : 0);
+        backTimer = setTimeout(() => goBack(currentScope()), id !== null ? 100 : 0);
       }
     } else if (tv) {
       const recent = padKeys.get(e.key);
@@ -680,7 +678,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     showSpellTip() { spellTip.showAgain(); },
     useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester, stampMenu,
     destroy() {
-      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy();
+      leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);

@@ -252,7 +252,7 @@ describe('the full layout (Create)', () => {
     panel.close();
   });
 
-  it('follows Classic sticks and another pad family', () => {
+  it('follows R3 picking the target and another pad family', () => {
     setDetectedPad(XBOX);
     const panel = openPadLayout(loadBindings(), undefined, defaultGestures(true));
     expect(area(panel, 'rstick')).toEqual(['RS', 'Press · Target next monster', 'Hold · —', 'LB + RS · Target next monster']);

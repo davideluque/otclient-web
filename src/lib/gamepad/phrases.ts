@@ -14,10 +14,10 @@ function savedPhrases(): string[] {
 export function openPhrases(say: (text: string) => void, fullChat: () => void) {
   const panel = dialog('Quick phrases');
   const custom = savedPhrases();
-  const list = document.createElement('div');
-  panel.el.appendChild(list);
+  const list = panel.list();
   const field = document.createElement('input');
   field.type = 'text';
+  field.className = 'gp-field';
   field.maxLength = 255;
   field.setAttribute('aria-label','Phrase text');
   panel.el.appendChild(field);
@@ -34,6 +34,7 @@ export function openPhrases(say: (text: string) => void, fullChat: () => void) {
     list.replaceChildren();
     for (const phrase of [...basics,...custom]) {
       const row = document.createElement('div');
+      row.className = 'phrase-row';
       list.appendChild(row);
       panel.button(phrase, () => send(phrase), row);
       if (custom.includes(phrase)) panel.button('Remove ' + phrase, () => {
@@ -43,13 +44,15 @@ export function openPhrases(say: (text: string) => void, fullChat: () => void) {
       }, row);
     }
   }
-  panel.button('Say text', () => send(field.value.trim()));
+  const actions = panel.el.appendChild(document.createElement('div'));
+  actions.className = 'pad-actions';
+  panel.button('Say text', () => send(field.value.trim()), actions);
   panel.button('Save phrase', () => {
     const text = field.value.trim();
     if (text && !basics.includes(text) && !custom.includes(text)) { custom.push(text); save(); field.value = ''; }
-  });
-  panel.button('Full chat', () => { panel.close(); fullChat(); });
-  panel.button('Close',panel.close).dataset.padBack = '';
+  }, actions);
+  panel.button('Full chat', () => { panel.close(); fullChat(); }, actions);
+  panel.touchButton('Close',panel.close,actions).dataset.padBack = '';
   draw();
   list.querySelector('button')?.focus();
 }
@@ -76,8 +79,7 @@ export function nearbyNpc(world: GameWorld, isNpc: (id: number) => boolean): str
 export function openQuickChat(say: (text: string) => void, fullChat: () => void, npc: string | null) {
   const panel = dialog('Quick chat');
   const custom = savedPhrases();
-  const content = document.createElement('div');
-  panel.el.appendChild(content);
+  const content = panel.list();
   function save() {
     try { localStorage.setItem(key,JSON.stringify(custom)); } catch { /* Session storage may be unavailable. */ }
   }
@@ -100,19 +102,22 @@ export function openQuickChat(say: (text: string) => void, fullChat: () => void,
     }
     const field = document.createElement('input');
     field.type = 'text';
+    field.className = 'gp-field';
     field.maxLength = 255;
     field.setAttribute('aria-label','Phrase text');
     content.appendChild(field);
+    const actions = content.appendChild(document.createElement('div'));
+    actions.className = 'pad-actions';
     panel.button('Say text', () => {
       const text = field.value.trim();
       if (text) { say(text); panel.close(); }
-    },content);
+    },actions);
     panel.button('Save phrase', () => {
       const text = field.value.trim();
       if (text && !custom.includes(text)) { custom.push(text); save(); }
       draw();
-    },content);
-    const back = panel.button('Back',draw,content);
+    },actions);
+    const back = panel.button('Back',draw,actions);
     back.dataset.padBack = '';
     back.focus();
   }
@@ -133,7 +138,7 @@ export function openQuickChat(say: (text: string) => void, fullChat: () => void,
     panel.button('Type…',() => form(false),actions);
     panel.button('Full chat',() => { panel.close(); fullChat(); },actions);
     if (custom.length) panel.button('Edit',() => form(true),actions);
-    panel.button('Close',panel.close,actions).dataset.padBack = '';
+    panel.touchButton('Close',panel.close,actions).dataset.padBack = '';
     content.querySelector('button')?.focus();
   }
   draw();

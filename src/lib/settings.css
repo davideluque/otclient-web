@@ -1,106 +1,85 @@
-:root {
-  --settings-bg:#0c0d13; --settings-panel:#171923; --settings-border:#2c2f3e;
-  --settings-focus:#262938; --settings-help:#1e2130; --settings-well:#11121a;
-  --settings-control-border:#343849; --settings-selected:#3a3d50; --settings-accent:#6cb2ff;
-  --settings-on-accent:#1b1d2a; --settings-text:#ecebe4; --settings-title:#f4f1e4;
-  --settings-muted:#b9b7ad; --settings-note:#a9a8a0;
-  --settings-heading:'Alegreya',Georgia,serif; --settings-body:'Alegreya Sans',system-ui,sans-serif;
-}
-.settings-pane {position:fixed;top:0;right:0;bottom:0;left:0;z-index:71;display:none;
-  background:var(--settings-panel);color:var(--settings-text);font:400 17px/1.3 var(--settings-body)}
-.settings-pane.open {display:flex;flex-direction:column;box-sizing:border-box;
-  padding:var(--game-inset-top,env(safe-area-inset-top,0px)) var(--game-inset-right,env(safe-area-inset-right,0px)) var(--game-inset-bottom,env(safe-area-inset-bottom,0px)) var(--game-inset-left,env(safe-area-inset-left,0px))}
-.settings-pane *, .settings-pane *::before,.settings-pane *::after {box-sizing:border-box}
-.settings-pane [hidden] {display:none!important}
-.settings-pane button {font:inherit;color:inherit;cursor:pointer;background:none;border:0}
-.settings-pane button:focus,.settings-pane input:focus {outline:2px solid var(--settings-accent);outline-offset:-2px}
-.settings-head {padding:14px 12px 8px 20px;display:flex;align-items:center;justify-content:space-between}
-.settings-head h1,.settings-panel h2 {margin:0;color:var(--settings-title);font:700 28px/1.15 var(--settings-heading)}
-.settings-close {width:44px;height:44px;border-radius:50%;background:var(--settings-focus)!important;font-size:23px!important}
-.settings-tabs {display:flex;overflow-x:auto;padding:6px 20px 14px;border-bottom:1px solid var(--settings-focus)}
-.settings-tabs button {flex:none;min-height:44px;padding:0 16px;border:1px solid var(--settings-control-border);border-radius:22px;color:var(--settings-muted)}
-.settings-tabs button+button {margin-left:8px}
-.settings-tabs button[aria-selected=true] {background:var(--settings-accent);border-color:var(--settings-accent);color:var(--settings-on-accent);font-weight:700}
-.settings-panel {min-height:0;flex:1;display:flex;flex-direction:column}
-.settings-panel h2,.settings-help,.settings-legend {display:none}
-.settings-list {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-.settings-row {display:flex;position:relative;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--settings-focus);min-height:58px}
-.settings-row .label {min-width:0;flex:1}
-.settings-row .hint {width:100%;margin-top:7px;color:var(--settings-note);font-size:14px}
-.settings-switch {width:54px;height:32px;position:relative;flex:none;border:1px solid #4a4d60!important;background:var(--settings-well)!important;border-radius:17px}
-.settings-switch::before {content:'';position:absolute;top:50%;left:0;right:0;height:44px;transform:translateY(-50%)}
-.settings-switch::after {content:'';position:absolute;width:24px;height:24px;left:3px;top:3px;border-radius:50%;background:#8f8e86}
-.settings-switch[aria-checked=true] {background:var(--settings-accent)!important;border-color:var(--settings-accent)!important}
-.settings-switch[aria-checked=true]::after {left:auto;right:3px;background:var(--settings-on-accent)}
-.settings-choice {display:flex;background:var(--settings-well);border:1px solid var(--settings-control-border);border-radius:10px;padding:3px}
-.settings-choice button {flex:1;min-height:44px;border-radius:7px;color:var(--settings-muted);padding:0 10px}
-.settings-choice button[aria-pressed=true] {background:var(--settings-selected);color:white;font-weight:700}
-.settings-row.choice .label {flex-basis:100%;margin-bottom:8px}
-.settings-choice {width:100%}
-.settings-row.slider input {width:100%;order:2;height:44px;appearance:none;-webkit-appearance:none;background:transparent;margin:0}
-.settings-row.slider input::-webkit-slider-runnable-track {height:8px;border-radius:4px;background:linear-gradient(to right,#c9c7bb var(--position),var(--settings-well) var(--position));border:1px solid var(--settings-control-border)}
-.settings-row.slider input::-webkit-slider-thumb {-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--settings-title);margin-top:-9px}
-.settings-row .value {color:#d8d6cb;font-variant-numeric:tabular-nums}
-.settings-row.action>button {display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;min-height:44px;padding:0}
-.settings-row.action>button::after {content:'›';color:var(--settings-muted)}
-.settings-group {font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:var(--settings-note);margin:18px 20px 4px}
-.settings-reset {min-height:48px;width:calc(100% - 40px);margin:18px 20px;border:1px solid #4a4d60!important;border-radius:10px}
-@media (orientation:landscape) and (max-height:499px), (orientation:landscape) and (max-width:899px) {
-  .settings-sidebar {display:flex;align-items:center;border-bottom:1px solid var(--settings-focus)}
-  .settings-head {padding:6px 8px 6px 16px}.settings-head h1 {font-size:24px}.settings-close {margin-left:8px}
-  .settings-tabs {flex:1;min-width:0;border-bottom:0;padding:5px 10px}
-}
-@media (min-width:900px) and (min-height:500px) {
-  .settings-pane.open {flex-direction:row;background:var(--settings-bg);
-    padding:max(5vh,var(--game-inset-top,0px)) max(5vw,var(--game-inset-right,0px)) max(5vh,var(--game-inset-bottom,0px)) max(5vw,var(--game-inset-left,0px))}
-  .settings-sidebar {width:25%;max-width:290px;flex:none;margin-right:28px;display:flex;flex-direction:column;min-height:0}
-  .settings-head {padding:0 4px 18px 16px}
-  .settings-head h1 {font-size:40px}.settings-close {background:transparent!important;color:var(--settings-muted)!important}
-  .settings-tabs {overflow-y:auto;flex-direction:column;border:0;padding:0}
-  .settings-tabs button {text-align:left;border:2px solid transparent;border-radius:10px;min-height:52px;font-size:22px}
-  .settings-tabs button+button {margin:6px 0 0}.settings-tabs button[aria-selected=true] {background:var(--settings-focus);color:#eaf3ff}
-  .settings-panel {overflow:hidden;min-width:0;background:var(--settings-panel);border:1px solid var(--settings-border);border-radius:16px}
-  .settings-panel h2 {display:block;padding:20px 26px 12px;font-weight:500;font-size:30px;color:var(--settings-text)}
-  .settings-list {padding:0 8px}
-  .settings-row {border:2px solid transparent;border-radius:10px;min-height:62px;padding:8px 18px;font-size:22px;flex-wrap:nowrap}
-  .settings-row+.settings-row {margin-top:2px}
-  .settings-row:focus-within {border-color:var(--settings-accent);background:var(--settings-focus)}
-  .settings-row:focus-within .label {font-weight:700}.settings-row :focus {outline:0}
-  .settings-row .hint,.settings-reset {display:none}
-  .settings-row.choice .label {flex-basis:auto;margin-bottom:0}
-  .settings-choice {width:auto}.settings-choice button {font-size:18px;white-space:nowrap;min-height:36px;padding:0 14px}
-  .settings-row:focus-within .settings-choice button[aria-pressed=true] {background:var(--settings-accent);color:var(--settings-on-accent)}
-  .settings-switch {width:62px;height:34px}.settings-switch::after {height:26px;width:26px}
-  .settings-row.slider input {order:0;width:35%;margin:0 16px}
-  .settings-row .value {min-width:52px;text-align:right}
-  .settings-help,.settings-legend {display:block;flex:none;font-size:19px;border-top:1px solid var(--settings-border);padding:14px 26px}
-  /* The focused option's explanation: a fixed two-line strip, so nothing moves when the focus does. */
-  .settings-help {box-sizing:content-box;height:2.6em;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
-    background:var(--settings-help);color:var(--settings-text);border-left:4px solid var(--settings-accent);padding-left:22px}
-  .settings-help:empty {border-left-color:transparent}
-  /* Which side has the focus: the other side dims, and an arrow on the section shows the way in. */
-  .settings-pane[data-focus=sections] .settings-list {opacity:.55}
-  .settings-pane[data-focus=options] .settings-tabs button:not([aria-selected=true]) {opacity:.55}
-  /* Drawn, not text, so the arrow stays out of the tab's accessible name. */
-  .settings-pane[data-focus=sections] .settings-tabs button[aria-selected=true]::after {content:'';flex:none;margin-left:auto;width:9px;height:9px;
-    border-top:3px solid var(--settings-accent);border-right:3px solid var(--settings-accent);transform:rotate(45deg)}
-  .settings-legend {font-size:18px;color:var(--settings-muted)}.settings-legend span {margin-right:20px}
-  .settings-group {margin:14px 18px 4px}
-}
+/* Settings (#748). The frame, tabs, rows and buttons are those of every panel (ui/gamePanel.css). */
+.settings-pane { position:fixed; top:0; right:0; bottom:0; left:0; z-index:71; display:none }
+.settings-pane.open { display:block }
+.settings-pane [hidden] { display:none !important }
+.settings-panel { left:0; right:0; margin:0 auto; width:min(calc(1000*var(--gp-u)),94vw); height:min(calc(648*var(--gp-u)),90vh); top:50%; transform:translateY(-50%) }
+.settings-list { margin-top:calc(6*var(--gp-u)) }
+.settings-row { padding:0 calc(16*var(--gp-u)); cursor:default }
+.settings-row > .gp-label { padding-right:.6em }
+.settings-panel .settings-row :focus { outline:none !important }
 
-.pad-active .settings-pane :focus {outline:2px solid var(--settings-accent)!important;outline-offset:-2px}
-.settings-tabs svg {display:none}
-.settings-legend kbd {display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;margin-right:6px;padding:0 7px;border:2px solid #6d6f80;border-radius:17px;font:700 16px var(--settings-body);color:var(--settings-text)}
-@media (min-width:900px) and (min-height:500px) {
-  .settings-tabs button {display:flex;align-items:center}
-  .settings-tabs svg {display:block;width:24px;height:24px;flex-shrink:0;margin-right:14px}
-  .pad-active .settings-pane .settings-row :focus {outline:0!important}
-}
+/* The value sits in one column; the two buttons that change it take its ends, so nothing moves when a row is selected. */
+.settings-value { position:relative; display:flex; flex:none; align-items:center; justify-content:flex-end; color:var(--gp-soft) }
+.selected .settings-value { color:#fff }
+.pad-input .settings-value { justify-content:center; box-sizing:border-box; width:calc(300*var(--gp-u)); height:100%; padding:0 calc(48*var(--gp-u)) }
+.settings-step { position:absolute; top:0; bottom:0; padding:0; background:none; border:0 }
+.settings-step.less { left:0 } .settings-step.more { right:0 }
 
-@media (min-width:900px) and (min-height:500px) {
-  .tv-layout .settings-row,.tv-layout .settings-tabs button {font-size:1.05rem}
-  .tv-layout .settings-choice button,.tv-layout .settings-legend {font-size:.86rem}
-  .tv-layout .settings-help {font-size:.9rem}
-}
+.settings-switch { position:relative; min-width:calc(94*var(--gp-u)); height:44px; padding:0 0 0 calc(62*var(--gp-u)); background:none; border:0; text-align:left }
+.settings-switch::before { content:''; position:absolute; box-sizing:border-box; left:0; top:50%; width:calc(52*var(--gp-u)); height:calc(26*var(--gp-u));
+  margin-top:calc(-13*var(--gp-u)); background:var(--gp-sunken); border:calc(2*var(--gp-u)) solid var(--gp-key-edge); border-radius:calc(13*var(--gp-u)) }
+.settings-switch::after { content:''; position:absolute; left:calc(5*var(--gp-u)); top:50%; width:calc(16*var(--gp-u)); height:calc(16*var(--gp-u));
+  margin-top:calc(-8*var(--gp-u)); background:var(--gp-soft); border-radius:50% }
+.settings-switch[aria-checked=true]::before { background:var(--gp-key-edge) }
+.settings-switch[aria-checked=true]::after { left:calc(31*var(--gp-u)); background:#fff }
+.selected .settings-switch[aria-checked=true]::before { background:var(--gp-selected); border-color:var(--gp-selected) }
+.selected .settings-switch[aria-checked=true]::after { background:var(--gp-outline) }
 
-.settings-action-value {margin-left:auto;margin-right:12px;color:var(--settings-muted);font-variant-numeric:tabular-nums}
+.settings-row.slider input { width:calc(150*var(--gp-u)); height:44px; margin:0; appearance:none; -webkit-appearance:none; background:transparent }
+.settings-row.slider input::-webkit-slider-runnable-track { box-sizing:border-box; height:calc(8*var(--gp-u)); border:1px solid var(--gp-key-edge); border-radius:2px;
+  background:linear-gradient(to right,var(--gp-key-edge) var(--position),var(--gp-sunken) var(--position)) }
+.settings-row.slider.selected input::-webkit-slider-runnable-track { background:linear-gradient(to right,var(--gp-selected) var(--position),var(--gp-sunken) var(--position)) }
+.settings-row.slider input::-webkit-slider-thumb { -webkit-appearance:none; width:calc(10*var(--gp-u)); height:calc(20*var(--gp-u)); margin-top:calc(-7*var(--gp-u));
+  background:var(--gp-text); border:0; border-radius:2px }
+.settings-value .amount { min-width:2.5em; margin-left:calc(8*var(--gp-u)); text-align:right }
+.pad-input .settings-value .amount { margin-right:calc(8*var(--gp-u)) }
+
+.settings-choice { display:flex }
+.settings-choice button { min-height:40px; padding:0 calc(12*var(--gp-u)); background:var(--gp-sunken); border:1px solid var(--gp-frame); border-right-width:0; color:var(--gp-soft); white-space:nowrap }
+.settings-choice button:first-child { border-radius:3px 0 0 3px }
+.settings-choice button:last-child { border-right-width:1px; border-radius:0 3px 3px 0 }
+html:not(.pad-input) .settings-choice button[aria-pressed=true] { background:var(--gp-key-edge); color:#fff }
+html:not(.pad-input) .selected .settings-choice button[aria-pressed=true] { background:var(--gp-selected); color:var(--gp-outline) }
+/* A controller steps through the choices: only the chosen one is in view. */
+.pad-input .settings-choice button { background:none; border:0; padding:0; color:inherit }
+.pad-input .settings-choice button:not([aria-pressed=true]) { display:none }
+
+.settings-row.action { padding:0; cursor:pointer }
+.settings-row.action > button { display:flex; align-items:center; width:100%; height:100%; padding:0 calc(16*var(--gp-u)); background:none; border:0; text-align:left }
+.settings-row.action > button::after { content:''; flex:none; width:calc(9*var(--gp-u)); height:calc(9*var(--gp-u)); margin:0 calc(8*var(--gp-u)) 0 calc(16*var(--gp-u));
+  border:solid var(--gp-soft); border-width:calc(3*var(--gp-u)) calc(3*var(--gp-u)) 0 0; transform:rotate(45deg) }
+.settings-reset { display:block; margin:12px auto }
+
+/* Two lines, always there: nothing moves when the selection does. */
+.settings-help { flex:none; box-sizing:border-box; height:calc(74*var(--gp-u)); overflow:hidden; padding:calc(8*var(--gp-u)) calc(16*var(--gp-u)) 0;
+  border-top:1px solid var(--gp-divider); font-weight:500; line-height:calc(29*var(--gp-u)) }
+.settings-help .gp-key { height:calc(26*var(--gp-u)); min-width:calc(26*var(--gp-u)); line-height:calc(22*var(--gp-u)); vertical-align:middle }
+.settings-help .gp-key.round { width:calc(26*var(--gp-u)) }
+.settings-panel .gp-hints { min-height:calc(28*var(--gp-u)); padding:0 calc(16*var(--gp-u)) }
+/* The line keeps its place when a mouse takes over, so a press and its release land on the same row. */
+html:not(.pad-input) .settings-panel .gp-hints { display:flex }
+
+@media (max-width:899px), (max-height:499px) {
+  .settings-panel { top:var(--game-inset-top,env(safe-area-inset-top,0px)); bottom:var(--game-inset-bottom,env(safe-area-inset-bottom,0px));
+    width:auto; height:auto;
+    padding:8px calc(12px + var(--game-inset-right,env(safe-area-inset-right,0px))) 8px calc(12px + var(--game-inset-left,env(safe-area-inset-left,0px))); border-width:0; transform:none; font-size:18px }
+  html:not(.pad-input) .settings-panel .gp-hints { display:none }
+  .settings-tabs { overflow-x:auto; scrollbar-width:none }
+  .settings-tabs::-webkit-scrollbar { display:none }
+  .settings-tabs button { flex:1 0 auto; min-height:44px; padding:0 6px; font-size:16px }
+  .settings-tabs .gp-key { flex:none }
+  .settings-row { height:auto; min-height:52px; padding:3px 8px }
+  .settings-row.action > button { min-height:46px; padding:0 8px }
+  .settings-row .gp-label { white-space:normal }
+  .settings-row.choice { flex-wrap:wrap }
+  .settings-row.choice .gp-label { flex-basis:12em }
+  .settings-choice button { flex:1 1 auto; min-height:44px; padding:0 10px; font-size:16px }
+  .settings-help { height:4.6em; padding:6px 8px 0; font-size:17px; line-height:1.3 }
+}
+/* The controller's column for the value goes below the name. */
+@media (max-width:599px) {
+  .pad-input .settings-row:not(.action) { flex-wrap:wrap }
+  .pad-input .settings-row:not(.action) .gp-label { flex-basis:100% }
+  .pad-input .settings-value { width:100%; height:44px }
+}
+@media (max-height:499px) { .settings-help { height:3em } }

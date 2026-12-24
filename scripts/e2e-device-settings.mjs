@@ -23,7 +23,7 @@ test('Show metrics survives reload, while a launch override lasts one visit', as
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('tab',{name:'Advanced',exact:true}).click();
   await page.getByRole('switch',{name:'Show metrics'}).click();
-  await page.getByRole('button',{name:'Close settings'}).click();
+  await page.keyboard.press('Escape'); // On a TV the hint line shows Back instead of a close button.
   await expect(readout).toBeVisible();
   await enter('&metrics=0');
   await expect(readout).toHaveCount(0);

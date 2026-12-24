@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { focusAction, neighbour } from '../lib/gamepad/focus';
+import { dialog, focusAction, neighbour, textEntry } from '../lib/gamepad/focus';
+import { setMissingButtons } from '../lib/ui/gamePanel';
 import { Direction } from '../lib/player';
 it('moves around a two-dimensional grid and stays on its edge', () => {
   const rects = [[0,0],[100,0],[0,50],[100,50]].map(([left, top]) => ({left, top, width:80, height:40} as DOMRect));
@@ -24,6 +25,48 @@ it('does not search rendered chat history for navigation surfaces', async () => 
     await Promise.resolve();
     expect(search).not.toHaveBeenCalled();
   } finally { observer.disconnect(); history.remove(); }
+});
+
+it('stops watching a list that its panel replaced, and the last one when it closes', () => {
+  const panel = dialog('Lists');
+  const first = panel.list(), stopFirst = vi.spyOn(first, 'removeEventListener');
+  first.remove();
+  const second = panel.list(), stopSecond = vi.spyOn(second, 'removeEventListener');
+  expect(stopFirst).toHaveBeenCalledOnce();
+  expect(stopSecond).not.toHaveBeenCalled();
+  panel.close();
+  expect(stopFirst).toHaveBeenCalledOnce();
+  expect(stopSecond).toHaveBeenCalledOnce();
+});
+
+it('clicking a hint of the text keyboard presses its key', () => {
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.value = 'ab';
+  document.body.appendChild(field);
+  textEntry(document.body, field);
+  const hint = (label: string) => [...document.querySelectorAll<HTMLElement>('.pad-keyboard .gp-hints span')].find(el => el.textContent === label)!;
+  hint('Delete').click();
+  hint('Space').click();
+  hint('Done').click();
+  expect(field.value).toBe('a ');
+  expect(document.querySelector('.pad-keyboard')).toBeNull();
+  textEntry(document.body, field);
+  hint('Cancel').click();
+  expect(document.querySelector('.pad-keyboard')).toBeNull();
+  field.remove();
+});
+
+it('drops the hints of buttons that a newly used pad does not have', async () => {
+  const panel = dialog('Phrase', [[['square'],'Delete'], [['circle'],'Cancel']]);
+  const labels = () => [...panel.el.querySelectorAll('.gp-hints > span')].map(el => el.textContent).filter(Boolean);
+  expect(labels()).toContain('Delete');
+  setMissingButtons(['square']);
+  await Promise.resolve();
+  expect(labels()).not.toContain('Delete');
+  expect(labels()).toContain('Cancel');
+  setMissingButtons([]);
+  panel.close();
 });
 
 it('stops the controller text grid at the field maxLength', () => {

@@ -98,7 +98,7 @@ test('two D-pad directions held together walk diagonally, every step', async ({p
   expect(x - 100).toBe(100 - y);
 });
 
-test('with "Bend the walk" on, the right stick bends a held D-pad walk diagonally and letting go walks straight', async ({page}) => {
+test('with "Walk diagonally with the right stick" on, the right stick bends a held D-pad walk diagonally and letting go walks straight', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('jamera.controller.bendWalk', 'true'));
   await enterWorld(page);
   // Up with the right stick pushed right: north-east, every step.

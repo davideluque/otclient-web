@@ -15,7 +15,7 @@ import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
-import { classicSticksHint, leaveLootHint } from '../controllerHints';
+import { stickTargetHint, stopLootingHint } from '../controllerHints';
 import { createMetricsOverlay, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
@@ -496,19 +496,18 @@ const login = mountLoginScreen(root, {
           options:familyOptions.map((label,value) => ({value,label})), visible: () => !!controller?.hasDevice,
           get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
           set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Classic sticks',
+        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'{r3} picks the target', hint:stickTargetHint,
           visible: () => !!controller?.hasDevice,
-          getHint: () => controller ? classicSticksHint(controller.buttonName) : '',
           get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Leave loot on damage',
+        {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Stop looting when hit', hint:stopLootingHint,
           visible: () => !!controller?.hasDevice,
-          getHint: () => controller ? leaveLootHint(controller.buttonName) : '',
           get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Bend the walk with the right stick',
-          visible:()=>!!controller?.hasDevice, hint:'While walking, pushing the right stick sideways walks diagonally instead of choosing where to look.',
+        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Walk diagonally with the right stick',
+          visible:()=>!!controller?.hasDevice, 
+          hint:'While you walk, pushing the right stick sideways walks diagonally. You do not need this for the D-pad: two directions held together already walk diagonally.',
           get:()=>controller?.bendWalk ?? false, set:(on:boolean)=>controller?.setBendWalk(on)},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Highlight the tile I can interact with',
-          visible:()=>!!controller?.hasDevice, hint:'Keeps an outline on the door, ladder or corpse you would use.',
+        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Outline what I can use',
+          visible:()=>!!controller?.hasDevice, hint:'Keeps an outline on the door, ladder or corpse in front of you that you would use.',
           get:()=>controller?.highlightTile ?? false,
           set:(on:boolean)=>controller?.setHighlightTile(on)},
         ...[
@@ -524,7 +523,7 @@ const login = mountLoginScreen(root, {
             run:()=>controller?.useStandard()},
           {label:'Forget this controller',hint:'Deletes what is saved for this controller. You set it up again next time.',
             run:()=>controller?.forgetCurrent()},
-        ].map(action => ({...action,kind:'action' as const,section:'Controller' as const,group:'Set up',
+        ].map(action => ({...action,kind:'action' as const,section:'Controller' as const,
           visible:()=>!!controller?.hasDevice})),
       ],
       // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
@@ -572,7 +571,7 @@ const login = mountLoginScreen(root, {
         hint:'Saves a report to send when something goes wrong.',
         getValue:() => {
           const count = diagnosticsCount();
-          return count + (count === 1 ? ' recorded entry' : ' recorded entries');
+          return count + (count === 1 ? ' entry' : ' entries');
         },
         run:saveDiagnostics,
       },
@@ -598,7 +597,7 @@ const login = mountLoginScreen(root, {
         kind: 'slider',
         section: 'Display' as const, defaultValue:100, label: 'Night darkness',
         getLabel: () => loadLightMode() === 'follow' ? 'Night darkness' : 'Brightness',
-        getHint: () => loadLightMode() === 'follow' ? 'How dark nights get: 100% is as dark as the game makes them, 0% keeps them bright.'
+        getHint: () => loadLightMode() === 'follow' ? 'How dark the world gets at night and in caves. Lower it if you cannot see monsters from the sofa.'
           : 'How bright the world is: higher is brighter.',
         min: 0,
         max: 100,
@@ -631,7 +630,7 @@ const login = mountLoginScreen(root, {
         },
       },
     ];
-    settingsPane = createSettingsPane(settingsEntries);
+    settingsPane = createSettingsPane(settingsEntries, document.body, {buttonName: () => controller?.buttonName ?? null});
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
     // a lag trace; otherwise the saved Show metrics choice applies. A TV
     // relaunch replaces the launch flag (launchMetrics.ts).

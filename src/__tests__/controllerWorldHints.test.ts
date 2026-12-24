@@ -145,7 +145,7 @@ it.each([[42, true], [43, true]])('offers Follow for any creature id %i on the t
   const {controls} = setup({creatureId:id}, () => false, undefined, followTarget);
   controls.options();
   expect(sheetLabels()).toContain('Follow');
-  (document.querySelector('.action-sheet button:nth-last-child(2)') as HTMLButtonElement).click();
+  document.querySelector<HTMLButtonElement>('.action-sheet .gp-list button:last-child')!.click();
   expect(followTarget).toHaveBeenCalledWith(id);
   controls.destroy();
 });

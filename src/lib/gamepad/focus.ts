@@ -1,7 +1,7 @@
 import { Direction } from '../player';
-import type { PadInput, PadInputDetail } from '../ui/gamePanel';
+import { keepInView, onPadChange, showHints, watchFade, type Hint, type PadInput, type PadInputDetail } from '../ui/gamePanel';
 import { markSyntheticBack } from '../syntheticBack';
-import { buttonName, liveText } from './buttonNames';
+import { buttonName, onFamilyChange } from './buttonNames';
 
 const dialogs = [
   'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
@@ -102,29 +102,75 @@ export function closeDialog(el: Element): void {
   if (cleanups) for (const cleanup of cleanups.splice(0)) cleanup();
 }
 
-export function dialog(title: string) {
+export const selectAndBack: readonly Hint[] = [[['cross'],'Select'], [['circle'],'Back']];
+/** A panel opened from the controller. `hints` is its line of buttons; null when the pad does nothing in it. */
+export function dialog(title: string, hints: readonly Hint[] | null = selectAndBack) {
   const el = document.createElement('section');
+  el.className = 'gp-panel';
   el.dataset.padDialog = '';
   el.setAttribute('role','dialog');
   el.setAttribute('aria-label', title);
   const heading = document.createElement('h2');
+  heading.className = 'gp-title';
   heading.textContent = title;
   el.appendChild(heading);
   document.body.appendChild(el);
+  const cleanups: (() => void)[] = [];
+  dialogCleanups.set(el, cleanups);
+  if (hints) {
+    const line = document.createElement('p');
+    line.className = 'gp-hints';
+    el.appendChild(line);
+    const draw = () => showHints(line, buttonName, hints);
+    line.addEventListener('pad-input', event => {
+      const { input } = (event as CustomEvent<PadInputDetail>).detail;
+      if (input === 'activate') return;
+      event.preventDefault();
+      if (input === 'back') back(el);
+      else el.querySelector<HTMLButtonElement>('[data-shortcut="' + input + '"]')?.click();
+    });
+    draw();
+    cleanups.push(onFamilyChange(draw), onPadChange(draw));
+  }
   const button = (label: string, click: () => void, parent: HTMLElement = el) => {
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = 'gp-button';
     b.textContent = label;
     b.addEventListener('click', click);
     parent.appendChild(b);
     return b;
   };
-  const cleanups: (() => void)[] = [];
-  dialogCleanups.set(el, cleanups);
-  return { el, button,
+  const lists = new Map<HTMLElement, () => void>();
+  cleanups.push(() => { for (const stop of lists.values()) stop(); });
+  return { el, heading, button,
+    /** The part that scrolls, without a scrollbar, when it is longer than the screen. */
+    list(className = '') {
+      // The spell editor replaces its list with every view.
+      lists.forEach((stop, old) => { if (!old.isConnected) { stop(); lists.delete(old); } });
+      const list = document.createElement('div');
+      list.className = 'gp-list ' + className;
+      el.appendChild(list);
+      lists.set(list, watchFade(list));
+      return list;
+    },
+    /** A button for a mouse or finger; a controller has its own for this. */
+    touchButton(label: string, click: () => void, parent: HTMLElement = el) {
+      const b = button(label, click, parent);
+      b.classList.add('gp-touch');
+      return b;
+    },
+    /** For a panel with nothing to select: keeps keys out of what is behind it. A visible Close can take the focus next. */
+    focusSelf() { el.tabIndex = -1; el.focus(); },
     /** Run when the dialog closes, e.g. to stop following button-name changes. */
     onClose(cleanup: () => void) { cleanups.push(cleanup); },
     close: () => closeDialog(el) };
+}
+/** Brings what was just selected into view, clear of a list's fades. */
+function follow(item: HTMLElement) {
+  const list = item.closest<HTMLElement>('.gp-list');
+  if (list && list.scrollHeight > list.clientHeight) keepInView(list, item);
+  else item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 // A webOS keyboard may require a trusted activation event. Provide text
@@ -133,7 +179,9 @@ let adjusting: HTMLInputElement | null = null;
 const gridOrigin = new WeakMap<HTMLElement, HTMLElement>();
 export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement, closed?: () => void): void {
   gridOrigin.set(scope,field);
-  const panel = dialog(field.getAttribute('aria-label') || 'Enter text');
+  const numeric = field instanceof HTMLInputElement && field.type === 'number';
+  const panel = dialog(field.getAttribute('aria-label') || 'Enter text', [[['square'],'Delete'],
+    ...numeric ? [] : [[['triangle'],'Space']] as const, [['options'],'Done'], [['circle'],'Cancel']]);
   if (closed) panel.onClose(closed);
   const secret = field instanceof HTMLInputElement && field.type === 'password';
   const output = document.createElement('output');
@@ -147,7 +195,6 @@ export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLText
   const grid = document.createElement('div');
   grid.className = 'pad-keys';
   panel.el.appendChild(grid);
-  const numeric = field instanceof HTMLInputElement && field.type === 'number';
   let shifted = false;
   let symbols = false;
   panel.el.classList.add('pad-keyboard');
@@ -196,11 +243,6 @@ export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLText
     (keys.find(key => key.textContent === focusLabel) ?? keys[0]).focus();
   }
   draw();
-  const hint = document.createElement('p');
-  panel.onClose(liveText(hint, () => [[buttonName('square'),'Delete'], ...numeric ? [] : [[buttonName('triangle'),'Space']],
-    [buttonName('options'),'Done'], [buttonName('circle'),'Cancel']].map(pair => pair.join(' ')).join(' · ')));
-  panel.el.appendChild(hint);
-
 }
 
 function isTextField(item: HTMLElement): item is HTMLInputElement | HTMLTextAreaElement {
@@ -246,18 +288,13 @@ function focusFromPad(scope: HTMLElement, item: HTMLElement) {
 }
 
 /** Offers a button to a surface with its own controls (`data-pad-input`); true when it took it. */
-export function padInputTo(scope: HTMLElement, input: PadInput, repeat = false): boolean {
+export function padInputTo(scope: HTMLElement, input: PadInput, repeat = false, keys = false): boolean {
   return scope.dataset.padInput !== undefined
-    && !scope.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input', { cancelable: true, detail: { input, repeat } }));
+    && !scope.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input', { cancelable: true, detail: { input, repeat, keys } }));
 }
 
 export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true, repeat = false): void {
-  if (padInputTo(scope, action === 'activate' ? action : (['up','right','down','left'] as const)[action], repeat)) return;
-  if (scope.matches('.settings-pane')) {
-    const command = action === 'activate' ? action : ['up','right','down','left'][action];
-    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:command,pad:fromPad,repeat}}));
-    return;
-  }
+  if (padInputTo(scope, action === 'activate' ? action : (['up','right','down','left'] as const)[action], repeat, !fromPad)) return;
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);
   if (!items.length) return;
   const origin = document.activeElement === document.body ? gridOrigin.get(scope) : document.activeElement;
@@ -288,22 +325,18 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
         : items.filter(key => key === item || key.parentElement === adjacent);
       const next = neighbour(candidates.map(key => key.getBoundingClientRect()), candidates.indexOf(item), action);
       candidates[next].focus();
-      candidates[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      follow(candidates[next]);
       return;
     }
     const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action, scope.classList.contains('phrase-grid'));
     if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
-    items[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    follow(items[next]);
   }
 }
 
-export function back(scope: HTMLElement | null, fromPad = true): void {
+export function back(scope: HTMLElement | null): void {
   if (!scope) { document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); return; }
   if (padInputTo(scope, 'back')) return;
-  if (scope.matches('.settings-pane')) {
-    scope.dispatchEvent(new CustomEvent('settings-input',{detail:{action:'back',pad:fromPad}}));
-    return;
-  }
   if (scope instanceof HTMLDialogElement && scope.open) {
     if (scope.dispatchEvent(new Event('cancel', { cancelable: true })) && scope.open) scope.close();
     return;

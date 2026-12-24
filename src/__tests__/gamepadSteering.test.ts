@@ -325,7 +325,7 @@ describe('each stick has one job (#705)', () => {
   });
 });
 
-describe('steerSide ("Bend the walk with the right stick")', () => {
+describe('steerSide ("Walk diagonally with the right stick")', () => {
   it.each([
     [N, [1, 0], E], [N, [-1, 0], W], [S, [1, 0], E], [S, [-1, 0], W],
     [E, [0, 1], S], [E, [0, -1], N], [W, [0, 1], S], [W, [0, -1], N],

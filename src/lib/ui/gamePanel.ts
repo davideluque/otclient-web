@@ -6,13 +6,23 @@ import './gamePanel.css';
  * the shoulders change the tab, the triggers change the selected value,
  * the right face button goes back.
  */
-export type PanelButton = 'cross' | 'circle' | 'square' | 'triangle' | 'l1' | 'r1' | 'l2' | 'r2' | 'options' | 'create';
+export type PanelButton = 'cross' | 'circle' | 'square' | 'triangle' | 'l1' | 'r1' | 'l2' | 'r2' | 'l3' | 'r3' | 'options' | 'create';
 /** Names a button on the pad in use. It comes from the controller, which loads later. */
 export type PanelButtonName = (button: PanelButton) => string;
 
 /** What the controller sends to a `[data-pad-input]` surface as a cancelable `pad-input` event. */
-export type PadInput = 'up' | 'right' | 'down' | 'left' | 'activate' | 'back' | 'l1' | 'r1' | 'l2' | 'r2' | 'square' | 'triangle';
-export interface PadInputDetail { input: PadInput; repeat: boolean }
+export type PadInput = 'up' | 'right' | 'down' | 'left' | 'activate' | 'back' | 'l1' | 'r1' | 'l2' | 'r2' | 'square' | 'triangle' | 'options';
+export interface PadInputDetail {
+  input: PadInput;
+  repeat: boolean;
+  /** Arrow keys, of a keyboard or the TV remote: they have no shoulder buttons to change the tab with. */
+  keys?: boolean;
+}
+
+/** The controller is the input in use, so panels draw its buttons and hide what only a mouse or finger needs. */
+export function padInput(): boolean {
+  return document.documentElement.classList.contains('pad-input');
+}
 
 export function keyBadge(name: string): HTMLElement {
   const key = document.createElement('span');
@@ -22,7 +32,7 @@ export function keyBadge(name: string): HTMLElement {
 }
 
 const PRESSED: Partial<Record<PanelButton, PadInput>> = {
-  cross: 'activate', circle: 'back', square: 'square', triangle: 'triangle', l1: 'l1', r1: 'r1', l2: 'l2', r2: 'r2',
+  cross: 'activate', circle: 'back', square: 'square', triangle: 'triangle', l1: 'l1', r1: 'r1', l2: 'l2', r2: 'r2', options: 'options',
 };
 /** A TV remote's pointer has no buttons to press: clicking a hint does what its button does. */
 function pressOnClick(el: HTMLElement, button: PanelButton): void {
@@ -30,11 +40,31 @@ function pressOnClick(el: HTMLElement, button: PanelButton): void {
   if (!input) return;
   el.addEventListener('mousedown', event => event.preventDefault()); // The selected answer keeps the focus.
   el.addEventListener('click', () => {
-    const untaken = el.closest('[data-pad-input]')?.dispatchEvent(
-      new CustomEvent<PadInputDetail>('pad-input', { cancelable: true, detail: { input, repeat: false } }));
+    // A panel without `data-pad-input` listens on its line of hints.
+    const untaken = (el.closest('[data-pad-input]') ?? el).dispatchEvent(
+      new CustomEvent<PadInputDetail>('pad-input', { bubbles: true, cancelable: true, detail: { input, repeat: false } }));
     if (untaken && input === 'activate') (document.activeElement as HTMLElement | null)?.click();
   });
 }
+
+const buttonMark = /\{(cross|circle|square|triangle|l[123]|r[123]|options|create)\}/;
+/** A text that names buttons as `{cross}`, in plain words. */
+export function namedText(text: string, name: PanelButtonName | null): string {
+  return text.split(buttonMark).map((part, i) => i % 2 ? name?.(part as PanelButton) ?? part : part).join('');
+}
+/** Writes a text that names buttons as `{cross}`, with the buttons drawn. */
+export function showNamedText(el: HTMLElement, text: string, name: PanelButtonName | null): void {
+  el.replaceChildren(...text.split(buttonMark).map((part, i) => i % 2 ? keyBadge(name?.(part as PanelButton) ?? part) : part));
+}
+
+let missing: ReadonlySet<string> = new Set();
+/** The controller tells which buttons its calibration left out. */
+export function setMissingButtons(buttons: readonly string[]): void {
+  missing = new Set(buttons);
+  document.documentElement.dataset.padMissing = buttons.join(' '); // For onPadChange.
+}
+/** False for a button that a partly calibrated pad does not have. */
+export function padHas(button: PanelButton): boolean { return !missing.has(button); }
 
 export type Hint = readonly [buttons: readonly PanelButton[], label: string];
 /** The panel's single line of button hints; empty without a controller. */
@@ -42,6 +72,7 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
   line.replaceChildren();
   if (!name) return;
   for (const [buttons, label] of hints) {
+    if (!buttons.every(padHas)) continue;
     const text = document.createElement('span');
     text.textContent = label;
     const keys = buttons.map(button => {
@@ -54,10 +85,10 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
   }
 }
 
-/** Calls back when a pad is picked up or put down, or its buttons get other names. */
+/** Calls back when a pad is picked up or put down, or its buttons get other names or are other ones. */
 export function onPadChange(changed: () => void): () => void {
   const observer = new MutationObserver(changed);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pad-family'] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pad-family', 'data-pad-missing'] });
   return () => observer.disconnect();
 }
 
@@ -67,9 +98,22 @@ export function updateFade(list: HTMLElement): void {
   list.classList.toggle('more-below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
 }
 
+/** Keeps the fades right whenever the list scrolls, changes size or gets other rows. */
+export function watchFade(list: HTMLElement): () => void {
+  const update = () => updateFade(list);
+  list.addEventListener('scroll', update, { passive: true });
+  const rows = new MutationObserver(update);
+  rows.observe(list, { childList: true, subtree: true });
+  // Opening a hidden list and a larger text size both change the list's size.
+  const size = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+  size?.observe(list);
+  return () => { list.removeEventListener('scroll', update); rows.disconnect(); size?.disconnect(); };
+}
+
 /** Keeps the selected row in the middle of a long list, clear of the fades. */
 export function keepInView(list: HTMLElement, row: HTMLElement): void {
-  list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+  const from = list.getBoundingClientRect(), at = row.getBoundingClientRect();
+  list.scrollTop += at.top + at.height / 2 - from.top - from.height / 2;
   updateFade(list);
 }
 

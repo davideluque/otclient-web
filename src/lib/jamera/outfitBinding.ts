@@ -8,8 +8,12 @@ import { Direction } from '../player';
 
 /** The outfit without the empty space around it, for a small picture. */
 export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas): void {
-  drawOutfit(canvas, outfit, atlas, () => {
-    const context = canvas.getContext('2d'), { width, height } = canvas;
+  // Reading a canvas back stops the game until the graphics chip has finished
+  // everything before it. This one never goes there.
+  const whole = document.createElement('canvas');
+  const context = whole.getContext('2d', { willReadFrequently: true });
+  drawOutfit(whole, outfit, atlas, () => {
+    const { width, height } = whole;
     if (!context || !width || !height) return;
     const { data } = context.getImageData(0, 0, width, height);
     let left = width, top = height, right = -1, bottom = -1;
@@ -22,7 +26,8 @@ export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, at
     const figure = context.getImageData(left, top, right - left + 1, bottom - top + 1);
     canvas.width = figure.width;
     canvas.height = figure.height;
-    context.putImageData(figure, 0, 0);
+    canvas.getContext('2d')?.putImageData(figure, 0, 0);
+    canvas.style.display = 'block';
   });
 }
 

@@ -140,6 +140,19 @@ test('a controller alone waits, tries now, returns to login and stays logged out
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,10);
   gate.mode = LIMIT;
+  // Back pressed as the connection drops belongs to the game. Pressed by the
+  // page itself: a slow test machine would come after the moment for that.
+  await page.evaluate(() => {
+    const button = window.testPad.buttons[1];
+    const press = () => {
+      if (![...document.querySelectorAll('button')].some(b => b.textContent === 'Try now' && b.getClientRects().length)) return requestAnimationFrame(press);
+      const until = window.padPolls + 4;
+      Object.assign(button,{pressed:true,value:1});
+      const release = () => window.padPolls < until ? requestAnimationFrame(release) : (Object.assign(button,{pressed:false,value:0}), window.backPressed = true);
+      release();
+    };
+    press();
+  });
   await drop(page);
   const tryNow = page.getByRole('button',{name:'Try now'});
   await expect(tryNow).toBeFocused();
@@ -147,8 +160,7 @@ test('a controller alone waits, tries now, returns to login and stays logged out
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(1280);
   expect(box.y + box.height).toBeLessThanOrEqual(720);
-  // Back pressed as the connection drops belongs to the game.
-  await tap(page,1);
+  await page.waitForFunction(() => window.backPressed);
   await expect(lost(page)).toBeVisible();
   await expect(lost(page)).toContainText(/attempt [4-9]/, {timeout:9000});
   gate.mode = 'pass';

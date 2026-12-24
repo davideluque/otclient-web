@@ -35,7 +35,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     test.setTimeout(180_000); // Eight pictures: 35 seconds at 1920 on a quiet machine, over a minute on a busy one.
     await page.setViewportSize({width,height});
     await enterGame(page,true);
-    const open = async () => { await tap(page,9); await select(page,'.game-menu-pane.open','Outfit'); };
+    const open = async () => { await tap(page,9); await select(page,'.game-menu-pane.open','Character'); await select(page,'.game-menu-pane.open','Outfit'); };
     const dialog = page.getByRole('dialog',{name:'Change outfit'});
     const option = dialog.getByRole('option',{selected:true});
     const tab = dialog.locator('.gp-tabs [aria-pressed=true]');
@@ -83,6 +83,7 @@ for (const [width, height] of [[390,844], [844,390], [1100,700]]) {
     await page.setViewportSize({width,height});
     await enterGame(page,false);
     await page.locator('.game-menu-btn').click();
+    await page.getByRole('button',{name:'Character',exact:true}).click();
     await page.getByRole('button',{name:'Outfit',exact:true}).click();
     const dialog = page.getByRole('dialog',{name:'Change outfit'});
     await dialog.getByRole('option',{name:'Mage'}).click();

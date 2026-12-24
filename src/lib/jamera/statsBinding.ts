@@ -45,6 +45,8 @@ export function bindStats(
   buttonName?: () => PanelButtonName | null,
   /** The Skills pane was opened from the menu (with its close) or closed. */
   skillsToggled: (close: (() => void) | null) => void = () => {},
+  /** What else the menu's Character entry offers, before Skills. */
+  characterItems: GameMenuItem[] = [],
 ): StatsBindingHandle {
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes;
@@ -102,16 +104,15 @@ export function bindStats(
   });
 
   const menu: GameMenuHandle = createGameMenu([
-    {
+    { label: 'Character', group: 'character', items: [...characterItems, {
       label: 'Skills',
-      group: 'character',
       on: () => paneOpen,
       onSelect: () => {
         paneOpen = !paneOpen;
         pane?.setVisible(paneOpen);
         skillsToggled(paneOpen ? () => { paneOpen = false; pane?.setVisible(false); } : null);
       },
-    },
+    }] },
     ...extraMenuItems,
   ], parent, buttonName);
 

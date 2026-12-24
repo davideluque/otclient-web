@@ -728,7 +728,6 @@ const login = mountLoginScreen(root, {
     teardownStats = bindStats(client, document.body, [
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
-      { label: 'Outfit', group: 'character', onSelect: () => outfits?.request() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);
@@ -786,7 +785,10 @@ const login = mountLoginScreen(root, {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
       noticeOutfit();
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
-    }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close));
+    }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), [
+      { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtTile({ x: world.playerX, y: world.playerY, z: world.playerZ }) },
+      { label: 'Outfit', onSelect: () => outfits?.request() },
+    ]);
     controller?.stampMenu();
     playtest?.enterGame({
       world,

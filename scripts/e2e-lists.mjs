@@ -30,7 +30,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.setViewportSize({width,height});
     await enterGame(page,true);
     await expect(page.locator('.controller-hud')).toBeVisible();
-    const open = async name => { await tap(page,9); await select(page,'.game-menu-pane.open',name); };
+    const open = async name => { await tap(page,9); if (['Skills','Outfit','Look at yourself'].includes(name)) await select(page,'.game-menu-pane.open','Character'); await select(page,'.game-menu-pane.open',name); };
     const shot = async name => {
       await page.evaluate(() => document.fonts.ready);
       expect(await bars(page)).toEqual([]);
@@ -117,7 +117,7 @@ for (const [width, height] of [[1280,800], [390,844]]) {
   test('lists scroll with a wheel or finger and show no scrollbar at ' + width, async ({page}, info) => {
     await page.setViewportSize({width,height});
     await enterGame(page,false);
-    const open = async name => { await page.locator('.game-menu-btn').click(); await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click(); };
+    const open = async name => { const menu = page.locator('.game-menu-pane'); await page.locator('.game-menu-btn').click(); if (['Skills','Outfit','Look at yourself'].includes(name)) await menu.getByRole('button',{name:'Character'}).click(); await menu.getByRole('button',{name,exact:true}).click(); };
     await open('Skills');
     await page.locator('.skill-scroll').hover();
     await page.mouse.wheel(0,80);

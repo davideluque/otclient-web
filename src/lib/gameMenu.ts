@@ -8,7 +8,9 @@ import { onPadChange, padInput, showHints, updateFade, watchFade, type PadInputD
 
 export interface GameMenuItem {
   label: string;
-  onSelect: () => void;
+  onSelect?: () => void;
+  /** Entries behind this one. They take its place in the menu until the player goes back. */
+  items?: GameMenuItem[];
   /** Checked each time the menu opens, e.g. controller entries once a pad is found. */
   visible?: () => boolean;
   /** For a pane that stays open: draws a switch that shows whether it is. */
@@ -131,6 +133,9 @@ export function createGameMenu(
   parent.appendChild(el);
 
   let shown: GameMenuItem[] = [];
+  let main: GameMenuItem[] = [];
+  /** The entry whose own entries are shown. */
+  let inside: GameMenuItem | null = null;
   const isOpen = () => pane.classList.contains('open');
   function drawHints(): void {
     showHints(hints, padInput() ? buttonName() : null, [[['cross'], 'Select'], [['circle'], 'Back']]);
@@ -152,6 +157,7 @@ export function createGameMenu(
     list.scrollTop = 0;
   }
   const open = (): void => {
+    if (inside) show(null);
     arrange();
     drawHints();
     pane.classList.add('open'); backdrop.classList.add('open');
@@ -167,7 +173,7 @@ export function createGameMenu(
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
     if (input !== 'back' && input !== 'activate') return;
     event.preventDefault();
-    if (input === 'back') { close(); return; }
+    if (input === 'back') { if (inside) leave(); else close(); return; }
     // A pointer that pressed the title took the selection away.
     if (!list.contains(document.activeElement)) selectFirst();
     else (document.activeElement as HTMLElement).click();
@@ -183,20 +189,45 @@ export function createGameMenu(
   });
   const stopFade = watchFade(list);
 
-  function setItems(next: GameMenuItem[]): void {
-    shown = next;
-    list.replaceChildren(...next.map(item => {
+  /** Back from an entry's own entries, to that entry. */
+  function leave(): void {
+    const at = inside ? main.indexOf(inside) : -1;
+    show(null);
+    if (padInput()) (list.children[at] as HTMLElement | undefined)?.focus({ preventScroll: true });
+  }
+  function show(entry: GameMenuItem | null): void {
+    inside = entry;
+    shown = entry?.items ?? main;
+    title.textContent = entry?.label ?? 'Menu';
+    pane.querySelector('[data-pad-back]')?.remove();
+    if (entry) {
+      const up = document.createElement('button');
+      up.type = 'button';
+      up.className = 'gp-close gp-touch';
+      up.textContent = '‹';
+      up.setAttribute('aria-label', 'Back to the menu');
+      up.dataset.padBack = '';
+      up.addEventListener('click', leave);
+      head.appendChild(up);
+    }
+    list.replaceChildren(...shown.map(item => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = item.label;
       b.addEventListener('click', () => {
+        if (item.items) {
+          show(item);
+          if (padInput()) selectFirst();
+          return;
+        }
         close();
-        item.onSelect();
+        item.onSelect?.();
       });
       return b;
     }));
     arrange();
   }
+  function setItems(next: GameMenuItem[]): void { main = next; show(null); }
   setItems(items);
 
   return { el, open, close, setItems, destroy: () => { stopPad(); stopFade(); el.remove(); } };

@@ -312,7 +312,9 @@ function scrollText(scope: HTMLElement, by: 1 | -1): boolean {
 export const hasChoices = (scope: HTMLElement): boolean => Array.from(scope.querySelectorAll<HTMLElement>(selectable)).some(visible);
 /** Selects what a surface marks with `data-pad-start`, if nothing in it is selected. */
 export function focusStart(scope: HTMLElement): void {
-  if (document.activeElement !== document.body) return;
+  // A menu that just closed keeps the focus on its hidden button until the next frame.
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body && visible(active)) return;
   const start = scope.querySelector<HTMLElement>('[data-pad-start]');
   if (start && visible(start)) focusFromPad(scope, start);
 }

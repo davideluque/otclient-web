@@ -1,4 +1,4 @@
-import type { Hint } from '../ui/gamePanel';
+import { padHas, type Hint } from '../ui/gamePanel';
 import { dialog } from './focus';
 import { quickWords, savedPhrases } from './quickWords';
 
@@ -26,21 +26,20 @@ export function releaseKeyboard(): void { open?.release(); }
 
 /**
  * Writes in `field` with the controller. The field can ask for more:
- * `data-pad-words` quick words above the letters, `data-pad-no-space` no spaces,
+ * `data-pad-words` quick words above the letters,
  * `data-pad-next` a label for triangle; it then gets a `pad-next` event.
  */
 export function textEntry(field: Field, closed?: () => void): void {
   const numeric = field instanceof HTMLInputElement && field.type === 'number';
   const secret = field instanceof HTMLInputElement && field.type === 'password';
-  const spaces = !numeric && field.dataset.padNoSpace === undefined;
   const next = field.dataset.padNext;
   const hintsFor = (symbols: boolean): Hint[] => [
     [['square'], 'Delete', 'Delete all'],
     ...numeric || symbols ? [] : [[['l1'], 'Capitals']] as const,
     ...numeric ? [] : [[['l2'], symbols ? 'Letters' : 'Symbols']] as const,
-    ...spaces ? [[['r1'], 'Space']] as const : [],
+    ...numeric ? [] : [[['r1'], 'Space']] as const,
     ...secret ? [[['r2'], 'Show']] as const : [],
-    ...next ? [[['triangle'], next], [['options'], 'Done']] as const : [[['triangle', 'options'], 'Done']] as const,
+    ...next ? [[['triangle'], next], [['options'], 'Done']] as const : [[(['triangle', 'options'] as const).filter(padHas), 'Done']] as const,
     [['circle'], 'Back'],
   ];
   const panel = dialog(field.getAttribute('aria-label') || 'Enter text', hintsFor(false));
@@ -124,7 +123,7 @@ export function textEntry(field: Field, closed?: () => void): void {
     }
     edit('Delete', () => { value = value.slice(0, -1); show(); }, upper, 'square');
     edit('Delete all', () => { value = ''; show(); }, lower);
-    if (spaces) panel.button('Space', () => append(' '), finish).dataset.shortcut = 'r1';
+    if (!numeric) panel.button('Space', () => append(' '), finish).dataset.shortcut = 'r1';
     if (secret) {
       const reveal = panel.button('Show', () => { shown = !shown; reveal.setAttribute('aria-pressed', String(shown)); show(); }, finish);
       reveal.setAttribute('aria-pressed', String(shown));
@@ -181,12 +180,11 @@ export function textEntry(field: Field, closed?: () => void): void {
       else if (now - lastCapitals < DOUBLE_TAP_MS) locked = true;
       else lastCapitals = now;
       held = true;
-      showCase();
-      return true;
+      showCase(); // Cross in the same frame still types: this only changes how.
     }
     if (fresh('l2') && !numeric) { otherPage(); return true; }
-    if (fresh('r1') && spaces) { append(' '); return true; }
-    if (fresh('r2') && secret) { peek = true; show(); return true; }
+    if (fresh('r1') && !numeric) { append(' '); return true; }
+    if (fresh('r2') && secret) { peek = true; show(); }
     return false;
   }
 

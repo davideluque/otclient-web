@@ -23,7 +23,7 @@ afterEach(() => { document.body.textContent = ''; releaseKeyboard(); });
 
 it('writes capitals while L1 is held, and shows them on the keys', () => {
   open();
-  frame('l1');
+  expect(frame('l1', 'cross')).toBe(false); // Cross in the same moment is still free to type.
   expect(rows()[1]).toBe('QWERTYUIOP');
   key('Q')!.click();
   frame();
@@ -73,7 +73,7 @@ it('writes a space with R1 only where spaces are allowed', () => {
   key('a')!.click(); tap('r1');
   expect(written()).toBe('a ');
   key('Cancel')!.click();
-  open('text', { padNoSpace: '' });
+  open('number');
   tap('r1');
   expect(written()).toBe('');
   expect(key('Space')).toBeUndefined();

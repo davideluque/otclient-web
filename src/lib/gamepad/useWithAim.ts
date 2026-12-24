@@ -17,6 +17,14 @@ export interface UseWithAim {
 /** Tiles from the centre of the player's tile to the edges of the screen. */
 export interface Reach { left: number; right: number; top: number; bottom: number }
 
+export function createAimRing(label: string): Graphics {
+  const ring = new Graphics();
+  ring.label = label;
+  ring.rect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2).stroke({ width: 3, color: 0x000000, alpha: 0.5 });
+  ring.rect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2).stroke({ width: 1.5, color: 0x6ab0f3 });
+  return ring;
+}
+
 /**
  * "Use with…" on a controller (#749): the D-pad moves a ring over the tiles,
  * L1 / R1 jump between you and the creatures around, ✕ uses the armed item
@@ -34,10 +42,7 @@ export function openUseWithAim(root: Container, world: GameWorld, interactions: 
   const hints = document.createElement('p');
   hints.className = 'gp-hints';
   el.append(what, hints);
-  const ring = new Graphics();
-  ring.label = 'Use with target';
-  ring.rect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2).stroke({ width: 3, color: 0x000000, alpha: 0.5 });
-  ring.rect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2).stroke({ width: 1.5, color: 0x6ab0f3 });
+  const ring = createAimRing('Use with target');
   root.addChild(ring);
 
   let closed = false;

@@ -21,6 +21,11 @@ const TOWN: Place = { x: 1000, y: 981 };
 const Z = 7;
 const person = (lookType: number, head: number, body: number, legs: number, feet: number, addons = 0): Look => ({ lookType, head, body, legs, feet, addons });
 
+const CAST: Pick<SceneWorld, 'people' | 'monsters'> = {
+  people: [person(128, 78, 69, 58, 95), person(136, 113, 120, 114, 115, 1), person(151, 114, 39, 58, 114, 3), person(140, 97, 109, 0, 115), person(132, 115, 87, 114, 115, 2), person(129, 10, 30, 50, 70, 3), person(130, 0, 94, 94, 0, 1), person(131, 20, 40, 60, 80, 2)],
+  monsters: ([['Rat', 21], ['Orc', 5], ['Dragon', 34], ['Demon', 35], ['Wolf', 27], ['Troll', 15], ['Cyclops', 22], ['Giant Spider', 38], ['Skeleton', 33], ['Dragon Lord', 39]] as const).map(([name, lookType]) => ({ name, look: { lookType } })),
+};
+
 export async function realWorld(assetDir: string, serverDir: string): Promise<SceneWorld> {
   const manifest = JSON.parse(await readFile(join(assetDir, 'manifest.json'), 'utf8')) as WebAssetManifest;
   const things = new Map(parseThings(new Uint8Array(await readFile(join(assetDir, manifest.things))).buffer).items.map(t => [t.id, t]));
@@ -48,8 +53,7 @@ export async function realWorld(assetDir: string, serverDir: string): Promise<Sc
   const map: SceneMap = { tile: (x, y, z) => tiles.get(key(x, y, z)) };
   return {
     map, town: TOWN, field: openField(map, region),
-    people: [person(128, 78, 69, 58, 95), person(136, 113, 120, 114, 115, 1), person(151, 114, 39, 58, 114, 3), person(140, 97, 109, 0, 115), person(132, 115, 87, 114, 115, 2), person(129, 10, 30, 50, 70, 3), person(130, 0, 94, 94, 0, 1), person(131, 20, 40, 60, 80, 2)],
-    monsters: ([['Rat', 21], ['Orc', 5], ['Dragon', 34], ['Demon', 35], ['Wolf', 27], ['Troll', 15], ['Cyclops', 22], ['Giant Spider', 38], ['Skeleton', 33], ['Dragon Lord', 39]] as const).map(([name, lookType]) => ({ name, look: { lookType } })),
+    ...CAST,
   };
 }
 
@@ -68,12 +72,13 @@ function openField(map: SceneMap, area: { minX: number; maxX: number; minY: numb
   return best;
 }
 
+/** A meadow, for the automatic check: no server data and no game files. */
 export function madeUpWorld(): SceneWorld {
   const grass: SceneTile = { items: [{ id: 102, below: true }], walkable: true, ground: 150 };
   return {
     map: { tile: (x, y, z) => z === Z && x > 0 && y > 0 && x < 400 && y < 400 ? grass : undefined },
     town: { x: 100, y: 100 }, field: { x: 200, y: 200 },
-    people: [person(128, 78, 69, 58, 95)], monsters: [{ name: 'Rat', look: person(128, 0, 0, 0, 0) }],
+    ...CAST,
   };
 }
 

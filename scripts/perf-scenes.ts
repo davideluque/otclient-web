@@ -4,14 +4,17 @@
 //   npm run perf:scenes -- <built site> [<built site to compare>]
 //
 // Needs OTCLIENT_ASSETS_860 (the converted game files) and SERVER_DATA (the
-// server's data folder) for the town and the pictures. The game server is its
-// own, on 127.0.0.1. Options come from the environment:
+// server's data folder) for the town and the pictures; without SERVER_DATA the
+// scenes play on a made-up meadow, also with placeholder pictures. The game
+// server is its own, on 127.0.0.1. Options come from the environment:
 //   RATE     how much slower the processor is made (default 4)
 //   ROUNDS   how often each site is measured, in turns (default 2)
 //   SCENES   some of them, by name, comma separated
 //   RTT, JITTER, HICCUP   added delay in ms (see proxy/sceneServer.ts)
 //   PROFILE  a folder for one processor profile per scene (*.cpuprofile)
 //   OUT      a JSON file for the numbers
+//   WARN     warn when the second site needs this many percent more work than
+//            the first in every round (scripts/lib/slower.ts)
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
@@ -21,7 +24,8 @@ import { chromium, type CDPSession, type Page } from '@playwright/test';
 import './perf-key.mjs'; // Before the server reads its key.
 import { startSceneServer, type SceneServer } from '../proxy/sceneServer';
 import { fakeController } from './controller-flow.mjs';
-import { crowd, realWorld, type Place, type SceneWorld } from './lib/sceneMap';
+import { crowd, madeUpWorld, realWorld, type Place, type SceneWorld } from './lib/sceneMap';
+import { slowerScenes } from './lib/slower';
 
 const root = resolve(import.meta.dirname, '..');
 const env = (name: string, fallback: number) => Number(process.env[name] || fallback);
@@ -249,8 +253,8 @@ if (!sites.length) { console.error('Usage: npm run perf:scenes -- <built site> [
 const wanted = process.env.SCENES?.split(',');
 const scenes = SCENES.filter(s => !wanted || wanted.includes(s.name));
 const { OTCLIENT_ASSETS_860: assets, SERVER_DATA: data } = process.env;
-if (!assets || !data) { console.error('Set OTCLIENT_ASSETS_860 and SERVER_DATA.'); process.exit(2); }
-const world = await realWorld(assets, data);
+if (!assets) { console.error('Set OTCLIENT_ASSETS_860.'); process.exit(2); }
+const world = data ? await realWorld(assets, data) : madeUpWorld();
 const proxy: ChildProcess = spawn('node_modules/.bin/tsx', ['proxy/server.ts'], {
   cwd: root, stdio: 'ignore',
   env: { ...process.env, OT_LOGIN_PORT: String(PORTS.login), OT_GAME_PORT: String(PORTS.game), OT_HOST: '127.0.0.1', WS_HOST: '127.0.0.1', WS_PORT: String(PORTS.proxy), WS_ALLOWED_ORIGINS: `http://127.0.0.1:${PORTS.site}`, TELEMETRY_FILE: '/dev/null' },
@@ -265,6 +269,7 @@ try {
     const cell = (c: string) => runs[0][scene.name][c] === undefined ? '' : String(median(runs.map(r => r[scene.name][c])));
     console.log([scene.name.padEnd(10), String.fromCharCode(65 + i).padEnd(5), ...COLUMNS.map(c => cell(c).padStart(11))].join(''));
   }
+  if (process.env.WARN && runs[1]) for (const line of slowerScenes(runs[0], runs[1], Number(process.env.WARN))) console.log('::warning title=Slower than main::' + line);
 } finally {
   await stop(proxy);
 }

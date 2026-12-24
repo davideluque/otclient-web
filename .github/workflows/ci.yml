@@ -63,6 +63,41 @@ jobs:
       - run: npm ci
       - run: npm run audit:ci
 
+  # Plays the same scenes with main and with this change, on the same machine,
+  # and warns when the change makes the game clearly slower (#798). It never
+  # blocks a merge: a slower game can be a choice, but not a surprise.
+  speed:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: before
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci
+        working-directory: before
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run assets:placeholder -- "$RUNNER_TEMP/pictures"
+      - run: node ../scripts/perf-build.mjs "$RUNNER_TEMP/before"
+        working-directory: before
+      - run: npm run perf:build -- "$RUNNER_TEMP/now"
+      - run: npm run perf:scenes -- "$RUNNER_TEMP/before" "$RUNNER_TEMP/now" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          OTCLIENT_ASSETS_860: ${{ runner.temp }}/pictures
+          SCENES: monsters,fight
+          ROUNDS: '3'
+          WIDTH: '640'
+          HEIGHT: '360'
+          WARN: '20'
+
   # Branch protection requires this single status for every PR.
   check:
     needs: [quality, security]

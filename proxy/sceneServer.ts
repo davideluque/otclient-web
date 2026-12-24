@@ -1,5 +1,5 @@
 /**
- * An 8.60 game server for performance measurements (scripts/perf-scenes.mjs):
+ * An 8.60 game server for performance measurements (scripts/perf-scenes.ts):
  * a map with people, monsters and fights that load the client the way a busy
  * evening does. It speaks the same wire format as mock860.ts and listens on
  * 127.0.0.1 only. The map comes from a server's data folder and the converted

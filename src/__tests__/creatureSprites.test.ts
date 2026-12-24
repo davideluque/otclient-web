@@ -97,6 +97,29 @@ function freshFloor(): Container {
 }
 
 describe('CreatureSprites', () => {
+  it('touches the floor only when the draw order changes, and then paints like new', () => {
+    const [self, other, third] = [creature(1, 100, 100), creature(2, 101, 100), creature(3, 101, 101)];
+    const world = worldWith([self, other, third]);
+    const floor = freshFloor(), sprites = new CreatureSprites();
+    const plates = new Map<number, NameplateHandle>();
+    const draw = (to: Container, by: CreatureSprites, now: number, names = plates) =>
+      drawCreatures(world, atlas, new Map([[7, to]]), new Map(), names, () => false, now, null, 0, by);
+    draw(floor, sprites, 0);
+    floor.sortChildren();
+    const added = vi.spyOn(floor, 'addChild');
+    draw(floor, sprites, 50);
+    expect(added).not.toHaveBeenCalled();
+    expect(floor.sortDirty).toBe(false);
+
+    // Below the tile, and onto a tile shared with another creature.
+    Object.assign(self, { y: 102 });
+    Object.assign(other, { y: 101 });
+    draw(floor, sprites, 100);
+    const fresh = freshFloor();
+    draw(fresh, new CreatureSprites(), 100, new Map());
+    expect(paint(floor)).toEqual(paint(fresh));
+  });
+
   it('keeps an idle creature node and its sprites across pose ticks', () => {
     const world = worldWith([creature(1, 100, 100), creature(2, 101, 100)]);
     const floor = freshFloor();

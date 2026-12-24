@@ -102,13 +102,11 @@ const SCENES: Scene[] = [
   { name: 'monsters', at: 'field', monsters: 50, play: (p, place) => walkLane(p, place, 10000) },
   { name: 'fight', at: 'field', monsters: 50, fight: 1000, play: (p, place) => walkLane(p, place, 10000) },
   { name: 'panels', at: 'field', monsters: 30, fight: 1000, async play(p) {
-    const opened: number[] = [];
     for (let i = 0; i < 2; i++) {
       await p.tap(TOUCHPAD); await wait(900); await p.tap(CIRCLE); await wait(500);
       await p.button(TOUCHPAD, true); await wait(900); await p.button(TOUCHPAD, false); await wait(500); await p.tap(CIRCLE); await wait(500);
       p.server.openShop(); await wait(1200); await p.tap(CIRCLE); await wait(500);
     }
-    return { opened: opened.length };
   } },
   { name: 'press', at: 'field', monsters: 20, async play(p) {
     // From the stick to the first moved picture, standing still before each.

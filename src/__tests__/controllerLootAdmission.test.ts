@@ -170,7 +170,8 @@ it.each([false,true])('accepts fresh Create after release at the pane transfer, 
   const {control,open,tick,button,pad,sent} = fixture();
   open(1,[]); tick(32);
   pad.axes[0] = 1; tick(40);
-  button(8,true); tick(48); // Take all on an empty corpse completes immediately.
+  button(8,true); tick(48); // Take all on an empty corpse closes it immediately.
+  expect(sent.splice(0)).toEqual([Uint8Array.of(0x87,1)]);
   button(8,false); open(2);
   button(4,l1Down); button(8,true);
   expect(control.stillHolding(Direction.East)).toBe(!l1Down); // L1 + Create opens an overlay.

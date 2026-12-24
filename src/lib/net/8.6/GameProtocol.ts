@@ -259,7 +259,12 @@ export class GameProtocol implements GameProtocolSpec {
       buildUp: buildUpContainerPacket,
     };
 
-    this.effects = { parseMagicEffect, parseAnimatedText, parseDistanceShot, parseCreatureSquare };
+    this.effects = {
+      parseMagicEffect, parseAnimatedText, parseDistanceShot, parseCreatureSquare,
+      // CONST_ME_LOOT_HIGHLIGHT. Game::startLootHighlight sends it to the owner
+      // and their party as the body falls; everyone sees it only after 10 s.
+      lootableEffectId: 252,
+    };
 
     this.chat = {
       publicChannels: PUBLIC_CHANNELS,

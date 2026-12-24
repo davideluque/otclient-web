@@ -300,7 +300,21 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     } else if (x === 100 && y === 100 && id === bagId && stack === 2) {
       if (lootFixture) openLoot(p[9]);
       else fixtureWindow(p[9], 'Training corpse', [foodId,bagId]);
-    }
+    } else if (killed && x === 101 && y === 101 && id === bagId && stack === 1) openLoot(p[9]);
+  }
+
+  // A rat dies on the free tile south-east of the spawn, as Creature::onDie sends it: no health,
+  // the player's experience, the body, and the rat goes.
+  let killed = false;
+  function killRat(limit: number): void {
+    lootFixture = worldFixture = killed = true;
+    lootLimit = limit;
+    accepted = 0;
+    contents.splice(0, contents.length, {id:stackId,count:5}, {id:foodId,count:1});
+    const w = new FrameWriter().u8(0x6a).pos(101,101,7);
+    writeCreature76(w, 0x40000002, 'Rat');
+    send(w.u8(0x8c).u32(0x40000002).u8(0).u8(0x84).pos(player.x,player.y,player.z).u8(215).str('5')
+      .u8(0x6a).pos(101,101,7).u16(bagId).u8(0x6c).pos(101,101,7).u8(1));
   }
 
   // An NPC that answers hi / trade / yes / no / bye like the Lua npcsystem and
@@ -653,6 +667,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
         }
         if (text === 'fixture inventory') {
           bags = mockBags(send, () => new FrameWriter(), () => player);
+          break;
+        }
+        if (text === 'fixture kill' || text === 'fixture kill full') {
+          killRat(text === 'fixture kill' ? Infinity : 1);
           break;
         }
         if (text === 'fixture npc') {

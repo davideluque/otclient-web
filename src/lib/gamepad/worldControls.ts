@@ -10,6 +10,7 @@ import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { isBigScreen } from '../screenLayout';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
+import { trackLootBodies } from './lootBodies';
 import { describesCreature } from '../net/common/damageText';
 import { createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
 
@@ -53,6 +54,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   /** The NPC the prompt names (#694), held briefly so a wandering NPC does not flicker. */
   const settle = createNpcSettle();
   let nearby: NearbyNpc | null = null;
+  const bodies = trackLootBodies(world, interactions, isMonster, combat);
   let fighting = false;
   let lastHp = -1;
   let damagedAt = -Infinity;
@@ -339,5 +341,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   }
   /** A target, a monster close or recent damage, as of the last update. */
   const inFight = () => fighting;
-  return {press,use,options,update,promptAt,settledFacing,health,inFight,enemyInView,destroy() { window.removeEventListener('resize', resized); sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
+  /** Open the body the attack button offers; its window reports to `opened`. */
+  function openBody(position: WirePosition, opened: (id: number, itemId: number) => void): void {
+    if (interactions.describeTile(position).use === 'open') interactions.useTile(position, opened);
+  }
+  return {press,use,options,update,promptAt,settledFacing,health,inFight,enemyInView,bodies,openBody,destroy() { bodies.destroy(); window.removeEventListener('resize', resized); sheet?.close(); if (!outline.destroyed) outline.destroy(); if (!pulse.destroyed) pulse.destroy(); }};
 }

@@ -45,6 +45,8 @@ const VIEWPORT_SOUTH = 7;
 // own .dat animation finishes.
 export const MAGIC_EFFECT_TTL_MS = 1000;
 export const ANIMATED_TEXT_TTL_MS = 1000;
+/** Experience, body, loot mark and removal of one death are sent together. */
+const SAME_DEATH_MS = 250;
 export const DISTANCE_SHOT_TTL_MS = 300;
 export const TARGET_SQUARE_TTL_MS = 1000;
 
@@ -138,6 +140,9 @@ export class GameWorld {
    * after, so listeners must wait before treating it as the session ending.
    */
   onSelfRemoved: (() => void) | null = null;
+
+  /** Callback when a creature without health left its tile: it died, and its body, if any, is there by now. */
+  onCreatureDied: ((creature: WorldCreature) => void) | null = null;
 
   /**
    * Callback when the server cancels a walk (0xB5). The movement binding
@@ -575,6 +580,23 @@ export class GameWorld {
     return this.creatures.get(id);
   }
 
+  /** Did the server mark the body that just fell here as this player's to loot? Null when it never says. */
+  mayLootAt(position: TilePosition): boolean | null {
+    const mark = this.protocol.effects.lootableEffectId;
+    if (mark === undefined) return null;
+    const since = performance.now() - SAME_DEATH_MS;
+    return this.magicEffects.some((e) => e.effectId === mark && e.startedAt >= since
+      && e.x === position.x && e.y === position.y && e.z === position.z);
+  }
+
+  /** Did an experience number appear over the player just now? */
+  earnedExperience(): boolean {
+    const color = this.protocol.effects.experienceColor;
+    const since = performance.now() - SAME_DEATH_MS;
+    return color !== undefined && this.animatedTexts.some((t) => t.color === color && t.startedAt >= since
+      && t.x === this.playerX && t.y === this.playerY && t.z === this.playerZ);
+  }
+
   getAllCreatures(): WorldCreature[] {
     return [...this.creatures.values()];
   }
@@ -652,7 +674,7 @@ export class GameWorld {
     const tile = this.protocol.map.parseTileReplace(packet, pos);
     const old = this.getTile(pos.x, pos.y, pos.z);
     this.touch(...GameWorld.creatureIds(old ? [old] : []), ...GameWorld.creatureIds(tile ? [tile] : []));
-    this.forgetReplacedCreatures(old, tile);
+    const dead = this.forgetReplacedCreatures(old, tile);
     if (!tile) {
       this.tiles.delete(pos.x, pos.y, pos.z);
       this.bumpTileRevision(pos, true);
@@ -660,6 +682,7 @@ export class GameWorld {
       return;
     }
     this.setTile(tile);
+    for (const creature of dead) this.onCreatureDied?.(creature);
     this.notifyChange();
   }
 
@@ -668,14 +691,17 @@ export class GameWorld {
    * sends the whole tile instead of 0x6C when the creature stood deeper than
    * the ten things a client can address, for example on a pile of corpses.
    */
-  private forgetReplacedCreatures(old: MapTile | undefined, next: MapTile | null): void {
+  private forgetReplacedCreatures(old: MapTile | undefined, next: MapTile | null): WorldCreature[] {
+    const dead: WorldCreature[] = [];
     for (const { id } of old?.creatures ?? []) {
       if (id === this.playerCreatureId || next?.creatures.some((c) => c.id === id)) continue;
       const known = this.creatures.get(id);
       if (!known || known.x !== old!.x || known.y !== old!.y || known.z !== old!.z) continue;
       this.creatures.delete(id);
       this.creatureRevision++;
+      if (known.health <= 0) dead.push(known);
     }
+    return dead;
   }
 
   /** 0x6A — a thing (item or creature) appeared on a tile. */
@@ -784,8 +810,10 @@ export class GameWorld {
     if (tile) {
       const removed = this.removeAtStackPos(tile, stackPos);
       if (removed?.kind === 'creature') {
+        const known = this.creatures.get(removed.creature.id);
         this.creatures.delete(removed.creature.id);
         if (removed.creature.id === this.playerCreatureId) this.onSelfRemoved?.();
+        else if (known && known.health <= 0) this.onCreatureDied?.(known);
         this.creatureRevision++;
       }
       this.bumpTileRevision(pos);

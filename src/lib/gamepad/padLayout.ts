@@ -104,6 +104,7 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
       tag.textContent = layer ? name : '·';
       item.append(layer ? 'Hold ' + name : 'Nothing held');
     });
+    legend.appendChild(document.createElement('span')).textContent = buttonName('cross') + ' beside your kill · Loot';
     const body = document.createElement('div');
     body.className = 'pad-map-body';
     // The spell buttons: four face buttons in a diamond, R1 and R2 on the right shoulder.

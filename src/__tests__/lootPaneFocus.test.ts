@@ -31,6 +31,21 @@ it('focuses only a matching controller-opened corpse and forgets it on server cl
   pane.destroy();
 });
 
+it('stays with a body the server swaps for its next stage, but not with another container', () => {
+  const {pane,manager,open,pos,send} = setup();
+  pane.expectWorld(2,pos,false,101); open(2);
+  pane.move(Direction.East);
+  const again = {containerId:2,containerItemId:99,name:'Corpse',capacity:6,hasParent:false,items:[{id:110,count:3},{id:111}]};
+  manager.open(again); // 8.60, ten seconds after the kill.
+  expect(pane.focused).toBe(true);
+  pane.armPrimary(); pane.action('pane:use');
+  expect(send).toHaveBeenCalledOnce();
+  expect(Array.from(send.mock.calls[0][0].toUint8Array())).toContain(111);
+  manager.open({...again,name:'Bag'});
+  expect(pane.focused).toBe(false);
+  pane.destroy();
+});
+
 it('leaves focus and keeps the pane on an attack, with a reversible preference', () => {
   const {pane,open,manager,notice} = setup();
   open(2); pane.focus('container:2'); pane.attacked(false);
@@ -64,12 +79,12 @@ it('walking out of range requests one close and drops focus before the server ec
   pane.destroy();
 });
 
-it('stops a pending transfer immediately on a server refusal and keeps the reason on screen', () => {
+it('stops a pending transfer immediately when the server says an item does not fit', () => {
   const {pane,open,notice,send} = setup();
   open(2); pane.focus('container:2'); pane.action('pane:take-all');
   expect(send).toHaveBeenCalledTimes(1);
   pane.refused('You cannot put more objects in this container.');
-  expect(notice).toHaveBeenLastCalledWith('Take all stopped. You cannot put more objects in this container.');
+  expect(notice).toHaveBeenLastCalledWith('Not everything fits.');
   pane.destroy();
 });
 
@@ -85,13 +100,13 @@ it('treats a filled vial as one item even when its fluid subtype is greater than
   pane.destroy();
 });
 
-it('damage cancels background Loot all without closing the same window after a later manual Take all', () => {
+it('damage cancels background Loot all, and a later manual Take all closes the emptied corpse once', () => {
   const {pane,manager,pos,open,send} = setup();
   pane.expectWorld(2,pos,true,101); open(2); expect(pane.focused).toBe(false);
   pane.attacked(true);
   manager.removeItem(2,0);
   pane.focus('container:2'); pane.action('pane:take-all'); manager.removeItem(2,0);
-  expect(send.mock.calls.map(([p])=>p.toUint8Array()[0])).toEqual([0x78,0x78]);
+  expect(send.mock.calls.map(([p])=>p.toUint8Array()[0])).toEqual([0x78,0x78,0x87]);
   pane.destroy();
 });
 

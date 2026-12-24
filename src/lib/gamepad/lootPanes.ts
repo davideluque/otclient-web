@@ -15,6 +15,10 @@ import { movePaneSlot } from './paneNavigation';
 
 const BACKPACK = inventorySlotPosition(PLAYER_BACKPACK_SLOT);
 const WINDOW_ACK_MS = 5000;
+/** An answer to Use takes less than this; then the player may ask again. */
+const REOPEN_MS = 1500;
+const NOT_YOURS = /not the owner/i;
+const DOES_NOT_FIT = /not enough room|more objects|too heavy/;
 const keyFor = (id: number) => 'container:' + id;
 
 /** What the help on the focused window names beyond the fixed pane buttons (#699). */
@@ -25,17 +29,30 @@ export interface LootPaneLabels {
   useVerb?: (itemId: number) => string | null;
 }
 
+/**
+ * The same container once more? 8.60 swaps a body for its next stage ten
+ * seconds after the kill, under another item id, and sends its window again.
+ */
+function sentAgain(before: OpenContainer, now: OpenContainer): boolean {
+  return now.name === before.name && now.capacity === before.capacity && now.hasParent === before.hasParent
+    && now.items.length === before.items.length
+    && now.items.every((item, i) => item.id === before.items[i].id && item.count === before.items[i].count);
+}
+
 export function bindLootPanes(client: GameClient, manager: ContainerManager, player: () => WirePosition,
   isContainer: (id:number) => boolean, isStackable: (id:number) => boolean, notice: (message:string) => void, beforeFocus?: () => void, armUseWith?: (from:ThingRef) => void, focusChanged?: () => void,
-  labels: LootPaneLabels = {}) {
+  labels: LootPaneLabels = {}, bodyDone?: (position:WirePosition, since:number) => void) {
   const protocol = client.getProtocol();
   const quantityOf = (item:MapTileItem) => isStackable(item.id) ? Math.max(1,item.count ?? 1) : 1;
-  const origins = new Map<number,{position:WirePosition; window:OpenContainer}>();
-  const pending = new Map<number,{position:WirePosition;loot:boolean;expires:number;previous?:OpenContainer;itemId:number}>();
+  /** `since`: when it was used. A body that fell on the same tile later is another one. */
+  const origins = new Map<number,{position:WirePosition; window:OpenContainer; since:number}>();
+  const pending = new Map<number,{position:WirePosition;loot:boolean;expires:number;previous?:OpenContainer;itemId:number;body:boolean}>();
   const replacements = new Map<number,{previous:OpenContainer; itemId?:number; expires:number}>();
   let selected: number | null = null;
   let selectedWindow: OpenContainer | undefined;
   let slot = 0;
+  /** The attack button opened the focused body, so it also takes everything (#770). */
+  let looting = false;
   let pressedItem: {container:OpenContainer;slot:number;item:MapTileItem | undefined} | null = null;
   let selectedItem: MapTileItem | undefined;
   let autoClose: number | null = null;
@@ -61,13 +78,29 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   const loot = createContainerLoot(manager,(id,item) => moveItem(id,0,item,quantityOf(item),BACKPACK),
     (id,result) => {
-      if (result === 'done' && autoClose === id) send(protocol.containers.buildClose(id));
+      if (result === 'done' && autoClose === id) close(id);
       autoClose = null;
       const messages = {done:'All items taken.',refused:'Take all stopped. Check the server message.',
-        partial:'Backpack received only part of the stack.',changed:'Take all stopped because the contents changed.',
+        partial:'Not everything fits.',changed:'Take all stopped because the contents changed.',
         closed:'Container closed.',timeout:'No more items moved. Check your backpack and the server message.'};
       notice(messages[result]);
     });
+  /** The player is finished with this window, and with the body it belongs to. */
+  function close(id:number) {
+    const origin = origins.get(id);
+    if (selected === id) leave();
+    send(protocol.containers.buildClose(id));
+    if (origin) bodyDone?.(origin.position, origin.since);
+  }
+  /** A corpse, chest or bag on the ground closes once it is empty; what the player carries stays open. */
+  function takeAll(id:number) {
+    const container = manager.get(id);
+    if (!container || loot.active !== null) return;
+    const closes = origins.has(id) && !container.hasParent; // An emptied bag inside leads back up to the rest.
+    if (closes && !container.items.length) { close(id); return; }
+    autoClose = closes ? id : null;
+    loot.start(id);
+  }
   function take(id:number, index:number, item:MapTileItem, count:number) {
     if (moveItem(id,index,item,count,BACKPACK)) pendingTake = {id,item,expires:performance.now()+WINDOW_ACK_MS};
   }
@@ -114,18 +147,22 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     main.className = 'pad-loot-main';
     const minor = document.createElement('ul');
     minor.className = 'pad-loot-minor';
+    const onGround = origins.has(container.id);
     if (!container.items.length) {
       line('pad-loot-item', 'Empty');
-      entry(main, true, buttonName('circle'), 'Close');
+      entry(main, !onGround, buttonName('circle'), 'Close');
     } else {
       line('pad-loot-item', describe(container.items[slot]));
-      entry(main, false, buttonName('cross'), 'Take');
-      entry(main, false, buttonName('create'), 'Take all');
-      entry(main, false, buttonName('circle'), 'Back to game');
+      if (looting) entry(main, false, buttonName('cross'), 'Take all');
+      else {
+        entry(main, false, buttonName('cross'), 'Take');
+        entry(main, false, buttonName('create'), 'Take all');
+      }
+      entry(main, false, buttonName('circle'), onGround ? 'Close' : 'Back to game');
       const item = container.items[slot];
       const verb = item ? itemVerb(item) : null;
       entry(minor, true, buttonName('cross'), verb ? verb + ', more' : 'More');
-      entry(minor, true, buttonName('circle'), 'Close');
+      if (!onGround) entry(minor, true, buttonName('circle'), 'Close');
     }
     if (container.hasParent) entry(minor, false, combo('l1','circle'), 'Up a level');
     el.append(main);
@@ -148,15 +185,15 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   function leave() {
     const hadFocus = selected !== null;
-    pressedItem = null; pendingTake = null; dismiss(); selected = null; selectedWindow = undefined; selectedItem = undefined; slot = 0;
+    pressedItem = null; pendingTake = null; dismiss(); selected = null; selectedWindow = undefined; selectedItem = undefined; slot = 0; looting = false;
     paint();
     if (hadFocus) focusChanged?.();
   }
-  function select(id:number) {
+  function select(id:number, body = false) {
     if (!manager.get(id)) return;
     dismiss();
     beforeFocus?.();
-    pressedItem = null; selected = id; selectedWindow = manager.get(id); slot = 0; selectedItem = manager.get(id)?.items[slot];
+    pressedItem = null; looting = body; selected = id; selectedWindow = manager.get(id); slot = 0; selectedItem = manager.get(id)?.items[slot];
     paint();
     focusChanged?.();
   }
@@ -169,9 +206,9 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       pending.delete(id);
       if (opened.itemId !== request.itemId) continue;
       if (!withinReach(request.position)) { send(protocol.containers.buildClose(id)); continue; }
-      origins.set(id,{position:request.position,window:opened});
-      if (request.loot) { if (loot.active === null) {autoClose = id; loot.start(id);} }
-      else select(id);
+      origins.set(id,{position:request.position,window:opened,since:request.expires-WINDOW_ACK_MS});
+      if (request.loot) takeAll(id);
+      else select(id, request.body);
     }
     for (const [id,request] of replacements) {
       const current = manager.get(id);
@@ -181,9 +218,15 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       if (request.itemId !== undefined && current.itemId !== request.itemId) continue;
       const origin = origins.get(id);
       if (origin && origin.window === request.previous) origin.window = current;
-      if (selected === id && selectedWindow === request.previous) select(id);
+      if (selected === id && selectedWindow === request.previous) select(id, looting);
     }
-    for (const [id,origin] of origins) if (manager.get(id) !== origin.window) origins.delete(id);
+    for (const [id,origin] of origins) {
+      const current = manager.get(id);
+      if (current === origin.window) continue;
+      if (!current || !sentAgain(origin.window, current)) { origins.delete(id); continue; }
+      if (selected === id && selectedWindow === origin.window) { selectedWindow = current; selectedItem = current.items[slot]; pressedItem = null; }
+      origin.window = current;
+    }
     if (pendingTake) {
       const window = manager.get(pendingTake.id);
       if (!window || pendingTake.expires <= now) pendingTake = null;
@@ -243,6 +286,8 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   return {
     get focused() { return selected !== null; },
+    /** The focused body was opened with the attack button. */
+    get looting() { return looting; },
     get activeKey() { return selected !== null ? keyFor(selected) : null; },
     // The full help sits on the window itself; the HUD only says the spell buttons moved there.
     get legend() { return lootFocusHint(buttonName); },
@@ -253,9 +298,18 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       const container = selected === null ? undefined : manager.get(selected);
       pressedItem = container ? {container,slot,item:container.items[slot]} : null;
     },
-    expectWorld(id:number,position:WirePosition,all:boolean,itemId:number) {
+    expectWorld(id:number,position:WirePosition,all:boolean,itemId:number,body = false) {
       if (all && manager.get(id)) { notice('Close a container and choose Loot all again.'); return; }
-      pending.set(id,{itemId,position:{...position},loot:all,expires:performance.now()+WINDOW_ACK_MS,previous:manager.get(id)});
+      pending.set(id,{itemId,position:{...position},loot:all,expires:performance.now()+WINDOW_ACK_MS,previous:manager.get(id),body});
+    },
+    /** True when this body is open already, or about to be: a second Use would close it again. */
+    resumeBody(body:WirePosition & {readonly at:number}): boolean {
+      const isBody = (used:WirePosition, since:number) => used.x === body.x && used.y === body.y && used.z === body.z && since >= body.at;
+      for (const [id,origin] of origins) if (isBody(origin.position, origin.since)) { select(id,true); return true; }
+      return [...pending.values()].some(request => {
+        const since = request.expires - WINDOW_ACK_MS;
+        return isBody(request.position, since) && since + REOPEN_MS > performance.now();
+      });
     },
     checkReach() {
       if (!origins.size) return;
@@ -270,21 +324,29 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
     },
     refused(reason:string) {
       if (loot.active === null) {
+        // The server keeps this body closed: the attack button goes back to attacking.
+        // Any other refusal can be about a walk or a throw, so it does not end the wait.
+        if (NOT_YOURS.test(reason)) for (const [id,request] of pending) {
+          if (request.body) { pending.delete(id); bodyDone?.(request.position, request.expires - WINDOW_ACK_MS); }
+        }
         if (pendingTake && pendingTake.expires > performance.now()) notice(reason);
         pendingTake = null;
         return;
       }
       loot.refuse();
-      notice('Take all stopped. ' + reason);
+      notice(DOES_NOT_FIT.test(reason) ? 'Not everything fits.' : 'Take all stopped. ' + reason);
     },
-    attacked(exitOnDamage:boolean) {
+    /** True when the hit took the controls away from looting. */
+    attacked(exitOnDamage:boolean): boolean {
       for (const [id,request] of pending) if (request.expires <= performance.now()) pending.delete(id);
       if (exitOnDamage && (selected !== null || loot.active !== null || pending.size)) {
         pending.clear();
         autoClose = null;
         loot.cancel();
         leave(); notice('Took damage. Combat controls restored.');
+        return true;
       }
+      return false;
     },
     move(direction:Direction) {
       if (selected === null) return;
@@ -295,18 +357,19 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       if (selected === null) return;
       const id = selected, container = manager.get(id);
       if (!container) return;
+      if (action === 'pane:use' && looting) { takeAll(id); return; }
       if (action === 'pane:use' || action === 'pane:options') {
         if (!pressedItem || loot.active === id) { pressedItem = null; return; }
         const pressed = pressedItem;
         pressedItem = null;
         if (pressed.container !== container || pressed.slot !== slot || container.items[slot] !== pressed.item) return;
       }
-      if (action === 'pane:leave') leave();
-      else if (action === 'pane:close') { leave(); send(protocol.containers.buildClose(id)); }
+      if (action === 'pane:close' || action === 'pane:leave' && origins.has(id)) close(id);
+      else if (action === 'pane:leave') leave();
       else if (action === 'pane:up' && container.hasParent) {
         if (send(protocol.containers.buildUp(id))) replacements.set(id,{previous:container,expires:performance.now()+WINDOW_ACK_MS});
       }
-      else if (action === 'pane:take-all') loot.start(id);
+      else if (action === 'pane:take-all') takeAll(id);
       else if (container.items[slot] && action === 'pane:use') take(id,slot,container.items[slot],quantityOf(container.items[slot]));
       else if (container.items[slot] && action === 'pane:options') options(id,slot,container.items[slot]);
     },

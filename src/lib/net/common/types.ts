@@ -773,6 +773,10 @@ export interface EffectsProtocol {
   parseDistanceShot(packet: InputPacket): DistanceShotEvent;
   /** Parse a 0x86 creature-square payload. */
   parseCreatureSquare(packet: InputPacket): CreatureSquareEvent;
+  /** Effect played on a fallen body that holds something, only for those who may loot it. Absent when the server has none. */
+  readonly lootableEffectId?: number;
+  /** Colour of the number over whoever earns experience. Absent when nothing needs it. */
+  readonly experienceColor?: number;
 }
 
 export interface MovementProtocol {

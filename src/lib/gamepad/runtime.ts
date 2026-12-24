@@ -695,7 +695,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const snapshot = normalize(pad,profile);
     const now = performance.now();
     state = state.mode === 'pane' ? transferPaneFocus(state,snapshot,now)
-      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures);
+      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures,false,holdMs);
   }
   function leave(notice: boolean) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
@@ -719,7 +719,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Check the physical direction without consuming button edges before the next gamepad frame.
       // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
       const mode = currentScope() || !combat ? 'ui' : activePane() ? 'pane' : 'game';
-      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures).held === dir;
+      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures, false, holdMs).held === dir;
     },
     /** Diagonals that came and went since the last call. Call it at every look at heldDirection. */
     takeTaps() {

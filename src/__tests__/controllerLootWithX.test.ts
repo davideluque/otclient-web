@@ -48,9 +48,10 @@ function setup() {
     mayLootAt:() => true, canSee:() => true} as unknown as GameWorld;
   const used: WirePosition[] = [], t = {item:106};
   const bodies = new Set<string>();
+  const open = (position:WirePosition, opened:(id:number,itemId:number) => void) => { used.push(position); opened(used.length,106); return true; };
   const interactions = {
     describeTile:({x,y}:WirePosition) => ({inReach:true, use:bodies.has(x+','+y) ? 'open' : null, useTarget:{thingId:t.item, stackPos:1}, creatureId:null}),
-    useTile:(position:WirePosition, opened:(id:number,itemId:number) => void) => { used.push(position); opened(used.length,106); return true; },
+    openTile:open, useTile:open,
   } as unknown as InteractionsHandle;
   const player = () => ({x:world.playerX,y:world.playerY,z:7});
   control.bindLoot(client,manager,player,id => id === 106,id => id === 114,vi.fn());

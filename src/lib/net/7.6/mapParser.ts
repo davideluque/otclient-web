@@ -27,13 +27,13 @@ export const CREATURE_UNKNOWN = 0x0061;
 export const TRANSFORM_TURN = 0x0063;
 
 /** 0x6A payload: a creature (0x61/0x62 marker) or an item. */
-export function parseTileAdd(packet: InputPacket): MapThing {
+export function parseTileAdd(packet: InputPacket): { thing: MapThing } {
   const peek = packet.peekU16();
   if (peek === CREATURE_KNOWN || peek === CREATURE_UNKNOWN) {
     packet.getU16(); // consume the known/unknown creature marker
-    return { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) };
+    return { thing: { kind: 'creature', creature: parseCreature(packet, peek === CREATURE_UNKNOWN) } };
   }
-  return { kind: 'item', item: parseItem(packet) };
+  return { thing: { kind: 'item', item: parseItem(packet) } };
 }
 
 /** 0x6B payload: stack position, then an item or a 0x63 creature turn. */

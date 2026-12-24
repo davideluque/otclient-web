@@ -23,7 +23,7 @@ function setup(version: '7.6' | '8.6') {
   Object.assign(world, { playerCreatureId: ME, playerX: 50, playerY: 50, playerZ: 7 });
   const combat = { targetId: 0 };
   const interactions = { describeTile: (p: { x: number; y: number; z: number }) =>
-    ({ use: world.getTile(p.x, p.y, p.z)?.items.some(item => item.id === BODY) ? 'open' : null }) };
+    ({ use: world.getTile(p.x, p.y, p.z)?.items.some(item => item.id === BODY) ? 'open' : null, useTarget: { thingId: BODY, stackPos: 1 } }) };
   const bodies = trackLootBodies(world, interactions as unknown as InteractionsHandle, id => id >= RAT,
     combat as unknown as CombatBindingHandle);
   const send = (build: (p: OutputPacket) => void) => {

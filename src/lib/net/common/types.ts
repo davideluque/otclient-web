@@ -378,9 +378,10 @@ export interface MapProtocol {
 
   /**
    * Parse the payload of a tile-add (after the position): one thing, an
-   * item or a creature (marker included).
+   * item or a creature (marker included), and its stack position where
+   * the version sends one.
    */
-  parseTileAdd(packet: InputPacket): MapThing;
+  parseTileAdd(packet: InputPacket): { thing: MapThing; stackPos?: number };
 
   /**
    * Parse the payload of a tile-transform (after the position): the stack
@@ -520,6 +521,8 @@ export interface ActionsProtocol {
   buildUseItemWith(from: WirePosition, fromSpriteId: number, fromStackPos: number, to: WirePosition, toSpriteId: number, toStackPos: number): OutputPacket;
   /** Use `from` on a creature by id (Battle list). The 7.6 server refuses players. */
   buildUseItemOnCreature(from: WirePosition, spriteId: number, fromStackPos: number, creatureId: number): OutputPacket;
+  /** Use takes the thing at the stack position sent, whatever lies above it. */
+  readonly usesSentStack: boolean;
   /** The map item the server's ground Use picks; `hasScript` says which
    *  bottom objects carry a server action (unknown = only unambiguous stacks). */
   groundUseStack(tile: MapTile, orderOf: (id: number) => number, hasScript?: (id: number) => boolean): number | null;

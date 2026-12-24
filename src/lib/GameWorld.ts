@@ -707,7 +707,7 @@ export class GameWorld {
   /** 0x6A — a thing (item or creature) appeared on a tile. */
   private handleTileAddThing(packet: InputPacket): void {
     const pos = this.protocol.map.parsePosition(packet);
-    const thing = this.protocol.map.parseTileAdd(packet);
+    const { thing, stackPos } = this.protocol.map.parseTileAdd(packet);
     if (thing.kind === 'creature') this.touch(thing.creature.id);
     // Mutate the existing tile in place rather than routing through
     // setTile: setTile re-registers every creature on the tile, which
@@ -719,12 +719,18 @@ export class GameWorld {
       this.tiles.set(tile);
     }
 
+    // Later stack positions count from where the server put this. By priority
+    // alone blood lands above a staircase, which then goes when the blood does.
+    if (stackPos !== undefined) {
+      tile.things.splice(stackPos, 0, thing);
+      GameWorld.syncTileViews(tile);
+    }
     if (thing.kind === 'creature') {
       const creature = thing.creature;
-      this.insertCreature(tile, creature);
+      if (stackPos === undefined) this.insertCreature(tile, creature);
       this.creatureRevision++;
       this.rememberCreatureAt(creature, pos);
-    } else {
+    } else if (stackPos === undefined) {
       // Insert by the server's stack priority (top items by topOrder,
       // down items at the front of the down section) so later wire
       // stack positions resolve against the same order the server used.

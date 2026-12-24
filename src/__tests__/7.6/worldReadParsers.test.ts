@@ -31,7 +31,7 @@ describe('7.6 world read parsers', () => {
     out.addU16(2148);
     out.addU8(5);
     const p = read(out);
-    expect(protocol.map.parseTileAdd(p)).toEqual({ kind: 'item', item: expect.objectContaining({ id: 2148, count: 5 }) });
+    expect(protocol.map.parseTileAdd(p)).toEqual({ thing: { kind: 'item', item: expect.objectContaining({ id: 2148, count: 5 }) } });
     expect(p.bytesLeft).toBe(0);
   });
 
@@ -39,7 +39,7 @@ describe('7.6 world read parsers', () => {
     const out = new OutputPacket();
     creatureKnown(out, 0x40000001);
     const p = read(out);
-    const thing = protocol.map.parseTileAdd(p);
+    const { thing } = protocol.map.parseTileAdd(p);
     expect(thing.kind).toBe('creature');
     if (thing.kind === 'creature') expect(thing.creature.id).toBe(0x40000001);
     expect(p.bytesLeft).toBe(0);
@@ -51,7 +51,7 @@ describe('7.6 world read parsers', () => {
     out.addU32(0); out.addU32(77); out.addString('Rat');
     out.addU8(50); out.addU8(1); out.addU8(21); out.addU8(1); out.addU8(2); out.addU8(3); out.addU8(4);
     out.addU8(0); out.addU8(215); out.addU16(100); out.addU8(0); out.addU8(0);
-    const thing = protocol.map.parseTileAdd(read(out));
+    const { thing } = protocol.map.parseTileAdd(read(out));
     expect(thing.kind).toBe('creature');
     if (thing.kind === 'creature') expect(thing.creature).toMatchObject({ id: 77, name: 'Rat', health: 50 });
   });

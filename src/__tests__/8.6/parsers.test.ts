@@ -81,13 +81,14 @@ describe('8.6 creature updates', () => {
 describe('8.6 tile operations', () => {
   it('0x6A item add carries a stackpos (sendAddTileItem :5176-5192)', () => {
     const p = packet((o) => { o.addU8(2); o.addU16(GOLD); o.addU8(37); });
-    expect(protocol.map.parseTileAdd(p)).toEqual({ kind: 'item', item: { id: GOLD, count: 37 } });
+    expect(protocol.map.parseTileAdd(p)).toEqual({ stackPos: 2, thing: { kind: 'item', item: { id: GOLD, count: 37 } } });
     done(p);
   });
 
   it('0x6A creature add carries a stackpos (sendAddCreature :5300-5310)', () => {
     const p = packet((o) => { o.addU8(1); addCreature(o, { id: 0x40000002, name: 'Rat' }); });
-    const thing = protocol.map.parseTileAdd(p);
+    const { thing, stackPos } = protocol.map.parseTileAdd(p);
+    expect(stackPos).toBe(1);
     expect(thing.kind === 'creature' && thing.creature.name).toBe('Rat');
     done(p);
   });

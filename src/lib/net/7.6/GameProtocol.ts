@@ -222,6 +222,7 @@ export class GameProtocol implements GameProtocolSpec {
     this.actions = {
       buildLookAt: buildLookAtPacket,
       buildUseItem: buildUseItemPacket,
+      usesSentStack: false,
       groundUseStack,
       buildUseItemWith: buildUseItemWithPacket,
       buildUseItemOnCreature: buildUseItemOnCreaturePacket,

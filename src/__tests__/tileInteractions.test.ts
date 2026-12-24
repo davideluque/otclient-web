@@ -4,6 +4,7 @@ import type { Application } from 'pixi.js';
 import { bindInteractions } from '../lib/jamera/interactions';
 import { DatAttr, type ThingType } from '../lib/dat';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { MapCreature, MapTile } from '../lib/net/common/types';
@@ -165,4 +166,37 @@ it('arms only the reachable multi-use source and checks it again before sending'
     expect(api.useWithTile(pos)).toBe(false);
     expect(sent).toEqual([]);
   } finally { api.destroy(); }
+});
+
+describe('a body on a ladder', () => {
+  const LADDER = 1948, RAT = 2813, BLOOD = 2019;
+  function shared(protocol: GameProtocol | Protocol86) {
+    const world = new GameWorld(protocol);
+    Object.assign(world, {playerX:51, playerY:50, playerZ:7});
+    const things = [100, BLOOD, LADDER, RAT].map(id => ({kind:'item' as const, item:{id}}));
+    vi.spyOn(world, 'getTile').mockReturnValue({...pos, things, items:things.map(t => t.item), creatures:[]});
+    const datIndex = new Map([[100, [[DatAttr.Ground, 150]]], [BLOOD, [[DatAttr.OnBottom, true]]], [RAT, [[DatAttr.Container, true]]],
+      [LADDER, [[DatAttr.OnBottom, true], [DatAttr.ForceUse, true], [DatAttr.LensHelp, 1100]]]]
+      .map(([id, attrs]) => [id, {attrs:new Map(attrs as [DatAttr, true][])} as ThingType] as [number, ThingType]));
+    world.setDatIndex(datIndex);
+    const sent: number[][] = [];
+    const client = {getProtocol:()=>protocol, send:(p:OutputPacket)=>sent.push([...p.toUint8Array()])} as unknown as GameClient;
+    const api = bindInteractions(client, world, {canvas:document.createElement('canvas')} as Application, datIndex, {nextContainerId:()=>3});
+    return {api, sent};
+  }
+  it('climbs with Use and still opens the body, each at its own place in the stack', () => {
+    const protocol = new Protocol86(), {api, sent} = shared(protocol);
+    expect(api.describeTile(pos)).toMatchObject({useVerb:'Climb', use:'use', body:{thingId:RAT, stackPos:3}});
+    api.useTile(pos);
+    api.openTile(pos, () => {});
+    expect(sent).toEqual([protocol.actions.buildUseItem(pos,LADDER,2,0), protocol.actions.buildUseItem(pos,RAT,3,3)].map(p => [...p.toUint8Array()]));
+    api.destroy();
+  });
+  it('offers only the ladder where the server always takes it', () => {
+    const {api, sent} = shared(new GameProtocol());
+    expect(api.describeTile(pos)).toMatchObject({useVerb:'Climb', body:null});
+    expect(api.openTile(pos, () => {})).toBe(false);
+    expect(sent).toEqual([]);
+    api.destroy();
+  });
 });

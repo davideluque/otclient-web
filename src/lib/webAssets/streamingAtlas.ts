@@ -525,14 +525,13 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
         store.wantTexture(sheet, SheetPriority.Visible);
         if (store.isOnGpu(sheet)) ready++;
       }
-      const asking = imageSheets.filter((sheet) => {
+      for (const sheet of imageSheets) {
         if (store.image(sheet)) ready++;
-        else if (!preloading.has(sheet)) return true;
-        return false;
-      });
-      if (asking.length > 0) {
-        for (const sheet of asking) preloading.add(sheet);
-        store.withImages(asking, SheetPriority.Visible, () => { for (const sheet of asking) preloading.delete(sheet); });
+        else if (!preloading.has(sheet)) {
+          preloading.add(sheet);
+          // One by one: a sheet that keeps failing must not hold the others in memory.
+          store.withImages([sheet], SheetPriority.Visible, () => preloading.delete(sheet));
+        }
       }
       return { ready, needed: textureSheets.length + imageSheets.length };
     },

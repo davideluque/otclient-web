@@ -48,13 +48,14 @@ export function recallPlacePicture(who: PlaceOwner): PictureNeed | null {
   return found?.need ?? null;
 }
 
-/** No sheet arrived for this long: enter anyway. What is missing loads in the world, as it did before. */
+/** Nothing more arrived for this long: enter anyway. What is missing loads in the world, as it did before. */
 const STALLED_MS = 8000;
 const CHECK_MS = 50;
 
 /**
  * Loads a remembered picture and says how far it is. Resolves true when all of it is there, false
- * when the loading stood still for too long. It never rejects: a picture must not keep anybody out.
+ * when it stood still for too long or `cancelled` says nobody waits for it any more. It never
+ * rejects, and it always ends: a picture must not keep anybody out.
  */
 export async function loadPlacePicture(
   stream: { preload(need: PictureNeed): { ready: number; needed: number } },
@@ -62,17 +63,19 @@ export async function loadPlacePicture(
   report: (progress: string) => void,
   cancelled: () => boolean = () => false,
 ): Promise<boolean> {
-  let last = -1;
+  // Memory that is full can let a loaded sheet go again. Only a new best counts as progress.
+  let most = -1;
   let movedAt = performance.now();
   for (;;) {
+    if (cancelled()) return false;
     const { ready, needed } = stream.preload(need);
     if (ready >= needed) return true;
-    if (ready !== last) {
-      last = ready;
+    if (ready > most) {
+      most = ready;
       movedAt = performance.now();
       report(`Loading pictures… ${ready} of ${needed}`);
     }
-    if (performance.now() - movedAt > STALLED_MS || cancelled()) return false;
+    if (performance.now() - movedAt > STALLED_MS) return false;
     await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
   }
 }

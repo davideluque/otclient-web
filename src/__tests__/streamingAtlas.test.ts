@@ -19,12 +19,12 @@ import { createStreamingAtlas, type SceneView } from '../lib/webAssets/streaming
 type Load = (sheet: number) => Promise<LoadedSheet>;
 const image = (): ImageBitmap => ({ width: 512, height: 512, close: vi.fn() }) as unknown as ImageBitmap;
 
-function setup(things: Uint8Array<ArrayBuffer>, sprites: Uint8Array[], over: { load?: Load; textures?: number; poseBytes?: number } = {}) {
+function setup(things: Uint8Array<ArrayBuffer>, sprites: Uint8Array[], over: { load?: Load; textures?: number; images?: number; poseBytes?: number } = {}) {
   const frames: Array<() => void> = [];
   const load = vi.fn<Load>(over.load ?? (async () => ({ image: image(), bytes: 1 })));
   const atlas = createStreamingAtlas({
     dat: parseThings(things.buffer), spriteCount: sprites.length, sheetCount: Math.ceil(sprites.length / CELLS_PER_SHEET),
-    limits: { textures: over.textures ?? 50, images: 50, poseBytes: over.poseBytes ?? 1 << 24 },
+    limits: { textures: over.textures ?? 50, images: over.images ?? 50, poseBytes: over.poseBytes ?? 1 << 24 },
     load, nextFrame: (run) => frames.push(run),
     readCells: (cells, width, height) => {
       const out = new Uint8Array(width * height * 4);
@@ -381,4 +381,24 @@ it('preloads no more than memory holds, and ignores sheets this set does not hav
   await settle();
   expect(atlas.stream.preload({ set: '', textures: [0, 1, 2, 9999, -1], images: [1.5, 0] })).toEqual({ ready: 3, needed: 3 });
   expect(load.mock.calls.map(([sheet]) => sheet).sort()).toEqual([0, 1]);
+});
+
+it('a remembered sheet that keeps failing does not hold the others in memory (#847)', async () => {
+  const closed: number[] = [];
+  const many = [...sprites, ...Array.from({ length: 4 * CELLS_PER_SHEET }, () => solid(1, 2, 3))];
+  const { atlas, settle } = setup(things, many, {
+    images: 2,
+    load: async (sheet) => {
+      if (sheet === 0) throw new Error('gone');
+      return { image: { width: 512, height: 512, close: () => closed.push(sheet) } as unknown as ImageBitmap, bytes: 1 };
+    },
+  });
+  const need = (...images: number[]) => ({ set: '', textures: [], images });
+  expect(atlas.stream.preload(need(0, 1))).toEqual({ ready: 0, needed: 2 });
+  await settle();
+  // Sheet 0 never comes. Sheet 1 came, and goes when memory is needed for the next ones.
+  expect(atlas.stream.preload(need(0, 1)).ready).toBe(1);
+  atlas.stream.preload(need(2, 3));
+  await settle();
+  expect(closed).toEqual([1]);
 });

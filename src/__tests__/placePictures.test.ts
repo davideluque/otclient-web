@@ -71,3 +71,22 @@ it('says nothing when everything is there, and lets the player in when the loadi
   await expect(stuck).resolves.toBe(false);
   expect(said).toEqual(['Loading pictures… 1 of 3']);
 });
+
+it('always ends: pictures that come and go are no progress, and an abandoned entry stops asking', async () => {
+  vi.useFakeTimers();
+  // Memory is full: what loads pushes something else out, for ever.
+  let calls = 0;
+  const comeAndGo = loadPlacePicture({ preload: () => ({ ready: calls++ % 2 ? 2 : 1, needed: 3 }) }, need(1), () => {});
+  await vi.advanceTimersByTimeAsync(8200);
+  await expect(comeAndGo).resolves.toBe(false);
+
+  let abandoned = false;
+  const stream = { preload: vi.fn(() => ({ ready: 0, needed: 3 })) };
+  const left = loadPlacePicture(stream, need(1), () => {}, () => abandoned);
+  await vi.advanceTimersByTimeAsync(200);
+  abandoned = true;
+  const asked = stream.preload.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(100);
+  await expect(left).resolves.toBe(false);
+  expect(stream.preload).toHaveBeenCalledTimes(asked);
+});

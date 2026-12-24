@@ -268,7 +268,7 @@ const login = mountLoginScreen(root, {
   // milliseconds after game login and needs the .dat-derived wire flags.
   // Calling assetPipeline.load() here also makes the gate self-retrying
   // after a failed attempt.
-  waitForReady: async (report, character) => {
+  waitForReady: async (report, character, abandoned) => {
     assetPipeline.onProgress(report);
     assetPipeline.load();
     try {
@@ -276,7 +276,7 @@ const login = mountLoginScreen(root, {
     } finally {
       assetPipeline.onProgress(null);
     }
-    await loadPlaceOf(character, report);
+    await loadPlaceOf(character, report, abandoned);
   },
   // Context creation is one long task (~130 ms on a desktop CPU, several
   // times that on a TV). Run it, and the atlas upload, while the login
@@ -927,7 +927,7 @@ window.addEventListener('pagehide', savePlacePicture);
  * Before the game connection opens: load what the place this character comes back to is drawn
  * from. With the connection the character stands in the world, so nothing may load after it.
  */
-async function loadPlaceOf(character: CharacterInfo, report: (progress: string) => void): Promise<void> {
+async function loadPlaceOf(character: CharacterInfo, report: (progress: string) => void, abandoned: () => boolean): Promise<void> {
   const stream = assetPipeline.atlas?.stream;
   const need = stream ? recallPlacePicture({ server: server.url, world: character.worldName, name: character.name }) : null;
   if (!stream || !need) return;
@@ -937,7 +937,7 @@ async function loadPlaceOf(character: CharacterInfo, report: (progress: string) 
   } catch {
     return;
   }
-  await loadPlacePicture(stream, need, report);
+  if (!abandoned()) await loadPlacePicture(stream, need, report, abandoned);
 }
 
 /** Pause between atlas page uploads, so input and frames run in between. */

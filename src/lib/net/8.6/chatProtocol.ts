@@ -227,6 +227,7 @@ const MOVE_REFUSALS = new Set([
   'You cannot put more objects in this container.', 'This object is too heavy for you to carry.',
   'There is not enough room.', 'You cannot move this object.', 'You cannot take this object.',
   'You are too far away.', 'Destination is out of range.', 'There is no way.', 'Sorry, not possible.',
+  'You are not the owner.',
 ]);
 export function isMoveRefusal(messageClass: TextMessageKind, text: string): boolean {
   return messageClass === 'statusSmall' && MOVE_REFUSALS.has(text);

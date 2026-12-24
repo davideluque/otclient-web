@@ -68,7 +68,7 @@ async function open(page) {
   await short(page,11);
   await expect(page.locator(marker)).toHaveText('5');
   await expect(page.locator(help)).toContainText('Stack of 5');
-  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Take\s*Create Take all\s*○ Back to game/);
+  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Take\s*Create Take all\s*○ Close/);
   await expect(page.locator(prompt)).toHaveText('✕ and ○ act on the container, not spells');
 }
 const overlaps = (a,b) => a.x < b.x+b.width && b.x < a.x+a.width && a.y < b.y+b.height && b.y < a.y+a.height;
@@ -179,13 +179,53 @@ test('nested bags reuse their window and can return to the parent, leave or clos
     await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
     await short(page,1);
     await expect(page.locator(marker)).toHaveCount(0);
-    await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
-    await press(page,4); await short(page,11); await press(page,4,false);
-    await expect(page.locator(marker)).toHaveCount(1);
-    await press(page,1);
-    try { await expect(page.locator('.container-pane .window')).toHaveCount(0); }
-    finally { await press(page,1,false); }
+    await expect(page.locator('.container-pane .window')).toHaveCount(0);
   });
+
+/**
+ * Has the mock kill a rat and presses Cross as soon as the hint shows, all inside the page:
+ * the offer lasts ten seconds, which a busy machine can spend between two test steps.
+ */
+async function killAndLoot(page, text) {
+  return page.evaluate(async text => {
+    const frame = () => new Promise(requestAnimationFrame);
+    const payload = [0x96, 1, text.length & 0xff, text.length >> 8, ...Array.from(text, c => c.charCodeAt(0))];
+    window.gameSocket.send(new Uint8Array([payload.length & 0xff, payload.length >> 8, ...payload]));
+    const hint = document.querySelector('.controller-hud-loot'), until = performance.now() + 9000;
+    while (hint.hidden && performance.now() < until) await frame();
+    const shown = hint.textContent, cross = window.testPad.buttons[0];
+    cross.pressed = true; cross.value = 1;
+    await frame(); await frame();
+    cross.pressed = false; cross.value = 0;
+    return shown;
+  }, text);
+}
+test('after a kill Cross opens the body, takes everything and closes it; what does not fit stays (#770)',async({page},info)=>{
+  await page.addInitScript(() => {
+    const Native = window.WebSocket;
+    window.WebSocket = class extends Native {
+      constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }
+    };
+  });
+  await start(page);
+  const hint = page.locator('.controller-hud-loot');
+  await expect(hint).toBeHidden();
+  expect(await killAndLoot(page,'fixture kill')).toBe('✕Loot');
+  await expect(page.locator(help+' .pad-loot-main')).toHaveText(/✕ Take all\s*○ Close/);
+  await expect(hint).toBeHidden();
+  await page.screenshot({path:info.outputPath('x-loot-window.png')});
+  await short(page,0);
+  await expect(page.locator('.container-pane .window')).toHaveCount(0);
+  await expect(page.locator(prompt)).toContainText('All items taken');
+  await expect(hint).toBeHidden();
+  expect(await killAndLoot(page,'fixture kill full')).toBe('✕Loot');
+  await expect(page.locator(marker)).toHaveText('5');
+  await short(page,0);
+  await expect(page.locator(prompt)).toHaveText('Not everything fits.');
+  await expect(page.locator('.container-pane .cell.filled')).toHaveCount(1);
+  await short(page,1);
+  await expect(page.locator('.container-pane .window')).toHaveCount(0);
+});
 
 test('Loot all empties and closes the corpse without taking focus; a full backpack stops Take all',async({page})=>{
   await start(page);
@@ -202,7 +242,7 @@ test('Loot all empties and closes the corpse without taking focus; a full backpa
   await expect(page.locator('.container-pane .cell.filled')).toHaveCount(2);
   await expect(page.locator(prompt)).not.toHaveText('Taken.');
   // Leave time for a mistaken retry, then inspect actual server replies.
-  await expect(page.locator(prompt)).toContainText(/stopped|No more items/);
+  await expect(page.locator(prompt)).toContainText(/Not everything fits|No more items/);
   // Refusals show mid-screen only and stay out of chat history (#702): count the wire replies.
   const refusals = await page.evaluate(() => window.mockReplies.messages
     .filter(text => text === 'You cannot put more objects in this container.').length);

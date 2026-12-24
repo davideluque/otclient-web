@@ -426,8 +426,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     conversation?.update();
     inventory?.update(now);
     followAim();
+    const bodies = worldActions?.bodies;
+    bodies?.update(now);
+    // The attack button goes to a monster before the body it opened.
+    if (lootPanes?.looting && bodies?.monsterFirst()) lootPanes.leave();
     const focusedPane = activePane();
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk);
+    const body = ui || !combat || focusedPane ? null : bodies?.next() ?? null;
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk, !!body);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
@@ -502,6 +507,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         // A focused pane or an open surface owns the press, not the world behind it.
         if (!ui && !activePane()) { worldHint = worldActions.use(talk); hintUntil = now + 1200; }
       }
+      else if (action === 'loot') {
+        if (body && bodies?.calm(now) && !lootPanes?.resumeBody(body)) {
+          worldActions?.openBody(body, (id, itemId) => lootPanes?.expectWorld(id, body, false, itemId, true));
+        }
+      }
       else if (action === 'focus-pane') {
         if (!cyclePane(panes)) { worldHint = 'No pane is open.'; hintUntil = now + 1500; }
       }
@@ -518,8 +528,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const pane = activePane(); // A press above can leave or enter a pane this frame.
       const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
       showPrompt(pane, ui, now, prompt);
-      // With a container in focus these two act on it; the others still cast.
-      hudState.pressed = pane ? new Set([...next.pressed].filter(b => b !== 'cross' && b !== 'circle')) : next.pressed;
+      // Buttons that act on a container or body light no spell; the others still cast.
+      hud.loot(!!body && !!snapshot && !pane && !!bodies?.calm(now));
+      const taken = pane ? ['cross', 'circle'] : body && next.layer === 0 ? ['cross'] : [];
+      hudState.pressed = taken.length ? new Set([...next.pressed].filter(b => !taken.includes(b))) : next.pressed;
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
       hud.tip(spellTip.update({calm: input.pad && !!snapshot && !ui && !pane && !worldActions?.inFight(), layer: next.layer, now}));
@@ -634,7 +646,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (lootPanes) { panes.splice(panes.indexOf(lootPanes),1); lootPanes.destroy(); }
       lootPanes = bindLootPanes(args[0],args[1],args[2],args[3],args[4], message => { worldHint = message; hintUntil = performance.now() + 2700; },
         beforeLootFocus,args[5], () => showPrompt(activePane(), currentScope(), performance.now()),
-        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]});
+        {nextPane: () => gestureFor('action:focus-pane'), useVerb: args[6]}, position => worldActions?.bodies.forget(position));
       panes.push(lootPanes);
     },
     /** What the inventory screen works with, for as long as the player is in the game. */

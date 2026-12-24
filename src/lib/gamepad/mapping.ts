@@ -17,7 +17,7 @@ export interface Snapshot {
 export type Mode = 'game' | 'ui' | 'pane';
 export type PaneAction = 'pane:use'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
-  | 'focus-pane' | 'quick-chat' | 'inventory' | PaneAction | {paneMove:Direction}
+  | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -175,8 +175,9 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * remembers a direction instead of turning, because every step faces the
  * walk; the turn is sent when the walk stops and before a facing spell.
  * `bend` restores #504 steering, where the right stick bends the walk.
+ * `loot`: a body waits, so a new press of cross loots instead of casting (#770).
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, bend = false): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, bend = false, loot = false): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -275,6 +276,10 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     }
     slots.forEach((button, i) => {
       if (mode === 'pane' && (button === 'cross' || button === 'circle')) return;
+      if (loot && layer === 0 && button === 'cross') {
+        if (edge(button)) actions.push('loot');
+        return;
+      }
       const slot = layer * slots.length + i;
       const words = bindings[slot];
       if (!words || !pressed.has(button)) return;

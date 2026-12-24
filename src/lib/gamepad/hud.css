@@ -120,6 +120,6 @@
   background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
 /* What R3 does hangs under the tile it does it to. */
 .controller-world-action.at-tile { position:fixed; left:0; top:0; max-width:none; margin:0; padding:calc(4*var(--gp-u)) calc(10*var(--gp-u)) calc(4*var(--gp-u)) calc(5*var(--gp-u)); white-space:nowrap }
-.controller-world-action .gp-key { margin-right:calc(8*var(--gp-u)) }
+.controller-world-action .gp-key, .controller-hud-loot .gp-key { margin-right:calc(8*var(--gp-u)) }
 .controller-world-action .gp-key ~ .gp-key { margin-left:calc(12*var(--gp-u)) }
 @media (prefers-reduced-motion:reduce) { .controller-hud ul, .controller-hud strong { transition:none } }

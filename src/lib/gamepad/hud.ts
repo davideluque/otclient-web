@@ -90,7 +90,8 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   const tip = part(notes, 'controller-hud-tip', 'p');
   tip.setAttribute('role', 'status');
   const prompt = part(notes, 'controller-world-action', 'div');
-  empty.hidden = tip.hidden = prompt.hidden = true;
+  const loot = part(notes, 'controller-hud-loot', 'div');
+  empty.hidden = tip.hidden = prompt.hidden = loot.hidden = true;
   parent.appendChild(el);
 
   let family = activeFamily();
@@ -98,6 +99,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   let drawnSets = '';
   let tipShown = false;
   let promptText = '';
+  let lootButton = '';
   let promptAtTile = false;
   let promptPlace = '';
 
@@ -218,6 +220,14 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     if (!text || !at) return;
     const place = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) translate(-50%,${at.above ? '-100%' : '0'})`;
     if (place !== promptPlace) prompt.style.transform = promptPlace = place;
+  },
+  /** What the attack button does while a body waits (#770). */
+  loot(show: boolean) {
+    const name = show ? buttonName('cross') : '';
+    if (name === lootButton) return;
+    lootButton = name;
+    loot.hidden = !show;
+    loot.replaceChildren(...show ? [keyBadge(name), 'Loot'] : []);
   },
   /** The one-time spell sets tip (#695); false hides it. */
   tip: showTip,

@@ -264,6 +264,8 @@ export class GameProtocol implements GameProtocolSpec {
       parseAnimatedText,
       parseDistanceShot,
       parseCreatureSquare,
+      // Creature::onGainExperience: TEXTCOLOR_WHITE_EXP (const76.h).
+      experienceColor: 215,
     };
 
     this.chat = {

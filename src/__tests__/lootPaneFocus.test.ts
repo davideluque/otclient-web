@@ -64,12 +64,12 @@ it('walking out of range requests one close and drops focus before the server ec
   pane.destroy();
 });
 
-it('stops a pending transfer immediately on a server refusal and keeps the reason on screen', () => {
+it('stops a pending transfer immediately when the server says an item does not fit', () => {
   const {pane,open,notice,send} = setup();
   open(2); pane.focus('container:2'); pane.action('pane:take-all');
   expect(send).toHaveBeenCalledTimes(1);
   pane.refused('You cannot put more objects in this container.');
-  expect(notice).toHaveBeenLastCalledWith('Take all stopped. You cannot put more objects in this container.');
+  expect(notice).toHaveBeenLastCalledWith('Not everything fits.');
   pane.destroy();
 });
 
@@ -85,13 +85,13 @@ it('treats a filled vial as one item even when its fluid subtype is greater than
   pane.destroy();
 });
 
-it('damage cancels background Loot all without closing the same window after a later manual Take all', () => {
+it('damage cancels background Loot all, and a later manual Take all closes the emptied corpse once', () => {
   const {pane,manager,pos,open,send} = setup();
   pane.expectWorld(2,pos,true,101); open(2); expect(pane.focused).toBe(false);
   pane.attacked(true);
   manager.removeItem(2,0);
   pane.focus('container:2'); pane.action('pane:take-all'); manager.removeItem(2,0);
-  expect(send.mock.calls.map(([p])=>p.toUint8Array()[0])).toEqual([0x78,0x78]);
+  expect(send.mock.calls.map(([p])=>p.toUint8Array()[0])).toEqual([0x78,0x78,0x87]);
   pane.destroy();
 });
 

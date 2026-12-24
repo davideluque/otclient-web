@@ -105,18 +105,24 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .use-with-aim .aim-what { margin:0; color:var(--gp-gold); font-weight:700 }
 .use-with-aim .aim-focus { position:absolute; width:1px; height:1px; outline:none }
 
-/* The inventory screen (#749): what you wear and stand on at the left, open bags beside it. */
+/* The inventory screen (#749): what you wear, what lies around you and the open bags side by side, low enough for
+   the status above it (#775). The squares shrink when more bags are open than fit. --inv-columns: inventoryScreen.ts. */
 .inventory-open .container-pane, .inventory-open .inventory-pane { display:none !important }
 .inventory-open .game-message-overlay { z-index:61 }
 .inventory-screen { z-index:60; left:50%; top:50%; transform:translate(-50%,-50%); max-width:min(calc(1152*var(--gp-u)),96vw); max-height:90vh }
 .inv-body { display:flex; min-height:0; margin-top:calc(10*var(--gp-u)); outline:none }
-.inv-own { flex:none }
+.inv-own { display:flex; flex:none }
 .inv-body > .inv-section { flex:none; margin-left:calc(24*var(--gp-u)); display:flex; flex-direction:column; min-height:0 }
-.inv-own > .inv-section + .inv-section { margin-top:calc(10*var(--gp-u)) }
+.inv-own > .inv-section + .inv-section { margin-left:calc(24*var(--gp-u)) }
 .inv-section h3 { display:flex; justify-content:space-between; margin:0 0 calc(4*var(--gp-u)); color:var(--gp-soft); font:700 calc(18*var(--gp-u))/1.3 var(--gp-font) }
 .inv-section h3 span { margin-left:1em }
 .inv-grid { display:grid; grid-gap:calc(6*var(--gp-u)); justify-content:start; align-content:start; max-height:calc(372*var(--gp-u)) }
-.inv-cell, .inv-gap { box-sizing:border-box; position:relative; width:calc(48*var(--gp-u)); height:calc(48*var(--gp-u)) }
+.inventory-screen { --inv-cell:min(calc(48*var(--gp-u)),max(28px,calc((90vw - 236*var(--gp-u)) / var(--inv-columns)))) }
+.inv-cell, .inv-gap { box-sizing:border-box; position:relative; width:var(--inv-cell); height:var(--inv-cell) }
+@media (max-width:599px) {
+  .inv-own { display:block }
+  .inv-own > .inv-section + .inv-section { margin:calc(10*var(--gp-u)) 0 0 }
+}
 .inv-cell { background:var(--gp-sunken); border:2px solid var(--gp-divider); border-radius:3px; cursor:pointer }
 .inv-cell.here { border-color:var(--gp-key-edge) }
 .inv-cell.selected { border-color:var(--gp-selected); background:var(--gp-selected-fill) }

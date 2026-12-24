@@ -3,6 +3,7 @@
  * target. Pure component: the host supplies entries and receives tap
  * callbacks; the live binding owns world polling and the combat wire.
  */
+import { keepInView, padInput, watchFade } from './ui/gamePanel';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
 import { makeDraggable } from './draggable';
@@ -61,29 +62,31 @@ function ensureStyles(): void {
       position: fixed; left: calc(8px + var(--minimap-clearance, 0px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); top: calc(122px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
       width: 132px; max-height: 40vh; overflow: hidden;
       display: flex; flex-direction: column;
-      background: rgba(18,18,18,0.92); border: 1px solid #555;
-      border-radius: 10px; padding: 6px; z-index: 30;
-      font-family: system-ui, sans-serif; font-size: 0.72rem; color: #ddd;
+      background: var(--gp-surface); border: 1px solid var(--gp-frame);
+      border-radius: 4px; padding: 6px; z-index: 30;
+      font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum"; font-size: 0.78rem; color: var(--gp-text);
     }
     .battle-list .leave-party, .battle-list .shared-exp {
-      background: none; border: 1px solid #555; border-radius: 6px; color: #ddd;
-      font-size: 0.7rem; padding: 3px 6px; margin-bottom: 3px; cursor: pointer;
+      background: none; border: 1px solid var(--gp-frame); border-radius: 4px; color: var(--gp-text);
+      font-size: 0.76rem; padding: 3px 6px; margin-bottom: 3px; cursor: pointer;
     }
     .battle-list .entries { overflow-y: auto; min-height: 0; }
-    .battle-list .empty { color: #777; text-align: center; padding: 4px 0; }
+    .battle-list .empty { color: var(--gp-soft); text-align: center; padding: 4px 0; }
     .battle-list .drag-handle {
       display: flex; justify-content: space-between; align-items: center;
-      color: #999; padding: 1px 2px 5px;
-      border-bottom: 1px solid #333; margin-bottom: 3px;
+      color: var(--gp-soft); padding: 1px 2px 5px;
+      border-bottom: 1px solid var(--gp-divider); margin-bottom: 3px;
     }
     .battle-list .drag-handle button {
-      background: none; border: none; color: #999; font-size: 0.85rem;
+      background: none; border: none; color: var(--gp-soft); font-size: 0.92rem;
       padding: 0 2px; cursor: pointer; line-height: 1;
     }
     .battle-list .drag-handle .spacer { width: 14px; }
+    .battle-list .entry, .battle-list .empty { font-size: inherit; }
+    .tv-layout .battle-list { width: calc(170*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
     .battle-list .entry {
       display: block; width: 100%; text-align: left;
-      background: none; border: 1px solid transparent; border-radius: 6px;
+      background: none; border: 1px solid transparent; border-radius: 4px;
       color: inherit; padding: 4px 6px; cursor: pointer;
     }
     .battle-list .entry.targeted { border-color: #d9534f; background: rgba(217,83,79,0.12); }
@@ -93,7 +96,7 @@ function ensureStyles(): void {
     /* A skull or shield can disappear while a pointer is held on the row. */
     .battle-list .entry .markers { pointer-events: none; }
     .battle-list .entry .bar {
-      height: 4px; border-radius: 2px; background: rgba(0,0,0,0.6);
+      height: 4px; border-radius: 2px; background: var(--gp-sunken);
       overflow: hidden; margin-top: 2px;
     }
     .battle-list .entry .bar .fill { height: 100%; }
@@ -118,7 +121,9 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   closeBtn.addEventListener('click', () => opts.onClose?.());
   dragHandle.append(spacer, title, closeBtn);
   const entriesEl = document.createElement('div');
-  entriesEl.className = 'entries';
+  entriesEl.className = 'entries gp-list';
+  const stopFade = watchFade(entriesEl);
+  let targetedId: number | null = null;
   const leaveBtn = document.createElement('button');
   leaveBtn.type = 'button';
   leaveBtn.className = 'leave-party';
@@ -213,6 +218,14 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     if (id !== null && rows.has(id)) opts.onSelect(id);
   });
 
+  const outOfView = (row: HTMLElement): boolean => {
+    const list = entriesEl.getBoundingClientRect(), at = row.getBoundingClientRect();
+    if (at.top < list.top || at.bottom > list.bottom) return true;
+    // Half of the 3em fade is too faint to read (gamePanel.css).
+    const faint = 1.5 * (parseFloat(getComputedStyle(entriesEl).fontSize) || 0), middle = at.top + at.height / 2;
+    return entriesEl.scrollTop > 1 && middle < list.top + faint
+      || entriesEl.scrollTop + entriesEl.clientHeight < entriesEl.scrollHeight - 1 && middle > list.bottom - faint;
+  };
   const rows = new Map<number, ReturnType<typeof createRow>>();
   const empty = document.createElement('div');
   empty.className = 'empty';
@@ -253,6 +266,14 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       const current = entriesEl.children.item(index);
       if (current !== button) entriesEl.insertBefore(button, current);
     });
+    // A new target brings its row into view. A controller cannot scroll this list, so there the
+    // row also comes back when the creatures around change places.
+    const target = entries.find(entry => entry.targeted)?.id ?? null;
+    if (target !== null) {
+      const row = rows.get(target)!.button;
+      if (target !== targetedId || padInput() && outOfView(row)) keepInView(entriesEl, row);
+    }
+    targetedId = target;
   };
 
   setEntries([]);
@@ -273,6 +294,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       el.style.display = v ? '' : 'none';
     },
     destroy: () => {
+      stopFade();
       stopDragging();
       el.remove();
     },

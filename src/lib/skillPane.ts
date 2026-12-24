@@ -5,6 +5,7 @@
  * fist, club, sword, axe, distance, shielding, fishing — so wiring the
  * live packet later is a positional map.
  */
+import { watchFade } from './ui/gamePanel';
 import { makeDraggable } from './draggable';
 
 export const SKILL_NAMES = [
@@ -44,9 +45,9 @@ function ensureStyles(): void {
     .skill-pane {
       position: fixed; top: 50%; right: calc(12px + var(--game-inset-right, env(safe-area-inset-right, 0px))); transform: translateY(-50%);
       width: 190px; padding: 10px 12px;
-      background: rgba(22,22,22,0.95); color: #e0e0e0;
-      border: 1px solid #9a9a9a; border-radius: 10px;
-      font-family: system-ui, sans-serif; font-size: 0.78rem;
+      background: var(--gp-surface); color: var(--gp-text);
+      border: 1px solid var(--gp-frame); border-radius: 4px;
+      font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum"; font-size: 0.87rem;
       z-index: 30; user-select: none;
       /* Compact: about the character block + four skills; the rest
          scrolls inside .skill-scroll. */
@@ -58,15 +59,14 @@ function ensureStyles(): void {
       margin: 0 0 8px;
     }
     .skill-pane h3 {
-      margin: 0; font-size: 0.85rem; color: #9a9a9a;
+      margin: 0; font-family: var(--gp-title-font); font-size: 0.95rem; color: var(--gp-gold);
     }
     .skill-pane .head button {
-      background: none; border: none; color: #9a9a9a; font-size: 0.9rem;
+      background: none; border: none; color: var(--gp-soft); font-size: 1.01rem;
       padding: 0 2px; cursor: pointer; line-height: 1;
     }
     .skill-pane .skill-scroll {
       overflow-y: auto; min-height: 0; overscroll-behavior: contain;
-      margin-right: -6px; padding-right: 6px;
     }
     .skill-pane .skill { margin: 6px 0; }
     .skill-pane .skill .row {
@@ -74,7 +74,7 @@ function ensureStyles(): void {
     }
     .skill-pane .skill .lvl { color: #fff; font-weight: bold; }
     .skill-pane .skill .bar {
-      height: 5px; border-radius: 3px; background: rgba(0,0,0,0.5);
+      height: 5px; border-radius: 3px; background: var(--gp-sunken);
       overflow: hidden;
     }
     .skill-pane .skill .bar .fill {
@@ -85,11 +85,23 @@ function ensureStyles(): void {
     .skill-pane .skill .bar .fill.level { background: #c0392b; }
     .skill-pane .statline {
       display: flex; justify-content: space-between; margin: 3px 0;
-      color: #bdbdbd;
+      color: var(--gp-soft);
     }
     .skill-pane .statline .val { color: #fff; font-weight: bold; }
     .skill-pane hr {
-      border: none; border-top: 1px solid #333; margin: 8px 0;
+      border: none; border-top: 1px solid var(--gp-divider); margin: 8px 0;
+    }
+    /* No pointer to scroll it on a TV: everything fits, above the spell buttons. */
+    .tv-layout .skill-pane { top: var(--game-inset-top, 5vh); right: calc(60px + var(--game-inset-right, 5vw)); transform: none; width: calc(230*var(--gp-u)); max-height: 90vh; padding: calc(8*var(--gp-u)) calc(14*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
+    .tv-layout .skill-pane h3 { font-size: calc(22*var(--gp-u)); }
+    .tv-layout .skill-pane .skill { margin: calc(5*var(--gp-u)) 0; }
+    /* Two columns: one would reach into the spell buttons below. It lies over the minimap, clear of the character. */
+    @media (min-width: 900px) and (min-height: 500px) {
+      .tv-layout .skill-pane { width: calc(430*var(--gp-u)); }
+      .tv-layout .skill-pane .skill-scroll { display: grid; grid-auto-flow: column; grid-template: repeat(6, auto) / 1fr 1fr; grid-column-gap: calc(24*var(--gp-u)); align-items: center; }
+      .tv-layout .skill-pane hr { display: none; }
+      /* A controller in use hides the menu button, which leaves its corner free. */
+      .tv-layout.pad-playing .skill-pane { right: var(--game-inset-right, 5vw); }
     }
   `;
   document.head.appendChild(style);
@@ -110,7 +122,7 @@ export function createSkillPane(
   el.className = 'skill-pane';
   el.innerHTML = `
     <div class="head"><h3>Skills</h3><button type="button" aria-label="Close skills">\u2715</button></div>
-    <div class="skill-scroll">
+    <div class="skill-scroll gp-list">
     <div class="skill" data-role="level">
       <div class="row"><span>Level</span><span class="lvl">—</span></div>
       <div class="bar"><div class="fill level" style="width:0%"></div></div>
@@ -149,6 +161,7 @@ export function createSkillPane(
     });
   }
   parent.appendChild(el);
+  const stopFade = watchFade(el.querySelector('.skill-scroll') as HTMLElement);
   const stopDragging = makeDraggable(el, el.querySelector('.head') as HTMLElement);
 
   const clampPct = (p: number): string => `${Math.max(0, Math.min(100, p))}%`;
@@ -174,6 +187,7 @@ export function createSkillPane(
     // scroll clipping depends on — survives a hide/show round trip.
     setVisible: (visible) => { el.style.display = visible ? '' : 'none'; },
     destroy: () => {
+      stopFade();
       stopDragging();
       el.remove();
     },

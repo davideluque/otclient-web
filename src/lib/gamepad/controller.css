@@ -7,7 +7,7 @@
 [data-pad-dialog] .gp-title { flex:none; margin-bottom:calc(6*var(--gp-u)); white-space:normal }
 [data-pad-dialog] > .gp-hints { order:9 }
 [data-pad-dialog] > .gp-button { margin-top:calc(6*var(--gp-u)) }
-[data-pad-dialog] output { display:block; flex:none; min-height:1.5em; color:var(--gp-soft); overflow-wrap:anywhere }
+[data-pad-dialog] output { display:block; flex:none; min-height:1.5em; color:var(--gp-soft); overflow-wrap:break-word; overflow-wrap:anywhere }
 [data-pad-dialog] p { flex:none }
 .pad-actions { display:flex; flex:none; flex-wrap:wrap; margin:calc(8*var(--gp-u)) calc(-8*var(--gp-u)) 0 0 }
 .pad-actions .gp-button { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
@@ -50,7 +50,7 @@
 
 .phrase-buttons, .phrase-row { display:flex; flex-wrap:wrap }
 [data-pad-dialog] h3 { margin:calc(6*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(19*var(--gp-u)) }
-.phrase-buttons .gp-button, .phrase-row .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:anywhere }
+.phrase-buttons .gp-button, .phrase-row .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 
 .pad-active .container-pane [data-pad-focused] { border: 2px solid #ffda62; }
 .pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }
@@ -60,8 +60,8 @@
 .pad-loot-help { max-width:16em; margin-top:6px; color:#e8e2cc; font:.75rem/1.25 system-ui,sans-serif; }
 .pad-loot-help ul { list-style:none; margin:0; padding:0 }
 .pad-loot-help li { margin-top:2px; white-space:nowrap }
-.pad-loot-help .pad-loot-item { color:#ffda62; font-weight:600; overflow-wrap:anywhere }
-.pad-loot-help .pad-loot-switch { color:#c8c2ad; margin-bottom:2px; overflow-wrap:anywhere }
+.pad-loot-help .pad-loot-item { color:#ffda62; font-weight:600; overflow-wrap:break-word; overflow-wrap:anywhere }
+.pad-loot-help .pad-loot-switch { color:#c8c2ad; margin-bottom:2px; overflow-wrap:break-word; overflow-wrap:anywhere }
 .pad-loot-help .pad-loot-main li { font-size:1.05em; font-weight:600 }
 .pad-loot-help .pad-loot-minor { color:#c8c2ad; font-size:.9em }
 .pad-badge { display:inline-block; min-width:1.3em; padding:0 .3em; border:1px solid #b9b39f; border-radius:.65em;
@@ -83,11 +83,11 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .npc-talk { z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12px); width:min(calc(680*var(--gp-u)),92vw) }
 .tv-layout .npc-talk { bottom:5vh }
 .npc-talk-log { max-height:9em; overflow:hidden; margin-bottom:calc(10*var(--gp-u)); padding-bottom:calc(10*var(--gp-u)); border-bottom:1px solid var(--gp-divider) }
-.npc-talk-log p { margin:.1em 0; overflow-wrap:anywhere }
+.npc-talk-log p { margin:.1em 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 .npc-talk-log .own, .npc-talk-log .own b { color:var(--gp-soft); font-weight:500 }
 .npc-talk-log .npc > b:first-child { color:var(--gp-gold) }
 .npc-talk-answers { display:flex; flex-wrap:wrap; margin-right:calc(-10*var(--gp-u)) }
-.npc-talk-answers button { max-width:100%; min-height:calc(42*var(--gp-u)); margin:0 calc(10*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:anywhere }
+.npc-talk-answers button { max-width:100%; min-height:calc(42*var(--gp-u)); margin:0 calc(10*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 
 /* Aiming "Use with…" (#749): a small line at the bottom, the ring is in the world. */
 .use-with-aiming .use-with-hint, .use-with-aiming .container-pane { display:none !important }

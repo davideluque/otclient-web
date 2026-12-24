@@ -1,3 +1,4 @@
+import { watchFade } from '../ui/gamePanel';
 import type { GameClient } from '../net/common/GameClient';
 import type { OutfitWindow, PlayerOutfit } from '../net/common/types';
 import type { SpriteAtlas } from '../spriteAtlas';
@@ -33,15 +34,19 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes.OutfitWindow;
   let panel: HTMLDialogElement | null = null;
-  function close() { panel?.remove(); panel = null; }
+  let stopFade = () => {};
+  function close() { stopFade(); panel?.remove(); panel = null; }
   function show({current,first,last,canApply}: OutfitWindow) {
     close();
     if (last < first) return;
     const outfit = {...current,lookType:Math.max(first,Math.min(last,current.lookType))};
     panel = document.createElement('dialog');
     panel.setAttribute('aria-label','Change outfit');
-    panel.style.cssText = 'color:#eee;background:#22232c;border:1px solid #777;border-radius:10px;padding:1rem;max-height:85vh;overflow:auto;font:1rem system-ui';
+    panel.className = 'outfit-dialog gp-panel gp-list';
+    panel.style.cssText = 'display:block;margin:auto;max-height:85vh';
+    stopFade = watchFade(panel);
     const title = document.createElement('h2');
+    title.className = 'gp-title';
     title.textContent = 'Change outfit';
     const preview = document.createElement('canvas');
     preview.style.cssText = 'width:6em;image-rendering:pixelated;margin:auto';
@@ -53,6 +58,7 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
       panel?.appendChild(el);
     };
     const styles = document.createElement('select');
+    styles.className = 'gp-field';
     styles.setAttribute('aria-label','Outfit');
     for (let id = first; id <= last; id++) styles.add(new Option('Style ' + (id-first+1),String(id)));
     styles.disabled = !canApply;
@@ -61,12 +67,15 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null)
     row('Outfit',styles);
     for (const part of ['head','body','legs','feet'] as const) {
       const input = document.createElement('input');
+      input.className = 'gp-range';
       input.type = 'range'; input.min = '0'; input.max = '132'; input.value = String(outfit[part]);
       input.disabled = !canApply;
       input.oninput = () => { outfit[part] = Number(input.value); drawPreview(preview,outfit,atlas()); };
       row(part[0].toUpperCase()+part.slice(1),input);
     }
     const apply = document.createElement('button'), cancel = document.createElement('button');
+    apply.className = cancel.className = 'gp-button';
+    cancel.style.marginLeft = '8px';
     apply.disabled = !canApply;
     if (!canApply) {
       const reason = document.createElement('p');

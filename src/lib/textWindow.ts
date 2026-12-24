@@ -1,3 +1,4 @@
+import { watchFade } from './ui/gamePanel';
 import { makeDraggable } from './draggable';
 
 export interface TextWindowContent {
@@ -25,32 +26,32 @@ function ensureStyles(): void {
   style.textContent = `
     .text-window { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 62; display: none;
       align-items: center; justify-content: center; background: rgba(0,0,0,.55);
-      font-family: system-ui, sans-serif; }
+      font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum"; }
     .text-window.open { display: flex; }
     .text-window .card { width: min(88vw, 380px); max-height: min(70vh, 520px);
       display: flex; flex-direction: column; overflow: hidden;
-      background: rgba(24,22,17,.98); color: #e8e0cf; border: 1px solid #777;
-      border-radius: 10px; }
+      background: var(--gp-surface); color: var(--gp-text); border: 1px solid var(--gp-frame);
+      border-radius: 4px; }
     .text-window .head { display: flex; align-items: center; justify-content: space-between;
-      padding: 9px 12px; border-bottom: 1px solid #4b463d; font-size: .84rem; }
-    .text-window .head button { background: none; border: 0; color: #aaa;
+      padding: 9px 12px; font-weight: 700; color: var(--gp-gold); font-family: var(--gp-title-font); border-bottom: 1px solid var(--gp-divider); font-size: 0.94rem; }
+    .text-window .head button { background: none; border: 0; color: var(--gp-soft);
       font-size: 1rem; padding: 2px 6px; cursor: pointer; }
-    .text-window .content { overflow: auto; padding: 14px; white-space: pre-wrap;
-      overflow-wrap: anywhere; font-family: Georgia, serif; font-size: .88rem;
+    .text-window .content { padding: 14px; white-space: pre-wrap;
+      overflow-wrap: break-word; overflow-wrap: anywhere; font-family: var(--gp-title-font); font-size: 0.99rem;
       line-height: 1.5; min-height: 90px; }
     .text-window textarea.content { box-sizing: border-box; width: calc(100% - 28px);
-      margin: 14px; resize: vertical; background: #15130f; color: #e8e0cf;
-      border: 1px solid #5b554b; border-radius: 6px; outline: none; }
-    .text-window .writer { padding: 0 14px 12px; color: #999;
-      font-size: .72rem; text-align: right; }
+      margin: 14px; resize: vertical; background: var(--gp-sunken); color: var(--gp-text);
+      border: 1px solid var(--gp-frame); border-radius: 4px; outline: none; }
+    .text-window .writer { padding: 0 14px 12px; color: var(--gp-soft);
+      font-size: 0.81rem; text-align: right; }
     .text-window .actions { display: none; justify-content: flex-end;
       padding: 0 14px 14px; }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .text-window .actions > * + * { margin-left: 8px; }
     .text-window.editable .actions { display: flex; }
     .text-window .actions button { min-height: 34px; padding: 0 14px;
-      border: 1px solid #777; border-radius: 7px; background: #333;
-      color: #eee; font: inherit; cursor: pointer; }
+      border: 1px solid var(--gp-frame); border-radius: 4px; background: var(--gp-raised);
+      color: var(--gp-text); font: inherit; cursor: pointer; }
     .text-window .actions .save { border-color: #6d965c; background: #294326; }
   `;
   document.head.appendChild(style);
@@ -60,7 +61,7 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
   ensureStyles();
   const el = document.createElement('div');
   el.className = 'text-window';
-  el.innerHTML = `<div class="card"><div class="head"><span></span><button type="button" aria-label="Close">✕</button></div><div class="content"></div><div class="writer"></div><div class="actions"><button type="button" class="cancel">Cancel</button><button type="button" class="save">Save</button></div></div>`;
+  el.innerHTML = `<div class="card"><div class="head"><span></span><button type="button" aria-label="Close">✕</button></div><div class="content gp-list"></div><div class="writer"></div><div class="actions"><button type="button" class="cancel">Cancel</button><button type="button" class="save">Save</button></div></div>`;
   parent.appendChild(el);
   const card = el.querySelector('.card') as HTMLElement;
   const head = el.querySelector('.head') as HTMLElement;
@@ -72,6 +73,7 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
   const save = actions.querySelector('.save') as HTMLButtonElement;
   const stopDragging = makeDraggable(card, head);
 
+  let stopFade = watchFade(content);
   let currentSave: ((text: string) => void) | undefined;
 
   const close = (): void => el.classList.remove('open');
@@ -93,7 +95,8 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
       const replacement = next.onSave
         ? document.createElement('textarea')
         : document.createElement('div');
-      replacement.className = 'content';
+      replacement.className = 'content gp-list';
+      replacement.dataset.padScroll = '';
       if (replacement instanceof HTMLTextAreaElement) {
         replacement.value = next.text;
         if (next.maxLength !== undefined) replacement.maxLength = next.maxLength;
@@ -102,6 +105,8 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
       }
       content.replaceWith(replacement);
       content = replacement;
+      stopFade();
+      stopFade = watchFade(content);
       writer.textContent = next.writer ? `— ${next.writer}` : '';
       save.disabled = false;
       el.classList.toggle('editable', Boolean(next.onSave));
@@ -110,6 +115,7 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
     },
     close,
     destroy: () => {
+      stopFade();
       stopDragging();
       el.remove();
     },

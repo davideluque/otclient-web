@@ -274,7 +274,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (top !== scope) { scope?.removeAttribute('data-pad-top'); top?.setAttribute('data-pad-top',''); }
       scope = top;
       dirty = false;
-      guide.hidden = !scope || scope.matches('.gp-panel') || scope.dataset.padInput !== undefined; // These carry their own hints.
+      guide.hidden = !scope || scope.matches('[data-pad-dialog]') || scope.dataset.padInput !== undefined || !!scope.querySelector('.gp-hints'); // These carry their own hints.
       document.documentElement.classList.toggle('tv-modal-open', !!scope);
     }
     return scope;
@@ -414,8 +414,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // Only a new press or stick push counts: a held shoulder must not fight the mouse.
     if (pad && padUse.sample(snapshot ? snapshot.pressed : rawPressed(pad), snapshot ? [snapshot.left, snapshot.right] : [])) input.padUsed();
     if (wizard && pad) { wizard.sample(pad, now); return; }
-    if (snapshot && ui?.matches('.full-chat') && Math.abs(snapshot.right[1]) > .35) {
-      const history = ui.querySelector<HTMLElement>('.full-chat-messages');
+    if (snapshot && ui && Math.abs(snapshot.right[1]) > .35) {
+      const history = ui.querySelector<HTMLElement>('[data-pad-scroll]');
       if (history) history.scrollTop += snapshot.right[1] * Math.min(50, now - lastSample) * .7;
     }
     lastSample = now;

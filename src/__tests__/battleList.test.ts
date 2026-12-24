@@ -25,6 +25,28 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
+  it('brings the target back into view for a controller when the creatures change places', () => {
+    const list = createBattleList({onSelect: vi.fn()});
+    const entriesEl = list.el.querySelector<HTMLElement>('.entries')!;
+    const box = (top: number, height: number) => ({top, height, bottom: top + height} as DOMRect);
+    entriesEl.getBoundingClientRect = () => box(0,100);
+    const rat = {id:7, name:'Rat', healthPercent:100, targeted:true};
+    list.setEntries([rat]);
+    const row = list.el.querySelector<HTMLElement>('[data-id="7"]')!;
+    const sorted = (top: number) => { row.getBoundingClientRect = () => box(top,30); entriesEl.scrollTop = 0; list.setEntries([rat]); return entriesEl.scrollTop; };
+    expect(sorted(200)).toBe(0); // A mouse or finger scrolls the list itself.
+    document.documentElement.classList.add('pad-input');
+    try {
+      expect(sorted(50)).toBe(0);
+      expect(sorted(200)).toBe(165);
+      expect(sorted(68)).toBe(0); // The last row of a list that ends here is not faded.
+      Object.defineProperties(entriesEl, {clientHeight: {value:100}, scrollHeight: {value:300}});
+      entriesEl.style.fontSize = '16px';
+      expect(sorted(50)).toBe(0);
+      expect(sorted(68)).toBe(33);
+    } finally { document.documentElement.classList.remove('pad-input'); list.destroy(); }
+  });
+
   it('keeps the pressed row and its child when health, markers, and sorting refresh', () => {
     const onSelect = vi.fn();
     const list = createBattleList({onSelect});

@@ -69,7 +69,7 @@ In menus, ✕ selects and ○ goes back. The line at the bottom of a panel names
 | L1 / R1 | Previous / next section |
 | ○ | Closes Settings |
 
-The remote's arrow keys and a keyboard work the same way; as they have no L1 and R1, Up from the first setting goes to the section tabs, where Left and Right change section and Down goes back in. One or two sentences under the list explain the selected setting. Returning from calibration, the button test or Controller spells lands on the setting it was opened from. On the on-screen keyboard □ deletes, △ is a space, Options is Done and ○ cancels. In full chat, move the right stick up or down to scroll messages. The PS button belongs to the system.
+The remote's arrow keys and a keyboard work the same way; as they have no L1 and R1, Up from the first setting goes to the section tabs, where Left and Right change section and Down goes back in. One or two sentences under the list explain the selected setting. Returning from calibration, the button test or Controller spells lands on the setting it was opened from. On the on-screen keyboard □ deletes, △ is a space, Options is Done and ○ cancels. The right stick scrolls long text: chat messages, the changelog, a book or a sign. Where nothing else can be selected, Up and Down scroll it too. The PS button belongs to the system.
 
 | Game menu | What you can do |
 |---|---|

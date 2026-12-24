@@ -103,12 +103,13 @@ export function updateFade(list: HTMLElement): void {
 export function watchFade(list: HTMLElement): () => void {
   const update = () => updateFade(list);
   list.addEventListener('scroll', update, { passive: true });
+  list.addEventListener('input', update); // A letter being written has no rows.
   const rows = new MutationObserver(update);
   rows.observe(list, { childList: true, subtree: true });
   // Opening a hidden list and a larger text size both change the list's size.
   const size = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
   size?.observe(list);
-  return () => { list.removeEventListener('scroll', update); rows.disconnect(); size?.disconnect(); };
+  return () => { list.removeEventListener('scroll', update); list.removeEventListener('input', update); rows.disconnect(); size?.disconnect(); };
 }
 
 /** Keeps the selected row in the middle of a long list, clear of the fades. */

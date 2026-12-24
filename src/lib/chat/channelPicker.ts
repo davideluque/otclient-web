@@ -1,3 +1,4 @@
+import { watchFade } from '../ui/gamePanel';
 import type { ChatChannelInfo } from '../net/common/types';
 
 /**
@@ -29,23 +30,24 @@ function ensureStyles(): void {
   style.textContent = `
     .chat-channel-picker {
       flex: 1; min-height: 0; display: flex; flex-direction: column;
-      padding: 10px 12px; overflow-y: auto; color: #e0e0e0;
+      padding: 10px 12px; color: var(--gp-text);
     }
     .chat-channel-picker > * + * { margin-top: 8px; }
-    .chat-channel-picker h2 { margin: 0; font-size: 0.9rem; font-weight: 600; }
+    .chat-channel-picker h2 { margin: 0; color: var(--gp-gold); font-family: var(--gp-title-font); font-size: 1.01rem; font-weight: 600; }
     .chat-channel-picker .chat-channel-list { display: flex; flex-direction: column; }
+    .chat-channel-picker .chat-channel-list button { flex: none; }
     .chat-channel-picker .chat-channel-list > * + * { margin-top: 4px; }
-    .chat-channel-picker .chat-channel-status { color: #9a9a9a; font-size: 0.8rem; }
+    .chat-channel-picker .chat-channel-status { color: var(--gp-soft); font-size: 0.9rem; }
     .chat-channel-picker button {
-      background: #222; color: #e0e0e0; border: 1px solid #444; border-radius: 6px;
-      padding: 8px 12px; min-height: 40px; text-align: left; cursor: pointer; font-size: 0.85rem;
+      background: var(--gp-raised); color: var(--gp-text); border: 1px solid var(--gp-frame); border-radius: 4px;
+      padding: 8px 12px; min-height: 40px; text-align: left; cursor: pointer; font-size: 0.95rem;
     }
-    .chat-channel-picker button:focus-visible { outline: 2px solid #ddd; outline-offset: 1px; }
+    .chat-channel-picker button:focus-visible { outline: 2px solid var(--gp-selected); outline-offset: 1px; }
     .chat-channel-picker .chat-channel-private { display: flex; }
     .chat-channel-picker .chat-channel-private > * + * { margin-left: 6px; }
     .chat-channel-picker .chat-channel-private input {
-      flex: 1; min-width: 0; background: #111; color: #eee; border: 1px solid #444;
-      border-radius: 6px; padding: 8px 10px; font-size: 16px; outline: none;
+      flex: 1; min-width: 0; background: var(--gp-sunken); color: var(--gp-text); border: 1px solid var(--gp-frame);
+      border-radius: 4px; padding: 8px 10px; font-size: 16px; outline: none;
     }
     .chat-channel-picker .chat-channel-private button { text-align: center; }
   `;
@@ -68,7 +70,8 @@ export function createChannelPicker(actions: ChatChannelActions, done: () => voi
   title.textContent = 'Open a channel';
 
   const list = document.createElement('div');
-  list.className = 'chat-channel-list';
+  list.className = 'chat-channel-list gp-list';
+  const stopFade = watchFade(list);
   const status = document.createElement('div');
   status.className = 'chat-channel-status';
   status.textContent = 'Loading channels…';
@@ -138,6 +141,7 @@ export function createChannelPicker(actions: ChatChannelActions, done: () => voi
     el,
     destroy: () => {
       destroyed = true;
+      stopFade();
       el.remove();
     },
   };

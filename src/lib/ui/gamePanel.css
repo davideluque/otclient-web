@@ -15,7 +15,7 @@ html.tv-layout[data-tv-text-size="1"] { --gp-u:calc(100vw / 1420) }
 html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 /* Big screen chosen on a phone: in a panel, a share of so small a page would be unreadable. */
 @media (max-width:899px), (max-height:499px) {
-  .tv-layout .gp-panel, .tv-layout .skill-pane, .tv-layout .tv-button-guide { --gp-u:1px }
+  .tv-layout .gp-panel, .tv-layout .skill-pane, .tv-layout .battle-list, .tv-layout .tv-button-guide { --gp-u:1px }
 }
 
 .gp-panel { position:fixed; box-sizing:border-box; display:flex; flex-direction:column;
@@ -89,6 +89,14 @@ html:not(.pad-input) .gp-hints { display:none }
 .gp-panel .gp-button[aria-pressed=true]:focus, .pad-active .gp-panel .gp-button[aria-pressed=true]:focus { background:var(--gp-key-edge) }
 .gp-field { box-sizing:border-box; min-height:44px; padding:0 calc(12*var(--gp-u)); background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:var(--gp-text); font:inherit }
 .pad-input .gp-touch { display:none }
+
+/* Buttons and fields do not take over the font of the pane they are in. */
+.battle-list button, .vip-list button, .vip-list input, .full-chat button, .full-chat input, .spell-customizer button { font-family:inherit; font-weight:inherit }
+
+/* A plain slider in the panel colours (Outfit). */
+.gp-range { height:44px; margin:0; appearance:none; -webkit-appearance:none; background:transparent }
+.gp-range::-webkit-slider-runnable-track { box-sizing:border-box; height:calc(8*var(--gp-u)); background:var(--gp-sunken); border:1px solid var(--gp-key-edge); border-radius:2px }
+.gp-range::-webkit-slider-thumb { -webkit-appearance:none; width:calc(10*var(--gp-u)); height:calc(20*var(--gp-u)); margin-top:calc(-7*var(--gp-u)); background:var(--gp-text); border:0; border-radius:2px }
 
 /* Who is talking stands out, what the server tells you steps back. */
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }

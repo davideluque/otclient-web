@@ -292,10 +292,18 @@ export function padInputTo(scope: HTMLElement, input: PadInput, repeat = false, 
     && !scope.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input', { cancelable: true, detail: { input, repeat, keys } }));
 }
 
+/** Text without buttons in it (changelog, a book) moves by a part of what is in view. */
+function scrollText(scope: HTMLElement, by: 1 | -1): boolean {
+  const text = scope.querySelector<HTMLElement>('[data-pad-scroll]');
+  if (!text) return false;
+  text.scrollTop += by * text.clientHeight / 4;
+  return true;
+}
 export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true, repeat = false): void {
   if (padInputTo(scope, action === 'activate' ? action : (['up','right','down','left'] as const)[action], repeat, !fromPad)) return;
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);
-  if (!items.length) return;
+  const vertical = action === Direction.North || action === Direction.South;
+  if (!items.length) { if (vertical) scrollText(scope, action === Direction.South ? 1 : -1); return; }
   const origin = document.activeElement === document.body ? gridOrigin.get(scope) : document.activeElement;
   const logicalOrigin = origin instanceof HTMLElement ? representedField.get(origin) ?? origin : null;
   const index = logicalOrigin ? items.indexOf(logicalOrigin) : -1;
@@ -328,6 +336,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
       return;
     }
     const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action, scope.classList.contains('phrase-grid'));
+    if (vertical && (next === index || items.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
     if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
     follow(items[next]);
   }

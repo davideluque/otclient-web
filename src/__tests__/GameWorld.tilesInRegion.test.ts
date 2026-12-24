@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { DatAttr, type ThingType } from '../lib/dat';
 import { GameWorld } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { MapTile } from '../lib/net/common/types';
@@ -95,6 +96,23 @@ describe('GameWorld.tilesInRegion', () => {
 
     const [tile] = [...world.tilesInRegion(3, 3, 3, 3, 7)];
     expect(tile.flags).toBe(0);
+  });
+
+  it('paints what was put down last over what lay there before', () => {
+    const [floor, carpet, archway, bookcase, book] = [6388, 8698, 1209, 2435, 2837];
+    const world = new GameWorld(new GameProtocol());
+    world.setDatIndex(new Map([
+      [floor, DatAttr.Ground], [carpet, DatAttr.GroundBorder], [archway, DatAttr.OnTop],
+      [bookcase, DatAttr.NotWalkable], [book, DatAttr.Pickupable],
+    ].map(([id, attr]) => [id, { id, attrs: new Map([[attr, true]]) } as unknown as ThingType])));
+    // The server lists ground and top items upwards, then the rest from the newest down.
+    const sent = [floor, carpet, archway, book, bookcase];
+    seed(world, mkTile(949, 955, 7, sent));
+
+    const [tile] = [...world.tilesInRegion(949, 955, 949, 955, 7)];
+    expect(tile.items.map((item) => item.clientId)).toEqual([floor, carpet, archway, bookcase, book]);
+    // Stack positions on the wire keep counting in the server's order.
+    expect(world.getTile(949, 955, 7)?.items.map((item) => item.id)).toEqual(sent);
   });
 
   it('yields nothing when the region contains no live tiles', () => {

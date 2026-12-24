@@ -300,6 +300,18 @@ export class GameWorld {
     return i;
   }
 
+  /**
+   * A tile's items from the bottom up. The server lists down items newest
+   * first, so what was put on top of a table would paint underneath it.
+   */
+  private paintOrder(items: MapTile['items']): MapTile['items'] {
+    if (!this.datIndex) return items;
+    const down = items.findIndex((item) => this.topOrder(item.id) >= 4);
+    // Nothing to turn around with fewer than two down items.
+    if (down < 0 || down >= items.length - 1) return items;
+    return [...items.slice(0, down), ...items.slice(down).reverse()];
+  }
+
   /** Stack position selected by a ground-item move. The first down item
    * sits after ground, top items, and creatures in server order. */
   topDownItemStackPos(tile: MapTile): number | null {
@@ -573,6 +585,7 @@ export class GameWorld {
    * already the client-side dat IDs, so `clientId` maps 1:1 from
    * `item.id`. `flags` and `floorChange` are absent on the wire —
    * synthesised as `0` / `undefined`; `renderTile` reads neither.
+   * Items come in paint order, not in the server's stack order.
    *
    * Creatures aren't yielded here — they need outfit-tint rendering
    * via `renderPlayer`, which is its own concern (separate PR).
@@ -589,7 +602,7 @@ export class GameWorld {
         y: tile.y,
         z: tile.z,
         flags: 0,
-        items: tile.items.map((item) => ({
+        items: this.paintOrder(tile.items).map((item) => ({
           clientId: item.id,
           count: item.count,
         })),

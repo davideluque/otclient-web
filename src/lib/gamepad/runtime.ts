@@ -88,8 +88,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
-  let bendWalk = false;
-  try { bendWalk = localStorage.getItem('jamera.controller.bendWalk') === 'true'; } catch { /* Device storage may be unavailable. */ }
+  // A flick can start and end between two looks of the walk controller: such a diagonal still owes its step.
+  let unseenDiagonal: WalkDirection | null = null;
+  let diagonalTaps: WalkDirection[] = [];
   let classic = getClassicSticks();
   const layouts = { classic: loadGestures(true), standard: loadGestures(false) };
   let gestures = classic ? layouts.classic : layouts.standard;
@@ -294,7 +295,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { padKeys.clear(); remoteKeys.clear(); state = idle(); dirty = true; markPlaying(); }
+  function reset() { padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; state = idle(); dirty = true; markPlaying(); }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
@@ -379,9 +380,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     editor?.close();
     editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures, returnTo);
   }
+  function openSheet(returnTo?: HTMLElement) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures, returnTo); }
   function showSheet() {
     if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
-    else if (!currentScope()) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures); }
+    else if (!currentScope()) openSheet();
   }
   let lastSample = 0;
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
@@ -430,7 +432,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (lootPanes?.looting && bodies?.monsterFirst()) lootPanes.leave();
     const focusedPane = activePane();
     const body = ui || !combat || focusedPane ? null : bodies?.next() ?? null;
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, bendWalk, !!body);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', words, now, repeatSlots, gestures, !!body);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
       next.pressed.has('cross') && !state.pressed.has('cross')) focusedPane.armPrimary?.();
     if (next.pressed.has('circle') && !state.pressed.has('circle')) {
@@ -477,6 +479,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
     const confirms = ui?.dataset.padR3 !== undefined && next.pressed.has('r3') && !state.pressed.has('r3')
       && state.connected && snapshot !== null && Math.hypot(...snapshot.right) < STICK_REST;
+    if (next.held !== state.held) {
+      if (unseenDiagonal !== null && next.mode === 'game') diagonalTaps.push(unseenDiagonal);
+      unseenDiagonal = next.held !== null && next.held >= 4 ? next.held : null;
+    }
     state = next;
     if (confirms && ui) {
       focusAction(ui, 'activate');
@@ -596,7 +602,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const snapshot = normalize(pad,profile);
     const now = performance.now();
     state = state.mode === 'pane' ? transferPaneFocus(state,snapshot,now)
-      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures,bendWalk);
+      : mapFrame(state,snapshot,'pane',words,now,repeatSlots,gestures);
   }
   function leave(notice: boolean) {
     lootPanes?.destroy(); lootPanes = null; panes.length = 0;
@@ -620,12 +626,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Check the physical direction without consuming button edges before the next gamepad frame.
       // Use the mode a frame would choose now: a modal or pane may have changed since the last frame.
       const mode = currentScope() || !combat ? 'ui' : activePane() ? 'pane' : 'game';
-      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures, bendWalk).held === dir;
+      return mapFrame(state, normalize(pad,profile), mode, words, performance.now(), repeatSlots, gestures).held === dir;
     },
-    get bendWalk() { return bendWalk; },
-    setBendWalk(on: boolean) {
-      bendWalk = on;
-      try { localStorage.setItem('jamera.controller.bendWalk', String(on)); } catch { /* Applied for this session. */ }
+    /** Diagonals that came and went since the last call. Call it at every look at heldDirection. */
+    takeTaps() {
+      const taps = diagonalTaps;
+      diagonalTaps = []; unseenDiagonal = null;
+      return taps;
     },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     /**
@@ -692,7 +699,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     get padInput() { return input.pad; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
     showSpellTip() { spellTip.showAgain(); },
-    useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester, stampMenu,
+    useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester, stampMenu,
     destroy() {
       leave(false); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');

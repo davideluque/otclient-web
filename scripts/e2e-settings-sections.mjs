@@ -206,6 +206,13 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await tap(page,0);
     };
     await tap(page,5); await tap(page,5);
+    await openRow('See all the controls');
+    const controls = await inFront('Controller layout','○Close');
+    await expect(controls).toContainText('With L2 · Walk diagonally');
+    await shot('controls-from-settings');
+    await tap(page,1);
+    await expect(controls).toHaveCount(0);
+    await expect(selected(settings)).toContainText('See all the controls');
     await openRow('Calibrate controller');
     await inFront('Calibrate controller',null);
     await page.waitForTimeout(500); // it waits for a pad at rest first

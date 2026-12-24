@@ -239,7 +239,8 @@ describe('the full layout (Create)', () => {
     expect(area(panel, 'cross')).toEqual(['✕', '·exura', 'L1exura gran', 'L2—', 'L1 + L2—']);
     expect(area(panel, 'r1')).toEqual(['R1', '·utamo vita', 'L1Target next monster', 'L2—', 'L1 + L2—']);
     expect(area(panel, 'rstick')).toEqual(['R3', 'Press · Interact with tile', 'Hold · Tile actions', 'L1 + R3 · Focus next pane']);
-    expect(area(panel, 'rdir')).toEqual(['Right stick', '↑ Face north', '→ Face east', '↓ Face south', '← Face west']);
+    expect(area(panel, 'rdir')).toEqual(['Right stick', '↑ Face north', '→ Face east', '↓ Face south', '← Face west', 'With L2 · Walk diagonally']);
+    expect(area(panel, 'dpad')).toEqual(['D-pad · Left stick', 'Walk', 'Two D-pad directions · Walk diagonally']);
     expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Target next monster', 'Hold · Stop attacking', 'L1 + L3 · Inventory']);
     expect(area(panel, 'centre')).toContain('Create · This layout');
     expect(document.activeElement?.textContent).toBe('Close');
@@ -252,12 +253,22 @@ describe('the full layout (Create)', () => {
     expect(area(panel, 'rstick')).toEqual(['RS', 'Press · Target next monster', 'Hold · —', 'LB + RS · Target next monster']);
     expect(area(panel, 'lstick')).toEqual(['LS', 'Press · Stop attacking', 'Hold · —', 'LB + LS · Stop attacking']);
     expect(area(panel, 'cross')[0]).toBe('A');
+    expect(area(panel, 'rdir')).toContain('With LT · Walk diagonally');
     expect(area(panel, 'centre')).toContain('View · This layout');
     expect(area(panel, 'centre').some(line => line.startsWith('Touchpad'))).toBe(false);
     setFamilyChoice('playstation');
     expect(area(panel, 'cross')[0]).toBe('✕');
     panel.close();
   });
+});
+
+it('the list of controls opened from Settings goes back to its row', () => {
+  const row = document.body.appendChild(document.createElement('button'));
+  const panel = openPadLayout(loadBindings(), undefined, defaultGestures(false), row);
+  expect(document.activeElement).not.toBe(row);
+  panel.close();
+  expect(document.activeElement).toBe(row);
+  row.remove();
 });
 
 describe('the one-time spell sets tip', () => {

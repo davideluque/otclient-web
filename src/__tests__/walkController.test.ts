@@ -499,3 +499,128 @@ describe('manual diagonal steps (#504)', () => {
     } finally { walker.destroy(); server.destroy(); }
   });
 });
+
+describe('walking into something solid (#849)', () => {
+  const solidEastOf = (x: number) => (to: { x: number; y: number }) => to.x === x + 1 && to.y === 100;
+
+  it('turns the character towards it, still asks the server, and says that no step should be drawn', () => {
+    const { client, world, sent } = makeFakes();
+    const drawn: boolean[] = [];
+    let held: Direction | null = Direction.East;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, facing: () => Direction.South,
+      solidAhead: solidEastOf(100), onStepSent: (_dir, _now, solid) => drawn.push(!solid),
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      held = null;
+      expect(sent).toEqual([ClientOp.TurnEast, ClientOp.MoveEast]);
+      expect(drawn).toEqual([false]);
+    } finally { walker.destroy(); }
+  });
+
+  it('does not turn a character that faces it already, and turns once while it is held', () => {
+    const { client, world, sent } = makeFakes();
+    let facing: number = Direction.East;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.East, facing: () => facing, solidAhead: solidEastOf(100),
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.MoveEast]);
+      // The server refuses; the facing it reports is the old one for a moment. Held on, it is asked again.
+      facing = Direction.South;
+      walker.cancel(Direction.South);
+      vi.advanceTimersByTime(200);
+      expect(sent).toEqual([ClientOp.MoveEast, ClientOp.TurnEast, ClientOp.MoveEast]);
+      walker.cancel(Direction.South);
+      vi.advanceTimersByTime(600);
+      expect(sent.filter((op) => op === ClientOp.TurnEast)).toHaveLength(1);
+      expect(sent.filter((op) => op === ClientOp.MoveEast).length).toBeGreaterThan(2);
+    } finally { walker.destroy(); }
+  });
+
+  it('a free tile is walked as before: no turn, and the step is drawn at once', () => {
+    const { client, world, sent } = makeFakes();
+    const drawn: boolean[] = [];
+    let held: Direction | null = Direction.West;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, facing: () => Direction.South,
+      solidAhead: solidEastOf(100), onStepSent: (_dir, _now, solid) => drawn.push(!solid),
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      held = null;
+      expect(sent).toEqual([ClientOp.MoveWest]);
+      expect(drawn).toEqual([true]);
+    } finally { walker.destroy(); }
+  });
+
+  it('looks from where the running step ends, and does not turn the character in the middle of a step', () => {
+    const { client, world, sent } = makeFakes();
+    const drawn: boolean[] = [];
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.East, facing: () => Direction.South, tickMs: 25,
+      solidAhead: solidEastOf(101), onStepSent: (_dir, _now, solid) => drawn.push(!solid),
+    });
+    try {
+      vi.advanceTimersByTime(200); // The first step and the one banked behind it.
+      expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveEast]);
+      expect(drawn).toEqual([true, false]);
+    } finally { walker.destroy(); }
+  });
+
+  it('a slow answer: the step banked behind one into a wall is not drawn either', () => {
+    const { client, world, sent } = makeFakes();
+    const drawn: boolean[] = [];
+    // One tile of wall; the tile behind it is free.
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.East, facing: () => Direction.East, tickMs: 25,
+      solidAhead: solidEastOf(100), onStepSent: (_dir, _now, solid) => drawn.push(!solid),
+    });
+    try {
+      vi.advanceTimersByTime(200);
+      expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveEast]);
+      expect(drawn).toEqual([false, false]);
+    } finally { walker.destroy(); }
+  });
+
+  it('turns again when the character has walked another way in between', () => {
+    const { client, world, sent } = makeFakes();
+    let facing: number = Direction.South;
+    let held: Direction | null = Direction.East;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, facing: () => facing,
+      solidAhead: (to) => to.x === 101, stepMs: () => 100,
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.TurnEast, ClientOp.MoveEast]);
+      walker.cancel(Direction.East);
+      // One step north along the wall, then east again, all within a second.
+      held = Direction.North;
+      vi.advanceTimersByTime(25);
+      world.playerY--;
+      world.selfSteps++;
+      facing = Direction.North;
+      held = null;
+      vi.advanceTimersByTime(300);
+      held = Direction.East;
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.TurnEast, ClientOp.MoveEast, ClientOp.MoveNorth, ClientOp.TurnEast, ClientOp.MoveEast]);
+    } finally { walker.destroy(); }
+  });
+
+  it('a diagonal into something solid turns nowhere', () => {
+    const { client, world, sent } = makeFakes();
+    let held: WalkDirection | null = 5; // south-east
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, facing: () => Direction.North, solidAhead: () => true,
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      held = null;
+      expect(sent).toEqual([ClientOp.MoveSouthEast]);
+    } finally { walker.destroy(); }
+  });
+});

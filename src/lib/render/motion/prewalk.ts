@@ -146,6 +146,22 @@ export function stepDestination(from: { x: number; y: number; z: number }, dir: 
 }
 
 /**
+ * A manual walk during a predicted route: the server drops the route
+ * and walks from its current tile, so the unconfirmed route tail is no
+ * longer where the character goes. Keep the confirmed steps —
+ * they're guaranteed correct and still playing out, and a manual
+ * step chains smoothly off the last one (review catch on #305);
+ * dropping them too would snap back to the delayed playout buffer.
+ * Also for a manual walk that is not drawn itself, because it leads
+ * into something solid (#849): the route ends on the server all the same.
+ */
+export function leaveRoute(pw: PrewalkState): void {
+  if (!pw.fromRoute) return;
+  pw.steps = pw.steps.filter((s) => s.confirmed);
+  pw.fromRoute = false;
+}
+
+/**
  * Predict the step a just-sent walk packet will cause. `anchor` is the
  * server-confirmed position, used only when the chain is empty; otherwise
  * the step continues from the previous prediction's target. Chained steps
@@ -161,16 +177,7 @@ export function beginStep(
   now: number,
   stepMs: number,
 ): void {
-  // A manual step during a predicted route: the server drops the route
-  // and walks from its current tile, so the unconfirmed route tail is no
-  // longer where this step continues from. Keep the confirmed steps —
-  // they're guaranteed correct and still playing out, and the manual
-  // step chains smoothly off the last one (review catch on #305);
-  // dropping them too would snap back to the delayed playout buffer.
-  if (pw.fromRoute) {
-    pw.steps = pw.steps.filter((s) => s.confirmed);
-    pw.fromRoute = false;
-  }
+  leaveRoute(pw);
   pruneFinishedConfirmed(pw, now);
   if (pw.steps.filter((s) => !s.confirmed).length >= PREWALK_MAX_PENDING) return;
   const last = pw.steps[pw.steps.length - 1];

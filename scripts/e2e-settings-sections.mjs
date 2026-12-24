@@ -295,7 +295,7 @@ test('a lost controller leaves Settings on a setting that still exists', async (
   await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
   await expect(selected(settings)).toContainText('Text size');
   await page.keyboard.press('ArrowDown'); // the remote goes on from there
-  await expect(selected(settings)).toContainText('Keep chat in view');
+  await expect(selected(settings)).toContainText('Health and mana bars');
 });
 
 test('every explanation fits its two lines at each TV text size', async ({page}, info) => {

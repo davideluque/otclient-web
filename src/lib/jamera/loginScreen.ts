@@ -144,7 +144,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   const client = new GameClient(proxyUrl, events, protocol);
   if (opts.proxyProbe) client.setProxyProbe(opts.proxyProbe);
 
-  const serverName = server?.selected;
+  // Names and worlds can be the same on two servers. The address alone, without what may follow it.
+  const { host, pathname } = new URL(proxyUrl, location.href);
+  const serverName = host + pathname;
+  /** The account whose player agreed to have it saved: for another one the choice is made anew. */
+  let savedFor: string | null = null;
   /** The character of this login played last: "Continue as". */
   let lastCharacter: PlayedCharacter | null = null;
   const explainRemember = () => { ui.rememberNote.hidden = !opts.remember?.password || !ui.remember.checked; };
@@ -158,6 +162,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       if (password) ui.passwordInput.value = saved.password ?? '';
       // Who saved only the account name before did not agree to a saved password.
       ui.remember.checked = !password || saved.password !== null;
+      savedFor = saved.account;
       if (saved.character?.server === serverName) lastCharacter = saved.character;
     }
     explainRemember();
@@ -205,8 +210,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.server.hidden = !server || next !== 'welcome' && next !== 'form';
     ui.container.classList.toggle('busy', next === 'busy');
     if (next === 'welcome') {
+      ui.forget.hidden = savedFor === null;
       const last = lastCharacter as PlayedCharacter;
-      const level = loadPlayed().find(c => c.name === last.name && c.world === last.world)?.level;
+      const level = loadPlayed().find(c => c.name === last.name && c.world === last.world && c.server === serverName)?.level;
       ui.continue.replaceChildren(characterLabel('Continue as ' + last.name, level === undefined ? '' : 'Level ' + level));
     }
     drawHints();
@@ -222,8 +228,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (!start) return;
     // A focused text field opens the keyboard of a phone or TV. The controller finds it by its mark.
     start.dataset.padStart = '';
-    // The death notice outlives the game and keeps the keys until it is closed.
-    if (!(start instanceof HTMLInputElement) && !document.activeElement?.closest('.death-dialog')) start.focus({ preventScroll: true });
+    // A notice about the end of the game stays over this page and keeps the keys until it is closed.
+    if (!(start instanceof HTMLInputElement) && !document.activeElement?.closest('.death-dialog,[data-pad-dialog],dialog,[role=dialog]')) start.focus({ preventScroll: true });
     const list = start.closest<HTMLElement>('.gp-list');
     if (list) keepInView(list, start);
   }
@@ -245,9 +251,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   });
   function remember(): void {
     if (!opts.remember || !ui.remember.checked) return;
+    savedFor = ui.accountInput.value;
     saveLogin({
       account: ui.accountInput.value, password: opts.remember.password ? ui.passwordInput.value : null,
-      character: lastCharacter && { ...lastCharacter, server: serverName },
+      character: lastCharacter,
     });
   }
   function cancelLogin(): void {
@@ -257,6 +264,16 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   }
   ui.cancel.addEventListener('click', cancelLogin);
   ui.back.addEventListener('click', goBack);
+  ui.forget.addEventListener('click', () => {
+    forgetLogin();
+    savedFor = lastCharacter = null;
+    ui.accountInput.value = '';
+    ui.passwordInput.value = '';
+    ui.remember.checked = false;
+    explainRemember();
+    knownLogin = false;
+    draw();
+  });
   ui.hints.addEventListener('pad-input', event => {
     if ((event as CustomEvent<PadInputDetail>).detail.input !== 'back') return;
     event.preventDefault();
@@ -366,6 +383,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     clearError(ui);
   });
   ui.form.addEventListener('input', giveUp);
+  ui.accountInput.addEventListener('input', () => {
+    if (savedFor === null || ui.accountInput.value === savedFor) return;
+    savedFor = null;
+    ui.remember.checked = false;
+    explainRemember();
+  });
   let queueTimer: ReturnType<typeof setInterval> | undefined;
   function stopCountdown(): void {
     clearInterval(queueTimer);
@@ -405,7 +428,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (state === 'in_game') {
       reconnector.entered();
       if (selectedCharacter) {
-        lastCharacter = { name: selectedCharacter.name, world: selectedCharacter.worldName };
+        lastCharacter = { name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName };
         rememberPlayed(lastCharacter);
         remember();
       }
@@ -480,7 +503,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         setCharacterSelectionDisabled(ui, false);
       }
     };
-    renderCharacterList(ui, characters, motd, enter);
+    renderCharacterList(ui, characters, loadPlayed().filter(c => c.server === serverName), motd, enter);
     select();
     if (reconnector.phase === 'trying' && !selectedCharacter) {
       reconnector.cancel(); // The server is back, and the player had not chosen yet.
@@ -556,7 +579,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     client,
     back: goBack,
     levelSeen(level) {
-      if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, level });
+      if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, level });
     },
     refresh: drawHints,
     unmount() {
@@ -581,6 +604,7 @@ interface UiHandles {
   choose: HTMLButtonElement;
   otherAccount: HTMLButtonElement;
   back: HTMLButtonElement;
+  forget: HTMLButtonElement;
   rememberRow: HTMLElement;
   rememberLabel: HTMLElement;
   remember: HTMLInputElement;
@@ -633,6 +657,7 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
     choose: container.querySelector('[data-role=choose]')!,
     otherAccount: container.querySelector('[data-role=other-account]')!,
     back: container.querySelector('[data-role=back]')!,
+    forget: container.querySelector('[data-role=forget]')!,
     rememberRow: container.querySelector('.login-remember')!,
     rememberLabel: container.querySelector('.login-remember span')!,
     remember: container.querySelector('input[name=remember]')!,
@@ -752,6 +777,7 @@ function characterLabel(name: string, detail: string): HTMLElement {
 function renderCharacterList(
   ui: UiHandles,
   characters: CharacterInfo[],
+  played: readonly PlayedCharacter[],
   motd: string | undefined,
   onSelect: (char: CharacterInfo) => void,
 ): void {
@@ -769,7 +795,6 @@ function renderCharacterList(
     ui.characterListEl.appendChild(motdEl);
   }
 
-  const played = loadPlayed();
   const known = (char: CharacterInfo) => played.find(p => p.name === char.name && p.world === char.worldName);
   const last = played.find(p => characters.some(c => c.name === p.name && c.worldName === p.world));
   const worlds = new Set(characters.map(c => c.worldName)).size;

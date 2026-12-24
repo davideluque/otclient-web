@@ -733,7 +733,7 @@ describe('coming back', () => {
   it('leaves the keys to the death notice', async () => {
     await firstTime(true);
     const notice = document.createElement('div');
-    notice.className = 'death-dialog';
+    notice.dataset.padDialog = '';
     const button = notice.appendChild(document.createElement('button'));
     document.body.appendChild(notice);
     button.focus();
@@ -741,6 +741,41 @@ describe('coming back', () => {
     expect(role('welcome').hidden).toBe(false);
     expect(document.activeElement).toBe(button);
     notice.remove();
+  });
+
+  it('erases the login from the welcome page', async () => {
+    await firstTime(true);
+    mounted.unmount();
+    mount();
+    role('forget').click();
+    expect(JSON.stringify({ ...localStorage })).not.toContain('pw');
+    expect(role('welcome').hidden).toBe(true);
+    expect([field('account').value, field('password').value, field('remember').checked]).toEqual(['', '', false]);
+    mounted.unmount();
+    mount();
+    expect(role('welcome').hidden).toBe(true);
+  });
+
+  it('asks again when another account is typed over the saved one', async () => {
+    await firstTime(true);
+    state('disconnected');
+    localStorage.removeItem('jamera.tv.character');
+    mounted.unmount();
+    mount();
+    expect(field('remember').checked).toBe(true);
+    field('account').value = '2';
+    field('account').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(field('remember').checked).toBe(false);
+  });
+
+  it('knows nobody of another server', async () => {
+    await firstTime(true);
+    mounted.unmount();
+    mounted = mountLoginScreen(root, { remember: { password: true }, proxyUrl: 'wss://other.example/ws' });
+    expect(role('welcome').hidden).toBe(true);
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada', 'Bo');
+    expect(role('characters').textContent).not.toContain('Last played');
   });
 
   it('has a Back button for the mouse in the list', async () => {

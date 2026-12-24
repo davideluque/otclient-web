@@ -9,11 +9,11 @@ export interface SavedLogin {
   account: string;
   password: string | null;
   /** Who this account played last, and on which server. */
-  character: { name: string; world: string; server?: string } | null;
+  character: PlayedCharacter | null;
 }
 
 /** A character played on this device, with what was last seen of it. */
-export interface PlayedCharacter { name: string; world: string; level?: number }
+export interface PlayedCharacter { name: string; world: string; server?: string; level?: number }
 
 export function loadLogin(): SavedLogin | null {
   try {
@@ -46,7 +46,7 @@ export function forgetLogin(): void {
   } catch { /* Nothing was saved. */ }
 }
 
-const same = (a: PlayedCharacter, b: PlayedCharacter) => a.name === b.name && a.world === b.world;
+const same = (a: PlayedCharacter, b: PlayedCharacter) => a.name === b.name && a.world === b.world && a.server === b.server;
 
 /** The last played first. */
 export function loadPlayed(): PlayedCharacter[] {

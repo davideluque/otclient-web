@@ -43,6 +43,16 @@ beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('WebSocket', FakeSocket); }
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('why the connection ended', () => {
+  it('does not call a login it cannot send an outage', async () => {
+    const protocol = new GameProtocol(), events = { onLoginError: vi.fn() };
+    vi.spyOn(protocol.login, 'buildLoginRequest').mockImplementation(() => { throw new Error('too long'); });
+    const client = new GameClient('ws://proxy', events, protocol);
+    await client.login('1', 'x'.repeat(500));
+    expect(client.getState()).toBe('disconnected');
+    expect(client.failure).toMatchObject({ refusal: 'final' });
+    expect(events.onLoginError).toHaveBeenCalledOnce();
+  });
+
   it('keeps the proxy close code of a refused game login', async () => {
     const { client, socket, events } = await enter(new GameProtocol());
     socket.onclose?.({ code: 1013, reason: 'limit' });

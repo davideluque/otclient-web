@@ -3,7 +3,7 @@ import { ParseError } from './parseError';
 import type { Texture } from 'pixi.js';
 import { parseDat, type DatFile, type ThingType } from './dat';
 import { resolveVersionNumber } from './clientVersion';
-import { withServerPiles } from './serverPiles';
+import { withServerItems } from './serverItems';
 import { parseSpr, releaseSprBuffer, type SprFile } from './spr';
 import {
   buildAtlasPages,
@@ -95,7 +95,7 @@ export async function buildSpriteAtlasSliced(datBuffer: ArrayBuffer, sprBuffer: 
 }
 
 function parseAtlasInputs(datBuffer: ArrayBuffer, sprBuffer: ArrayBuffer) {
-  const dat = withServerPiles(readAsset(datBuffer, 'Tibia.dat', (b) => parseDat(b, resolveVersionNumber())));
+  const dat = withServerItems(readAsset(datBuffer, 'Tibia.dat', (b) => parseDat(b, resolveVersionNumber())));
   const spr = readAsset(sprBuffer, 'Tibia.spr', parseSpr);
   return { dat, spr, referencedSpriteIds: collectReferencedSpriteIds(dat) };
 }

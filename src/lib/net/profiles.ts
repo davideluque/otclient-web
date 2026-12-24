@@ -26,6 +26,8 @@ export interface ProfileInfo {
   readonly loginScene?: true;
   /** Items this server sends with an amount although the asset set does not call them stackable. */
   readonly alsoStackable?: readonly number[];
+  /** Items this server has and the asset set only counts past: they show the placeholder. */
+  readonly withoutPicture?: readonly number[];
 }
 
 export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
@@ -35,6 +37,8 @@ export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
   '860-canary': {
     wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true,
     alsoStackable: [51380], // painted arrow
+    // Stronger mana potions, then the storm arrows.
+    withoutPicture: [53162, 53163, 53164, 53168, 53169, 53170, 53171, 53172],
   },
 };
 

@@ -3,14 +3,15 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { Container, Sprite, Texture } from 'pixi.js';
 import { buildPlaceholderAssets } from '../../scripts/lib/placeholderAssets';
 import { writeDat, type DatSpec } from '../../scripts/lib/assetWriter';
-import { parseThings, type ThingType } from '../lib/dat';
+import { parseThings, ThingCategory, type ThingType } from '../lib/dat';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/8.6/GameProtocol';
 import { CreatureSprites, drawCreatures } from '../lib/render/creatures';
 import { TileFloor } from '../lib/render/tileFloor';
 import { setItemAnimationFrame, spriteIndex, type AnimatedSprite } from '../lib/tileRenderer';
 import { CELLS_PER_SHEET } from '../lib/webAssets/manifest';
-import { missingTexture } from '../lib/webAssets/placeholder';
+import { diagnosticsText } from '../lib/diagnostics';
+import { MISSING_SPRITE, missingTexture, ThingIndex } from '../lib/webAssets/placeholder';
 import { SheetPriority, type LoadedSheet } from '../lib/webAssets/sheetStore';
 import { createStreamingAtlas, type SceneView } from '../lib/webAssets/streamingAtlas';
 
@@ -133,6 +134,12 @@ it('an unknown item, outfit, effect or missile shows the placeholder and never t
   expect(atlas.get(sprites.length + 1)).toBe(missingTexture());
   expect(atlas.get(0)).toBeNull();
   expect(load).not.toHaveBeenCalled();
+});
+
+it('notes a missing picture once', () => {
+  const index = new ThingIndex([], ThingCategory.Item);
+  expect([index.get(53162), index.get(53162)].map(thing => thing?.frameGroup.spriteIds)).toEqual([[MISSING_SPRITE], [MISSING_SPRITE]]);
+  expect(diagnosticsText().split('No picture for item 53162')).toHaveLength(2);
 });
 
 it('a creature is one sprite, keeps its last pose while the next one loads, and walks', async () => {

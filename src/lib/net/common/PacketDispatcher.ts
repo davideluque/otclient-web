@@ -1,4 +1,5 @@
-import { recordUnhandledOpcode } from '../../diagnostics';
+import { recordBrokenPacket, recordUnhandledOpcode } from '../../diagnostics';
+import { ParseError } from '../../parseError';
 import { debugConsole } from '../../debugConsole';
 import type { InputPacket } from './InputPacket';
 
@@ -25,6 +26,8 @@ export class PacketDispatcher {
   private handlers = new Map<number, OpcodeHandler>();
   private defaultHandler: OpcodeHandler | null = null;
   private bounds: PacketBounds | null = null;
+  /** The packet read last, also from the frame before. */
+  private previous: number | null = null;
 
   /**
    * Called around every packet's handlers, a throw included. Replaces any
@@ -78,15 +81,22 @@ export class PacketDispatcher {
       const handler = this.handlers.get(opcode);
 
       if (handler) {
-        handler(packet);
+        try {
+          handler(packet);
+        } catch (e) {
+          if (e instanceof ParseError) recordBrokenPacket(opcode, this.previous);
+          throw e;
+        }
       } else if (this.defaultHandler) {
         this.defaultHandler(packet);
         return; // Can't continue — unknown opcode means unknown data length
       } else {
-        recordUnhandledOpcode(opcode);
-        debugConsole?.warn(`Unhandled opcode: 0x${opcode.toString(16).padStart(2, '0')}`);
+        recordUnhandledOpcode(opcode, this.previous);
+        debugConsole?.warn(`Unhandled opcode: 0x${opcode.toString(16).padStart(2, '0')}`,
+          'after', this.previous === null ? 'nothing' : '0x' + this.previous.toString(16).padStart(2, '0'));
         return; // Can't determine packet boundary for unknown opcodes
       }
+      this.previous = opcode;
     }
   }
 }

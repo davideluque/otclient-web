@@ -109,7 +109,7 @@ export function chooseInteractionTile(self: WirePosition, direction: number,
     const escape = underfoot.verb === 'Climb' && front.monsterId === aimRules.targetId;
     return escape ? finish(underfoot, front) : finish(front, underfoot);
   }
-  if (underfoot.rank < front.rank || underfoot.verb === 'Climb' && front.tile.use === 'open') return finish(underfoot, front);
+  if (underfoot.rank < front.rank || underfoot.verb === 'Climb' && front.method === 'use' && front.tile.use === 'open') return finish(underfoot, front);
   if (front.verb) return finish(front, underfoot);
   // Neither tile has a tap action: keep the old hold hints, front first.
   return holdHint(front) || !holdHint(underfoot) ? finish(front, null) : finish(underfoot, null);

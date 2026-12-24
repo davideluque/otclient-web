@@ -277,6 +277,10 @@ it('climbs from a ladder with a body on it or in front, and lists both on hold',
   expect(sheetLabels().slice(0, 2)).toEqual(['Climb', 'Loot all']);
   expect(sheetLabels()).toContain('Open ahead');
   t.controls.destroy();
+  vi.restoreAllMocks();
+  const npc = live({...ladderUnder, '101,100': {creatureId:77, use:'open', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}});
+  expect(npc.frame(400)).toBe('R3 · Talk: Sam');
+  npc.controls.destroy();
 });
 
 // #713 review fixes.

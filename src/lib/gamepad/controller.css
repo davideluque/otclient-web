@@ -23,7 +23,8 @@
 .pad-words button { flex:1 0 auto; width:auto; max-width:60%; padding:0 calc(12*var(--gp-u)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .pad-key-actions { margin-top:calc(4*var(--gp-u)) }
 .pad-key-actions button { flex:1 1 auto; width:auto }
-.pad-key-actions [data-shortcut="triangle"] { width:22% }
+.pad-key-actions [data-shortcut="r1"] { width:22% }
+.pad-key-actions [aria-pressed="true"] { border-color:var(--gp-focus,#7ab8ff) }
 
 [data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
 

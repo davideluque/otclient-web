@@ -24,7 +24,8 @@ export interface NpcShopHost {
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus, type Button } from './mapping';
-import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, textEntry, topSurface } from './focus';
+import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
+import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
@@ -357,7 +358,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     dirty = true;
   }
-  function reset() { clearTimeout(enterTimer); holdRing.stop(); padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; markPlaying(); }
+  function reset() { releaseKeyboard(); clearTimeout(enterTimer); holdRing.stop(); padKeys.clear(); remoteKeys.clear(); diagonalTaps = []; unseenDiagonal = null; closeNewPane = null; state = idle(); dirty = true; markPlaying(); }
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
@@ -564,14 +565,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         return;
       }
     } else heldPanelButton = null;
-    if (ui?.classList.contains('pad-keyboard') && state.connected && state.mode === next.mode) {
-      const shortcut = (['options', 'square', 'triangle'] as const).find(key => next.pressed.has(key) && !state.pressed.has(key));
-      if (shortcut) {
-        state = next;
-        ui.querySelector<HTMLButtonElement>('[data-shortcut="' + shortcut + '"]')?.click();
-        return;
-      }
-    }
+    if (keyboardFrame(ui, next.pressed, now)) { state = next; return; }
     // A tap fires on release; the decision it carries out is the one shown when R3 went down.
     if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && !activePane()) worldActions?.press();
     // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
@@ -714,7 +708,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** A panel asks for its field to be written at once; the event carries what to do when the keyboard closes. */
   function write(event: Event) {
     const field = event.target as HTMLInputElement, surface = topSurface();
-    if (surface) textEntry(surface, field, (event as CustomEvent<() => void>).detail);
+    if (surface) textEntry(field, (event as CustomEvent<() => void>).detail);
   }
   document.addEventListener('pad-write', write);
   window.addEventListener('keydown', keydown, true);

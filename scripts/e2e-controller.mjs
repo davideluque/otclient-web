@@ -663,11 +663,12 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
     await tap(page,0);
     await choose('Shift');
     await choose('B');
+    await choose('Shift');
     await choose('7');
     await choose('Symbols');
     await geometry();
     await choose('@');
-    await tap(page,3);
+    await tap(page,5);
     await expect(keyboard.locator('output')).toHaveText('•••••');
     await tap(page,2);
     await expect(keyboard.locator('output')).toHaveText('••••');

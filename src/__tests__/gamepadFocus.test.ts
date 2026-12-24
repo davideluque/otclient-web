@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { dialog, focusAction, neighbour, textEntry } from '../lib/gamepad/focus';
+import { dialog, focusAction, neighbour } from '../lib/gamepad/focus';
+import { textEntry } from '../lib/gamepad/textKeyboard';
 import { setMissingButtons } from '../lib/ui/gamePanel';
 import { Direction } from '../lib/player';
 it('moves around a two-dimensional grid and stays on its edge', () => {
@@ -45,15 +46,15 @@ it('clicking a hint of the text keyboard presses its key', () => {
   field.type = 'text';
   field.value = 'ab';
   document.body.appendChild(field);
-  textEntry(document.body, field);
+  textEntry(field);
   const hint = (label: string) => [...document.querySelectorAll<HTMLElement>('.pad-keyboard .gp-hints span')].find(el => el.textContent === label)!;
-  hint('Delete').click();
+  hint('Delete, hold: Delete all').click();
   hint('Space').click();
   hint('Done').click();
   expect(field.value).toBe('a ');
   expect(document.querySelector('.pad-keyboard')).toBeNull();
-  textEntry(document.body, field);
-  hint('Cancel').click();
+  textEntry(field);
+  hint('Back').click();
   expect(document.querySelector('.pad-keyboard')).toBeNull();
   field.remove();
 });
@@ -151,11 +152,11 @@ it('offers quick words and saved phrases only where something is said (#810)', (
   field.type = 'text';
   document.body.appendChild(field);
   const key = (label: string) => [...document.querySelectorAll<HTMLElement>('.pad-keyboard button')].find(el => el.textContent === label);
-  textEntry(document.body, field); // A name: nobody asked for words.
+  textEntry(field); // A name: nobody asked for words.
   expect(key('thanks')).toBeUndefined();
   key('Cancel')!.click();
   field.dataset.padWords = '';
-  textEntry(document.body, field);
+  textEntry(field);
   expect(document.activeElement).toBe(key('hi'));
   for (const label of ['hi', 'Follow me, please', '?', 'Done']) key(label)!.click();
   expect(field.value).toBe('hi Follow me, please?');

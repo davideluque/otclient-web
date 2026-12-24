@@ -2,7 +2,7 @@ import { Direction } from '../player';
 import { keepInView, onPadChange, showHints, watchFade, type Hint, type PadInput, type PadInputDetail } from '../ui/gamePanel';
 import { markSyntheticBack } from '../syntheticBack';
 import { buttonName, onFamilyChange } from './buttonNames';
-import { quickWords, savedPhrases } from './quickWords';
+import { textEntry } from './textKeyboard';
 
 const dialogs = [
   'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
@@ -127,7 +127,7 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
       if (input === 'activate') return;
       event.preventDefault();
       if (input === 'back') back(el);
-      else el.querySelector<HTMLButtonElement>('[data-shortcut="' + input + '"]')?.click();
+      else el.querySelector<HTMLButtonElement>('[data-shortcut~="' + input + '"]')?.click();
     });
     draw();
     cleanups.push(onFamilyChange(draw), onPadChange(draw));
@@ -177,80 +177,10 @@ function follow(item: HTMLElement) {
 // entry from real gamepad edges even on browsers that ignore scripted click.
 let adjusting: HTMLInputElement | null = null;
 const gridOrigin = new WeakMap<HTMLElement, HTMLElement>();
-export function textEntry(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement, closed?: () => void): void {
-  gridOrigin.set(scope,field);
-  const numeric = field instanceof HTMLInputElement && field.type === 'number';
-  const panel = dialog(field.getAttribute('aria-label') || 'Enter text', [[['square'],'Delete'],
-    ...numeric ? [] : [[['triangle'],'Space']] as const, [['options'],'Done'], [['circle'],'Cancel']]);
-  if (closed) panel.onClose(closed);
-  const secret = field instanceof HTMLInputElement && field.type === 'password';
-  const output = document.createElement('output');
-  let value = field.value;
-  const show = () => {
-    output.textContent = secret ? '•'.repeat(value.length) : value;
-    output.scrollLeft = output.scrollWidth;
-  };
-  show();
-  panel.el.appendChild(output);
-  const grid = document.createElement('div');
-  grid.className = 'pad-keys';
-  panel.el.appendChild(grid);
-  let shifted = false;
-  let symbols = false;
-  panel.el.classList.add('pad-keyboard');
-  if (field.dataset.padWords !== undefined) panel.el.classList.add('with-words');
-  const append = (char: string) => {
-    if (field.maxLength >= 0 && value.length + char.length > field.maxLength) return;
-    value += char;
-    show();
-  };
-  const makeRow = () => {
-    const row = document.createElement('div');
-    row.className = 'pad-key-row';
-    grid.appendChild(row);
-    return row;
-  };
-  function draw(focusLabel?: string): void {
-    grid.textContent = '';
-    const rows = numeric ? ['123', '456', '789', '0'] : symbols
-      ? ['!"#$%&\'()*', '+,-./:;<=>', '?@[\\]^_`', '{|}~']
-      : ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', '.,-_@!?'];
-    // Only what is said gets words: a field for a password or a name does not ask for them.
-    for (const words of field.dataset.padWords === undefined ? [] : [quickWords, savedPhrases()]) {
-      if (!words.length) continue;
-      const row = makeRow();
-      row.classList.add('pad-words');
-      for (const word of words) panel.button(word, () => append(/\S$/.test(value) && word !== '?' ? ' ' + word : word), row);
-    }
-    for (const chars of rows) {
-      const row = makeRow();
-      for (const char of shifted && !symbols ? chars.toUpperCase() : chars) {
-        panel.button(char, () => append(char), row);
-      }
-    }
-    const actions = makeRow();
-    actions.classList.add('pad-key-actions');
-    if (!numeric) {
-      if (!symbols) {
-        const shift = panel.button('Shift', () => { shifted = !shifted; draw('Shift'); }, actions);
-        shift.setAttribute('aria-pressed', String(shifted));
-      }
-      const toggle = symbols ? 'Letters' : 'Symbols';
-      panel.button(toggle, () => { symbols = !symbols; draw(symbols ? 'Letters' : 'Symbols'); }, actions);
-      panel.button('Space', () => append(' '), actions).dataset.shortcut = 'triangle';
-    }
-    panel.button('Delete', () => { value = value.slice(0,-1); show(); }, actions).dataset.shortcut = 'square';
-    panel.button('Done', () => {
-      field.value = value;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-      field.dispatchEvent(new Event('change', { bubbles: true }));
-      panel.close();
-    }, actions).dataset.shortcut = 'options';
-    panel.button('Cancel', () => panel.close(), actions).dataset.padBack = '';
-    const keys = Array.from(grid.querySelectorAll('button'));
-    (keys.find(key => key.textContent === focusLabel) ?? keys[0]).focus();
-  }
-  draw();
+/** Opens the on-screen keyboard; the grid that is left stays selected on this field. */
+function write(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
+  gridOrigin.set(scope, field);
+  textEntry(field);
 }
 
 function isTextField(item: HTMLElement): item is HTMLInputElement | HTMLTextAreaElement {
@@ -282,11 +212,11 @@ function focusFromPad(scope: HTMLElement, item: HTMLElement) {
     item.classList.remove('pad-field-ring');
     target.remove();
   }, { once: true });
-  target.addEventListener('click', () => textEntry(scope, item));
+  target.addEventListener('click', () => write(scope, item));
   target.addEventListener('keydown', event => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      textEntry(scope, item);
+      write(scope, item);
     } else if (event.key.length === 1 || event.isComposing || event.key === 'Dead') {
       // Native text insertion goes to the focused field after keydown.
       item.focus();
@@ -328,7 +258,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
   const index = logicalOrigin ? items.indexOf(logicalOrigin) : -1;
   const item = items[Math.max(0,index)];
   if (action === 'activate') {
-    if (isTextField(item)) textEntry(scope,item);
+    if (isTextField(item)) write(scope, item);
     else {
       item.focus();
       if (item instanceof HTMLInputElement && item.type === 'range') {

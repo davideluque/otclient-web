@@ -570,6 +570,47 @@ describe('walking into something solid (#849)', () => {
     } finally { walker.destroy(); }
   });
 
+  it('a slow answer: the step banked behind one into a wall is not drawn either', () => {
+    const { client, world, sent } = makeFakes();
+    const drawn: boolean[] = [];
+    // One tile of wall; the tile behind it is free.
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => Direction.East, facing: () => Direction.East, tickMs: 25,
+      solidAhead: solidEastOf(100), onStepSent: (_dir, _now, solid) => drawn.push(!solid),
+    });
+    try {
+      vi.advanceTimersByTime(200);
+      expect(sent).toEqual([ClientOp.MoveEast, ClientOp.MoveEast]);
+      expect(drawn).toEqual([false, false]);
+    } finally { walker.destroy(); }
+  });
+
+  it('turns again when the character has walked another way in between', () => {
+    const { client, world, sent } = makeFakes();
+    let facing: number = Direction.South;
+    let held: Direction | null = Direction.East;
+    const walker = createWalkController({
+      client, world, getHeldDirection: () => held, facing: () => facing,
+      solidAhead: (to) => to.x === 101, stepMs: () => 100,
+    });
+    try {
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.TurnEast, ClientOp.MoveEast]);
+      walker.cancel(Direction.East);
+      // One step north along the wall, then east again, all within a second.
+      held = Direction.North;
+      vi.advanceTimersByTime(25);
+      world.playerY--;
+      world.selfSteps++;
+      facing = Direction.North;
+      held = null;
+      vi.advanceTimersByTime(300);
+      held = Direction.East;
+      vi.advanceTimersByTime(25);
+      expect(sent).toEqual([ClientOp.TurnEast, ClientOp.MoveEast, ClientOp.MoveNorth, ClientOp.TurnEast, ClientOp.MoveEast]);
+    } finally { walker.destroy(); }
+  });
+
   it('a diagonal into something solid turns nowhere', () => {
     const { client, world, sent } = makeFakes();
     let held: WalkDirection | null = 5; // south-east

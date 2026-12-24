@@ -119,7 +119,10 @@ const MAX_OWED_TAPS = 2;
  * direction changes — turning away from the wall must feel instant.
  */
 const CANCEL_SUPPRESS_MS = 250;
-/** The answer to a turn is on its way for this long at most: no second turn the same way before. */
+/**
+ * The answer to a turn is on its way for this long at most. While one press is
+ * held into a wall, no second turn the same way is sent before.
+ */
 const TURN_AGAIN_MS = 1000;
 
 export function createWalkController(opts: WalkControllerOptions): WalkControllerHandle {
@@ -131,7 +134,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   // value at which this send's confirmation has landed.
   // queued: may be waiting in the server's single move slot (sent while
   // a step was still running) — nothing may be sent behind it.
-  let sent: Array<{ dir: WalkDirection; sentAt: number; expectedStep: number; deadline: number; queued: boolean }> = [];
+  // solid: it leads onto a tile that looks solid, so it most likely moves the character nowhere.
+  let sent: Array<{ dir: WalkDirection; sentAt: number; expectedStep: number; deadline: number; queued: boolean; solid: boolean }> = [];
   let lastSentAt = -Infinity;
   let lastConfirmAt = -Infinity;
   let observedSteps = opts.world.selfSteps;
@@ -204,6 +208,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
         owed = [...owed, press.dir].slice(-MAX_OWED_TAPS);
       }
       press = held === null ? null : { dir: held, sentAt: null };
+      // A new press is a new wish: the character may have turned away since.
+      turned = null;
     }
     // Presses the page was too busy to see held came before the one held now.
     const taps = opts.takeTaps?.() ?? [];
@@ -248,8 +254,9 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       if (opts.canRepeat && !opts.canRepeat(dir)) return;
     }
 
-    // Where the character stands when the server reaches this move.
-    const from = sent.reduce((at, earlier) => stepDestination(at, earlier.dir), position);
+    // Where the character stands when the server reaches this move. A move
+    // into something solid that is still unanswered takes it nowhere.
+    const from = sent.reduce((at, earlier) => earlier.solid ? at : stepDestination(at, earlier.dir), position);
     const solid = opts.solidAhead?.(stepDestination(from, dir)) ?? false;
     try {
       // The server refuses a step into a wall and leaves the facing as it was.
@@ -278,11 +285,13 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       // From rest it walks on arrival; otherwise the server may hold it
       // until the running step ends.
       queued,
+      solid,
     });
     if (owed.length > 0) owed.shift();
     else if (firstMove) press!.sentAt = now;
     lastSentAt = now;
     lastSentDir = dir;
+    if (turned && turned.dir !== dir) turned = null;
     opts.onStepSent?.(dir, now, solid);
   };
 

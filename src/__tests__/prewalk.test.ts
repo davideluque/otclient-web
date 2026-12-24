@@ -13,7 +13,7 @@ import {
   prewalkRoundTrip,
   prewalkStateAt,
   settlePrewalk,
-  type PrewalkState,
+  type PrewalkState, leaveRoute,
 } from '../lib/render/motion/prewalk';
 import type { WalkDirection } from '../lib/net/common/types';
 import { Direction } from '../lib/player';
@@ -575,3 +575,19 @@ describe('manual diagonal prediction (#504)', () => {
     expect(straight.steps[1].startAt).toBe(1400);
   });
 });
+
+describe('leaveRoute: a manual walk that is not drawn still ends the route (#849)', () => {
+  it('drops the steps the server has not confirmed and keeps those it has', () => {
+    const pw = createPrewalk();
+    beginRoute(pw, { x: 100, y: 100, z: 7 }, [1, 1, 1], 1000, () => 200);
+    pw.steps[0].confirmed = true;
+    leaveRoute(pw);
+    expect(pw.fromRoute).toBe(false);
+    expect(pw.steps.map((s) => s.toX)).toEqual([101]);
+    // Steps of held walking are not a route: nothing is taken from them.
+    beginStep(pw, { x: 100, y: 100, z: 7 }, 1, 1300, 200);
+    leaveRoute(pw);
+    expect(pw.steps.map((s) => s.toX)).toEqual([101, 102]);
+  });
+});
+

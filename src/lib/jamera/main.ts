@@ -53,7 +53,7 @@ import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { serverStepMs } from '../render/motion/forward';
 import {
-  beginRoute, beginStep, cancelPrewalk, createPrewalk, flushPrewalk, prewalkContinuation, prewalkStateAt, stepDestination,
+  beginRoute, beginStep, cancelPrewalk, createPrewalk, flushPrewalk, leaveRoute, prewalkContinuation, prewalkStateAt, stepDestination,
 } from '../render/motion/prewalk';
 import { resolveSelfMotionMode } from '../render/motion/selfMotion';
 import { createJoystick } from '../joystick';
@@ -1288,6 +1288,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     onStepSent: (dir, now, solid) => {
       playtest?.stepSent();
       if (!solid) predictStep?.(dir, now);
+      // The walk ends a tap-to-walk route on the server, drawn or not.
+      else leaveRoute(selfPrewalk);
     },
     solidAhead: to => looksSolid({
       world, dat: assetPipeline.atlas?.datIndex, floorChangeIds: assetPipeline.floorChangeIds ?? undefined, now: performance.now(),

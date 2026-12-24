@@ -91,14 +91,15 @@ describe('the NPC conversation panel', () => {
     const hear = (line: HeardLine) => heard?.(line);
     const labels = () => [...talk.el.querySelectorAll('.npc-talk-answers button')].map(b => b.textContent);
     const log = () => [...talk.el.querySelectorAll('.npc-talk-log p')].map(p => p.textContent);
+    const selected = () => document.activeElement?.closest('.npc-talk-answers button')?.textContent;
     const press = (input: string) => talk.el.dispatchEvent(new CustomEvent('pad-input', {cancelable:true, detail:{input, repeat:false}}));
-    return {talk, said, ended, unlisten, closed, button, hear, labels, log, press};
+    return {talk, said, ended, unlisten, closed, button, hear, labels, log, press, selected};
   }
 
   it('says the selected answer and says goodbye when the hints are clicked with a pointer', () => {
     const t = open();
     const hint = (label: string) => [...t.talk.el.querySelectorAll<HTMLElement>('.gp-hints span')].find(s => s.textContent === label)!;
-    t.button('Trade')!.focus();
+    t.button('trade')!.focus();
     hint('Say').click();
     hint('Bye').click();
     expect(t.said).toEqual(['hi', 'trade', 'bye']);
@@ -109,32 +110,32 @@ describe('the NPC conversation panel', () => {
     const t = open();
     expect(t.said).toEqual(['hi']);
     expect(t.talk.el.getAttribute('aria-label')).toBe('Talk to Sam');
-    expect(t.labels()).toEqual(['Trade']); // before it answered, all there is to try
+    expect(t.labels()).toEqual(['trade']); // before it answered, all there is to try
     t.hear({senderName:'Sam', text:'Hello! I sell {food}. Say {trade} to see my offers!'});
     t.hear({senderName:'Other player', text:'say {free gold}'});
     expect(t.log()).toEqual(['You: hi', 'Sam: Hello! I sell food. Say trade to see my offers!']);
     expect([...t.talk.el.querySelectorAll('.npc-word')].map(w => w.textContent)).toEqual(['food', 'trade']);
-    expect(t.labels()).toEqual(['Food', 'Trade']);
-    expect(document.activeElement?.textContent).toBe('Food');
+    expect(t.labels()).toEqual(['food', 'trade']);
+    expect(document.activeElement?.textContent).toBe('food');
   });
 
   it('travels with one press per answer: destination, city, yes', () => {
     const t = open();
     t.hear({senderName:'Sam', text:'Hello, I can {travel} you to wherever you want, just tell me your {destination}'});
-    t.button('Destination')?.click();
+    t.button('destination')?.click();
     t.hear({senderName:'Sam', text:'Here are the destinations: {classiccity}, {ice}, {sandstone}, {timberport}'});
-    expect(t.labels()).toEqual(['Classiccity', 'Ice', 'Sandstone', 'Timberport', 'Trade']);
-    t.button('Ice')?.click();
+    expect(t.labels()).toEqual(['classiccity', 'ice', 'sandstone', 'timberport', 'trade']);
+    t.button('ice')?.click();
     t.hear({senderName:'Sam', text:'Do you want to travel to {ice} for {150} gold?'});
-    expect(t.labels()).toEqual(['Yes', 'No', 'Trade']);
-    expect(document.activeElement?.textContent).toBe('Yes');
+    expect(t.labels()).toEqual(['yes', 'no', 'trade']);
+    expect(document.activeElement?.textContent).toBe('yes');
     (document.activeElement as HTMLElement).click();
     expect(t.said).toEqual(['hi', 'destination', 'ice', 'yes']);
   });
 
   it('puts each answer under the phrase it belongs to when two were quick', () => {
     const t = open();
-    t.button('Trade')?.click();
+    t.button('trade')?.click();
     t.hear({senderName:'Sam', text:'Hello!'});
     t.hear({senderName:'Sam', text:'Here is what I offer!'});
     expect(t.log()).toEqual(['You: hi', 'Sam: Hello!', 'You: trade', 'Sam: Here is what I offer!']);
@@ -143,28 +144,28 @@ describe('the NPC conversation panel', () => {
   it('drops Trade once this NPC answered it without a shop', () => {
     const t = open();
     t.hear({senderName:'Sam', text:'I know about the {sewers}.'});
-    expect(t.labels()).toEqual(['Sewers', 'Trade']);
-    t.button('Trade')?.click();
+    expect(t.labels()).toEqual(['sewers', 'trade']);
+    t.button('trade')?.click();
     t.hear({senderName:'Sam', text:'Sorry, I only talk about {rats}.'});
-    expect(t.labels()).toEqual(['Rats']);
+    expect(t.labels()).toEqual(['rats']);
     expect(t.talk.el.hidden).toBe(false);
   });
 
   it('also drops it when the refusal has no words of its own', () => {
     const t = open();
     t.hear({senderName:'Sam', text:'Ask me about the {sewers}.'});
-    t.button('Trade')?.click();
+    t.button('trade')?.click();
     t.hear({senderName:'Sam', text:'Sorry, I do not sell anything.'});
-    expect(t.labels()).toEqual(['Sewers']);
+    expect(t.labels()).toEqual(['sewers']);
   });
 
   it('a late greeting does not put its words over the answer to the next phrase', () => {
     const t = open();
-    t.button('Trade')?.click();
+    t.button('trade')?.click();
     t.hear({senderName:'Sam', text:'Hello! Ask me about {rats}.'});
-    expect(t.labels()).toEqual(['Trade']);
+    expect(t.labels()).toEqual(['trade']);
     t.hear({senderName:'Sam', text:'I only trade {cheese}.'});
-    expect(t.labels()).toEqual(['Cheese']);
+    expect(t.labels()).toEqual(['cheese']);
   });
 
   it('○ is Bye: it says bye and closes, without a button of its own', () => {
@@ -184,7 +185,7 @@ describe('the NPC conversation panel', () => {
     const key = (label: string) => [...keyboard?.querySelectorAll('button') ?? []].find(b => b.textContent === label)?.click();
     key('o'); key('i'); key('Done');
     expect(t.said).toEqual(['hi', 'oi']);
-    expect(document.activeElement).toBe(t.button('Trade')); // an answer is selected again
+    expect(t.selected()).toBeUndefined(); // the NPC has not answered yet
     expect(t.talk.el.isConnected).toBe(true);
   });
 
@@ -198,6 +199,100 @@ describe('the NPC conversation panel', () => {
     clock.mockReturnValue(5400);
     expect(t.press('activate')).toBe(true); // left to the selected button
     clock.mockRestore();
+  });
+
+  it('shows the words as the NPC writes them and still says them in small letters', () => {
+    const t = open();
+    t.hear({senderName:'Sam', text:'I know {Thais} and the {old temple}.'});
+    expect(t.labels()).toEqual(['Thais', 'old temple', 'trade']);
+    t.button('Thais')!.click();
+    expect(t.said).toEqual(['hi', 'thais']);
+  });
+
+  it('takes the focus from a button behind it', () => {
+    const menu = document.body.appendChild(document.createElement('button'));
+    menu.focus();
+    const t = open();
+    t.hear({senderName:'Sam', text:'I sell {food}.'});
+    expect(t.selected()).toBe('food');
+  });
+
+  it('selects nothing until the NPC replies, and a press then says nothing', () => {
+    const t = open();
+    expect(t.selected()).toBeUndefined();
+    expect(t.talk.el.contains(document.activeElement)).toBe(true); // keys stay out of the game
+    expect(t.press('activate')).toBe(false);
+    t.hear({senderName:'Sam', text:'Hello! Say {trade} or ask about {food}.'});
+    expect(t.selected()).toBe('food');
+    t.button('food')!.click();
+    expect(t.selected()).toBeUndefined();
+    t.hear({senderName:'Sam', text:'I sell {meat} and {fish}.'});
+    expect(t.selected()).toBe('meat');
+  });
+
+  it('never selects trade by itself', () => {
+    const t = open();
+    t.hear({senderName:'Sam', text:'Say {trade} to see my offers!'});
+    expect(t.labels()).toEqual(['trade']);
+    expect(t.selected()).toBeUndefined();
+  });
+
+  it('keeps a selection the player moved while more words arrive', () => {
+    const t = open();
+    t.hear({senderName:'Sam', text:'I sell {food}.'});
+    t.button('trade')!.focus(); // the player's arrows
+    t.hear({senderName:'Sam', text:'And {drinks}.'});
+    expect(t.labels()).toEqual(['food', 'drinks', 'trade']);
+    expect(t.selected()).toBe('trade');
+  });
+
+  it('keeps an answer the player picked before the first reply', () => {
+    const t = open();
+    t.button('trade')!.focus();
+    t.hear({senderName:'Sam', text:'I sell {food}.'});
+    expect(t.selected()).toBe('trade');
+  });
+
+  describe('older messages', () => {
+    /** happy-dom has no layout: ten pixels a line, thirty in view. */
+    function scrollable(el: HTMLElement) {
+      const log = el.querySelector<HTMLElement>('.npc-talk-log')!;
+      Object.defineProperty(log, 'clientHeight', {value:30});
+      Object.defineProperty(log, 'scrollHeight', {get: () => log.childElementCount * 10});
+      const to = (top: number) => { log.scrollTop = top; log.dispatchEvent(new Event('scroll')); };
+      return {log, to, hint: el.querySelector<HTMLElement>('.npc-talk-new')!};
+    }
+
+    it('keeps them, and follows new ones only from the bottom', () => {
+      const t = open();
+      const {log, to, hint} = scrollable(t.talk.el);
+      for (let i = 0; i < 9; i++) t.hear({senderName:'Sam', text:'Line ' + i});
+      expect(t.log()).toHaveLength(10);
+      expect(log.scrollTop + log.clientHeight).toBeGreaterThanOrEqual(100);
+      expect(hint.hidden).toBe(true);
+      to(20);
+      t.hear({senderName:'Sam', text:'News'});
+      expect(log.scrollTop).toBe(20);
+      expect(hint.hidden).toBe(false);
+      expect(hint.textContent).toBe('New message');
+      to(40);
+      expect(hint.hidden).toBe(false);
+      to(80);
+      expect(hint.hidden).toBe(true);
+      t.hear({senderName:'Sam', text:'More'});
+      expect(log.scrollTop).toBeGreaterThan(80);
+    });
+
+    it('moves with the right stick, not with the arrows', async () => {
+      const { focusAction } = await import('../lib/gamepad/focus');
+      const t = open();
+      const {log, to} = scrollable(t.talk.el);
+      for (let i = 0; i < 9; i++) t.hear({senderName:'Sam', text:'Line ' + i});
+      to(50);
+      expect(log.matches('[data-pad-scroll]')).toBe(true); // what the right stick moves
+      focusAction(t.talk.el, 0);
+      expect(log.scrollTop).toBe(50);
+    });
   });
 
   it('closes when the NPC walks away or disappears, without saying bye', () => {
@@ -225,7 +320,7 @@ describe('the NPC conversation panel', () => {
     expect(t.talk.el.hidden).toBe(false);
   });
 
-  it('steps aside for the shop and returns to Trade when it closes', () => {
+  it('steps aside for the shop and comes back without selecting trade', () => {
     const shop: {owner: string | null} = {owner:null};
     const t = open({value:1}, shop);
     shop.owner = 'Sam';
@@ -234,7 +329,7 @@ describe('the NPC conversation panel', () => {
     shop.owner = null;
     t.talk.update();
     expect(t.talk.el.hidden).toBe(false);
-    expect(document.activeElement?.textContent).toBe('Trade');
+    expect(t.selected()).toBeUndefined();
   });
 });
 

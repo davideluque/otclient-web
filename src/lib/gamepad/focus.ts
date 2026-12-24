@@ -292,9 +292,9 @@ export function padInputTo(scope: HTMLElement, input: PadInput, repeat = false, 
     && !scope.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input', { cancelable: true, detail: { input, repeat, keys } }));
 }
 
-/** Text without buttons in it (changelog, a book) moves by a part of what is in view. */
+/** Text without buttons in it (changelog, a book) moves by a part of what is in view. `data-pad-scroll="stick"` leaves it to the right stick. */
 function scrollText(scope: HTMLElement, by: 1 | -1): boolean {
-  const text = scope.querySelector<HTMLElement>('[data-pad-scroll]');
+  const text = scope.querySelector<HTMLElement>('[data-pad-scroll=""]');
   if (!text) return false;
   text.scrollTop += by * text.clientHeight / 4;
   return true;

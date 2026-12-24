@@ -1,5 +1,5 @@
 import { npcAnswers, npcTextNodes } from '../chat/npcKeywords';
-import { showHints, type PadInputDetail } from '../ui/gamePanel';
+import { keepInView, showHints, watchFade, type PadInputDetail } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
 import { closeDialog, dialog, textEntry } from './focus';
 import { PROMPT_RANGE } from './npcNearby';
@@ -34,12 +34,12 @@ export interface Conversation {
   readonly el: HTMLElement;
   /** Once per frame: closes when the NPC walks away, steps aside for its shop. */
   update(): void;
-  /** Puts the selection back on the first answer. */
+  /** Gives the panel the controller again, on the answer that was selected. */
   focus(): void;
   close(): void;
 }
 
-const MAX_LINES = 4;
+const MAX_LINES = 100;
 /** An NPC that has not answered a phrase by then is not going to. */
 const REPLY_MS = 3000;
 /** New answers take the place of the old ones: a press already on its way must not pick one unseen. */
@@ -48,8 +48,9 @@ const SETTLE_MS = 250;
 /**
  * The controller conversation with one NPC (#694, #743): a compact panel at
  * the bottom. Opening it says `hi`. The words the NPC marks become the
- * answers, the likeliest one selected. ○ says `bye` and closes, △ types; the
- * NPC walking away closes it. While the NPC's shop is open the panel hides,
+ * answers. Once it has replied the first one is selected, never "trade"
+ * (#774). The right stick scrolls what was said, ○ says `bye` and closes, △
+ * types; the NPC walking away closes it. While the NPC's shop is open the panel hides,
  * and it comes back when the shop closes.
  */
 export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Conversation {
@@ -62,23 +63,41 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   panel.el.classList.add('gp-panel', 'npc-talk');
   delete panel.el.dataset.padDialog;
   panel.el.dataset.padInput = '';
+  panel.el.tabIndex = -1; // Holds the focus while no answer is selected.
+  const said = document.createElement('div');
+  said.className = 'npc-talk-said';
   const log = document.createElement('div');
-  log.className = 'npc-talk-log';
+  log.className = 'npc-talk-log gp-list';
+  log.dataset.padScroll = 'stick';
   log.setAttribute('role','log');
   log.setAttribute('aria-live','polite');
+  const news = document.createElement('div');
+  news.className = 'npc-talk-new';
+  news.textContent = 'New message';
+  news.hidden = true;
+  said.append(log, news);
   const answers = document.createElement('div');
-  answers.className = 'npc-talk-answers';
+  answers.className = 'npc-talk-answers gp-list';
   const hints = document.createElement('p');
   hints.className = 'gp-hints';
-  panel.el.append(log, answers, hints);
+  panel.el.append(said, answers, hints);
+  panel.onClose(watchFade(log));
+  panel.onClose(watchFade(answers));
   let closed = false;
   let hiddenForShop = false;
   let trades = true;
   /** The player's last phrase, and what the NPC has said since. */
-  let said = '';
+  let phrase = '';
+  let replied = false;
   let heardSince: string[] = [];
   let changedAt = -Infinity;
   let offered: string[] = [];
+  /** The selected answer, and whether the player chose it. */
+  let picked: string | null = null;
+  let moved = false;
+  let selecting = false;
+  /** The newest line is in view, so the next one may move the log. */
+  let following = true;
   /** The player's lines the NPC has not answered yet, oldest first. */
   let waiting: { row: HTMLElement; at: number }[] = [];
 
@@ -93,16 +112,30 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   function show(row: HTMLElement, after?: HTMLElement) {
     if (after?.parentElement === log) after.after(row); else log.appendChild(row);
     while (log.childElementCount > MAX_LINES) log.firstElementChild?.remove();
+    if (following) toNewest();
+    else if (row.className === 'npc') news.hidden = false;
+  }
+  function toNewest() {
     log.scrollTop = log.scrollHeight;
   }
+  log.addEventListener('scroll', () => {
+    if (panel.el.hidden) return;
+    following = log.scrollTop + log.clientHeight >= log.scrollHeight - 2;
+    if (following) news.hidden = true;
+  }, { passive: true });
+  news.addEventListener('mousedown', event => event.preventDefault()); // The selected answer keeps the focus.
+  news.addEventListener('click', toNewest);
   function say(text: string) {
     if (closed) return;
     host.say(text);
-    said = text;
+    phrase = text;
     heardSince = [];
+    replied = moved = false;
+    picked = null;
     const row = line('You', text, true);
     waiting.push({ row, at: performance.now() });
     show(row);
+    select();
   }
   function hear(text: string) {
     // NPCs take a second to answer. Two quick phrases are both out by then, so
@@ -114,33 +147,47 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     show(row, waiting.length > 1 ? waiting[0].row : undefined);
     waiting.shift();
     // It answered "trade" with words only.
-    if (said === 'trade' && !waiting.length && !host.shopOpen?.()) trades = false;
+    if (phrase === 'trade' && !waiting.length && !host.shopOpen?.()) trades = false;
     // The late answer to an earlier phrase: the player has moved on from its words.
     if (!forLast) return;
     heardSince.push(text);
+    replied = true;
     offer();
   }
   const unlisten = host.listen?.(heard => { if (heard.senderName === npc.name) hear(heard.text); });
 
   function offer() {
-    let words = npcAnswers(heardSince, said, trades);
+    let words = npcAnswers(heardSince, phrase, trades);
     // No new words to answer with: the last ones still work, but for a trade it refused.
     if (!words.length) words = offered.filter(word => trades || word.toLowerCase() !== 'trade');
-    const labels = words.map(word => word.charAt(0).toUpperCase() + word.slice(1));
-    if (words.join('\n') === offered.join('\n')) return;
-    const typing = document.activeElement !== null && document.activeElement !== document.body
-      && !panel.el.contains(document.activeElement);
-    answers.replaceChildren();
-    words.forEach((word, i) => {
-      const button = panel.button(labels[i], () => say(word.toLowerCase()), answers);
-      button.className = 'gp-button';
-    });
-    if (offered.length) changedAt = performance.now();
-    offered = words;
-    if (!typing) focus();
+    if (words.join('\n') !== offered.join('\n')) {
+      offered = words;
+      answers.replaceChildren();
+      for (const word of words) panel.button(word, () => say(word.toLowerCase()), answers);
+      answers.scrollTop = 0;
+    }
+    if (!moved || !picked || !words.includes(picked)) {
+      const first = replied ? words.find(word => word.toLowerCase() !== 'trade') ?? null : null;
+      if (first !== picked) changedAt = performance.now();
+      picked = first;
+      moved = false;
+    }
+    select();
   }
-  function focus() {
-    answers.querySelector('button')?.focus({ preventScroll: true });
+  answers.addEventListener('focusin', event => {
+    if (selecting) return;
+    picked = (event.target as HTMLElement).textContent;
+    moved = true;
+  });
+  /** Focuses the selected answer, or the panel itself while there is none. */
+  function select() {
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !panel.el.contains(focused)) return; // Typing.
+    const button = picked === null ? undefined : answers.querySelectorAll('button')[offered.indexOf(picked)];
+    selecting = true;
+    (button ?? panel.el).focus({ preventScroll: true });
+    selecting = false;
+    if (button) keepInView(answers, button);
   }
   function bye() {
     say('bye');
@@ -155,12 +202,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
       const text = field.value.trim();
       if (text) say(text);
     });
-    const chosen = document.activeElement;
-    textEntry(panel.el, field, () => {
-      if (closed) return;
-      if (chosen instanceof HTMLElement && answers.contains(chosen)) chosen.focus({ preventScroll: true });
-      else focus();
-    });
+    textEntry(panel.el, field, () => { if (!closed) select(); });
   }
   function drawHints() {
     showHints(hints, buttonName, [[['cross'], 'Say'], [['triangle'], 'Type'], [['circle'], 'Bye']]);
@@ -169,7 +211,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
     if (input === 'back') bye();
     else if (input === 'triangle') type();
-    else if (input !== 'activate' || performance.now() - changedAt >= SETTLE_MS) return;
+    else if (input !== 'activate' || answers.contains(document.activeElement) && performance.now() - changedAt >= SETTLE_MS) return;
     event.preventDefault();
   });
   const stopNames = onFamilyChange(drawHints);
@@ -187,12 +229,13 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     panel.close();
     host.closed?.();
   }
+  panel.el.focus({ preventScroll: true }); // Whatever had it.
   say('hi');
   offer();
   return {
     npc,
     el: panel.el,
-    focus,
+    focus: select,
     update() {
       if (closed) return;
       const distance = host.distance(npc.id);
@@ -215,7 +258,10 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
         hiddenForShop = shop;
         panel.el.hidden = shop;
         if (shop) trades = true;
-        else { offer(); focus(); }
+        else {
+          if (following) toNewest();
+          offer();
+        }
       }
     },
     close,

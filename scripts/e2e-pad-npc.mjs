@@ -8,8 +8,8 @@ import { mockAssets } from './mock-assets.mjs';
 
 const prompt = '.controller-world-action';
 
-async function enter(page) {
-  await page.setViewportSize({width:1280,height:720});
+async function enter(page, width = 1280, height = 720) {
+  await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
   // Keep the game socket, so a test can have the mock hit the player at an exact moment.
   await page.addInitScript(() => {
@@ -62,6 +62,12 @@ async function r3(page) {
   }));
 }
 
+/** D-pad right until `answer` is selected. */
+async function choose(page, answer) {
+  for (let i = 0; i < 12 && await focused(page) !== answer; i++) await tap(page, 15);
+  expect(await focused(page)).toBe(answer);
+}
+
 const focused = page => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
 
 async function insideSafeArea(page, selector) {
@@ -98,12 +104,13 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(talk).toBeVisible();
   await insideSafeArea(page, '.npc-talk');
   await expect(talk.locator('.npc-talk-log')).toContainText('Sam: Hello, Trinity!');
-  await expect.poll(() => focused(page)).toBe('Trade');
+  await expect.poll(() => focused(page)).toBe('bags'); // the first word, as the NPC wrote it
   await expect(talk.locator('.gp-hints')).toBeVisible();
   await expect(page.locator('.tv-button-guide')).toBeHidden(); // one line of hints only
   await expect(page.locator('.chat-glance-stack')).not.toContainText('Hello, Trinity!'); // said once, in the panel
 
-  // ✕ on Trade: the shop opens with its first entry selected.
+  await choose(page, 'trade');
+  // ✕ on trade: the shop opens with its first entry selected.
   await tap(page, 0);
   const shop = page.locator('.shop-pane');
   const chosen = shop.locator('.row[aria-selected=true]');
@@ -132,11 +139,11 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await tap(page, 0);
   await expect(shop.locator('.money')).toHaveText('Gold 48');
 
-  // ○ closes the shop and the conversation comes back on Trade; ○ again says bye.
+  // ○ closes the shop and the conversation comes back with nothing selected; ○ again says bye.
   await tap(page, 1);
   await expect(shop).toBeHidden();
   await expect(talk).toBeVisible();
-  await expect.poll(() => focused(page)).toBe('Trade');
+  await expect(talk.locator('.npc-talk-answers button:focus')).toHaveCount(0);
   await tap(page, 1);
   await expect(talk).toHaveCount(0);
   await page.waitForFunction(() => window.mockReplies.messages.some(m => m.endsWith('Good bye, Trinity.')));
@@ -151,6 +158,54 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(page.locator(prompt)).toHaveText('Sam is too far away to talk.');
 });
 
+test('the Talk panel scrolls back with the right stick and never changes size (#774)', async ({page}, info) => {
+  await enter(page, 1920, 1080);
+  const x = await walkEastTo(page, 104);
+  await sayRaw(page, 'fixture npc');
+  await expect(page.locator(prompt)).toHaveText('Move closer to talk to Sam');
+  await tap(page, 2); // the first pad press after the pointer setup, as in the test above
+  await walkEastTo(page, x + 1);
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
+  await r3(page);
+  const talk = page.locator('.npc-talk'), log = talk.locator('.npc-talk-log'), news = talk.locator('.npc-talk-new');
+  await expect.poll(() => focused(page)).toBe('bags');
+  const size = await talk.boundingBox();
+  await page.screenshot({path:info.outputPath('talk-first.png')});
+  for (const [answer, reply] of [['bags', 'They carry'], ['bread', 'Baked this'], ['bags', 'They carry']]) {
+    await choose(page, answer);
+    await page.waitForTimeout(300); // a press right after new answers is ignored
+    const before = await log.locator('p').count();
+    await tap(page, 0);
+    await expect(log.locator('p')).toHaveCount(before + 2);
+    await expect(log.locator('p').last()).toContainText(reply);
+    expect(await talk.boundingBox()).toEqual(size);
+  }
+  await page.screenshot({path:info.outputPath('talk-many-answers.png')});
+  const bottom = () => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const stick = value => page.evaluate(value => { window.testPad.axes[3] = value; }, value);
+  expect(await bottom()).toBeLessThanOrEqual(2);
+  const answer = await focused(page);
+  await stick(-1);
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(0);
+  await stick(0);
+  expect(await focused(page)).toBe(answer); // the stick leaves the answer alone
+  await expect(news).toBeHidden();
+  await sayRaw(page, 'yes');
+  await expect(news).toBeVisible();
+  expect(await log.evaluate(el => el.scrollTop)).toBe(0);
+  expect(await talk.boundingBox()).toEqual(size);
+  await page.screenshot({path:info.outputPath('talk-new-message.png')});
+  await stick(1);
+  await expect(news).toBeHidden();
+  await stick(0);
+  expect(await bottom()).toBeLessThanOrEqual(2);
+  await choose(page, 'monsters');
+  const box = await talk.locator('.npc-talk-answers').boundingBox(), button = await page.locator('.npc-talk-answers button:focus').boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(box.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
+  await page.screenshot({path:info.outputPath('talk-last-answer.png')});
+});
+
 test('taking damage in the shop drops the shop and conversation and gives walking back', async ({page}) => {
   await enter(page);
   const x = await walkEastTo(page, 104);
@@ -162,7 +217,8 @@ test('taking damage in the shop drops the shop and conversation and gives walkin
   await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
   await r3(page);
   await expect(page.locator('.npc-talk')).toBeVisible();
-  await expect.poll(() => focused(page)).toBe('Trade');
+  await expect.poll(() => focused(page)).toBe('bags');
+  await choose(page, 'trade');
   await tap(page, 0);
   await expect(page.locator('.shop-pane')).toBeVisible();
   // Poison keeps naming the snake that is long gone: the shop stays.

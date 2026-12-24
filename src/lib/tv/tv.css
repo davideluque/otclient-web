@@ -12,12 +12,18 @@ html.tv-layout {
 .tv-layout .hud {z-index:141}
 /* The shade behind the status ends where a panel can start. */
 html.tv-modal-open .hud::before {height:calc(168*var(--hud-u))}
-.tv-layout .settings-panel {top:var(--panel-middle);height:min(calc(648*var(--gp-u)),var(--panel-room))}
+@media (min-width:900px) and (min-height:500px) {
+  .tv-layout .settings-panel {top:var(--panel-middle);height:min(calc(648*var(--gp-u)),var(--panel-room))}
+}
+@media (max-width:899px), (max-height:499px) {
+  .tv-layout .settings-panel {top:var(--below-status)}
+}
 .tv-layout .inventory-screen,.tv-layout [data-pad-dialog] {top:var(--panel-middle);max-height:var(--panel-room)}
-.tv-layout .shop-pane {top:var(--below-status);max-height:var(--panel-room)}
+/* html: over the rules these panels bring along when they open. */
+html.tv-layout .shop-pane {top:var(--below-status);max-height:var(--panel-room)}
 .tv-layout .trade-pane {top:max(18%,var(--below-status))}
 /* These leave the last line of the screen to the buttons' help. */
-.tv-layout .action-sheet.gp-panel,.tv-layout dialog[aria-label="Change outfit"] {top:calc((87vh + var(--below-status)) / 2);max-height:calc(87vh - var(--below-status))}
+html.tv-layout .action-sheet.gp-panel,html.tv-layout dialog[aria-label="Change outfit"] {top:calc((87vh + var(--below-status)) / 2);max-height:calc(87vh - var(--below-status))}
 .tv-layout .full-chat,.tv-layout .changelog-pane,.tv-layout .vip-list,.tv-layout .spell-customizer,.tv-layout .text-window,.tv-layout .death-dialog {
   box-sizing:border-box;padding-top:var(--below-status);padding-bottom:13vh}
 .tv-layout .changelog-card,.tv-layout .spell-customizer .card,.tv-layout .vip-list .card,.tv-layout .text-window .card,.tv-layout .death-card {max-height:100%}

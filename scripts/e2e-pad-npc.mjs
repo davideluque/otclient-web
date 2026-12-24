@@ -246,6 +246,8 @@ test('taking damage in the shop drops the shop and conversation and gives walkin
   await choose(page, 'trade');
   await tap(page, 0);
   await expect(page.locator('.shop-pane')).toBeVisible();
+  // Life and mana stay in view over the shop too (#775).
+  expect(await page.evaluate(() => document.querySelector('.shop-pane').getBoundingClientRect().top - Math.max(...[...document.querySelectorAll('.hud .num')].map(el => el.getBoundingClientRect().bottom)))).toBeGreaterThanOrEqual(0);
   // Poison keeps naming the snake that is long gone: the shop stays.
   await sayRaw(page, 'fixture npc poison');
   await expect.poll(() => page.evaluate(() => /120\s*\/\s*185/.test(document.body.textContent))).toBe(true);

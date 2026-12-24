@@ -117,7 +117,7 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .inv-section h3 { display:flex; justify-content:space-between; margin:0 0 calc(4*var(--gp-u)); color:var(--gp-soft); font:700 calc(18*var(--gp-u))/1.3 var(--gp-font) }
 .inv-section h3 span { margin-left:1em }
 .inv-grid { display:grid; grid-gap:calc(6*var(--gp-u)); justify-content:start; align-content:start; max-height:calc(372*var(--gp-u)) }
-.inventory-screen { --inv-cell:min(calc(48*var(--gp-u)),max(28px,calc((90vw - 236*var(--gp-u)) / var(--inv-columns)))) }
+.inventory-screen { --inv-cell:min(calc(48*var(--gp-u)),max(28px,calc((min(90vw,1152*var(--gp-u)) - 236*var(--gp-u)) / var(--inv-columns)))) }
 .inv-cell, .inv-gap { box-sizing:border-box; position:relative; width:var(--inv-cell); height:var(--inv-cell) }
 @media (max-width:599px) {
   .inv-own { display:block }

@@ -8,6 +8,8 @@ import type { SheetPriority } from '../webAssets/sheetStore';
 // Each unsigned 16-bit map coordinate has three consecutive painter slots:
 // tile contents, creatures, and always-on-top items.
 const ROW_WIDTH = 0x10000;
+// What lies flat on the floor keeps the order of its tiles, below every slot above (#851).
+const UNDER_ALL = ROW_WIDTH * ROW_WIDTH * 3;
 export function creatureDrawOrder(row: number, x: number): number {
   // A gliding body overlaps the next row or column until its trailing edge clears it.
   return (Math.ceil(row) * ROW_WIDTH + Math.ceil(x)) * 3 + 1;
@@ -15,6 +17,7 @@ export function creatureDrawOrder(row: number, x: number): number {
 
 interface TileEntry {
   container: Container;
+  floor?: Container;
   top?: Container;
   x: number;
   y: number;
@@ -65,6 +68,7 @@ export class TileFloor {
       const container = new Container();
       container.zIndex = creatureDrawOrder(tile.y, tile.x) - 1;
       let top: Container | undefined;
+      let floor: Container | undefined;
       const animated: AnimatedSprite[] = [];
       const priority = this.priorityAt?.(tile.x, tile.y);
       const getTexture = priority === undefined ? this.getTexture : (id: number) => this.getTexture(id, priority);
@@ -75,8 +79,15 @@ export class TileFloor {
           this.container.addChild(top);
         }
         return top;
+      }, () => {
+        if (!floor) {
+          floor = new Container();
+          floor.zIndex = container.zIndex - UNDER_ALL;
+          this.container.addChild(floor);
+        }
+        return floor;
       });
-      this.container.addChild(container);
+      if (container.children.length > 0) this.container.addChild(container);
       if (this.animated) {
         for (const sprite of animated) {
           setItemAnimationFrame(sprite, frame);
@@ -84,7 +95,7 @@ export class TileFloor {
         }
       }
       this.entries.set(key, {
-        container, top, animated, x: tile.x, y: tile.y, seen: this.revision, items: tile.items.map(({ clientId, count }) => ({ clientId, count })),
+        container, floor, top, animated, x: tile.x, y: tile.y, seen: this.revision, items: tile.items.map(({ clientId, count }) => ({ clientId, count })),
       });
     }
     for (const [key, entry] of this.entries) {
@@ -97,8 +108,9 @@ export class TileFloor {
 
   /** Every texture the drawn tiles refer to, other animation phases included. */
   visitTextures(use: (texture: Texture, x: number, y: number) => void): void {
-    for (const { container, top, animated, x, y } of this.entries.values()) {
-      for (const parent of top ? [container, top] : [container]) {
+    for (const { container, floor, top, animated, x, y } of this.entries.values()) {
+      for (const parent of [container, floor, top]) {
+        if (!parent) continue;
         for (const child of parent.children) if (child instanceof Sprite) use(child.texture, x, y);
       }
       for (const { texturesByPhase } of animated) for (const texture of texturesByPhase) if (texture) use(texture, x, y);
@@ -107,8 +119,9 @@ export class TileFloor {
 
   /** Redraw the sprites that show one of `textures`, whose pictures changed in place. */
   refreshTextures(textures: ReadonlySet<Texture>): void {
-    for (const { container, top } of this.entries.values()) {
+    for (const { container, floor, top } of this.entries.values()) {
       refreshSprites(container, textures);
+      if (floor) refreshSprites(floor, textures);
       if (top) refreshSprites(top, textures);
     }
   }
@@ -121,6 +134,7 @@ export class TileFloor {
   private remove(entry: TileEntry): void {
     for (const sprite of entry.animated) this.animated?.delete(sprite);
     entry.container.destroy({ children: true });
+    entry.floor?.destroy({ children: true });
     entry.top?.destroy({ children: true });
   }
 

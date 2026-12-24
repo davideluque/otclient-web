@@ -91,7 +91,9 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   tip.setAttribute('role', 'status');
   const prompt = part(notes, 'controller-world-action', 'div');
   const loot = part(notes, 'controller-hud-loot', 'div');
-  empty.hidden = tip.hidden = prompt.hidden = loot.hidden = true;
+  // Always in the same corner, away from the chat: what R3 does here.
+  const r3 = part(el, 'controller-r3', 'p');
+  empty.hidden = tip.hidden = prompt.hidden = loot.hidden = r3.hidden = true;
   parent.appendChild(el);
 
   let family = activeFamily();
@@ -100,8 +102,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   let tipShown = false;
   let promptText = '';
   let lootButton = '';
-  let promptAtTile = false;
-  let promptPlace = '';
+  let r3Text = '';
 
   function drawSlot(slot: Slot, layer: number, index: number, words: string) {
     const command = namedAction(words);
@@ -193,33 +194,32 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
   }
 
   /** The button before the dot becomes a badge, the action after it stays text; the dot stays for screen readers. */
-  function drawPrompt(text: string) {
-    prompt.replaceChildren();
-    text.split('\n').forEach((line, i) => {
-      if (i) said(prompt).textContent = '\n';
-      const dot = promptAtTile ? line.indexOf(' · ') : -1;
+  function drawR3(text: string) {
+    r3.replaceChildren();
+    for (const line of text ? text.split('\n') : []) {
+      const action = part(r3, 'action'), dot = line.indexOf(' · ');
       if (dot > 0) {
-        prompt.appendChild(keyBadge(line.slice(0, dot)));
-        said(prompt).textContent = ' · ';
+        action.appendChild(keyBadge(line.slice(0, dot)));
+        said(action).textContent = ' · ';
       }
-      prompt.append(dot > 0 ? line.slice(dot + 3) : line);
-    });
+      action.append(dot > 0 ? line.slice(dot + 3) : line);
+    }
   }
 
   return { el,
-  /** One short line. With `at` (screen pixels) it hangs there, under the tile it is about, or stands on it (`above`). */
-  prompt(text: string, at: {x: number; y: number; above?: boolean} | null = null) {
-    if (text !== promptText || !!at !== promptAtTile) {
-      promptText = text;
-      promptAtTile = !!at;
-      prompt.classList.toggle('at-tile', promptAtTile);
-      drawPrompt(text);
-      prompt.hidden = !text;
-      if (!at) { prompt.style.transform = promptPlace = ''; }
-    }
-    if (!text || !at) return;
-    const place = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) translate(-50%,${at.above ? '-100%' : '0'})`;
-    if (place !== promptPlace) prompt.style.transform = promptPlace = place;
+  /** A short message beside the spells. */
+  prompt(text: string) {
+    if (text === promptText) return;
+    promptText = text;
+    prompt.textContent = text;
+    prompt.hidden = !text;
+  },
+  /** What a press of R3 does here and, on the second line of `text`, a long one. */
+  r3(text: string) {
+    if (text === r3Text) return;
+    r3Text = text;
+    drawR3(text);
+    r3.hidden = !text;
   },
   /** What the attack button does while a body waits (#770). */
   loot(show: boolean) {

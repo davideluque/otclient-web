@@ -7,7 +7,7 @@ import {installClock} from './test-clock.mjs';
 const marker = '.container-pane [data-pad-slot]';
 const prompt = '.controller-world-action';
 const help = '.container-pane [data-pad-focused] .pad-loot-help';
-const corpsePrompt = /^R3 · Open\s+Hold R3 · Loot all$/;
+const corpsePrompt = /^R3 · Open\s*Hold: Loot all$/;
 async function neutral(page) {
   await page.evaluate(() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 }
@@ -45,8 +45,8 @@ async function start(page,w=1280,h=720,full=false,checkpoint) {
   await page.evaluate(()=> {window.testPad.axes[3] = -1;});
   // First establish the server-confirmed turn. Before this packet, south's Use is correct.
   await expect.poll(()=>page.evaluate(()=>window.jameraWorld.getCreature(window.jameraWorld.playerCreatureId).direction)).toBe(0);
-  // #699: both ways to open a corpse, on two lines.
-  await expect(page.locator(prompt)).toHaveText(corpsePrompt);
+  // #699: both ways to open a corpse.
+  await expect(page.locator('.controller-r3')).toHaveText(corpsePrompt);
   await page.evaluate(()=> {window.testPad.axes[3] = 0;});
   await neutral(page);
 }

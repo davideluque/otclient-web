@@ -9,6 +9,10 @@ import type { Spot } from '../lib/gamepad/npcNearby';
 
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
+/** The player's own bindings; tests about the hold name it too. */
+const r3 = (binding: string) => binding === 'action:interact' ? 'R3' : '';
+const withHold = (binding: string) => r3(binding) || 'Hold R3';
+
 function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = vi.fn(() => true), followTarget = vi.fn(() => true), direction = 1) {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const root = new Container();
@@ -17,9 +21,9 @@ function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = 
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
     {attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
-  function frame(now: number, held = false, highlight = false) {
+  function frame(now: number, held = false) {
     clock.mockReturnValue(now);
-    return controls.update(true, () => 'R3', held, highlight, now);
+    return controls.update(true, r3, held, now);
   }
   return {controls, frame, root};
 }
@@ -34,28 +38,6 @@ it('waits 300 ms after the last rendered motion frame, including a glide after r
   expect(frame(900)).toBe('R3 · Open');
   expect(frame(901, true)).toBe('');
   controls.destroy();
-});
-
-it('puts the prompt under its tile, or above it where it would cover the player', () => {
-  // The player's tile starts at `row` on a page of 1024 by 768.
-  const at = (direction: number, tile: Partial<TileActions>, row = 368) => {
-    const {controls, frame, root} = setup(tile, undefined, undefined, undefined, direction);
-    root.position.set(512 - 100 * 32, row - 100 * 32);
-    frame(1000);
-    const point = controls.promptAt();
-    controls.destroy();
-    return point && [(point.x - root.x) / 32, (point.y - root.y) / 32, point.above];
-  };
-  const door = {sceneryPrompt:true, use:'open', creatureId:null} as const;
-  expect(at(1, door)).toEqual([101.5, 101.1, false]);
-  expect(at(2, door)).toEqual([100.5, 102.1, false]);
-  expect(at(0, door)).toEqual([100.5, 98.9, true]);
-  expect(at(0, {creatureId:42})).toEqual([100.5, 98.1, true]); // Clear of the monster's name too.
-  // At the lower edge of a low window: above, or in the notes where that would cover the player.
-  expect(at(1, door, 700)).toEqual([101.5, 99.9, true]);
-  expect(at(2, door, 700)).toBeNull();
-  // At the upper edge under it is no better: it would cover the player.
-  expect(at(0, door, 40)).toBeNull();
 });
 
 it('counts an attack only while the named attacker is in view on this floor', () => {
@@ -90,9 +72,12 @@ it('names the attack R3 will make on a monster', () => {
   controls.destroy();
 });
 
-it.each([{canPickUp:true}, {canUseWith:true}])('keeps the settled prompt silent for a hold-only loose item', tile => {
-  const {controls, frame} = setup(tile as Partial<TileActions>);
-  expect(frame(1000)).toBe('');
+it.each([[{canPickUp:true}, 'Hold R3 · Pick up'], [{canUseWith:true}, 'Hold R3 · Use with…'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: more']] as const)(
+  'says what a long press does', (tile, line) => {
+  const {controls} = setup(tile as Partial<TileActions>);
+  expect(controls.update(true, withHold, false, 1000)).toBe(line);
+  // On another button the hold names it.
+  expect(controls.update(true, binding => r3(binding) || 'Hold L3', false, 1000)).toContain('Hold L3 · ');
   controls.destroy();
 });
 
@@ -110,23 +95,31 @@ it.each([[{creatureId:42}, 'R3 · Attack'], [{canPickUp:true}, ''], [{canUseWith
   controls.destroy();
 });
 
-it('restarts each action flash even with the continuous outline turned on', () => {
+it('marks the tile it tried for half a second, fainter when there was nothing to do', () => {
   const {controls, frame, root} = setup({sceneryPrompt:true, use:'use', useVerb:'Use', creatureId:null});
-  frame(400, false, true);
+  const mark = root.getChildByLabel('Controller interaction flash')!;
+  frame(400);
+  expect(mark.visible).toBe(false);
   controls.use();
-  const pulse = root.getChildByLabel('Controller interaction flash')!;
-  frame(500, false, true);
-  expect(pulse.alpha).toBeLessThan(1);
-  // A quick second press is the same press: no second use, no new pulse.
+  expect([mark.visible, mark.alpha]).toEqual([true, 1]);
+  frame(650);
+  expect(mark.alpha).toBeCloseTo(.5);
+  // A quick second press is the same press: no second use, no new mark.
   controls.use();
-  expect(pulse.alpha).toBeLessThan(1);
-  frame(1050, false, true);
+  expect(mark.alpha).toBeCloseTo(.5);
+  frame(1050);
+  expect(mark.visible).toBe(false);
   controls.use();
-  expect(pulse.alpha).toBe(1);
-  frame(1230, false, true);
-  expect(pulse.visible).toBe(false);
-  expect(root.getChildByLabel('Controller interaction tile')?.visible).toBe(true);
+  expect(mark.alpha).toBe(1);
   controls.destroy();
+  vi.restoreAllMocks();
+  const nothing = setup({use:null, creatureId:null});
+  nothing.frame(400);
+  nothing.controls.use();
+  const faint = nothing.root.getChildByLabel('Controller interaction flash')!;
+  expect(faint.visible).toBe(true);
+  expect(faint.alpha).toBeLessThan(.5);
+  nothing.controls.destroy();
 });
 
 it.each([false, true])('flashes a monster tile only when combat accepts the action (%s)', accepted => {
@@ -185,7 +178,7 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const combat = {attackTarget, targetId};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
     combat as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id === 5);
-  const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, () => 'R3', false, false, now); };
+  const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, r3, false, now); };
   const at = (now: number) => clock.mockReturnValue(now);
   return {controls, world, tiles, frame, at, useTile, lookAtTile, attackTarget, combat};
 }
@@ -238,7 +231,7 @@ it('treats a quick double press as one action, so food is eaten once and a corps
 
 it('talks to a faced NPC by name and never to a player', () => {
   const t = live({'101,100': {creatureId:77}});
-  expect(t.frame(400)).toBe('R3 · Talk to Sam');
+  expect(t.frame(400)).toBe('R3 · Talk: Sam');
   const talk = vi.fn();
   t.controls.use(talk);
   expect(talk).toHaveBeenCalledWith({id:77, name:'Sam'});
@@ -348,7 +341,7 @@ describe('an NPC close by but not in front (#694)', () => {
   it('offers Talk within hearing range and talks to that NPC', () => {
     const t = live({}, 0, [npcAt(102, 101)]);
     expect(t.frame(400)).toBe('');
-    expect(t.frame(850)).toBe('R3 · Talk to Sam');
+    expect(t.frame(850)).toBe('R3 · Talk: Sam');
     const talk = vi.fn();
     t.controls.use(talk);
     expect(talk).toHaveBeenCalledWith({id:77, name:'Sam'});
@@ -374,11 +367,11 @@ describe('an NPC close by but not in front (#694)', () => {
   it('names the faced NPC when two stand close, then the nearer one', () => {
     const faced = live({}, 0, [npcAt(101, 100, 78, 'Ann'), npcAt(99, 100)]);
     faced.tiles['101,100'] = {creatureId:78};
-    expect(settled(faced)).toBe('R3 · Talk to Ann');
+    expect(settled(faced)).toBe('R3 · Talk: Ann');
     faced.controls.destroy();
     vi.restoreAllMocks();
     const nearer = live({}, 0, [npcAt(102, 102, 78, 'Ann'), npcAt(99, 99)]);
-    expect(settled(nearer)).toBe('R3 · Talk to Sam');
+    expect(settled(nearer)).toBe('R3 · Talk: Sam');
     nearer.controls.destroy();
   });
 
@@ -396,7 +389,7 @@ describe('an NPC close by but not in front (#694)', () => {
     hurt.at(300);
     hurt.controls.health(90);
     expect(settled(hurt)).toBe('');
-    expect(hurt.frame(6000)).toBe('R3 · Talk to Sam');
+    expect(hurt.frame(6000)).toBe('R3 · Talk: Sam');
     hurt.controls.destroy();
   });
 
@@ -428,19 +421,19 @@ describe('an NPC close by but not in front (#694)', () => {
   it('does not flicker when the NPC steps out and back in, and never greets one that left', () => {
     const sam = npcAt(102, 100);
     const t = live({}, 0, [sam]);
-    expect(settled(t)).toBe('R3 · Talk to Sam');
+    expect(settled(t)).toBe('R3 · Talk: Sam');
     sam.x = 103; // three tiles: out of hearing
     t.world.creatureRevision++;
-    expect(t.frame(900)).toBe('R3 · Talk to Sam');
+    expect(t.frame(900)).toBe('R3 · Talk: Sam');
     const talk = vi.fn();
     t.at(950);
     t.controls.use(talk);
     expect(talk).not.toHaveBeenCalled();
     sam.x = 102;
     t.world.creatureRevision++;
-    expect(t.frame(1100)).toBe('R3 · Talk to Sam');
+    expect(t.frame(1100)).toBe('R3 · Talk: Sam');
     sam.x = 103;
-    expect(t.frame(1200)).toBe('R3 · Talk to Sam');
+    expect(t.frame(1200)).toBe('R3 · Talk: Sam');
     expect(t.frame(1650)).toBe('Move closer to talk to Sam');
     t.controls.destroy();
   });
@@ -454,8 +447,23 @@ it('names Open and the Loot all hold on a reachable corpse (#699), and only Open
     useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(new Container(), world, interactions, () => false,
     {attackTarget: vi.fn(), followTarget: vi.fn()} as unknown as CombatBindingHandle, vi.fn(), () => false);
-  const label = (binding: string) => binding === 'action:interact' ? 'R3' : binding === 'action:tile-options' ? 'Hold R3' : '';
-  expect(controls.update(true, label, false, false, 1000)).toBe('R3 · Open\nHold R3 · Loot all');
-  expect(controls.update(true, b => b === 'action:interact' ? 'R3' : '', false, false, 1100)).toBe('R3 · Open');
+  expect(controls.update(true, withHold, false, 1000)).toBe('R3 · Open\nHold: Loot all');
+  expect(controls.update(true, r3, false, 1100)).toBe('R3 · Open');
   controls.destroy();
+});
+
+it('names the thing or creature a press is about when it is known', () => {
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0, playerCreatureId: 1,
+    getCreature: (id: number) => id === 42 ? {name: 'Rat'} : {direction: 1}, getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
+  const line = (tile: Partial<TileActions>) => {
+    const controls = bindControllerWorld(new Container(), world, {describeTile: () => ({inReach:true, creatureId:null, ...tile})} as unknown as InteractionsHandle,
+      id => id === 42, {} as unknown as CombatBindingHandle, undefined, undefined, undefined, undefined, id => id === 9 ? 'wooden door' : null);
+    const text = controls.update(true, r3, false, 1000);
+    controls.destroy();
+    return text;
+  };
+  expect(line({creatureId:42})).toBe('R3 · Attack: Rat');
+  expect(line({use:'use', useVerb:'Open', useTarget:{thingId:9, stackPos:1}})).toBe('R3 · Open: wooden door');
+  expect(line({use:'use', useVerb:'Open', useTarget:{thingId:8, stackPos:1}})).toBe('R3 · Open');
 });

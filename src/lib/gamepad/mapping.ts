@@ -160,7 +160,7 @@ export function stickTurns(layout: GestureBindings): boolean {
   return (['stickNorth','stickEast','stickSouth','stickWest'] as const).every(key =>
     !layout[key].hold && (!layout[key].press || turnBindings.some(turn => turn.id === layout[key].press)));
 }
-const STICK_REST = .3;
+export const STICK_REST = .3;
 
 const defaults = defaultGestures(false);
 /** Puts a turn to `look` before the first cast aimed where the character faces. */

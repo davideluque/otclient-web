@@ -6,7 +6,8 @@ import { mockAssets } from './mock-assets.mjs';
 // trade, buy one item, sell one item and leave. Logging in and placing the
 // NPC fixture use the page as setup; the NPC flow itself is pad input only.
 
-const prompt = '.controller-world-action';
+const prompt = '.controller-r3 .action:first-child';
+const message = '.controller-world-action';
 
 async function enter(page, width = 1280, height = 720) {
   await page.setViewportSize({width,height});
@@ -107,7 +108,7 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await expect(page.locator(prompt)).toHaveText('Move closer to talk to Sam');
 
   await walkEastTo(page, x + 1);
-  await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk: Sam');
 
   await r3(page);
   const talk = page.locator('.npc-talk');
@@ -159,13 +160,13 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await page.waitForFunction(() => window.mockReplies.messages.some(m => m.endsWith('Good bye, Trinity.')));
 
   // Talk again; this time the NPC walks off and the conversation closes by itself.
-  await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk: Sam');
   await page.waitForTimeout(700); // past the double-press window
   await r3(page);
   await expect(talk).toBeVisible();
   await sayRaw(page, 'no'); // the fixture NPC leaves on this
   await expect(talk).toHaveCount(0);
-  await expect(page.locator(prompt)).toHaveText('Sam is too far away to talk.');
+  await expect(page.locator(message)).toHaveText('Sam is too far away to talk.');
 });
 
 test('the Talk panel scrolls back with the right stick and never changes size (#774)', async ({page}, info) => {
@@ -176,7 +177,7 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
   await expect(page.locator(prompt)).toHaveText('Move closer to talk to Sam');
   await tap(page, 2); // the first pad press after the pointer setup, as in the test above
   await walkEastTo(page, x + 1);
-  await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk: Sam');
   await r3(page);
   const talk = page.locator('.npc-talk'), log = talk.locator('.npc-talk-log'), news = talk.locator('.npc-talk-new');
   await expect.poll(() => focused(page)).toBe('bags');
@@ -238,7 +239,7 @@ test('taking damage in the shop drops the shop and conversation and gives walkin
   await expect(page.locator(prompt)).toHaveText('Move closer to talk to Sam');
   await tap(page, 2); // the first pad press after the pointer setup, as in the test above
   await walkEastTo(page, x + 1);
-  await expect(page.locator(prompt)).toHaveText('R3 · Talk to Sam');
+  await expect(page.locator(prompt)).toHaveText('R3 · Talk: Sam');
   await r3(page);
   await expect(page.locator('.npc-talk')).toBeVisible();
   await expect.poll(() => focused(page)).toBe('bags');
@@ -253,7 +254,7 @@ test('taking damage in the shop drops the shop and conversation and gives walkin
   await sayRaw(page, 'fixture npc hit');
   await expect(page.locator('.shop-pane')).toBeHidden();
   await expect(page.locator('.npc-talk')).toHaveCount(0);
-  await expect(page.locator(prompt)).toHaveText('Under attack: left the conversation.');
+  await expect(page.locator(message)).toHaveText('Under attack: left the conversation.');
   const said = await page.evaluate(() => window.mockReplies.messages.filter(m => m.endsWith('bye')).length);
   expect(said).toBe(0);
   const before = await page.evaluate(() => window.jameraWorld.playerX);

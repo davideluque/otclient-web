@@ -20,7 +20,7 @@ export interface NpcShopHost {
 }
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotNames, type FamilyChoice } from './buttonNames';
-import { buttons, idle, mapFrame, transferPaneFocus } from './mapping';
+import { buttons, idle, mapFrame, STICK_REST, transferPaneFocus } from './mapping';
 import { back, closeDialog, dialog, focusAction, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from './bindings';
@@ -85,8 +85,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   document.querySelector('.jamera-login')?.appendChild(hint);
   const words = loadBindings();
   const repeatSlots = loadRepeatSlots();
-  let highlightTile = false;
-  try { highlightTile = localStorage.getItem('jamera.controller.highlightTile') === 'true'; } catch { /* Device storage may be unavailable. */ }
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
@@ -204,10 +202,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   let hud: ReturnType<typeof createControllerHUD> | null = null;
   const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0, pressed: new Set()};
-  function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number, worldPrompt = '') {
+  function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
     else if (pane && !ui) hud?.prompt(pane.legend);
-    else hud?.prompt(worldPrompt, worldPrompt ? worldActions?.promptAt() : null);
+    else hud?.prompt('');
   }
   let sheet: ReturnType<typeof openPadLayout> | null = null;
   /** The one-time tip about the L1 / L2 spell sets (#695). */
@@ -476,7 +474,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     // A tap fires on release; the decision it carries out is the one shown when R3 went down.
     if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && !activePane()) worldActions?.press();
+    // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
+    const confirms = ui?.dataset.padR3 !== undefined && next.pressed.has('r3') && !state.pressed.has('r3')
+      && state.connected && snapshot !== null && Math.hypot(...snapshot.right) < STICK_REST;
     state = next;
+    if (confirms && ui) {
+      focusAction(ui, 'activate');
+      return;
+    }
     if (next.faced !== undefined && next.faced !== null) pendingFace = { direction: next.faced, until: now + 1500, retryAt: now + 150 };
     if (pendingFace && (next.held !== null || next.mode === 'ui' || now > pendingFace.until)) pendingFace = null;
     if (pendingFace && now >= pendingFace.retryAt) {
@@ -526,8 +531,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     if (combat && hud) {
       const pane = activePane(); // A press above can leave or enter a pane this frame.
-      const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, highlightTile, now);
-      showPrompt(pane, ui, now, prompt);
+      const prompt = worldActions?.update(!!snapshot && !ui && !pane, binding => interactionLabel(next.layer, binding), next.held !== null, now);
+      showPrompt(pane, ui, now);
+      hud.r3(prompt ?? '');
       // Buttons that act on a container or body light no spell; the others still cast.
       hud.loot(!!body && next.layer === 0 && !!snapshot && !pane && !!bodies?.calm(now));
       const taken = pane ? ['cross', 'circle'] : body && next.layer === 0 ? ['cross'] : [];
@@ -620,11 +626,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     setBendWalk(on: boolean) {
       bendWalk = on;
       try { localStorage.setItem('jamera.controller.bendWalk', String(on)); } catch { /* Applied for this session. */ }
-    },
-    get highlightTile() { return highlightTile; },
-    setHighlightTile(on: boolean) {
-      highlightTile = on;
-      try { localStorage.setItem('jamera.controller.highlightTile', String(on)); } catch { /* Applied for this session. */ }
     },
     enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     /**

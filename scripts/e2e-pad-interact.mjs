@@ -166,7 +166,7 @@ test('controller reads a sign with Look and eats berries from an empty bush one 
 test('controller picks up an available ground item from tile actions', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await expect(page.locator('.controller-r3')).toHaveText('Hold: Pick up'); // A press alone does nothing here.
+  await expect(page.locator('.controller-r3')).toHaveText('Hold R3 · Pick up'); // A press alone does nothing here.
   const actions = await sheet(page);
   await expect(actions.getByRole('button',{name:'Pick up'})).toBeVisible();
   await expect(actions.getByRole('button',{name:'Use',exact:true})).toHaveCount(0);

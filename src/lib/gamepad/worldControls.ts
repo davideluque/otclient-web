@@ -286,7 +286,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         // A corpse or chest names the hold that empties it (#699): the hold menu lists it first.
         const what = !target.verb ? target.hint.label
           : target.verb === 'Open' && target.tile.use === 'open' && target.tile.inReach && containerOpened ? 'Loot all' : 'more';
-        lines.push(hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
+        // Short only below the press, which names the button.
+        lines.push(lines.length && hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
       }
       return lines.join('\n');
     }

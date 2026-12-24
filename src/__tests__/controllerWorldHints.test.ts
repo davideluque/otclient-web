@@ -72,7 +72,7 @@ it('names the attack R3 will make on a monster', () => {
   controls.destroy();
 });
 
-it.each([[{canPickUp:true}, 'Hold: Pick up'], [{canUseWith:true}, 'Hold: Use with…'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: more']] as const)(
+it.each([[{canPickUp:true}, 'Hold R3 · Pick up'], [{canUseWith:true}, 'Hold R3 · Use with…'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: more']] as const)(
   'says what a long press does', (tile, line) => {
   const {controls} = setup(tile as Partial<TileActions>);
   expect(controls.update(true, withHold, false, 1000)).toBe(line);

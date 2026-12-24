@@ -12,8 +12,8 @@ function readOptions(packet: InputPacket): ChoiceOption[] {
   return options;
 }
 
-/** What a button that changes nothing is called. */
-const DECLINES = /^(cancel|close|no|back|exit)$/i;
+/** The question at a bed, how to train while away. The server itself asks it, not a script. */
+const BED_WINDOW = 0xffffffff;
 
 /** 0xFA: a question with buttons and a list. */
 export function parseChoiceWindow(packet: InputPacket): ChoiceWindow {
@@ -25,9 +25,8 @@ export function parseChoiceWindow(packet: InputPacket): ChoiceWindow {
   let escapeButton = packet.getU8();
   let enterButton = packet.getU8();
   packet.getU8(); // priority: this client shows the newest question
-  // The server's own question at a bed names the two the wrong way round: Escape would mean Okay there.
-  const declines = (id: number): boolean => buttons.some(button => button.id === id && DECLINES.test(button.text));
-  if (declines(enterButton) && !declines(escapeButton)) [escapeButton, enterButton] = [enterButton, escapeButton];
+  // That one names its two buttons the wrong way round: Escape would mean Okay there.
+  if (windowId === BED_WINDOW && escapeButton === 1 && enterButton === 0) [escapeButton, enterButton] = [enterButton, escapeButton];
   return { windowId, title, text, buttons, choices, escapeButton, enterButton };
 }
 

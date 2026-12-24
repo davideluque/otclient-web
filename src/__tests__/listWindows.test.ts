@@ -102,6 +102,18 @@ describe('a question of the server', () => {
     expect([...new Uint8Array(build.mock.results[0].value.toArrayBuffer())]).toEqual([0xf9, 255, 255, 255, 255, 0, 2]);
   });
 
+  it('keeps the buttons of every other question as the server names them', () => {
+    const out = new OutputPacket();
+    out.addU32(7); out.addString('Sure?'); out.addString('Delete it?');
+    out.addU8(2); out.addString('Yes'); out.addU8(1); out.addString('No'); out.addU8(0);
+    out.addU8(0); out.addU8(1); out.addU8(0); out.addU8(0);
+    const parsed = resolveProtocolProfile('860-canary').createGameProtocol().choiceWindows!.parse(new InputPacket(out.toArrayBuffer()));
+    expect(parsed).toMatchObject({ escapeButton: 1, enterButton: 0 });
+    ask(parsed);
+    expect(shown()!.querySelector('.marked')!.textContent).toBe('No');
+    expect(shown()!.querySelector<HTMLElement>('.text')!.dataset.padScroll).toBe('stick');
+  });
+
   it('can always be closed', () => {
     const { send } = ask({ buttons: [], choices: [], escapeButton: 255, enterButton: 255 });
     press('activate', 'back');

@@ -163,6 +163,7 @@ function loadController(firstPad?: number) {
     () => teardownChat?.presentation.openFull(),
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
     () => settingsPane?.refresh(), {sayToNpc: text => {
+      if (teardownChat?.manager.handleLocalCommand(text)) return;
       const { chat } = login.client.getProtocol();
       login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
     }, firstPad, inputChanged: updateBigScreen, openMap, closeMap});

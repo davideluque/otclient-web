@@ -70,7 +70,11 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   close.addEventListener('click', content.back);
   head.append(element('h2', 'gp-title', content.title), close);
   card.append(head);
-  if (content.text) card.append(element('div', 'text gp-list', content.text));
+  if (content.text) {
+    const text = element('div', 'text gp-list', content.text);
+    text.dataset.padScroll = 'stick'; // The d-pad goes through the rows.
+    card.append(text);
+  }
 
   let selected = Math.min(Math.max(content.selected ?? 0, 0), rows.length - 1);
   let marked = Math.min(Math.max(content.selectedButton ?? 0, 0), buttons.length - 1);

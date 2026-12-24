@@ -149,6 +149,12 @@ export class ContainerManager {
     if (this.containers.has(id)) this.closingIds.add(id);
   }
 
+  /** Open, or asked for and not answered yet. */
+  inUse(id: number): boolean {
+    this.prunePendingOpenIds();
+    return this.containers.has(id) || this.pendingOpenIds.has(id);
+  }
+
   isClosing(id: number): boolean {
     return this.closingIds.has(id);
   }

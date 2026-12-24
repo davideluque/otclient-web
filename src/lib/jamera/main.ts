@@ -480,6 +480,7 @@ const login = mountLoginScreen(root, {
       armUseWith: (from) => teardownInteractions?.armUseWith(from),
       armTrade: (from) => teardownInteractions?.armTrade(from),
     });
+    teardownContainers.closeLeftovers();
     teardownShop?.destroy();
     teardownShop = bindShop(client, document.body, {
       // Same lazy atlas read as the container pane above.

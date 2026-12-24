@@ -65,11 +65,15 @@ class Player {
   button(index: number, down: boolean) {
     return this.page.evaluate(([i, on]) => { const b = (window as never as { testPad: { buttons: { pressed: boolean; value: number }[] } }).testPad.buttons[i as number]; b.pressed = !!on; b.value = on ? 1 : 0; }, [index, down]);
   }
-  /** Waits until the game has looked at the controller a few times, however slow its frames are. */
-  private async seen() {
-    const polls = () => this.page.evaluate(() => (window as never as { padPolls: number }).padPolls);
-    const from = await polls();
-    for (let i = 0; i < 100 && await polls() < from + 4; i++) await wait(30);
+  /** Waits for a few frames, however slow they are: the game looks at the controller once per frame. */
+  private seen() {
+    return this.page.evaluate(() => new Promise<void>(done => { let left = 4; const next = () => { if (--left) requestAnimationFrame(next); else done(); }; requestAnimationFrame(next); }));
+  }
+  /** The game takes a controller into use at its first press, and shows that one's button names from then on. */
+  async takeController() {
+    const generic = () => this.page.evaluate(() => document.querySelector('.controller-hud')?.textContent?.includes('Bottom') ?? true);
+    for (let i = 0; i < 30 && await generic(); i++) { await this.tap(CIRCLE); await wait(200); }
+    if (await generic()) throw new Error('The game did not take the controller into use');
   }
   async tap(index: number) { await this.button(index, true); await this.seen(); await this.button(index, false); await this.seen(); }
   say(text: string) {
@@ -224,7 +228,7 @@ async function run(dist: string, world: SceneWorld, scenes: Scene[], runName: st
     server.link = { rttMs: env('RTT', 0), jitterMs: env('JITTER', 0), hiccupMs: env('HICCUP', 0), hiccupEveryMs: env('HICCUP', 0) ? 5000 : 0 };
     const out: Record<string, Sample> = {};
     const p = new Player(page, cdp, server);
-    await p.tap(CIRCLE); // The game takes a controller into use at its first press.
+    await p.takeController();
     for (const scene of scenes) {
       out[scene.name] = { ...await measure(p, scene, world, runName), usable: Math.round(usable), entered: Math.round(entered) };
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/scene-${scene.name}.png` });

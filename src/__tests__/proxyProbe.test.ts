@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createProxyProbe, type ProxyLatencySample } from '../lib/net/common/proxyProbe';
+import { createProxyProbe, type ProxyLatencySample, serverPart } from '../lib/net/common/proxyProbe';
 
 afterEach(() => vi.useRealTimers());
 
@@ -82,5 +82,11 @@ describe('createProxyProbe', () => {
     probe.receive('{"pong":1}');
     expect(samples).toEqual([]);
     probe.destroy();
+  });
+
+  it('counts the game server\'s part of the way also where the proxy cannot read the protocol (8.60)', () => {
+    const sample = { rttMs: 10, serverP50: 0, serverP90: 0, serverN: 0, connectMs: 23 };
+    expect(serverPart(sample)).toBe(23);
+    expect(serverPart({ ...sample, serverN: 3, serverP50: 31 })).toBe(31);
   });
 });

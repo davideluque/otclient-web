@@ -87,7 +87,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.evaluate(() => document.fonts.ready);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-display-'+width+'.png')});
-    await tapStick(page,13); await tapStick(page,13);
+    for (let i=0; i<5 && !(await selected(settings).textContent()).startsWith('Forget explored map'); i++) await tapStick(page,13);
     await expect(settings.locator('.gp-hints')).toHaveText('✕Open○Back');
     await tap(page,0);
     await expect(page.locator('.action-sheet')).toBeVisible();

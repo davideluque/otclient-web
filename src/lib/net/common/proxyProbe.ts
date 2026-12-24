@@ -20,6 +20,14 @@ export interface ProxyLatencySample {
   connectMs: number;
 }
 
+/**
+ * The game server's part of the way, for a ping that counts all of it. The
+ * proxy can time replies only in a protocol it can read; where it cannot (an
+ * encrypted one, or before the first reply) the time its own connection to
+ * the server took is the network's part of the same way.
+ */
+export const serverPart = (sample: ProxyLatencySample): number => sample.serverN > 0 ? sample.serverP50 : sample.connectMs;
+
 /** What GameClient drives: one attach per game socket. */
 export interface ProxyProbePort {
   attach(send: (text: string) => boolean): void;

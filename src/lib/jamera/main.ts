@@ -75,7 +75,7 @@ import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
 import { padInput } from '../ui/gamePanel';
-import { createProxyProbe } from '../net/common/proxyProbe';
+import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
@@ -243,7 +243,7 @@ const proxyProbe = createProxyProbe({
   enabled: () => metricsShown !== null || launchMetrics.requested,
   onSample: (sample) => {
     reportMetric('proxyRtt', sample.rttMs);
-    if (sample.serverN > 0) reportMetric('serverTurn', sample.serverP50);
+    reportMetric('serverTurn', serverPart(sample));
     if (launchMetrics.requested) playtest?.proxyLatency(sample);
   },
 });

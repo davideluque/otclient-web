@@ -24,6 +24,7 @@ import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
 import { createWalkController } from './walkController';
+import { looksSolid } from '../movement/solidAhead';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import { showDeathDialog } from '../deathDialog';
@@ -1282,7 +1283,16 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     },
     // Joystick and keyboard directions update on input events. The pad is mapped once per frame.
     canRepeat: dir => joystickDir !== null || keyboard.heldDirection !== null || !!controller?.stillHolding(dir),
-    onStepSent: playtest ? (dir, now) => { playtest.stepSent(); predictStep?.(dir, now); } : predictStep,
+    // A step into a tree or a wall is asked for but not drawn ahead: the server refuses it,
+    // and the picture would step out and jump back (#849).
+    onStepSent: (dir, now, solid) => {
+      playtest?.stepSent();
+      if (!solid) predictStep?.(dir, now);
+    },
+    solidAhead: to => looksSolid({
+      world, dat: assetPipeline.atlas?.datIndex, floorChangeIds: assetPipeline.floorChangeIds ?? undefined, now: performance.now(),
+    }, to),
+    facing: () => world.getCreature(world.playerCreatureId)?.direction,
     // Paces the first lookahead so a tap is one step (#449).
     stepMs: destination => selfStepMsInto(world, destination, false),
     onBlocked: playtest ? (gate) => playtest.walkBlocked(gate) : undefined,

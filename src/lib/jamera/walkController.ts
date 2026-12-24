@@ -65,8 +65,18 @@ export interface WalkControllerOptions {
   /**
    * Fires right after a walk packet leaves, with the send timestamp —
    * the pre-walk prediction starts its glide here, not at confirmation.
+   * `solid`: the step leads onto a tile that looks solid, so the server
+   * will most likely refuse it and no step should be drawn ahead (#849).
    */
-  onStepSent?: (dir: WalkDirection, now: number) => void;
+  onStepSent?: (dir: WalkDirection, now: number, solid: boolean) => void;
+  /**
+   * Can the client already see that a step onto this tile will be refused
+   * (a tree, a wall, a creature that stands there)? The walk is still
+   * sent: the server alone knows. Only the drawing and the turn follow it.
+   */
+  solidAhead?: (to: { x: number; y: number; z: number }) => boolean;
+  /** Which way the character faces now, as on the wire (0–3). */
+  facing?: () => number | undefined;
   /** The server's expected straight step duration (ms) on a tile; diagonals double it here. */
   stepMs?: (occupied: {x: number; y: number; z: number}) => number;
   /** A move was due but held back this tick, and why (playtest). */
@@ -109,6 +119,8 @@ const MAX_OWED_TAPS = 2;
  * direction changes — turning away from the wall must feel instant.
  */
 const CANCEL_SUPPRESS_MS = 250;
+/** The answer to a turn is on its way for this long at most: no second turn the same way before. */
+const TURN_AGAIN_MS = 1000;
 
 export function createWalkController(opts: WalkControllerOptions): WalkControllerHandle {
   const stepTimeoutMs = opts.stepTimeoutMs ?? 800;
@@ -134,6 +146,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   let suppressedDirs: ReadonlySet<WalkDirection | null> = new Set();
   // The tile self stands on was entered diagonally, so it is held twice as long.
   let occupiedDiagonal = false;
+  // The last turn towards something solid, so that holding the direction sends it once.
+  let turned: { dir: WalkDirection; until: number } | null = null;
 
   const tick = (): void => {
     const { client, world } = opts;
@@ -234,7 +248,17 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       if (opts.canRepeat && !opts.canRepeat(dir)) return;
     }
 
+    // Where the character stands when the server reaches this move.
+    const from = sent.reduce((at, earlier) => stepDestination(at, earlier.dir), position);
+    const solid = opts.solidAhead?.(stepDestination(from, dir)) ?? false;
     try {
+      // The server refuses a step into a wall and leaves the facing as it was.
+      // The player meant to face it. Not in the middle of a step, which has its own facing.
+      if (solid && !isDiagonal(dir) && sent.length === 0 && opts.facing && opts.facing() !== dir
+        && !(turned?.dir === dir && now < turned.until)) {
+        client.send(client.getProtocol().movement.buildTurn(dir as 0 | 1 | 2 | 3));
+        turned = { dir, until: now + TURN_AGAIN_MS };
+      }
       client.send(client.getProtocol().movement.buildMove(dir));
       telemetry('walk-send', { dir, outstanding: sent.length });
     } catch (e) {
@@ -259,7 +283,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
     else if (firstMove) press!.sentAt = now;
     lastSentAt = now;
     lastSentDir = dir;
-    opts.onStepSent?.(dir, now);
+    opts.onStepSent?.(dir, now, solid);
   };
 
   const timer = setInterval(() => inSpan('walk', tick), tickMs);

@@ -8,11 +8,12 @@ import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
 import { mountLoginScreen } from './loginScreen';
 import type { GameClient } from '../net/common/GameClient';
-import type { WalkDirection } from '../net/common/types';
+import type { CharacterInfo, WalkDirection } from '../net/common/types';
 import { GameWorld } from '../GameWorld';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { DESKTOP_SHEET_LIMITS, TV_SHEET_LIMITS } from '../webAssets/sheetStore';
 import type { SpriteStream, StreamStats } from '../webAssets/streamingAtlas';
+import { loadPlacePicture, recallPlacePicture, rememberPlacePicture, type PlaceOwner } from '../webAssets/placePictures';
 import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
@@ -269,13 +270,15 @@ const login = mountLoginScreen(root, {
   // milliseconds after game login and needs the .dat-derived wire flags.
   // Calling assetPipeline.load() here also makes the gate self-retrying
   // after a failed attempt.
-  waitForReady: (report) => {
+  waitForReady: async (report, character, abandoned) => {
     assetPipeline.onProgress(report);
     assetPipeline.load();
-    return assetPipeline.ready().then(() => assetPipeline.onProgress(null), (error) => {
+    try {
+      await assetPipeline.ready();
+    } finally {
       assetPipeline.onProgress(null);
-      throw error;
-    });
+    }
+    await loadPlaceOf(character, report, abandoned);
   },
   // Context creation is one long task (~130 ms on a desktop CPU, several
   // times that on a TV). Run it, and the atlas upload, while the login
@@ -285,6 +288,10 @@ const login = mountLoginScreen(root, {
   onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
   onLeaveGame: (reconnecting) => {
+    // While the scene still exists: what it is drawn from is loaded first next time.
+    savePlacePicture();
+    window.clearInterval(placeTimer);
+    placeOwner = null;
     noticeOutfit();
     noticeOutfit = () => {};
     soundSettings?.destroy();
@@ -395,6 +402,9 @@ const login = mountLoginScreen(root, {
     logoutIntent = createLogoutIntent(client.getDispatcher());
     startPingLoop(client);
     assetPipeline.load();
+    placeOwner = character ? { server: server.url, world: character.worldName, name: character.name } : null;
+    window.clearInterval(placeTimer);
+    placeTimer = window.setInterval(savePlacePicture, PLACE_SAVE_MS);
     const world = bindGameWorld(client);
     // A re-entry without a leave in between must not leave the old player running.
     soundSettings?.destroy();
@@ -903,6 +913,35 @@ function startSheetUploads(app: Application, stream: SpriteStream): void {
 }
 let sheetUploadsStarted = false;
 
+/** Who is in the world: the pictures of where that character stands are remembered under this name (#847). */
+let placeOwner: PlaceOwner | null = null;
+let placeTimer: number | undefined;
+/** Often enough for a TV that is switched off without logging out. */
+const PLACE_SAVE_MS = 10_000;
+
+function savePlacePicture(): void {
+  const need = placeOwner ? assetPipeline.atlas?.stream?.pictureNeed() : null;
+  if (placeOwner && need) rememberPlacePicture(placeOwner, need);
+}
+window.addEventListener('pagehide', savePlacePicture);
+
+/**
+ * Before the game connection opens: load what the place this character comes back to is drawn
+ * from. With the connection the character stands in the world, so nothing may load after it.
+ */
+async function loadPlaceOf(character: CharacterInfo, report: (progress: string) => void, abandoned: () => boolean): Promise<void> {
+  const stream = assetPipeline.atlas?.stream;
+  const need = stream ? recallPlacePicture({ server: server.url, world: character.worldName, name: character.name }) : null;
+  if (!stream || !need) return;
+  try {
+    // The pictures go to the GPU. If the renderer cannot start, entering the game says so.
+    startSheetUploads(await ensurePixiApp(), stream);
+  } catch {
+    return;
+  }
+  if (!abandoned()) await loadPlacePicture(stream, need, report, abandoned);
+}
+
 /** Pause between atlas page uploads, so input and frames run in between. */
 const ATLAS_PAGE_UPLOAD_GAP_MS = 16;
 
@@ -985,7 +1024,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
     teardownInteractions?.destroy();
     if (atlas.stream) {
       startSheetUploads(app, atlas.stream);
-      atlas.stream.onFirstPicture = (ms) => { reportMetric('firstPicture', ms); login.gameShown(); };
+      atlas.stream.onFirstPicture = (ms) => { reportMetric('firstPicture', ms); login.gameShown(); savePlacePicture(); };
     } else requestAnimationFrame(() => login.gameShown());
     // Stack-order classification for 0x6A inserts (top vs down items).
     world.setDatIndex(atlas.datIndex);

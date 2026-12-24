@@ -5,7 +5,7 @@
  * client↔proxy round trip plus the proxy's rolling view of server
  * turnaround, so a lag report can say which hop costs the time.
  *
- * Only armed in metrics mode (?metrics=1). An older proxy never says
+ * Only asks while a readout shows (`enabled`). An older proxy never says
  * hello, so nothing is ever sent to it.
  */
 
@@ -19,6 +19,14 @@ export interface ProxyLatencySample {
   /** Proxy's TCP connect time to the OT server for this socket. */
   connectMs: number;
 }
+
+/**
+ * The game server's part of the way, for a ping that counts all of it. The
+ * proxy can time replies only in a protocol it can read; where it cannot (an
+ * encrypted one, or before the first reply) the time its own connection to
+ * the server took is the network's part of the same way.
+ */
+export const serverPart = (sample: ProxyLatencySample): number => sample.serverN > 0 ? sample.serverP50 : sample.connectMs;
 
 /** What GameClient drives: one attach per game socket. */
 export interface ProxyProbePort {
@@ -41,6 +49,8 @@ export const PROBE_INTERVAL_MS = 5000;
 
 export interface ProxyProbeOptions {
   onSample(sample: ProxyLatencySample): void;
+  /** Whether anybody looks at the numbers now; no ping goes out otherwise. */
+  enabled?: () => boolean;
   intervalMs?: number;
   now?: () => number;
 }
@@ -55,6 +65,7 @@ export function createProxyProbe(opts: ProxyProbeOptions): ProxyProbe {
   let pending: { id: number; at: number } | null = null;
 
   const ping = (): void => {
+    if (opts.enabled && !opts.enabled()) return;
     const id = nextId++;
     // An unanswered ping is simply replaced: the next pong tells the truth.
     if (send?.(JSON.stringify({ ping: id }))) pending = { id, at: now() };

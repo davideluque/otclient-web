@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createProxyProbe, type ProxyLatencySample } from '../lib/net/common/proxyProbe';
+import { createProxyProbe, type ProxyLatencySample, serverPart } from '../lib/net/common/proxyProbe';
 
 afterEach(() => vi.useRealTimers());
 
@@ -57,6 +57,22 @@ describe('createProxyProbe', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('asks nothing while no readout shows', () => {
+    vi.useFakeTimers();
+    let shown = false;
+    const sent: string[] = [];
+    const probe = createProxyProbe({ onSample: () => {}, enabled: () => shown });
+    probe.attach((text) => { sent.push(text); return true; });
+    probe.receive('{"probe":1}');
+    vi.advanceTimersByTime(20000);
+    expect(sent).toEqual([]);
+    shown = true;
+    probe.sampleNow();
+    vi.advanceTimersByTime(5000);
+    expect(sent).toHaveLength(2);
+    probe.destroy();
+  });
+
   it('does not record a ping the socket refused', () => {
     vi.useFakeTimers();
     const samples: ProxyLatencySample[] = [];
@@ -66,5 +82,11 @@ describe('createProxyProbe', () => {
     probe.receive('{"pong":1}');
     expect(samples).toEqual([]);
     probe.destroy();
+  });
+
+  it('counts the game server\'s part of the way also where the proxy cannot read the protocol (8.60)', () => {
+    const sample = { rttMs: 10, serverP50: 0, serverP90: 0, serverN: 0, connectMs: 23 };
+    expect(serverPart(sample)).toBe(23);
+    expect(serverPart({ ...sample, serverN: 3, serverP50: 31 })).toBe(31);
   });
 });

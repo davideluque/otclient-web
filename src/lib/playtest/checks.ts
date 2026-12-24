@@ -245,7 +245,7 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
     id: 'metrics',
     issue: '#507 #521',
     title: 'FPS readout hidden by default',
-    steps: ['Turn Show metrics off and relaunch without --metrics. Turn it on and relaunch without the flag again'],
+    steps: ['Turn Show frame rate and ping off and relaunch without --metrics. Turn it on and relaunch without the flag again'],
     verdictHint: 'the readout matches the saved choice on both launches; report mismatches out of two',
     tvOnly: true,
   },

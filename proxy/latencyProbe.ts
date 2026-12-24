@@ -1,4 +1,4 @@
-// Latency probe on the game socket: lets a client (?metrics=1) split its lag
+// Latency probe on the game socket: lets the client split its lag
 // into client↔proxy and proxy↔server time without touching game bytes.
 //
 // Wire contract (client side: src/lib/net/common/proxyProbe.ts):

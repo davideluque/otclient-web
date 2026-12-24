@@ -9,6 +9,9 @@
 export type HudSize = 1 | 2 | 3;
 
 export const HUD_SIZE_K: Record<HudSize, number> = { 1: 1.125, 2: 1.5, 3: 2.1 };
+/** The hotkeys at the bottom right; hud.css stops them under the minimap. */
+export const HOTKEY_SIZE_K: Record<HudSize, number> = { 1: .8, 2: 1, 3: 1.2 };
+export const HOTKEY_SIZE_KEY = 'jamera.tv.hotkeySize';
 export const HUD_SIZE_KEY = 'jamera.tv.hudSize';
 /** The page width that makes one unit a pixel, per text size (gamePanel.css). */
 export const PAGE_UNITS: Record<HudSize, number> = { 1: 1420, 2: 1280, 3: 1160 };

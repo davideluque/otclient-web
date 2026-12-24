@@ -92,7 +92,7 @@ test('an unexpected loss offers a report on the recovery screen and reconnect cl
 
 test('a drop returns to the second character originally selected without a press', async ({page}) => {
   await enter(page,'46811');
-  const dropped = page.waitForEvent('websocket', ws => ws.url().endsWith('/game'));
+  const dropped = page.waitForEvent('websocket', ws => new URL(ws.url()).pathname === '/game');
   await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill('fixture drop session');
@@ -237,7 +237,7 @@ test('a final game-login refusal during TV reconnect stops at the form with the 
 
 test('give up while the login request is awaiting a character list never re-enters a game', async ({page}) => {
   let games = 0;
-  page.on('websocket', ws => { if (ws.url().endsWith('/game')) games++; });
+  page.on('websocket', ws => { if (new URL(ws.url()).pathname === '/game') games++; });
   const gate = await gateLogins(page);
   await enter(page,'46809');
   gate.mode = 'silent';
@@ -251,7 +251,7 @@ test('give up while the login request is awaiting a character list never re-ente
 
 test('cancelling a queued reconnect returns to the login form and disarms every retry', async ({page}) => {
   let gameConnections = 0;
-  page.on('websocket', ws => { if (ws.url().endsWith('/game')) gameConnections++; });
+  page.on('websocket', ws => { if (new URL(ws.url()).pathname === '/game') gameConnections++; });
   await enter(page, '46810');
   await drop(page);
   await expect(page.getByRole('button', {name: 'Cancel queue'})).toBeVisible();

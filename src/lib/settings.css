@@ -8,6 +8,10 @@
 .settings-row > .gp-label { padding-right:.6em }
 .settings-panel .settings-row :focus { outline:none !important }
 
+/* What belongs together stands under a small heading with a line to its right. */
+.settings-group { display:flex; align-items:center; flex:none; padding:calc(10*var(--gp-u)) calc(16*var(--gp-u)) calc(2*var(--gp-u)); color:var(--gp-gold); font-size:calc(17*var(--gp-u)); font-weight:700; line-height:1.2 }
+.settings-group::after { content:''; flex:1; margin-left:calc(12*var(--gp-u)); border-top:1px solid var(--gp-divider) }
+
 /* The value sits in one column; the two buttons that change it take its ends, so nothing moves when a row is selected. */
 .settings-value { position:relative; display:flex; flex:none; align-items:center; justify-content:flex-end; color:var(--gp-soft) }
 .selected .settings-value { color:#fff }

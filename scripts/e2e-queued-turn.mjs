@@ -8,7 +8,7 @@ test('a confirmed turn that replaces a queued east step keeps the camera continu
   // returns its real north row; no client state or render response is faked.
   let replaced = false;
   let waitingEast = false;
-  await page.routeWebSocket('**/game', socket => {
+  await page.routeWebSocket(/\/game(\?|$)/, socket => {
     const server = socket.connectToServer();
     socket.onMessage(message => {
       if (!replaced && Buffer.isBuffer(message) && message.length === 3) {

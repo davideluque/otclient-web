@@ -6,7 +6,7 @@
  * the layout is first wanted.
  */
 import type { Explained, SettingsChoice } from './settingsPane';
-import { HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize, type HudSize } from './hudSize';
+import { HOTKEY_SIZE_K, HOTKEY_SIZE_KEY, HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize, type HudSize } from './hudSize';
 
 export type LayoutChoice = 'auto' | 'big' | 'desktop';
 const LAYOUT_KEY = 'jamera.display.layout';
@@ -38,7 +38,7 @@ export const hidesTouchControls = (): boolean => isBigScreen() && document.docum
 /** Settings → Display → Screen layout, on a computer. */
 export function layoutSetting(changed: (choice: LayoutChoice) => void): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', label: 'Screen layout', defaultValue: 0,
+    kind: 'choice', section: 'Display', group: 'Sizes', label: 'Screen layout', defaultValue: 0,
     hint: 'Automatic uses the big-screen layout while a controller is in use and the window is large.',
     options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Big screen' }, { value: 2, label: 'Desktop' }],
     get: () => layoutValues.indexOf(loadLayoutChoice()),
@@ -60,14 +60,17 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
     if (saved === '1' || saved === '3') size = Number(saved);
   } catch { /* Storage is optional. */ }
   root.dataset.tvTextSize = String(size);
-  let hudSize: HudSize = 2;
-  try { hudSize = parseHudSize(localStorage.getItem(HUD_SIZE_KEY)); } catch { /* Storage is optional. */ }
-  // Both only take effect under html.tv-layout (tv.css), so setting them is harmless on a desktop.
-  const applyHud = () => root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
+  let hudSize: HudSize = 2, hotkeySize: HudSize = 2;
+  try { hudSize = parseHudSize(localStorage.getItem(HUD_SIZE_KEY)); hotkeySize = parseHudSize(localStorage.getItem(HOTKEY_SIZE_KEY)); } catch { /* Storage is optional. */ }
+  // They only take effect under html.tv-layout (tv.css), so setting them is harmless on a desktop.
+  const applyHud = () => {
+    root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
+    root.style.setProperty('--hotkey-k', String(HOTKEY_SIZE_K[hotkeySize]));
+  };
   applyHud();
   const options = ['Small', 'Medium', 'Large'].map((label, i) => ({ label, value: i + 1 }));
   return [{
-    kind: 'choice', section: 'Display', label: 'Text size', defaultValue: 2, visible, obvious: true,
+    kind: 'choice', section: 'Display', label: 'Text size', defaultValue: 2, visible, obvious: true, group: 'Sizes',
     options, get: () => size,
     set(value) {
       size = value;
@@ -75,12 +78,21 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
       try { localStorage.setItem(key, String(size)); } catch { /* Session only. */ }
     },
   }, {
-    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: 2, visible, obvious: true,
+    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: 2, visible, obvious: true, group: 'Sizes',
     options, get: () => hudSize,
     set(value) {
       hudSize = parseHudSize(String(value));
       applyHud();
       try { localStorage.setItem(HUD_SIZE_KEY, String(hudSize)); } catch { /* Session only. */ }
+    },
+  }, {
+    kind: 'choice', section: 'Display', label: 'Hotkeys', defaultValue: 2, visible, group: 'Sizes',
+    hint: 'The buttons at the bottom right. On a low screen they never grow into the minimap.',
+    options, get: () => hotkeySize,
+    set(value) {
+      hotkeySize = parseHudSize(String(value));
+      applyHud();
+      try { localStorage.setItem(HOTKEY_SIZE_KEY, String(hotkeySize)); } catch { /* Session only. */ }
     },
   }];
 }

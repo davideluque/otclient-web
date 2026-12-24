@@ -14,7 +14,7 @@ After setup, run `npm run tv:deploy` from the checkout. This builds the client, 
 | `npm run tv:install` | Install the last IPK on the configured CLI device. |
 | `npm run tv:launch -- --live` / `-- --local` | Close the app if it is open, then open the hosted server or this computer's server for this launch. Without either, it opens `TV_ORIGIN` when set, else this computer. |
 | `npm run tv:launch -- --diagnostics --logs` | Launch diagnostics with the configured host and proxy. Choose Open game to continue with opt-in logs. |
-| `npm run tv:launch -- --metrics` | Show the FPS and timing readout for this launch. Without the flag, the TV uses its saved Show metrics choice, also when the app was still open from a `--metrics` launch. A new device starts with the readout hidden. |
+| `npm run tv:launch -- --metrics` | Show the FPS and timing readout for this launch. Without the flag, the TV uses its saved Show frame rate and ping choice, also when the app was still open from a `--metrics` launch. A new device starts with the readout hidden. |
 | `npm run tv:launch -- --playtest` | Open the game with the playtest checklist. See [docs/playtest.md](../playtest.md). |
 | `npm run tv:inspect` | Open LG's remote web inspector for the running app. |
 | `npm run tv:smoke` | Rebuild and test both TV resolutions with generated mock assets, a fake controller and software WebGL. |

@@ -9,7 +9,7 @@ test('a controller switches between the live and local server, and the device re
   await page.setViewportSize({width:1280,height:720});
   await page.addInitScript(fakeController);
   const sockets = [];
-  page.on('websocket', ws => { if (/\/(login|game)$/.test(ws.url())) sockets.push(ws.url()); });
+  page.on('websocket', ws => { const at = ws.url().split('?')[0]; if (/\/(login|game)$/.test(at)) sockets.push(at); });
   await page.goto('/jamera.html?gamepad=1&autologin=0&telemetry=0');
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,9);
@@ -32,7 +32,7 @@ test('a controller switches between the live and local server, and the device re
 test('the live server is the default, never logs in by itself and hides the button while connected', async ({page}) => {
   for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
   const sockets = [], telemetry = [];
-  page.on('websocket', ws => { if (/\/(login|game)$/.test(ws.url())) sockets.push(ws.url()); });
+  page.on('websocket', ws => { const at = ws.url().split('?')[0]; if (/\/(login|game)$/.test(at)) sockets.push(at); });
   page.on('request', request => { if (request.url().endsWith('/telemetry')) telemetry.push(request.url()); });
   // No autologin=0 or telemetry=0: live must stay quiet on a dev server.
   await page.goto('/jamera.html');

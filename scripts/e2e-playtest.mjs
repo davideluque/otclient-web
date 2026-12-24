@@ -20,7 +20,7 @@ test('playtest mode lists the checks, keeps /pt local and saves verdicts and tap
   const started = Date.now();
   await installClock(page);
   const sent = [];
-  await page.routeWebSocket('**/game', (socket) => {
+  await page.routeWebSocket(/\/game(\?|$)/, (socket) => {
     const server = socket.connectToServer();
     socket.onMessage((message) => {
       sent.push(Buffer.isBuffer(message) ? message : Buffer.from(String(message)));

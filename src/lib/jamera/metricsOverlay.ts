@@ -1,7 +1,7 @@
 import { setMetricsSink, type MetricName } from './metrics';
 
 /**
- * Dev metrics overlay (Settings → Show metrics, or ?metrics=1): FPS,
+ * Dev metrics overlay (Settings → Show frame rate and ping, or ?metrics=1): FPS,
  * walk-step latency, and repaint cost — the decomposition that answers
  * "is the walk lag network/server or phone CPU":
  *
@@ -93,4 +93,28 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
       el.remove();
     },
   };
+}
+
+/** The player's readout (Settings): pictures per second and the way to the server and back, in the game's own style. */
+export function createSimpleMetrics(parent: HTMLElement = document.body): MetricsOverlayHandle {
+  const el = document.createElement('div');
+  el.className = 'game-metrics simple';
+  el.textContent = '— fps · — ms';
+  parent.appendChild(el);
+  // The proxy answers the ping itself and says how long the game server takes: together the whole way.
+  let proxy: number | null = null, server = 0;
+  setMetricsSink({ report: (name, ms) => { if (name === 'proxyRtt') proxy = ms; else if (name === 'serverTurn') server = ms; } });
+  let frames = 0, since = performance.now(), frame = 0;
+  const tick = (): void => {
+    frames++;
+    const now = performance.now();
+    if (now - since >= 1000) {
+      const text = Math.round(frames * 1000 / (now - since)) + ' fps · ' + (proxy === null ? '—' : Math.max(1, Math.round(proxy + server))) + ' ms';
+      if (text !== el.textContent) el.textContent = text;
+      frames = 0; since = now;
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  return { el, destroy: () => { cancelAnimationFrame(frame); setMetricsSink(null); el.remove(); } };
 }

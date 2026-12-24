@@ -6,7 +6,7 @@ test.use({viewport:{width:390, height:844}, hasTouch:true, isMobile:true});
 test('a tap attacks a creature where it is drawn while it walks late steps', async ({page}) => {
   const attacks = [];
   let game;
-  await page.routeWebSocket('**/game', route => {
+  await page.routeWebSocket(/\/game(\?|$)/, route => {
     const server = route.connectToServer();
     route.onMessage(message => {
       if (Buffer.isBuffer(message) && message.length === 7 && message[2] === 0xa1) attacks.push(message.readUInt32LE(3));

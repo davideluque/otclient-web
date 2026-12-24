@@ -10,7 +10,7 @@ for (const touch of [false, true]) {
       const rat = 0x40000001;
       const attacks = [];
       let sendHealth;
-      await page.routeWebSocket('**/game', route => {
+      await page.routeWebSocket(/\/game(\?|$)/, route => {
         const server = route.connectToServer();
         route.onMessage(message => {
           if (Buffer.isBuffer(message) && message.length === 7 && message[2] === 0xa1)

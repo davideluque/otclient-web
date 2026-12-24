@@ -244,7 +244,9 @@ const letGoAtRing = (page, button) => page.evaluate(button => new Promise((done,
   requestAnimationFrame(function look() {
     const ring = document.querySelector('.hold-ring');
     if (!ring && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
-    const hint = ring && ring.parentElement.textContent + '|' + ring.parentElement.parentElement.textContent;
+    const badge = ring && ring.parentElement, a = ring && ring.getBoundingClientRect(), b2 = badge && badge.getBoundingClientRect();
+    const around = ring && Math.abs(a.x - b2.x) < 4 && Math.abs(a.y - b2.y) < 4 && Math.abs(a.width - b2.width) < 8;
+    const hint = ring && badge.textContent + '|' + badge.parentElement.textContent + (around ? '' : ' (the ring is elsewhere)');
     b.value = 0; b.pressed = false;
     if (!ring) failed(Error('no ring'));
     else requestAnimationFrame(() => requestAnimationFrame(() => done(hint)));

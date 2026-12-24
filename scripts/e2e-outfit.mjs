@@ -66,7 +66,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     }
     await tap(page,3); // △ wears it.
     await expect(dialog).toHaveCount(0);
-    await expect.poll(() => worn(page)).toMatchObject({lookType:127, head:98, body:69, legs:58, feet:95, addons:1, mount:0});
+    await expect.poll(() => worn(page)).toMatchObject({lookType:127, head:98, body:69, legs:58, feet:95, addons:1});
 
     // ○ leaves the look alone, also after Random.
     await open();

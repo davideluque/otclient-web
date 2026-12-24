@@ -1,15 +1,8 @@
 import { dialog } from './focus';
+import { savedPhrases, savePhrases } from './quickWords';
 import type { GameWorld } from '../GameWorld';
 
-const key = 'jamera.pad.phrases';
 const basics = ['hi','trade','bye','yes','no'];
-
-function savedPhrases(): string[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) || '[]');
-    return Array.isArray(saved) ? saved.filter((s): s is string => typeof s === 'string' && !!s.trim()) : [];
-  } catch { return []; }
-}
 
 export function openPhrases(say: (text: string) => void, fullChat: () => void) {
   const panel = dialog('Quick phrases');
@@ -27,7 +20,7 @@ export function openPhrases(say: (text: string) => void, fullChat: () => void) {
     panel.close();
   }
   function save() {
-    try { localStorage.setItem(key,JSON.stringify(custom)); } catch { /* Session storage may be unavailable. */ }
+    savePhrases(custom);
     draw();
   }
   function draw() {
@@ -80,9 +73,6 @@ export function openQuickChat(say: (text: string) => void, fullChat: () => void,
   const panel = dialog('Quick chat');
   const custom = savedPhrases();
   const content = panel.list();
-  function save() {
-    try { localStorage.setItem(key,JSON.stringify(custom)); } catch { /* Session storage may be unavailable. */ }
-  }
   function section(title: string) {
     const heading = document.createElement('h3');
     heading.textContent = title;
@@ -97,7 +87,7 @@ export function openQuickChat(say: (text: string) => void, fullChat: () => void,
     if (edit) {
       const row = section('My phrases');
       for (const text of custom) panel.button('Remove ' + text, () => {
-        custom.splice(custom.indexOf(text),1); save(); form(true);
+        custom.splice(custom.indexOf(text),1); savePhrases(custom); form(true);
       },row);
     }
     const field = document.createElement('input');
@@ -114,7 +104,7 @@ export function openQuickChat(say: (text: string) => void, fullChat: () => void,
     },actions);
     panel.button('Save phrase', () => {
       const text = field.value.trim();
-      if (text && !custom.includes(text)) { custom.push(text); save(); }
+      if (text && !custom.includes(text)) { custom.push(text); savePhrases(custom); }
       draw();
     },actions);
     const back = panel.button('Back',draw,actions);

@@ -47,7 +47,7 @@ async function sayThroughChat(page, text) {
   await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.locator('.full-chat-input-row input').fill(text);
   await page.locator('.full-chat-input-row button').click();
-  await page.locator('.full-chat-close').click();
+  await page.keyboard.press('Escape');
 }
 
 /** A say packet straight on the game socket (0x96, type 1, text): no UI involved. */

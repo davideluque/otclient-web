@@ -144,3 +144,21 @@ it('stays on a phrase row horizontally and visits the adjacent row vertically', 
   expect(neighbour(rects,0,Direction.South,true)).toBe(1);
   expect(neighbour(rects,1,Direction.West,true)).toBe(1);
 });
+
+it('offers quick words and saved phrases only where something is said (#810)', () => {
+  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['Follow me, please']));
+  const field = document.createElement('input');
+  field.type = 'text';
+  document.body.appendChild(field);
+  const key = (label: string) => [...document.querySelectorAll<HTMLElement>('.pad-keyboard button')].find(el => el.textContent === label);
+  textEntry(document.body, field); // A name: nobody asked for words.
+  expect(key('thanks')).toBeUndefined();
+  key('Cancel')!.click();
+  field.dataset.padWords = '';
+  textEntry(document.body, field);
+  expect(document.activeElement).toBe(key('hi'));
+  for (const label of ['hi', 'Follow me, please', '?', 'Done']) key(label)!.click();
+  expect(field.value).toBe('hi Follow me, please?');
+  field.remove();
+  localStorage.clear();
+});

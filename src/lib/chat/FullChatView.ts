@@ -1,8 +1,8 @@
-import { watchFade } from '../ui/gamePanel';
-import { buildMessageRow } from './chatDom';
+import { keyBadge, onPadChange, padHas, padInput, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
+import { buildMessageRow, makeSpan } from './chatDom';
 import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
-import type { GameProtocol } from '../net/common/types';
+import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { submitChatInput, type SendPacketFn } from './ChatUI';
 
 /**
@@ -18,8 +18,10 @@ export interface FullChatViewOptions {
   setDraft?: (text: string) => void;
   /** Called after close — host restores the previous presentation mode. */
   onClose?: () => void;
-  /** Server channel actions; without them there is no channel list or tab closing. */
+  /** Server channel actions; without them there is no channel list, private chat or tab closing. */
   channelActions?: ChatChannelActions;
+  /** Names a button of the controller in use; null without one. */
+  buttonName?: () => PanelButtonName | null;
 }
 
 export interface FullChatViewHandle {
@@ -38,71 +40,27 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .full-chat {
-      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60;
-      display: none; align-items: stretch; justify-content: center;
-      background: rgba(0,0,0,0.6);
-      font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum";
-      padding: calc(10px + var(--game-inset-top, env(safe-area-inset-top, 0px))) calc(10px + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(10px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(10px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-    }
-    .full-chat.open { display: flex; }
-    .full-chat-card {
-      width: min(96vw, 560px); display: flex; flex-direction: column;
-      background: var(--gp-surface); color: var(--gp-text);
-      border: 1px solid var(--gp-frame); border-radius: 4px; overflow: hidden;
-    }
-    .full-chat-head {
-      display: flex; align-items: center;
-      padding: 8px 10px; border-bottom: 1px solid var(--gp-divider);
-    }
-    /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .full-chat-head > * + * { margin-left: 4px; }
-    .full-chat-tabs {
-      display: flex; flex-wrap: wrap; flex: 1; min-width: 0; margin-bottom: -4px;
-      /* Many conversations scroll here, past two and a half rows, so the messages and the input keep their place. */
-      max-height: min(28vh, 5.2rem); overflow-x: hidden; overflow-y: auto; scrollbar-width: none;
-    }
+    .full-chat .full-chat-card { width: calc(1000*var(--gp-u)); height: 100%; }
+    .full-chat .gp-tabs { --tab-height: calc(42*var(--gp-u)); margin: 0; }
+    .full-chat .gp-tabs > button { flex: none; min-width: calc(44*var(--gp-u)); font-size: 1.2em; }
+    /* Two rows of tabs at most. More scroll up and down, which a mouse wheel can do too. */
+    .full-chat-tabs { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; max-height: calc(2*var(--tab-height)); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
     .full-chat-tabs::-webkit-scrollbar { display: none; }
-    .full-chat-tabs > * { margin: 0 4px 4px 0; }
-    .full-chat-tabs button {
-      background: var(--gp-raised); color: var(--gp-soft); border: 1px solid var(--gp-frame);
-      border-radius: 4px; padding: 5px 12px; cursor: pointer;
-      font-size: 0.9rem; max-width: calc(100% - 4px); overflow-wrap: break-word; text-align: left;
-    }
-    .full-chat-tabs button.active { border-color: var(--gp-key-edge); background: var(--gp-key-edge); color: #fff; }
-    .full-chat-tabs button.full-chat-tab-close { padding: 5px 9px; color: var(--gp-soft); }
-    .full-chat-channels {
-      background: var(--gp-raised); color: var(--gp-text); border: 1px solid var(--gp-frame); border-radius: 4px;
-      padding: 5px 10px; cursor: pointer; font-size: 0.9rem; flex-shrink: 0;
-    }
-    .full-chat-card.picking .full-chat-head,
-    .full-chat-card.picking .full-chat-messages,
-    .full-chat-card.picking .full-chat-input-row { display: none; }
-    .full-chat-close {
-      background: none; border: none; color: var(--gp-soft);
-      font-size: 1rem; padding: 4px 10px; cursor: pointer; flex-shrink: 0;
-    }
-    .full-chat-close:hover, .full-chat-close:active { color: #fff; }
-    .full-chat-messages { padding: 10px 12px; }
-    .full-chat-messages .msg { margin: 3px 0; line-height: 1.45; font-size: 0.92rem; overflow-wrap: break-word; overflow-wrap: anywhere; }
-    .full-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: 0.81rem; margin-right: 6px; }
-    .full-chat-messages .msg .text { color: var(--gp-text); }
-    .full-chat-input-row {
-      display: flex; padding: 8px 10px; border-top: 1px solid var(--gp-divider);
-    }
-    .full-chat-input-row > * + * { margin-left: 6px; }
-    .full-chat-input-row input {
-      flex: 1; background: var(--gp-sunken); color: var(--gp-text); border: 1px solid var(--gp-frame);
-      border-radius: 4px; padding: 8px 10px;
-      font-size: 16px; /* iOS focus auto-zoom floor */
-      outline: none;
-    }
-    .full-chat-input-row input:focus { border-color: #9a9a9a; }
-    .full-chat-input-row button {
-      font-size: 0.95rem;
-      background: var(--gp-raised); color: #fff; border: 1px solid var(--gp-frame);
-      border-radius: 4px; padding: 8px 14px; cursor: pointer;
-    }
+    .full-chat-tabs button { flex: 0 0 auto; display: flex; height: var(--tab-height); min-height: 0; align-items: center; justify-content: center; padding: 0 calc(16*var(--gp-u)); }
+    .full-chat-tabs span { max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .full-chat-tabs button[data-unread] { color: var(--gp-text); }
+    .full-chat-tabs button[data-unread]::after { content: attr(data-unread); box-sizing: border-box; min-width: 1.5em; margin-left: .4em; padding: 0 .4em;
+      background: var(--gp-gold); border-radius: .75em; color: var(--gp-outline); font-size: .8em; line-height: 1.5; text-align: center; }
+    .full-chat-tabs button.full-chat-tab-close { padding: 0 calc(10*var(--gp-u)); }
+    .full-chat-card.picking > :not(.chat-channel-picker):not(.gp-hints) { display: none; }
+    .full-chat-card:not(.naming) .full-chat-private, .full-chat-card.naming .full-chat-input-row { display: none; }
+    .full-chat-messages { flex-grow: 1; padding: calc(6*var(--gp-u)) 0; }
+    .full-chat-messages .msg { margin: calc(4*var(--gp-u)) 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    .full-chat-messages .msg .timestamp { margin-right: .4em; color: var(--gp-soft); font-size: .85em; }
+    .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); border-top: 1px solid var(--gp-divider); }
+    .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: 8px; }
+    /* The server's answer, for example that nobody has this name. */
+    .full-chat.open ~ .game-message-overlay { z-index: 61; }
   `;
   document.head.appendChild(style);
 }
@@ -117,21 +75,28 @@ export function createFullChatView(
   ensureStyles();
 
   const el = document.createElement('div');
-  el.className = 'full-chat';
+  el.className = 'full-chat gp-shade';
   el.innerHTML = `
-    <div class="full-chat-card">
-      <div class="full-chat-head">
+    <div class="full-chat-card gp-panel gp-card">
+      <div class="gp-tabs">
         <div class="full-chat-tabs"></div>
+        <button class="full-chat-new" type="button" aria-label="New private chat" title="New private chat">+</button>
         <button class="full-chat-channels" type="button" aria-label="Channels" title="Channels">#</button>
-        <button class="full-chat-close" type="button" aria-label="Close chat">✕</button>
+        <button class="full-chat-close gp-close" type="button" aria-label="Close chat">✕</button>
       </div>
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
       <div class="full-chat-input-row">
-        <input type="text" placeholder="Type a message..." autocomplete="off" />
-        <button type="button">Send</button>
+        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words autocomplete="off" />
+        <button type="button" class="gp-button">Send</button>
       </div>
+      <div class="full-chat-private">
+        <input type="text" class="gp-field" placeholder="Name of the player" aria-label="Name of the player" maxlength="32" autocomplete="off" />
+        <button type="button" class="gp-button">Start private chat</button>
+      </div>
+      <p class="gp-hints"></p>
     </div>
   `;
+  el.dataset.padInput = '';
   parent.appendChild(el);
 
   const tabsEl = el.querySelector('.full-chat-tabs') as HTMLElement;
@@ -139,12 +104,19 @@ export function createFullChatView(
   const stopFade = watchFade(messagesEl);
   const inputEl = el.querySelector('.full-chat-input-row input') as HTMLInputElement;
   const sendBtn = el.querySelector('.full-chat-input-row button') as HTMLButtonElement;
+  const nameEl = el.querySelector('.full-chat-private input') as HTMLInputElement;
+  const startBtn = el.querySelector('.full-chat-private button') as HTMLButtonElement;
   const closeBtn = el.querySelector('.full-chat-close') as HTMLButtonElement;
   const card = el.querySelector('.full-chat-card') as HTMLElement;
+  const strip = el.querySelector('.gp-tabs') as HTMLElement;
+  const newBtn = el.querySelector('.full-chat-new') as HTMLButtonElement;
   const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
+  const hints = el.querySelector('.gp-hints') as HTMLElement;
   const actions = viewOpts.channelActions;
-  if (!actions) channelsBtn.remove();
+  if (!actions) { channelsBtn.remove(); newBtn.remove(); }
   let picker: ChannelPickerHandle | null = null;
+  const isOpen = (): boolean => el.classList.contains('open');
+  const naming = (): boolean => card.classList.contains('naming');
 
   const closePicker = (): void => {
     if (!picker) return;
@@ -157,51 +129,151 @@ export function createFullChatView(
   };
   const showPicker = (): void => {
     if (!actions || picker) return;
+    stopNaming();
     picker = createChannelPicker(actions, closePicker);
     // First in the card: the controller's Back finds its [data-pad-back]
-    // before the hidden head's Close button.
+    // before the hidden Close button.
     card.prepend(picker.el);
     card.classList.add('picking');
+    draw();
   };
   channelsBtn.addEventListener('click', showPicker);
 
-  const closable = (id: number): boolean => id !== DEFAULT_CHANNEL_ID && id !== PLAYTEST_CHANNEL_ID;
+  const stopNaming = (): void => {
+    if (!naming()) return;
+    const typing = nameEl.contains(document.activeElement);
+    card.classList.remove('naming');
+    if (typing) newBtn.focus();
+    draw();
+  };
+  /** The name goes where the message was; a controller gets its keyboard at once. */
+  const askName = (): void => {
+    if (!actions || picker || naming()) return;
+    nameEl.value = '';
+    card.classList.add('naming');
+    draw();
+    if (padInput()) nameEl.dispatchEvent(new CustomEvent('pad-write', { bubbles: true, detail: stopNaming }));
+    else nameEl.focus();
+  };
+  const startPrivate = (): void => {
+    const name = nameEl.value.trim();
+    if (!name) return;
+    actions?.openPrivate(name);
+    stopNaming();
+  };
+  // A finger has no Back button: + again puts the message field back.
+  newBtn.addEventListener('click', () => { if (naming()) stopNaming(); else askName(); });
+  startBtn.addEventListener('click', startPrivate);
+  nameEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    startPrivate();
+  });
+  // Done on the controller's keyboard starts the chat. The browser's own change event may only mean that the field was left.
+  nameEl.addEventListener('change', (e) => { if (!e.isTrusted) startPrivate(); });
+
+  const closable = (id: number): boolean => !!actions && id !== DEFAULT_CHANNEL_ID && id !== PLAYTEST_CHANNEL_ID;
+  const focusedTab = (): number | null => {
+    const id = tabsEl.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.channelId : undefined;
+    return id === undefined ? null : Number(id);
+  };
+
+  /** The buttons that work now, here and at the ends of the tabs. */
+  const draw = (): void => {
+    const name = padInput() ? viewOpts.buttonName?.() ?? null : null;
+    for (const badge of strip.querySelectorAll('.gp-key')) badge.remove();
+    if (name && padHas('l1')) strip.prepend(keyBadge(name('l1')));
+    if (name && padHas('r1')) channelsBtn.after(keyBadge(name('r1')));
+    const line: Hint[] = [[['cross'], 'Select']];
+    if (!picker && !naming()) {
+      const tab = focusedTab();
+      if (tab !== null && closable(tab)) line.push([['triangle'], 'Close channel']);
+      if (actions) line.push([['square'], 'Private chat']);
+    }
+    showHints(hints, name, [...line, [['circle'], 'Back']]);
+  };
+  const stopPad = onPadChange(() => { if (isOpen()) draw(); });
+  el.addEventListener('focusin', draw);
+
+  /** Counts on the tabs, without making them again for every message. */
+  const showUnread = (): void => {
+    for (const tab of tabsEl.querySelectorAll<HTMLElement>('[data-channel-id]')) {
+      const channel = chatManager.getChannel(Number(tab.dataset.channelId));
+      if (!channel?.unread) { delete tab.dataset.unread; tab.removeAttribute('aria-label'); continue; }
+      tab.dataset.unread = channel.unread > 99 ? '99+' : String(channel.unread);
+      tab.setAttribute('aria-label', `${channel.name}, ${channel.unread} unread`);
+    }
+  };
 
   const renderTabs = (): void => {
+    const focused = focusedTab();
     tabsEl.replaceChildren();
     for (const channel of chatManager.channelList) {
+      const active = channel.id === chatManager.activeChannelId;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = channel.name;
-      if (channel.id === chatManager.activeChannelId) btn.classList.add('active');
-      btn.addEventListener('click', () => {
-        chatManager.setActiveChannel(channel.id);
-        renderTabs();
-        renderMessages();
-      });
+      btn.appendChild(makeSpan('', channel.name));
+      btn.dataset.channelId = String(channel.id);
+      btn.setAttribute('aria-pressed', String(active));
+      if (active) btn.dataset.padStart = ''; // Where the controller begins.
+      btn.addEventListener('click', () => show(channel.id));
       tabsEl.appendChild(btn);
-      if (actions && channel.id === chatManager.activeChannelId && closable(channel.id)) {
+      if (active && closable(channel.id)) {
         const closeTab = document.createElement('button');
         closeTab.type = 'button';
-        closeTab.className = 'full-chat-tab-close';
+        closeTab.className = 'full-chat-tab-close gp-touch';
         closeTab.textContent = '×';
         // Not "Close …": the controller's Back presses the first such button.
         closeTab.setAttribute('aria-label', `Leave ${channel.name}`);
-        closeTab.addEventListener('click', () => actions.close(channel.id));
+        closeTab.addEventListener('click', () => actions?.close(channel.id));
         tabsEl.appendChild(closeTab);
       }
     }
-    tabsEl.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+    showUnread();
+    const active = tabsEl.querySelector<HTMLElement>('[aria-pressed=true]');
+    active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (focused !== null) (tabsEl.querySelector<HTMLElement>(`[data-channel-id="${focused}"]`) ?? active)?.focus();
+    draw();
   };
 
+  const show = (id: number): void => {
+    stopNaming();
+    chatManager.setActiveChannel(id);
+    renderTabs();
+    renderMessages();
+  };
+  const step = (by: 1 | -1): void => {
+    const ids = chatManager.channelList.map(channel => channel.id);
+    const onTabs = strip.contains(document.activeElement);
+    show(ids[(ids.indexOf(chatManager.activeChannelId) + by + ids.length) % ids.length]);
+    if (onTabs) tabsEl.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+  };
+
+  el.addEventListener('pad-input', (event) => {
+    const { input } = (event as CustomEvent<PadInputDetail>).detail;
+    if (input === 'back') { goBack(); event.preventDefault(); return; }
+    if (picker || naming()) return;
+    const tab = focusedTab();
+    if (input === 'l1' || input === 'r1') step(input === 'l1' ? -1 : 1);
+    else if (input === 'square') askName();
+    else if (input === 'triangle' && tab !== null && closable(tab)) actions?.close(tab);
+  });
+
+  let drawn: number | null = null;
+  let rows: ChatMessage[] = [];
   const renderMessages = (): void => {
     const channel = chatManager.activeChannel;
     if (!channel) return;
-    messagesEl.replaceChildren();
-    for (const msg of channel.messages) {
-      messagesEl.appendChild(buildMessageRow(msg));
-    }
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    // Someone reading further up stays on the same line when a new one comes, also when the oldest one goes.
+    const from = messagesEl.scrollTop, reading = drawn === channel.id && from + messagesEl.clientHeight < messagesEl.scrollHeight - 30;
+    const lines = [...messagesEl.children] as HTMLElement[];
+    const first = reading ? lines.findIndex(line => line.offsetTop + line.offsetHeight > from) : -1;
+    const held = first < 0 ? null : { msg: rows[first], above: from - lines[first].offsetTop };
+    drawn = channel.id;
+    rows = [...channel.messages];
+    messagesEl.replaceChildren(...rows.map(msg => buildMessageRow(msg)));
+    const line = held ? messagesEl.children[rows.indexOf(held.msg)] as HTMLElement | undefined : undefined;
+    messagesEl.scrollTop = !reading ? messagesEl.scrollHeight : line && held ? line.offsetTop + held.above : held ? 0 : from;
   };
 
   const handleSend = (): void => {
@@ -220,29 +292,36 @@ export function createFullChatView(
   });
 
   const unsubscribe = chatManager.subscribe(() => {
-    if (el.classList.contains('open')) renderMessages();
+    if (!isOpen()) return;
+    showUnread();
+    renderMessages();
   });
   const unsubscribeChannels = chatManager.subscribeChannels(() => {
-    if (!el.classList.contains('open')) return;
+    if (!isOpen()) return;
     renderTabs();
     renderMessages();
   });
 
+  const goBack = (): void => {
+    if (picker) closePicker();
+    else if (naming()) stopNaming();
+    else close();
+  };
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
-    if (picker) closePicker();
-    else close();
+    goBack();
   };
   const open = (): void => {
     if (viewOpts.getDraft) inputEl.value = viewOpts.getDraft();
     el.classList.add('open'); // First: a hidden list cannot scroll to its place.
+    drawn = null;
     renderTabs();
     renderMessages();
     document.addEventListener('keydown', onKeyDown);
   };
   const openChannels = (): void => {
-    if (!el.classList.contains('open')) open();
+    if (!isOpen()) open();
     showPicker();
   };
   const close = (): void => {
@@ -251,6 +330,7 @@ export function createFullChatView(
       picker = null;
       card.classList.remove('picking');
     }
+    stopNaming();
     chatManager.saveScrollPosition('full', messagesEl.scrollTop);
     el.classList.remove('open');
     document.removeEventListener('keydown', onKeyDown);
@@ -272,6 +352,7 @@ export function createFullChatView(
       unsubscribeChannels();
       document.removeEventListener('keydown', onKeyDown);
       stopFade();
+      stopPad();
       el.remove();
     },
   };

@@ -157,11 +157,16 @@ for (const [width, height, tv] of [[1280,720,true], [390,844,false], [844,390,fa
     });
     const chat = page.locator('.full-chat.open');
     await expect(chat.locator('.full-chat-messages .msg').last()).toBeInViewport();
-    await expect(chat.locator('.full-chat-tabs .active')).toBeInViewport({ratio:.9});
+    await expect(chat.locator('.full-chat-tabs [aria-pressed=true]')).toBeInViewport({ratio:.9});
     await expect(chat.locator('.full-chat-input-row input')).toBeInViewport({ratio:1});
     expect(await chat.locator('.full-chat-messages').evaluate(el => [el.clientHeight > 90, el.scrollWidth - el.clientWidth])).toEqual([true,0]);
     expect(await bars(page)).toEqual([]);
     await page.screenshot({path:info.outputPath('chat-many-'+width+'x'+height+'.png')});
+    const tabs = chat.locator('.full-chat-tabs');
+    expect(await tabs.evaluate(el => el.clientHeight / el.querySelector('button').offsetHeight)).toBeCloseTo(2,1); // Whole rows.
+    await tabs.hover();
+    await page.mouse.wheel(0,-5000);
+    await expect(tabs.getByRole('button',{name:'Default'})).toBeInViewport({ratio:.9});
     await page.evaluate(() => { window.testChat.close(); window.testVip.open(); });
     const vip = page.locator('.vip-list.open');
     const row = vip.locator('.row').first();
@@ -178,5 +183,67 @@ for (const [width, height, tv] of [[1280,720,true], [390,844,false], [844,390,fa
     const name = await vip.locator('.remove:focus').getAttribute('aria-label');
     await tap(page,0);
     expect(await page.evaluate(() => window.removedVip)).toBe(name.charCodeAt('Remove '.length) - 64);
+  });
+}
+
+// Phones keep working (#859): the trade window is as wide as a phone allows, and still shows all three columns of both offers.
+for (const [width, height] of [[375,667], [320,568], [1280,720]]) {
+  test('a trade shows every item of both offers at ' + width, async ({page}, info) => {
+    await page.setViewportSize({width,height});
+    await enterGame(page,false);
+    await page.evaluate(async () => {
+      const [{bindTrade}, {GameProtocol}, {PacketDispatcher}, {InputPacket}, {OutputPacket}] = await Promise.all(
+        ['/src/lib/jamera/tradeBinding.ts','/src/lib/net/7.6/GameProtocol.ts','/src/lib/net/common/PacketDispatcher.ts',
+          '/src/lib/net/common/InputPacket.ts','/src/lib/net/common/OutputPacket.ts'].map(path => import(path)));
+      const protocol = new GameProtocol(), dispatcher = new PacketDispatcher();
+      bindTrade({getProtocol:() => protocol, getDispatcher:() => dispatcher, send() {}});
+      const offer = (opcode, name) => {
+        const out = new OutputPacket();
+        out.addU8(opcode); out.addString(name); out.addU8(6);
+        for (let i=0;i<6;i++) out.addU16(3031);
+        dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+      };
+      offer(protocol.serverOpcodes.TradeRequest,'Trinity');
+      offer(protocol.serverOpcodes.TradeRequestAck,'Somebody with a very long name');
+    });
+    const pane = page.locator('.trade-pane');
+    await expect(pane.locator('.trade-item')).toHaveCount(12);
+    // Every item lies inside its own offer, and the offers inside the window.
+    expect(await pane.evaluate(el => [...el.querySelectorAll('.trade-item')].filter(item => {
+      const grid = item.closest('.trade-grid').getBoundingClientRect(), box = item.getBoundingClientRect(), frame = el.getBoundingClientRect();
+      return box.left < grid.left - .5 || box.right > grid.right + .5 || grid.right > frame.right + .5 || box.width < 30;
+    }).length)).toBe(0);
+    await expect(pane).toBeInViewport({ratio:1});
+    await page.screenshot({path:info.outputPath('trade-'+width+'x'+height+'.png')});
+  });
+}
+
+for (const [width, height] of [[1280,720], [390,844]]) {
+  test('reading older chat stays on the same line when the history is full at ' + width, async ({page}) => {
+    await page.setViewportSize({width,height});
+    await enterGame(page,false);
+    await page.evaluate(async () => {
+      const [{createFullChatView}, {ChatManager}] = await Promise.all(
+        ['/src/lib/chat/FullChatView.ts','/src/lib/chat/ChatManager.ts'].map(path => import(path)));
+      const manager = new ChatManager();
+      window.say = text => manager.handleMessage({senderName:'Ann', messageType:'say', text, timestamp:1});
+      for (let i=0;i<200;i++) window.say('line ' + i + (i % 3 ? '' : ' ' + 'long '.repeat(30))); // The history holds 200.
+      createFullChatView(manager, {}, () => {}).open();
+    });
+    const list = page.locator('.full-chat.open .full-chat-messages');
+    /** The first line in view, and how far its top is above the list's. */
+    const reading = () => list.evaluate(el => {
+      const line = [...el.children].find(row => row.offsetTop + row.offsetHeight > el.scrollTop);
+      return [line.textContent, Math.round(el.scrollTop - line.offsetTop)];
+    });
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight / 2 + 7; });
+    const before = await reading();
+    await page.evaluate(() => { for (let i=0;i<7;i++) window.say('new ' + i + ' long '.repeat(i * 9)); });
+    await expect(list.locator('.msg').last()).toContainText('new 6');
+    expect(await reading()).toEqual(before);
+    // At the newest line the list follows what comes in.
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await page.evaluate(() => window.say('the last word'));
+    await expect(list.locator('.msg').last()).toBeInViewport();
   });
 }

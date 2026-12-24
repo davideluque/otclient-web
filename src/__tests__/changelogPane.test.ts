@@ -32,7 +32,7 @@ describe('createChangelogPane', () => {
     pane.open();
     expect(el.classList.contains('open')).toBe(true);
 
-    (document.querySelector('.changelog-head button') as HTMLButtonElement).click();
+    (document.querySelector('.changelog-card .gp-close') as HTMLButtonElement).click();
     expect(el.classList.contains('open')).toBe(false);
 
     pane.toggle();

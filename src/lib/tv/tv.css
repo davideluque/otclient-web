@@ -16,23 +16,21 @@ html.tv-layout {
 /* The shade behind the status ends where a panel can start. */
 html.tv-modal-open .hud::before {height:calc(168*var(--hud-u))}
 @media (min-width:900px) and (min-height:500px) {
-  html.tv-layout .settings-panel,html.tv-layout .inventory-screen,html.tv-layout .outfit-dialog {--gp-u:var(--list-u)}
-  html.tv-layout .pad-layout {--gp-u:var(--layout-u)}
+  html.tv-layout .settings-panel,html.tv-layout .inventory-screen,html.tv-layout .outfit-dialog,html.tv-layout .gp-card {--gp-u:var(--list-u)}
+  html.tv-layout .pad-layout,html.tv-layout .pad-keyboard.with-words {--gp-u:var(--layout-u)}
   .tv-layout .settings-panel {top:var(--panel-middle);height:min(calc(648*var(--gp-u)),var(--panel-room))}
 }
 @media (max-width:899px), (max-height:499px) {
   .tv-layout .settings-panel {top:var(--below-status)}
 }
+.tv-layout [data-pad-dialog] {max-width:90vw}
 .tv-layout .inventory-screen,.tv-layout .outfit-dialog,.tv-layout [data-pad-dialog] {top:var(--panel-middle);max-height:var(--panel-room)}
 /* html: over the rules these panels bring along when they open. */
 html.tv-layout .shop-pane {top:var(--below-status);max-height:var(--panel-room)}
 .tv-layout .trade-pane {top:max(18%,var(--below-status))}
 /* This one leaves the last line of the screen to the buttons' help. */
 html.tv-layout .action-sheet.gp-panel {top:calc((87vh + var(--below-status)) / 2);max-height:calc(87vh - var(--below-status))}
-.tv-layout .full-chat,.tv-layout .changelog-pane,.tv-layout .vip-list,.tv-layout .spell-customizer,.tv-layout .text-window,.tv-layout .death-dialog {
-  box-sizing:border-box;padding-top:var(--below-status);padding-bottom:13vh}
-.tv-layout .changelog-card,.tv-layout .spell-customizer .card,.tv-layout .vip-list .card,.tv-layout .text-window .card,.tv-layout .death-card {
-  max-height:calc(87vh - var(--below-status))} /* In vh: a dragged card leaves its frame. */
+html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-status) 5vw 5vh}
 /* Under the minimap, clear of the bars' numbers and the pad's buttons. */
 .tv-layout .game-metrics {left:auto!important;right:max(var(--game-inset-right),20*var(--gp-u));transform:none!important;
   top:calc(max(var(--game-inset-top),20*var(--gp-u)) + 184*var(--gp-u))!important;font-size:calc(14*var(--gp-u))!important;line-height:1.35!important}
@@ -51,7 +49,6 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}
 
 .tv-modal-open .controller-hud {visibility:hidden}
-.tv-layout .full-chat-card {width:76vw}
 
 .tv-layout .quick-chat.landscape {box-sizing:border-box;top:var(--below-status)!important;left:5vw!important;bottom:13vh!important;
   height:auto!important;padding:.5rem;width:48vw;max-width:none}

@@ -1,5 +1,5 @@
 import { walkthrough } from './controller-walkthrough.mjs';
-import { checkLayout } from './tv-layout-check.mjs';
+import { checkLayout, checkPanels } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
@@ -443,6 +443,10 @@ if (production) for (const [width,height] of sizes) {
     // CI SwiftShader took three minutes to render thirty full-size 1080p PNGs.
     test.setTimeout(300_000);
     await checkLayout(page,info,width,height);
+  });
+  test('TV panels fit at every text size at ' + width, async ({page}, info) => {
+    test.setTimeout(300_000);
+    await checkPanels(page,info,width,height);
   });
 }
 test('controller NPC phrases use server speech and custom phrases survive reopening', async ({page}) => {

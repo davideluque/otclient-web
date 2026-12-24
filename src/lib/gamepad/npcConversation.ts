@@ -199,6 +199,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     field.type = 'text';
     field.maxLength = 255;
     field.setAttribute('aria-label', fieldLabel);
+    field.dataset.padWords = '';
     field.addEventListener('change', () => {
       const text = field.value.trim();
       if (text) say(text);

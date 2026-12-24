@@ -29,27 +29,9 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .spell-customizer {
-      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60;
-      display: none; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.55); font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum";
-    }
-    .spell-customizer.open { display: flex; }
-    .spell-customizer .card {
-      width: min(92vw, 380px); background: var(--gp-surface); color: var(--gp-text);
-      border: 1px solid var(--gp-frame); border-radius: 4px; overflow: hidden;
-      display: flex; flex-direction: column; max-height: min(80vh, 560px);
-    }
-    .spell-customizer .head {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 14px; border-bottom: 1px solid var(--gp-divider); font-size: 1.15rem; font-weight: 700; color: var(--gp-gold); font-family: var(--gp-title-font);
-    }
-    .spell-customizer .head button {
-      background: none; border: none; color: var(--gp-soft); font-size: 1rem;
-      cursor: pointer; padding: 2px 6px;
-    }
-    .spell-customizer .hint { padding: 8px 14px 0; color: var(--gp-soft); font-size: 0.84rem; }
-    .spell-customizer .rows { padding: 8px 10px 12px; display: flex; flex-direction: column; }
+    .spell-customizer .card { width: calc(560*var(--gp-u)); }
+    .spell-customizer .hint { padding-top: calc(8*var(--gp-u)); color: var(--gp-soft); font-size: .9em; }
+    .spell-customizer .rows { padding: calc(8*var(--gp-u)) 0; display: flex; flex-direction: column; }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .spell-customizer .rows > * + * { margin-top: 8px; }
     .spell-customizer .slot, .spell-customizer .pick {
@@ -67,19 +49,19 @@ function ensureStyles(): void {
       width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated;
     }
     .spell-customizer .name { flex: 1; }
-    .spell-customizer .words { color: var(--gp-soft); font-size: 0.84rem; }
+    .spell-customizer .words { color: var(--gp-soft); font-size: .85em; }
     .spell-customizer .picker {
       display: none; flex-direction: column;
-      padding: 8px 10px 12px;
+      padding: calc(8*var(--gp-u)) 0;
     }
     .spell-customizer .picker > * + * { margin-top: 6px; }
     .spell-customizer .group {
-      color: var(--gp-soft); font-size: 0.81rem; text-transform: uppercase;
+      color: var(--gp-soft); font-size: .85em; text-transform: uppercase;
       letter-spacing: 0.08em; padding: 6px 4px 0;
     }
     .spell-customizer .pick:disabled { cursor: default; opacity: 0.65; }
     .spell-customizer .pick.assigned { border-color: #9a9a9a; }
-    .spell-customizer .pick .in-slot { color: var(--gp-soft); font-size: 0.81rem; }
+    .spell-customizer .pick .in-slot { color: var(--gp-soft); font-size: .85em; }
     .spell-customizer.picking .rows, .spell-customizer.picking .hint { display: none; }
     .spell-customizer.picking .picker { display: flex; }
   `;
@@ -116,10 +98,10 @@ export function createSpellCustomizer(
   while (slots.length < SPELL_SLOT_COUNT) slots.push(SPELLS[0].words);
 
   const el = document.createElement('div');
-  el.className = 'spell-customizer';
+  el.className = 'spell-customizer gp-shade';
   el.innerHTML = `
-    <div class="card">
-      <div class="head"><span class="title">Hotkeys</span><button type="button" aria-label="Close">✕</button></div>
+    <div class="card gp-panel gp-card">
+      <div class="head gp-head"><h2 class="title gp-title">Hotkeys</h2><button type="button" class="gp-close" aria-label="Close">✕</button></div>
       <div class="hint">Tap a slot, then pick its spell. Picking a spell that is on another slot swaps them.</div>
       <div class="rows"></div>
       <div class="picker gp-list"></div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CORNER_HOLD, STEER_PUSH, STEER_RELEASE, diagonalOf, idle, mapFrame, steerSide, walkFromStick,
+  CORNER_HOLD, DIAGONAL_CLAIM, DIAGONAL_DEAD, DIAGONAL_KEEP, DIAGONAL_PUSH, diagonalFromStick, diagonalOf, idle, mapFrame, walkFromStick,
   type Button, type Mapping, type Mode,
 } from '../lib/gamepad/mapping';
 import { defaultGestures } from '../lib/gamepad/gestures';
@@ -12,10 +12,10 @@ const N = Direction.North, E = Direction.East, S = Direction.South, W = Directio
 type Stick = [number, number];
 
 /** Drives mapFrame one frame at a time with buttons, the right stick and the left stick. `clock.now` is the time. */
-function pad(gestures = defaultGestures(false), bend = false, clock = { now: 0 }) {
-  let state = mapFrame(idle(), { pressed: new Set(), left: [0, 0], right: [0, 0] }, 'game', [], 0, undefined, gestures, bend);
+function pad(gestures = defaultGestures(false), clock = { now: 0 }) {
+  let state = mapFrame(idle(), { pressed: new Set(), left: [0, 0], right: [0, 0] }, 'game', [], 0, undefined, gestures);
   return (buttons: Button[], right: Stick = [0, 0], left: Stick = [0, 0], mode: Mode = 'game', words: string[] = []) => {
-    state = mapFrame(state, { pressed: new Set(buttons), left, right }, mode, words, clock.now, undefined, gestures, bend);
+    state = mapFrame(state, { pressed: new Set(buttons), left, right }, mode, words, clock.now, undefined, gestures);
     return state;
   };
 }
@@ -107,7 +107,7 @@ describe('walkFromStick: the left stick walks in four directions', () => {
 
 describe('the D-pad walks diagonally with two directions held together', () => {
   it.each(corners)('walks %i with %j', (walk, buttons) => {
-    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    const clock = { now: 0 }, frame = pad(undefined, clock);
     expect(frame([buttons[0]]).held).toBeLessThan(4);
     const first = frame([buttons[0]]).held;
     clock.now = 1000;
@@ -125,7 +125,7 @@ describe('the D-pad walks diagonally with two directions held together', () => {
   });
 
   it('a thumb rolling from up to right turns without a diagonal step', () => {
-    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    const clock = { now: 0 }, frame = pad(undefined, clock);
     const seen: (WalkDirection | null)[] = [];
     for (const buttons of [['up'], ['up', 'right'], ['up', 'right'], ['right'], ['right']] as Button[][]) {
       seen.push(frame(buttons).held);
@@ -135,7 +135,7 @@ describe('the D-pad walks diagonally with two directions held together', () => {
   });
 
   it('releasing both, one a moment later, ends the diagonal without a straight step', () => {
-    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    const clock = { now: 0 }, frame = pad(undefined, clock);
     frame(['up', 'right']);
     clock.now = 500;
     expect(frame(['up']).held).toBe(NE);
@@ -144,7 +144,7 @@ describe('the D-pad walks diagonally with two directions held together', () => {
   });
 
   it('keeping one of them walks straight on', () => {
-    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    const clock = { now: 0 }, frame = pad(undefined, clock);
     frame(['up', 'right']);
     clock.now = 500;
     frame(['up']);
@@ -153,7 +153,7 @@ describe('the D-pad walks diagonally with two directions held together', () => {
   });
 
   it('an unrelated press turns at once', () => {
-    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    const clock = { now: 0 }, frame = pad(undefined, clock);
     expect(frame(['up', 'right']).held).toBe(NE);
     clock.now = 500;
     expect(frame(['down']).held).toBe(S);
@@ -164,7 +164,7 @@ describe('the D-pad walks diagonally with two directions held together', () => {
   });
 
   it('opposite directions on a worn pad keep the walk that was going', () => {
-    const clock = { now: 0 }, frame = pad(undefined, false, clock);
+    const clock = { now: 0 }, frame = pad(undefined, clock);
     frame(['right']);
     clock.now = 500;
     expect(frame(['left', 'right']).held).toBe(E);
@@ -325,82 +325,220 @@ describe('each stick has one job (#705)', () => {
   });
 });
 
-describe('steerSide ("Walk diagonally with the right stick")', () => {
-  it.each([
-    [N, [1, 0], E], [N, [-1, 0], W], [S, [1, 0], E], [S, [-1, 0], W],
-    [E, [0, 1], S], [E, [0, -1], N], [W, [0, 1], S], [W, [0, -1], N],
-  ] as const)('walking %i with the stick at %j steers to %i', (walk, right, side) => {
-    expect(steerSide(walk, right, null)).toBe(side);
+/** The compass angle of each diagonal, clockwise from north. */
+const angles: [WalkDirection, number][] = [[NE, 45], [SE, 135], [SW, 225], [NW, 315]];
+
+describe('diagonalFromStick: the nearest diagonal, or nothing near a straight direction', () => {
+  it('chooses the right one of the four in every direction, and never the wrong one', () => {
+    for (let degrees = 0; degrees < 360; degrees++) {
+      const [walk, middle] = angles[Math.floor(degrees / 90)];
+      const clear = Math.abs(degrees - middle) < 45 - DIAGONAL_DEAD;
+      const straight = Math.abs(degrees - middle) > 45 - DIAGONAL_DEAD;
+      const chosen = diagonalFromStick(polar(degrees), null);
+      if (clear) expect(chosen).toBe(walk);
+      if (straight) expect(chosen).toBeNull();
+    }
   });
 
-  it('ignores a push along the walking axis', () => {
-    expect(steerSide(N, [0, -1], null)).toBeNull();
-    expect(steerSide(N, [0, 1], null)).toBeNull();
-    expect(steerSide(E, [1, 0], null)).toBeNull();
+  it('needs a real push to start, not a resting thumb', () => {
+    expect(diagonalFromStick(polar(45, DIAGONAL_PUSH - .01), null)).toBeNull();
+    expect(diagonalFromStick(polar(45, DIAGONAL_PUSH + .01), null)).toBe(NE);
   });
 
-  it('only counts the sideways part, wherever the stick is on the other axis', () => {
-    expect(steerSide(N, [STEER_PUSH, -1], null)).toBe(E);
-    expect(steerSide(N, [STEER_PUSH - .01, 0], null)).toBeNull();
-  });
-
-  it('holds between the release and push margins and lets go below the release', () => {
-    const between = (STEER_PUSH + STEER_RELEASE) / 2;
-    expect(steerSide(N, [between, 0], null)).toBeNull();
-    expect(steerSide(N, [between, 0], E)).toBe(E);
-    expect(steerSide(N, [STEER_RELEASE - .01, 0], E)).toBeNull();
-    // The latch is per side: a push the other way must reach the full margin.
-    expect(steerSide(N, [-between, 0], E)).toBeNull();
+  it('keeps the chosen diagonal through a wobble at its border, and lets go when almost straight', () => {
+    const between = (DIAGONAL_DEAD + DIAGONAL_KEEP) / 2;
+    expect(diagonalFromStick(polar(between), null)).toBeNull();
+    expect(diagonalFromStick(polar(between), NE)).toBe(NE);
+    expect(diagonalFromStick(polar(DIAGONAL_KEEP - 1), NE)).toBeNull();
+    // Past the straight direction the next diagonal has to be clear again.
+    expect(diagonalFromStick(polar(-between), NE)).toBeNull();
+    expect(diagonalFromStick(polar(-DIAGONAL_DEAD - 1), NE)).toBe(NW);
   });
 });
 
-describe('bending the walk in mapFrame (opt-in)', () => {
-  it('is off by default', () => {
+describe('L2 and the right stick walk diagonally (#778)', () => {
+  it.each(angles)('walks %i with the stick at %i degrees, and stops when it is let go', (walk, degrees) => {
     const frame = pad();
-    frame(['up']);
-    expect(frame(['up'], [1, 0]).held).toBe(N);
+    frame(['l2']);
+    for (let i = 0; i < 5; i++) {
+      const state = frame(['l2'], polar(degrees));
+      expect(state.held).toBe(walk);
+      expect(state.actions).toEqual([]);
+    }
+    expect(frame(['l2']).held).toBeNull();
+    expect(frame([]).actions).toEqual([]);
   });
 
-  it('bends a D-pad walk to the diagonal and returns straight when released', () => {
-    const frame = pad(undefined, true);
-    expect(frame(['up']).held).toBe(N);
-    expect(frame(['up'], [1, 0]).held).toBe(NE);
-    expect(frame(['up'], [-1, 0]).held).toBe(NW);
-    expect(frame(['up'], [0, 0]).held).toBe(N);
-    expect(frame(['right'], [0, 1]).held).toBe(SE);
-    expect(frame(['left'], [0, 1]).held).toBe(SW);
+  it('waits while the stick is almost straight, without turning', () => {
+    const frame = pad();
+    frame(['l2']);
+    for (const degrees of [0, 90, 180, 270]) {
+      const state = frame(['l2'], polar(degrees + 10));
+      expect(state.held).toBeNull();
+      expect(state.actions).toEqual([]);
+    }
+    expect(frame(['l2'], polar(45)).held).toBe(NE);
   });
 
-  it('bends a left-stick walk the same way', () => {
-    const frame = pad(undefined, true);
-    expect(frame([], [1, 0], [0, -1]).held).toBe(NE);
+  it('wins over the left stick and the D-pad, which walk on after it', () => {
+    const frame = pad();
+    for (const [buttons, left] of [[[], [0, 1]], [['down'], [0, 0]]] as [Button[], Stick][]) {
+      expect(frame([...buttons, 'l2'], [0, 0], left).held).toBe(S);
+      expect(frame([...buttons, 'l2'], polar(45), left).held).toBe(NE);
+      // Almost straight: nothing is chosen, so the other walk goes on.
+      expect(frame([...buttons, 'l2'], polar(0), left).held).toBe(S);
+      expect(frame([...buttons, 'l2'], [0, 0], left).held).toBe(S);
+      frame([]);
+    }
   });
 
-  it('does not turn the character while it steers a walk, nor when the walk ends with the stick held', () => {
-    const frame = pad(undefined, true);
-    frame(['up']);
-    expect(frame(['up'], [1, 0]).actions).toEqual([]);
-    expect(frame([], [1, 0]).actions).toEqual([]);
-    expect(frame([], [1, 0]).held).toBeNull();
-    frame([], [0, 0]);
+  it('letting go of L2 with the stick still pushed stops, and neither turns nor casts', () => {
+    const frame = pad(), words = Array(24).fill('exura') as string[];
+    frame(['l2']);
+    expect(frame(['l2'], polar(45)).held).toBe(NE);
+    for (const right of [polar(45), polar(90), polar(180)]) {
+      const state = frame([], right, [0, 0], 'game', words);
+      expect(state.held).toBeNull();
+      expect(state.actions).toEqual([]);
+    }
+    // Let go once, the stick aims again.
+    frame([]);
     expect(frame([], [1, 0]).actions).toEqual([{ turn: E }]);
   });
 
-  it('turns first and then steps diagonally when the stick comes before the walk', () => {
-    const frame = pad(undefined, true);
-    expect(frame([], [1, 0]).actions).toEqual([{ turn: E }]);
-    const walking = frame(['up'], [1, 0]);
-    expect(walking.actions).toEqual([]);
-    expect(walking.held).toBe(NE);
+  it('casts the L2 spells as before, standing and while walking diagonally', () => {
+    const words = Array.from({ length: 24 }, (_, i) => 'spell ' + i);
+    const frame = pad();
+    frame(['l2'], [0, 0], [0, 0], 'game', words);
+    expect(frame(['l2', 'cross'], [0, 0], [0, 0], 'game', words).actions).toEqual([{ cast: 'spell 12' }]);
+    frame(['l2'], [0, 0], [0, 0], 'game', words);
+    const both = frame(['l2', 'r1'], polar(135), [0, 0], 'game', words);
+    expect(both.actions).toEqual([{ cast: 'spell 16' }]);
+    expect(both.held).toBe(SE);
+    // L2 up first, the spell button still down: nothing more is cast.
+    expect(frame(['r1'], polar(135), [0, 0], 'game', words).actions).toEqual([]);
+    expect(frame([], [0, 0], [0, 0], 'game', words).actions).toEqual([]);
   });
 
-  it('does not steer when a stick gesture is bound to something other than turning', () => {
+  it('a stick that was aiming before L2 keeps its aim and walks nowhere until it is let go', () => {
+    const clock = { now: 0 }, frame = pad(undefined, clock);
+    expect(frame([], polar(80)).actions).toEqual([{ turn: E }]);
+    clock.now = DIAGONAL_CLAIM;
+    for (const right of [polar(80), polar(45), polar(180)]) {
+      const state = frame(['l2'], right);
+      expect(state.held).toBeNull();
+      expect(state.actions).toEqual([]);
+    }
+    expect(frame([], polar(180)).actions).toEqual([]);
+    frame(['l2']);
+    expect(frame(['l2'], polar(45)).held).toBe(NE);
+  });
+
+  it('still turns to the remembered side before an L2 spell aimed where you face', () => {
+    const clock = { now: 0 }, frame = pad(undefined, clock);
+    frame([], [1, 0], [0, -1]);
+    clock.now = 1000;
+    const words = Array(24).fill('exevo flam hur') as string[];
+    const wave = frame(['l2', 'cross'], [1, 0], [0, -1], 'game', words);
+    expect(wave.held).toBe(N);
+    expect(wave.actions).toEqual([{ turn: E }, { cast: 'exevo flam hur' }]);
+  });
+
+  it('counts a stick that moved a moment before L2 was down, and forgets where it seemed to look', () => {
+    const clock = { now: 0 }, frame = pad(undefined, clock);
+    frame([], [0, 0], [0, -1]);
+    frame([], polar(50), [0, -1]);
+    clock.now = DIAGONAL_CLAIM - 1;
+    expect(frame(['l2'], polar(50), [0, -1]).held).toBe(NE);
+    expect(frame([], [0, 0]).actions).toEqual([]);
+  });
+
+  it.each(['ui', 'pane'] as const)('does nothing in %s, nor when the game comes back with the stick still pushed', mode => {
+    const frame = pad();
+    frame(['l2'], [0, 0], [0, 0], mode);
+    expect(frame(['l2'], polar(45), [0, 0], mode).held).toBeNull();
+    expect(frame(['l2'], polar(45)).held).toBeNull();
+    expect(frame(['l2'], polar(45)).held).toBeNull();
+    frame(['l2']);
+    expect(frame(['l2'], polar(45)).held).toBe(NE);
+    // A walk cut short by a screen needs a new push, too.
+    expect(frame(['l2'], polar(45), [0, 0], mode).held).toBeNull();
+    const back = frame(['l2'], polar(45));
+    expect(back.held).toBeNull();
+    expect(turns(back)).toEqual([]);
+  });
+
+  it('does not walk when the stick slips while R3 is clicked', () => {
+    const frame = pad();
+    frame(['l2', 'r3']);
+    expect(frame(['l2', 'r3'], polar(45)).held).toBeNull();
+    expect(frame(['l2'], polar(45)).held).toBeNull();
+    // Also when it had begun to move just before the click.
+    frame([]);
+    expect(frame(['l2'], [.32, -.32]).held).toBeNull();
+    expect(frame(['l2', 'r3'], [.65, -.65]).held).toBeNull();
+    // A walk that had begun goes on.
+    frame([]);
+    expect(frame(['l2'], polar(45)).held).toBe(NE);
+    expect(frame(['l2', 'r3'], polar(45)).held).toBe(NE);
+  });
+
+  it('works when the stick is bound to spells, and casts none of them', () => {
+    const gestures = defaultGestures(false);
+    gestures.stickNorth = { press: 'exura', hold: 'exura gran' };
+    gestures.stickEast = { press: 'exura', hold: '' };
+    const clock = { now: 0 }, frame = pad(gestures, clock);
+    // The stick a moment ahead of L2 has not chosen its spell yet: it will not.
+    frame([], polar(30));
+    clock.now = 50;
+    const state = frame(['l2'], polar(45));
+    expect(state.held).toBe(NE);
+    expect(state.actions).toEqual([]);
+    clock.now = 2000;
+    expect(frame(['l2'], polar(45)).actions).toEqual([]);
+    expect(frame([], polar(45)).actions).toEqual([]);
+    expect(frame([]).actions).toEqual([]);
+    expect(frame([], [1, 0]).actions).toEqual([{ cast: 'exura' }]);
+  });
+
+  it('a push that already cast its spell does not become a diagonal as well', () => {
     const gestures = defaultGestures(false);
     gestures.stickEast = { press: 'exura', hold: '' };
-    const frame = pad(gestures, true);
-    frame(['up']);
-    const state = frame(['up'], [1, 0]);
-    expect(state.held).toBe(N);
-    expect(state.actions).toEqual([{ cast: 'exura' }]);
+    const clock = { now: 0 }, frame = pad(gestures, clock);
+    expect(frame([], polar(60)).actions).toEqual([{ cast: 'exura' }]);
+    clock.now = 16;
+    const state = frame(['l2'], polar(60));
+    expect(state.held).toBeNull();
+    expect(state.actions).toEqual([]);
+    frame(['l2']);
+    expect(frame(['l2'], polar(60)).held).toBe(NE);
+  });
+
+  it.each(['l2', 'r3'] as const)('%s taking the push cancels the binding it was holding for', button => {
+    const gestures = defaultGestures(false);
+    gestures.r3 = { press: '', hold: '' };
+    gestures.stickEast = { press: 'exura', hold: 'exura gran' };
+    const clock = { now: 0 }, frame = pad(gestures, clock);
+    frame([], [1, 0]);
+    clock.now = 200;
+    expect(frame([button], [1, 0]).actions).toEqual([]);
+    clock.now = 600;
+    expect(frame([button], [1, 0]).actions).toEqual([]);
+    expect(frame([], [1, 0]).actions).toEqual([]);
+    expect(frame([]).actions).toEqual([]);
+  });
+
+  it('claiming a push for a diagonal leaves the other gestures alone', () => {
+    const clock = { now: 0 }, frame = pad(undefined, clock);
+    frame(['l3']);
+    clock.now = 400;
+    frame(['l3'], polar(45));
+    clock.now = 416;
+    // The touchpad goes down on the very frame that L2 claims the push.
+    const claim = frame(['l3', 'l2', 'touchpad'], polar(45));
+    expect(claim.walk).toBe(NE); // Not `held`: the inventory opens, so no step is sent.
+    expect(claim.actions).toEqual(['inventory']);
+    clock.now = 460;
+    expect(frame(['l3', 'l2', 'touchpad'], polar(45)).actions).toEqual(['stop']);
   });
 });

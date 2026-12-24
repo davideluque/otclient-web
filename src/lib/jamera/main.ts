@@ -503,11 +503,9 @@ const login = mountLoginScreen(root, {
         {kind:'toggle' as const, section:'Controller' as const, defaultValue:true, label:'Stop looting when hit', hint:stopLootingHint,
           visible: () => !!controller?.hasDevice,
           get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
-        {kind:'toggle' as const, section:'Controller' as const, defaultValue:false, label:'Walk diagonally with the right stick',
-          visible:()=>!!controller?.hasDevice, 
-          hint:'While you walk, pushing the right stick sideways walks diagonally. You do not need this for the D-pad: two directions held together already walk diagonally.',
-          get:()=>controller?.bendWalk ?? false, set:(on:boolean)=>controller?.setBendWalk(on)},
         ...[
+          {label:'See all the controls',hint:'Shows what every button and stick does, also how to walk diagonally.',
+            run:(button:HTMLButtonElement)=>controller?.openSheet(button)},
           {label:'Calibrate controller',hint:'Use this if a button or stick does the wrong thing.',
             run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
           {label:'Test the buttons',hint:'See what the game receives when you press each button.',
@@ -1234,12 +1232,16 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     },
     takeTaps: () => {
       const taps = keyboard.takeTaps();
+      const padTaps = controller?.takeTaps() ?? [];
       if (settingsPane?.el.classList.contains('open')) return [];
-      for (const dir of taps) {
+      const walked = (dir: WalkDirection, from: 'key' | 'pad') => {
         teardownCombatModes?.manualDirection(true, !!teardownCombat?.targetId);
-        playtest?.sampleHeld(dir, 'key');
-      }
-      return taps;
+        playtest?.sampleHeld(dir, from);
+      };
+      for (const dir of taps) walked(dir, 'key');
+      if (controller?.blocksMovement) return taps;
+      for (const dir of padTaps) walked(dir, 'pad');
+      return [...taps, ...padTaps];
     },
     // Joystick and keyboard directions update on input events. The pad is mapped once per frame.
     canRepeat: dir => joystickDir !== null || keyboard.heldDirection !== null || !!controller?.stillHolding(dir),

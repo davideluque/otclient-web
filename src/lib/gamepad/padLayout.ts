@@ -1,5 +1,5 @@
 /**
- * Create's full layout (#695): a picture of the pad with every button where
+ * The list of controls (#695), opened with Create or from Settings: a picture of the pad with every button where
  * it sits, the four spell sets on each spell button, and the sticks. Labels
  * come from the live bindings and button names; nothing here is editable
  * (Controller spells is the editor).
@@ -71,7 +71,7 @@ function pressHold(gestures: GestureBindings, name: Gesture): string[] {
   return ['Press · ' + (press ? gestureBinding(press) : '—'), 'Hold · ' + (hold ? gestureBinding(hold) : '—')];
 }
 
-export function openPadLayout(words: readonly string[], repeatSlots?: readonly boolean[], gestures?: GestureBindings) {
+export function openPadLayout(words: readonly string[], repeatSlots?: readonly boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
   ensureStyles();
   const panel = dialog('Controller layout', [[['circle'],'Close']]);
   panel.el.classList.add('pad-layout');
@@ -114,7 +114,7 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
     });
     body.appendChild(card('l1', buttonName('l1'), ['Hold · ' + sets[1] + ' set', combo('l1', 'l2') + ' · both']));
     body.appendChild(card('l2', buttonName('l2'), ['Hold · ' + sets[2] + ' set']));
-    body.appendChild(card('dpad', 'D-pad · Left stick', ['Walk']));
+    body.appendChild(card('dpad', 'D-pad · Left stick', ['Walk', 'Two D-pad directions · Walk diagonally']));
     if (gestures) {
       // Stick presses: the press and hold choices, then the same press with L1 held.
       const withL1 = (name: Gesture) => {
@@ -131,7 +131,7 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
         line.textContent = arrow + ' ' + (describe(gestures, name) || '—');
         line.title = gestureLabel(name) + ': ' + (describe(gestures, name) || 'Empty');
       }
-      body.appendChild(card('rdir', 'Right stick', [directions]));
+      body.appendChild(card('rdir', 'Right stick', [directions, 'With ' + buttonName('l2') + ' · Walk diagonally']));
     }
     const centre = [buttonName('create') + ' · This layout', combo('l1', 'create') + ' · Phrases', buttonName('options') + ' · Menu'];
     if (gestures && hasTouchpad()) centre.push(gestureLabel('touchpad') + ' · ' + (describe(gestures, 'touchpad') || '—'));
@@ -149,5 +149,6 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
     draw();
   });
   panel.onClose(stop);
+  panel.onClose(() => { if (returnTo?.isConnected) returnTo.focus(); });
   return panel;
 }

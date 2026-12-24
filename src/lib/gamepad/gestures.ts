@@ -55,6 +55,8 @@ interface GestureFrame {
   rightDirection: Direction | null;
   down: Partial<Record<Physical,GestureDown>>;
   bindings: string[];
+  /** The right stick fired something other than a turn in this frame. */
+  stickFired?: boolean;
 }
 
 const idleGestures: GestureFrame = {rightDirection:null, down:{}, bindings:[]};
@@ -90,18 +92,23 @@ export function pollGesture<K extends string>(old: GestureDown<K> | undefined, k
 }
 
 /** A gesture is armed by its physical edge. Suspension or a modifier
- * change consumes it through release, including when the game reopens. */
+ * change consumes it through release, including when the game reopens.
+ * `stickTaken` drops what the right stick was doing without firing it. */
 export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
-  layout: GestureBindings, now: number): GestureFrame {
-  const rightDirection = stickDirection(pad.right, previous?.rightDirection ?? null);
+  layout: GestureBindings, now: number, stickTaken = false): GestureFrame {
+  const rightDirection = stickTaken ? null : stickDirection(pad.right, previous?.rightDirection ?? null);
   if ((!previous || previous === idleGestures) && rightDirection === null &&
     !pad.pressed.has('r3') && !pad.pressed.has('l3') && !pad.pressed.has('touchpad')) return idleGestures;
   const down: GestureFrame['down'] = {};
   const bindings: string[] = [];
+  let stickFired = false;
   const stop = layout[gestureKey('l3',pad.pressed.has('l1'))];
   const stopEdge = pad.pressed.has('l3') && !previous?.down.l3 && stop.press === 'action:stop' && !stop.hold;
   for (const input of physical) {
-    const active = input === 'l3' || input === 'r3' || input === 'touchpad'
+    const button = input === 'l3' || input === 'r3' || input === 'touchpad';
+    if (stickTaken && !button) continue;
+    const fired = bindings.length;
+    const active = button
       ? pad.pressed.has(input) : rightDirection !== null && stick[rightDirection] === input;
     const old = previous?.down[input];
     if (!active && !old) continue;
@@ -128,7 +135,8 @@ export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, 
       const press = layout[old.key].press;
       if (press) bindings.push(press);
     }
+    if (!button && bindings.slice(fired).some(id => !turnBindings.some(turn => turn.id === id))) stickFired = true;
   }
   if (rightDirection === null && !Object.keys(down).length && !bindings.length) return idleGestures;
-  return {rightDirection, down, bindings};
+  return {rightDirection, down, bindings, stickFired};
 }

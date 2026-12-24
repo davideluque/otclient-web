@@ -82,6 +82,12 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await expect(layout.locator('.pad-map')).toBeVisible();
   await expect(layout.locator('[data-area="cross"] li')).toHaveText(['·exura','L1exura gran','L2exura vita','L1 + L2—']);
   await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Interact with tile');
+  // The diagonal lines are not cut off.
+  for (const area of ['dpad','rdir']) {
+    const line = layout.locator('[data-area="'+area+'"] p').last();
+    await expect(line).toContainText('Walk diagonally');
+    expect(await line.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
   // Every card fits on screen without scrolling the dialog.
   expect(await layout.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   await shot('full-layout');

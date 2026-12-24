@@ -19,7 +19,7 @@ notes, see issue #505; this file supersedes its "what next" list.
   like an item (lookTypeEx, e.g. mimics) are drawn as that item, with the
   nameplate centred on the item's dat displacement (#649).
 - Diagonal walking (#654): numpad 7/9/1/3 (Num Lock on or off) and, on the
-  controller, steering a D-pad/left-stick walk with the right stick. Diagonal
+  controller, L2 + right stick (#778) or two D-pad directions together. Diagonal
   steps cost 2× (1.5× of the remaining step when queued), matching both
   Jamera 7.6 and TFS 8.60. Also fixed the world counting one diagonal step
   as two.

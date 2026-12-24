@@ -113,7 +113,7 @@ After a kill, **✕ Loot** appears at the bottom of the screen. ✕ opens the bo
 
 R3 opens any body, at any time.
 
-Facing a corpse, the line shows `R3 Open` and `Hold: Loot all`. Tap R3 to open it. Hold R3 and choose **Loot all** (the first entry) to empty it and close its window.
+Facing a corpse, the line shows `R3 Open` and `Hold: Loot all`. Tap R3 to open it. Hold R3 and choose **Loot all** (the first entry) to empty it and close its window. A depot locker or a chest only opens: **Loot all** is for bodies and bags on the floor.
 
 The open window explains itself. A gold border marks the active window and the selected slot; the D-pad moves the slot. Under the items the window shows:
 

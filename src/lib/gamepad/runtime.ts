@@ -154,6 +154,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
       && gestures[button === 'touchpad' ? button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
   }
+  /** Some health is missing: circle never waits then (#832). */
+  let hurt = false;
   /** The inventory is open for one item out of a container window. */
   let carrying = false;
   function showInventory(carry?: CarryIn) {
@@ -242,7 +244,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let holdMs = loadHoldMs();
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
-    const label = binding === 'pane:move' || binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' ? 'Close' : gestureBinding(binding);
+    const label = binding === 'pane:move' || binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' || binding === 'close-container' ? 'Close' : gestureBinding(binding);
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
@@ -504,7 +506,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (circle && state.connected) { closeNewPane(); closeNewPane = null; swallowed = true; }
     }
     if (!snapshot?.pressed.has('circle')) swallowed = false;
-    const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : focusedPane?.holds?.(button) ?? true;
+    const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : focusedPane ? focusedPane.holds?.(button) ?? true
+      : button === 'circle' && !swallowed && !!lootPanes?.open && !hurt && !combat?.targetId && !worldActions?.inFight(now);
+    lootPanes?.offerClose(!ui && !focusedPane && !!snapshot && !repeatSlots[1] && holds('circle'));
     const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : focusedPane ? 'pane' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, !!body, holdMs, holds);
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     if (focusedPane && next.mode === 'pane' && state.mode === 'pane' &&
@@ -602,6 +606,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         else if (ui?.dataset.padStick !== undefined && !(['up','right','down','left'] as const).some(button => next.pressed.has(button))) continue;
         else if (ui && !arrowsMove && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
+      else if (action === 'close-container') lootPanes?.closeLast();
       else if (action === 'hold-cross' || action === 'hold-circle') { if (ui) padInputTo(ui, action); }
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
@@ -794,7 +799,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       try {localStorage.setItem('jamera.padLootExitOnDamage',on ? 'on' : 'off');} catch { /* session setting */ }
     },
     refuseLoot(reason:string) { lootPanes?.refused(reason); },
-    health(hp:number) { worldActions?.health(hp); },
+    health(hp:number, max = 0) { hurt = hp < max; worldActions?.health(hp); },
     /**
      * An attacker in view gives the pad back to walking and spells. Poison
      * ticks for a minute: it must not keep a player from the potion in the backpack.

@@ -238,3 +238,60 @@ describe('a panel where cross has a second job (#832)', () => {
     }
   });
 });
+
+describe('circle with a container open while playing (#832)', () => {
+  const pad = (buttons: Button[]): Snapshot => ({pressed:new Set(buttons),left:[0,0],right:[0,0]});
+  const words = Array.from({length:24}, (_, i) => 'spell ' + i), heal = {cast:'spell 1'};
+  function play({calm = (): boolean => true, repeat = false, circle = 'spell 1'} = {}) {
+    const slots = words.map((_, i) => repeat && i === 1), own = words.map((word, i) => i === 1 ? circle : word);
+    let state = mapFrame(idle(),pad([]),'game',own,0,slots);
+    return (buttons: Button[], now: number, mode: Mode = 'game') => {
+      state = mapFrame(state,pad(buttons),mode,own,now,slots,undefined,false,500,button => button === 'circle' && calm());
+      return state.actions;
+    };
+  }
+  it('taps on release and closes with a hold; a ring that is let go does neither', () => {
+    const frame = play();
+    expect([frame(['circle'],10),frame(['circle'],150),frame([],208)]).toEqual([[],[],[heal]]);
+    expect([frame(['circle'],220),frame(['circle'],720),frame(['circle'],1300),frame([],1400)]).toEqual([[],['close-container'],[],[]]);
+    expect([frame(['circle'],1410),frame([],1500)]).toEqual([[],[heal]]); // Right after a hold.
+    expect([frame(['circle'],1600),frame(['circle'],1850),frame([],1900)]).toEqual([[],[],[]]);
+  });
+  it('is the hotkey at once when something is wrong, and every time', () => {
+    const frame = play({calm:() => false});
+    for (let now = 10; now < 400; now += 40) expect([frame(['circle'],now),frame([],now + 20)]).toEqual([[heal],[]]);
+  });
+  it('casts at once, and once, when the trouble starts in the middle of a press', () => {
+    for (const at of [100, 300]) { // Before and after the ring.
+      let calm = true;
+      const frame = play({calm:() => calm});
+      frame(['circle'],10); frame(['circle'],at - 16);
+      calm = false;
+      expect([frame(['circle'],at),frame(['circle'],at + 600),frame([],at + 700)]).toEqual([[heal],[],[]]);
+      expect(frame(['circle'],at + 800)).toEqual([heal]);
+    }
+  });
+  it('a hotkey that repeats while held never waits', () => {
+    const frame = play({repeat:true});
+    expect([frame(['circle'],10),frame(['circle'],700)]).toEqual([[heal],[heal]]);
+  });
+  it('leaves the other sets and buttons alone, and changing the set in the middle fires nothing', () => {
+    const frame = play();
+    expect(frame(['square'],10)).toEqual([{cast:'spell 2'}]);
+    frame([],20); frame(['l1'],30);
+    expect(frame(['l1','circle'],40)).toEqual([{cast:'spell 7'}]);
+    frame([],400); frame(['circle'],410);
+    expect([frame(['circle','l1'],450),frame(['circle'],480),frame(['circle'],1200),frame([],1300)]).toEqual([[],[],[],[]]);
+  });
+  it('without a hotkey on it only the hold does something', () => {
+    const frame = play({circle:''});
+    expect([frame(['circle'],10),frame([],60),frame(['circle'],100),frame(['circle'],600)]).toEqual([[],[],[],['close-container']]);
+  });
+  it('a menu or a container window that comes in the middle ends the press', () => {
+    for (const mode of ['ui','pane'] as const) {
+      const frame = play();
+      frame(['circle'],10);
+      expect([frame(['circle'],50,mode),frame(['circle'],700,mode),frame([],720,mode)]).toEqual([[],[],[]]);
+    }
+  });
+});

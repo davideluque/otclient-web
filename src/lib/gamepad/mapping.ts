@@ -18,7 +18,7 @@ export interface Snapshot {
 export type Mode = 'game' | 'ui' | 'pane';
 export type PaneAction = 'pane:use'|'pane:move'|'pane:take'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
-  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
+  | 'hold-cross' | 'hold-circle' | 'close-container' | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   panePress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -220,7 +220,8 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * With L2 held the right stick walks diagonally instead (#778).
  * `loot`: a body waits, so a new press of cross loots instead of casting (#770).
  * `holds`: whether cross or circle has a second job when held in the panel or
- * container window in front (#832). Without one it acts on the press.
+ * container window in front (#832). Without one it acts on the press. During
+ * play it says whether circle can wait to close a container: nothing is wrong.
  */
 export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot = false, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean): Mapping {
   if (!pad) return idle();
@@ -343,7 +344,21 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const turn = turnBindings.find(entry => entry.id === binding);
       actions.push(turn ? { turn: turn.direction } : namedAction(binding)?.action ?? { cast: binding });
     }
+    const run = (words: string) => { if (words) actions.push(namedAction(words)?.action ?? { cast: words }); };
+    // Circle with a container open: the hotkey comes on the release, a hold closes the container (#832).
+    // Once something is wrong it is the hotkey at once, also in the middle of the press.
+    const waiting = mode === 'game' ? prev.panePress?.circle : undefined;
+    const mayWait = mode === 'game' && layer === 0 && !transition && !repeatSlots?.[1] && !!holds?.('circle');
+    if (waiting || mayWait && edge('circle')) {
+      const ended = transition || layer !== 0;
+      const urgent = !!waiting && !waiting.finished && !ended && !mayWait;
+      const {down, binding} = pollGesture(waiting, 'game:circle', pressed.has('circle') && !urgent, !ended, {press:'tap', hold:'close-container'}, now, holdMs);
+      if (urgent && pressed.has('circle')) panePress.circle = {...waiting, finished:true}; else if (down) panePress.circle = down;
+      if (down?.ring && !down.finished) holding.push({button:'circle', binding:'close-container', since:down.since});
+      if (binding === 'tap' || urgent) run(bindings[1]); else if (binding === 'close-container') actions.push(binding);
+    }
     slots.forEach((button, i) => {
+      if (button === 'circle' && (waiting || panePress.circle) && mode === 'game') return;
       if (mode === 'pane' && (button === 'cross' || button === 'circle')) return;
       // The first spell set rests in a container; L1 and L2 still cast theirs.
       if (mode === 'pane' && layer === 0 && (button === 'square' || button === 'triangle')) {

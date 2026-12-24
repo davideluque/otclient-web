@@ -14,6 +14,17 @@ export interface LootHelp {
   hasParent: boolean;
 }
 
+/** On a window that does not have the controls: how to close it while playing (#832). */
+export function drawCloseHint(): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'pad-loot-close';
+  const key = document.createElement('kbd');
+  key.className = 'pad-badge';
+  key.textContent = key.dataset.hold = buttonName('circle');
+  el.append(key, ' Hold: Close');
+  return el;
+}
+
 /** The buttons of the focused container window, drawn on the window itself (#699). */
 export function drawLootHelp({ window, item, verb, looting, onGround, hasParent }: LootHelp): HTMLElement {
   const el = document.createElement('div');

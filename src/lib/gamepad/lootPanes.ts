@@ -10,7 +10,7 @@ import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } fr
 import type { Direction } from '../player';
 import { createContainerLoot } from './containerLoot';
 import { dialog } from './focus';
-import { drawLootHelp } from './lootPaneHelp';
+import { drawCloseHint, drawLootHelp } from './lootPaneHelp';
 import type { PaneAction } from './mapping';
 import { movePaneSlot } from './paneNavigation';
 
@@ -68,6 +68,10 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   let markedWindow: HTMLElement | null = null;
   let markedSlot: HTMLElement | null = null;
   let help: HTMLElement | null = null;
+  /** How to close the last window while playing, and whether that counts right now. */
+  let closeHint: HTMLElement | null = null;
+  let closes = false;
+  const last = (): OpenContainer | undefined => manager.list.filter(c => !manager.isClosing(c.id)).pop();
   /** A single take waits for the server: "Taken" only once the item left the window. */
   let pendingTake: {id:number; item:MapTileItem; expires:number} | null = null;
   function send(packet: Parameters<GameClient['send']>[0]): boolean {
@@ -153,9 +157,14 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   function dismiss() { sheet?.close(); quantity?.close(); sheet = null; quantity = null; }
   function paint() {
     markedWindow?.removeAttribute('data-pad-focused'); markedSlot?.removeAttribute('data-pad-slot');
-    help?.remove();
+    help?.remove(); closeHint?.remove(); closeHint = null;
     markedWindow = null; markedSlot = null; help = null;
-    if (selected === null) return;
+    if (selected === null) {
+      const open = last();
+      const window = open && document.querySelector('.container-pane [data-container-id="'+open.id+'"]');
+      if (window) { closeHint = window.appendChild(drawCloseHint()); closeHint.classList.toggle('on',closes); }
+      return;
+    }
     markedWindow = document.querySelector<HTMLElement>('.container-pane [data-container-id="'+selected+'"]');
     markedSlot = markedWindow?.querySelectorAll<HTMLElement>('.cell')[slot] ?? null;
     markedWindow?.setAttribute('data-pad-focused','');
@@ -213,7 +222,7 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
       if (!window || pendingTake.expires <= now) pendingTake = null;
       else if (!window.items.includes(pendingTake.item)) { pendingTake = null; notice('Taken.'); }
     }
-    if (selected === null) return;
+    if (selected === null) { paint(); return; }
     const container = manager.get(selected);
     if (!container || container !== selectedWindow) {
       // The player's own Close and walking away leave first; anything else closed it for them.
@@ -263,6 +272,12 @@ export function bindLootPanes(client: GameClient, manager: ContainerManager, pla
   }
   return {
     get focused() { return selected !== null; },
+    /** A window that the player can close without giving it the controls. */
+    get open() { return last() !== undefined; },
+    /** Once per frame: whether holding circle closes a window right now. */
+    offerClose(on:boolean) { if (on !== closes) { closes = on; closeHint?.classList.toggle('on',on); } },
+    /** Holding circle while playing: closes the last window in the row, the one that says so. */
+    closeLast() { const window = last(); if (window) { close(window.id); paint(); } },
     /** The focused body was opened with the attack button. */
     get looting() { return looting; },
     get activeKey() { return selected !== null ? keyFor(selected) : null; },

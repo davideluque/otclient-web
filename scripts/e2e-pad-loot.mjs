@@ -270,6 +270,41 @@ test('Loot all empties and closes the corpse without taking focus; a full backpa
   expect(refusals).toBe(1);
 });
 
+test('while playing with a body open, holding Circle closes it and a tap casts (#832)',async({page},info)=>{
+  await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs','1000')); // Time to see the ring.
+  await start(page,1920,1080);
+  await open(page);
+  await tap(page,17); await expect(page.locator('.inventory-screen')).toBeVisible();
+  await tap(page,17); await expect(page.locator('.inventory-screen')).toHaveCount(0);
+  const windows = page.locator('.container-pane .window'), offer = page.locator('.pad-loot-close');
+  await expect(windows).toHaveCount(1);
+  await expect(page.locator(marker)).toHaveCount(0);
+  const spell = await page.locator('.controller-hud li').nth(1).getAttribute('data-words');
+  const casts = () => page.evaluate(spell => window.mockReplies.messages.filter(m => m.endsWith(spell)).length, spell);
+  const before = await casts();
+  // The hero of the mock starts hurt, with a rat close by: a held Circle casts at once and closes nothing.
+  await expect(offer).toBeHidden();
+  await press(page,1);
+  await expect.poll(casts).toBe(before + 1);
+  await page.waitForTimeout(1300);
+  await press(page,1,false);
+  await expect(windows).toHaveCount(1);
+
+  await sayThroughChat(page,'fixture calm');
+  await expect(offer).toBeVisible();
+  await expect(offer).toHaveText('○ Hold: Close');
+  await short(page,1);
+  await expect.poll(casts).toBe(before + 2);
+  await expect(windows).toHaveCount(1);
+  await press(page,1);
+  try {
+    await expect(offer.locator('.hold-ring')).toBeVisible();
+    await page.screenshot({path:info.outputPath('hold-to-close.png')});
+    await expect(windows).toHaveCount(0);
+  } finally { await press(page,1,false); }
+  expect(await casts()).toBe(before + 2);
+});
+
 test('left stick and spell work while looting, damage frees controls, and walking away closes the corpse',async({page})=>{
   await start(page);
   await open(page);

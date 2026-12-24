@@ -15,6 +15,7 @@ import type { PlayerSkills, PlayerStats } from '../net/common/types';
  */
 export interface StatsBindingHandle {
   readonly health: number | null;
+  readonly maxHealth: number | null;
   readonly mana: number | null;
   /** Free capacity in whole ounces. */
   readonly capacity: number | null;
@@ -48,6 +49,7 @@ export function bindStats(
   const op = protocol.serverOpcodes;
 
   let health: number | null = null;
+  let maxHealth: number | null = null;
   let mana: number | null = null;
   let capacity: number | null = null;
   let hud: HudHandle | null = null;
@@ -74,6 +76,7 @@ export function bindStats(
   dispatcher.on(op.PlayerStats, (p) => {
     const stats = protocol.player.parseStats(p);
     health = stats.health;
+    maxHealth = stats.maxHealth;
     mana = stats.mana;
     capacity = stats.capacity;
     onStats?.(stats);
@@ -111,6 +114,7 @@ export function bindStats(
 
   return {
     get health() { return health; },
+    get maxHealth() { return maxHealth; },
     get mana() { return mana; },
     get capacity() { return capacity; },
     drawFacts,

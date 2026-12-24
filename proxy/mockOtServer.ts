@@ -607,6 +607,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           if (!worldFixture) placeWorldFixture(false);
           break;
         }
+        if (text === 'fixture calm') { // Full health, and the rat near the player is gone.
+          send(new FrameWriter().u8(0x8c).u32(0x40000001).u8(0).u8(0x6c).pos(SPAWN.x, SPAWN.y + 2, 7).u8(1)
+            .u8(0xa0).u16(185).u16(185).u16(400).u32(4200).u16(8).u8(50)
+            .u16(35).u16(90).u8(2).u8(20).u8(100));
+          break;
+        }
         if (text === 'fixture loot damage' && lootFixture) {
           send(new FrameWriter().u8(0xa0).u16(75).u16(150).u16(350).u32(0).u16(1).u8(0)
             .u16(30).u16(30).u8(0).u8(0).u8(100)

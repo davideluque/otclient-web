@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // #770: after a kill the attack button opens the body and then takes everything.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
 import type { GameWorld, WorldCreature } from '../lib/GameWorld';
@@ -250,4 +250,57 @@ it('walking away closes the body', () => {
   t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
   t.world.playerX = 98; t.tick();
   expect(t.sent).toEqual([CLOSE]);
+});
+
+describe('circle while playing with a bag open (#832)', () => {
+  function bagOpen() {
+    const t = setup();
+    t.reply(1, 5); t.tick();
+    const spells = () => t.combat.cast.mock.calls.length;
+    const hold = (ms: number) => { t.button(CIRCLE,true); t.tick(); for (let spent = 0; spent < ms; spent += 20) t.tick(20); t.button(CIRCLE,false); t.tick(); };
+    const offered = () => !!document.querySelector('.pad-loot-close.on');
+    return {...t,spells,hold,offered};
+  }
+  // The window list of the page, so the hint has a window to stand on.
+  beforeEach(() => { document.body.innerHTML = '<div class="container-pane"><div data-container-id="5"></div></div>'; });
+
+  it('a tap is the hotkey, a hold closes the bag and says so on it', () => {
+    const t = bagOpen();
+    expect(t.offered()).toBe(true);
+    t.hold(60);
+    expect([t.spells(),t.sent]).toEqual([1,[]]);
+    t.hold(560);
+    expect([t.spells(),t.sent]).toEqual([1,[CLOSE]]);
+    expect(t.offered()).toBe(false);
+    t.tap(CIRCLE); t.button(CIRCLE,true); t.tick(); // On its way out already: the hotkey is back on the press.
+    expect(t.spells()).toBe(3);
+  });
+
+  it('is the hotkey at once with health missing, a target or a monster close', () => {
+    for (const trouble of ['health','target','monster'] as const) {
+      const t = bagOpen();
+      if (trouble === 'health') t.control.health(99,100);
+      else if (trouble === 'target') t.combat.targetId = RAT;
+      else t.creatures.push({id:RAT,name:'Rat',x:101,y:100,z:7,health:100} as WorldCreature);
+      t.tick(); t.tick();
+      expect(t.offered()).toBe(false);
+      t.button(CIRCLE,true); t.tick();
+      expect(t.spells()).toBe(1);
+      for (let i = 0; i < 40; i++) t.tick(20);
+      t.button(CIRCLE,false); t.tick();
+      expect([t.spells(),t.sent]).toEqual([1,[]]);
+      controller!.destroy();
+    }
+  });
+
+  it('heals at once when damage comes in the middle of a hold', () => {
+    const t = bagOpen();
+    t.control.health(100,100);
+    t.button(CIRCLE,true); t.tick(); t.tick(300);
+    expect(t.spells()).toBe(0);
+    t.control.health(60,100); t.tick();
+    expect(t.spells()).toBe(1);
+    for (let i = 0; i < 40; i++) t.tick(20);
+    expect([t.spells(),t.sent]).toEqual([1,[]]);
+  });
 });

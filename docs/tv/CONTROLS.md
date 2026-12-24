@@ -1,5 +1,7 @@
 # Playing with a DualSense
 
+Looking for one button? [All buttons on one page](BUTTONS.md).
+
 These pages use PlayStation names. Any controller works: actions belong to a button's **position**, and the game draws the names of the pad in use.
 
 ## Other controllers and computers
@@ -48,6 +50,7 @@ After an unexpected connection loss the game goes back to the same character by 
 | Hold L2 + right stick (LT on Xbox, ZL on Nintendo) | Walk diagonally: north-east, south-east, south-west or north-west, whichever is closest to the stick. A flick is one step; holding walks on. It wins over the left stick and the D-pad. Within 15° of straight up, down, left or right nothing is chosen, so tilt it clearly into a corner; the chosen diagonal then stays until the stick is 5° from straight, so a wobbling thumb does not interrupt the walk. While L2 is held the right stick turns nothing, and after L2 it aims again once you have let go of the stick. The L2 spells work as always and letting go of L2 does nothing. A stick already held for 0.15 s to look around does not start a walk when you press L2 for a spell. Only during play, not while a container, panel or menu has the controller. |
 | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
 | ✕ beside your kill | Loot it: ✕ opens the body, ✕ again takes everything. The line **✕ Loot** shows while this works. See **Loot a corpse**. |
+| ○ with a bag or body open | While nothing is wrong, a tap is your hotkey when you let go, and holding ○ closes the window that says **○ Hold: Close**. With health missing, a target, a monster within three tiles or damage in the last five seconds, ○ is your hotkey at once, also if that starts in the middle of the press. A hotkey that repeats while held never waits. |
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
 | Tap L1, tap L2 | **Previous target** and **Next target**, in the order of the Battle list: only living monsters you can see, never players or NPCs. The Battle pane shows both buttons and marks the current target. A tap counts when you let go within 0.2 seconds without using another button or the right stick; walking may go on. Give the taps another job in **Hotkeys → Taps, sticks and touchpad**. |
 | Right stick | Standing still, without L2: face north, east, south or west, one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Hotkeys. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. A stick that slips while you click R3 turns nothing until it is let go. |

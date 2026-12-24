@@ -744,7 +744,7 @@ const login = mountLoginScreen(root, {
     ], stats => {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
       noticeOutfit();
-      controller?.health(stats.health); controller?.mana(stats.mana); teardownShop?.refresh();
+      controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close));
     controller?.stampMenu();
     playtest?.enterGame({
@@ -1095,7 +1095,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             () => ({x:world.playerX,y:world.playerY,z:world.playerZ}), id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Container) === true,
             id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from),
             id => teardownInteractions?.useVerbOf(id) ?? null);
-          if (teardownStats?.health != null) controller.health(teardownStats.health);
+          if (teardownStats?.health != null) controller.health(teardownStats.health, teardownStats.maxHealth ?? 0);
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),

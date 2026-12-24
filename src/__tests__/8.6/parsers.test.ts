@@ -343,14 +343,17 @@ describe('8.6 outfits', () => {
     const p = packet((o) => {
       addOutfit(o, { lookType: 128, head: 1, body: 2, legs: 3, feet: 4, addons: 0, mount: 0 });
       o.addU16(3);
-      for (const [look, name] of [[128, 'Citizen'], [129, 'Hunter'], [133, 'Summoner']] as const) {
-        o.addU16(look); o.addString(name); o.addU8(3);
+      for (const [look, name, addons] of [[128, 'Citizen', 3], [129, 'Hunter', 0], [133, 'Summoner', 1]] as const) {
+        o.addU16(look); o.addString(name); o.addU8(addons);
       }
       o.addU8(1); o.addU16(368); o.addString('Widow Queen');
     });
     expect(protocol.outfits.parseWindow(p)).toEqual({
       current: { lookType: 128, head: 1, body: 2, legs: 3, feet: 4, addons: 0, mount: 0 },
-      first: 128, last: 133, canApply: true,
+      choices: [
+        { lookType: 128, name: 'Citizen', addons: 3 }, { lookType: 129, name: 'Hunter', addons: 0 }, { lookType: 133, name: 'Summoner', addons: 1 },
+      ],
+      canApply: true,
     });
     done(p);
   });

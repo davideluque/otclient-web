@@ -4,9 +4,9 @@
 // its algorithm from src/client/outfit.cpp so colours match the official
 // client byte-for-byte.
 
-const HSI_H_STEPS = 19;
+export const HSI_H_STEPS = 19;
 const HSI_SI_VALUES = 7;
-const PALETTE_SIZE = HSI_H_STEPS * HSI_SI_VALUES; // 133 (valid indices 0–132)
+export const PALETTE_SIZE = HSI_H_STEPS * HSI_SI_VALUES; // 133 (valid indices 0–132)
 const HSI_COLOR_BANDS: ReadonlyArray<readonly [saturation: number, intensity: number]> = [
   [0.25, 1],
   [0.25, 0.75],

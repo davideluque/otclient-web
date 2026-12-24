@@ -2,6 +2,8 @@
 
 A mobile-friendly Open Tibia 7.6 client that runs in the browser. The goal: grab your phone, log into Tibia, walk around, and chat — without needing a PC.
 
+What is done, what is next and how work is merged: [docs/STATUS.md](docs/STATUS.md).
+
 ## Why
 
 Real Tibia doesn't have a mobile client. The desktop client requires a full setup. We want to open a browser tab on our phone and be in Tibia.

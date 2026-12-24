@@ -83,7 +83,7 @@ The remote's arrow keys and a keyboard work the same way; as they have no L1 and
 | Settings → Controller → Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
 | Inventory | Opens the inventory screen with the controller; with a pointer it shows the side pane. |
 | Skills, Battle, Close containers | Show or hide passive information panes, or close the open containers. Walking continues. |
-| Outfit | Press ✕ on the style selector to cycle styles. Adjust the colour sliders and select Apply, or press ○ to cancel. |
+| Outfit | L1/R1 change the part: Outfit, Addons (if you have any), Head, Body, Legs, Feet. The D-pad or left stick moves through the names or the colours, and the large picture follows at once. ✕ goes on to the next part, and wears the look after the last; on an addon it puts it on or takes it off. △ wears it from any part. □ makes a random look. L2/R2 turn the character. ○ leaves without changing anything. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Touch spells | Edit the three touch-bar slots. Hidden while a controller is in use: **Hotkeys** edits the pad's separate 24 slots. |
 | Settings | Change TV text size, fight stance, chase, secure mode, auto-attack, minimap, metrics and lighting. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. The selected setting is explained under the list. |

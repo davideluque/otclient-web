@@ -42,7 +42,6 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
   border-bottom:3px solid transparent; color:var(--gp-soft) }
 .gp-tabs button[aria-pressed=true], .gp-tabs button[aria-selected=true] { color:#fff; border-color:var(--gp-selected) }
 
-.outfit-dialog { max-height:85vh }
 .gp-list { position:relative; flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; scrollbar-width:none }
 .gp-list::-webkit-scrollbar { display:none }
 /* A longer list fades out where it goes on. */
@@ -93,11 +92,6 @@ html:not(.pad-input) .gp-hints { display:none }
 
 /* Buttons and fields do not take over the font of the pane they are in. */
 .battle-list button, .vip-list button, .vip-list input, .full-chat button, .full-chat input, .spell-customizer button { font-family:inherit; font-weight:inherit }
-
-/* A plain slider in the panel colours (Outfit). */
-.gp-range { height:44px; margin:0; appearance:none; -webkit-appearance:none; background:transparent }
-.gp-range::-webkit-slider-runnable-track { box-sizing:border-box; height:calc(8*var(--gp-u)); background:var(--gp-sunken); border:1px solid var(--gp-key-edge); border-radius:2px }
-.gp-range::-webkit-slider-thumb { -webkit-appearance:none; width:calc(10*var(--gp-u)); height:calc(20*var(--gp-u)); margin-top:calc(-7*var(--gp-u)); background:var(--gp-text); border:0; border-radius:2px }
 
 /* Who is talking stands out, what the server tells you steps back. */
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }

@@ -69,14 +69,14 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await expect(preview).toBeVisible();
     expect(await preview.evaluate(canvas => Array.from(canvas.getContext('2d').getImageData(0, 0, 1, 1).data)))
       .toEqual([200, 125, 50, 255]);
-    const styles = outfit.getByRole('combobox', {name:'Outfit',exact:true});
-    await styles.selectOption({ value: '129' });
-    await expect(styles).toHaveValue('129');
-    await expect(preview).toBeHidden();
-    await styles.selectOption({ value: '128' });
+    await outfit.getByRole('option', {name:'Hunter'}).click();
+    await expect(outfit.getByRole('option', {name:'Hunter'})).toHaveAttribute('aria-selected', 'true');
+    await expect(preview).toBeHidden(); // The fixture has a picture for the Citizen only.
+    await outfit.getByRole('option', {name:'Citizen'}).click();
     await expect(preview).toBeVisible();
-    await outfit.getByLabel('Head').fill('41');
-    const apply = outfit.getByRole('button', { name: 'Apply' });
+    await outfit.getByRole('button', {name:'Head',exact:true}).click();
+    await outfit.getByLabel('Colour 42', {exact:true}).click();
+    const apply = outfit.getByRole('button', { name: 'Wear it' });
     // Hold across movement polls so a key that escapes the dialog would walk.
     await apply.focus();
     await apply.press('ArrowDown', { delay: 250 });

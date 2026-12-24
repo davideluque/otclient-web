@@ -483,7 +483,7 @@ const login = mountLoginScreen(root, {
     teardownVip?.destroy();
     teardownVip = bindVip(client);
     outfits?.destroy();
-    outfits = bindOutfits(client, () => assetPipeline.atlas);
+    outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
 
     teardownStatus?.destroy();
     teardownStatus = bindStatus(client);

@@ -214,6 +214,9 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     if (!open || mine !== looking) return;
     if (why) say(why); else close();
   }
+  function setButtonsDisabled(active: boolean): void {
+    for (const button of el.querySelectorAll('button')) button.disabled = active;
+  }
   /** A new mark on a tile, or the one that is there. */
   function mark(x: number, y: number, floor = z): void {
     if (editor || Math.min(x, y) < 0 || Math.max(x, y) >= 65536) return; // Beyond the edge of the world.
@@ -221,6 +224,10 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     const marker = known ?? { x: Math.floor(x), y: Math.floor(y), z: floor, icon: 'star' as const, text: '' };
     // The map stands still under the panel, also when something moves the player.
     following = false;
+    looking++; // An earlier walk can finish while the editor is open.
+    clearTimeout(longTouch);
+    drag = null;
+    setButtonsDisabled(true);
     center = { x: marker.x + .5, y: marker.y + .5 };
     z = marker.z;
     const kept = (saved: boolean) => { if (!saved) say('This device has no room to keep your markers.'); redraw(); };
@@ -228,7 +235,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
       marker, known: !!known,
       save: changed => kept(markers.set(changed)),
       remove: () => kept(markers.remove(marker)),
-      closed: () => { editor = null; if (open) { el.focus({ preventScroll: true }); redraw(); } },
+      closed: () => { editor = null; setButtonsDisabled(false); if (open) { el.focus({ preventScroll: true }); redraw(); } },
     });
     redraw();
   }
@@ -243,6 +250,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   };
 
   el.addEventListener('pad-stick', event => {
+    if (editor) return;
     const { x, y, ms } = (event as CustomEvent<{ x: number; y: number; ms: number }>).detail;
     // A small tilt and the first moment are slow, to hit one tile; held over, the map runs.
     pushed = event.timeStamp - pushedAt < STICK_PAUSE_MS ? pushed + ms : 0;
@@ -253,6 +261,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   el.addEventListener('pad-input', event => {
     const { input, repeat, keys } = (event as CustomEvent<PadInputDetail>).detail;
     event.preventDefault();
+    if (editor) return;
     const step = KEY_STEP * pagePixel();
     switch (input) {
       // Arrow keys and a TV remote; the D-pad of a controller moves the map like its sticks.
@@ -271,6 +280,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     }
   });
   el.addEventListener('keydown', event => {
+    if (editor) return;
     const step = KEY_STEP * pagePixel(), onButton = event.target instanceof HTMLButtonElement;
     switch (event.key) {
       case 'ArrowUp': move(0, -step); break;
@@ -306,6 +316,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     if (!(event.target as Element).closest('button')) mark(...placeAt(event));
   });
   view.addEventListener('pointerdown', event => {
+    if (editor) { event.preventDefault(); return; }
     if (event.button !== 0 || (event.target as Element).closest('button')) return;
     // A second finger is no tap on a place.
     clearTimeout(longTouch);
@@ -337,6 +348,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   let turned = 0;
   view.addEventListener('wheel', event => {
     event.preventDefault();
+    if (editor) return;
     turned += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / 100 : event.deltaY / 3;
     for (; Math.abs(turned) >= 1; turned -= Math.sign(turned)) changeZoom(turned < 0 ? 1 : -1);
   }, { passive: false });

@@ -73,6 +73,39 @@ it('walks for a tap, not when a second finger joins', () => {
 const editor = () => document.querySelector<HTMLElement>('.marker-editor');
 const button = (name: string) => Array.from(editor()!.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
 
+it('pauses map controls and drops a pending tap while editing a marker', () => {
+  vi.stubGlobal('innerHeight', 720);
+  const view = map.el.querySelector<HTMLElement>('.map-view')!;
+  view.setPointerCapture = () => {};
+  const pointer = (type: string, clientX = 10) => view.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX }));
+  pointer('pointerdown');
+  press('hold-cross');
+  pointer('pointerup');
+  pointer('pointerdown'); pointer('pointerup');
+  pointer('pointerdown'); pointer('pointermove', 100); pointer('pointerup');
+  view.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 }));
+  map.el.querySelector<HTMLButtonElement>('[data-do=up]')!.click();
+  map.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }));
+  push(1, 10);
+  press('activate');
+  map.el.querySelector<HTMLButtonElement>('.gp-close')!.click();
+  expect(walkTo).not.toHaveBeenCalled();
+  expect(closed).not.toHaveBeenCalled();
+  button('Cancel').click();
+  expect(middle()).toEqual({ x: 100, y: 100, z: 7 });
+  map.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  expect(middle().x).toBe(108);
+});
+
+it('keeps the editor open when an earlier walk succeeds', async () => {
+  walkTo.mockResolvedValueOnce(null);
+  push(1, 1);
+  press('activate');
+  press('hold-cross');
+  await Promise.resolve(); await Promise.resolve();
+  expect(editor()).not.toBeNull();
+});
+
 it('sets a mark with a held cross, edits it and deletes it', () => {
   press('hold-cross');
   expect(editor()!.getAttribute('aria-label')).toBe('New marker');

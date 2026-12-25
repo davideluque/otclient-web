@@ -105,6 +105,15 @@ test('the mouse drags, zooms and clicks a place on the map', async ({page}) => {
   await expect.poll(() => colours(page),{timeout:15_000}).toBeGreaterThan(2);
   const box = await map.locator('.map-view').boundingBox();
   const middle = [box.x+box.width/2, box.y+box.height/2];
+  await page.mouse.click(...middle,{button:'right'});
+  const editor = page.locator('.marker-editor');
+  await expect(editor).toBeVisible();
+  const panel = await editor.boundingBox();
+  expect(panel.x + panel.width / 2).toBeCloseTo(middle[0],0);
+  await editor.getByLabel('Marker text').fill('Home');
+  await editor.getByRole('button',{name:'Save'}).click();
+  await expect(editor).toBeHidden();
+
   await page.mouse.move(...middle);
   await page.mouse.wheel(0,-600); // as a busy page gets six turns of the wheel
   await page.mouse.down();

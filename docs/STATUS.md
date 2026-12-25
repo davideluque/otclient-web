@@ -16,17 +16,17 @@ This file is public. Private paths, addresses and accounts stay out of it.
 
 ## What is next
 
-Nothing is half finished. The next step is the owner's own test: on a Mac in the browser with a new character, and on the TV. Their list for the TV is in #447. A serious bug they report goes before everything below.
+Nothing is half finished, and no older pull request is open. The next step is the owner's own test: on a Mac in the browser with a new character, and on the TV. Their list for the TV is in #447. A serious bug they report goes before everything below.
 
 Ideas, in the order they seem to help most:
 
 1. Food and potions on hotkeys (#465), and a ready set of hotkeys for each vocation at level 8 (with #833).
 2. The shop is the slowest panel to open: its item pictures and its layout (#798).
-3. Quiet sound effects (#822): first one hit on the TV, because LG may play it late.
+3. Quiet sound effects (#822): first one hit on the TV, because LG may play it late. A finished try is in the closed #842.
 4. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
 5. Playing on a phone (#859): the very last wish. Until then nothing that works on phones may break.
 
-Old problems that are still open: a short press that sometimes walks two tiles (#449), the TV's screensaver (#457), creatures that sometimes move oddly (#451), and scenery and standing creatures without their full animation (#736, #737).
+Old problems that are still open: a short press that sometimes walks two tiles (#449, an unfinished try in the closed #716), the TV's screensaver (#457, a try for the TV in the closed #650), creatures that sometimes move oddly (#451), and scenery and standing creatures without their full animation (#736, #737).
 
 ## Build and test
 
@@ -83,6 +83,7 @@ A fault of the game server is written as an issue in the server's own repository
 - In the inventory ✕ uses (what heals: on yourself), □ aims it, and holding ✕ picks up. ✕ beside a kill loots (#766). Hotkeys never wait, whatever else a button does.
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
 - ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done. Only in the chat does every way out keep the text, for each tab, and R2 sends it (#901). A quick phrase beside an NPC speaks at once.
+- "Remember me" stays, with the password unencrypted on the player's own device (`src/lib/jamera/loginMemory.ts`): this is a hobby game, and it is the player's own choice. The CodeQL alert is dismissed with that reason, and the guide for friends warns about shared computers.
 - Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.
 - Important server messages wait for each other in one spot. Refusals such as "You are exhausted" are dropped while one shows.
 - Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls.
@@ -100,5 +101,4 @@ A fault of the game server is written as an issue in the server's own repository
 - A test with the simulated controller can pass while the TV shows something else, as with #800. Tests that check the messages to the server are stronger than tests that look at the layout.
 - CI takes about 10 minutes: the browser tests run on several machines at once. Some of them depend on timing. If one fails that has nothing to do with the change, run it again first.
 - The `browser` job on macOS runs only the tests it is there for, and is not required (#796).
-- CodeQL marks the saved login (`src/lib/jamera/loginMemory.ts`), which keeps the password on the device when the player asks for it. The owner decides whether that stays.
 - Opening the shop during a big fight is still the slowest moment (#798).

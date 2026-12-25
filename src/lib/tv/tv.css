@@ -31,9 +31,9 @@ html.tv-layout .shop-pane {top:var(--below-status);max-height:var(--panel-room)}
 /* This one leaves the last line of the screen to the buttons' help. */
 html.tv-layout .action-sheet.gp-panel {top:calc((87vh + var(--below-status)) / 2);max-height:calc(87vh - var(--below-status))}
 html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-status) 5vw 5vh}
-/* Beside the minimap, clear of the bars' numbers and of the battle list under the map. */
-.tv-layout .game-metrics {left:auto!important;right:calc(max(var(--game-inset-right),20*var(--gp-u)) + 183*var(--gp-u));transform:none!important;
-  top:max(var(--game-inset-top),20*var(--gp-u))!important;font-size:calc(14*var(--gp-u))!important;line-height:1.35!important}
+/* Under the minimap, clear of the bars' numbers and the pad's buttons. */
+.tv-layout .game-metrics {left:auto!important;right:max(var(--game-inset-right),20*var(--gp-u));transform:none!important;
+  top:calc(max(var(--game-inset-top),20*var(--gp-u)) + 184*var(--gp-u))!important;font-size:calc(14*var(--gp-u))!important;line-height:1.35!important}
 .tv-layout .game-metrics.simple {font-size:calc(18*var(--gp-u))!important}
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
@@ -46,7 +46,8 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 290*var(--gp-u)*var(--hotkey-k,1))}
 .tv-layout.no-minimap .battle-list {--map-height:0}
 .tv-layout:not(.pad-playing) .battle-list {right:calc(56px + max(var(--game-inset-right),20*var(--gp-u)))!important}
-/* The largest text and hotkeys leave nothing under the map: beside it. */
+/* The largest text and hotkeys, or the readout of frame rate and ping, leave no room under the map: beside it. */
+.tv-layout.metrics-shown .battle-list,
 .tv-layout[data-tv-text-size="3"][data-tv-hotkey-size="3"] .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important}
 .tv-layout.battle-left:not(.skills-open) .battle-list {--top:var(--under-bars);right:auto!important;margin-right:0!important;left:max(var(--game-inset-left),20*var(--gp-u))!important;
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 190*var(--gp-u))}

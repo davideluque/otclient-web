@@ -26,6 +26,9 @@ export interface MetricsOverlayHandle {
 
 const ROLLING = 20;
 
+/** On the big screen it stands under the map: the battle list makes room (tv.css). */
+const markShown = (on: boolean): void => { document.documentElement.classList.toggle('metrics-shown', on); };
+
 class Rolling {
   private values: number[] = [];
   last = 0;
@@ -53,6 +56,7 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
     'white-space:pre', 'text-align:left',
   ].join(';');
   parent.appendChild(el);
+  markShown(true);
 
   const stats: Partial<Record<MetricName, Rolling>> & { step: Rolling; repaint: Rolling } = {
     step: new Rolling(), repaint: new Rolling(),
@@ -92,6 +96,7 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
       cancelAnimationFrame(rafId);
       setMetricsSink(null);
       el.remove();
+      markShown(false);
     },
   };
 }
@@ -105,6 +110,7 @@ export function createSimpleMetrics(parent: HTMLElement = document.body, device?
   el.className = 'game-metrics simple';
   el.textContent = '— FPS · Ping —';
   parent.appendChild(el);
+  markShown(true);
   const lag = createLagReadout();
   setMetricsSink(lag);
   const busyLabel = device ? `${device} busy` : 'Busy';
@@ -121,5 +127,5 @@ export function createSimpleMetrics(parent: HTMLElement = document.body, device?
     frame = requestAnimationFrame(tick);
   };
   frame = requestAnimationFrame(tick);
-  return { el, destroy: () => { cancelAnimationFrame(frame); setMetricsSink(null); el.remove(); } };
+  return { el, destroy: () => { cancelAnimationFrame(frame); setMetricsSink(null); el.remove(); markShown(false); } };
 }

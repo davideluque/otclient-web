@@ -17,7 +17,7 @@ function start(worn: MapTileItem | undefined = { id: QUIVER }) {
   const quiver = bindQuiver({
     containers, open, close, changed, empty, worn: slot => slots.get(slot),
     subscribeWorn: listener => { listeners.add(listener); return () => listeners.delete(listener); },
-  }, [QUIVER, BLUE]);
+  }, [QUIVER, BLUE], [ARROW]);
   const wear = (item?: MapTileItem) => {
     if (item) slots.set(QUIVER_SLOT, item); else slots.delete(QUIVER_SLOT);
     for (const listener of listeners) listener();
@@ -124,8 +124,11 @@ it('says where a quiver and arrows are worn', () => {
   expect(quiver.wornIn(QUIVER, null)).toBe(QUIVER_SLOT);
   expect(quiver.wornIn(ARROW, 10)).toBe(QUIVER_SLOT);
   expect(quiver.wornIn(1, 4)).toBe(4);
+  // Today's graphics do not say where an arrow belongs.
+  expect(quiver.wornIn(ARROW, null)).toBe(QUIVER_SLOT);
   wear(undefined);
   expect(quiver.wornIn(ARROW, 10)).toBe(10);
+  expect(quiver.wornIn(ARROW, null)).toBeNull();
 });
 
 it('does nothing on a server without quivers', () => {

@@ -29,3 +29,8 @@ export function withServerUses<T extends UsableItems>(known: T): T {
 export function serverQuivers(): readonly number[] {
   return PROFILE_INFO[resolveClientVersion().profileVersion].quivers ?? [];
 }
+
+/** Arrows and bolts of this server that its asset set does not mark as such. */
+export function serverAmmunition(): readonly number[] {
+  return PROFILE_INFO[resolveClientVersion().profileVersion].ammunition ?? [];
+}

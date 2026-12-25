@@ -32,6 +32,8 @@ export interface ProfileInfo {
   readonly beds?: ReadonlyArray<readonly [number, number]>;
   /** Quivers: containers worn in the right hand that hold the arrows. */
   readonly quivers?: readonly number[];
+  /** Arrows and bolts, where the asset set does not say that they belong in the quiver. */
+  readonly ammunition?: readonly number[];
 }
 
 export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
@@ -42,6 +44,8 @@ export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
     wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true,
     alsoStackable: [51380], // painted arrow
     quivers: [35562, 35848, 35849],
+    ammunition: [761, 762, 763, 774, 3446, 3447, 3448, 3449, 3450, 6528, 7363, 7364, 7365, 14251, 14252, 15792, 15793,
+      16141, 16142, 16143, 21470, 22119, 25758, 35901, 35902, 53168, 53169, 53170, 53171, 53172],
     // Stronger mana potions, then the storm arrows.
     withoutPicture: [53162, 53163, 53164, 53168, 53169, 53170, 53171, 53172],
     beds: [[694, 726], [731, 745], [764, 767], [2487, 2510], [5495, 5502], [15506, 15517], [17917, 17928],

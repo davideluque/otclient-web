@@ -182,7 +182,7 @@ describe('the NPC conversation panel', () => {
     const t = open();
     t.press('triangle');
     const keyboard = document.querySelector<HTMLElement>('.pad-keyboard');
-    const key = (label: string) => [...keyboard?.querySelectorAll('button') ?? []].find(b => b.textContent === label)?.click();
+    const key = (label: string) => [...keyboard?.querySelectorAll('button') ?? []].find(b => (b.getAttribute('aria-label') ?? b.textContent) === label)?.click();
     key('o'); key('i'); key('Done');
     expect(t.said).toEqual(['hi', 'oi']);
     expect(t.selected()).toBeUndefined(); // the NPC has not answered yet

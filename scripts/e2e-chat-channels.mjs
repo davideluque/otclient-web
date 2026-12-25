@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, openMenu, select, tap } from './controller-flow.mjs';
+import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // Both mocks answer the channel list (0x97 → 0xAB), joins (0x98 → 0xAC),
@@ -140,6 +140,7 @@ test('controller: the D-pad reaches the channel list and Back closes it', async 
 
 for (const [width, height] of [[1280, 720], [1920, 1080]]) {
   test('controller: tabs, a private chat by name and unread messages at ' + width, async ({ page }, info) => {
+    test.setTimeout(180_000);
     const errors = watchErrors(page);
     await page.setViewportSize({ width, height });
     await page.addInitScript(fakeController);
@@ -208,6 +209,9 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     // The receiver answers while another tab is open. Quick words write the message, but never offered a name (#810).
     await select(page, '.full-chat', 'Message');
     await shot('words');
+    await page.evaluate(() => { document.documentElement.dataset.tvTextSize = '3'; });
+    await shot('words-large');
+    await page.evaluate(() => { document.documentElement.dataset.tvTextSize = '2'; });
     await select(page, '.pad-keyboard', 'thanks');
     await select(page, '.pad-keyboard', 'Follow me, please');
     // Circle closes the keyboard and keeps the text, each tab has its own, and R2 sends (#901).
@@ -231,6 +235,9 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     // The keyboard sends as well.
     await select(page, '.full-chat', 'Message');
     await select(page, '.pad-keyboard', 'ok');
+    await press(page, 6);
+    await shot('symbols');
+    await press(page, 6, false);
     await tap(page, 7);
     await expect(page.locator('.pad-keyboard')).toHaveCount(0);
     await expect(page.locator('.full-chat-messages')).toContainText('You: ok');

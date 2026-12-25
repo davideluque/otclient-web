@@ -128,7 +128,6 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
       if (input === 'activate') return;
       event.preventDefault();
       if (input === 'back') back(el);
-      else el.querySelector<HTMLButtonElement>('[data-shortcut~="' + input + '"]')?.click();
     });
     draw();
     setHints = next => { hints = next; draw(); };

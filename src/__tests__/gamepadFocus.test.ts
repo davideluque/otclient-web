@@ -61,21 +61,21 @@ it('stops watching a list that its panel replaced, and the last one when it clos
   expect(scrolls(stopSecond)).toBe(1);
 });
 
-it('clicking a hint of the text keyboard presses its key', () => {
+it('a pointer finishes the text keyboard with its keys', () => {
   const field = document.createElement('input');
   field.type = 'text';
   field.value = 'ab';
   document.body.appendChild(field);
   textEntry(field);
-  const hint = (label: string) => [...document.querySelectorAll<HTMLElement>('.pad-keyboard .gp-hints span')].find(el => el.textContent === label)!;
-  hint('Delete, hold: Delete all').click();
-  hint('Space').click();
-  hint('Done').click();
+  const key = (label: string) => document.querySelector<HTMLElement>('.pad-keyboard [aria-label="' + label + '"]')!;
+  for (const label of ['Delete', 'Space', 'Done']) key(label).click();
   expect(field.value).toBe('a ');
   expect(document.querySelector('.pad-keyboard')).toBeNull();
   textEntry(field);
-  hint('Back').click();
+  key('Delete').click();
+  key('Back').click();
   expect(document.querySelector('.pad-keyboard')).toBeNull();
+  expect(field.value).toBe('a ');
   field.remove();
 });
 
@@ -146,10 +146,11 @@ it('opens the letters page with QWERTY rows and preserves every printable ASCII 
     const seen = new Set<string>();
     const collect = () => panel.querySelectorAll('button').forEach(button => seen.add(button.textContent === 'Space' ? ' ' : button.textContent!));
     const key = (name: string) => Array.from(panel.querySelectorAll('button')).find(b => b.textContent === name)!;
-    expect(panel.querySelector('.pad-key-row:nth-child(2)')?.textContent).toBe('qwertyuiop');
+    expect(panel.querySelector('.pad-key-row:nth-child(2)')?.textContent).toBe('qwertyuiop[]\\');
     collect();
     key('Shift').click();
     collect();
+    key('Shift').click();
     key('Symbols').click();
     collect();
     for (let code = 32; code <= 126; code++) expect(seen).toContain(String.fromCharCode(code));
@@ -171,10 +172,10 @@ it('offers quick words and saved phrases only where something is said (#810)', (
   const field = document.createElement('input');
   field.type = 'text';
   document.body.appendChild(field);
-  const key = (label: string) => [...document.querySelectorAll<HTMLElement>('.pad-keyboard button')].find(el => el.textContent === label);
+  const key = (label: string) => [...document.querySelectorAll<HTMLElement>('.pad-keyboard button')].find(el => (el.getAttribute('aria-label') ?? el.textContent) === label);
   textEntry(field); // A name: nobody asked for words.
   expect(key('thanks')).toBeUndefined();
-  key('Cancel')!.click();
+  key('Back')!.click();
   field.dataset.padWords = '';
   textEntry(field);
   expect(document.activeElement).toBe(key('hi'));

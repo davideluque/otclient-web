@@ -612,8 +612,8 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.includes('action:next')))).toBe(false);
 });
 
-for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920,1080,111.18,58.46]]) {
-  test('controller keyboard types mixed text and fits the TV at ' + width, async ({page}) => {
+for (const [width, height, keyWidth, keyHeight] of [[1280,720,70,55],[1920,1080,105,83]]) {
+  test('controller keyboard types mixed text and fits the TV at ' + width, async ({page}, info) => {
     test.setTimeout(120000);
     await page.setViewportSize({width,height});
     await page.addInitScript(fakeController);
@@ -635,18 +635,26 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
       const result = await keyboard.evaluate(el => {
         const panel = el.getBoundingClientRect();
         const keys = Array.from(el.querySelectorAll('button'), b => b.getBoundingClientRect());
-        return {width:Math.min(...keys.map(k => k.width)),height:Math.min(...keys.map(k => k.height)),
+        const cut = Array.from(el.querySelectorAll('button')).filter(b => {
+          const words = document.createRange();
+          words.selectNodeContents(b);
+          return words.getBoundingClientRect().width > b.clientWidth;
+        }).map(b => b.textContent);
+        return {cut,width:Math.min(...keys.map(k => k.width)),height:Math.min(...keys.map(k => k.height)),
           fits:el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1
             && keys.every(k => k.left >= panel.left && k.right <= panel.right && k.top >= panel.top && k.bottom <= panel.bottom)};
       });
-      // Measured on the previous production TV bundle with default text size.
-      expect(result.width).toBeGreaterThanOrEqual(oldWidth - 0.02);
-      expect(result.height).toBeGreaterThanOrEqual(oldHeight - 0.02);
+      // 14 keys side by side, like a real keyboard (#902), and higher than the keys were before.
+      expect(result.width).toBeGreaterThanOrEqual(keyWidth);
+      expect(result.height).toBeGreaterThanOrEqual(keyHeight);
       expect(result.fits).toBe(true);
+      expect(result.cut).toEqual([]);
     };
     await geometry();
+    await page.screenshot({path:info.outputPath('password-'+width+'.png')});
     await page.evaluate(() => document.documentElement.dataset.tvTextSize = '3');
     await geometry();
+    await page.screenshot({path:info.outputPath('password-large-'+width+'.png')});
     await page.evaluate(() => document.documentElement.dataset.tvTextSize = '2');
     await expect(key('1')).toBeFocused();
     await tap(page,14);
@@ -658,8 +666,8 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
     await tap(page,15);
     await expect(key('s')).toBeFocused();
     await tap(page,13);
-    await expect(key('z')).toBeFocused();
-    await tap(page,12);
+    await expect(key('x')).toBeFocused();
+    await tap(page,12); // The same way back.
     await expect(key('s')).toBeFocused();
     await tap(page,14);
 
@@ -668,7 +676,13 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
     await choose('B');
     await choose('Shift');
     await choose('7');
+    // Held, the characters change under the selection and come back.
+    await press(page,6);
+    await expect(keyboard.locator('button:focus')).toHaveText('&');
+    await press(page,6,false);
+    await expect(key('7')).toBeFocused();
     await choose('Symbols');
+    await expect(key('Symbols')).toHaveAttribute('aria-pressed','true');
     await geometry();
     await choose('@');
     await tap(page,5);
@@ -678,6 +692,20 @@ for (const [width, height, oldWidth, oldHeight] of [[1280,720,95.53,50.35],[1920
     await tap(page,9);
     await expect(keyboard).toHaveCount(0);
     await expect(page.getByLabel('Password',{exact:true})).toHaveValue('aB7@');
+
+    // Capitals and symbols only by holding L1 and L2 (#902).
+    await select(page,'.jamera-login','Password');
+    await press(page,2);
+    await expect(keyboard.locator('output')).toHaveText('',{timeout:3000});
+    await press(page,2,false);
+    for (const char of 'Hi! See you @ 8') {
+      const held = /[A-Z]/.test(char) ? 4 : /[!@]/.test(char) ? 6 : null;
+      if (held) await press(page,held);
+      if (char === ' ') await tap(page,5); else await choose(char);
+      if (held) await press(page,held,false);
+    }
+    await tap(page,9);
+    await expect(page.getByLabel('Password',{exact:true})).toHaveValue('Hi! See you @ 8');
   });
 }
 test('a right-stick assignment and R3 picking the target use their distinct targets', async ({page}) => {

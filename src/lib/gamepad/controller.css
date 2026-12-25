@@ -12,19 +12,41 @@
 .pad-actions { display:flex; flex:none; flex-wrap:wrap; margin:calc(8*var(--gp-u)) calc(-8*var(--gp-u)) 0 0 }
 .pad-actions .gp-button { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
 
-[data-pad-dialog].pad-keyboard { width:min(calc(1070*var(--gp-u)),94vw) }
+[data-pad-dialog].pad-keyboard { width:min(calc(1120*var(--gp-u)),94vw) }
 [data-pad-dialog].pad-keyboard output { box-sizing:border-box; height:calc(44*var(--gp-u)); margin-bottom:calc(10*var(--gp-u)); padding:0 calc(12*var(--gp-u)); overflow:hidden;
   background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:#fff; line-height:calc(40*var(--gp-u)); white-space:nowrap }
-.pad-key-row { display:flex; justify-content:center }
-.pad-key-row button { box-sizing:border-box; width:calc(10% - 6*var(--gp-u)); min-height:calc(51*var(--gp-u)); margin:0 calc(3*var(--gp-u)) calc(6*var(--gp-u)); padding:0 }
+/* A real keyboard, 14 keys wide (#902). --keys: how many keys wide this one is; --before: room left of the row. */
+.pad-key-row { display:flex; --gap:calc(6*var(--gp-u)) }
+.pad-key-row button { flex:none; box-sizing:border-box; width:calc(100%/14*var(--keys,1) - var(--gap)); min-height:calc(56*var(--gp-u)); margin:0 calc(var(--gap)/2) var(--gap); padding:0; overflow:hidden; white-space:nowrap }
+.pad-key-row button:first-child { margin-left:calc(100%/14*var(--before,0) + var(--gap)/2) }
+.pad-key-row .pad-char { font-size:calc(24*var(--gp-u)) }
+/* The last key of a row reaches the edge. */
+.pad-char ~ .pad-named, .pad-key-row .pad-edge { --keys:1.5; flex:1 }
+.pad-key-row .pad-named { font-size:calc(18*var(--gp-u)) }
+.pad-named:first-child { --keys:1.2 }
+.pad-named .gp-key { min-width:calc(24*var(--gp-u)); height:calc(24*var(--gp-u)); margin-left:calc(5*var(--gp-u)); padding:0 calc(4*var(--gp-u)); font-size:calc(15*var(--gp-u)); line-height:calc(21*var(--gp-u)); vertical-align:middle }
+.pad-named .gp-key.round { width:calc(24*var(--gp-u)); padding:0 }
+.pad-key-actions .pad-named { --keys:2 }
+.pad-key-actions .pad-space { flex:1 }
+.pad-numbers { justify-content:center }
+.pad-numbers button { --keys:1.5 }
+.pad-numbers + .pad-key-actions { justify-content:center }
 /* Words to say in one press, above the letters. Many saved phrases go on to the right. */
-.pad-words { justify-content:flex-start; overflow-x:auto; scrollbar-width:none }
+.pad-key-row.pad-words { overflow-x:auto; scrollbar-width:none }
 .pad-words::-webkit-scrollbar { display:none }
-.pad-words button { flex:1 0 auto; width:auto; max-width:60%; padding:0 calc(12*var(--gp-u)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.pad-chars .pad-edit { flex:1 1 0; width:auto }
-.pad-key-actions { margin-top:calc(4*var(--gp-u)) }
-.pad-key-actions button { flex:1 1 auto; width:auto }
-.pad-key-actions [data-shortcut="r1"] { width:22% }
+.pad-key-row.pad-words button { flex:1 0 auto; width:auto; max-width:60%; min-height:calc(48*var(--gp-u)); padding:0 calc(12*var(--gp-u)); text-overflow:ellipsis }
+@media (max-width:899px) {
+  .pad-key-row { --gap:2px }
+  .pad-key-row .pad-named { font-size:13px }
+  .pad-named .gp-key { min-width:18px; height:18px; margin-left:3px; padding:0 2px; font-size:11px; line-height:15px }
+  .pad-named .gp-key.round { width:18px }
+}
+/* A phone held upright has no room for the buttons' names. */
+@media (max-width:599px) {
+  .pad-key-row .pad-char { font-size:17px }
+  .pad-key-row .pad-named { font-size:11px }
+  .pad-named .gp-key { display:none }
+}
 
 [data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
 

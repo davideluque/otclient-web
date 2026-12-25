@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openMenu, tap} from './controller-flow.mjs';
+import {fakeController, tap} from './controller-flow.mjs';
 
 const xbox = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)';
 
@@ -91,7 +91,8 @@ test('a pad pressed on a computer loads controller support with its own button n
   await expect(gone).toBeVisible();
   // Escape closes the panel in front, and the note goes with that key as well.
   await page.evaluate(() => { window.testPad.connected = true; });
-  await openMenu(page);
+  await tap(page,1); await tap(page,9);
+  await expect(page.locator('.game-menu-pane.open')).toBeVisible();
   await page.evaluate(() => { window.testPad.connected = false; });
   await expect(gone).toBeVisible();
   await page.keyboard.press('Escape');

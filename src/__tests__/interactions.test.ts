@@ -448,6 +448,26 @@ describe('long-press pointer tracking', () => {
       handle.destroy();
     });
 
+    it('a double-click never attacks after its first click aimed an item, or walked', () => {
+      const onCreatureTap = vi.fn();
+      let drawn: number | null = rat.id;
+      const { handle, canvas, sent } = mountRat({ onCreatureTap, creatureDrawnAt: () => drawn });
+      const doubleClick = (between = () => {}) => {
+        const at = { button: 0, clientX: 400 + 32, clientY: 300, bubbles: true };
+        canvas.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
+        between();
+        canvas.dispatchEvent(new MouseEvent('click', { ...at, detail: 2 }));
+        canvas.dispatchEvent(new MouseEvent('dblclick', { ...at, detail: 2 }));
+      };
+      handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: 2120, stackPos: 0 });
+      doubleClick();
+      expect(sent.map(p => p[0])).toEqual([0x83]);
+      drawn = null;
+      doubleClick(() => { drawn = rat.id; });
+      expect(onCreatureTap).not.toHaveBeenCalled();
+      handle.destroy();
+    });
+
     it('a mouse click on a player walks and never attacks', () => {
       const onCreatureTap = vi.fn();
       const player = 0x10000077;

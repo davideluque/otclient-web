@@ -814,17 +814,16 @@ export function bindInteractions(
     if (Date.now() - lastTouchTapAt < SYNTHESIZED_CLICK_MS) return;
     const pointerType = (e as PointerEvent).pointerType;
     if (pointerType && pointerType !== 'mouse') return;
-    if (armedUseWith) {
-      useWithAtPointer(e.clientX, e.clientY);
+    if (armedUseWith || armedTrade) {
+      if (firstClick) firstClick.done = true;
+      if (armedUseWith) useWithAtPointer(e.clientX, e.clientY);
+      else fireTrade(e.clientX, e.clientY);
       return;
     }
-    if (armedTrade) {
-      fireTrade(e.clientX, e.clientY);
-      return;
-    }
-    // A second walk would lead past the body that the double-click opens.
-    if (again && (again.done || tileHasItem(again.tile, isContainerItem))) return;
-    const monsterId = monsterAtPointer(e.clientX, e.clientY);
+    // A second walk would lead past the body or the door that the double-click uses.
+    if (again && (again.done || tileHasItem(again.tile, id => isContainerItem(id) || isTapUseable(id)))) return;
+    // A monster that only came under the mouse as the view moved is not the one meant.
+    const monsterId = again ? null : monsterAtPointer(e.clientX, e.clientY);
     if (monsterId !== null) {
       if (firstClick) firstClick.done = true;
       opts.onCreatureTap?.(monsterId);

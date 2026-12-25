@@ -633,8 +633,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
       const calm = input.pad && !!snapshot && !ui && !looting?.open;
-      hud.tip(attackTip.update({calm, monster: () => !!worldActions?.monsterInView(), target: !!combat.targetId, now}) ? 'attack'
-        : spellTip.update({calm: calm && !worldActions?.inFight(), layer: next.layer, now}));
+      // L1 and L2 change what the button does: no advice while one is held.
+      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!worldActions?.monsterInView(), target: !!combat.targetId, now});
+      const sets = spellTip.update({calm: calm && !attack && !worldActions?.inFight(), layer: next.layer, now});
+      hud.tip(attack ? 'attack' : sets);
     }
   }, undefined, undefined, undefined, options.firstPad);
   /** A press that came with an Escape before any frame saw it: the next frame counts it, also when it is over by then. */

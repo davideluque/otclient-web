@@ -35,6 +35,8 @@ export interface MountOptions {
 
   /** Show the server button: which server is selected, and how to change to the next one. */
   server?: { label: string; change: () => void };
+  /** On a computer: how the game is shown. The text follows `refresh()`. */
+  corner?: ReadonlyArray<{ label(): string; run(): void }>;
   /** Keeps the saved login of this server apart from the page's own server. */
   savedLoginFor?: string;
 
@@ -121,8 +123,10 @@ export interface MountedScreen {
   back(): void;
   /** The level and outfit of the character in the game, for its row here next time. */
   characterSeen(seen: { level?: number; look?: PlayerOutfit }): void;
-  /** The controller's button names arrived or changed. */
+  /** The controller's button names, or what the corner's buttons say, changed. */
   refresh(): void;
+  /** Something that did not work, in the place of the login's own errors. */
+  tell(text: string): void;
   /** Tears down the screen DOM and disconnects the client. */
   unmount(): void;
 }
@@ -150,6 +154,16 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.server.hidden = false;
     ui.server.addEventListener('click', server.change);
   }
+  const corner = (opts.corner ?? []).map(({ label, run }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'gp-button';
+    button.addEventListener('click', run);
+    ui.corner.append(button);
+    return { button, label };
+  });
+  const drawCorner = (): void => { for (const { button, label } of corner) button.textContent = label(); };
+  drawCorner();
 
   // Handlers close over `client`, but `client` takes `events` at
   // construction. Build events empty, hand it over, then populate — the
@@ -261,6 +275,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.characterListEl.hidden = next !== 'characters';
     ui.cancel.hidden = next !== 'busy';
     ui.server.hidden = !server || next !== 'welcome' && next !== 'form';
+    ui.corner.hidden = !corner.length || next === 'busy' || next === 'queue';
     ui.container.classList.toggle('busy', next === 'busy');
     if (next === 'welcome') {
       ui.forget.hidden = savedFor === null;
@@ -554,6 +569,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         // state-driven disabling anyway.
         if (generation !== selectionGeneration) return;
         if (reconnector.phase === 'trying') client.disconnect();
+        ui.statusEl.textContent = '';
         showError(ui, (err as Error).message);
         setCharacterSelectionDisabled(ui, false);
       }
@@ -643,7 +659,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     characterSeen(seen) {
       if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, ...seen });
     },
-    refresh: drawHints,
+    refresh() { drawHints(); drawCorner(); },
+    tell: text => showError(ui, text),
     unmount() {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);
@@ -680,6 +697,7 @@ interface UiHandles {
   stopFade: () => void;
   reconnectTitle: HTMLElement;
   server: HTMLButtonElement;
+  corner: HTMLElement;
   reconnectPanel: HTMLElement;
   reconnectReason: HTMLElement;
   reconnectProgress: HTMLElement;
@@ -733,6 +751,7 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
     stopFade: () => {},
     reconnectTitle: container.querySelector('.reconnect-panel h2')!,
     server: container.querySelector('[data-role=server]')!,
+    corner: container.querySelector('[data-role=corner]')!,
     reconnectPanel: container.querySelector('[data-role=reconnect-panel]')!,
     reconnectReason: container.querySelector('[data-role=reconnect-reason]')!,
     reconnectProgress: container.querySelector('[data-role=reconnect-progress]')!,
@@ -826,6 +845,8 @@ function clickFirstCharacterButton(ui: UiHandles): void {
 
 function showError(ui: UiHandles, message: string): void {
   ui.errorEl.textContent = message;
+  // Below a long list of characters it can lie outside a small window.
+  if (message) ui.errorEl.scrollIntoView?.({ block: 'nearest' });
 }
 
 function clearError(ui: UiHandles): void {

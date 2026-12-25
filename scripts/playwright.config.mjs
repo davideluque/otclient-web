@@ -31,7 +31,12 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:15180',
     viewport: { width: 1100, height: 700 },
     screenshot: 'only-on-failure',
-    launchOptions: { executablePath: process.env.PW_CHROME, args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'] },
+    // E2E_BROWSER=webkit runs the same tests in Safari's engine.
+    browserName: process.env.E2E_BROWSER,
+    launchOptions: {
+      executablePath: process.env.PW_CHROME,
+      args: process.env.E2E_BROWSER ? [] : ['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+    },
   },
   webServer: [
     {

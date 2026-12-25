@@ -1,21 +1,54 @@
 /**
- * Game menu → Full screen on a computer (#707). Browsers may refuse it when
- * the request comes from a controller button rather than a click or key, so
- * a refusal names the keyboard shortcut instead of failing silently.
+ * Full screen on a computer (#707): the button on the login page and Game
+ * menu → Full screen. It stays on until the player switches it off there.
+ * Browsers may refuse it when the request comes from a controller button
+ * rather than a click or key, so a refusal names the keyboard shortcut.
  */
-export const FULL_SCREEN_REFUSED = 'The browser did not allow full screen from here. Press F11 (Ctrl+Cmd+F on a Mac).';
+export const FULL_SCREEN_REFUSED = 'The browser did not allow full screen from here. Click the button with the mouse, or press F11 (Ctrl+Cmd+F on a Mac).';
+export const FULL_SCREEN_ENDED = 'Full screen ended. You can switch it on again in the menu.';
 
-export function toggleFullScreen(tell: (text: string) => void, doc: Document = document): void {
-  if (doc.fullscreenElement) {
-    void doc.exitFullscreen?.().catch(() => { /* Already left. */ });
-    return;
-  }
-  let request: Promise<void> | undefined;
-  try {
-    request = doc.documentElement.requestFullscreen?.();
-  } catch {
-    request = undefined;
-  }
-  if (!request) { tell(FULL_SCREEN_REFUSED); return; }
-  request.catch(() => tell(FULL_SCREEN_REFUSED));
+/** Chrome and Edge: a page in full screen may keep Escape, so only holding it leaves. Newer Safari and Firefox take it as an option. */
+interface KeyboardLock { lock?(keys: string[]): Promise<void> }
+
+interface FullScreenHost {
+  /** The browser said no. */
+  refused(text: string): void;
+  /** It ended without the player asking the game for it. */
+  ended(text: string): void;
+  changed(): void;
+}
+
+export interface FullScreen {
+  readonly supported: boolean;
+  readonly on: boolean;
+  toggle(): void;
+}
+
+export function bindFullScreen(host: FullScreenHost, doc: Document = document,
+  keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard): FullScreen {
+  const page = doc.documentElement;
+  let leaving = false, wasOn = !!doc.fullscreenElement;
+  const refused = () => host.refused(FULL_SCREEN_REFUSED);
+  doc.addEventListener('fullscreenchange', () => {
+    const on = !!doc.fullscreenElement;
+    // Escape belongs to the game now: some programs also send it for a controller's circle or Options.
+    if (on) keyboard?.lock?.(['Escape'])?.catch(() => { /* Then Escape leaves, as in other browsers. */ });
+    else if (wasOn && !leaving) host.ended(FULL_SCREEN_ENDED);
+    wasOn = on;
+    leaving = false;
+    host.changed();
+  });
+  return {
+    supported: typeof page.requestFullscreen === 'function',
+    get on() { return !!doc.fullscreenElement; },
+    toggle() {
+      if (doc.fullscreenElement) {
+        leaving = true;
+        void doc.exitFullscreen().catch(() => { leaving = false; });
+        return;
+      }
+      const plain: FullscreenOptions = { navigationUI: 'hide' }, locked = { ...plain, keyboardLock: 'browser' };
+      try { page.requestFullscreen(locked).catch(() => page.requestFullscreen(plain)).catch(refused); } catch { refused(); }
+    },
+  };
 }

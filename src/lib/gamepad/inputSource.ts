@@ -16,7 +16,9 @@ export interface InputFollower {
   destroy(): void;
 }
 
-export function followInput(onChange: (pad: boolean) => void, tv: boolean, target: Window = window): InputFollower {
+/** `fromPad`: a key that another program sends for a controller's button. */
+export function followInput(onChange: (pad: boolean) => void, tv: boolean, target: Window = window,
+  fromPad: (e: KeyboardEvent) => boolean = () => false): InputFollower {
   let pad = tv;
   let travel = 0, since = 0, lastX = NaN, lastY = NaN;
   function set(next: boolean) {
@@ -34,7 +36,7 @@ export function followInput(onChange: (pad: boolean) => void, tv: boolean, targe
     if (travel >= MOUSE_TRAVEL_PX) set(false);
   }
   function key(e: KeyboardEvent) {
-    if (e.isTrusted && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) set(false);
+    if (e.isTrusted && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) && !fromPad(e)) set(false);
   }
   const wheel = () => set(false);
   if (!tv) {

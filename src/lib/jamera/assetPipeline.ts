@@ -269,7 +269,8 @@ export function createAssetPipeline(deps?: Partial<AssetPipelineDeps>): AssetPip
     // flags exist, the game may proceed) and this reject is a no-op —
     // the re-arm is what matters for the retry.
     readyReject?.(new Error(playerMessage
-      ?? `Game assets failed to load — check public/${assetsDir ?? 'assets/<version>'}/ and retry.`));
+      ?? (import.meta.env?.DEV ? `Game assets failed to load — check public/${assetsDir ?? 'assets/<version>'}/ and retry.`
+        : 'The graphics of the game did not load. Check your connection, then choose your character again.')));
     gate = armGate();
   }
 

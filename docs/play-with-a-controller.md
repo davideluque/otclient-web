@@ -12,7 +12,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 2. **Open the game** with the link you got from your friend.
 3. **Press any button on the controller.** The browser sees it only after a press. The game now looks as it does on a TV.
 4. **Log in**, choose your character and play.
-5. For the whole screen, open the menu (**Options** or **Menu** button) and choose **Full screen**. If the browser says no, press **F11** (on a Mac **Ctrl + Cmd + F**).
+5. For the whole screen, click **Full screen** at the bottom right of the login page, or choose it in the menu (**Options** or **Menu** button). If the browser says no, press **F11** (on a Mac **Ctrl + Cmd + F**). It stays on until you choose **Leave full screen** in the menu. In Safari and Firefox, **Esc** on the keyboard ends it as well.
 
 ## The most important buttons
 
@@ -35,8 +35,8 @@ During play ✕, ○, □, △, R1 and R2 are your hotkeys. Choose them in the m
 - **The game does not react:** click once in the game, then press a button on the controller. Close other programs that use the controller, for example Steam.
 - **The controller disconnects:** connect it again and press a button. Until then you can go on with mouse and keyboard.
 - **The button names are wrong:** choose them in **Settings → Controller → Button names**.
-- **The game changes to the mouse view:** that happens when you use the mouse or the keyboard. Press a button on the controller to go back. To keep the controller view, choose **Settings → Display → Controller layout → Always**.
-- **On a TV:** connect the computer with an HDMI cable and choose **Full screen**.
+- **The game changes to the mouse view:** that happens when you use the mouse or the keyboard. Press a button on the controller to go back. To keep the large view, switch on **TV size** on the login page, or choose **Settings → Display → TV size → Always**.
+- **On a TV:** connect the computer with an HDMI cable, then switch on **TV size** and **Full screen** on the login page.
 
 ---
 
@@ -52,7 +52,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 2. **Abre el juego** con el enlace que te dio tu amigo o amiga.
 3. **Pulsa cualquier botón del mando.** El navegador solo lo ve después de pulsar un botón. Ahora el juego se ve como en una tele.
 4. **Inicia sesión**, elige tu personaje y juega. El juego está en inglés: **Log in** es "iniciar sesión".
-5. Para usar toda la pantalla, abre el menú (botón **Options** o **Menu**) y elige **Full screen**. Si el navegador no lo permite, pulsa **F11** (en un Mac, **Ctrl + Cmd + F**).
+5. Para usar toda la pantalla, haz clic en **Full screen**, abajo a la derecha en la página de inicio, o elígelo en el menú (botón **Options** o **Menu**). Si el navegador no lo permite, pulsa **F11** (en un Mac, **Ctrl + Cmd + F**). Se queda así hasta que eliges **Leave full screen** en el menú. En Safari y Firefox también termina con la tecla **Esc**.
 
 ## Los botones más importantes
 
@@ -75,5 +75,5 @@ Mientras juegas, ✕, ○, □, △, R1 y R2 son tus teclas rápidas. Elígelas 
 - **El juego no reacciona:** haz clic una vez en el juego y después pulsa un botón del mando. Cierra otros programas que usen el mando, por ejemplo Steam.
 - **El mando se desconecta:** conéctalo otra vez y pulsa un botón. Mientras tanto puedes seguir con el ratón y el teclado.
 - **Los nombres de los botones no son correctos:** elígelos en **Settings → Controller → Button names**.
-- **El juego cambia a la vista de ratón:** pasa cuando usas el ratón o el teclado. Pulsa un botón del mando para volver. Para tener siempre la vista de mando, elige **Settings → Display → Controller layout → Always**.
-- **En una tele:** conecta el ordenador con un cable HDMI y elige **Full screen**.
+- **El juego cambia a la vista de ratón:** pasa cuando usas el ratón o el teclado. Pulsa un botón del mando para volver. Para tener siempre la vista grande, activa **TV size** en la página de inicio o elige **Settings → Display → TV size → Always**.
+- **En una tele:** conecta el ordenador con un cable HDMI y activa **TV size** y **Full screen** en la página de inicio.

@@ -54,6 +54,12 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
   background:none; border:2px solid transparent; border-bottom:1px solid var(--gp-divider); border-radius:0; text-align:left }
 .login-panel .login-row:hover { background:var(--gp-raised) }
 .login-panel .login-row:focus { outline:none !important; background:var(--gp-selected-fill); border:2px solid var(--gp-selected); border-radius:3px; color:#fff }
+/* How the game is shown: a quiet corner, away from the login. */
+.login-corner { position:absolute; right:calc(24*var(--gp-u)); bottom:calc(24*var(--gp-u)); display:flex }
+.login-corner .gp-button { margin-left:calc(8*var(--gp-u)); min-height:max(40px,calc(42*var(--gp-u))); padding:0 calc(14*var(--gp-u)); color:var(--gp-text); font:500 calc(18*var(--gp-u))/1.2 var(--gp-font); cursor:pointer }
+.login-corner .gp-button:hover { background:var(--gp-key-edge) }
+.login-corner .gp-button:focus, .pad-active .login-corner .gp-button:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
+@media (max-width:959px), (max-height:539px) { .login-corner { display:none } }
 .login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 .login-row:focus small { color:#cfd9e6 }
 .login-panel .continue { min-height:calc(78*var(--gp-u)); font-size:calc(24*var(--gp-u)) }

@@ -57,6 +57,39 @@ describe('bindViewportCover', () => {
     };
   }
 
+  it('draws with the pixels of the screen it is on, also after a move to another one', () => {
+    const { app, resize } = makeApp();
+    (app.renderer as unknown as { resolution: number }).resolution = 2;
+    let ratio = 2;
+    const unbind = bindViewportCover(app, () => ratio);
+    expect(resize).toHaveBeenLastCalledWith(window.innerWidth, window.innerHeight);
+    unbind();
+    ratio = 1;
+    bindViewportCover(app, () => ratio)();
+    expect(resize).toHaveBeenLastCalledWith(window.innerWidth, window.innerHeight, 1);
+  });
+
+  it('follows a move between screens that need equally many pixels, where Pixi alone keeps the old size', () => {
+    const { app, screen, resize } = makeApp();
+    const renderer = app.renderer as unknown as { resolution: number };
+    renderer.resolution = 2;
+    let pixels = '';
+    // As Pixi 8 does it: the size on the page only changes together with the number of pixels.
+    resize.mockImplementation(((w: number, h: number, ratio = renderer.resolution) => {
+      renderer.resolution = ratio;
+      const next = w * ratio + 'x' + h * ratio;
+      if (next !== pixels) { screen.width = w; screen.height = h; }
+      pixels = next;
+    }) as never);
+    const page = (width: number, height: number) => vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { width, height, offsetLeft: 0, offsetTop: 0 }));
+    page(1920, 1080);
+    bindViewportCover(app, () => 2)();
+    page(3840, 2160);
+    bindViewportCover(app, () => 1)();
+    expect([screen.width, screen.height, renderer.resolution]).toEqual([3840, 2160, 1]);
+    vi.unstubAllGlobals();
+  });
+
   it('sizes the renderer and applies the cover zoom immediately', () => {
     const { app, scale, resize } = makeApp();
     const events: string[] = [];

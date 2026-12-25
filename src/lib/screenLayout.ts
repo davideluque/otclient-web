@@ -35,11 +35,16 @@ export const isBigScreen = (): boolean => document.documentElement.classList.con
 /** The big-screen layout with the controller in use hides the touch and combat bars (tv.css). */
 export const hidesTouchControls = (): boolean => isBigScreen() && document.documentElement.classList.contains('pad-input');
 
-/** Settings → Display → Controller layout, on a computer (#858). */
+/** The switch on the login page. Off stays off, also with a controller; Settings has Automatic. */
+export function toggleTvSize(): void {
+  saveLayoutChoice(isBigScreen() ? 'desktop' : 'big');
+}
+
+/** Settings → Display → TV size, on a computer (#858). */
 export function layoutSetting(changed: (choice: LayoutChoice) => void): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', group: 'Sizes', label: 'Controller layout', defaultValue: 0,
-    hint: 'The look of the TV. Automatic shows it while you play with a controller, and goes back when you use the mouse or keyboard.',
+    kind: 'choice', section: 'Display', group: 'Sizes', label: 'TV size', defaultValue: 0,
+    hint: 'Large text and buttons, to play from the sofa. Automatic: while you play with a controller, until you use the mouse or keyboard.',
     options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Always' }, { value: 2, label: 'Never' }],
     get: () => layoutValues.indexOf(loadLayoutChoice()),
     set(value) {

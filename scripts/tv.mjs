@@ -6,7 +6,7 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 import { closedBeforeLaunch } from './tv-app.mjs';
 import { secondProxyEnv, secondServer } from './second-server.mjs';
-import { launchServer, localServer, packagedServers } from './tv-servers.mjs';
+import { launchServer, localServer, packagedServers, pageOrigins } from './tv-servers.mjs';
 
 process.chdir(path.resolve(import.meta.dirname, '..'));
 if (existsSync('.env.tv.local')) process.loadEnvFile('.env.tv.local');
@@ -85,13 +85,13 @@ function serveSecond() {
   return proxy;
 }
 async function serve(onReady) {
-  const url = localServer(env).origin;
   if (!env.OT_HOST) throw Error('Set OT_HOST in .env.tv.local.');
-  env.WS_ALLOWED_ORIGINS = url;
+  env.WS_ALLOWED_ORIGINS = pageOrigins(env).join(',');
   env.TV_DIAGNOSTICS = '1';
   const { preview } = await import('vite');
   const server = await preview({ configFile: 'vite.tv.config.ts',
-    preview: { host: isIP(env.HOST_IP) === 6 ? '::' : '0.0.0.0', port:Number(port), strictPort:true } });
+    // `npm run play` sets WS_HOST: page and proxy then listen on this computer only.
+    preview: { host: env.WS_HOST || (isIP(env.HOST_IP) === 6 ? '::' : '0.0.0.0'), port:Number(port), strictPort:true } });
   const proxy = spawn(process.execPath, ['--import', 'tsx', 'proxy/server.ts'], {
     stdio: ['ignore','inherit','inherit','ipc'], env,
   });

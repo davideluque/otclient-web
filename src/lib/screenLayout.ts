@@ -11,8 +11,8 @@ import { HOTKEY_SIZE_K, HOTKEY_SIZE_KEY, HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize,
 export type LayoutChoice = 'auto' | 'big' | 'desktop';
 const LAYOUT_KEY = 'jamera.display.layout';
 const layoutValues: readonly LayoutChoice[] = ['auto', 'big', 'desktop'];
-/** The smallest computer window that switches to the big-screen layout on its own. */
-export const BIG_SCREEN_MIN = { width: 1200, height: 650 } as const;
+/** The smallest computer window that switches to the big-screen layout on its own: a small laptop, with the browser's bars. */
+export const BIG_SCREEN_MIN = { width: 960, height: 540 } as const;
 
 export function loadLayoutChoice(): LayoutChoice {
   try {
@@ -35,12 +35,12 @@ export const isBigScreen = (): boolean => document.documentElement.classList.con
 /** The big-screen layout with the controller in use hides the touch and combat bars (tv.css). */
 export const hidesTouchControls = (): boolean => isBigScreen() && document.documentElement.classList.contains('pad-input');
 
-/** Settings → Display → Screen layout, on a computer. */
+/** Settings → Display → Controller layout, on a computer (#858). */
 export function layoutSetting(changed: (choice: LayoutChoice) => void): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', group: 'Sizes', label: 'Screen layout', defaultValue: 0,
-    hint: 'Automatic uses the big-screen layout while a controller is in use and the window is large.',
-    options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Big screen' }, { value: 2, label: 'Desktop' }],
+    kind: 'choice', section: 'Display', group: 'Sizes', label: 'Controller layout', defaultValue: 0,
+    hint: 'The look of the TV. Automatic shows it while you play with a controller, and goes back when you use the mouse or keyboard.',
+    options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Always' }, { value: 2, label: 'Never' }],
     get: () => layoutValues.indexOf(loadLayoutChoice()),
     set(value) {
       const choice = layoutValues[value] ?? 'auto';

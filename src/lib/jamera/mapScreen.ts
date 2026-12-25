@@ -8,6 +8,8 @@ import { drawMarker } from '../map/markerIcons';
 import { markerNear, type MapMarker, type MarkerStore } from '../map/markers';
 
 const SIDE = 256;
+/** Rows written at once: SIDE x STRIP stays below the 128 x 129 pixels from which Chromium 79 uses the graphics card. */
+const STRIP = 64;
 const UNSEEN = 255;
 const GROUND_FLOOR = 7, LOWEST_FLOOR = 15;
 /** Pixels a tile on a 720 high page. */
@@ -79,6 +81,11 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   const floor = find('.gp-amount'), view = find('.map-view'), note = find('.map-note'), hints = find('.gp-hints');
   const canvas = find<HTMLCanvasElement>('canvas');
   const context = canvas.getContext('2d');
+  // The first putImageData to a canvas on the graphics card makes Chrome read back from the card, and so wait
+  // for all queued game frames. So pixels go to this small canvas in main memory, and from there to the card.
+  const strip = document.createElement('canvas');
+  strip.width = SIDE; strip.height = STRIP;
+  const stripPaint = strip.getContext('2d', { willReadFrequently: true });
 
   /** The middle of the picture, in tiles; `following` keeps it on the player. */
   let center = { x: 0, y: 0 }, z = GROUND_FLOOR;
@@ -106,15 +113,18 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     const target = known?.canvas ?? document.createElement('canvas');
     target.width = target.height = SIDE;
     const paint = target.getContext('2d');
-    if (!paint) return null;
-    const image = paint.createImageData(SIDE, SIDE);
+    if (!paint || !stripPaint) return null;
+    const image = stripPaint.createImageData(SIDE, SIDE);
     const pixels = new Uint32Array(image.data.buffer);
     for (let i = 0; i < pixels.length; i++) {
       if (chunk.cells[i] === UNSEEN) continue;
       const rgb = minimapIndexToRgb(chunk.cells[i]);
       pixels[i] = 0xff000000 | (rgb & 0xff) << 16 | rgb & 0xff00 | rgb >> 16;
     }
-    paint.putImageData(image, 0, 0);
+    for (let y = 0; y < SIDE; y += STRIP) {
+      stripPaint.putImageData(image, 0, -y);
+      paint.drawImage(strip, 0, y);
+    }
     pictures.delete(key);
     pictures.set(key, { canvas: target, revision: chunk.revision });
     if (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value as number);

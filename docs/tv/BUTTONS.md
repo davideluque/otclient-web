@@ -76,7 +76,7 @@ Everything else works as always: walking with the left stick, turning, targeting
 | Shop | L2 / R2 less / more |
 | Talking to an NPC | ✕ say it, △ type, ○ says bye |
 | Quick phrases | ✕ say it, △ removes a phrase of your own |
-| Chat | □ private chat, △ on a tab closes it, right stick scrolls |
+| Chat | L1 / R1 previous / next tab, then + and # (✕ opens them), □ private chat, △ on a tab closes it, right stick scrolls |
 | Large map | Both sticks and the D-pad move it, ✕ walk there, hold ✕ to set or edit a marker, □ center on you, L1 / R1 change the floor, L2 / R2 zoom |
 | Marker on the map | ✕ select, △ delete, ○ cancel |
 | Keyboard | ✕ types, □ delete (hold 1 second: delete all), L1 capitals (hold; double tap locks), L2 letters / symbols, R1 space, R2 show the password (hold), △ and Options done, ○ cancel. In the login △ goes to the next field, then logs in |

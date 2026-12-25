@@ -41,12 +41,22 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .full-chat .full-chat-card { width: calc(1000*var(--gp-u)); height: 100%; }
-    .full-chat .gp-tabs { --tab-height: calc(42*var(--gp-u)); margin: 0; }
+    .full-chat .gp-tabs { --tab-gap: calc(6*var(--gp-u)); --tab-height: calc(48*var(--gp-u)); margin: 0; padding-top: 1px; }
+    /* Raised, and the open one pressed in with a yellow line. */
+    .full-chat .gp-tabs button { box-sizing: border-box; height: calc(var(--tab-height) - var(--tab-gap)); min-height: 0; margin: 0 var(--tab-gap) var(--tab-gap) 0;
+      background: var(--gp-raised); border: 1px solid var(--gp-frame); border-bottom: calc(3*var(--gp-u)) solid var(--gp-outline); border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+    .full-chat .gp-tabs button[aria-pressed=true] { background: var(--gp-sunken); border-color: var(--gp-outline); border-bottom-color: var(--gp-gold); box-shadow: inset 0 calc(3*var(--gp-u)) calc(6*var(--gp-u)) rgba(0,0,0,.7); color: var(--gp-text); }
+    /* Selected but not open: filled, without a square around it. */
+    .full-chat .gp-tabs button:focus { outline: none !important; color: #fff; }
+    .full-chat .gp-tabs button:not([aria-pressed=true]):focus { background: var(--gp-selected-fill); }
     .full-chat .gp-tabs > button { flex: none; min-width: calc(44*var(--gp-u)); font-size: 1.2em; }
+    .full-chat .gp-tabs > .gp-key { flex: none; margin-bottom: var(--tab-gap); }
+    .full-chat .gp-tabs > .gp-key:first-child { margin-right: calc(16*var(--gp-u)); }
+    .full-chat .gp-tabs > button + .gp-key { margin-left: calc(10*var(--gp-u)); }
     /* Two rows of tabs at most. More scroll up and down, which a mouse wheel can do too. */
     .full-chat-tabs { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; max-height: calc(2*var(--tab-height)); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
     .full-chat-tabs::-webkit-scrollbar { display: none; }
-    .full-chat-tabs button { flex: 0 0 auto; display: flex; height: var(--tab-height); min-height: 0; align-items: center; justify-content: center; padding: 0 calc(16*var(--gp-u)); }
+    .full-chat-tabs button { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 0 calc(16*var(--gp-u)); }
     .full-chat-tabs span { max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .full-chat-tabs button[data-unread] { color: var(--gp-text); }
     .full-chat-tabs button[data-unread]::after { content: attr(data-unread); box-sizing: border-box; min-width: 1.5em; margin-left: .4em; padding: 0 .4em;
@@ -242,10 +252,16 @@ export function createFullChatView(
     renderTabs();
     renderMessages();
   };
+  /** One place to the side: the tabs open as they are passed, + and # wait to be pressed. */
   const step = (by: 1 | -1): void => {
+    const focused = document.activeElement, extra = [newBtn, channelsBtn].filter(button => button.isConnected);
     const ids = chatManager.channelList.map(channel => channel.id);
-    const onTabs = strip.contains(document.activeElement);
-    show(ids[(ids.indexOf(chatManager.activeChannelId) + by + ids.length) % ids.length]);
+    const beside = extra.findIndex(button => button === focused);
+    const next = (beside < 0 ? ids.indexOf(chatManager.activeChannelId) : ids.length + beside) + by;
+    if (next >= ids.length) { extra[next - ids.length]?.focus(); return; }
+    if (next < 0) return;
+    const onTabs = strip.contains(focused);
+    show(ids[next]);
     if (onTabs) tabsEl.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
   };
 

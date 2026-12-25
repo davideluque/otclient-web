@@ -163,7 +163,10 @@ for (const [width, height, tv] of [[1280,720,true], [390,844,false], [844,390,fa
     expect(await bars(page)).toEqual([]);
     await page.screenshot({path:info.outputPath('chat-many-'+width+'x'+height+'.png')});
     const tabs = chat.locator('.full-chat-tabs');
-    expect(await tabs.evaluate(el => el.clientHeight / el.querySelector('button').offsetHeight)).toBeCloseTo(2,1); // Whole rows.
+    expect(await tabs.evaluate(el => {
+      const tab = el.querySelector('button'), row = tab.offsetHeight + parseFloat(getComputedStyle(tab).marginBottom);
+      return el.clientHeight / row;
+    })).toBeCloseTo(2,1); // Whole rows.
     await tabs.hover();
     await page.mouse.wheel(0,-5000);
     await expect(tabs.getByRole('button',{name:'Default'})).toBeInViewport({ratio:.9});

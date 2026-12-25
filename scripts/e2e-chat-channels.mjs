@@ -165,7 +165,30 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await tap(page, 3);
     await expect(tabs).not.toContainText('Trade');
     await expect(active).toHaveText('Default');
-    await tap(page, 4);
+    await tap(page, 4); // Nothing before the first tab.
+    await expect(active).toHaveText('Default');
+    await expect(active).toBeFocused();
+    // The open tab is pressed in, with room before it and no square around it (#900).
+    expect(await active.evaluate(el => {
+      const style = getComputedStyle(el), badge = document.querySelector('.full-chat .gp-tabs > .gp-key').getBoundingClientRect();
+      return [style.outlineStyle, el.getBoundingClientRect().left - badge.right > 12];
+    })).toEqual(['none', true]);
+    await shot('open-tab');
+    for (let i = 0; i < 4 && await active.textContent() !== 'Help'; i++) await tap(page, 5);
+    await expect(active).toHaveText('Help');
+    // R1 goes on to + and #, which wait for Cross.
+    const plus = page.getByRole('button', { name: 'New private chat' }), channels = page.getByRole('button', { name: 'Channels' });
+    await tap(page, 5);
+    await expect(plus).toBeFocused();
+    await shot('plus');
+    await tap(page, 5);
+    await expect(channels).toBeFocused();
+    await tap(page, 5);
+    await expect(channels).toBeFocused();
+    await expect(page.locator('.pad-keyboard, .chat-channel-picker')).toHaveCount(0);
+    await expect(active).toHaveText('Help');
+    await tap(page, 4); await tap(page, 4);
+    await expect(active).toBeFocused();
     await expect(active).toHaveText('Help');
 
     // Square: the keyboard opens at once, Circle leaves it and stays in the chat.

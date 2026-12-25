@@ -16,8 +16,8 @@ beforeEach(() => {
   localStorage.clear();
   open();
 });
-function open(): void {
-  const memory = { chunk: () => null, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {}, view: () => {} } as unknown as MapMemory;
+function open(chunk: { cells: Uint8Array; revision: number } | null = null): void {
+  const memory = { chunk: () => chunk, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {}, view: () => {} } as unknown as MapMemory;
   map = openMapScreen({ memory, markers: openMarkers('here/Trinity'), player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => null, closed });
 }
 afterEach(() => { map.close(); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); });
@@ -180,4 +180,27 @@ it('makes no mark beyond the edge of the world', () => {
   const view = map.el.querySelector<HTMLElement>('.map-view')!;
   view.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: -10, clientY: 10 }));
   expect(editor()).toBeNull();
+});
+
+it('writes the pieces of the map in a small canvas in main memory, never on the graphics card', () => {
+  map.close();
+  const written: { pixels: number; memory?: boolean; top: number }[] = [], copied: number[] = [];
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360);
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(function (this: HTMLCanvasElement, _kind: string, options?: CanvasRenderingContext2DSettings) {
+    const known: Record<string, unknown> = {
+      createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData: (_image: ImageData, _x: number, y: number) => written.push({ pixels: this.width * this.height, memory: options?.willReadFrequently, top: Math.abs(y) }),
+      drawImage: (from: HTMLCanvasElement, _x: number, y: number) => { if (from.height < 256) copied.push(y); },
+    };
+    return new Proxy(known, { get: (_, name: string) => known[name] ?? (() => {}) });
+  } as never);
+  let paint = () => {};
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => { paint = run; return 1; });
+  open({ cells: new Uint8Array(256 * 256), revision: 1 });
+  paint();
+  // Chromium 79 knows only the size: from 128 x 129 pixels on it uses the graphics card.
+  for (const { pixels, memory } of written) { expect(pixels).toBeLessThan(128 * 129); expect(memory).toBe(true); }
+  expect(written.slice(0, 4).map(({ top }) => top)).toEqual([0, 64, 128, 192]);
+  expect(copied.slice(0, 4)).toEqual([0, 64, 128, 192]);
 });

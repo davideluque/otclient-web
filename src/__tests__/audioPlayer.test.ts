@@ -58,19 +58,28 @@ it('continues music when the gamepad API is denied',async () => {
   }
 });
 
-it('updates credits while the player keeps Settings open',async () => {
+it('says at the top of Sound which music plays, whatever is selected (#906)',async () => {
   const settings = bindSoundSettings(true,position,world,()=>pane.refresh());
-  const pane = createSettingsPane(settings.entries);
+  const pane = createSettingsPane(settings.entries,document.body,{facts:[settings.nowPlaying]});
+  const line = () => pane.el.querySelector('.settings-fact')?.textContent;
   try {
     pane.open();
-    const volume = pane.el.querySelector<HTMLInputElement>('[aria-label="Music volume"]')!;
-    volume.focus();
+    expect(line()).toBe('No music');
     await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(3200);
-    const current = channels.find(ch=>ch.src.endsWith('/missing.mp3'));
-    expect(current).toBeDefined();
-    current!.onplaying?.();
-    expect(pane.el.querySelector('.settings-help')?.textContent).toBe('Now playing: Missing');
+    const track = channels.find(ch=>ch.src.endsWith('/missing.mp3'))!;
+    track.onplaying?.();
+    expect(line()).toBe('Now playing: Missing');
+    pane.el.querySelector<HTMLInputElement>('[aria-label="Music volume"]')!.focus();
+    expect(line()).toBe('Now playing: Missing');
+    // The quiet time between two tracks, then the next one.
+    track.onended?.();
+    expect(line()).toBe('No music');
+    await vi.advanceTimersByTimeAsync(31000);
+    track.onplaying?.();
+    expect(line()).toBe('Now playing: Test Composer · CC0');
+    pane.el.querySelector<HTMLButtonElement>('[role=switch][aria-label=Music]')!.click();
+    expect(line()).toBe('No music');
   } finally {settings.destroy();pane.destroy();}
 });
 

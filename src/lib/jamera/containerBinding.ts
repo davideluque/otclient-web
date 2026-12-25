@@ -63,23 +63,24 @@ export function bindContainers(
     sheet?.close();
     sheet = null;
   };
-  const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
+  const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): boolean => {
     try {
-      client.send(packet, fromPlayer);
+      return client.send(packet, fromPlayer) !== false;
     } catch (e) {
       debugConsole?.warn('[jamera] container send failed:', e instanceof Error ? e.message : e);
+      return false;
     }
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
     if (manager.hideKept(id)) return;
-    send(protocol.containers.buildClose(id)); manager.markClosing(id);
+    if (send(protocol.containers.buildClose(id))) manager.markClosing(id);
   };
   if (parent) {
     pane = createContainerPane(parent, {
       renderThumb: opts.renderThumb,
       onClose: requestClose,
-      onUp: (cid) => send(protocol.containers.buildUp(cid)),
+      onUp: (cid) => { send(protocol.containers.buildUp(cid)); },
       onItemTap: (cid, slot, item) => {
         const from = containerSlotPosition(cid, slot);
         const count = item.count ?? 1;
@@ -136,7 +137,7 @@ export function bindContainers(
       },
     });
     unsubscribe = manager.subscribe(() => {
-      pane?.update(manager.list);
+      pane?.update(manager.shown);
       // Container updates can prepend/remove items and shift stack positions.
       // Force the player to tap the freshly rendered slot before sending.
       closeSheet();

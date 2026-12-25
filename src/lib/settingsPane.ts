@@ -64,7 +64,10 @@ function button(className: string, label: string) {
   node.type = 'button';
   return node;
 }
+/** A line above the settings of a section that only tells something. It cannot be selected. */
+export interface SettingsFact { section: SettingsSection; text(): string }
 export interface SettingsPaneOptions {
+  facts?: readonly SettingsFact[];
   /** Names the buttons of the pad in use, or null without one. */
   buttonName?: () => PanelButtonName | null;
 }
@@ -94,7 +97,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   const help = element('div','settings-help');
   help.id = 'settings-help';
   const hints = element('p','gp-hints');
-  panel.append(head,tabs,list,help,hints);
+  const facts = (opts.facts ?? []).map(({section: of, text}) => ({of, text, node: element('p','settings-fact')}));
+  panel.append(head,tabs,...facts.map(({node}) => node),list,help,hints);
   el.appendChild(panel);
   parent.appendChild(el);
 
@@ -173,6 +177,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       tab.setAttribute('aria-selected',String(name === section));
       tab.tabIndex = name === section ? 0 : -1;
     }
+    for (const {of, text, node} of facts) { node.hidden = of !== section; node.textContent = text(); }
     const shown = active();
     for (const [entry, control] of controls) {
       control.row.hidden = !shown.includes(entry);

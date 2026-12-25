@@ -170,11 +170,14 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
     onClose(cleanup: () => void) { cleanups.push(cleanup); },
     close: () => closeDialog(el) };
 }
+/** A switch is as large as its row: alone at the right edge it is never the nearest thing (#894). */
+const rowOf = (item: HTMLElement): HTMLElement =>
+  item instanceof HTMLInputElement && item.type === 'checkbox' && item.closest('label') || item;
 /** Brings what was just selected into view, clear of a list's fades. */
 function follow(item: HTMLElement) {
   const list = item.closest<HTMLElement>('.gp-list');
   if (list && list.scrollHeight > list.clientHeight) keepInView(list, item);
-  else item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  else rowOf(item).scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 // A webOS keyboard may require a trusted activation event. Provide text
@@ -288,7 +291,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
       follow(candidates[next]);
       return;
     }
-    const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action, scope.classList.contains('phrase-grid'));
+    const next = neighbour(items.map(item => rowOf(item).getBoundingClientRect()), index, action, scope.classList.contains('phrase-grid'));
     if (vertical && (next === index || items.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
     if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
     follow(items[next]);

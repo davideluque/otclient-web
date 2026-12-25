@@ -558,9 +558,10 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
       : cursor.place === 'floor' ? cursor.index === 4 ? 'Floor under you' : 'Floor next to you' : 'Empty';
     const max = subject ? countOf(subject) : 1;
     if (max > 1) {
-      const stepper = make('span', 'gp-stepper', info);
+      const stepper = make('span', 'gp-stepper inv-amount', info);
+      make('span', 'inv-selected', stepper).textContent = 'Selected';
       if (hasTriggers()) stepper.append(keyBadge(buttonName('l2')));
-      make('output', '', stepper).textContent = 'Selected: ' + (carried ? carried.amount : found ? chosen(found) : max) + ' of ' + max;
+      make('output', '', stepper).textContent = (carried ? carried.amount : found ? chosen(found) : max) + ' / ' + max;
       if (hasTriggers()) stepper.append(keyBadge(buttonName('r2')));
     }
     const line: Hint[] = [];

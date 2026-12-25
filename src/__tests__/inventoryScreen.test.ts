@@ -317,10 +317,10 @@ describe('inventory screen', () => {
     t.press('l2');
     expect(t.screen.el.querySelector('.carried b')?.textContent).toBe('39');
     t.press('back');
-    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 40 of 40');
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('40 / 40');
     t.press('l2');
     t.containers.updateItem(0, 0, { id: GOLD, count: 10 });
-    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 10 of 10');
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('10 / 10');
   });
 
   it('chooses an amount from More when the controller has no L2 or R2 (#781)', () => {
@@ -328,11 +328,11 @@ describe('inventory screen', () => {
     const t = setup();
     const choices = () => [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')];
     expect(t.screen.el.querySelector('.gp-stepper .gp-key')).toBeNull();
-    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 40 of 40');
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('40 / 40');
     t.press('triangle');
     expect(choices().map(b => b.textContent)).toEqual(expect.arrayContaining(['Select 1', 'Select half (20)']));
     choices().find(b => b.textContent === 'Select half (20)')!.click();
-    expect(t.screen.el.querySelector('output')?.textContent).toBe('Selected: 20 of 40');
+    expect(t.screen.el.querySelector('output')?.textContent).toBe('20 / 40');
     t.press('triangle');
     expect(choices().map(b => b.textContent)).toEqual(expect.arrayContaining(['Select 1', 'Select all (40)', 'Drop 20']));
     choices().find(b => b.textContent === 'Select 1')!.click();

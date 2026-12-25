@@ -50,7 +50,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await inside('.skill-pane');
       const skills = await page.locator('.skill-pane').boundingBox(), spells = await page.locator('.controller-hud').boundingBox();
       expect(skills.y+skills.height).toBeLessThanOrEqual(spells.y);
-      expect(skills.x).toBeGreaterThan(width/2 + 45*width/1280); // Clear of the character's own tile.
+      expect(skills.x + skills.width).toBeLessThan(width/2 - 45*width/1280); // At the left, clear of the character's own tile.
       // Nothing scrolls this pane on a TV, so all of it must fit.
       expect(await page.locator('.skill-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     }

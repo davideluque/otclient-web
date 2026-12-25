@@ -603,11 +603,13 @@ describe('GameClient proxy probe', () => {
 
   const char = { name: 'Trinity', worldName: 'Test', worldIp: '127.0.0.1', worldPort: 7172 };
 
-  async function enter(probe?: Parameters<GameClient['setProxyProbe']>[0]) {
-    const client = new GameClient('ws://proxy', {}, new GameProtocol());
+  async function enter(probe?: Parameters<GameClient['setProxyProbe']>[0], config = {}) {
+    const client = new GameClient('ws://proxy', {}, new GameProtocol(config));
     if (probe) client.setProxyProbe(probe);
     // @ts-expect-error driving private state for the test
     client.state = 'character_list';
+    // @ts-expect-error a number, or the login packet cannot be built
+    client.account = '1';
     const selecting = client.selectCharacter(char);
     const socket = MockWebSocket.instances.at(-1)!;
     socket.open();
@@ -616,7 +618,7 @@ describe('GameClient proxy probe', () => {
   }
 
   it('opts the game socket in and routes text frames to the probe, not the packet parser', async () => {
-    const probe = { attach: vi.fn(), receive: vi.fn(), detach: vi.fn() };
+    const probe = { attach: vi.fn(), receive: vi.fn(), detach: vi.fn(), heardPing: vi.fn() };
     const socket = await enter(probe);
     expect(socket.url).toBe('ws://proxy/game?probe=1');
     socket.onmessage?.({ data: '{"probe":1,"connectMs":1}' } as MessageEvent);
@@ -624,6 +626,24 @@ describe('GameClient proxy probe', () => {
     const send = probe.attach.mock.calls[0][0] as (text: string) => boolean;
     expect(send('{"ping":1}')).toBe(true);
     expect(socket.sent.at(-1)).toBe('{"ping":1}');
+  });
+
+  it('tells the probe where a ping ended in the stream, and asks only a server that answers', async () => {
+    const probe = { attach: vi.fn(), receive: vi.fn(), detach: vi.fn(), heardPing: vi.fn() };
+    let socket = await enter(probe);
+    expect(probe.attach.mock.calls[0][1]).toBeUndefined();
+
+    socket = await enter(probe, { pingRequest: 0x1d });
+    const ask = probe.attach.mock.calls[1][1] as () => boolean;
+    expect(ask()).toBe(false); // Not in the game yet.
+    const bytes = (...data: number[]) => socket.onmessage?.({ data: Uint8Array.from(data).buffer } as MessageEvent);
+    bytes(1, 0, 0x1e, 3, 0);
+    expect(probe.heardPing.mock.calls).toEqual([[3]]);
+    bytes(0x82, 215, 215, 1); // World light, then half of a ping.
+    bytes(0, 0x1e);
+    expect(probe.heardPing.mock.calls).toEqual([[3], [11]]);
+    expect(ask()).toBe(true);
+    expect([...new Uint8Array(socket.sent.at(-1) as ArrayBuffer)]).toEqual([1, 0, 0x1d]);
   });
 
   it('leaves the URL alone and ignores stray text frames without a probe', async () => {

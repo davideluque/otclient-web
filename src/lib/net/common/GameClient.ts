@@ -78,6 +78,7 @@ export class GameClient {
     this.dispatcher.on(this.protocol.serverOpcodes.Ping, () => {
       this.serverPings = true;
       this.sendPong();
+      if (this.gameConn) this.proxyProbe?.heardPing(this.gameConn.streamPosition);
     });
     // A reason sent during play comes right before the server closes the socket.
     this.dispatcher.on(this.protocol.serverOpcodes.GameLoginRefusal, (packet) => {
@@ -107,6 +108,14 @@ export class GameClient {
     } catch (err) {
       debugConsole?.warn('[net] pong failed:', err instanceof Error ? err.message : err);
     }
+  }
+
+  /** Ask the server for a ping. Unlike send(), it does not count as something the player did. */
+  private askPing(opcode: number): boolean {
+    if (this.state !== 'in_game' || !this.gameConn) return false;
+    const question = new OutputPacket();
+    question.addU8(opcode);
+    return this.gameConn.send(question);
   }
 
   /** Why the last login or game connection ended; null while none has failed. */
@@ -221,7 +230,11 @@ export class GameClient {
     if (probe) {
       probe.detach();
       gameConn.setControlHandler((text) => { if (this.gameConn === gameConn) probe.receive(text); });
-      probe.attach((text) => this.gameConn === gameConn && gameConn.sendControl(text));
+      const { pingRequest } = this.protocol.config;
+      probe.attach(
+        (text) => this.gameConn === gameConn && gameConn.sendControl(text),
+        pingRequest === undefined ? undefined : () => this.gameConn === gameConn && this.askPing(pingRequest),
+      );
     }
 
     // Versions with a login challenge (8.x) speak first on the game socket:

@@ -13,10 +13,19 @@ export type MetricName =
   | 'repaint'
   /** A walk sent from rest → its confirmation: the step's round trip, no tile wait. */
   | 'stepRest'
-  /** Client ↔ proxy round trip over the game socket (proxy probe, metrics mode). */
+  /** Client ↔ proxy round trip, timed in a worker: a busy page does not count. */
   | 'proxyRtt'
-  /** Proxy ↔ OT server turnaround median, as the proxy reports it. */
+  /** The same over the game socket, where the worker cannot: a busy page counts too. */
+  | 'proxyRttRough'
+  /** Proxy ↔ game server round trip of a ping the server answered. */
   | 'serverTurn'
+  /** The same for servers without such an answer (net/common/proxyProbe.ts, serverPart). */
+  | 'serverRough'
+  /** How long the page's main thread left a message waiting in the last second: the longest wait, then the usual one. */
+  | 'busyWorst'
+  | 'busy'
+  /** The proxy's own longest wait lately. */
+  | 'proxyBusy'
   /** First sprite wanted → no picture on screen missing, once per session (sprites on demand). */
   | 'firstPicture';
 

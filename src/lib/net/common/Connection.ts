@@ -24,6 +24,9 @@ export class Connection {
   private onControl: ((text: string) => void) | null = null;
   private receiveBuffer = new Uint8Array(0);
   private heard = false;
+  /** Bytes of this socket's stream before `receiveBuffer`, and up to the end of the last frame taken from it. */
+  private consumed = 0;
+  private frameEnd = 0;
 
   private proxyUrl: string;
 
@@ -62,6 +65,11 @@ export class Connection {
     return heard;
   }
 
+  /** Where in the server's stream the frame being handled ends, in bytes since the socket opened. */
+  get streamPosition(): number {
+    return this.frameEnd;
+  }
+
   /** Send a probe control message as a text frame (never reaches the game server). */
   sendControl(text: string): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
@@ -83,6 +91,7 @@ export class Connection {
     // close/message from the stale socket can mutate this shared Connection.
     this.disconnect();
     this.codec = createFrameCodec(this.frameMode);
+    this.consumed = this.frameEnd = 0;
 
     return new Promise((resolve, reject) => {
       const url = `${this.proxyUrl}${path}${this.onControl ? `${path.includes('?') ? '&' : '?'}probe=1` : ''}`;
@@ -176,6 +185,7 @@ export class Connection {
 
       const body = this.receiveBuffer.slice(offset + 2, offset + 2 + packetLen);
       offset += 2 + packetLen;
+      this.frameEnd = this.consumed + offset;
 
       // A frame that fails its checksum or decrypts to a bad inner length
       // is dropped; the length prefix still bounds it, so later frames in
@@ -206,6 +216,7 @@ export class Connection {
 
     // Trim consumed bytes from buffer
     if (offset > 0) {
+      this.consumed += offset;
       this.receiveBuffer = offset < this.receiveBuffer.length
         ? this.receiveBuffer.slice(offset)
         : new Uint8Array(0);

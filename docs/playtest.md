@@ -84,12 +84,12 @@ Every playtest session records a `[latency]` block in 10-second windows. Launch 
 
 | Row | What it measures | If it is the biggest |
 |---|---|---|
-| TV ↔ proxy RTT | A text-frame ping on the game WebSocket, answered by the proxy itself (never reaches the OT server). | Wi-Fi between the TV and the Mac, or a busy Mac. Try Ethernet on the TV or move the router. |
-| proxy ↔ server | Only requests the server answers at once: a step from rest (step or cancel walk), look, closing or refreshing a container, outfit and channel lists. The proxy reads the first message of each server frame, so a reply batched behind other traffic is skipped. `n` is the samples in the proxy's rolling window; under 5, or larger than step confirm, the figure is left out of the verdict. Encrypted protocols (8.60) are not measured. | The OT server or its host (for example an amd64 image under emulation on an Apple Silicon Mac). |
+| TV ↔ proxy RTT | A ping on a socket of its own, timed in a worker and answered by the proxy itself (never reaches the OT server). A busy TV does not count. Where the worker cannot measure, it is a ping on the game WebSocket, and a busy TV does count. | Wi-Fi between the TV and the Mac, or a busy Mac. Try Ethernet on the TV or move the router. |
+| proxy ↔ server | Only requests the server answers at once: a step from rest (step or cancel walk), look, closing or refreshing a container, outfit and channel lists. The proxy reads the first message of each server frame, so a reply batched behind other traffic is skipped. `n` is the samples in the proxy's rolling window; under 5, or larger than step confirm, the figure is left out of the verdict. In encrypted protocols the proxy can read nothing. Where the server answers a ping (Canary), it times that instead, once every 5 to 6 seconds. Plain 8.60 is not measured. | The OT server or its host (for example an amd64 image under emulation on an Apple Silicon Mac). |
 | step confirm | A walk sent from standing still until the server's confirmation is seen. That is roughly RTT, server turnaround and the server's own walk scheduling. Steps queued behind a running step are left out because they include waiting for the tile. | The remainder, after RTT and server, is the server's scheduling plus up to one client tick. |
 | frame time | Every animation frame on the device, walking or not. Only the time beyond one 60 Hz vsync counts toward the verdict. | Rendering on the TV. Compare with the stress scene in [docs/tv/PERF.md](tv/PERF.md). |
 
-Without `--metrics`, or with a proxy older than the probe, the two proxy rows show `-` and the verdict says so. With `--metrics` the on-screen readout also shows a `net proxy … server …` line.
+Without `--metrics`, or with a proxy older than the probe, the two proxy rows show `-` and the verdict says so. With `--metrics` the on-screen readout also shows `ping`, `busy` (how long the page keeps things waiting) and the parts of the ping. `proxy busy` is how long the proxy itself keeps things waiting.
 
 ## Long frames: what ran in a frame of 50 ms or more
 

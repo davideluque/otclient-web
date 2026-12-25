@@ -148,9 +148,10 @@ server {
         return 302 /jamera.html$is_args$args;
     }
 
-    # Game traffic to the proxy's /login and /game: the TV app uses wss://game.example/ws/...,
+    # Game traffic to the proxy's /login and /game, and its /ping: the TV app uses wss://game.example/ws/...,
     # the web build defaults to the page's own origin (wss://game.example/login).
-    location ~ ^/(ws/)?(login|game)$ {
+    # /ping measures the way to the proxy and opens no game connection.
+    location ~ ^/(ws/)?(login|game|ping)$ {
         proxy_pass http://127.0.0.1:8090/$2$is_args$args;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;

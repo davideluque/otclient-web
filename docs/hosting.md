@@ -108,6 +108,12 @@ ASSETS_ONLY=1 DEPLOY_ROOT=/var/www/game.example ASSETS_860_DIR=/path/to/converte
 
 Players get the new set when they reload. Files that only the previous set used stay until the next deploy with `ASSETS_860_DIR`, because players who are in the game may still need them. Run the command twice to remove them at once. The files must match the game server's `items.otb`, so update both together.
 
+### Update the nginx file
+
+A release can bring a new `platforms/server/nginx-site.conf.example`. Compare it with your installed file, take over what is new, then run `sudo nginx -t && sudo systemctl reload nginx`. **(sudo)**
+
+With a file from before 25 December 2026, change `(login|game)` to `(login|game|ping)` in the line that begins with `location ~ ^/(ws/)?`. Without it the game works as before, and the ping readout shows an estimate, marked with `~`.
+
 ### Roll back
 
 ```sh
@@ -202,7 +208,9 @@ Set these in the service file. The proxy checks them at start.
 | `WS_IDLE_TIMEOUT_MS` | 300000 | Closes a session without game traffic |
 | `PLAYTEST_FILE`, `TELEMETRY_FILE` | off | The development sinks run in production only when these are set |
 
-0 switches a limit off. Without `NODE_ENV=production` the limits are off and the sinks are on. The proxy logs one line when a connection opens and one when it closes, with the address, the path, the duration and the reason. It never logs game data. `proxy/bridge.ts` lists the WebSocket close codes.
+The ping readout uses a second small connection to `/ping`. It opens no game connection and has the same limits, but is counted apart, so it takes no place from a player.
+
+0 switches a limit off. Without `NODE_ENV=production` the limits are off and the sinks are on. The proxy logs one line when a connection opens and one when it closes, with the address, the path, the duration and the reason. Connections to `/ping` are not logged. It never logs game data. `proxy/bridge.ts` lists the WebSocket close codes.
 
 ## Hardening checklist
 

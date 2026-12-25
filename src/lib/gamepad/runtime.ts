@@ -108,6 +108,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const words = loadBindings();
   let owner: HotkeyOwner | null = null;
   let vocation: Vocation | null = null;
+  /** In this session: a beginner was seen, and the player was told about the vocation. */
+  let levelSeen = false, toldVocation = false;
   const repeatSlots = loadRepeatSlots();
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
@@ -808,17 +810,21 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const starter = owner && starterBindings();
       if (!starter) return null;
       if (level < VOCATION_LEVEL) {
-        if (hasOwnBindings(owner!.id)) return null;
+        if (levelSeen || hasOwnBindings(owner!.id)) return null;
+        levelSeen = true;
         words.splice(0, words.length, ...starter);
         saveBindings(words, owner!.id);
         return null;
       }
+      if (toldVocation) return null;
+      toldVocation = true;
       return words.every((word, i) => word === starter[i])
         ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
     },
     /** `who`: whose hotkeys to use. */
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
       owner = who;
+      levelSeen = toldVocation = false;
       vocation = loadVocation(who);
       words.splice(0, words.length, ...loadBindings(who?.id));
       repeatSlots.splice(0, repeatSlots.length, ...loadRepeatSlots(who?.id));

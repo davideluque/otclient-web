@@ -194,14 +194,14 @@ export async function checkLayout(page, info, width, height) {
   await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
   // #626: a controller reset moves focus to the default option, so Space cannot re-select Large.
   await tap(page,3);
-  const medium = textSize.getByRole('button',{name:'Medium'});
-  await expect(medium).toHaveAttribute('aria-pressed','true');
+  const small = textSize.getByRole('button',{name:'Small'});
+  await expect(small).toHaveAttribute('aria-pressed','true');
   await expect(textSize.getByRole('button',{name:'Large',includeHidden:true})).toHaveAttribute('aria-pressed','false');
-  await expect(medium).toBeFocused();
+  await expect(small).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(medium).toHaveAttribute('aria-pressed','true');
-  await expect(medium).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await expect(small).toHaveAttribute('aria-pressed','true');
+  await expect(small).toBeFocused();
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
   await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
   await safe(page.locator('.settings-panel'));
   await page.keyboard.press('ArrowLeft');

@@ -201,7 +201,7 @@ export function bindChat(
   dispatcher.on(op.TextMessage, (p) => {
     const { messageClass, text } = protocol.chat.parseTextMessage(p);
     const route = routeServerText(messageClass, text);
-    if (route.notice) gameMessages.show(messageClass, text);
+    if (route.notice) gameMessages.show(messageClass, text, true);
     if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass, text)) opts.onSmallStatus(text);
     const attacker = protocol.chat.damageAttacker(messageClass, text);
     if (attacker) opts.onHitBy?.(attacker);

@@ -331,6 +331,23 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await server(0x17,'You are exhausted.');
     await page.waitForTimeout(500); // it fades in
     await page.screenshot({path:info.outputPath('notice-' + width + '.png')});
+    // Important news stays in the same spot, on a few lines if needed, and clear of the rest (#853).
+    const news = 'Warning! ' + 'The harbour closes for the night soon, find a safe place. ' + 'x'.repeat(80);
+    await server(0x12,news);
+    await server(0x17,'There is no way.');
+    await expect(notice).toHaveText(news);
+    await expect(notice).toHaveClass(/important/);
+    const where = await page.evaluate(() => {
+      const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
+      const box = document.querySelector('.game-message-overlay .message');
+      return {b:plain(box), cut:Math.max(box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight),
+        others:['.hud','.minimap','.controller-hud','.chat-glance-stack'].map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
+    });
+    expect(where.cut).toBeLessThanOrEqual(1);
+    for (const other of where.others) expect(overlap(where.b,other)).toBe(false);
+    await expect(notice).toHaveCSS('opacity','1'); // it fades in
+    await expect(notice).toHaveCSS('transform','none');
+    await page.screenshot({path:info.outputPath('notice-important-' + width + '.png')});
   });
 
   test('the target has thin red corners and damage numbers stay off names at ' + width, async ({page}, info) => {

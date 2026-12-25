@@ -776,7 +776,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       vocation = loadVocation(who);
       words.splice(0, words.length, ...loadBindings(who?.id));
       repeatSlots.splice(0, repeatSlots.length, ...loadRepeatSlots(who?.id));
-      combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+      combat = binding;
+      hud?.destroy();
+      hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
+      reset();
+    },
     /**
      * The world Quick chat searches for a nearby NPC to talk to, the chat
      * lines the NPC conversation shows, the NPC shop (whose it is; close it), and

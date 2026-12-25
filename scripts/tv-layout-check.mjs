@@ -1,5 +1,6 @@
+/* global window, document, localStorage, getComputedStyle, KeyboardEvent, setTimeout */
 import { expect } from '@playwright/test';
-import {fakeController, openMenu, press, tap, tapStick, openControls, openPhrases} from './controller-flow.mjs';
+import {fakeController, openMenu, tap, tapStick, openControls, openPhrases} from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 /** What lies over the status area, or shows a panel behind it (#775). Dimming may only be under it. */
@@ -435,6 +436,12 @@ export async function checkPanels(page, info, width, height) {
       await expect(panel, title).toBeVisible();
       if (width === 1280) await page.screenshot({path:info.outputPath(name + '-' + text + '.png')});
       const r = await panel.boundingBox(), hud = await page.locator('.hud').boundingBox();
+      if (name === 'phrases') {
+        const chat = page.locator('.chat-glance-stack');
+        await expect(chat).toBeVisible();
+        const preview = await chat.boundingBox();
+        expect.soft(r.x, title + ' leaves chat visible').toBeGreaterThanOrEqual(preview.x + preview.width - 1);
+      }
       if (name !== 'menu') {
         expect.soft(r.x, title + ': left').toBeGreaterThanOrEqual(width * .05 - 1);
         expect.soft(r.y, title + ': top, below the status').toBeGreaterThanOrEqual(hud.y + hud.height - 1);

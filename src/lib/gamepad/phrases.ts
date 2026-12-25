@@ -1,5 +1,5 @@
-import { closeDialog, dialog, selectAndBack } from './focus';
-import type { PadInputDetail } from '../ui/gamePanel';
+import { closeDialog, dialog, focusFromPad, selectAndBack } from './focus';
+import { onPadChange, padInput, type PadInputDetail } from '../ui/gamePanel';
 import { savedPhrases, savePhrases } from './quickWords';
 import type { GameWorld } from '../GameWorld';
 
@@ -47,13 +47,13 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
   field.placeholder = 'Something else';
   field.setAttribute('aria-label', 'Phrase text');
   line.appendChild(field);
-  panel.button('Say', () => {
+  const send = panel.button('Say', () => {
     const text = field.value.trim();
     if (!text) { field.focus(); return; }
     say(text);
     panel.close();
   }, line);
-  panel.button('Save', () => {
+  const save = panel.button('Save', () => {
     const text = field.value.trim();
     if (!text) { field.focus(); return; }
     if (!phrases.includes(text) && !saved.includes(text)) { saved.push(text); savePhrases(saved); }
@@ -61,24 +61,27 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
     draw(text);
   }, line);
   panel.touchButton('Close', panel.close, line).dataset.padBack = '';
-  // Only while a phrase of the player's own is selected. It goes to the field: Save brings it back.
-  const remove = panel.button('Remove', () => { const text = selected(); if (text) takeOut(text); }, line);
+  const edit = panel.touchButton('Edit', () => setEditing(!editing), line);
+  const remove = panel.touchButton('Remove', () => { const text = selected(); if (text) takeOut(text); }, line);
   panel.el.dataset.padInput = '';
   panel.el.addEventListener('pad-input', event => {
-    const { input } = (event as CustomEvent<PadInputDetail>).detail;
+    const { input, keys } = (event as CustomEvent<PadInputDetail>).detail;
+    if (input === 'activate' && !keys && (document.activeElement === send || document.activeElement === save) && !field.value.trim()) {
+      event.preventDefault();
+      focusFromPad(panel.el, field);
+      return;
+    }
     if (input !== 'triangle' && input !== 'back') return;
     event.preventDefault();
-    if (input === 'back') panel.close(); else if (!remove.hidden) remove.click();
+    if (input === 'back') panel.close(); else remove.click();
   });
-  remove.classList.add('gp-touch');
 
-  /** A finger cannot select without saying: after Edit, a tap on a phrase of the player's own takes it out. */
-  const edit = panel.touchButton('Edit', () => setEditing(!editing), line);
   let editing = false;
+  panel.onClose(onPadChange(() => { if (editing && padInput()) setEditing(false); }));
   function setEditing(on: boolean): void {
     editing = on;
     edit.setAttribute('aria-pressed', String(on));
-    edit.hidden = !saved.length;
+    edit.hidden = remove.hidden = !saved.length;
     field.placeholder = on ? 'Tap a phrase of your own to change it' : 'Something else';
   }
   function takeOut(text: string): void {
@@ -92,7 +95,7 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
   const selected = () => chosen !== null && saved.includes(chosen) ? chosen : null;
   function choose(text: string | null): void {
     chosen = text;
-    remove.hidden = !selected();
+    remove.disabled = !selected();
     panel.setHints(selected() ? [selectAndBack[0], [['triangle'], 'Remove'], selectAndBack[1]] : selectAndBack);
   }
   function draw(focus = phrases[0]): void {
@@ -104,12 +107,8 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
         say(text);
         if (!npc || !toNpc.has(text)) panel.close();
       }, row);
-      button.addEventListener('focus', () => {
-        choose(text);
-        // One row: more phrases than fit go on to the right.
-        row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
-      });
-      if (text === focus) button.focus({ preventScroll: true });
+      button.addEventListener('focus', () => choose(text));
+      if (text === focus) button.focus();
     }
   }
   panel.el.addEventListener('focusin', event => { if (!row.contains(event.target as Node) && event.target !== remove) choose(null); });

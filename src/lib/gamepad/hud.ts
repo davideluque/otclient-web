@@ -65,7 +65,7 @@ function flag(el: HTMLElement, name: string, on: boolean) {
   if (el.dataset[name] !== value) el.dataset[name] = value;
 }
 
-export function createControllerHUD(parent: HTMLElement = document.body) {
+export function createControllerHUD(parent: HTMLElement = document.body, controls?: () => string | undefined) {
   const el = document.createElement('aside');
   el.className = 'controller-hud';
   el.dataset.layer = '0';
@@ -203,7 +203,7 @@ export function createControllerHUD(parent: HTMLElement = document.body) {
     tipShown = show;
     tip.hidden = !show;
     tip.dataset.family = family;
-    tip.textContent = show ? spellSetsTip(buttonName) : '';
+    tip.textContent = show ? spellSetsTip(buttonName, controls?.()) : '';
   }
 
   /** The button before the dot becomes a badge, the action after it stays text; the dot stays for screen readers. */

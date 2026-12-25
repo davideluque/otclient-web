@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mountController } from '../lib/gamepad/runtime';
 import { saveBindings } from '../lib/gamepad/bindings';
 import { nearbyNpc, openQuickPhrases } from '../lib/gamepad/phrases';
-import { focusAction, padInputTo } from '../lib/gamepad/focus';
+import { closeDialog, focusAction, padInputTo } from '../lib/gamepad/focus';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { GameWorld } from '../lib/GameWorld';
 
@@ -16,6 +16,8 @@ const find = (label: string) => Array.from(document.querySelectorAll<HTMLButtonE
 
 let controller: ReturnType<typeof mountController> | undefined;
 afterEach(() => {
+  document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
+  document.documentElement.classList.remove('pad-input');
   controller?.destroy();
   controller = undefined;
   document.body.replaceChildren();
@@ -23,6 +25,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+function usePad() {
+  document.documentElement.classList.add('pad-input');
+  document.dispatchEvent(new Event('pad-input-changed'));
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) { return [this.getBoundingClientRect()] as unknown as DOMRectList; });
+  return document.querySelector<HTMLElement>('.phrase-bar')!;
+}
 
 it('finds the closest NPC within two tiles on the same floor', () => {
   expect(nearbyNpc(world([
@@ -113,6 +122,33 @@ it('lets a finger change a phrase without saying it', () => {
   expect(say).toHaveBeenCalledExactlyOnceWith('hi');
 });
 
+it('leaves Edit when the controller returns so Cross says the saved phrase', () => {
+  const say = vi.fn();
+  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['follow me']));
+  openQuickPhrases(say, null);
+  find('Edit').click();
+  const bar = usePad();
+  find('follow me').focus();
+  focusAction(bar, 'activate');
+  expect(say).toHaveBeenCalledExactlyOnceWith('follow me');
+  expect(JSON.parse(localStorage.getItem('jamera.pad.phrases')!)).toEqual(['follow me']);
+});
+
+it.each(['Say', 'Save'])('selects the empty field safely after %s with the pad and focuses it directly with a mouse', label => {
+  openQuickPhrases(vi.fn(), null);
+  const field = document.querySelector('input')!;
+  field.value = '  ';
+  find(label).click();
+  expect(document.activeElement).toBe(field);
+  const bar = usePad();
+  find(label).focus();
+  const focused = vi.fn();
+  field.addEventListener('focus', focused);
+  focusAction(bar, 'activate');
+  expect(focused).not.toHaveBeenCalled();
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit Phrase text');
+});
+
 it('goes through long phrases with the D-pad and stays in their row', () => {
   localStorage.setItem('jamera.pad.phrases', JSON.stringify(['a very long phrase', 'another long phrase']));
   openQuickPhrases(vi.fn(), null);
@@ -121,9 +157,9 @@ it('goes through long phrases with the D-pad and stays in their row', () => {
   document.querySelectorAll<HTMLElement>('.phrase-row button').forEach((b, i) => { b.getBoundingClientRect = box(i * 410, 0, 400); });
   find('Say').getBoundingClientRect = box(2300, 48, 60);
   find('Save').getBoundingClientRect = box(2370, 48, 60);
-  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) { return [this.getBoundingClientRect()] as unknown as DOMRectList; });
+  const bar = usePad();
   HTMLElement.prototype.scrollIntoView = vi.fn(); // Not in jsdom.
   find('a very long phrase').focus();
-  focusAction(document.querySelector<HTMLElement>('.phrase-bar')!, 1);
+  focusAction(bar, 1);
   expect(document.activeElement?.textContent).toBe('another long phrase');
 });

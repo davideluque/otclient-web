@@ -1,8 +1,10 @@
+/* global console, process, URL, window, document, localStorage, performance, getComputedStyle,
+   MessageEvent, MutationObserver, requestAnimationFrame, setInterval, clearInterval */
 // #693: the TV HUD while playing with a controller, in every state the player meets.
 // What the server would say is written straight into the game socket, so each state is exact.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openMenu, press, select, tap} from './controller-flow.mjs';
+import {fakeController, openMenu, openPhrases, press, select, tap} from './controller-flow.mjs';
 
 const CROSS = 0, L1 = 4, L2 = 6, OPTIONS = 9;
 const spells = ['exori','exura gran','action:next','utani hur','utamo vita','exevo flam hur',
@@ -579,6 +581,30 @@ test('the spell buttons stay under the minimap in a wide, low window', async ({p
   await page.screenshot({path:info.outputPath('low-window-1920.png')});
   const map = await box(page.locator('.minimap'));
   for (const slot of await page.locator('.controller-hud ul.on li').all()) expect(overlap(await box(slot), map)).toBe(false);
+});
+
+test('quick phrase editing fits a phone after switching to the mouse', async ({page}) => {
+  await enter(page,390,844,'gamepad=1');
+  await page.evaluate(() => localStorage.setItem('jamera.pad.phrases', JSON.stringify(['go', 'wait for me at the bank'])));
+  await tap(page,1);
+  await openPhrases(page);
+  await page.mouse.move(10,10);
+  await page.mouse.move(100,10);
+  const bar = page.locator('.phrase-bar'), line = bar.locator('.phrase-line');
+  await expect(line.getByRole('button',{name:'Edit'})).toBeVisible();
+  const go = bar.getByRole('button',{name:'go',exact:true});
+  for (const count of [4,5]) {
+    if (count === 5) await go.focus();
+    await expect(line.getByRole('button')).toHaveCount(count);
+    expect((await box(line.getByRole('textbox'))).width).toBeGreaterThan(100);
+    expect(await line.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await line.getByRole('button',{name:'Edit'}).click();
+  await expect(line.getByRole('button',{name:'Edit'})).toHaveAttribute('aria-pressed','true');
+  // Leave the short button near the right edge, with more words beyond it.
+  await go.evaluate(el => { el.parentElement.scrollLeft = el.offsetLeft + el.offsetWidth - el.parentElement.clientWidth + 4; });
+  await go.click();
+  await expect(line.getByRole('textbox')).toHaveValue('go');
 });
 
 test('the notes fit a phone that has the big screen and a pad', async ({page}, info) => {

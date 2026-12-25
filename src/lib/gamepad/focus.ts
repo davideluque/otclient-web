@@ -200,7 +200,7 @@ function isTextField(item: HTMLElement): item is HTMLInputElement | HTMLTextArea
 // focus to a temporary accessible button and draw the ring on the field.
 const representedField = new WeakMap<HTMLElement, HTMLElement>();
 
-function focusFromPad(scope: HTMLElement, item: HTMLElement) {
+export function focusFromPad(scope: HTMLElement, item: HTMLElement) {
   if (!isTextField(item)) { item.focus(); return; }
   if (document.activeElement instanceof HTMLElement && representedField.get(document.activeElement) === item) return;
 

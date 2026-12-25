@@ -167,12 +167,17 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
   box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) } /* The world behind it is not dimmed. */
 .tv-layout [data-pad-dialog].phrase-bar {
   --large:calc(286*(max(1,var(--hotkey-k,1)) - 1)*var(--gp-u)); /* What large hotkeys take (Settings). */
-  top:auto; left:auto; transform:none; right:calc(max(var(--game-inset-right,0px),12*var(--gp-u)) + 294*var(--gp-u) + var(--large)); bottom:5vh; width:calc(440*var(--gp-u) - var(--large)); padding:calc(12*var(--gp-u)) calc(14*var(--gp-u)) }
+  --bar-width:calc(440*var(--gp-u) - var(--large));
+  --chat-end:calc(var(--glance-left) + var(--glance-width) + 8*var(--gp-u));
+  right:min(max(var(--game-inset-right,0px),12*var(--gp-u)) + 294*var(--gp-u) + var(--large),100vw - var(--chat-end) - var(--bar-width));
+  top:auto; left:auto; transform:none; bottom:5vh; width:var(--bar-width); padding:calc(12*var(--gp-u)) calc(14*var(--gp-u)) }
 @media (max-width:899px) { .tv-layout [data-pad-dialog].phrase-bar { right:3vw; width:94vw } }
-.phrase-row { display:flex; flex:none; overflow-x:auto; scrollbar-width:none; position:relative; margin-bottom:calc(8*var(--gp-u)) }
+.phrase-row { display:flex; flex:none; overflow-x:auto; scrollbar-width:none; position:relative }
 .phrase-row::-webkit-scrollbar { display:none }
 .phrase-row .gp-button { flex:none; max-width:100%; margin-right:calc(8*var(--gp-u)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.phrase-line { display:flex; flex:none; align-items:stretch; margin-bottom:calc(8*var(--gp-u)) }
-.phrase-line .gp-field { flex:1; min-width:0; width:0; margin:0 }
-.phrase-line .gp-button { flex:none; margin:0 0 0 calc(8*var(--gp-u)) }
+.phrase-line { display:flex; flex:none; flex-wrap:wrap; margin:0 0 calc(8*var(--gp-u)) calc(-8*var(--gp-u)) }
+.phrase-line .gp-field { flex:1 0 6em; min-width:0 }
+.phrase-line .gp-field, .phrase-line .gp-button { margin:calc(8*var(--gp-u)) 0 0 calc(8*var(--gp-u)) }
 .phrase-line .gp-button[hidden] { display:none }
+/* Keep Remove's space so focus cannot move a button during a click. */
+.phrase-line .gp-button:disabled { visibility:hidden }

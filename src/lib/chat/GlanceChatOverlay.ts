@@ -100,8 +100,8 @@ function ensureStyles(): void {
     /* Big screen (#693, #808): plain lines on a soft shade in the corner, at most seven rows high. The lines fill it from
        the bottom, and the first that does not fit whole wraps to a next column, out of sight. */
     .tv-layout .chat-glance-stack {
-      left: max(var(--game-inset-left, 0px), calc(20 * var(--gp-u))); bottom: max(var(--game-inset-bottom, 0px), calc(20 * var(--gp-u))); top: auto;
-      box-sizing: border-box; width: max(200px, 410 * var(--gp-u)); max-width: 50vw; padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
+      left: var(--glance-left); bottom: max(var(--game-inset-bottom, 0px), calc(20 * var(--gp-u))); top: auto;
+      box-sizing: border-box; width: var(--glance-width); max-width: none; padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
       background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
       font: 600 max(13px, 18 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
       flex-wrap: wrap; max-height: calc(9.1em + 32 * var(--gp-u)); overflow: hidden; contain: layout paint;

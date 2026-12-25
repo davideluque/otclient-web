@@ -45,7 +45,7 @@ describe('the shop with a controller', () => {
     const l2 = buttonName('l2');
     expect([...t.pane.el.querySelectorAll('.gp-key')].filter(k => k.textContent === l2)).toHaveLength(1);
     expect(t.text('.row[aria-selected=true] .gp-stepper')).toContain(l2);
-    expect(t.text('.gp-hints')).toBe(buttonName('cross') + 'Buy' + buttonName('circle') + 'Back');
+    expect(t.text('.gp-hints')).toBe(buttonName('circle') + 'Back' + buttonName('cross') + 'Buy');
   });
 
   it('triggers and D-pad sides change the amount within what the gold buys', () => {
@@ -175,11 +175,11 @@ describe('the shop with a controller that lacks buttons (#781)', () => {
     t.press('right');
     expect(document.activeElement).toBe(tab(t, 'sell'));
     expect(tab(t, 'sell').getAttribute('aria-pressed')).toBe('true');
-    expect(t.text('.gp-hints')).toBe(buttonName('cross') + 'To the list' + buttonName('circle') + 'Back');
+    expect(t.text('.gp-hints')).toBe(buttonName('circle') + 'Back' + buttonName('cross') + 'To the list');
     t.press('activate'); // On the tabs ✕ goes into the list: it never trades from there.
     expect(t.onTrade).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(t.pane.el.querySelector('.gp-list'));
-    expect(t.text('.gp-hints')).toBe(buttonName('cross') + 'Sell' + buttonName('circle') + 'Back');
+    expect(t.text('.gp-hints')).toBe(buttonName('circle') + 'Back' + buttonName('cross') + 'Sell');
     expect(t.selected()).toBe('Torch');
     t.press('up'); t.press('left'); t.press('down');
     expect(tab(t, 'buy').getAttribute('aria-pressed')).toBe('true');

@@ -402,7 +402,7 @@ describe('inventory screen', () => {
       expect(t.screen.el.isConnected).toBe(true);
     });
 
-    it.each(['sudden death rune', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
+    it.each(['sudden death rune', 'interdimensional potion', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
       const { t, armUseWith, useOnSelf } = with_(name);
       expect(t.hints()).not.toContain('yourself');
       t.press('activate');
@@ -436,10 +436,10 @@ describe('inventory screen', () => {
     it('names both jobs of a button, and marks only those that have two', () => {
       const t = setup();
       point(t.screen.el, '0', 2);
-      expect(t.hints()).toBe('BottomEat, hold: MoveTopMoreRightClose');
+      expect(t.hints()).toBe('TopMoreRightCloseBottomEat, hold: Move');
       expect(holds(t)).toBe('cross');
       point(t.screen.el, '0', 1); // Only worn: a tap does nothing.
-      expect(t.hints()).toBe('BottomHold: MoveTopMoreRightClose');
+      expect(t.hints()).toBe('TopMoreRightCloseBottomHold: Move');
       point(t.screen.el, '0', 6); // Empty.
       expect(holds(t)).toBe('');
     });
@@ -448,7 +448,7 @@ describe('inventory screen', () => {
       const t = setup();
       point(t.screen.el, '0', 1);
       t.press('hold-cross');
-      expect(t.hints()).toBe('BottomWearRightCancel, hold: Close');
+      expect(t.hints()).toBe('RightCancel, hold: CloseBottomWear');
       expect(holds(t)).toBe('circle'); // Cross acts on the press now.
       t.press('activate');
       expect(t.sent).toEqual([['move', { x: 0xffff, y: 0x40, z: 1 }, SWORD, 1, { x: 0xffff, y: 6, z: 0 }, 1]]);

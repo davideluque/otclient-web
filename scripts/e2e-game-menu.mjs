@@ -37,7 +37,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await expect(menu.locator('button:visible')).toHaveText(withPad);
       await expect(menu.locator('.tv-build-stamp')).toHaveText('Build 0123456789ab · 2026-12-23T12:34:56.789Z');
       await expect(focused).toHaveText('Character');
-      await expect(menu.locator('.gp-hints')).toHaveText('✕Select○Back');
+      await expect(menu.locator('.gp-hints')).toHaveText('○Back✕Select');
       await expect(page.locator('.tv-button-guide')).toBeHidden();
       const box = await menu.boundingBox();
       expect(box.y).toBeGreaterThanOrEqual(height*.05-1);

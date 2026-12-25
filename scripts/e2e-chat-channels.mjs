@@ -155,7 +155,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await tap(page, 9);
     await select(page, '.game-menu-pane.open', 'Chat');
     await expect(active).toBeFocused(); // The controller begins on the tabs.
-    await expect(hints).toHaveText('✕Select□Private chat○Back');
+    await expect(hints).toHaveText('□Private chat○Back✕Select');
     await tap(page, 5);
     await expect(active).toHaveText('Game-Chat');
     await expect(active).toBeFocused();

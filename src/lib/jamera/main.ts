@@ -507,7 +507,11 @@ const login = mountLoginScreen(root, {
       onSmallStatus: text => controller?.refuseLoot(text),
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
-      isMonster: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isMonsterId(c.id)),
+      // A player or NPC of the same name keeps its lines in the chat.
+      isMonster: name => {
+        const named = world.getAllCreatures().filter(c => c.name === name);
+        return named.length > 0 && named.every(c => client.getProtocol().creature.isMonsterId(c.id));
+      },
       channelLists,
       npcNear: () => npcsAround().length > 0,
       buttonName: () => controller?.buttonName ?? null,

@@ -37,27 +37,27 @@ it('starts on the outfit worn and shows every move at once', () => {
   expect(t.paint).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 1);
   expect(t.onWear).not.toHaveBeenCalled();
 });
-it('the select button goes from part to part and wears the look after the last', () => {
+it('the select button wears the look from every part, and the line names three buttons', () => {
   const t = open();
-  const seen = [];
-  for (let i = 0; i < 5; i++) { seen.push(t.tab()); t.press('activate'); }
-  expect(seen).toEqual(['Outfit', 'Head', 'Body', 'Legs', 'Feet']); // The Hunter has no addons here.
-  expect(t.onWear).toHaveBeenCalledWith(offered.current);
+  for (let i = 0; i < 6; i++) { t.press('activate', 'r1'); }
+  expect(t.onWear).toHaveBeenCalledTimes(6);
+  expect(t.onWear).toHaveBeenLastCalledWith(offered.current);
+  expect(t.text('.gp-hints')).toBe(buttonName('square') + 'Random' + buttonName('circle') + 'Back' + buttonName('cross') + 'OK');
 });
 it('puts on only addons the player has, and keeps the mount', () => {
   const t = open();
-  t.press('up', 'activate');
+  t.press('up', 'r1');
   expect(t.tab()).toBe('Addons');
-  t.press('activate', 'down', 'right', 'left', 'triangle');
+  t.press('right', 'down', 'right', 'left', 'activate');
   expect(t.onWear).toHaveBeenLastCalledWith({ ...offered.current, lookType: 128, addons: 1 });
-  t.press('l1', 'down', 'triangle');
+  t.press('l1', 'down', 'activate');
   expect(t.onWear).toHaveBeenLastCalledWith({ ...offered.current, addons: 0 });
 });
 it('changing addons of one outfit leaves those of another', () => {
   const t = open({ current: { ...offered.current, lookType: 128, addons: 3 }, choices: [offered.choices[0], { lookType: 129, name: 'Hunter', addons: 1 }] });
-  t.press('down', 'activate', 'activate', 'triangle');
+  t.press('down', 'r1', 'left', 'activate');
   expect(t.onWear).toHaveBeenLastCalledWith({ ...offered.current, addons: 0 });
-  t.press('l1', 'up', 'triangle');
+  t.press('l1', 'up', 'activate');
   expect(t.onWear).toHaveBeenLastCalledWith({ ...offered.current, lookType: 128, addons: 2 });
 });
 it('has no addons tab where no outfit has any', () => {
@@ -70,9 +70,9 @@ it('arrow keys reach the tabs from the first row', () => {
   document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
   expect(document.activeElement?.textContent).toBe('Addons');
 });
-it('arrow keys on the Wear it button do not change the look', () => {
+it('arrow keys on the OK button do not change the look', () => {
   const t = open();
-  const wear = [...t.el.querySelectorAll('button')].find(b => b.textContent === 'Wear it')!;
+  const wear = [...t.el.querySelectorAll('button')].find(b => b.textContent === 'OK')!;
   wear.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
   wear.click();
   expect(t.onWear).toHaveBeenCalledWith(offered.current);
@@ -89,5 +89,5 @@ it('shows an outfit the server does not let the player change, and nothing to we
   expect(t.onWear).not.toHaveBeenCalled();
   expect(t.text('.gp-hints')).toBe(buttonName('circle') + 'Back');
   expect(t.text('.gp-list')).toContain('does not let you change');
-  expect([...t.el.querySelectorAll('button')].map(b => b.textContent)).not.toContain('Wear it'); // Nor for a mouse.
+  expect([...t.el.querySelectorAll('button')].map(b => b.textContent)).not.toContain('OK'); // Nor for a mouse.
 });

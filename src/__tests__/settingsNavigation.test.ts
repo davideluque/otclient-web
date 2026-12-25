@@ -144,7 +144,7 @@ describe('Settings with a controller', () => {
     const {pane, pad, state, hints} = setup();
     pane.open();
     pad('r1'); pad('up');
-    expect(hints()).toBe('✕Open○Back');
+    expect(hints()).toBe('○Back✕Open');
     pad('left'); pad('r2');
     expect(state.opened).toBe(0);
     pad('activate');

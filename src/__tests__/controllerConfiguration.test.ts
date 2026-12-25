@@ -29,7 +29,7 @@ it('clicking the picker Back hint returns to the slots without changing the hotk
   const change = vi.fn();
   const editor = openBindings(loadBindings(), change);
   editor.el.querySelector('button')!.click();
-  const back = editor.el.querySelector<HTMLElement>('.gp-hints span:last-child')!;
+  const back = editor.el.querySelectorAll<HTMLElement>('.gp-hints span:not(.gp-key)')[1];
   expect(back.textContent).toBe('Back');
   back.click();
   expect(editor.el.querySelector('.pad-slots')).not.toBeNull();

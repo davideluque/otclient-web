@@ -39,15 +39,16 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 
 .tv-layout.pad-input .combat-modes {display:none!important}
 .tv-layout {--under-bars:calc(max(var(--game-inset-top),20*var(--gp-u)) + (134 + var(--hud-line,0))*var(--hud-u))}
-/* Under the map and above the hotkeys (282 units of their own), or at the left under the bars, but not while the skills are there (#897). */
+/* Under the map and above the hotkeys (282 units of their own), or at the left under the bars, but not while the skills are there (#897).
+   Their places are fixed here, also after somebody dragged them in a small window. */
 .tv-layout .battle-list {--map-height:187;--top:calc(max(var(--game-inset-top),20*var(--gp-u)) + var(--map-height)*var(--gp-u));
-  top:var(--top);left:auto;right:max(var(--game-inset-right),20*var(--gp-u));width:calc(175*var(--gp-u));box-sizing:border-box;
+  top:var(--top)!important;left:auto!important;right:max(var(--game-inset-right),20*var(--gp-u))!important;width:calc(175*var(--gp-u));box-sizing:border-box;
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 290*var(--gp-u)*var(--hotkey-k,1))}
 .tv-layout.no-minimap .battle-list {--map-height:0}
-.tv-layout:not(.pad-playing) .battle-list {right:calc(56px + max(var(--game-inset-right),20*var(--gp-u)))}
+.tv-layout:not(.pad-playing) .battle-list {right:calc(56px + max(var(--game-inset-right),20*var(--gp-u)))!important}
 /* The largest text and hotkeys leave nothing under the map: beside it. */
-.tv-layout[data-tv-text-size="3"][data-tv-hotkey-size="3"] .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))}
-.tv-layout.battle-left:not(.skills-open) .battle-list {--top:var(--under-bars);right:auto;margin-right:0;left:max(var(--game-inset-left),20*var(--gp-u));
+.tv-layout[data-tv-text-size="3"][data-tv-hotkey-size="3"] .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important}
+.tv-layout.battle-left:not(.skills-open) .battle-list {--top:var(--under-bars);right:auto!important;margin-right:0!important;left:max(var(--game-inset-left),20*var(--gp-u))!important;
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 190*var(--gp-u))}
 .tv-layout.hud-has-facts {--hud-line:27}
 
@@ -56,7 +57,7 @@ html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-modal-open .game-metrics {display:none!important}
 .tv-button-guide {position:fixed;bottom:5vh;left:50%;transform:translateX(-50%);z-index:142;padding:calc(6*var(--gp-u)) calc(16*var(--gp-u));
   background:var(--gp-surface);border:2px solid var(--gp-frame);border-radius:4px;font-family:var(--gp-font);font-weight:700;pointer-events:none}
-.tv-button-guide .gp-hints {margin:0 calc(-22*var(--gp-u)) 0 0;visibility:visible}
+.tv-button-guide .gp-hints {margin:0;visibility:visible}
 .tv-button-guide .gp-hints span {pointer-events:auto}
 .tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}
 

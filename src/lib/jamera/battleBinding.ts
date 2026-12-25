@@ -75,7 +75,7 @@ export function bindBattleList(
     // The target always has its row, also in a crowd.
     const entries = near.filter((entry, i) => i < 25 || entry.id === targetId)
       .map((entry) => ({ ...entry, targeted: entry.id === targetId }));
-    list.setEntries(entries);
+    list.setEntries(entries, near.length);
     list.setKeys(keys());
     if (party) {
       const selfShield = party.selfShield();

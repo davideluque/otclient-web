@@ -1,5 +1,4 @@
-import { spellByWords } from '../spells';
-import { namedAction } from './actions';
+import { validBinding } from './bindings';
 import { turnBindings, defaultGestures, gestureNames, type Gesture, type GestureBindings } from './gestures';
 
 const classicKey = 'jamera.classicSticks';
@@ -11,8 +10,7 @@ export function setClassicSticks(on: boolean): void {
 }
 function valid(value: unknown): value is string {
   if (typeof value !== 'string') return false;
-  const spell = spellByWords(value);
-  return value === '' || turnBindings.some(turn => turn.id === value) || !!namedAction(value) || !!spell && !spell.parameter;
+  return value === '' || turnBindings.some(turn => turn.id === value) || validBinding(value) !== '';
 }
 function key(classic: boolean): string { return 'jamera.controllerGestures.' + (classic ? 'classic' : 'default'); }
 export function loadGestures(classic: boolean): GestureBindings {

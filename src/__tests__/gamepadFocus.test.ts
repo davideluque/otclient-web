@@ -12,6 +12,26 @@ it('moves around a two-dimensional grid and stays on its edge', () => {
   expect(neighbour(rects,-1,Direction.West)).toBe(0);
 });
 
+it('selects a switch by its whole row, not by the small switch at its end (#894)', () => {
+  const scope = document.createElement('section');
+  scope.innerHTML = '<button>Above</button><label>Remember <input type="checkbox"></label><button>Below</button>';
+  document.body.appendChild(scope);
+  const [above, row, below] = Array.from(scope.children) as HTMLElement[], box = row.querySelector('input')!;
+  const place = (el: HTMLElement, left: number, top: number, width: number) => {
+    const rect = { left, top, width, height: 40 } as DOMRect;
+    el.getClientRects = () => [rect] as unknown as DOMRectList;
+    el.getBoundingClientRect = () => rect;
+    el.scrollIntoView = () => {};
+  };
+  place(above, 0, 0, 400); place(row, 0, 50, 400); place(box, 350, 50, 50); place(below, 0, 100, 400);
+  above.focus();
+  for (const [direction, next] of [[Direction.South, box], [Direction.South, below], [Direction.North, box], [Direction.North, above]] as const) {
+    focusAction(scope, direction);
+    expect(document.activeElement).toBe(next);
+  }
+  scope.remove();
+});
+
 it('does not search rendered chat history for navigation surfaces', async () => {
   const { observeSurfaces } = await import('../lib/gamepad/focus');
   const history = document.createElement('div');

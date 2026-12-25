@@ -2,31 +2,18 @@ import type { GameClient } from '../net/common/GameClient';
 import type { PlayerOutfit } from '../net/common/types';
 import type { SpriteAtlas } from '../spriteAtlas';
 import { extractSpritePixels } from '../outfitTint';
+import { createFigurePainter, cut, figureBox, readableCanvas } from '../outfitFigure';
 import { openOutfitPane, type OutfitPaneOptions } from '../outfitPane';
 import { Direction } from '../player';
 import { paintPose, planPose, type CellReader } from '../webAssets/creaturePoses';
 
 /** The outfit without the empty space around it, for a small picture. */
 export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas): void {
-  // Reading a canvas back stops the game until the graphics chip has finished
-  // everything before it. This one never goes there.
-  const whole = document.createElement('canvas');
-  const context = whole.getContext('2d', { willReadFrequently: true });
+  const whole = readableCanvas();
   paintLook(whole, outfit, Direction.South, atlas, () => {
-    const { width, height } = whole;
-    if (!context || !width || !height) return;
-    const { data } = context.getImageData(0, 0, width, height);
-    let left = width, top = height, right = -1, bottom = -1;
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      if (!data[(y * width + x) * 4 + 3]) continue;
-      left = Math.min(left, x); right = Math.max(right, x);
-      top = Math.min(top, y); bottom = Math.max(bottom, y);
-    }
-    if (right < 0) return;
-    const figure = context.getImageData(left, top, right - left + 1, bottom - top + 1);
-    canvas.width = figure.width;
-    canvas.height = figure.height;
-    canvas.getContext('2d')?.putImageData(figure, 0, 0);
+    const box = figureBox(whole);
+    if (!box) return;
+    cut(whole, box, canvas);
     canvas.style.display = 'block';
   });
 }
@@ -58,11 +45,12 @@ export function bindOutfits(client: GameClient, atlas: () => SpriteAtlas | null,
   const protocol = client.getProtocol();
   const op = protocol.serverOpcodes.OutfitWindow;
   let close = (): void => {};
+  // Without the mount: a server also names the one of a player who is on foot.
+  const paint = createFigurePainter((canvas, look, direction, painted) => paintLook(canvas, { ...look, mount: 0 }, direction, atlas(), painted));
   client.getDispatcher().on(op, p => {
     close();
     const remove = openOutfitPane(protocol.outfits.parseWindow(p), {
-      // Without the mount: a server also names the one of a player who is on foot.
-      paint: (canvas, look, direction) => paintLook(canvas, { ...look, mount: 0 }, direction, atlas()),
+      paint,
       onWear: look => { client.send(protocol.outfits.set(look)); close(); },
       onClose: () => close(),
       buttonName,

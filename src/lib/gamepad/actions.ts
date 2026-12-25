@@ -1,3 +1,5 @@
+import { parseHotkey } from '../hotkey';
+
 /** Stable binding IDs live alongside existing spell words in the 24 saved slots. */
 export const namedActions = [
   {id:'action:focus-pane', action:'focus-pane', label:'Focus next pane'},
@@ -16,5 +18,5 @@ export function namedAction(binding: string) {
 }
 
 export function bindingLabel(binding: string): string {
-  return namedAction(binding)?.label ?? binding;
+  return namedAction(binding)?.label ?? parseHotkey(binding).label;
 }

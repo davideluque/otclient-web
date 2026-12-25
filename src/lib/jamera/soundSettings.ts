@@ -1,6 +1,6 @@
 import type { WirePosition } from '../net/common/types';
-import type { Explained, ExplainedSettingsEntry, SettingsSlider } from '../settingsPane';
-import { createSoundOutput } from './soundOutput';
+import type { Explained, ExplainedSettingsEntry, SettingsFact, SettingsSlider } from '../settingsPane';
+import { createSoundOutput, volumeKnown } from './soundOutput';
 import { showStorageNotice } from '../storageNotice';
 import type { startMusic } from '../audio/player';
 
@@ -33,8 +33,11 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     showStorageNotice(tv ? 'Press OK on the remote to start the music.' : 'Tap or press a key to start the music.');
   }
 
+  /** The track being heard, or nothing. */
+  let credit = '';
+  const nowPlaying: SettingsFact = {section: 'Sound', text: () => credit ? 'Now playing: ' + credit : 'No music'};
   function showCredit(text: string) {
-    volume.hint = 'Now playing: ' + text;
+    credit = text;
     refresh();
   }
   function stop() {
@@ -42,7 +45,7 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     player = null;
     pending?.destroy();
     pending = undefined;
-    volume.hint = undefined;
+    credit = '';
   }
   async function update(gesture = false) {
     const epoch = ++generation;
@@ -56,7 +59,7 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     }
     try {
       if (gesture && !pending) pending = createSoundOutput(true);
-      const {startMusic} = await import('../audio/player');
+      const [{startMusic}] = await Promise.all([import('../audio/player'), volumeKnown]);
       if (!disposed && epoch === generation) {
         player = startMusic(position, () => values.music, world, showCredit, controller, pending, askForPress);
         pending = undefined;
@@ -84,11 +87,12 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     volume,
     {
       kind: 'slider', section: 'Sound', label: 'Effects volume', min: 0, max: 100, unit: '%', defaultValue: 0,
-      hint: 'Saved for sound effects, which arrive in a later update.',
+      hint: 'How loud the sound effects are.',
+      visible: () => false, // Nothing uses it yet; the sound effects show it again (#822).
       get: () => values.effects,
       set(value) { values.effects = value; save(); },
     },
   ];
   void update();
-  return {entries, destroy() { disposed = true; generation++; stop(); }};
+  return {entries, nowPlaying, destroy() { disposed = true; generation++; stop(); }};
 }

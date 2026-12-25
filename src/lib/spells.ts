@@ -1,25 +1,35 @@
+import { resolveClientVersion } from './clientVersion';
+import { spellsOf } from './net/createProtocol';
+
 /**
- * The spell registry feeding the spell bar and the hotkeys menu —
- * generated from the SERVER's data/spells/spells.xml (jameraServer76),
- * so words match what this server actually accepts (e.g. its Energy
- * Wave is "exevo mort hur", and "exori mort" is Force Strike here).
+ * What the spell bar, the hotkeys and the HUD know about spells. Each server
+ * has its own list in its folder below net/.
  *
  * Icons are the tibia.com spell library images (static.tibia.com
- * /images/library/<slug>.png) shipped under /assets/spells/; spells
- * without an official image (custom or house spells) fall back to the
- * emoji in `icon`.
+ * /images/library/<slug>.png) shipped under /assets/spells/; other spells
+ * show their own symbol, or the one of their group.
  */
+
+export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
+/** `none`: a character that has not chosen yet. */
+export type Vocation = 'none' | 'knight' | 'paladin' | 'druid' | 'sorcerer' | 'monk';
 
 export interface SpellDef {
   /** The incantation — also the unique id. Cast by saying these words. */
   words: string;
   name: string;
-  /** Emoji fallback when no library image exists for this spell. */
-  icon: string;
+  /** `conjure` also holds summoning. */
+  group: SpellGroup;
+  /** Shown when there is no library image; without one, the symbol of the group. */
+  icon?: string;
   /** Client-side recast throttle. */
   cooldownMs: number;
-  /** Conjure spells produce runes/ammo (need blank rune or hands free). */
-  conjure?: boolean;
+  /** The level it needs. */
+  level?: number;
+  /** Left out when it depends on the caster. */
+  mana?: number;
+  /** Who can cast it; left out when everybody can, or when the server's list does not say. */
+  vocations?: readonly Vocation[];
   /** Additional words required after this incantation. */
   parameter?: 'player name' | 'creature name' | 'up or down';
   /** Aimed where the caster faces (direction="1" in the server's spells.xml). */
@@ -57,94 +67,16 @@ export function spellSlug(name: string): string {
 /** /assets/spells/<slug>.png when the library image exists, else null. */
 export function spellIconUrl(def: SpellDef): string | null {
   const slug = spellSlug(def.name);
-  return ICON_SLUGS.has(slug) ? `/assets/spells/${slug}.png` : null;
+  // Newer servers call the spell that makes a rune "Fireball Rune".
+  const known = ICON_SLUGS.has(slug) ? slug : slug.replace(/rune$/, '');
+  return ICON_SLUGS.has(known) ? `/assets/spells/${known}.png` : null;
 }
 
-export const SPELLS: readonly SpellDef[] = [
-  // Healing & cure
-  { words: 'exura', name: 'Light Healing', icon: '💚', cooldownMs: 1000 },
-  { words: 'exura gran', name: 'Intense Healing', icon: '💖', cooldownMs: 1000 },
-  { words: 'exura vita', name: 'Ultimate Healing', icon: '✨', cooldownMs: 2000 },
-  { words: 'exura sio', parameter: 'player name', name: 'Heal Friend', icon: '🤝', cooldownMs: 2000 },
-  { words: 'exura gran mas res', name: 'Mass Healing', icon: '💞', cooldownMs: 4000 },
-  { words: 'exana pox', name: 'Antidote', icon: '🧪', cooldownMs: 1000 },
-  { words: 'exana flam', name: 'Antidote Fire', icon: '🚒', cooldownMs: 1000 },
+const GROUP_SYMBOLS: Readonly<Record<SpellGroup, string>> = { attack: '⚔️', healing: '💚', support: '✨', conjure: '🔮' };
+export const spellSymbol = (def: SpellDef): string => def.icon ?? GROUP_SYMBOLS[def.group];
 
-  // Support & utility
-  { words: 'utevo lux', name: 'Light', icon: '🕯️', cooldownMs: 2000 },
-  { words: 'utevo gran lux', name: 'Great Light', icon: '💡', cooldownMs: 2000 },
-  { words: 'utevo vis lux', name: 'Ultimate Light', icon: '🔆', cooldownMs: 2000 },
-  { words: 'utani hur', name: 'Haste', icon: '💨', cooldownMs: 2000 },
-  { words: 'utani gran hur', name: 'Strong Haste', icon: '🌪️', cooldownMs: 2000 },
-  { words: 'utamo vita', name: 'Magic Shield', icon: '🔮', cooldownMs: 2000 },
-  { words: 'utana vid', name: 'Invisibility', icon: '👻', cooldownMs: 2000 },
-  { words: 'exana ina', name: 'Cancel Invisibility', icon: '👁️', cooldownMs: 2000 },
-  { words: 'exani hur', parameter: 'up or down', name: 'Levitate', icon: '🪶', cooldownMs: 2000 },
-  { words: 'exani tera', name: 'Magic Rope', icon: '🪢', cooldownMs: 1000 },
-  { words: 'exiva', parameter: 'player name', name: 'Find Person', icon: '🧭', cooldownMs: 2000 },
-  { words: 'exeta res', name: 'Challenge', icon: '🗯️', cooldownMs: 2000 },
-  { words: 'utevo res', parameter: 'creature name', name: 'Summon Creature', icon: '🐺', cooldownMs: 4000 },
-  { words: 'utevo res ina', parameter: 'creature name', name: 'Creature Illusion', icon: '🎭', cooldownMs: 2000 },
-
-  // Attack
-  { words: 'exori', name: 'Berserk', icon: '⚔️', cooldownMs: 4000 },
-  { words: 'exori sonu', name: 'Berserk Paladin', icon: '🏹', cooldownMs: 4000 },
-  { words: 'exori mort', name: 'Force Strike', icon: '💀', cooldownMs: 2000, facing: true, strike: true },
-  { words: 'exori vis', name: 'Energy Strike', icon: '⚡', cooldownMs: 2000, facing: true, strike: true },
-  { words: 'exori flam', name: 'Flame Strike', icon: '🔥', cooldownMs: 2000, facing: true, strike: true },
-  { words: 'exevo flam hur', name: 'Fire Wave', icon: '🌊', cooldownMs: 4000, facing: true },
-  { words: 'exevo mort hur', name: 'Energy Wave', icon: '🌩️', cooldownMs: 4000, facing: true },
-  { words: 'exevo vis lux', name: 'Energy Beam', icon: '📡', cooldownMs: 4000, facing: true },
-  { words: 'exevo gran vis lux', name: 'Great Energy Beam', icon: '🛰️', cooldownMs: 4000, facing: true },
-  { words: 'exevo gran mas vis', name: 'Ultimate Explosion', icon: '💥', cooldownMs: 4000 },
-  { words: 'exevo gran mas pox', name: 'Poison Storm', icon: '☠️', cooldownMs: 4000 },
-  { words: 'exevo grav vita', name: 'Wild Growth', icon: '🌱', cooldownMs: 4000, facing: true },
-  { words: 'exana mas mort', name: 'Undead Legion', icon: '🧟', cooldownMs: 4000 },
-
-  // Conjure: ammo, food, enchantments
-  { words: 'exevo con', name: 'Conjure Arrow', icon: '🏹', cooldownMs: 2000, conjure: true },
-  { words: 'exevo con pox', name: 'Conjure Poisoned Arrow', icon: '🟢', cooldownMs: 2000, conjure: true },
-  { words: 'exevo con flam', name: 'Conjure Explosive Arrow', icon: '🧨', cooldownMs: 2000, conjure: true },
-  { words: 'exevo con mort', name: 'Conjure Bolt', icon: '🎯', cooldownMs: 2000, conjure: true },
-  { words: 'exevo con vis', name: 'Conjure Power Bolt', icon: '🔩', cooldownMs: 2000, conjure: true },
-  { words: 'exevo pan', name: 'Food', icon: '🍞', cooldownMs: 2000, conjure: true },
-  { words: 'exeta vis', name: 'Enchant Staff', icon: '🪄', cooldownMs: 2000, conjure: true },
-
-  // Conjure: rune spells (need a blank rune)
-  { words: 'adori blank', name: 'Blank Rune', icon: '⬜', cooldownMs: 2000, conjure: true },
-  { words: 'adura gran', name: 'Intense Healing Rune', icon: '🩹', cooldownMs: 2000, conjure: true },
-  { words: 'adura vita', name: 'Ultimate Healing Rune', icon: '🩷', cooldownMs: 2000, conjure: true },
-  { words: 'adana pox', name: 'Antidote Rune', icon: '💊', cooldownMs: 2000, conjure: true },
-  { words: 'adori min vis', name: 'Light Magic Missile', icon: '🔹', cooldownMs: 2000, conjure: true },
-  { words: 'adori gran', name: 'Heavy Magic Missile', icon: '🔷', cooldownMs: 2000, conjure: true },
-  { words: 'adori flam', name: 'Fireball', icon: '☄️', cooldownMs: 2000, conjure: true },
-  { words: 'adori gran flam', name: 'Great Fireball', icon: '🌋', cooldownMs: 2000, conjure: true },
-  { words: 'adevo mas hur', name: 'Explosion', icon: '💥', cooldownMs: 2000, conjure: true },
-  { words: 'adori vita vis', name: 'Sudden Death', icon: '🪦', cooldownMs: 2000, conjure: true },
-  { words: 'adevo res flam', name: 'Soulfire', icon: '🔥', cooldownMs: 2000, conjure: true },
-  { words: 'adana mort', name: 'Animate Dead', icon: '🧟', cooldownMs: 2000, conjure: true },
-  { words: 'adana ani', name: 'Paralyze', icon: '🥶', cooldownMs: 2000, conjure: true },
-  { words: 'adeta sio', name: 'Convince Creature', icon: '🧠', cooldownMs: 2000, conjure: true },
-  { words: 'adevo ina', name: 'Chameleon', icon: '🦎', cooldownMs: 2000, conjure: true },
-  { words: 'adevo grav pox', name: 'Poison Field', icon: '🟩', cooldownMs: 2000, conjure: true },
-  { words: 'adevo grav flam', name: 'Fire Field', icon: '🟥', cooldownMs: 2000, conjure: true },
-  { words: 'adevo grav vis', name: 'Energy Field', icon: '🟨', cooldownMs: 2000, conjure: true },
-  { words: 'adevo mas grav pox', name: 'Poison Wall', icon: '🧱', cooldownMs: 2000, conjure: true },
-  { words: 'adevo mas grav flam', name: 'Fire Wall', icon: '🧱', cooldownMs: 2000, conjure: true },
-  { words: 'adevo mas grav vis', name: 'Energy Wall', icon: '🧱', cooldownMs: 2000, conjure: true },
-  { words: 'adevo grav tera', name: 'Magic Wall', icon: '🪨', cooldownMs: 2000, conjure: true },
-  { words: 'adevo mas pox', name: 'Poison Bomb', icon: '💣', cooldownMs: 2000, conjure: true },
-  { words: 'adevo mas flam', name: 'Fire Bomb', icon: '💣', cooldownMs: 2000, conjure: true },
-  { words: 'adevo mas vis', name: 'Energy Bomb', icon: '💣', cooldownMs: 2000, conjure: true },
-  { words: 'adito grav', name: 'Destroy Field', icon: '🧹', cooldownMs: 2000, conjure: true },
-  { words: 'adito tera', name: 'Desintegrate', icon: '🫥', cooldownMs: 2000, conjure: true },
-
-  // House commands
-  { words: 'aleta sio', name: 'House Guest List', icon: '🏠', cooldownMs: 1000 },
-  { words: 'aleta som', name: 'House Subowner List', icon: '🏠', cooldownMs: 1000 },
-  { words: 'aleta grav', name: 'House Door List', icon: '🚪', cooldownMs: 1000 },
-  { words: 'alana sio', parameter: 'player name', name: 'House Kick', icon: '🥾', cooldownMs: 1000 },
-] as const;
+/** The spells of this page's server. */
+export const SPELLS: readonly SpellDef[] = spellsOf(resolveClientVersion().profileVersion);
 
 export function spellByWords(words: string): SpellDef | undefined {
   return SPELLS.find((s) => s.words === words);

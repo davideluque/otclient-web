@@ -142,7 +142,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     return id;
   }
   function windows(): number[] {
-    const open = containers.list.map(c => c.id).filter(id => id !== pack && !outerOf(id) && !containers.isClosing(id)).map(innermost);
+    const open = containers.shown.map(c => c.id).filter(id => id !== pack && !outerOf(id)).map(innermost);
     // The backpack is always first, on its way or open.
     return pack !== null && (packComing() || containers.get(pack)) ? [innermost(pack), ...open] : open;
   }
@@ -651,7 +651,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
   if (wornPack) {
     const { id } = wornPack;
     // A window that the last screen is still closing is not open: the server closes it first, then opens this one.
-    const same = containers.list.filter(c => c.itemId === id && !c.hasParent && !containers.isClosing(c.id));
+    const same = containers.shown.filter(c => c.itemId === id && !c.hasParent);
     const openAlready = same.find(c => c.fromWornSlot) ?? same.find(c => c.fromWornSlot === undefined);
     if (openAlready) {
       pack = openAlready.id; // The player had it open: it stays open afterwards.

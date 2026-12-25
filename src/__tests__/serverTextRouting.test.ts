@@ -21,8 +21,14 @@ describe('where a server message appears (#773)', () => {
     expect(place(textMessageKind(TextMessageClass.EventDefault), 'You lose 3 hitpoints.')).toBe('history');
   });
 
+  it('shows an important message also on a few lines, but not a whole page', () => {
+    expect(place('warning', 'Two\nlines')).toBe('notice');
+    expect(place('eventAdvance', 'x'.repeat(120))).toBe('notice');
+    expect(place('eventAdvance', 'x'.repeat(200))).toBe('chat');
+  });
+
   it('leaves what does not fit one line to the chat', () => {
     expect(place('statusSmall', 'x'.repeat(80))).toBe('chat');
-    expect(place('warning', 'Two\nlines')).toBe('chat');
+    expect(place('statusSmall', 'Two\nlines')).toBe('chat');
   });
 });

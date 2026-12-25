@@ -18,6 +18,8 @@ import './outfit.css';
 type Part = 'outfit' | 'addons' | ColourPart;
 const LABELS: Record<Part, string> = { outfit: 'Outfit', addons: 'Addons', head: 'Head', body: 'Body', legs: 'Legs', feet: 'Feet' };
 const ADDONS = ['First addon', 'Second addon'];
+/** Pixels of the figure's picture that fill the frame. Most outfits fit, so they all keep one scale; a larger one shrinks. */
+const ROOM = 56;
 const KEYS: Readonly<Record<string, PadInput>> = {
   ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', Enter: 'activate', ' ': 'activate',
 };
@@ -211,7 +213,7 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   list.addEventListener('pointermove', pick);
 
   function paint(): void {
-    canvas.style.visibility = opts.paint(canvas, worn(), direction) ? '' : 'hidden'; // Keeps its size to scale by.
+    canvas.style.visibility = opts.paint(canvas, worn(), direction) ? '' : 'hidden';
   }
   /** Draws what depends on the selection and the pad; the rows stay. */
   function draw(): void {
@@ -274,10 +276,12 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   list.focus();
   const stopFade = watchFade(list);
   const stopPad = onPadChange(draw);
-  // As large as the room for it; a text size or a turned phone changes that.
+  // As large as the room for it; a text size or a turned phone changes that. A figure that is cut anew has another size.
   const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
-    canvas.style.transform = `scale(${Math.min(picture.clientWidth / canvas.offsetWidth, picture.clientHeight / canvas.offsetHeight)})`;
+    const scale = Math.min(picture.clientWidth / Math.max(ROOM, canvas.width + 4), picture.clientHeight / Math.max(ROOM, canvas.height + 4));
+    canvas.style.transform = `translate(-50%,-50%) scale(${scale})`;
   }) : null;
   size?.observe(picture);
+  size?.observe(canvas);
   return () => { stopFade(); stopPad(); size?.disconnect(); el.remove(); };
 }

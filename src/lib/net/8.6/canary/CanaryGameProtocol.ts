@@ -13,7 +13,8 @@ import { parseOutfitWindow } from './outfitProtocol';
 import { parsePlayerStats } from './playerProtocol';
 import { buildRequestQuest, buildRequestQuestLog, parseQuestLog, parseQuestMissions } from './questProtocol';
 import { parseShopGoods } from './shopProtocol';
-import { spellMana } from './spellMana';
+import { manaOf } from '../../common/spellMana';
+import { spells } from './spells';
 import { parseTextWindow } from './textWindowProtocol';
 
 const { parseMapDescription, ...mapReaders } = createMapReaders(parseCreature);
@@ -59,7 +60,7 @@ export class CanaryGameProtocol extends GameProtocol {
       stepBeatMs: 50,
       parseOutfit: parseCreatureOutfit,
     };
-    this.player = { ...this.player, parseStats: parsePlayerStats, spellMana };
+    this.player = { ...this.player, parseStats: parsePlayerStats, spellMana: manaOf(spells) };
     this.shop = { ...this.shop, parseGoods: parseShopGoods };
     this.textWindows = { ...this.textWindows, parseTextWindow };
     // Its mark on bodies the player may loot is for newer clients only. The white

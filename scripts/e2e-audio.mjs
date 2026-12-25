@@ -85,6 +85,39 @@ test('music stays unloaded when off or muted across login',async({page}) => {
   expect(requests).toEqual([]);
 });
 
+// #892: a TV plays the element past WebAudio, so its own volume has to change.
+test('the music volume in Settings is the volume of the audio element',async({page},info) => {
+  await page.addInitScript(() => {
+    window.sources = 0;
+    const create = AudioContext.prototype.createMediaElementSource;
+    AudioContext.prototype.createMediaElementSource = function (el) { window.sources++; return create.call(this,el); };
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { if (!this.src.startsWith('data:')) window.music = this; return play.call(this); };
+  });
+  await login(page,'1',1);
+  await page.keyboard.press('Shift');
+  await expect.poll(() => page.evaluate(() => window.music?.volume),{timeout:60_000}).toBeCloseTo(.12);
+  await page.evaluate(() => document.querySelector('.game-menu-btn').click());
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('tab',{name:'Sound'}).click();
+  await expect(page.getByRole('slider')).toHaveCount(1); // No effects volume while nothing uses it.
+  for (const value of ['100','50','10']) {
+    await page.getByRole('slider',{name:'Music volume'}).fill(value);
+    await expect.poll(() => page.evaluate(() => window.music.volume)).toBeCloseTo(value/100);
+  }
+  expect(await page.evaluate(() => window.sources)).toBe(0);
+  // #906: what plays is told whatever is selected.
+  const playing = page.locator('.settings-fact');
+  for (const [width,height] of [[1280,720],[1920,1080],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await page.getByRole('switch',{name:'Music',exact:true}).focus();
+    await expect(playing).toHaveText(/^Now playing: .+ by /);
+    await page.screenshot({path:info.outputPath('sound-' + width + '.png')});
+  }
+  await page.getByRole('switch',{name:'Music',exact:true}).click();
+  await expect(playing).toHaveText('No music');
+});
+
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {
   const timeline = await traceMusic(page);
   // Each wait below ends on the page event it names; the test timeout bounds them.

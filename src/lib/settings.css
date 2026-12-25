@@ -8,6 +8,9 @@
 .settings-row > .gp-label { padding-right:.6em }
 .settings-panel .settings-row :focus { outline:none !important }
 
+/* Above the list, so it stays while the list scrolls. */
+.settings-fact { flex:none; margin:calc(12*var(--gp-u)) 0 0; padding:0 calc(16*var(--gp-u)); color:var(--gp-gold); font-weight:500; line-height:1.3 }
+
 /* What belongs together stands under a small heading with a line to its right. */
 .settings-group { display:flex; align-items:center; flex:none; padding:calc(10*var(--gp-u)) calc(16*var(--gp-u)) calc(2*var(--gp-u)); color:var(--gp-gold); font-size:calc(17*var(--gp-u)); font-weight:700; line-height:1.2 }
 .settings-group::after { content:''; flex:1; margin-left:calc(12*var(--gp-u)); border-top:1px solid var(--gp-divider) }
@@ -77,6 +80,7 @@ html:not(.pad-input) .settings-panel .gp-hints { display:flex }
   .settings-tabs::-webkit-scrollbar { display:none }
   .settings-tabs button { flex:1 0 auto; min-height:44px; padding:0 6px; font-size:16px }
   .settings-tabs .gp-key { flex:none }
+  .settings-fact { padding:0 8px }
   .settings-row { height:auto; min-height:52px; padding:3px 8px }
   .settings-row.action > button { min-height:46px; padding:0 8px }
   .settings-row .gp-label { white-space:normal }

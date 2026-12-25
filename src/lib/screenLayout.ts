@@ -43,8 +43,8 @@ export function toggleTvSize(): void {
 /** Settings → Display → TV size, on a computer (#858). */
 export function layoutSetting(changed: (choice: LayoutChoice) => void): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', group: 'Sizes', label: 'TV size', defaultValue: 0,
-    hint: 'Large text and buttons, to play from the sofa. Automatic: while you play with a controller, until you use the mouse or keyboard.',
+    kind: 'choice', section: 'Display', group: 'UI size', label: 'TV size', defaultValue: 0,
+    hint: 'Large text and buttons for the sofa. Automatic: only while you use a controller.',
     options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Always' }, { value: 2, label: 'Never' }],
     get: () => layoutValues.indexOf(loadLayoutChoice()),
     set(value) {
@@ -76,7 +76,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
   applyHud();
   const options = ['Small', 'Medium', 'Large'].map((label, i) => ({ label, value: i + 1 }));
   return [{
-    kind: 'choice', section: 'Display', label: 'Text size', defaultValue: 2, visible, obvious: true, group: 'Sizes',
+    kind: 'choice', section: 'Display', label: 'Text', defaultValue: 2, visible, obvious: true, group: 'UI size',
     options, get: () => size,
     set(value) {
       size = value;
@@ -84,7 +84,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
       try { localStorage.setItem(key, String(size)); } catch { /* Session only. */ }
     },
   }, {
-    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: 2, visible, obvious: true, group: 'Sizes',
+    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: 2, visible, obvious: true, group: 'UI size',
     options, get: () => hudSize,
     set(value) {
       hudSize = parseHudSize(String(value));
@@ -92,8 +92,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
       try { localStorage.setItem(HUD_SIZE_KEY, String(hudSize)); } catch { /* Session only. */ }
     },
   }, {
-    kind: 'choice', section: 'Display', label: 'Hotkeys', defaultValue: 2, visible, group: 'Sizes',
-    hint: 'The buttons at the bottom right. On a low screen they never grow into the minimap.',
+    kind: 'choice', section: 'Display', label: 'Hotkey buttons', defaultValue: 2, visible, obvious: true, group: 'UI size',
     options, get: () => hotkeySize,
     set(value) {
       hotkeySize = parseHudSize(String(value));

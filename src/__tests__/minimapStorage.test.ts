@@ -82,7 +82,7 @@ describe('explored map storage', () => {
     binding.destroy();
   });
 
-  // A reload right after "Forget map" drops anything still waiting on a promise.
+  // A reload right after "Clear map" drops anything still waiting on a promise.
   it('hands the delete to IndexedDB before forget() returns', async () => {
     const { writes } = stubIndexedDb();
     const binding = bindMinimap(makeWorld(), () => datIndex, document.body, 'w');

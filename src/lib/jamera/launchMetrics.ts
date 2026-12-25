@@ -9,7 +9,7 @@
  * `--metrics` left the readout on for every later start, and for any reload
  * of that page. Each relaunch now replaces the flag with what that launch
  * asked for and shows the readout as that launch decides: on with the flag,
- * otherwise the saved Settings → Show frame rate and ping choice (deviceSettings.ts).
+ * otherwise the saved Settings → Show FPS and ping choice (deviceSettings.ts).
  */
 import { metricsForLaunch, saveDeviceSetting } from '../deviceSettings';
 
@@ -44,7 +44,7 @@ export interface LaunchMetricsHandle {
   readonly requested: boolean;
   /** Game entry: show the readout as the current launch decides. */
   enterGame(): void;
-  /** Settings → Show frame rate and ping: the player's choice, saved on the device. */
+  /** Settings → Show FPS and ping: the player's choice, saved on the device. */
   setByPlayer(on: boolean): void;
   destroy(): void;
 }

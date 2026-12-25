@@ -104,7 +104,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   const settings = page.locator('.settings-pane.open');
   await settings.getByRole('tab',{name:'Controller',exact:true}).click();
-  await settings.getByRole('button',{name:'Show the spell sets tip again'}).click();
+  await settings.getByRole('button',{name:'Show the hotkey tip again'}).click();
   await expect(tip).toBeHidden();
   await tap(page,OPTIONS);
   await expect(settings).toHaveCount(0);

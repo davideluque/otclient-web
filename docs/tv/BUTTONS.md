@@ -65,7 +65,7 @@ Everything else works as always: walking with the left stick, turning, targeting
 
 ## Menus and panels
 
-✕ selects, ○ goes back, L1 / R1 change the tab, L2 / R2 change the chosen value, Options closes everything. These have more:
+✕ selects, ○ goes back, L1 / R1 change the tab, left / right change the chosen value, Options closes everything. These have more:
 
 | Panel | Buttons |
 |---|---|

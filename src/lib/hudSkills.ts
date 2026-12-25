@@ -45,7 +45,7 @@ export function hudFacts(choice: HudSkillChoice, numbers: HudNumbers): HudFact[]
   return facts;
 }
 
-/** Settings → Display → Under the bars. */
+/** Settings → Display → Character stats. */
 export function hudSkillSettings(changed: () => void): Array<Explained<SettingsChoice | SettingsToggle>> {
   const save = (part: Partial<HudSkillChoice>) => {
     try { localStorage.setItem(KEY, JSON.stringify({ ...loadHudSkills(), ...part })); } catch { /* Storage is optional. */ }
@@ -53,14 +53,14 @@ export function hudSkillSettings(changed: () => void): Array<Explained<SettingsC
   };
   const options = picks.map((pick, value) => ({ value, label: labels[pick] ?? pick }));
   const choice = (label: string, slot: 'first' | 'second'): Explained<SettingsChoice> => ({
-    kind: 'choice', section: 'Display', group: 'Under the bars', label, defaultValue: 0, options,
-    hint: 'Automatic picks magic level for mages, and the best weapon skill and shielding for everybody else.',
+    kind: 'choice', section: 'Display', group: 'Character stats', label, defaultValue: 0, options,
+    hint: 'Shown under the bars. Automatic picks what suits your character.',
     get: () => picks.indexOf(loadHudSkills()[slot]),
     set: value => save({ [slot]: picks[value] ?? 'off' }),
   });
   return [choice('First skill', 'first'), choice('Second skill', 'second'), {
-    kind: 'toggle', section: 'Display', group: 'Under the bars', label: 'Capacity', defaultValue: false,
-    hint: 'How much more you can carry, in oz.',
+    kind: 'toggle', section: 'Display', group: 'Character stats', label: 'Capacity', defaultValue: false,
+    hint: 'How much weight you can still carry.',
     get: () => loadHudSkills().capacity, set: capacity => save({ capacity }),
   }];
 }

@@ -21,7 +21,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('every entry fits on one TV screen and answers the controller at ' + width, async ({page}, info) => {
     test.setTimeout(180_000);
     await page.setViewportSize({width,height});
-    // The installed TV app names its build in the menu.
+    // The installed TV app carries the stamp of its build.
     await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
       const meta = document.head.appendChild(document.createElement('meta'));
       meta.name = 'tv-build';
@@ -35,7 +35,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await tap(page,9);
       await expect(menu).toBeVisible();
       await expect(menu.locator('button:visible')).toHaveText(withPad);
-      await expect(menu.locator('.tv-build-stamp')).toHaveText('Build 0123456789ab · 2026-12-23T12:34:56.789Z');
+      await expect(menu).not.toContainText('01234567'); // The build is in Settings → Advanced (#908).
       await expect(focused).toHaveText('Character');
       await expect(menu.locator('.gp-hints')).toHaveText('○Back✕Select');
       await expect(page.locator('.tv-button-guide')).toBeHidden();

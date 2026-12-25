@@ -9,11 +9,12 @@
 .settings-panel .settings-row :focus { outline:none !important }
 
 /* Above the list, so it stays while the list scrolls. */
+.settings-list > .settings-fact { margin:0 0 calc(12*var(--gp-u)); color:var(--gp-soft); text-align:center }
 .settings-fact { flex:none; margin:calc(12*var(--gp-u)) 0 0; padding:0 calc(16*var(--gp-u)); color:var(--gp-gold); font-weight:500; line-height:1.3 }
 
-/* What belongs together stands under a small heading with a line to its right. */
-.settings-group { display:flex; align-items:center; flex:none; padding:calc(10*var(--gp-u)) calc(16*var(--gp-u)) calc(2*var(--gp-u)); color:var(--gp-gold); font-size:calc(17*var(--gp-u)); font-weight:700; line-height:1.2 }
-.settings-group::after { content:''; flex:1; margin-left:calc(12*var(--gp-u)); border-top:1px solid var(--gp-divider) }
+/* What belongs together stands under its own name, and ends with a line (#904). */
+.settings-group { flex:none; padding:calc(18*var(--gp-u)) calc(16*var(--gp-u)) calc(6*var(--gp-u)); color:var(--gp-gold); font-family:var(--gp-title-font); font-size:calc(24*var(--gp-u)); line-height:1.2 }
+.settings-group:not(.first), .settings-end { margin-top:calc(16*var(--gp-u)); border-top:1px solid var(--gp-divider) }
 
 /* The value sits in one column; the two buttons that change it take its ends, so nothing moves when a row is selected. */
 .settings-value { position:relative; display:flex; flex:none; align-items:center; justify-content:flex-end; color:var(--gp-soft) }

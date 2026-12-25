@@ -108,8 +108,10 @@ describe('bindCombat', () => {
     const ME = 1, BOT = 0x10000002, RAT = 0x40000001;
     const modes = (secure: boolean) => ({ modes: { state: { chase: false, secure } }, beforeTarget() {}, deliberateTarget() {}, stopChase() {} });
     /** I face east; `ahead` stands on the tile in front. */
-    function strikeAt(ahead: { id: number; name: string; skull?: 'Green' | 'White' }, secure = true) {
+    function strikeAt(ahead: { id: number; name: string; skull?: 'Green' | 'White' }, secure = true, player = {}) {
       const { client, sent } = makeClient();
+      const protocol = client.getProtocol();
+      client.getProtocol = () => ({ ...protocol, player: { ...protocol.player, ...player } });
       const all = [{ id: ME, x: 100, y: 100, z: 7, health: 100, direction: 1 }, { ...ahead, x: 101, y: 100, z: 7, health: 100 }];
       const world = Object.assign(makeWorld(all), { playerCreatureId: ME, getCreature: (id: number) => all.find(c => c.id === id) });
       const notice = vi.fn();
@@ -125,6 +127,13 @@ describe('bindCombat', () => {
       // Nothing was cast, so nothing cools down: turn away and it casts at once.
       expect(combat.cooldownUntil('exori flam')).toBe(0);
       expect(combat.cast('exori flam', 0)).toBe(true);
+      combat.destroy();
+    });
+
+    it('is cast on a server whose spells pass by other players in secure mode (#912)', () => {
+      const { combat, sent } = strikeAt({ id: BOT, name: 'Bubble' }, true, { secureSparesPlayers: true });
+      expect(combat.cast('exori flam')).toBe(true);
+      expect(sent).toHaveLength(1);
       combat.destroy();
     });
 

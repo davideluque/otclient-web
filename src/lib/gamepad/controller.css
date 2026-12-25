@@ -62,8 +62,10 @@
 }
 
 .pad-tester-keys { display:flex; flex-wrap:wrap; max-width:calc(700*var(--gp-u)) }
-.pad-tester-keys .gp-key { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
+.pad-tester-keys .gp-key { position:relative; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
 .pad-tester-keys .down { background:var(--gp-selected); border-color:var(--gp-selected); color:var(--gp-outline) }
+.pad-tester-keys .hold-ring path { stroke:#fff }
+.pad-tester-last { color:var(--gp-gold); font-size:calc(26*var(--gp-u)) }
 .pad-field-target { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); pointer-events:none }
 .pad-active .pad-field-ring, .pad-active :focus { outline:3px solid var(--gp-selected) !important; outline-offset:-3px }
 /* During play with the pad no button is selected. One can still hold the focus: closing Settings returns it to the menu button. */

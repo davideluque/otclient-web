@@ -10,8 +10,6 @@ const MOST_CHARACTERS = 30;
 export interface SavedLogin {
   account: string;
   password: string | null;
-  /** Who this account played last, and on which server. */
-  character: PlayedCharacter | null;
 }
 
 /** Six small numbers, or it was not saved by this client. */
@@ -28,22 +26,15 @@ export function loadLogin(server?: string): SavedLogin | null {
   try {
     const account = localStorage.getItem(keyFor(ACCOUNT, server));
     if (account === null) return null;
-    let character = null;
-    try {
-      const saved = JSON.parse(localStorage.getItem(keyFor(CHARACTER, server)) ?? 'null');
-      if (typeof saved?.name === 'string' && typeof saved.world === 'string') character = saved;
-    } catch { /* Then there is nobody to continue as. */ }
-    return { account, password: localStorage.getItem(keyFor(PASSWORD, server)), character };
+    return { account, password: localStorage.getItem(keyFor(PASSWORD, server)) };
   } catch { return null; }
 }
 
-export function saveLogin({ account, password, character }: SavedLogin, server?: string): void {
+export function saveLogin({ account, password }: SavedLogin, server?: string): void {
   try {
     localStorage.setItem(keyFor(ACCOUNT, server), account);
     if (password === null) localStorage.removeItem(keyFor(PASSWORD, server));
     else localStorage.setItem(keyFor(PASSWORD, server), password);
-    if (character) localStorage.setItem(keyFor(CHARACTER, server), JSON.stringify(character));
-    else localStorage.removeItem(keyFor(CHARACTER, server));
   } catch { /* Storage disabled: the player types it again. */ }
 }
 
@@ -51,7 +42,7 @@ export function forgetLogin(server?: string): void {
   try {
     localStorage.removeItem(keyFor(PASSWORD, server));
     localStorage.removeItem(keyFor(ACCOUNT, server));
-    localStorage.removeItem(keyFor(CHARACTER, server));
+    localStorage.removeItem(keyFor(CHARACTER, server)); // From earlier versions.
   } catch { /* Nothing was saved. */ }
 }
 

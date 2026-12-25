@@ -10,13 +10,12 @@ import { makeLoginScene, type ScenePlan } from './lib/loginScene';
 const TOWN: ScenePlan = {
   x: 989, y: 975, width: 24, height: 14,
   view: { width: 640, height: 360, from: [16, 4], to: [100, 50] },
+  stage: [1001, 984],
   walkers: [
     { look: { lookType: 136, head: 113, body: 120, legs: 114, feet: 115 }, way: [[989, 981], [999, 981], [999, 973]], stepMs: 560, restMs: 5000, startMs: 4200 },
-    { look: { lookType: 128, head: 78, body: 64, legs: 96, feet: 115 }, way: [[1001, 973], [1001, 981], [1010, 981]], stepMs: 480, restMs: 9000, startMs: 2500 },
-    { look: { lookType: 151, head: 114, body: 39, legs: 58, feet: 114 }, way: [[1001, 989], [1001, 984], [999, 984], [999, 982], [990, 982]], stepMs: 620, restMs: 7000, startMs: 1500 },
-    { look: { lookType: 140, head: 97, body: 109, legs: 0, feet: 115 }, way: [[1003, 982]], face: 3, stepMs: 500, restMs: 0, startMs: 0 },
-    { look: { lookType: 132, head: 115, body: 87, legs: 114, feet: 115 }, way: [[1002, 982]], face: 1, stepMs: 500, restMs: 0, startMs: 0 },
-    { look: { lookType: 32, head: 0, body: 0, legs: 0, feet: 0 }, way: [[1000, 984], [1000, 985], [1002, 985]], stepMs: 420, restMs: 6000, startMs: 900 },
+    { look: { lookType: 128, head: 78, body: 64, legs: 96, feet: 115 }, way: [[1001, 973], [1001, 981], [1006, 981], [1006, 982], [1011, 982]], stepMs: 480, restMs: 9000, startMs: 2500 },
+    { look: { lookType: 151, head: 114, body: 39, legs: 58, feet: 114 }, way: [[999, 989], [999, 982], [990, 982]], stepMs: 620, restMs: 7000, startMs: 1500 },
+    { look: { lookType: 32, head: 0, body: 0, legs: 0, feet: 0 }, way: [[1002, 985], [1002, 982], [1007, 982]], stepMs: 420, restMs: 6000, startMs: 900 },
   ],
 };
 

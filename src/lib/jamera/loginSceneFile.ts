@@ -22,6 +22,8 @@ export interface LoginSceneFile {
   sprites: string;
   props: LoginProp[];
   people: LoginPerson[];
+  /** Where the selected character stands: the middle of its feet. */
+  stage?: { x: number; y: number; order: number };
 }
 
 /** A place in the sprite picture. */

@@ -74,21 +74,19 @@ describe('mountLoginScreen', () => {
     expect(root.querySelector<HTMLButtonElement>('[data-role="server"]')!.hidden).toBe(true);
   });
 
-  it('offers the server button only while disconnected', () => {
+  it('offers the server button where the player chooses, not while the page is busy', () => {
     const other = document.createElement('div');
     const change = vi.fn();
     const screen = mountLoginScreen(other, { server: { label: 'Live', change } });
     const button = other.querySelector<HTMLButtonElement>('[data-role="server"]')!;
     expect(button.textContent).toBe('Server: Live');
-    expect(button.hidden).toBe(false);
-    for (const state of ['logging_in', 'character_list', 'queued', 'entering_game'] as const) {
+    const corner = other.querySelector<HTMLElement>('[data-role="corner"]')!;
+    expect([button.hidden, corner.hidden]).toEqual([false, false]);
+    for (const [state, hidden] of [['logging_in', true], ['character_list', false], ['queued', true], ['entering_game', true], ['disconnected', false]] as const) {
       // @ts-expect-error reaching into private events
       screen.client.events.onStateChange?.(state);
-      expect(button.hidden).toBe(true);
+      expect(corner.hidden).toBe(hidden);
     }
-    // @ts-expect-error reaching into private events
-    screen.client.events.onStateChange?.('disconnected');
-    expect(button.hidden).toBe(false);
     button.click();
     expect(change).toHaveBeenCalledOnce();
     screen.unmount();
@@ -604,6 +602,13 @@ describe('coming back', () => {
     mounted.characterSeen({ level: 12 });
   }
 
+  /** Out of the game, to the list. */
+  async function leaveGame() {
+    state('disconnected');
+    await Promise.resolve();
+    list('Ada', 'Bo');
+  }
+
   it('saves the login only when asked and only once it was right, and erases it at once', async () => {
     await firstTime(false);
     expect(JSON.stringify({ ...localStorage })).not.toContain('pw');
@@ -635,41 +640,49 @@ describe('coming back', () => {
     expect(localStorage.getItem('jamera.tv.password')).toBeNull();
   });
 
-  it('needs one press to play the last character again', async () => {
+  it('goes straight to the characters with a saved login, the last one selected', async () => {
     await firstTime(true);
     mounted.unmount();
     mount();
-    expect(role('welcome').hidden).toBe(false);
-    expect(root.querySelector('form')!.hidden).toBe(true);
-    expect(document.activeElement).toBe(role('continue'));
-    expect(role('continue').textContent).toBe('Continue as BoLevel 12');
-    role('continue').click();
     expect(login).toHaveBeenLastCalledWith('1', 'pw');
     list('Ada', 'Bo');
+    expect(document.activeElement?.textContent).toBe('BoLevel 12Last played');
+    (document.activeElement as HTMLElement).click();
     await Promise.resolve();
     expect(select).toHaveBeenLastCalledWith(char('Bo'));
   });
 
-  it('selects the last played one in the list and says nothing about premium', async () => {
-    await firstTime(true);
+  it('comes back to the characters after the game, also without a saved login', async () => {
+    await firstTime(false);
+    expect(login).toHaveBeenCalledTimes(1);
     state('disconnected');
-    role('choose').click();
+    await Promise.resolve();
+    expect(login).toHaveBeenCalledTimes(2);
     list('Ada', 'Bo');
     expect(document.activeElement?.textContent).toBe('BoLevel 12Last played');
     expect(role('characters').textContent).not.toMatch(/premium/i);
+    expect(role('forget').hidden).toBe(true);
     expect(select).toHaveBeenCalledTimes(1);
   });
 
-  it('goes to another account and back', async () => {
+  it('does not log in again when the page goes away', async () => {
     await firstTime(true);
+    mounted.unmount();
+    await Promise.resolve();
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs out to an empty form, and Back returns to the characters', async () => {
+    await firstTime(true);
+    await leaveGame();
+    role('to-login').click();
     state('disconnected');
-    role('other-account').click();
     expect(root.querySelector('form')!.hidden).toBe(false);
     expect([field('account').value, field('password').value]).toEqual(['', '']);
+    expect(localStorage.getItem('jamera.tv.password')).toBe('pw');
     mounted.back();
-    expect(role('welcome').hidden).toBe(false);
-    role('continue').click();
     expect(login).toHaveBeenLastCalledWith('1', 'pw');
+    expect(field('remember').checked).toBe(true);
   });
 
   it('does not start saving a password for someone who saved only the account name', () => {
@@ -685,8 +698,9 @@ describe('coming back', () => {
 
   it('asks the next account anew whether to save its password', async () => {
     await firstTime(true);
+    await leaveGame();
+    role('to-login').click();
     state('disconnected');
-    role('other-account').click();
     expect(field('remember').checked).toBe(false);
     expect(role('remember-note').hidden).toBe(true);
     field('account').value = '2';
@@ -697,26 +711,9 @@ describe('coming back', () => {
     expect(localStorage.getItem('jamera.tv.password')).toBe('pw');
   });
 
-  it('continues only as a character of the saved account', async () => {
-    await firstTime(true);
-    state('disconnected');
-    role('other-account').click();
-    field('account').value = '2';
-    field('password').value = 'second';
-    field('remember').click();
-    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    list('Cy');
-    mounted.unmount();
-    mount();
-    expect(role('welcome').hidden).toBe(true);
-    expect(field('account').value).toBe('2');
-  });
-
   it('tries again when the game server does not answer, with the same character', async () => {
     await firstTime(true);
-    state('disconnected');
-    role('choose').click();
-    list('Ada', 'Bo');
+    await leaveGame();
     root.querySelectorAll<HTMLButtonElement>('.characters button')[0].click();
     await Promise.resolve();
     state('entering_game');
@@ -737,31 +734,34 @@ describe('coming back', () => {
     const button = notice.appendChild(document.createElement('button'));
     document.body.appendChild(notice);
     button.focus();
-    state('disconnected');
-    expect(role('welcome').hidden).toBe(false);
+    await leaveGame();
+    expect(role('characters').hidden).toBe(false);
     expect(document.activeElement).toBe(button);
     notice.remove();
   });
 
-  it('erases the login from the welcome page', async () => {
+  it('forgets the login from below the characters', async () => {
     await firstTime(true);
-    mounted.unmount();
-    mount();
+    await leaveGame();
+    expect(role('forget').hidden).toBe(false);
     role('forget').click();
+    state('disconnected');
     expect(JSON.stringify({ ...localStorage })).not.toContain('pw');
-    expect(role('welcome').hidden).toBe(true);
     expect([field('account').value, field('password').value, field('remember').checked]).toEqual(['', '', false]);
     mounted.unmount();
     mount();
-    expect(role('welcome').hidden).toBe(true);
+    expect(root.querySelector('form')!.hidden).toBe(false);
+    expect(login).toHaveBeenCalledTimes(2);
   });
 
   it('asks again when another account is typed over the saved one', async () => {
-    await firstTime(true);
-    state('disconnected');
-    localStorage.removeItem('jamera.tv.character');
-    mounted.unmount();
     mount();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    field('remember').click();
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada');
+    state('disconnected');
     expect(field('remember').checked).toBe(true);
     field('account').value = '2';
     field('account').dispatchEvent(new Event('input', { bubbles: true }));
@@ -772,8 +772,6 @@ describe('coming back', () => {
     await firstTime(true);
     mounted.unmount();
     mounted = mountLoginScreen(root, { remember: { password: true }, proxyUrl: 'wss://other.example/ws' });
-    expect(role('welcome').hidden).toBe(true);
-    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     list('Ada', 'Bo');
     expect(role('characters').textContent).not.toContain('Last played');
   });
@@ -785,29 +783,28 @@ describe('coming back', () => {
     mounted.unmount();
     const paintOutfit = vi.fn();
     mounted = mountLoginScreen(root, { remember: { password: true }, paintOutfit });
-    expect(paintOutfit).toHaveBeenLastCalledWith(role('continue').querySelector('canvas'), look);
-    expect(role('continue').textContent).toBe('Continue as BoLevel 12');
-    role('choose').click();
     list('Ada', 'Bo');
     expect([...root.querySelectorAll('.characters .login-row')].map(row => row.textContent)).toEqual(['AdaNot played here yet', 'BoLevel 12Last played']);
+    expect(paintOutfit).toHaveBeenCalledWith(root.querySelector('.last-played canvas'), look);
+    // And once more for the town behind the page.
+    expect(paintOutfit).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), look, expect.any(Function));
   });
 
-  it('has a Back button for the mouse in the list', async () => {
+  it('has a Back button for the mouse in the empty form', async () => {
     await firstTime(true);
-    state('disconnected');
+    await leaveGame();
     expect(role('back').hidden).toBe(true);
-    role('choose').click();
-    list();
+    role('to-login').click();
+    state('disconnected');
     expect(role('back').hidden).toBe(false);
-    const leave = vi.spyOn(mounted.client, 'disconnect');
     role('back').click();
-    expect(leave).toHaveBeenCalled();
+    expect(login).toHaveBeenCalledTimes(3);
   });
 
   it('shows the form with the reason when the saved password is wrong now', async () => {
     await firstTime(true);
     state('disconnected');
-    role('continue').click();
+    await Promise.resolve();
     failure = { text: 'Account name or password is not correct.', refusal: 'final' };
     // @ts-expect-error reaching into private events
     mounted.client.events.onLoginError?.(failure.text);
@@ -820,10 +817,10 @@ describe('coming back', () => {
     expect(login).toHaveBeenCalledTimes(2);
   });
 
-  it('tries again by itself while the server is off, then goes on as asked', async () => {
+  it('tries again by itself while the server is off, then shows the characters', async () => {
     await firstTime(true);
     state('disconnected');
-    role('continue').click();
+    await Promise.resolve();
     state('disconnected');
     expect(role('reconnect-panel').hidden).toBe(false);
     expect(role('reconnect-panel').textContent).toContain('Cannot reach the server');
@@ -832,8 +829,7 @@ describe('coming back', () => {
     expect(role('reconnect-progress').textContent).toBe('Trying again by itself in 1 s.');
     vi.advanceTimersByTime(1000);
     list('Ada', 'Bo');
-    await Promise.resolve();
-    expect(select).toHaveBeenCalledTimes(2);
+    expect(role('characters').hidden).toBe(false);
     expect(role('reconnect-panel').hidden).toBe(true);
   });
 

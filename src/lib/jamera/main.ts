@@ -321,7 +321,7 @@ const fullScreen = bindFullScreen({
 let noticeOutfit = (): void => {};
 const login = mountLoginScreen(root, {
   // The page asks for it while this module still runs, before there is a pipeline.
-  paintOutfit: (canvas, look) => { void Promise.resolve().then(() => assetPipeline.withAtlas(atlas => drawPortrait(canvas, look, atlas))); },
+  paintOutfit: (canvas, look, painted) => { void Promise.resolve().then(() => assetPipeline.withAtlas(atlas => drawPortrait(canvas, look, atlas, painted))); },
   // Only the converted sets have one, and only where they are private.
   sceneUrl: PROFILE_INFO[profileVersion].loginScene ? import.meta.env.BASE_URL + activeVersion.assetsDir + '/' + LOGIN_SCENE : undefined,
   proxyUrl: server.url,
@@ -335,7 +335,8 @@ const login = mountLoginScreen(root, {
   ],
   savedLoginFor: second?.name,
   proxyProbe,
-  remember: tvMode ? { password: import.meta.env.MODE === 'tv' } : undefined,
+  // The build for a TV is for a private page, also in a browser.
+  remember: tvMode || import.meta.env.MODE === 'tv' ? { password: import.meta.env.MODE === 'tv', device: tvMode ? 'TV' : 'device' } : undefined,
   // A browser reports a controller only after its first button press: no button is named before (#852).
   buttonName: () => controller?.hasDevice ? controller.buttonName : null,
   clientVersion,

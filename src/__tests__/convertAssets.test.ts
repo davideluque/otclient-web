@@ -222,12 +222,12 @@ describe('convertAssets', () => {
   it('draws the town behind the login from the set and the map', async () => {
     const files = new Map<string, Uint8Array | string>();
     const plan = {
-      x: 9, y: 9, width: 4, height: 4, view: { width: 64, height: 64, from: [0, 0] as [number, number], to: [64, 64] as [number, number] },
+      x: 9, y: 9, width: 4, height: 4, view: { width: 64, height: 64, from: [0, 0] as [number, number], to: [64, 64] as [number, number] }, stage: [11, 10] as [number, number],
       walkers: [{ look: { lookType: 2, head: 0, body: 0, legs: 0, feet: 0 }, way: [[10, 10], [11, 10]] as [number, number][], stepMs: 500, restMs: 0, startMs: 0 }],
     };
     const emit = async (name: string, bytes: Uint8Array | string) => { files.set(name, bytes); };
     const scene = await makeLoginScene(out, server, plan, emit);
-    expect(scene).toMatchObject({ width: 128, height: 128, people: [{ width: 32, height: 32, path: [[1, 1], [2, 1]], stepMs: 500 }] });
+    expect(scene).toMatchObject({ width: 128, height: 128, stage: { x: 64, y: 56, order: orderAt(2, 1) }, people: [{ width: 32, height: 32, path: [[1, 1], [2, 1]], stepMs: 500 }] });
     // Standing and two steps, in all four directions.
     expect(scene.people[0].poses.map(row => row.length)).toEqual([3, 3, 3, 3]);
     // The hanging thing changes its picture and is drawn over whoever stands on its tile.
@@ -239,6 +239,7 @@ describe('convertAssets', () => {
     const png = files.get(scene.ground) as Buffer, rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
     expect([...rows.subarray(32 * 513 + 1 + 64 * 4, 32 * 513 + 1 + 64 * 4 + 4)]).toEqual([1, 50, 200, 255]);
     await expect(makeLoginScene(out, server, { ...plan, walkers: [{ ...plan.walkers[0], way: [[12, 10]] }] }, emit)).rejects.toThrow('Nobody can walk');
+    await expect(makeLoginScene(out, server, { ...plan, stage: [12, 10] }, emit)).rejects.toThrow('Nobody can walk');
   });
 
   it('reports what differs from the server', () => {

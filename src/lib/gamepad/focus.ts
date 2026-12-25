@@ -295,6 +295,15 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     const aside = item?.closest('[data-pad-aside]') ?? null;
     const near = vertical ? items.filter(other => (other.closest('[data-pad-aside]') ?? null) === aside) : items;
     const at = item ? near.indexOf(item) : -1, next = neighbour(near.map(item => rowOf(item).getBoundingClientRect()), at, action);
+    // Only what is marked as below comes after the last row, and up from there leads back to it.
+    const beyond = next !== at && near.length > 1 ? undefined
+      : action === Direction.South && !aside ? items.find(other => other.matches('[data-pad-below]'))
+        : action === Direction.North && item?.matches('[data-pad-below]') ? items.filter(other => !other.closest('[data-pad-aside]')).pop() : undefined;
+    if (beyond) {
+      if (fromPad) focusFromPad(scope, beyond); else beyond.focus();
+      follow(beyond);
+      return;
+    }
     if (vertical && (next === at || near.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
     if (fromPad) focusFromPad(scope, near[next]); else near[next].focus();
     follow(near[next]);

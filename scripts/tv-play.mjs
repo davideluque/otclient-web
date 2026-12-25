@@ -239,7 +239,7 @@ async function main() {
   }
   const missingFirst = (text) => {
     if (!otherUp) fail(text);
-    say(browser ? '•' : '!', browser ? `${text} The game opens on ${other.name}.` : `${text} You can play on ${other.name}: choose it under "Server" on the login screen.`);
+    say(browser ? '•' : '!', browser ? `${text} The game opens on ${other.name}.` : `${text} You can play on ${other.name}.`);
   };
   const otUp = async () => (await Promise.all(otPorts.map((p) => answers(env.OT_HOST, p)))).every(Boolean);
   const startOt = async () => {

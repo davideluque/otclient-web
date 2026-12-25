@@ -11,9 +11,11 @@ const TILE = 32;
 export interface LoginScene {
   /** Stands still from now on and costs nothing; its last picture stays. */
   stop(): void;
+  /** Puts the selected character on its place, or takes it away. */
+  stand(figure: HTMLCanvasElement | null): void;
 }
 
-interface Sprite { cut: Cut; x: number; y: number; width: number; height: number; order: number }
+interface Sprite { from?: HTMLCanvasElement; cut: Cut; x: number; y: number; width: number; height: number; order: number }
 
 /** Where someone is after `ms`: to the end of the way, a rest, back, a rest. */
 export function personAt(person: LoginPerson, ms: number): Sprite {
@@ -68,15 +70,17 @@ export async function startLoginScene(host: HTMLElement, url: string, wanted: ()
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', { alpha: false });
   if (!context || !wanted()) return null;
-  const { width, height, view, props, people } = scene, [ground, roof, light, sprites] = pictures;
+  const { width, height, view, props, people, stage } = scene, [ground, roof, light, sprites] = pictures;
   canvas.width = width;
   canvas.height = height;
 
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const startedAt = performance.now();
+  let standing: Sprite | null = null;
   const things = (ms: number): Sprite[] => [
     ...props.map(prop => ({ ...prop, cut: prop.frames[Math.floor(ms / prop.frameMs) % prop.frames.length] })),
     ...people.map(person => personAt(person, ms)),
+    ...standing ? [standing] : [],
   ];
   function paint(all: readonly Sprite[], x: number, y: number, w: number, h: number): void {
     const c = context as CanvasRenderingContext2D;
@@ -86,7 +90,7 @@ export async function startLoginScene(host: HTMLElement, url: string, wanted: ()
     c.clip();
     c.drawImage(ground, x, y, w, h, x, y, w, h);
     for (const s of all) {
-      if (s.x < x + w && x < s.x + s.width && s.y < y + h && y < s.y + s.height) c.drawImage(sprites, s.cut[0], s.cut[1], s.width, s.height, s.x, s.y, s.width, s.height);
+      if (s.x < x + w && x < s.x + s.width && s.y < y + h && y < s.y + s.height) c.drawImage(s.from ?? sprites, s.cut[0], s.cut[1], s.width, s.height, s.x, s.y, s.width, s.height);
     }
     c.drawImage(roof, x, y, w, h, x, y, w, h);
     c.globalCompositeOperation = 'multiply';
@@ -137,6 +141,14 @@ export async function startLoginScene(host: HTMLElement, url: string, wanted: ()
   if (!still) frame = requestAnimationFrame(tick);
 
   return {
+    stand(figure) {
+      if (!stage) return;
+      const before = standing;
+      standing = figure && { from: figure, cut: [0, 0], x: Math.round(stage.x - figure.width / 2), y: stage.y - figure.height, width: figure.width, height: figure.height, order: stage.order };
+      shown = things(still ? 0 : drawnAt - startedAt);
+      const order = inOrder(shown);
+      for (const s of [before, standing]) if (s) paint(order, s.x, s.y, s.width, s.height);
+    },
     stop() {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', fit);

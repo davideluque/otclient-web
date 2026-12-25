@@ -103,7 +103,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(settings.locator('.settings-group:visible')).toHaveText(['Controls','Buttons','Troubleshooting']);
     await tapStick(page,13); await tapStick(page,13);
     await expect(selected(settings)).toContainText('R3 picks the target');
-    await expect(settings.locator('.settings-help .gp-key')).toHaveText(['R3','L3','R3','R3','L3']);
+    await expect(settings.locator('.settings-help .gp-key')).toHaveText(['R3','L3']);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-controller-'+width+'.png')});
     // A list longer than the panel follows the selection and fades where it goes on.
@@ -117,7 +117,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.screenshot({path:info.outputPath('settings-controller-end-'+width+'.png')});
 
     await tap(page,5);
-    await expect(selected(settings)).toContainText('Music');
+    await expect(selected(settings)).toContainText('Play music');
     await page.screenshot({path:info.outputPath('settings-sound-'+width+'.png')});
     await tap(page,5);
     await expect(selected(settings)).toContainText('Show FPS and ping');
@@ -242,13 +242,13 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await openRow('Restore standard controls');
     await openRow('Test buttons');
     await press(page,4); await press(page,15);
-    const tester = await inFront('Test buttons','Options○together: close');
+    const tester = await inFront('Test buttons','Options○together: Close');
     await expect(tester.locator('.down')).toHaveText(['L1','D-pad right']);
     await shot('tester');
     await press(page,4,false); await press(page,15,false);
     await press(page,9); await tap(page,1); await press(page,9,false);
     await expect(tester).toHaveCount(0);
-    await expect(settings.locator('.settings-help')).toContainText('See what the game receives');
+    await expect(settings.locator('.settings-help')).toContainText('See if every button works');
     await openRow('Edit hotkeys');
     const editor = await inFront('Hotkeys','○Back✕Select');
     await shot('spells');
@@ -342,7 +342,7 @@ test('a pad calibrated without shoulder buttons reaches every section with the D
   await enterGame(page,true);
   const settings = await openWithPad(page);
   await expect(settings.locator('.settings-tabs .gp-key')).toHaveCount(0);
-  await expect(settings.locator('.settings-step')).toHaveText(['←','→']);
+  await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
   await tapStick(page,12);
   await expect(tab(settings,'Combat')).toBeFocused();
   for (const name of ['Display','Controller']) { await tapStick(page,15); await expect(tab(settings,name)).toBeFocused(); }

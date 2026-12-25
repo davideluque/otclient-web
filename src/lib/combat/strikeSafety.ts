@@ -28,7 +28,7 @@ export const heldBackText = (player: WorldCreature): string => `Secure mode: ${p
 export function secureModeHint(on: boolean, spares: boolean): string {
   if (!on) return 'You can hit every player except your party and guild, also with area spells. You get a skull.';
   return spares ? 'You hit only players who attacked you first.'
-    : 'You cannot attack players. But your area spells still hit them, and you get a skull.';
+    : 'You cannot attack players without a skull. But your area spells still hit them, and you get a skull.';
 }
 
 /** North, east, south, west, as on the wire. */

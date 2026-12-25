@@ -21,7 +21,8 @@ export function openInputTester(returnTo: HTMLElement | undefined, hold: { get()
   last.className = 'pad-tester-last';
   last.textContent = 'Press or hold any button.';
   const out = panel.el.appendChild(document.createElement('output'));
-  const down = new Map<Button, { since: number; ring: SVGElement | null }>();
+  /** `ms`: how long it was seen down. The game counts the same way, not up to the look that finds it released. */
+  const down = new Map<Button, { since: number; ms: number; ring: SVGElement | null }>();
   function drawNames() {
     down.clear();
     keys.replaceChildren(...buttons.map(button => {
@@ -51,20 +52,20 @@ export function openInputTester(returnTo: HTMLElement | undefined, hold: { get()
   function press(name: Button, key: HTMLElement, now: number) {
     const held = down.get(name);
     if (!held) {
-      down.set(name, { since: now, ring: null });
+      down.set(name, { since: now, ms: 0, ring: null });
       if (name === 'left' || name === 'right') stepDuration(name === 'left' ? -1 : 1);
       return;
     }
-    const ms = now - held.since;
+    const ms = held.ms = now - held.since;
     if (ms > RING_MS && !held.ring) held.ring = drawRing(key, Math.max(1, hold.get() - RING_MS), ms - RING_MS);
     if (ms >= hold.get()) tell(name, ms);
   }
-  function release(name: Button, now: number) {
+  function release(name: Button) {
     const held = down.get(name);
     if (!held) return;
     held.ring?.remove();
     down.delete(name);
-    tell(name, now - held.since);
+    tell(name, held.ms);
   }
   function tell(name: Button, ms: number) {
     const text = buttonName(name) + ' · ' + pressKind(ms, hold.get()) + ' · ' + (ms / 1000).toFixed(1) + ' s';
@@ -75,7 +76,7 @@ export function openInputTester(returnTo: HTMLElement | undefined, hold: { get()
       const name = (key as HTMLElement).dataset.button as Button, pressed = !!snapshot?.pressed.has(name);
       key.classList.toggle('down', pressed);
       key.setAttribute('aria-label', buttonName(name) + (pressed ? ' pressed' : ' released'));
-      if (pressed) press(name, key as HTMLElement, now); else release(name, now);
+      if (pressed) press(name, key as HTMLElement, now); else release(name);
     }
     const at = (stick: Snapshot['left']) => stick.map(n => n.toFixed(2)).join(', ');
     const text = snapshot ? 'Left stick: ' + at(snapshot.left) + ' · Right stick: ' + at(snapshot.right)

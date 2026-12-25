@@ -268,7 +268,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let closedGame: ReturnType<typeof dialog> | null = null;
   let wizard: ReturnType<typeof calibrate> | null = null;
   let tester: ReturnType<typeof openInputTester> | null = null;
-  function showTester(returnTo?: HTMLElement) { tester?.close(); tester = openInputTester(returnTo, { get: () => holdMs, set: ms => { holdMs = ms; saveHoldMs(ms); } }); }
+  function showTester(returnTo?: HTMLElement, holdChanged?: () => void) {
+    tester?.close();
+    tester = openInputTester(returnTo, { get: () => holdMs, set: ms => { holdMs = ms; saveHoldMs(ms); holdChanged?.(); } });
+  }
   let scope: HTMLElement | null = null;
   let dirty = true;
   const arrowKeys = ['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];

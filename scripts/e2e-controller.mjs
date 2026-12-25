@@ -513,7 +513,7 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   checkpoint('Dismiss the tester and navigate to calibration');
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  await tap(page,13); await tap(page,13); // Past the tip, to what helps when something is wrong.
+  await tap(page,13); // To what helps when something is wrong.
   await expect(page.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
   await tap(page,0);
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();

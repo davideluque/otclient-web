@@ -644,7 +644,7 @@ const login = mountLoginScreen(root, {
           options:HOLD_CHOICES.map(ms => ({value:ms, label:ms / 1000 + ' s'})),
           get:()=>controller?.holdMs ?? DEFAULT_HOLD_MS, set:(ms:number)=>controller?.changeHoldMs(ms)},
         {kind:'action' as const, group:'Buttons', label:'Test buttons',hint:'See if every button works, and try the hold duration.',
-          run:(button:HTMLButtonElement)=>controller?.showTester(button)},
+          run:(button:HTMLButtonElement)=>controller?.showTester(button, () => settingsPane?.refresh())},
         {kind:'action' as const, group:'Troubleshooting', label:'Calibrate controller',hint:'For a button or stick that does the wrong thing.',
           run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
         {kind:'action' as const, group:'Troubleshooting', label:'Restore standard controls',hint:'Removes your calibration.',

@@ -3,7 +3,7 @@ import { keyBadge } from '../ui/gamePanel';
 import { createIcon } from '../ui/icon';
 import { parseHotkey } from '../hotkey';
 import { spellIconUrl, spellSymbol } from '../spells';
-import { emptySetHint, spellSetsTip } from '../controllerHints';
+import { attackTip, emptySetHint, spellSetsTip } from '../controllerHints';
 import { actionIconUrl } from './actionIcons';
 import { namedAction } from './actions';
 import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
@@ -65,7 +65,10 @@ function flag(el: HTMLElement, name: string, on: boolean) {
   if (el.dataset[name] !== value) el.dataset[name] = value;
 }
 
-export function createControllerHUD(parent: HTMLElement = document.body, controls?: () => string | undefined) {
+/** Which one-time tip shows: the spell sets (#695) or the first fight. */
+type Tip = boolean | 'attack';
+
+export function createControllerHUD(parent: HTMLElement = document.body, controls?: () => string | undefined, nextTarget?: () => string | undefined) {
   const el = document.createElement('aside');
   el.className = 'controller-hud';
   el.dataset.layer = '0';
@@ -108,7 +111,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   let family = activeFamily();
   let drawnLayer = -1;
   let drawnSets = '';
-  let tipShown = false;
+  let tipShown: Tip = false;
   let promptText = '';
   let lootShown = '';
   let r3Text = '';
@@ -198,12 +201,13 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     flag(slot.el, 'cooling', cooling);
   }
 
-  function showTip(show: boolean) {
+  function showTip(show: Tip) {
     if (show === tipShown && (!show || tip.dataset.family === family)) return;
     tipShown = show;
-    tip.hidden = !show;
+    const text = show === 'attack' ? attackTip(nextTarget?.()) : show ? spellSetsTip(buttonName, controls?.()) : null;
+    tip.hidden = !text;
     tip.dataset.family = family;
-    tip.textContent = show ? spellSetsTip(buttonName, controls?.()) : '';
+    tip.textContent = text ?? '';
   }
 
   /** The button before the dot becomes a badge, the action after it stays text; the dot stays for screen readers. */
@@ -256,7 +260,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     note.append(label);
     return { badge, remove: () => note.remove() };
   },
-  /** The one-time spell sets tip (#695); false hides it. */
+  /** The one-time tips: true for the spell sets (#695), 'attack' for the first fight; false hides them. */
   tip: showTip,
   /** Called every frame; touches the page only where something changed. */
   update(layer: number, bindings: readonly string[], cooldown: (s: string) => number, now: number, state?: HudState) {
@@ -278,6 +282,6 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     });
     // A set with nothing in it says where to fill it.
     if (empty.hidden !== filled) empty.hidden = filled;
-    if (tipShown && tip.dataset.family !== family) showTip(true);
+    if (tipShown && tip.dataset.family !== family) showTip(tipShown);
   }, destroy: () => el.remove() };
 }

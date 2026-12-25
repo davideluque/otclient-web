@@ -19,6 +19,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.addInitScript(words => {
     if (!sessionStorage.getItem('seeded')) {
       sessionStorage.setItem('seeded','1');
+      localStorage.setItem('jamera.controller.attackTip','seen'); // Else it takes the place of this one.
       localStorage.setItem('jamera.controllerSpells', JSON.stringify(words));
     }
   }, spells);
@@ -104,10 +105,11 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   const settings = page.locator('.settings-pane.open');
   await settings.getByRole('tab',{name:'Controller',exact:true}).click();
-  await settings.getByRole('button',{name:'Show the hotkey tip again'}).click();
+  await settings.getByRole('button',{name:'Show the tips again'}).click();
   await expect(tip).toBeHidden();
   await tap(page,OPTIONS);
   await expect(settings).toHaveCount(0);
-  await expect(tip).toBeVisible();
+  // With the Rat still in view, the tip for the first fight comes first.
+  await expect(tip).toHaveText(/^(Press L3 to attack the nearest monster|Hold L1, L2 or both for more hotkeys)\./);
   expect(errors).toEqual([]);
 });

@@ -88,9 +88,10 @@ export function bindContainers(
       onItemTap: (cid, slot, item) => {
         const from = containerSlotPosition(cid, slot);
         const count = item.count ?? 1;
+        const use = carriedItemUse(client, { position: from, thingId: item.id, stackPos: slot },
+          opts.isContainer?.(item.id) === true, () => cid, count);
         const actions: ActionSheetAction[] = [
-          carriedItemUse(client, { position: from, thingId: item.id, stackPos: slot },
-            opts.isContainer?.(item.id) === true, () => cid),
+          ...(use ? [use] : []),
           {
             // The move target is the backpack *equipment slot*: with a
             // backpack equipped the server's queryDestination forwards

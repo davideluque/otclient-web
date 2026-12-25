@@ -84,12 +84,12 @@ export function bindInventory(
           sheet?.close();
           const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
           const backpack = wireSlot === PLAYER_BACKPACK_SLOT;
-          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, () => nextContainerId(backpack, itemId));
+          const use = carriedItemUse(client, from, backpack || isContainer?.(itemId) === true, () => nextContainerId(backpack, itemId), count);
           if (backpack) {
-            use.onSelect();
+            use?.onSelect();
             return;
           }
-          const actions: ActionSheetAction[] = [use, {
+          const actions: ActionSheetAction[] = [...(use ? [use] : []), {
             // Targeting the backpack equipment slot puts the item
             // inside the equipped backpack (queryDestination). The
             // fromStackpos of an inventory thing is the slot number

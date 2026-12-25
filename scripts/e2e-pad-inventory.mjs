@@ -72,7 +72,7 @@ test('carry everything with the controller', async ({page}) => {
 
   // Choose 35 of the forty with L2, pick them up and change your mind.
   for (let i = 0; i < 5; i++) await tap(page,L2);
-  await expect(screen.locator('output')).toHaveText('Selected: 35 of 40');
+  await expect(screen.locator('output')).toHaveText('35 / 40');
   await pickUp(page);
   if (process.env.SHOT) await page.screenshot({path:process.env.SHOT.replace('.png','-carry.png')});
   await tap(page,B); // Cancel keeps everything where it was.
@@ -264,16 +264,16 @@ test('a controller without L2 and R2 chooses how much of a pile from More (#781)
   const screen = page.locator('.inventory-screen');
   await tap(page,TOUCHPAD);
   const amount = screen.locator('output');
-  await expect(amount).toHaveText('Selected: 40 of 40');
+  await expect(amount).toHaveText('40 / 40');
   await expect(screen.locator('.gp-stepper .gp-key')).toHaveCount(0); // No names of buttons this pad does not have.
   await tap(page,3); // △ More
   await select(page,'.action-sheet-backdrop','Select half (20)');
-  await expect(amount).toHaveText('Selected: 20 of 40');
+  await expect(amount).toHaveText('20 / 40');
   await page.screenshot({path:info.outputPath('amount-without-triggers.png')});
   await tap(page,3);
   await expect(page.locator('.action-sheet')).toContainText('Select all (40)');
   await select(page,'.action-sheet-backdrop','Select 1');
-  await expect(amount).toHaveText('Selected: 1 of 40');
+  await expect(amount).toHaveText('1 / 40');
   await pickUp(page);
   await expect(screen.locator('.inv-cell.selected .inv-item:not(.carried) b')).toHaveText('39'); // One is in the hand.
 });

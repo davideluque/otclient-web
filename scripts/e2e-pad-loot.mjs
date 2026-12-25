@@ -296,11 +296,19 @@ test('while playing with a body open, holding Circle closes it and a tap casts (
   await short(page,1);
   await expect.poll(casts).toBe(before + 2);
   await expect(windows).toHaveCount(1);
+  // The ring lives for one second, which a slow machine can spend between two looks: the page notes it.
+  await page.evaluate(() => {
+    window.ringSeen = false;
+    new MutationObserver(() => {
+      const ring = document.querySelector('.pad-loot-close .hold-ring');
+      if (ring && ring.getBoundingClientRect().width > 0) window.ringSeen = true;
+    }).observe(document.body,{childList:true,subtree:true});
+  });
   await press(page,1);
   try {
-    await expect(offer.locator('.hold-ring')).toBeVisible();
     await page.screenshot({path:info.outputPath('hold-to-close.png')});
     await expect(windows).toHaveCount(0);
+    expect(await page.evaluate(() => window.ringSeen)).toBe(true);
   } finally { await press(page,1,false); }
   expect(await casts()).toBe(before + 2);
 });

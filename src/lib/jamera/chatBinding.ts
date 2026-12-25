@@ -60,6 +60,8 @@ export interface ChatBindingOptions {
    * nothing hands it the reply.
    */
   channelLists?: ChannelListRequests;
+  /** Does an NPC stand close enough to hear the player? */
+  npcNear?: () => boolean;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
   /** Casts a quick-chat spell button through the same checks as a hotkey (cooldown, secure mode). */
@@ -79,6 +81,7 @@ export function bindChat(
   // Server tabs appear when the server confirms a join (0xAC), so a refused
   // login join (e.g. Trade for a player without vocation) shows no dead tab.
   const manager = new ChatManager();
+  if (opts.npcNear) manager.npcNear = opts.npcNear;
 
   const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
     try {

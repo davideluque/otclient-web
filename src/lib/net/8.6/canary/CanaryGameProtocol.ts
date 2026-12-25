@@ -4,7 +4,7 @@ import type {
   PlayerProtocol, ProtocolConfig, QuestProtocol, ShopProtocol, TextWindowProtocol,
 } from '../../common/types';
 import { GameProtocol } from '../GameProtocol';
-import { isMoveRefusal } from '../chatProtocol';
+import { buildSayToNpcPacket, isMoveRefusal } from '../chatProtocol';
 import { createMapReaders } from '../mapParser';
 import { buildChoiceAnswer, parseChoiceWindow } from './choiceWindowProtocol';
 import { parseCreature, parseCreatureOutfit } from './creatureParser';
@@ -68,6 +68,7 @@ export class CanaryGameProtocol extends GameProtocol {
     this.outfits = { ...this.outfits, parseWindow: parseOutfitWindow };
     this.chat = {
       ...this.chat,
+      buildSayToNpc: buildSayToNpcPacket,
       isMoveRefusal: (kind, text) => isMoveRefusal(kind, text) || kind === 'statusSmall' && OWN_MOVE_REFUSALS.has(text),
     };
   }

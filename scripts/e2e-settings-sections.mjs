@@ -276,8 +276,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Quick phrases','✕Select○Back');
     await shot('phrases');
     await select(page,'[data-pad-dialog]','Phrase text');
-    const keyboard = await inFront('Phrase text','□Delete△SpaceOptionsDone○Cancel');
-    await tap(page,0); await tap(page,3); await tap(page,0);
+    const keyboard = await inFront('Phrase text','□Delete, hold: Delete allL1CapitalsL2SymbolsR1Space△OptionsDone○Back');
+    await tap(page,0); await tap(page,5); await tap(page,0);
     await expect(keyboard.locator('output')).toHaveText('1 1');
     await tap(page,2);
     await expect(keyboard.locator('output')).toHaveText('1 ');

@@ -34,6 +34,7 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
+import { sayAloud } from '../chat/ChatUI';
 import { npcsInEarshot } from '../npcEarshot';
 import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
@@ -41,6 +42,9 @@ import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minima
 import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
+import { bindQuestLog, type QuestLogHandle } from '../questLog';
+import { bindChoiceWindows } from '../choiceWindow';
+import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
 import { loadSpellSlots, saveSpellSlots } from '../spells';
@@ -79,7 +83,7 @@ import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } fr
 import { startPlaytest } from '../playtest/session';
 import { padInput } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
-import { isWornBackpackPosition } from '../net/common/virtualPosition';
+import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
 import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
@@ -153,11 +157,17 @@ function loadController(firstPad?: number) {
     controller = mountController(tvMode, () => login.back(), text => {
       // Controller phrases can carry a typed /pt verdict; keep it local.
       if (teardownChat?.manager.handleLocalCommand(text)) return;
-      login.client.send(login.client.getProtocol().chat.buildSay(text));
+      const { client } = login, protocol = client.getProtocol();
+      if (teardownChat) sayAloud(teardownChat.manager, protocol, packet => client.send(packet), text);
+      else client.send(protocol.chat.buildSay(text));
     },
     () => teardownChat?.presentation.openFull(),
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
-    () => settingsPane?.refresh(), {firstPad, inputChanged: updateBigScreen, openMap, closeMap});
+    () => settingsPane?.refresh(), {sayToNpc: text => {
+      if (teardownChat?.manager.handleLocalCommand(text)) return;
+      const { chat } = login.client.getProtocol();
+      login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
+    }, firstPad, inputChanged: updateBigScreen, openMap, closeMap});
     if (teardownCombat) { controller.enter(teardownCombat); bindPadWorld?.(); controller.stampMenu(); }
     updateBigScreen();
     settingsPane?.refresh();
@@ -191,7 +201,13 @@ const server = { ...ownServer, ...second && { url: secondServerUrl(second, windo
 const servers = serverOptions(ownServer, versionName(PROFILE_INFO[ownProfileVersion()].wireVersion),
   secondServer && { name: secondServer.name, chosen: second !== null });
 let tvSettings: Explained<SettingsChoice>[] = [];
-let soundSettings: ReturnType<typeof bindSoundSettings> | undefined;
+/** Where the music plays: the world the player is in, or null on the login screen. */
+let musicWorld: { world: GameWorld; name: string } | null = null;
+// One player from the first page to the last, so that a track can go on through the login.
+const soundSettings = bindSoundSettings(
+  tvMode, () => musicWorld && { x: musicWorld.world.playerX, y: musicWorld.world.playerY, z: musicWorld.world.playerZ },
+  () => musicWorld?.name ?? '', () => settingsPane?.refresh(), () => controller !== null,
+);
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
   void import('../tv/setup').then(({ configureTV }) => { tvSettings = configureTV(); });
@@ -308,8 +324,7 @@ const login = mountLoginScreen(root, {
     placeOwner = null;
     noticeOutfit();
     noticeOutfit = () => {};
-    soundSettings?.destroy();
-    soundSettings = undefined;
+    musicWorld = null; // Back to the login screen's music.
     if (!logoutIntent?.pending && !diedThisSession && !removedThisSession) {
       // The login screen has just become visible. Keep its recovery actions together.
       recordFailure('Connection unavailable');
@@ -365,7 +380,10 @@ const login = mountLoginScreen(root, {
     teardownBattle = null;
     teardownVip?.destroy();
     teardownVip = null;
+    quiver?.destroy(); quiver = null;
     outfits?.destroy(); outfits = null;
+    questLog?.destroy(); questLog = null;
+    choiceWindows?.destroy(); choiceWindows = null;
     spellCustomizer?.destroy();
     spellCustomizer = null;
     teardownCombatModes?.destroy();
@@ -420,12 +438,7 @@ const login = mountLoginScreen(root, {
     window.clearInterval(placeTimer);
     placeTimer = window.setInterval(savePlacePicture, PLACE_SAVE_MS);
     const world = bindGameWorld(client);
-    // A re-entry without a leave in between must not leave the old player running.
-    soundSettings?.destroy();
-    soundSettings = bindSoundSettings(
-      tvMode, () => ({x: world.playerX, y: world.playerY, z: world.playerZ}),
-      character?.worldName ?? '', () => settingsPane?.refresh(), () => controller !== null,
-    );
+    musicWorld = { world, name: character?.worldName ?? '' };
     teardownSelfRemoval?.();
     teardownSelfRemoval = bindSelfRemoval(world, () => {
       removedThisSession = true;
@@ -443,12 +456,15 @@ const login = mountLoginScreen(root, {
       text => teardownChat?.showGameMessage('statusSmall', text));
     controller?.enter(teardownCombat);
     teardownChat?.destroy();
+    const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
+      world.getAllCreatures(), client.getProtocol().creature.isNpcId);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: text => controller?.refuseLoot(text),
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       channelLists,
+      npcNear: () => npcsAround().length > 0,
       buttonName: () => controller?.buttonName ?? null,
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
@@ -461,12 +477,15 @@ const login = mountLoginScreen(root, {
       if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
       return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
     };
-    const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true;
+    const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true || quiver?.isQuiver(id) === true;
     const isRotatable = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Rotatable) === true;
     teardownInventory = bindInventory(client, document.body, {
       isContainer,
       isRotatable,
-      nextContainerId: (wornBackpack) => teardownContainers ? teardownContainers.manager.nextFreeId(false, wornBackpack) : null,
+      nextContainerId: (wornBackpack, itemId) => {
+        const manager = teardownContainers?.manager;
+        return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
+      },
       // Lazy atlas read: the bundle may still be loading when the pane
       // binds; slots re-render on every 0x78, so thumbnails appear as
       // soon as the atlas exists.
@@ -492,6 +511,17 @@ const login = mountLoginScreen(root, {
       armTrade: (from) => teardownInteractions?.armTrade(from),
     });
     teardownContainers.closeLeftovers();
+    quiver?.destroy();
+    const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
+    quiver = bindQuiver({
+      containers: teardownContainers.manager,
+      worn: slot => teardownInventory?.items.get(slot),
+      subscribeWorn: teardownInventory.subscribeItems,
+      open: (item, id) => sendUnasked(client.getProtocol().actions.buildUseItem(inventorySlotPosition(QUIVER_SLOT), item.id, QUIVER_SLOT, id)),
+      close: id => { sendUnasked(client.getProtocol().containers.buildClose(id)); teardownContainers?.manager.markClosing(id); },
+      changed: left => teardownStats?.setAmmunition(left),
+      empty: () => teardownChat?.showGameMessage('warning', 'Your quiver is empty.'),
+    });
     teardownShop?.destroy();
     teardownShop = bindShop(client, document.body, {
       // Same lazy atlas read as the container pane above.
@@ -499,8 +529,7 @@ const login = mountLoginScreen(root, {
       // Button names come from the controller once it has loaded, never imported up front.
       buttonName: () => controller?.buttonName ?? null,
       capacity: () => teardownStats?.capacity ?? null,
-      npcName: () => shopkeeper.name(npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
-        world.getAllCreatures(), client.getProtocol().creature.isNpcId)),
+      npcName: () => shopkeeper.name(npcsAround()),
     });
     teardownStats?.destroy();
     teardownMinimap?.destroy();
@@ -517,6 +546,11 @@ const login = mountLoginScreen(root, {
     teardownVip = bindVip(client);
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
+    questLog?.destroy();
+    questLog = bindQuestLog(client, () => controller?.buttonName ?? null);
+    choiceWindows?.destroy();
+    choiceWindows = bindChoiceWindows(client, () => controller?.buttonName ?? null,
+      () => logoutIntent?.request()); // Coming back at once would wake the character.
 
     teardownStatus?.destroy();
     teardownStatus = bindStatus(client);
@@ -700,6 +734,7 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Outfit', group: 'character', onSelect: () => outfits?.request() },
+      { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);
         controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null);
@@ -1123,11 +1158,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               capacity: () => teardownStats?.capacity ?? null,
               visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),
               needsTarget: id => attr(id, DatAttr.MultiUse) === true,
-              isContainer: id => attr(id, DatAttr.Container) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
+              isContainer: id => attr(id, DatAttr.Container) === true || quiver?.isQuiver(id) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
               wornIn: id => {
                 const slot = attr(id, DatAttr.Cloth);
                 // 0 is a two-handed weapon: it goes in the weapon hand.
-                return typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
+                const usual = typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
+                return quiver ? quiver.wornIn(id, usual) : usual;
               },
               nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
             });
@@ -1465,7 +1501,10 @@ function loadedPart(world: GameWorld, route: WalkDirection[]): WalkDirection[] {
 let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;
+let quiver: QuiverHandle | null = null;
 let outfits: ReturnType<typeof bindOutfits> | null = null;
+let questLog: QuestLogHandle | null = null;
+let choiceWindows: ReturnType<typeof bindChoiceWindows> | null = null;
 let teardownVip: VipBindingHandle | null = null;
 let spellCustomizer: SpellCustomizerHandle | null = null;
 let teardownCombatModes: CombatModesBindingHandle | null = null;

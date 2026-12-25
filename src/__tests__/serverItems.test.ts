@@ -19,3 +19,16 @@ it('other profiles take the asset set as it is', async () => {
   const items = await itemsOn('860');
   expect(items.map(item => [item.id, item.attrs.has(DatAttr.Stackable)])).toEqual([[51380, false], [100, false], [53162, false]]);
 });
+
+it('beds can be used on Canary only, and have a name', async () => {
+  const usesOn = async (profile: string) => {
+    vi.stubEnv('VITE_CLIENT_VERSION', profile);
+    vi.resetModules();
+    const { withServerUses } = await import('../lib/serverItems');
+    return withServerUses({ useableIds: new Set([5]), itemNames: new Map([[5, 'lever']]) });
+  };
+  const canary = await usesOn('860-canary');
+  expect([5, 693, 694, 2510].map(id => canary.useableIds.has(id))).toEqual([true, false, true, true]);
+  expect([canary.itemNames.get(5), canary.itemNames.get(694)]).toEqual(['lever', 'bed']);
+  expect((await usesOn('860')).useableIds.has(694)).toBe(false);
+});

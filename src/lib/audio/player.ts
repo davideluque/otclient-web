@@ -2,9 +2,11 @@ import { createSoundOutput } from '../jamera/soundOutput';
 import type { WirePosition } from '../net/common/types';
 import { fade, moodAt, watchMood, type Mood, type Zone } from './music';
 
+/** The fade takes two seconds, and the timer that starts it looks four times a second. */
+const LOOP_SECONDS = 2.5;
 interface Track {file:string; credit:string}
 type Playlists = Record<Mood,Track[]>;
-export function startMusic(position:() => WirePosition, volume:() => number, world:string, credit:(text:string)=>void,
+export function startMusic(position:() => WirePosition | null, volume:() => number, world:() => string, credit:(text:string)=>void,
   controller: boolean | (() => boolean) = false, output = createSoundOutput(false), blocked = () => {}) {
   const base = new URL('audio/',document.baseURI);
   const abort = new AbortController();
@@ -13,6 +15,13 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
   const queues = new Map<Mood,Track[]>();
   let playlists: Playlists | undefined;
   let zones: Zone[] = [];
+  let zonesOf = '';
+  /** The towns are still on their way: without them a town would sound like the wilderness. */
+  let waiting = false;
+  let failed = false;
+  let worlds: Record<string,string> = {};
+  /** The file being heard. */
+  let playing = '';
   let active: Channel | null = null;
   let incoming: Channel | null = null;
   let mood: Mood | null = null;
@@ -44,10 +53,18 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     if (document.hidden) channels.forEach(c => c.el.pause());
     else resume();
   }
-  function play(next:Mood) {
+  /** `again`: from the start, also when it is the same track. */
+  function play(next:Mood, again = false) {
     if (!playlists || disposed) return;
     clearTimeout(gap); cancelFade?.(); cancelFade = null;
     mood = next;
+    // The music of the new place is already playing: it goes on.
+    if (active && !again && playlists[next]?.some(track => track.file === playing)) {
+      const heard = active, from = heard.level;
+      heard.el.onended = () => ended(heard); // A fade that was cancelled had taken it away.
+      if (from < 1) cancelFade = fade(fraction => { heard.level = from+(1-from)*fraction; refreshVolume(); },() => { cancelFade = null; });
+      return;
+    }
     if (incoming) { silence(incoming); incoming = null; }
     const old = active;
     if (!old) { start(next); return; }
@@ -64,6 +81,13 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
   }
   function silence(c:Channel) {
     c.el.onplaying = null; c.el.onended = null; c.el.onerror = null; c.el.pause();
+  }
+  function ended(c:Channel) {
+    if (c !== active || incoming) return;
+    cancelFade?.(); cancelFade = null;
+    active = null;
+    // The world has quiet moments between two tracks, the login screen has not.
+    gap = setTimeout(() => { if (mood) play(mood); },mood === 'login' ? 0 : 12000+Math.random()*18000);
   }
   function start(next:Mood) {
     if (!playlists || disposed) return;
@@ -99,39 +123,56 @@ export function startMusic(position:() => WirePosition, volume:() => number, wor
     c.el.onplaying = () => {
       if (disposed || incoming !== c) return;
       incoming = null; active = c; c.el.onplaying = null;
+      playing = track.file;
       credit(track.credit);
       cancelFade = fade(fraction => { c.level = fraction; refreshVolume(); },() => { cancelFade = null; });
     };
-    c.el.onended = () => {
-      if (c !== active || incoming) return;
-      cancelFade?.(); cancelFade = null;
-      active = null;
-      gap = setTimeout(() => { if (mood) play(mood); },12000+Math.random()*18000);
-    };
+    c.el.onended = () => ended(c);
     resume();
   }
   const watcher = watchMood(play);
+  async function read(path:string) {
+    const result = await fetch(new URL(path,base),{signal:abort.signal});
+    if (!result.ok) throw Error('Audio configuration unavailable');
+    return result.json();
+  }
+  /** The login screen's track loops: out softly just before its end, in again from the start. */
+  function loop() {
+    if (mood !== 'login' || !active || cancelFade || incoming) return;
+    const {duration,currentTime} = active.el;
+    if (duration-currentTime < LOOP_SECONDS) play('login',true);
+  }
   async function load() {
-    const read = async (path:string) => {
-      const result = await fetch(new URL(path,base),{signal:abort.signal});
-      if (!result.ok) throw Error('Audio configuration unavailable');
-      return result.json();
-    };
     try {
       const manifest = await read('music.json');
       if (disposed || !manifest?.tracks) return;
-      const file = manifest.worlds?.[world.toLowerCase()];
-      if (typeof file === 'string' && /^[a-z0-9-]+\.json$/.test(file)) zones = await read(file);
-      if (disposed) return;
+      worlds = manifest.worlds ?? {};
       playlists = manifest.tracks;
-      watcher.update(moodAt(position(),zones));
+      look();
     } catch { /* Missing media leaves the game playable. */ }
+  }
+  /** The towns of the world the player is in now. */
+  async function loadZones() {
+    zonesOf = world();
+    zones = [];
+    waiting = false;
+    const file = worlds[zonesOf.toLowerCase()], of = zonesOf;
+    if (typeof file !== 'string' || !/^[a-z0-9-]+\.json$/.test(file)) return;
+    waiting = true;
+    let found: Zone[] = [];
+    try { found = await read(file); } catch { failed = true; /* The place is then told by its floor alone, until the next visit. */ }
+    if (of === zonesOf) { zones = found; waiting = false; }
+  }
+  function look() {
+    if (!position()) { if (failed) { failed = false; zonesOf = ''; } }
+    else if (world() !== zonesOf) void loadZones();
+    if (!waiting || !position()) watcher.update(moodAt(position(),zones));
   }
   void load();
   let padDown = false;
   const timer = setInterval(() => {
     if (document.hidden) return;
-    if (playlists) watcher.update(moodAt(position(),zones));
+    if (playlists) { look(); loop(); }
     if (!(typeof controller === 'function' ? controller() : controller)) return;
     let down = false;
     try {

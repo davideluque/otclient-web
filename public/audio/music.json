@@ -1,5 +1,15 @@
 {
   "tracks": {
+    "login": [
+      {
+        "file": "wilderness-exploration.mp3",
+        "credit": "Medieval: Exploration by RandomMind · CC0",
+        "author": "RandomMind",
+        "source": "https://opengameart.org/content/medieval-exploration",
+        "licence": "CC0 1.0",
+        "downloaded": "2026-12-23"
+      }
+    ],
     "town": [
       {
         "file": "town-old-tower-inn.mp3",

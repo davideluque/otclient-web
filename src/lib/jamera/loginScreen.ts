@@ -586,6 +586,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   // No onDisconnect handler needed: GameClient calls setState('disconnected')
   // immediately before onDisconnect, so onStateChange already surfaces it.
 
+  // Triangle on the controller's keyboard goes through the form.
+  ui.accountInput.addEventListener('pad-next', () => { ui.passwordInput.dispatchEvent(new CustomEvent('pad-write', { bubbles: true })); });
+  ui.passwordInput.addEventListener('pad-next', () => {
+    if (ui.form.reportValidity()) ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
+  });
+
   ui.form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearError(ui);

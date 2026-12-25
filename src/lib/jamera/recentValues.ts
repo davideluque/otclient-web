@@ -2,8 +2,8 @@
 const USUAL_MS = 15_000;
 /** A spike stays readable this long. */
 const WORST_MS = 5000;
-/** A worst value closer than this to the usual one is not worth a second number. */
-const CLEARLY_MORE_MS = 25;
+/** A worst value closer than this to the usual one is not worth a second number: one picture at 30 a second. */
+const CLEARLY_MORE_MS = 35;
 
 /** The last seconds of one measurement: what is usual, and the worst of late. */
 export class RecentValues {

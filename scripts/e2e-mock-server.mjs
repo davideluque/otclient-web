@@ -208,7 +208,7 @@ test('tile and creature occlusion in the rendered mock world', async ({ page }, 
   const metrics = page.getByText(/^fps \d+\nstep/);
   await expect(metrics).toContainText(/repaint \d+ms/);
   // metrics=1 arms the latency probe; the real proxy answers it on the game socket.
-  await expect(metrics).toContainText(/net proxy \d+ms server \d+ms/);
+  await expect(metrics).toContainText(/ping ~\d+.* ms · busy \d+.* ms\s+to proxy \d+.* ms · proxy to server ~\d+/);
   console.log('Occlusion fixture metrics:', await metrics.textContent());
   expect(await page.evaluate(() => [0x40000001, 0x40000002].map(id => {
     const creature = window.jameraWorld.getCreature(id);

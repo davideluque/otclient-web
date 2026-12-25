@@ -4,6 +4,9 @@ import { minimapIndexToRgb } from '../minimap';
 import { showHints, onPadChange, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import type { WirePosition } from '../net/common/types';
 import type { MapMemory } from './minimapBinding';
+import { openMarkerEditor } from '../map/markerEditor';
+import { drawMarker } from '../map/markerIcons';
+import { markerNear, type MapMarker, type MarkerStore } from '../map/markers';
 
 const SIDE = 256;
 const UNSEEN = 255;
@@ -24,9 +27,16 @@ const MAX_PICTURES = 48;
 /** A finger or mouse that moved less than this clicked. */
 const CLICK_SLACK = 6;
 const NOTE_MS = 2200;
+/** The size of a mark, and how near to the middle it is the one meant, in pixels on a 720 high page. */
+const MARK_SIZE = 26, MARK_REACH = 17;
+/** From this many pixels a tile on, every mark shows its words; before that only the one in the middle. */
+const WORDS_FROM = 8;
+/** A finger that stays this long wants a mark. */
+const LONG_TOUCH_MS = 550;
 
 export interface MapScreenHost {
   memory: MapMemory;
+  markers: MarkerStore;
   player(): WirePosition;
   /** Starts walking to a tile. Returns why not, or null when on the way. */
   walkTo(position: WirePosition): Promise<string | null>;
@@ -44,25 +54,27 @@ function floorName(z: number): string {
 
 /**
  * Everything the player explored, on one large map (#777). It opens on the
- * player and follows them until it is moved. The left stick moves it (through
- * `pad-stick`), the triggers zoom, up and down change the floor, square goes
- * back to the player and cross walks to the middle. A mouse drags, turns its
- * wheel and clicks; a keyboard has arrows, + and −, Page Up and Page Down.
+ * player and follows them until it is moved. Both sticks and the D-pad move it
+ * (through `pad-stick`), L2 and R2 zoom, L1 and R1 change the floor, square
+ * goes back to the player, cross walks to the middle and, held, sets or edits
+ * a mark there (#856). A mouse drags, turns its wheel, clicks, and marks with
+ * its right button; a keyboard has arrows, + and −, Page Up, Page Down and M.
  */
 export function openMapScreen(host: MapScreenHost): MapScreen {
-  const { memory } = host;
+  const { memory, markers } = host;
   const el = document.createElement('section');
   el.className = 'gp-panel map-screen';
   el.tabIndex = -1;
   el.dataset.padInput = '';
   el.dataset.padStick = '';
+  el.dataset.padHolds = 'cross';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'Map');
   el.innerHTML = `
     <div class="gp-head"><h2 class="gp-title">Map</h2><span class="gp-amount" role="status"></span><button type="button" class="gp-close" aria-label="Close map">✕</button></div>
     <div class="map-view"><canvas></canvas><div class="map-aim"></div><div class="map-note" role="status" hidden></div>
       <div class="map-tools gp-touch"><button type="button" class="gp-button" data-do="in" aria-label="Zoom in">+</button><button type="button" class="gp-button" data-do="out" aria-label="Zoom out">−</button>
-        <button type="button" class="gp-button" data-do="up" aria-label="Floor up">▲</button><button type="button" class="gp-button" data-do="down" aria-label="Floor down">▼</button><button type="button" class="gp-button" data-do="me">Me</button></div></div>
+        <button type="button" class="gp-button" data-do="up" aria-label="Floor up">▲</button><button type="button" class="gp-button" data-do="down" aria-label="Floor down">▼</button><button type="button" class="gp-button" data-do="me">Center</button></div></div>
     <p class="gp-hints"></p>`;
   const find = <T extends HTMLElement>(selector: string) => el.querySelector(selector) as T;
   const floor = find('.gp-amount'), view = find('.map-view'), note = find('.map-note'), hints = find('.gp-hints');
@@ -74,6 +86,9 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   let following = true;
   let open = true;
   let zoom = FIRST_ZOOM;
+  /** The mark in the middle, that cross means. */
+  let aimed: MapMarker | null = null;
+  let editor: { close(): void } | null = null;
   let pushed = 0, pushedAt = -Infinity;
   let frame = 0;
   let drawn = '';
@@ -111,6 +126,9 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     frame = 0;
     const width = view.clientWidth, height = view.clientHeight, me = host.player();
     if (following) { center = { x: me.x + .5, y: me.y + .5 }; z = me.z; }
+    const before = aimed;
+    aimed = markerNear(markers.list, center.x, center.y, z, reach());
+    if (!before !== !aimed) drawHints();
     const tile = scale();
     floor.textContent = floorName(z);
     if (!context || !width || !height) return;
@@ -132,7 +150,9 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     memory.view(new Set(keys));
     void memory.need(keys);
     // You are here: the white cross of the small map, paler on another floor.
-    const u = pagePixel(), x = left + (me.x + .5) * tile, y = top + (me.y + .5) * tile;
+    const u = pagePixel();
+    drawMarks(context, left, top, tile, u);
+    const x = left + (me.x + .5) * tile, y = top + (me.y + .5) * tile;
     context.globalAlpha = me.z === z ? 1 : .5;
     for (const [colour, long, thick] of [['#000', 24, 8], ['#fff', 20, 4]] as const) {
       context.fillStyle = colour;
@@ -141,6 +161,26 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     }
     context.globalAlpha = 1;
     drawn = state();
+  }
+  /** Where a mark is found from a place on the map, in tiles. */
+  const reach = () => Math.max(.5, MARK_REACH * pagePixel() / scale());
+  function drawMarks(context: CanvasRenderingContext2D, left: number, top: number, tile: number, u: number): void {
+    context.font = '700 ' + Math.round(17 * u) + 'px ' + getComputedStyle(el).fontFamily;
+    context.textAlign = 'center';
+    context.textBaseline = 'top';
+    context.lineJoin = 'round';
+    for (const mark of markers.list) {
+      if (mark.z !== z) continue;
+      const x = left + (mark.x + .5) * tile, y = top + (mark.y + .5) * tile, big = mark === aimed;
+      if (x < -200 * u || y < -60 * u || x > canvas.width + 200 * u || y > canvas.height + 60 * u) continue;
+      drawMarker(context, mark.icon, x, y, MARK_SIZE * u * (big ? 1.25 : 1));
+      if (!mark.text || !big && ZOOMS[zoom] < WORDS_FROM) continue;
+      context.strokeStyle = '#000';
+      context.lineWidth = 4 * u;
+      context.strokeText(mark.text, x, y + 19 * u);
+      context.fillStyle = '#fff';
+      context.fillText(mark.text, x, y + 19 * u);
+    }
   }
   const state = () => { const me = host.player(); return [me.x, me.y, me.z, memory.revision, view.clientWidth, view.clientHeight].join(); };
   function redraw(): void { frame ||= requestAnimationFrame(draw); }
@@ -174,7 +214,29 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     if (!open || mine !== looking) return;
     if (why) say(why); else close();
   }
-  const walkToMiddle = () => { if (following) say('You are already here.'); else void walkTo(center.x, center.y); };
+  /** A new mark on a tile, or the one that is there. */
+  function mark(x: number, y: number, floor = z): void {
+    if (editor) return;
+    const known = markerNear(markers.list, x, y, floor, reach());
+    const marker = known ?? { x: Math.floor(x), y: Math.floor(y), z: floor, icon: 'star' as const, text: '' };
+    // The map stands still under the panel, also when something moves the player.
+    following = false;
+    center = { x: marker.x + .5, y: marker.y + .5 };
+    z = marker.z;
+    const kept = (saved: boolean) => { if (!saved) say('This device has no room to keep your markers.'); redraw(); };
+    editor = openMarkerEditor({
+      marker, known: !!known,
+      save: changed => kept(markers.set(changed)),
+      remove: () => kept(markers.remove(marker)),
+      closed: () => { editor = null; if (open) { el.focus({ preventScroll: true }); redraw(); } },
+    });
+    redraw();
+  }
+  function markMiddle(): void {
+    const { x, y, z: floor } = host.player();
+    if (following) mark(x + .5, y + .5, floor); else mark(center.x, center.y);
+  }
+  const walkToMiddle = () => { if (aimed && !following) void walkTo(aimed.x, aimed.y); else if (following) say('You are already here.'); else void walkTo(center.x, center.y); };
 
   el.addEventListener('pad-stick', event => {
     const { x, y, ms } = (event as CustomEvent<{ x: number; y: number; ms: number }>).detail;
@@ -189,15 +251,18 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     event.preventDefault();
     const step = KEY_STEP * pagePixel();
     switch (input) {
-      // A TV remote has only arrows: they move the map.
-      case 'up': if (keys) move(0, -step); else changeFloor(-1); break;
-      case 'down': if (keys) move(0, step); else changeFloor(1); break;
+      // Arrow keys and a TV remote; the D-pad of a controller moves the map like its sticks.
+      case 'up': if (keys) move(0, -step); break;
+      case 'down': if (keys) move(0, step); break;
       case 'left': if (keys) move(-step, 0); break;
       case 'right': if (keys) move(step, 0); break;
+      case 'l1': changeFloor(-1); break;
+      case 'r1': changeFloor(1); break;
       case 'l2': changeZoom(-1); break;
       case 'r2': changeZoom(1); break;
       case 'square': toMe(); break;
       case 'activate': if (!repeat) walkToMiddle(); break;
+      case 'hold-cross': markMiddle(); break;
       case 'back': close();
     }
   });
@@ -213,6 +278,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
       case 'PageUp': changeFloor(-1); break;
       case 'PageDown': changeFloor(1); break;
       case 'Home': toMe(); break;
+      case 'm': case 'M': markMiddle(); break;
       case 'Enter': if (onButton) return; if (!event.repeat) walkToMiddle(); break;
       case 'Escape': close(); break;
       default: return;
@@ -223,10 +289,24 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   });
 
   let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+  let longTouch: ReturnType<typeof setTimeout> | undefined;
+  /** The place under the pointer, on the picture that was last drawn. */
+  const placeAt = (event: MouseEvent) => {
+    const box = view.getBoundingClientRect();
+    return [(event.clientX - box.left - view.clientLeft - shown.left) / shown.tile, (event.clientY - box.top - view.clientTop - shown.top) / shown.tile, shown.z] as const;
+  };
+  view.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    clearTimeout(longTouch);
+    drag = null;
+    if (!(event.target as Element).closest('button')) mark(...placeAt(event));
+  });
   view.addEventListener('pointerdown', event => {
     if (event.button !== 0 || (event.target as Element).closest('button')) return;
     // A second finger is no tap on a place.
+    clearTimeout(longTouch);
     if (drag) { drag.moved = true; return; }
+    if (event.pointerType === 'touch') longTouch = setTimeout(() => { if (!drag || drag.moved) return; drag = null; mark(...placeAt(event)); }, LONG_TOUCH_MS);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     view.setPointerCapture?.(event.pointerId);
     el.classList.remove('keys');
@@ -235,19 +315,20 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     if (event.pointerId !== drag?.id) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < CLICK_SLACK) return;
+    clearTimeout(longTouch);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: true };
     move(-dx, -dy);
   });
   view.addEventListener('pointerup', event => {
     if (event.pointerId !== drag?.id) return;
+    clearTimeout(longTouch);
     const clicked = !drag.moved;
     drag = null;
     if (!clicked) return;
     // The player may have taken a step since the picture was drawn: what was clicked is what it showed.
-    const box = view.getBoundingClientRect();
-    void walkTo((event.clientX - box.left - view.clientLeft - shown.left) / shown.tile, (event.clientY - box.top - view.clientTop - shown.top) / shown.tile, shown.z);
+    void walkTo(...placeAt(event));
   });
-  view.addEventListener('pointercancel', event => { if (event.pointerId === drag?.id) drag = null; });
+  view.addEventListener('pointercancel', event => { if (event.pointerId === drag?.id) { clearTimeout(longTouch); drag = null; } });
   // By distance: a busy page gets several turns of a wheel as one event, and a trackpad sends many small ones.
   let turned = 0;
   view.addEventListener('wheel', event => {
@@ -259,18 +340,14 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   for (const button of el.querySelectorAll<HTMLButtonElement>('[data-do]')) button.addEventListener('click', () => tools[button.dataset.do as string]());
   find('.gp-close').addEventListener('click', () => close());
 
-  const lines: readonly Hint[] = [[['cross'], 'Walk here'], [['l2', 'r2'], 'Zoom'], [['square'], 'Back to me'], [['circle'], 'Close']];
   function drawHints(): void {
     const name = host.buttonName();
+    const lines: readonly Hint[] = [[['cross'], 'Walk here', aimed ? 'Edit marker' : 'Marker'], [['l2', 'r2'], 'Zoom'], [['l1', 'r1'], 'Floor'], [['square'], 'Center'], [['circle'], 'Close']];
+    el.dataset.padHoldWord = aimed ? 'Edit marker' : 'Marker';
     showHints(hints, name, lines);
-    if (!name) return;
-    // Without a whole left stick the arrows move the map (runtime.ts).
-    const shoulders = (['l1', 'r1'] as const).map(slot => name(slot)).join(' ');
-    for (const text of el.dataset.padArrows === undefined ? ['Left stick · Move', '▲ ▼ · Floor'] : ['Arrows · Move', shoulders + ' · Floor']) hints.appendChild(document.createElement('span')).textContent = text;
   }
   drawHints();
   const stopNames = onPadChange(drawHints);
-  el.addEventListener('pad-arrows', drawHints);
   /** The player walks, a stored part arrives or the window changes size. */
   const watch = setInterval(() => { if (state() !== drawn) redraw(); }, 150);
 
@@ -279,6 +356,8 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     open = false;
     clearInterval(watch);
     clearTimeout(noteTimer);
+    clearTimeout(longTouch);
+    editor?.close();
     cancelAnimationFrame(frame);
     stopNames();
     memory.hold('map', false);

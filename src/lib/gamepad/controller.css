@@ -163,6 +163,10 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 /* An item in hand floats over the slot it would go to. */
 .inv-item.carried { transform:translate(-12%,-18%) scale(1.12); filter:drop-shadow(0 4px 4px rgba(0,0,0,.7)) }
 .inv-info { display:flex; flex:none; align-items:center; min-height:calc(36*var(--gp-u)); margin-top:calc(10*var(--gp-u)); padding-top:calc(6*var(--gp-u)); border-top:1px solid var(--gp-divider) }
+/* One line: the word, L2, the amount, R2, with the same room between them. The buttons stay where they are while the number changes. */
+.inv-amount > * + * { margin-left:calc(10*var(--gp-u)) }
+.inv-amount .inv-selected { color:var(--gp-soft) }
+.inv-amount output { min-width:4.4em; font-variant-numeric:tabular-nums; white-space:nowrap }
 /* Names to choose from (Hotkeys). */
 .phrase-buttons { display:flex; flex-wrap:wrap }
 .phrase-buttons .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }

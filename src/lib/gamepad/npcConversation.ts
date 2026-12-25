@@ -1,7 +1,8 @@
 import { isBanker, npcAnswers, npcTextNodes } from '../chat/npcKeywords';
 import { keepInView, showHints, watchFade, type PadInputDetail } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
-import { closeDialog, dialog, textEntry } from './focus';
+import { closeDialog, dialog } from './focus';
+import { textEntry } from './textKeyboard';
 import { PROMPT_RANGE } from './npcNearby';
 import type { TalkTarget } from './worldControls';
 
@@ -206,7 +207,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
       const text = field.value.trim();
       if (text) say(text);
     });
-    textEntry(panel.el, field, () => { if (!closed) select(); });
+    textEntry(field, () => { if (!closed) select(); });
   }
   function drawHints() {
     showHints(hints, buttonName, [[['cross'], 'Say'], [['triangle'], 'Type'], [['circle'], 'Bye']]);

@@ -332,7 +332,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await page.waitForTimeout(500); // it fades in
     await page.screenshot({path:info.outputPath('notice-' + width + '.png')});
     // Important news stays in the same spot, on a few lines if needed, and clear of the rest (#853).
-    const news = 'Warning! ' + 'The harbour closes for the night soon, find a safe place. '.repeat(2) + 'Then come back in the morning.';
+    const news = 'Warning! ' + 'The harbour closes for the night soon, find a safe place. ' + 'x'.repeat(80);
     await server(0x12,news);
     await server(0x17,'There is no way.');
     await expect(notice).toHaveText(news);
@@ -345,6 +345,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     });
     expect(where.cut).toBeLessThanOrEqual(1);
     for (const other of where.others) expect(overlap(where.b,other)).toBe(false);
+    await expect(notice).toHaveCSS('opacity','1'); // it fades in
+    await expect(notice).toHaveCSS('transform','none');
     await page.screenshot({path:info.outputPath('notice-important-' + width + '.png')});
   });
 

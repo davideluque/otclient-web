@@ -45,7 +45,7 @@ describe('game message overlay', () => {
     const overlay = createGameMessageOverlay();
     overlay.show('eventAdvance', 'You advanced to level 9.');
     overlay.show('eventAdvance', 'You advanced to sword fighting level 20.');
-    overlay.show('statusSmall', 'You are exhausted.');
+    overlay.show('statusSmall', 'You are exhausted.', true);
     vi.advanceTimersByTime(3400);
     expect(overlay.el.textContent).toBe('You advanced to level 9.');
     vi.advanceTimersByTime(200);
@@ -56,6 +56,19 @@ describe('game message overlay', () => {
     expect(overlay.el.textContent).toBe('You are exhausted.');
     overlay.show('warning', 'Server is saving.'); // Does not wait for a refusal.
     expect(overlay.el.textContent).toBe('Server is saving.');
+    overlay.destroy();
+  });
+
+  it('shows a refusal again at once after the news, and the game\'s own notes later instead of never', () => {
+    vi.useFakeTimers();
+    const overlay = createGameMessageOverlay();
+    overlay.show('warning', 'Server is saving.');
+    for (let i = 0; i < 4; i++) { vi.advanceTimersByTime(1000); overlay.show('statusSmall', 'There is no way.', true); }
+    expect(overlay.el.textContent).toBe('There is no way.');
+    overlay.show('warning', 'Server is closing.');
+    overlay.show('consoleOrange', 'Full screen was refused by the browser.');
+    vi.advanceTimersByTime(3600);
+    expect(overlay.el.textContent).toBe('Full screen was refused by the browser.');
     overlay.destroy();
   });
 

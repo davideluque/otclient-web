@@ -5,7 +5,8 @@ import { font, radius, space, zIndex } from '../ui/tokens';
 
 export interface GameMessageOverlayHandle {
   readonly el: HTMLElement;
-  show(messageClass: TextMessageKind, text: string): void;
+  /** `inChat`: the text can be read in the chat too, so a refusal may be left out while important news is shown. */
+  show(messageClass: TextMessageKind, text: string, inChat?: boolean): void;
   destroy(): void;
 }
 
@@ -65,8 +66,8 @@ function ensureStyles(): void {
       max-height: 40vh; overflow: hidden; background: rgba(0,0,0,0.74);
     }
     /* The game's own longer notes stand nowhere else, so they are shown in full. */
-    .game-message-overlay .message.long { white-space: normal; }
-    .game-message-overlay .message.important { border: 1px solid var(--gp-gold); }
+    .game-message-overlay .message.long { white-space: normal; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    .game-message-overlay .message.important { border: 1px solid var(--gp-gold); background: rgba(0,0,0,0.8); }
     @keyframes game-message-in { from { opacity: 0; transform: translateY(4px); } }
   `;
   document.head.appendChild(style);
@@ -98,7 +99,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
   let last = '';
   let lastAt = -Infinity;
 
-  /** Important messages not shown yet. */
+  /** Important messages, and the game's own notes, not shown yet. */
   let waiting: { messageClass: TextMessageKind; text: string }[] = [];
   let holding = false;
 
@@ -111,15 +112,16 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
 
   return {
     el,
-    show: (messageClass, text) => {
+    show: (messageClass, text, inChat = false) => {
+      const next = holding && !isReadText(messageClass, text);
+      if (next && inChat && !isImportant(messageClass)) return; // Never shown, so the next one is news.
       const key = `${messageClass}\u0000${text}`;
       const now = Date.now();
       const repeated = key === last && now - lastAt < REPEAT_MS;
       last = key;
       lastAt = now;
       if (repeated) return;
-      if (holding && !isReadText(messageClass, text)) {
-        if (!isImportant(messageClass)) return;
+      if (next) {
         waiting = [...waiting, { messageClass, text }].slice(-MAX_WAITING);
         return;
       }

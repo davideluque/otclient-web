@@ -3,16 +3,17 @@ import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { ThingRef } from './interactions';
 
-/** A container chooses its window only when the player actually opens it. `count`: how many, for coins to change. */
+/** A container chooses its window only when the player actually opens it. `count`: how many, for coins to change. Null: the server refuses every use. */
 export function carriedItemUse(
   client: GameClient,
   from: ThingRef,
   container: boolean,
   windowId: () => number | null,
   count = 1,
-): ActionSheetAction {
+): ActionSheetAction | null {
   const { actions } = client.getProtocol();
   const itself = actions.useOnItself?.(from.thingId, count);
+  if (itself && !itself.label) return null;
   return {
     label: container ? 'Open' : itself?.label ?? 'Use',
     onSelect: () => {

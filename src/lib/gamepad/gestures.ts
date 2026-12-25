@@ -10,18 +10,20 @@ export const turnBindings = [
   { id: 'turn:south', label: 'Face south', direction: Direction.South },
   { id: 'turn:west', label: 'Face west', direction: Direction.West },
 ] as const;
-const physical = ['l3','r3','touchpad', ...stick] as const;
+const clicks = ['l3','r3','touchpad','create'] as const;
+const physical = [...clicks, ...stick] as const;
 type Physical = typeof physical[number];
 /** L1 and L2 pick a hotkey set while held; a short tap on its own is a hotkey too (#811). */
 export const tapButtons = ['l1','l2'] as const;
 export type TapButton = typeof tapButtons[number];
-export type Gesture = Physical | TapButton | 'l1L3' | 'l1R3';
-export const gestureNames: readonly Gesture[] = ['l1','l2','l3','r3','touchpad','l1L3','l1R3','stickNorth','stickEast','stickSouth','stickWest'];
+export type Gesture = Physical | TapButton | 'l1L3' | 'l1R3' | 'l1Create';
+export const gestureNames: readonly Gesture[] = ['l1','l2','l3','r3','touchpad','create','l1L3','l1R3','l1Create','stickNorth','stickEast','stickSouth','stickWest'];
 /** The drawn name of a gesture for the active pad family. */
 export function gestureLabel(gesture: Gesture): string {
   switch (gesture) {
     case 'l1L3': return combo('l1','l3');
     case 'l1R3': return combo('l1','r3');
+    case 'l1Create': return combo('l1','create');
     case 'stickNorth': return 'Right stick ' + arrows.up;
     case 'stickEast': return 'Right stick ' + arrows.right;
     case 'stickSouth': return 'Right stick ' + arrows.down;
@@ -38,6 +40,8 @@ export function defaultGestures(classic: boolean): GestureBindings {
   result.l1R3.press = 'action:focus-pane';
   result.l1.press = 'action:previous';
   result.l2.press = 'action:next';
+  result.create = {press:'action:chat', hold:'action:quick-chat'};
+  result.l1Create.press = 'action:controls';
   result.touchpad = {press:'action:inventory', hold:'action:map'};
   if (classic) {
     result.r3.press = 'action:next';
@@ -71,6 +75,7 @@ const idleGestures: GestureFrame = {rightDirection:null, down:{}, bindings:[]};
 function gestureKey(input: Physical, l1: boolean): Gesture {
   if (input === 'r3' && l1) return 'l1R3';
   if (input === 'l3' && l1) return 'l1L3';
+  if (input === 'create' && l1) return 'l1Create';
   return input;
 }
 
@@ -124,29 +129,30 @@ export function tapFrame(previous: Tap | null, was: ReadonlySet<string>, pad: Sn
 
 /** A gesture is armed by its physical edge. Suspension or a modifier
  * change consumes it through release, including when the game reopens.
- * `stickTaken` drops what the right stick was doing without firing it. */
+ * `stickTaken` drops what the right stick was doing without firing it.
+ * `createTaken`: this press of Create did its work already. */
 export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
-  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS): GestureFrame {
+  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS, createTaken = false): GestureFrame {
   const rightDirection = stickTaken ? null : stickDirection(pad.right, previous?.rightDirection ?? null);
   if ((!previous || previous === idleGestures) && rightDirection === null &&
-    !pad.pressed.has('r3') && !pad.pressed.has('l3') && !pad.pressed.has('touchpad')) return idleGestures;
+    !clicks.some(button => pad.pressed.has(button))) return idleGestures;
   const down: GestureFrame['down'] = {};
   const bindings: string[] = [];
   let stickFired = false;
   const stop = layout[gestureKey('l3',pad.pressed.has('l1'))];
   const stopEdge = pad.pressed.has('l3') && !previous?.down.l3 && stop.press === 'action:stop' && !stop.hold;
   for (const input of physical) {
-    const button = input === 'l3' || input === 'r3' || input === 'touchpad';
+    const button = (clicks as readonly string[]).includes(input);
     if (stickTaken && !button) continue;
     const fired = bindings.length;
     const active = button
-      ? pad.pressed.has(input) : rightDirection !== null && stick[rightDirection] === input;
+      ? pad.pressed.has(input as typeof clicks[number]) : rightDirection !== null && stick[rightDirection] === input;
     const old = previous?.down[input];
     if (!active && !old) continue;
     const key = gestureKey(input, pad.pressed.has('l1'));
     const choice = layout[key];
     // The original layout gave Stop priority when both sticks clicked together.
-    const allow = enabled && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
+    const allow = enabled && !(input === 'create' && createTaken) && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
     if (active) {
       if (!old) {
         const finished = !allow || !choice.hold;

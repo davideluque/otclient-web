@@ -48,7 +48,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.waitForFunction(() => window.jameraWorld.playerY <= 97);
   await press(page,UP,false);
   await expect(tip).toBeVisible();
-  await expect(tip).toHaveText('Hold L1 or L2 (or both) for more spells. Create shows the full layout.');
+  await expect(tip).toHaveText('Hold L1 or L2 (or both) for more spells. L1 + Create shows the full layout.');
   await page.screenshot({path:info.outputPath('rest-tip-' + width + '.png')});
 
   const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});

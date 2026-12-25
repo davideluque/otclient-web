@@ -15,7 +15,8 @@ PlayStation names; other controllers use the button in the same place. Details a
 | R3 | Use, talk to or attack what is in front of you | Everything you can do on that tile |
 | Touchpad | Inventory | Large map |
 | L1 + L3 / L1 + R3 | Inventory / give a window the controls | – |
-| Create / L1 + Create | List of controls / quick phrases | – |
+| Create | Chat | Quick phrases |
+| L1 + Create | List of controls | – |
 | Options | Game menu | – |
 | Left stick or D-pad | Walk | Keep walking |
 | Right stick | Turn | – |
@@ -83,6 +84,7 @@ Left stick, right stick, L3 and Options work as always. When a monster hits you,
 | Outfit | □ random, △ wear it, L2 / R2 turn |
 | Shop | L2 / R2 less / more |
 | Talking to an NPC | ✕ say it, △ type, ○ says bye |
+| Quick phrases | ✕ say it, △ removes a phrase of your own |
 | Chat | □ private chat, △ on a tab closes it, right stick scrolls |
 | Large map | ✕ walk there, □ back to you, L2 / R2 zoom |
 | Keyboard | ✕ types, □ delete (hold 1 second: delete all), L1 capitals (hold; double tap locks), L2 letters / symbols, R1 space, R2 show the password (hold), △ and Options done, ○ cancel. In the login △ goes to the next field, then logs in |

@@ -28,5 +28,5 @@ export function emptySetHint(name: ButtonName): string {
 
 /** The one-time tip (#695): more spells sit behind the left shoulder and trigger. */
 export function spellSetsTip(name: ButtonName): string {
-  return 'Hold ' + name('l1') + ' or ' + name('l2') + ' (or both) for more spells. ' + name('create') + ' shows the full layout.';
+  return 'Hold ' + name('l1') + ' or ' + name('l2') + ' (or both) for more spells. ' + name('l1') + ' + ' + name('create') + ' shows the full layout.';
 }

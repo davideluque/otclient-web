@@ -114,6 +114,19 @@ export async function tap(page, index) {
   }), index);
 }
 export const tapStick = tap;
+/** L1 + Create: the list of controls. */
+export async function openControls(page) {
+  await press(page,4); await tap(page,8); await press(page,4,false);
+}
+/** Holds Create until the quick phrases are there. */
+export async function openPhrases(page) {
+  // A press in the very frame a panel closes still belongs to that panel.
+  await page.waitForFunction(() => !document.querySelector('.phrase-bar'));
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  await press(page,8);
+  await page.waitForFunction(() => !!document.querySelector('.phrase-bar'));
+  await press(page,8,false);
+}
 
 // Drive focus using actual D-pad presses. The browser supplies geometry;
 // the test never calls focus(), click(), fill(), or dispatches a key.
@@ -213,7 +226,7 @@ export async function controllerFlow(page, url, production = false, interruptedL
       await select(page,'[data-pad-dialog]',spell);
     }
     await tap(page,1);
-    await tap(page,8);
+    await openControls(page);
     assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Controller layout"]')),true);
     await tap(page,8);
     assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Controller layout"]')),false);

@@ -288,7 +288,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
       follow(candidates[next]);
       return;
     }
-    const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action, scope.classList.contains('phrase-grid'));
+    const next = neighbour(items.map((el) => el.getBoundingClientRect()), index, action);
     if (vertical && (next === index || items.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
     if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
     follow(items[next]);

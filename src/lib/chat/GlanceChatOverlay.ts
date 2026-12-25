@@ -112,6 +112,8 @@ function ensureStyles(): void {
     /* Play goes on under a panel, but its lines would stick out from behind it. */
     .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }
     .tv-layout.chat-fades .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
+    /* Quick phrases: read what the others say while you answer. */
+    .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
     .tv-layout .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }
     .tv-layout .chat-glance-msg, .tv-layout .chat-glance-msg.faded, .tv-layout .chat-glance-msg.persistent {
       background: none; color: var(--gp-text); border-radius: 0; box-sizing: border-box; padding: 0 calc(14 * var(--gp-u)) 0 0; line-height: inherit; opacity: 1; backdrop-filter: none;

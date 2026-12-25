@@ -61,10 +61,10 @@ it('retries an opted-in cast until release and disarms on layer, mode or device 
   frame(null); expect(frame(['cross'],'game',1200).actions).toEqual([]);
 });
 
-it('opens phrases on L1 + Create once and releases movement', () => {
+it('opens the list of controls on L1 + Create once and releases movement', () => {
   const frame = driver();
   frame([]);
-  expect(frame(['l1','create','up']).actions).toEqual(['phrases']);
+  expect(frame(['l1','create','up']).actions).toEqual(['sheet']);
   expect(frame(['l1','create']).actions).toEqual([]);
 });
 
@@ -148,7 +148,7 @@ it('waits for the default L3 tap to end before selecting the next monster', () =
   expect(frame([], 'game', 120).actions).toEqual(['next']);
 });
 
-it('dispatches a Quick chat slot once and stops the walk, leaving Create unchanged', () => {
+it('dispatches a quick phrases slot once and stops the walk', () => {
   const bindings = Array<string>(24).fill('');
   bindings[8] = 'action:quick-chat';
   let state = idle();
@@ -161,10 +161,48 @@ it('dispatches a Quick chat slot once and stops the walk, leaving Create unchang
   expect(press.actions).toEqual(['quick-chat']);
   expect(press.held).toBeNull();
   expect(frame(['l1','square','up'],500).actions).toEqual([]);
-  frame([]);
-  expect(frame(['create']).actions).toEqual(['sheet']);
-  frame([]);
-  expect(frame(['l1','create']).actions).toEqual(['phrases']);
+});
+
+describe('Create (#508)', () => {
+  function create(mode: 'game' | 'pane' | 'ui' = 'game') {
+    let state = idle();
+    const frame = (buttons: Button[], time: number, now = mode) => {
+      state = mapFrame(state, {pressed:new Set(buttons), left:[0,0],right:[0,0]}, now, Array<string>(24).fill(''), time);
+      return state;
+    };
+    frame([], 0);
+    return frame;
+  }
+  it('opens the chat with a tap and the quick phrases with a hold', () => {
+    const frame = create();
+    expect(frame(['create'], 10).actions).toEqual([]);
+    expect(frame([], 100).actions).toEqual(['full-chat']);
+    frame(['create'], 200);
+    const ring = frame(['create'], 450);
+    expect(ring.actions).toEqual([]);
+    expect(ring.holding).toEqual([{button:'create', binding:'action:quick-chat', since:200}]);
+    expect(frame(['create'], 1200).actions).toEqual(['quick-chat']);
+    expect(frame(['create'], 1300, 'ui').actions).toEqual([]);
+    expect(frame([], 1400, 'ui').actions).toEqual([]);
+  });
+  it('takes everything in a container, at once and only once', () => {
+    const frame = create('pane');
+    expect(frame(['create'], 10).actions).toEqual(['pane:take-all']);
+    expect(frame(['create'], 2000).actions).toEqual([]);
+    expect(frame([], 2100).actions).toEqual([]);
+    expect(frame(['l1','create'], 2200).actions).toEqual(['sheet']);
+  });
+  it('does nothing when a container opens or closes under a pressed Create', () => {
+    const opens = create();
+    opens(['create'], 10);
+    expect(opens(['create'], 20, 'pane').actions).toEqual([]);
+    expect(opens([], 30, 'pane').actions).toEqual([]);
+    const closes = create('pane');
+    closes(['create'], 10); // Took everything, and the empty body closes.
+    expect(closes(['create'], 20, 'game').actions).toEqual([]);
+    expect(closes(['create'], 1500, 'game').actions).toEqual([]);
+    expect(closes([], 1600, 'game').actions).toEqual([]);
+  });
 });
 
 describe('a panel where cross has a second job (#832)', () => {

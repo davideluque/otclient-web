@@ -51,6 +51,7 @@ function ensureStyles(): void {
     .game-menu-pane .gp-head { min-height: 40px; align-items: center; }
     /* On its own line: beside the title it would cut that off. */
     .tv-build-stamp { flex: none; padding: 0 calc(8*var(--gp-u)); color: var(--gp-soft); font-size: calc(14*var(--gp-u)); line-height: 1.2; font-weight: 500; white-space: nowrap; }
+    .game-menu-pane .gp-head [data-pad-back] { margin-right: 10px; }
     .game-menu-list { display: flex; flex-direction: column; margin-top: 6px; }
     .game-menu-list button {
       flex: 0 0 auto; box-sizing: border-box; min-height: 44px; padding: 0 12px; overflow: hidden;
@@ -208,7 +209,7 @@ export function createGameMenu(
       up.setAttribute('aria-label', 'Back to the menu');
       up.dataset.padBack = '';
       up.addEventListener('click', leave);
-      head.appendChild(up);
+      head.prepend(up); // The menu's own button lies over the other end.
     }
     list.replaceChildren(...shown.map(item => {
       const b = document.createElement('button');

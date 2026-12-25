@@ -152,6 +152,17 @@ describe('long-press pointer tracking', () => {
     }
   });
 
+  it('looks at the player, not at what was dropped on the same tile', () => {
+    const self = { kind: 'creature', creature: { id: 1 } };
+    const tile = { x: 100, y: 200, z: 7, things: [{ kind: 'item', item: { id: 200 } }, self, { kind: 'item', item: { id: 1987 } }],
+      items: [{ id: 200 }, { id: 1987 }], creatures: [] } as unknown as MapTile;
+    const { handle, sent } = mount(tile);
+    expect(handle.lookAtSelf()).toBe(true);
+    expect(sent[0][0]).toBe(0x8c);
+    expect(sent[0].slice(-3)).toEqual([1, 0, 1]); // The creature, at its own place in the stack.
+    handle.destroy();
+  });
+
   it('a second finger neither cancels nor hijacks the press', () => {
     const { handle, sent, touch } = mount();
     touch('pointerdown', 1, 400, 300);

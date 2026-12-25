@@ -65,13 +65,15 @@ export function bindQuiver(host: QuiverHost, quivers = serverQuivers()) {
       return;
     }
     // The server opens the windows of the last session by itself after a login.
-    const again = containers.list.find(c => c.itemId === worn.id && !c.hasParent && c.fromWornSlot === undefined && !containers.isClosing(c.id));
+    // Or the player was faster than this. One that lies somewhere else is not the worn one.
+    const again = containers.list.find(c => c.itemId === worn.id && !c.hasParent && c.fromWornSlot !== false && !containers.isClosing(c.id));
     if (again) { containers.keep(again.id); return; }
     if (!started || waiting) return;
+    if (containers.awaitingWorn) { wait(500); return; } // Perhaps the quiver: using it twice would close it.
     const now = Date.now();
     asked = asked.filter(at => now - at < 60_000);
     if (asked.length >= MOST_PER_MINUTE) { wait(60_000 - (now - asked[0])); return; }
-    const id = containers.askKept();
+    const id = containers.askKept(worn.id);
     if (id === null) return;
     asked.push(now);
     wait(ANSWER_MS);

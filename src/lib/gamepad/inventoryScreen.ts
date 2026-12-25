@@ -255,11 +255,12 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     const kept = spot.place === 'worn' ? containers.showKept(found.item.id) : null;
     if (kept !== null) {
       opened.add(kept); mine.add(kept);
-      if (follow) cursor = { place: kept, index: 0 };
+      if (!containers.get(kept)) opening.set(kept, { follow, expires: performance.now() + OPEN_MS });
+      else if (follow) cursor = { place: kept, index: 0 };
       render();
       return true;
     }
-    const id = containers.nextFreeId(false, spot.place === 'worn' && WORN_GRID[spot.index] === PLAYER_BACKPACK_SLOT);
+    const id = containers.nextFreeId(false, spot.place === 'worn');
     if (id === null || containers.get(id)) return false;
     if (!send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, id))) return false;
     opening.set(id, { follow, expires: performance.now() + OPEN_MS });
@@ -611,7 +612,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     if (closed) return;
     closed = true;
     window.removeEventListener('resize', resized);
-    stopContainers(); stopWorn(); stopNames();
+    stopContainers(); stopKept(); stopWorn(); stopNames();
     sheet?.close();
     el.remove();
     document.documentElement.classList.remove('inventory-open');
@@ -633,6 +634,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
   }
 
   const stopContainers = containers.subscribe(windowsChanged);
+  const stopKept = containers.subscribeKept(render); // The arrows in the quiver.
   const stopWorn = host.subscribeEquipment(() => {
     // Another backpack, or none: the open window is no longer where loot goes.
     const now = host.equipment.get(PLAYER_BACKPACK_SLOT);

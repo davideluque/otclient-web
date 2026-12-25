@@ -135,3 +135,47 @@ it('does nothing on a server without quivers', () => {
   expect(open).not.toHaveBeenCalled();
   expect(changed).not.toHaveBeenCalled();
 });
+
+it('leaves a quiver the player opens in the first second on screen, and does not use it again', () => {
+  const { containers, open, changed, answer } = start();
+  const id = containers.nextFreeId(false, true)!;
+  vi.advanceTimersByTime(1200);
+  expect(open).not.toHaveBeenCalled();
+  answer(id, [50]);
+  expect(changed).toHaveBeenLastCalledWith(50);
+  expect(containers.list.map(c => c.id)).toEqual([id]);
+  containers.hideKept(id);
+  expect(containers.list).toEqual([]);
+  vi.advanceTimersByTime(5000);
+  expect(open).not.toHaveBeenCalled();
+});
+
+it('does not take a quiver on the floor for the worn one', () => {
+  const { containers, open, answer } = start();
+  answer(containers.nextFreeId()!, [9]);
+  vi.advanceTimersByTime(1000);
+  expect(open).toHaveBeenCalledOnce();
+  expect(containers.list).toHaveLength(1);
+});
+
+it('shows the window as soon as it comes when the player opens it meanwhile', () => {
+  const { containers, answer } = start();
+  vi.advanceTimersByTime(1000);
+  expect(containers.showKept(QUIVER)).toBe(15);
+  answer(15, [50]);
+  expect(containers.list.map(c => c.id)).toEqual([15]);
+});
+
+it('closes a late answer for a quiver taken off, and frees a number never answered', () => {
+  const late = start();
+  vi.advanceTimersByTime(1000);
+  late.wear(undefined);
+  late.answer(15, [50]);
+  expect(late.close).toHaveBeenCalledExactlyOnceWith(15);
+  const never = start();
+  vi.advanceTimersByTime(1000);
+  never.wear(undefined);
+  vi.advanceTimersByTime(6000);
+  const ids = Array.from({ length: 16 }, () => never.containers.nextFreeId(true));
+  expect(ids).toEqual(Array.from({ length: 16 }, (_, i) => i));
+});

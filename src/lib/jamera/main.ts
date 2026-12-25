@@ -484,7 +484,7 @@ const login = mountLoginScreen(root, {
       isRotatable,
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
-        return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack);
+        return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
       },
       // Lazy atlas read: the bundle may still be loading when the pane
       // binds; slots re-render on every 0x78, so thumbnails appear as

@@ -11,7 +11,7 @@ export interface OpenContainer {
   hasParent: boolean;
   items: MapTileItem[];
   /**
-   * Whether this client asked for the window from the worn backpack: true, false,
+   * Whether this client asked for the window from the worn backpack or quiver: true, false,
    * or unknown when the server opened it by itself. It stays while the server
    * describes the same window again, for a bag inside it and on the way back up.
    */
@@ -37,6 +37,7 @@ export class ContainerManager {
   private listeners = new Set<() => void>();
   /** The window that stays open in the background, and whether the player looks into it now. */
   private keptId: number | null = null;
+  private keptItem = 0;
   private keptShown = false;
   private keptListeners = new Set<() => void>();
 
@@ -55,7 +56,7 @@ export class ContainerManager {
   }
 
   /** A number for a window to keep in the background: the last free one, clear of the player's. */
-  askKept(): number | null {
+  askKept(itemId: number): number | null {
     this.prunePendingOpenIds();
     if (this.keptId !== null) this.pendingOpenIds.delete(this.keptId);
     for (let id = MAX_CONTAINER_ID; id >= 0; id--) {
@@ -64,22 +65,30 @@ export class ContainerManager {
       this.pendingOpenIds.set(id, expiresAt);
       this.asked.set(id, { fromWornSlot: false, expiresAt });
       this.keptId = id;
+      this.keptItem = itemId;
       this.keptShown = false;
       return id;
     }
     return null;
   }
 
-  /** Puts an open window in the background. */
+  /** The player opens something worn right now: the answer is still to come. */
+  get awaitingWorn(): boolean {
+    const now = Date.now();
+    return [...this.asked.values()].some(({ fromWornSlot, expiresAt }) => fromWornSlot && expiresAt > now);
+  }
+
+  /** Keeps an open window from now on; it stays on screen when the player opened it. */
   keep(id: number): void {
     this.keptId = id;
-    this.keptShown = false;
+    this.keptItem = this.containers.get(id)?.itemId ?? 0;
+    this.keptShown = this.containers.get(id)?.fromWornSlot === true;
     this.notify();
   }
 
-  /** Shows the window in the background when it is this item's. Its number, or null. */
+  /** Shows the window in the background when it is this item's, or as soon as it comes. Its number, or null. */
   showKept(itemId: number): number | null {
-    if (this.kept?.itemId !== itemId) return null;
+    if (this.keptId === null || this.keptItem !== itemId || !this.inUse(this.keptId)) return null;
     this.keptShown = true;
     this.notify();
     return this.keptId;
@@ -87,7 +96,7 @@ export class ContainerManager {
 
   /** Back to the background instead of closing it. False for any other window. */
   hideKept(id: number): boolean {
-    if (id !== this.keptId || !this.containers.has(id)) return false;
+    if (id !== this.keptId || !this.inUse(id)) return false;
     this.keptShown = false;
     this.notify();
     return true;
@@ -178,7 +187,8 @@ export class ContainerManager {
     this.prunePendingOpenIds();
     const expiresAt = exclusive ? Infinity : Date.now() + PENDING_OPEN_TTL_MS;
     for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
-      if (id !== this.keptId && !this.containers.has(id) && !this.pendingOpenIds.has(id)) {
+      if (!this.containers.has(id) && !this.pendingOpenIds.has(id)) {
+        if (id === this.keptId) this.keptId = null; // Never answered: free for anyone.
         this.pendingOpenIds.set(id, expiresAt);
         this.asked.set(id, { fromWornSlot, expiresAt });
         return id;

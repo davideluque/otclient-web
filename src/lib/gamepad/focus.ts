@@ -277,14 +277,14 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     item.dispatchEvent(new Event('input', { bubbles: true }));
   } else {
     adjusting = null;
-    const row = item.closest('.pad-key-row');
+    const row = item.closest('.pad-key-row,[data-pad-row]');
     if (row && index >= 0) {
       const horizontal = action === Direction.East || action === Direction.West;
       const adjacent = action === Direction.North ? row.previousElementSibling : row.nextElementSibling;
       const candidates = horizontal ? items.filter(key => key.parentElement === row)
         : items.filter(key => key === item || key.parentElement === adjacent);
       const next = neighbour(candidates.map(key => key.getBoundingClientRect()), candidates.indexOf(item), action);
-      candidates[next].focus();
+      if (fromPad) focusFromPad(scope, candidates[next]); else candidates[next].focus();
       follow(candidates[next]);
       return;
     }

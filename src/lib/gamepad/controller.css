@@ -168,7 +168,8 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
   --large:calc(286*(max(1,var(--hotkey-k,1)) - 1)*var(--gp-u)); /* What large hotkeys take (Settings). */
   top:auto; left:auto; transform:none; right:calc(max(var(--game-inset-right,0px),12*var(--gp-u)) + 294*var(--gp-u) + var(--large)); bottom:5vh; width:calc(450*var(--gp-u) - var(--large)); padding:calc(12*var(--gp-u)) calc(14*var(--gp-u)) }
 @media (max-width:899px) { .tv-layout [data-pad-dialog].phrase-bar { right:3vw; width:94vw } }
-.phrase-row { display:flex; flex:none; overflow:hidden; position:relative; margin-bottom:calc(8*var(--gp-u)) }
+.phrase-row { display:flex; flex:none; overflow-x:auto; scrollbar-width:none; position:relative; margin-bottom:calc(8*var(--gp-u)) }
+.phrase-row::-webkit-scrollbar { display:none }
 .phrase-row .gp-button { flex:none; max-width:100%; margin-right:calc(8*var(--gp-u)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .phrase-line { display:flex; flex:none; align-items:stretch; margin-bottom:calc(8*var(--gp-u)) }
 .phrase-line .gp-field { flex:1; min-width:0; width:0; margin:0 }

@@ -42,13 +42,26 @@ This does steps 1 to 3 below and is safe to run again at any time:
 OT2_HOST=127.0.0.1
 ```
 
-With an SSH tunnel to the machine the server runs on, the address is `127.0.0.1`, because the tunnel ends on this computer. Open the tunnel in its own terminal and keep it open while you play:
+Then run `npm run tv:play` as always. On the login screen, go down to **Server** and press ✕ to change it. The TV remembers the choice, and each server keeps its own saved login. If one of the two servers is off, `tv:play` says so and you can play on the other.
+
+### Servers on another machine
+
+`tv:play` opens the SSH tunnel to them itself. Name the machine the way you name it for `ssh`: a host of your `~/.ssh/config`, or `user@machine`.
 
 ```sh
-ssh -N -L 7571:127.0.0.1:7571 -L 7575:127.0.0.1:7575 <the machine of the server>
+TV_SSH_HOST=
 ```
 
-Then run `npm run tv:play` as always. On the login screen, go down to **Server** and press ✕ to change it. The TV remembers the choice, and each server keeps its own saved login. Without the tunnel the first server still works.
+A server behind the tunnel has the address `127.0.0.1` (`OT_HOST`, `OT2_HOST`), because the tunnel ends on this computer. One tunnel carries the ports of both servers.
+
+- It opens right at the start, before the build, so a key with Touch ID asks while you are still at the computer.
+- Ports that are open already, for example by a tunnel of your own, are used as they are.
+- If the connection drops, `tv:play` opens it again. The key may then ask again on this computer.
+- Ctrl-C closes the tunnel with the rest.
+- The ports open on this computer only. Other devices in your network cannot use them.
+- With `OT_COMPOSE_DIR` the first server runs in Docker on this computer, so the tunnel leaves its ports alone. Leave it empty when both servers are on the other machine.
+
+Connect once with plain `ssh` first, so the machine is known and you see that your key works. Keep the name of the machine in `.env.tv.local` only; git ignores that file.
 
 The Mac's firewall must let the TV reach port 8095 as well; `TV_FIREWALL_TOGGLE=1` does that. Other values (`OT2_NAME`, `OT2_PROFILE`, the ports) are in `.env.tv.example`.
 

@@ -272,6 +272,17 @@ describe('composeSpeech (classic on-screen format)', () => {
       .toEqual({ text: 'Gurz yells:\nexura', monster: false });
   });
 
+  it('a monster speaks on the map only, and counts as nothing unread (#899)', () => {
+    const chat = new ChatManager();
+    const said = {senderName: 'Orc', text: 'Grak brrretz!', messageType: 'monsterSay' as const, position: {x: 1, y: 2, z: 7}, timestamp: 1000};
+    chat.handleMessage({...said, onMapOnly: true} as never);
+    expect(chat.speechBubbles.map(b => b.text)).toEqual(['Grak brrretz!']);
+    expect(chat.getChannel(0)?.messages ?? []).toEqual([]);
+    // The same kind of message from an NPC or a script stays in the chat too.
+    chat.handleMessage({...said, senderName: 'A Ghostly Voice'} as never);
+    expect(chat.getChannel(0)?.messages).toHaveLength(1);
+  });
+
   it('monsters get bare orange text, no prefix', () => {
     expect(composeSpeech(bubble('monsterSay', 'Grrr')))
       .toEqual({ text: 'Grrr', monster: true });

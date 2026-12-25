@@ -47,7 +47,7 @@ function fixture() {
   const sword = 115;
   control.bindInventory({client, containers:manager, equipment:new Map(), subscribeEquipment:() => () => {}, player:() => pos,
     floorItem:() => null, renderThumb:() => null, capacity:() => null, isContainer:id => id===106, isStackable:id => id===114,
-    wornIn:id => id===sword ? 6 : null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn()},
+    wornIn:id => id===sword ? 6 : null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn(), useOnSelf:vi.fn()},
     {isBody:id => id===106, leaveOut:() => {}});
   function tick(time:number) { now = time; frame(time); }
   function button(index:number, down:boolean) { pad.buttons[index] = {pressed:down,value:Number(down)}; }

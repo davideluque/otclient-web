@@ -76,6 +76,13 @@ function ensureStyles(): void {
       font-size: 0.76rem; padding: 3px 6px; margin-bottom: 3px; cursor: pointer;
     }
     .battle-list .entries { overflow-y: auto; min-height: 0; }
+    .battle-list .more { margin-left: calc(2*var(--gp-u)); color: var(--gp-text); font-weight: 700; }
+    /* Four creatures fit between the map and the hotkeys. */
+    .pad-input .battle-list .entry { padding: calc(1*var(--gp-u)) calc(6*var(--gp-u)) calc(2*var(--gp-u)); line-height: 1.15; }
+    .pad-input .battle-list .drag-handle { padding-bottom: calc(3*var(--gp-u)); }
+    .pad-input .battle-list .drag-handle .spacer { display: none; }
+    .pad-input .battle-list .battle-title .gp-key { margin: 0 calc(4*var(--gp-u)); font-size: .7em; }
+    .battle-list .more[hidden] { display: none; }
     .battle-list .empty { color: var(--gp-soft); text-align: center; padding: 4px 0; }
     .battle-list .drag-handle {
       display: flex; justify-content: space-between; align-items: center;
@@ -155,6 +162,10 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   sharedExpBtn.className = 'shared-exp';
   sharedExpBtn.style.display = 'none';
   sharedExpBtn.addEventListener('click', () => opts.onToggleSharedExp?.());
+  const moreEl = document.createElement('span');
+  moreEl.className = 'more';
+  moreEl.hidden = true;
+  dragHandle.append(moreEl);
   el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl);
   parent.appendChild(el);
   const stopDragging = makeDraggable(el, dragHandle);
@@ -260,6 +271,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       }
     }
     if (!entries.length) {
+      moreEl.hidden = true;
       if (!empty.parentElement) entriesEl.appendChild(empty);
       return;
     }
@@ -294,7 +306,17 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       if (target !== targetedId || padInput() && outOfView(row)) keepInView(entriesEl, row);
     }
     targetedId = target;
+    countMore(entries.length);
   };
+
+  /** A controller cannot scroll the list: say how many creatures are not in it. */
+  function countMore(all: number): void {
+    const { scrollHeight, clientHeight } = entriesEl;
+    moreEl.hidden = !padInput() || scrollHeight <= clientHeight + 1;
+    if (moreEl.hidden) return;
+    const line = '+' + (all - Math.max(1, Math.floor(clientHeight / (scrollHeight / all))));
+    if (moreEl.textContent !== line) moreEl.textContent = line;
+  }
 
   setEntries([]);
 

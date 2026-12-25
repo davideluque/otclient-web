@@ -4,7 +4,7 @@ import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { tapVerb, type ItemKinds } from './itemVerb';
+import { helpsYou, tapVerb, type ItemKinds } from './itemVerb';
 import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
 
@@ -21,9 +21,9 @@ export interface InventoryHost extends ItemKinds {
   renderThumb(itemId: number, count?: number): HTMLCanvasElement | null;
   capacity(): number | null;
   isStackable(itemId: number): boolean;
-  nameOf(itemId: number): string | null;
   /** Tiles from the player to the edges of the screen, for aiming. */
   visibleTiles?(): { left: number; right: number; top: number; bottom: number };
+  useOnSelf(from: ThingRef): void;
   /** `done` runs when the item was used or put away. */
   armUseWith(from: ThingRef, done: () => void): void;
   closed?(): void;
@@ -62,9 +62,8 @@ interface Carried { from: Spot; ref: ThingRef; item: Readonly<MapTileItem>; amou
 
 /**
  * Everything the player wears, carries and stands next to, on one screen
- * (#749, #464). □ picks an item up and puts it down; picking up moves the
- * cursor to the likeliest place for it, so wearing, taking off and looting
- * are two presses on the same button. Afterwards the cursor is back where
+ * (#749, #464). Holding ✕ picks an item up; that moves the cursor to the
+ * likeliest place for it, so one more ✕ wears it, takes it off or loots it. Afterwards the cursor is back where
  * the item came from, ready for the next one.
  *
  * Every part has its place from the first frame (#800): the backpack's before
@@ -295,8 +294,16 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     const found = itemAt(cursor);
     if (!found) return;
     if (host.isContainer(found.item.id)) { openAt(cursor, true); return; }
-    if (host.needsTarget(found.item.id)) { useWith(cursor, found.ref); return; }
+    if (host.needsTarget(found.item.id)) {
+      if (helpsYou(host.nameOf(found.item.id))) host.useOnSelf(found.ref); else useWith(cursor, found.ref);
+      return;
+    }
     if (tapVerb(host, found.item.id)) send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, 0));
+  }
+  /** Square: the crosshair, also for what cross would use on you. */
+  function aim(): void {
+    const found = carried ? null : itemAt(cursor);
+    if (found && host.needsTarget(found.item.id)) useWith(cursor, found.ref);
   }
   function useWith(spot: Spot, ref: ThingRef): void {
     // The item is addressed through its window: that has to stay open until it is used.
@@ -317,7 +324,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
       const verb = tapVerb(host, item.id);
-      if (verb && !host.needsTarget(item.id)) actions.push({ label: verb, onSelect: still(use) });
+      if (verb && verb !== 'Use with…') actions.push({ label: verb, onSelect: still(use) });
       if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
       actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       // A controller without L2 or R2 chooses how much of a pile here.
@@ -417,7 +424,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       case 'r2': changeAmount(1, repeat); break;
       case 'activate': if (!repeat) onPressed(use); break;
       case 'hold-cross': if (!carried) onPressed(pickOrPut); break;
-      case 'square': pickOrPut(); break;
+      case 'square': if (!repeat) aim(); break;
       case 'triangle': more(); break;
       case 'hold-circle': close(); break;
       case 'back':
@@ -564,7 +571,9 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       add('circle', 'Cancel', 'Close');
     } else {
       if (found) {
-        add('cross', tapVerb(host, found.item.id) ?? '', 'Move');
+        const verb = tapVerb(host, found.item.id);
+        add('cross', verb ?? '', 'Move');
+        if (verb === 'Use on yourself') add('square', 'Use with…');
       }
       if (cursor.index === UP) add('cross', 'Open');
       if (found || typeof cursor.place === 'number') add('triangle', 'More');

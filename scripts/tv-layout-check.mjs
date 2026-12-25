@@ -297,8 +297,7 @@ export async function checkLayout(page, info, width, height) {
   await closed.getByRole('button',{name:'Return to login'}).click();
   await page.evaluate(() => { window.mockOffline = false; });
   await safe(page.locator('.login-panel'));
-  await shot('welcome-back');
-  await page.getByRole('button',{name:'Use another account'}).click();
+  await shot('return-to-login');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();
@@ -309,7 +308,7 @@ export async function checkLayout(page, info, width, height) {
   await shot('death');
   // Jamera closes the socket after a death. The death card explains it, so no network notice.
   await page.evaluate(() => window.dropMockSession());
-  await expect(page.getByRole('button',{name:'Continue as Trinity'})).toBeVisible();
+  await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
   await safe(page.locator('.death-card'));
   await expect(closed).toBeHidden();
   await page.reload();
@@ -317,19 +316,18 @@ export async function checkLayout(page, info, width, height) {
   await page.evaluate(() => { setTimeout(() => { throw Error('Layout check'); }); });
   await safe(page.locator('.tv-render-error'));
   await shot('error-banner');
-  // The next start with a saved login: one press plays the last character.
+  // The next start with a saved login: straight to the characters, the last one selected.
   await page.evaluate(() => {
     const look = {lookType:1,head:0,body:0,legs:0,feet:0}, key = 'jamera.characters';
     localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map(c => ({...c,look}))));
-    const trinity = JSON.parse(localStorage.getItem(key)).find(c => c.name === 'Trinity');
     localStorage.setItem('jamera.tv.account','1');
     localStorage.setItem('jamera.tv.password','1');
-    localStorage.setItem('jamera.tv.character', JSON.stringify(trinity));
   });
   await page.reload();
-  const again = page.getByRole('button',{name:/Continue as Trinity/});
+  const again = page.getByRole('button',{name:/Trinity/});
   await expect(again).toBeFocused();
   await expect(page.locator('.tv-render-error')).toHaveCount(0);
+  await safe(page.locator('.login-panel'));
   await shot('next-start');
   await again.click();
   await safe(page.locator('.controller-hud'));

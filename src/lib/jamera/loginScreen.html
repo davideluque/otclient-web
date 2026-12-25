@@ -1,13 +1,6 @@
 <div class="login-backdrop" aria-hidden="true"></div>
 <h1></h1>
 <div class="gp-panel login-panel">
-  <section data-role="welcome" hidden>
-    <h2 class="gp-title">Welcome back</h2>
-    <button type="button" class="login-row continue" data-role="continue"></button>
-    <button type="button" class="login-row" data-role="choose">Choose another character</button>
-    <button type="button" class="login-row" data-role="other-account">Use another account</button>
-    <button type="button" class="login-row" data-role="forget">Forget this login</button>
-  </section>
   <form>
     <h2 class="gp-title">Log in</h2>
     <label class="login-label" for="login-account"></label>
@@ -15,10 +8,14 @@
     <label class="login-label" for="login-password">Password</label>
     <input class="gp-field" id="login-password" name="password" type="password" aria-label="Password" autocomplete="current-password" data-pad-next="Log in" required />
     <label class="login-remember" hidden><span></span><input type="checkbox" name="remember" /></label>
-    <p class="login-note" data-role="remember-note" hidden>Saved on this TV without encryption. Anyone who uses it can play.</p>
+    <p class="login-note" data-role="remember-note" hidden></p>
     <button type="submit" class="gp-button">Log in</button>
   </form>
   <div class="characters" data-role="characters" hidden></div>
+  <div class="login-leave" data-role="leave" hidden>
+    <button type="button" class="login-row" data-role="to-login">Back to login</button>
+    <button type="button" class="login-row" data-role="forget">Forget this login</button>
+  </div>
   <button type="button" class="login-row" data-role="back" hidden>Back</button>
   <section class="reconnect-panel" data-role="reconnect-panel" role="group" aria-label="Connection lost" hidden>
     <h2 class="gp-title">Connection lost</h2>
@@ -32,7 +29,8 @@
   <div class="error" data-role="error" role="alert"></div>
   <button type="button" class="gp-button" data-role="cancel" hidden>Cancel</button>
   <button type="button" class="gp-button" data-role="cancel-queue" hidden>Cancel queue</button>
-  <button type="button" class="login-row server" data-role="server" hidden></button>
   <p class="gp-hints" data-role="hints"></p>
 </div>
-<div class="login-corner" data-role="corner" data-pad-aside hidden></div>
+<div class="login-corner" data-role="corner" data-pad-aside hidden>
+  <button type="button" class="gp-button" data-role="server" data-pad-below hidden></button>
+</div>

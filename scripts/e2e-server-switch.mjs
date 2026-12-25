@@ -33,6 +33,8 @@ test('a controller switches between the live and local server, and the device re
 for (const [width, height] of [[1280,720], [1920,1080]]) test('the D-pad reaches every row of the TV login at ' + width, async ({page}, info) => {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
+  // Without these files the page also shows a report about the missing graphics, with its own buttons.
+  for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0');
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,9);
@@ -53,7 +55,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) test('the D-pad reaches
   expect(await remember.isChecked()).toBe(!before);
 });
 
-test('the live server is the default, never logs in by itself and hides the button while connected', async ({page}) => {
+test('the live server is the default, never logs in by itself and hides the button in the game', async ({page}) => {
   for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
   const sockets = [], telemetry = [];
   page.on('websocket', ws => { const at = ws.url().split('?')[0]; if (/\/(login|game)$/.test(at)) sockets.push(at); });
@@ -68,9 +70,10 @@ test('the live server is the default, never logs in by itself and hides the butt
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
-  await expect(page.getByRole('button',{name:/^Server:/})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:/^Server:/})).toBeVisible();
   await page.getByRole('button',{name:/Trinity/}).click();
   await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
+  await expect(page.getByRole('button',{name:/^Server:/})).toHaveCount(0);
   expect(sockets).toEqual([LIVE + 'login', LIVE + 'game']);
   expect(telemetry).toEqual([]);
 });

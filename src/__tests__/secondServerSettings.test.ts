@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript
 import { secondProxyEnv, secondServer, secondServerForPage } from '../../scripts/second-server.mjs';
 
-const canary = { name: 'Canary', profile: '860-canary', host: '127.0.0.1', loginPort: '7571', gamePort: '7575', proxyPort: '8095' };
+const canary = { name: 'Canary', profile: '860-canary', host: '127.0.0.1', loginPort: '7571', gamePort: '7575', proxyPort: '8095', first: true };
 
 it('needs only the address of the second server', () => {
   expect(secondServer({})).toBeNull();
@@ -11,7 +11,8 @@ it('needs only the address of the second server', () => {
 });
 
 it('tells the page its name, profile and port, never the address of the game server', () => {
-  expect(secondServerForPage({ OT2_HOST: '192.0.2.9' })).toBe('Canary|860-canary|8095');
+  expect(secondServerForPage({ OT2_HOST: '192.0.2.9' })).toBe('Canary|860-canary|8095|first');
+  expect(secondServerForPage({ OT2_HOST: '192.0.2.9', OT2_FIRST: '0' })).toBe('Canary|860-canary|8095');
   expect(secondServerForPage({})).toBe('');
 });
 

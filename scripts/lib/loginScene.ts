@@ -26,6 +26,8 @@ const LAMP_POWER = .8;
 /** How a lamp's light fades from its middle to its rim. */
 const FADE = [[0, 1], [.1, 1], [.3, .7], [.5, .36], [.7, .14], [1, 0]];
 const ATLAS_SIDE = 1024;
+/** The feet of a standing player, from the top of the tile. */
+const FEET = 24;
 
 export interface Walker {
   look: CreatureLook;
@@ -40,6 +42,8 @@ export interface ScenePlan {
   x: number; y: number; width: number; height: number;
   view: LoginSceneFile['view'];
   walkers: Walker[];
+  /** The tile where the selected character stands. */
+  stage: [number, number];
 }
 
 class Picture {
@@ -121,8 +125,8 @@ export async function makeLoginScene(assetDir: string, serverDir: string, plan: 
     return out;
   }
 
-  // Everyone's way, tile by tile, only over ground a player could walk on.
-  const ways = plan.walkers.map(({ way }) => {
+  // Everyone's way, tile by tile, only over ground a player could walk on; the last is the place of the selected character.
+  const ways = [...plan.walkers.map(({ way }) => way), [plan.stage]].map(way => {
     const path: [number, number][] = [[...way[0]]];
     for (const [x, y] of way.slice(1)) for (;;) {
       const [px, py] = path[path.length - 1];
@@ -241,7 +245,7 @@ export async function makeLoginScene(assetDir: string, serverDir: string, plan: 
   const scene: LoginSceneFile = {
     format: 'otc-web-login-1', width, height, view: plan.view,
     ground: await save('ground', ground), roof: await save('roof', roof), light: await save('light', light), sprites: await save('sprites', atlas),
-    props, people,
+    props, people, stage: { x: (plan.stage[0] - plan.x) * CELL, y: (plan.stage[1] - plan.y) * CELL + FEET, order: orderAt(plan.stage[0] - plan.x, plan.stage[1] - plan.y) },
   };
   await emit(LOGIN_SCENE, JSON.stringify(scene)); // Last: it never names a file that is not there.
   return scene;

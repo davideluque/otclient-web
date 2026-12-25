@@ -8,13 +8,14 @@ import { Direction } from '../player';
 import { paintPose, planPose, type CellReader } from '../webAssets/creaturePoses';
 
 /** The outfit without the empty space around it, for a small picture. */
-export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas): void {
+export function drawPortrait(canvas: HTMLCanvasElement, outfit: PlayerOutfit, atlas: SpriteAtlas, painted?: () => void): void {
   const whole = readableCanvas();
   paintLook(whole, outfit, Direction.South, atlas, () => {
     const box = figureBox(whole);
     if (!box) return;
     cut(whole, box, canvas);
     canvas.style.display = 'block';
+    painted?.();
   });
 }
 

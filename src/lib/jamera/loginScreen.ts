@@ -18,14 +18,15 @@ import { forgetLogin, loadLogin, loadPlayed, rememberPlayed, saveLogin, type Pla
 import './loginScreen.css';
 
 /**
- * The page before the game: log in, or come back with one press, and choose a character. It drives
- * the GameClient login flow and hands over the live client once the player is in the world.
+ * The page before the game: log in and choose a character. A known login goes straight to the
+ * characters. It drives the GameClient login flow and hands over the live client once the player
+ * is in the world.
  */
 export interface MountOptions {
   /** The living town behind the login, where its private files are (loginSceneFile.ts). */
   sceneUrl?: string;
   /** Draws an outfit once the private game files are there. */
-  paintOutfit?: (canvas: HTMLCanvasElement, look: PlayerOutfit) => void;
+  paintOutfit?: (canvas: HTMLCanvasElement, look: PlayerOutfit, painted?: () => void) => void;
   /**
    * WebSocket proxy that bridges the browser to the OT server. When
    * omitted, `defaultProxyUrl()` picks the local bridge in dev and the
@@ -107,8 +108,8 @@ export interface MountOptions {
    */
   autoLogin?: { account: number; password: string };
 
-  /** On a TV: offer to remember the login. Only builds for a private page may save the password. */
-  remember?: { password: boolean };
+  /** Offer to remember the login. Only builds for a private page may save the password. */
+  remember?: { password: boolean; device?: string };
 
   /** The connected controller's button names; null without one. */
   buttonName?: () => PanelButtonName | null;
@@ -164,6 +165,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   });
   const drawCorner = (): void => { for (const { button, label } of corner) button.textContent = label(); };
   drawCorner();
+  /** The quiet corner: the server and how the game is shown. Not while the page is busy with something. */
+  const placeCorner = (): void => {
+    ui.corner.hidden = !server && !corner.length || shown !== 'form' && shown !== 'characters' || !ui.reconnectPanel.hidden;
+  };
 
   // Handlers close over `client`, but `client` takes `events` at
   // construction. Build events empty, hand it over, then populate — the
@@ -188,7 +193,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.container.prepend(backdrop);
     const mine = ++sceneFor;
     if (opts.sceneUrl) void startLoginScene(backdrop, opts.sceneUrl, () => mine === sceneFor).then((started) => {
-      if (mine === sceneFor) scene = started; else started?.stop();
+      if (mine !== sceneFor) { started?.stop(); return; }
+      scene = started;
+      scene?.stand(standing);
     });
   }
   /** Nothing of it runs during the game; its last picture hides the empty page until the game has one. */
@@ -205,15 +212,26 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     backdrop.classList.add('gone');
     lateGame = setTimeout(() => { backdrop.querySelector('canvas')?.remove(); backdrop.remove(); }, FADE_MS);
   }
+  /** The selected character in the picture, and whose it is while it is still being drawn. */
+  let standing: HTMLCanvasElement | null = null, standsFor: PlayerOutfit | null = null;
+  /** Lets the character stand in the town; nobody when it was never seen on this device. */
+  function stand(look: PlayerOutfit | null): void {
+    if (look === standsFor) return;
+    standsFor = look;
+    const place = (figure: HTMLCanvasElement | null): void => { standing = figure; scene?.stand(figure); };
+    place(null); // Never someone else, should this one need the game files first.
+    const figure = document.createElement('canvas');
+    if (look) opts.paintOutfit?.(figure, look, () => { if (standsFor === look) place(figure); });
+  }
   openScene();
   /** The account whose player agreed to have it saved: for another one the choice is made anew. */
   let savedFor: string | null = null;
-  /** The character of this login played last: "Continue as". */
-  let lastCharacter: PlayedCharacter | null = null;
   const explainRemember = () => { ui.rememberNote.hidden = !opts.remember?.password || !ui.remember.checked; };
   if (opts.remember) {
     const { password } = opts.remember;
-    ui.rememberLabel.textContent = password ? 'Remember me on this TV' : 'Remember account on this TV';
+    const device = opts.remember.device ?? 'TV';
+    ui.rememberLabel.textContent = (password ? 'Remember me on this ' : 'Remember account on this ') + device;
+    ui.rememberNote.textContent = `Saved on this ${device} without encryption. Anyone who uses it can play.`;
     ui.rememberRow.hidden = false;
     const saved = loadLogin(opts.savedLoginFor);
     if (saved) {
@@ -222,7 +240,6 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       // Who saved only the account name before did not agree to a saved password.
       ui.remember.checked = !password || saved.password !== null;
       savedFor = saved.account;
-      if (saved.character?.server === serverName) lastCharacter = saved.character;
     }
     explainRemember();
     ui.remember.addEventListener('change', () => {
@@ -231,31 +248,26 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     });
   }
   let lastState: GameClientState = 'disconnected';
-  /** Name and password were right before, so the last character is one press away. */
-  let knownLogin = ui.accountInput.value !== '' && ui.passwordInput.value !== '';
-  /** The player asked for the form, or must correct it there. */
-  let wantsForm = false;
   /** The server refused this login: the password is the first thing to correct. */
   let retypePassword = false;
-  /** The character to enter with as soon as the list arrives ("Continue as"). */
-  let goingOnAs: PlayedCharacter | null = null;
-  /** The login that "Use another account" cleared, for Back. */
-  let setAside: { account: string; password: string; remember: boolean; lastCharacter: PlayedCharacter | null } | null = null;
+  /** The login that "Back to login" cleared, for Back. */
+  let setAside: { account: string; password: string; remember: boolean } | null = null;
   /** The player stopped the running login, so its end is no failure. */
   let cancelled = false;
   const view = (): LoginView => {
     const state = lastState;
     if (state === 'character_list') return 'characters';
     if (state !== 'disconnected') return state === 'queued' ? 'queue' : 'busy';
-    return knownLogin && !wantsForm && lastCharacter ? 'welcome' : 'form';
+    return 'form';
   };
   let shown: LoginView | null = null;
   function drawHints(): void {
     const back: Hint = [['circle'], shown === 'busy' ? 'Cancel' : 'Back'];
     const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'form' && setAside !== null;
-    ui.back.hidden = padInput() || !canGoBack || !ui.reconnectPanel.hidden || shown === 'busy';
+    ui.back.hidden = padInput() || shown !== 'form' || !canGoBack || !ui.reconnectPanel.hidden;
+    const onCharacter = shown === 'characters' && ui.reconnectPanel.hidden && ui.characterListEl.contains(document.activeElement);
     showHints(ui.hints, padInput() ? opts.buttonName?.() ?? null : null,
-      [[['cross'], shown === 'characters' && ui.reconnectPanel.hidden ? 'Play' : 'Select'], ...canGoBack ? [back] : []]);
+      [[['cross'], onCharacter ? 'Play' : 'Select'], ...canGoBack ? [back] : []]);
   }
   /** The character as last seen; its shape alone when nothing is known. */
   function portrait(look: PlayerOutfit | undefined): HTMLElement {
@@ -270,29 +282,22 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const next = view();
     const changed = next !== shown;
     shown = next;
-    ui.welcome.hidden = next !== 'welcome';
     ui.form.hidden = next !== 'form';
-    ui.characterListEl.hidden = next !== 'characters';
+    ui.characterListEl.hidden = ui.leave.hidden = next !== 'characters';
+    ui.forget.hidden = savedFor === null;
+    if (next === 'form') stand(null);
     ui.cancel.hidden = next !== 'busy';
-    ui.server.hidden = !server || next !== 'welcome' && next !== 'form';
-    ui.corner.hidden = !corner.length || next === 'busy' || next === 'queue';
+    placeCorner();
     ui.container.classList.toggle('busy', next === 'busy');
-    if (next === 'welcome') {
-      ui.forget.hidden = savedFor === null;
-      const last = lastCharacter as PlayedCharacter;
-      const seen = loadPlayed().find(c => c.name === last.name && c.world === last.world && c.server === serverName);
-      ui.continue.replaceChildren(portrait(seen?.look), characterLabel('Continue as ' + last.name, seen?.level === undefined ? '' : 'Level ' + seen.level));
-    }
     drawHints();
     if (changed && ui.reconnectPanel.hidden) select();
   }
   function select(): void {
     for (const el of ui.container.querySelectorAll('[data-pad-start]')) el.removeAttribute('data-pad-start');
-    const start = shown === 'welcome' ? ui.continue
-      : shown === 'busy' ? ui.cancel
-        : shown === 'queue' ? ui.cancelQueue
-          : shown === 'characters' ? ui.characterListEl.querySelector<HTMLElement>('.last-played') ?? ui.characterListEl.querySelector('button')
-            : !ui.accountInput.value ? ui.accountInput : retypePassword || !ui.passwordInput.value ? ui.passwordInput : ui.loginButton;
+    const start = shown === 'busy' ? ui.cancel
+      : shown === 'queue' ? ui.cancelQueue
+        : shown === 'characters' ? ui.characterListEl.querySelector<HTMLElement>('.last-played') ?? ui.characterListEl.querySelector('button') ?? ui.toLogin
+          : !ui.accountInput.value ? ui.accountInput : retypePassword || !ui.passwordInput.value ? ui.passwordInput : ui.loginButton;
     if (!start) return;
     // A focused text field opens the keyboard of a phone or TV. The controller finds it by its mark.
     start.dataset.padStart = '';
@@ -301,28 +306,33 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const list = start.closest<HTMLElement>('.gp-list');
     if (list) keepInView(list, start);
   }
-  function startLogin(as: PlayedCharacter | null): void {
-    goingOnAs = as;
+  /** To the characters with the login that is in the form. What the page says about the game stays. */
+  function logInAgain(): void {
+    if (!ui.accountInput.value || !ui.passwordInput.value || client.getState() !== 'disconnected') return;
+    const notice = ui.errorEl.textContent ?? '';
     ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    ui.errorEl.textContent ||= notice;
   }
-  ui.continue.addEventListener('click', () => { startLogin(lastCharacter); });
-  ui.choose.addEventListener('click', () => { startLogin(null); });
-  ui.otherAccount.addEventListener('click', () => {
-    wantsForm = true;
-    setAside = { account: ui.accountInput.value, password: ui.passwordInput.value, remember: ui.remember.checked, lastCharacter };
-    lastCharacter = null;
+  /** From the characters to an empty form. */
+  function leaveCharacters(): void {
     ui.remember.checked = false; // Whoever comes next decides for themselves.
     explainRemember();
     ui.accountInput.value = '';
     ui.passwordInput.value = '';
-    draw();
-  });
+    clearError(ui);
+    forgetSelection();
+    client.disconnect();
+  }
+  function backToLogin(): void {
+    setAside = { account: ui.accountInput.value, password: ui.passwordInput.value, remember: ui.remember.checked };
+    leaveCharacters();
+  }
+  ui.toLogin.addEventListener('click', backToLogin);
   function remember(): void {
     if (!opts.remember || !ui.remember.checked) return;
     savedFor = ui.accountInput.value;
     saveLogin({
       account: ui.accountInput.value, password: opts.remember.password ? ui.passwordInput.value : null,
-      character: lastCharacter,
     }, opts.savedLoginFor);
   }
   function cancelLogin(): void {
@@ -334,14 +344,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   ui.back.addEventListener('click', goBack);
   ui.forget.addEventListener('click', () => {
     forgetLogin(opts.savedLoginFor);
-    savedFor = lastCharacter = null;
-    ui.accountInput.value = '';
-    ui.passwordInput.value = '';
-    ui.remember.checked = false;
-    explainRemember();
-    knownLogin = false;
-    draw();
+    savedFor = setAside = null;
+    leaveCharacters();
   });
+  ui.container.addEventListener('focusin', () => { if (shown === 'characters') drawHints(); });
   ui.hints.addEventListener('pad-input', event => {
     if ((event as CustomEvent<PadInputDetail>).detail.input !== 'back') return;
     event.preventDefault();
@@ -351,17 +357,15 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   function goBack(): void {
     if (!ui.reconnectPanel.hidden) ui.giveUp.click();
     else if (shown === 'busy') cancelLogin();
-    else if (shown === 'characters') { forgetSelection(); client.disconnect(); }
+    else if (shown === 'characters') backToLogin();
     else if (shown === 'form' && setAside) {
       ui.accountInput.value = setAside.account;
       ui.passwordInput.value = setAside.password;
       ui.remember.checked = setAside.remember;
       explainRemember();
-      lastCharacter = setAside.lastCharacter;
       setAside = null;
-      wantsForm = false;
       clearError(ui);
-      draw();
+      logInAgain();
     }
   }
 
@@ -392,6 +396,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.reconnectPanel.hidden = hidden;
     ui.container.classList.toggle('reconnecting', !hidden);
     drawHints();
+    placeCorner();
     if (hidden) { if (already) select(); return; }
     const text = reconnectText(status, lossReason, selectedCharacter?.name ?? '', navigator.onLine === false);
     ui.reconnectTitle.textContent = text.title;
@@ -496,12 +501,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     if (state === 'in_game') {
       leaveScene();
       reconnector.entered();
-      if (selectedCharacter) {
-        lastCharacter = { name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName };
-        rememberPlayed(lastCharacter);
-        remember();
-      }
-      wantsForm = false;
+      if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName });
       opts.onEnterGame?.(client, selectedCharacter);
     }
     if (lastState === 'in_game' && state !== 'in_game') {
@@ -511,13 +511,16 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       if (reconnecting) {
         lossReason = client.failure?.text ?? 'The connection to the server was lost.';
         reconnector.lost();
-      } else forgetSelection();
+      } else {
+        forgetSelection();
+        // Back to the characters, once the client is done with this session.
+        void Promise.resolve().then(() => { if (!cancelled) logInAgain(); });
+      }
     } else if (state === 'disconnected' && reconnector.phase === 'trying') {
       const failure = client.failure;
       // Only the player can fix a final refusal: back to the form, which shows the server's text.
       if (failure?.refusal === 'final') {
         forgetSelection();
-        wantsForm = true;
         retypePassword = true;
       }
       else {
@@ -531,12 +534,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         lossReason = failure?.text ?? 'The server did not answer in time.';
         clearError(ui);
         reconnector.lost();
-      } else if (lastState === 'logging_in') {
-        wantsForm = true;
-        retypePassword = true;
-      }
+      } else if (lastState === 'logging_in') retypePassword = true;
     }
-    if (state === 'disconnected' && reconnector.phase === 'idle') goingOnAs = null;
     lastState = state;
     draw();
   };
@@ -545,11 +544,9 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     showError(ui, msg);
   };
   events.onCharacterList = (characters, _premiumDays, motd) => {
-    knownLogin = true;
     setAside = null;
-    // Another account may have been typed over the last one.
-    if (!characters.some(c => c.name === lastCharacter?.name && c.worldName === lastCharacter.world)) lastCharacter = null;
     remember();
+    ui.forget.hidden = savedFor === null;
     const generation = selectionGeneration;
     const enter = async (char: CharacterInfo) => {
       try {
@@ -574,7 +571,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         setCharacterSelectionDisabled(ui, false);
       }
     };
-    renderCharacterList(ui, characters, loadPlayed().filter(c => c.server === serverName), portrait, motd, enter);
+    renderCharacterList(ui, characters, loadPlayed().filter(c => c.server === serverName), portrait, motd, enter, seen => { stand(seen?.look ?? null); });
     select();
     if (reconnector.phase === 'trying' && !selectedCharacter) {
       reconnector.cancel(); // The server is back, and the player had not chosen yet.
@@ -587,10 +584,6 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       }
       return;
     }
-    const goOn = goingOnAs && characters.find(c => c.name === goingOnAs?.name && c.worldName === goingOnAs.world);
-    goingOnAs = null;
-    if (goOn) { void enter(goOn); return; }
-
     // Disarm on the FIRST list response either way — an empty list must not
     // leave the auto-pilot lurking for a later manual login. (clickFirst… is
     // a no-op when there's no button, i.e. an empty character list.)
@@ -627,8 +620,6 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const parsedAccount = parseLoginAccount(ui.accountInput.value, profile.accountKind);
     if (!parsedAccount.ok) {
       disarmAutoCharacterPick();
-      goingOnAs = null;
-      wantsForm = true;
       showError(ui, parsedAccount.message);
       draw();
       return;
@@ -650,7 +641,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     // Through the real submit path so validation, error display, and the
     // in-flight guard all behave exactly as a manual login would.
     ui.form.dispatchEvent(new Event('submit', { cancelable: true }));
-  }
+  } else if (opts.remember?.password && savedFor !== null) logInAgain();
 
   return {
     client,
@@ -678,14 +669,13 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   };
 }
 
-type LoginView = 'welcome' | 'form' | 'busy' | 'queue' | 'characters';
+type LoginView = 'form' | 'busy' | 'queue' | 'characters';
 
 interface UiHandles {
   container: HTMLElement;
-  welcome: HTMLElement;
-  continue: HTMLButtonElement;
-  choose: HTMLButtonElement;
-  otherAccount: HTMLButtonElement;
+  /** Below the characters: the ways out. */
+  leave: HTMLElement;
+  toLogin: HTMLButtonElement;
   back: HTMLButtonElement;
   forget: HTMLButtonElement;
   rememberRow: HTMLElement;
@@ -736,10 +726,8 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
 
   return {
     container,
-    welcome: container.querySelector('[data-role=welcome]')!,
-    continue: container.querySelector('[data-role=continue]')!,
-    choose: container.querySelector('[data-role=choose]')!,
-    otherAccount: container.querySelector('[data-role=other-account]')!,
+    leave: container.querySelector('[data-role=leave]')!,
+    toLogin: container.querySelector('[data-role=to-login]')!,
     back: container.querySelector('[data-role=back]')!,
     forget: container.querySelector('[data-role=forget]')!,
     rememberRow: container.querySelector('.login-remember')!,
@@ -873,6 +861,7 @@ function renderCharacterList(
   portrait: (look: PlayerOutfit | undefined) => HTMLElement,
   motd: string | undefined,
   onSelect: (char: CharacterInfo) => void,
+  onLook: (seen: PlayedCharacter | undefined) => void,
 ): void {
   ui.stopFade();
   ui.characterListEl.replaceChildren();
@@ -908,9 +897,11 @@ function renderCharacterList(
       btn.appendChild(mark);
     }
     btn.addEventListener('click', () => onSelect(char));
+    btn.addEventListener('focus', () => onLook(seen));
     list.appendChild(btn);
   }
   ui.characterListEl.appendChild(list);
   ui.stopFade = watchFade(list);
+  onLook(last ?? known(characters[0] ?? { name: '', worldName: '' })); // Selected first, also while a notice keeps the keys.
   ui.characterListEl.setAttribute('data-character-count', String(characters.length));
 }

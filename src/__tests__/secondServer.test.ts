@@ -4,12 +4,13 @@ import { serverOptions, serverPageUrl, versionName } from '../lib/jamera/serverC
 import { forgetLogin, loadLogin, saveLogin } from '../lib/jamera/loginMemory';
 import { parseSecondServer, secondServerChosen, secondServerUrl } from '../lib/secondServer';
 
-const canary = { name: 'Canary', profile: '860-canary', proxyPort: 8095 };
+const canary = { name: 'Canary', profile: '860-canary', proxyPort: 8095, first: false };
 afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); localStorage.clear(); window.history.replaceState(null, '', '/'); });
 
 describe('the second server of a page', () => {
   it('is read from the build and refused when it is not complete', () => {
     expect(parseSecondServer(' Canary | 860-canary | 8095 ')).toEqual(canary);
+    expect(parseSecondServer('Canary|860-canary|8095|first')).toEqual({ ...canary, first: true });
     for (const bad of [undefined, '', 'Canary', 'Canary|860-canary', 'Canary|999|8095', 'Canary|860-canary|0', '|860-canary|8095']) {
       expect(parseSecondServer(bad)).toBeNull();
     }
@@ -30,6 +31,14 @@ describe('the second server of a page', () => {
     expect(secondServerChosen('?server=second', null)).toBe(true);
   });
 
+  it('can be the one a new device opens', () => {
+    const chosen = (search: string) => secondServerChosen(search, localStorage, true);
+    expect(chosen('')).toBe(true);
+    expect(chosen('?server=first')).toBe(false);
+    expect(chosen('')).toBe(false);
+    expect(secondServerChosen('', null, true)).toBe(true);
+  });
+
   it('brings its own profile', async () => {
     vi.stubEnv('VITE_CLIENT_VERSION', '860');
     vi.stubEnv('VITE_SECOND_SERVER', 'Canary|860-canary|8095');
@@ -44,8 +53,8 @@ describe('the second server of a page', () => {
   });
 
   it('keeps its own saved login', () => {
-    saveLogin({ account: 'one', password: 'a', character: null });
-    saveLogin({ account: 'two', password: 'b', character: null }, 'Canary');
+    saveLogin({ account: 'one', password: 'a' });
+    saveLogin({ account: 'two', password: 'b' }, 'Canary');
     expect([loadLogin()?.account, loadLogin('Canary')?.password]).toEqual(['one', 'b']);
     forgetLogin('Canary');
     expect([loadLogin()?.account, loadLogin('Canary')]).toEqual(['one', null]);

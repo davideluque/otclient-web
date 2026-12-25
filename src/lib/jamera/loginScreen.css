@@ -59,19 +59,27 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-corner .gp-button { margin-left:calc(8*var(--gp-u)); min-height:max(40px,calc(42*var(--gp-u))); padding:0 calc(14*var(--gp-u)); color:var(--gp-text); font:500 calc(18*var(--gp-u))/1.2 var(--gp-font); cursor:pointer }
 .login-corner .gp-button:hover { background:var(--gp-key-edge) }
 .login-corner .gp-button:focus, .pad-active .login-corner .gp-button:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
-@media (max-width:959px), (max-height:539px) { .login-corner { display:none } }
+.login-corner .gp-button[data-role=server] { color:var(--gp-soft); background:rgba(10,16,28,.6) }
+/* A small window has no quiet corner: only the server stays, below the panel. */
+@media (max-width:959px), (max-height:539px) {
+  .login-corner { position:static; margin-top:calc(10*var(--gp-u)) }
+  .login-corner .gp-button { display:none; margin-left:0 }
+  .login-corner .gp-button[data-role=server]:not([hidden]) { display:block }
+}
 .login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 .login-row:focus small { color:#cfd9e6 }
-.login-panel .continue { min-height:calc(78*var(--gp-u)); font-size:calc(24*var(--gp-u)) }
-.login-panel .server { margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent; color:var(--gp-soft); font-weight:500 }
+/* Below the characters, side by side: a long list leaves no room for two rows. */
+.login-leave { display:flex; margin-top:calc(8*var(--gp-u)) }
+.login-panel .login-leave .login-row { flex:1; width:auto; min-height:max(44px,calc(46*var(--gp-u))); border-bottom-color:transparent; color:var(--gp-soft); font-weight:500 }
+.login-panel .login-leave .login-row:focus { border-bottom-color:var(--gp-selected); color:#fff }
 
 /* A plain shape of our own; the outfit from the game files covers it. */
 .login-portrait { position:relative; flex:none; box-sizing:border-box; width:calc(58*var(--gp-u)); height:calc(50*var(--gp-u)); margin-right:calc(12*var(--gp-u)); overflow:hidden; background:var(--gp-sunken); border:1px solid var(--gp-divider); border-radius:3px }
 .login-portrait::before { content:''; position:absolute; left:50%; top:calc(9*var(--gp-u)); width:calc(14*var(--gp-u)); height:calc(14*var(--gp-u)); margin-left:calc(-7*var(--gp-u)); border-radius:50%; background:var(--gp-divider); box-shadow:0 calc(26*var(--gp-u)) 0 calc(8*var(--gp-u)) var(--gp-divider) }
 .login-portrait canvas { position:absolute; top:0; left:0; box-sizing:border-box; width:100%; height:100%; padding:calc(3*var(--gp-u)); object-fit:contain; image-rendering:pixelated; background:var(--gp-sunken) }
 
-/* Five characters, and a part of the sixth under the fade: there are more. */
-.characters .gp-list { max-height:calc(5.5*68*var(--gp-u)) }
+/* Four characters, and a part of the fifth under the fade: there are more. */
+.characters .gp-list { max-height:calc(4.5*68*var(--gp-u)) }
 .characters .login-row { height:calc(68*var(--gp-u)) }
 .characters .login-row .last { flex:none; margin-left:calc(12*var(--gp-u)); font-size:calc(18*var(--gp-u)) }
 .characters .motd { margin:0 0 calc(8*var(--gp-u)); overflow:hidden; max-height:3.9em; color:var(--gp-soft); font-weight:500; white-space:pre-line }

@@ -1,56 +1,11 @@
-import { dialog } from './focus';
+import { closeDialog, dialog, selectAndBack } from './focus';
+import type { PadInputDetail } from '../ui/gamePanel';
 import { savedPhrases, savePhrases } from './quickWords';
 import type { GameWorld } from '../GameWorld';
 
-const basics = ['hi','trade','bye','yes','no'];
-
-export function openPhrases(say: (text: string) => void, fullChat: () => void) {
-  const panel = dialog('Quick phrases');
-  const custom = savedPhrases();
-  const list = panel.list();
-  const field = document.createElement('input');
-  field.type = 'text';
-  field.className = 'gp-field';
-  field.maxLength = 255;
-  field.setAttribute('aria-label','Phrase text');
-  panel.el.appendChild(field);
-  function send(text: string) {
-    if (!text) return;
-    say(text);
-    panel.close();
-  }
-  function save() {
-    savePhrases(custom);
-    draw();
-  }
-  function draw() {
-    list.replaceChildren();
-    for (const phrase of [...basics,...custom]) {
-      const row = document.createElement('div');
-      row.className = 'phrase-row';
-      list.appendChild(row);
-      panel.button(phrase, () => send(phrase), row);
-      if (custom.includes(phrase)) panel.button('Remove ' + phrase, () => {
-        custom.splice(custom.indexOf(phrase),1);
-        save();
-        list.querySelector('button')?.focus();
-      }, row);
-    }
-  }
-  const actions = panel.el.appendChild(document.createElement('div'));
-  actions.className = 'pad-actions';
-  panel.button('Say text', () => send(field.value.trim()), actions);
-  panel.button('Save phrase', () => {
-    const text = field.value.trim();
-    if (text && !basics.includes(text) && !custom.includes(text)) { custom.push(text); save(); field.value = ''; }
-  }, actions);
-  panel.button('Full chat', () => { panel.close(); fullChat(); }, actions);
-  panel.touchButton('Close',panel.close,actions).dataset.padBack = '';
-  draw();
-  list.querySelector('button')?.focus();
-}
-
-const npcPhrases = ['hi','trade','yes','no','bye'];
+const phrases = ['hi', 'trade', 'yes', 'no', 'bye'];
+/** What is said in the middle of a conversation: the next word mostly follows. */
+const toNpc = new Set(phrases);
 
 /** The closest NPC within two tiles on the player's floor, the range at which NPCs hear speech. */
 export function nearbyNpc(world: GameWorld, isNpc: (id: number) => boolean): string | null {
@@ -65,71 +20,86 @@ export function nearbyNpc(world: GameWorld, isNpc: (id: number) => boolean): str
 }
 
 /**
- * Contextual quick chat for the bindable Quick chat action: a nearby NPC's
- * conversation phrases come first and stay open for a multi-word exchange,
- * then saved phrases, all wrapped in rows.
+ * Quick phrases (#855): a small panel at the bottom, so the world, the NPC and
+ * the chat stay visible. One row of phrases, and below it a field to say
+ * something else or keep it. A word for an NPC leaves the panel open.
  */
-export function openQuickChat(say: (text: string) => void, fullChat: () => void, npc: string | null) {
-  const panel = dialog('Quick chat');
-  const custom = savedPhrases();
-  const content = panel.list();
-  function section(title: string) {
-    const heading = document.createElement('h3');
-    heading.textContent = title;
-    const row = document.createElement('div');
-    row.className = 'phrase-buttons';
-    content.append(heading,row);
-    return row;
+export function openQuickPhrases(say: (text: string) => void, npc: string | null): void {
+  document.querySelectorAll('.phrase-bar').forEach(closeDialog);
+  const title = npc ? 'Talk to ' + npc : 'Quick phrases';
+  const panel = dialog(title);
+  panel.el.classList.add('phrase-bar');
+  document.documentElement.classList.add('phrases-open'); // The chat stays in view.
+  panel.onClose(() => document.documentElement.classList.remove('phrases-open'));
+  const saved = savedPhrases();
+  const row = document.createElement('div');
+  row.className = 'phrase-row';
+  row.dataset.padRow = '';
+  const line = document.createElement('div');
+  line.className = 'phrase-line';
+  panel.el.append(row, line);
+
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.className = 'gp-field';
+  field.maxLength = 255;
+  field.placeholder = 'Something else';
+  field.setAttribute('aria-label', 'Phrase text');
+  line.appendChild(field);
+  panel.button('Say', () => {
+    const text = field.value.trim();
+    if (!text) { field.focus(); return; }
+    say(text);
+    panel.close();
+  }, line);
+  panel.button('Save', () => {
+    const text = field.value.trim();
+    if (!text) { field.focus(); return; }
+    if (!phrases.includes(text) && !saved.includes(text)) { saved.push(text); savePhrases(saved); }
+    field.value = '';
+    draw(text);
+  }, line);
+  panel.touchButton('Close', panel.close, line).dataset.padBack = '';
+  // Only while a phrase of the player's own is selected. It goes to the field: Save brings it back.
+  const remove = panel.button('Remove', () => {
+    const text = selected();
+    if (!text) return;
+    saved.splice(saved.indexOf(text), 1);
+    savePhrases(saved);
+    field.value = text;
+    draw();
+  }, line);
+  panel.el.dataset.padInput = '';
+  panel.el.addEventListener('pad-input', event => {
+    const { input } = (event as CustomEvent<PadInputDetail>).detail;
+    if (input !== 'triangle' && input !== 'back') return;
+    event.preventDefault();
+    if (input === 'back') panel.close(); else if (!remove.hidden) remove.click();
+  });
+  remove.classList.add('gp-touch');
+
+  let chosen: string | null = null;
+  const selected = () => chosen !== null && saved.includes(chosen) ? chosen : null;
+  function choose(text: string | null): void {
+    chosen = text;
+    remove.hidden = !selected();
+    panel.setHints(selected() ? [selectAndBack[0], [['triangle'], 'Remove'], selectAndBack[1]] : selectAndBack);
   }
-  function form(edit: boolean) {
-    panel.el.classList.remove('phrase-grid');
-    content.textContent = '';
-    if (edit) {
-      const row = section('My phrases');
-      for (const text of custom) panel.button('Remove ' + text, () => {
-        custom.splice(custom.indexOf(text),1); savePhrases(custom); form(true);
-      },row);
+  function draw(focus = phrases[0]): void {
+    row.replaceChildren();
+    for (const text of [...phrases, ...saved]) {
+      const button = panel.button(text, () => {
+        say(text);
+        if (!npc || !toNpc.has(text)) panel.close();
+      }, row);
+      button.addEventListener('focus', () => {
+        choose(text);
+        // One row: more phrases than fit go on to the right.
+        row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+      });
+      if (text === focus) button.focus({ preventScroll: true });
     }
-    const field = document.createElement('input');
-    field.type = 'text';
-    field.className = 'gp-field';
-    field.maxLength = 255;
-    field.setAttribute('aria-label','Phrase text');
-    content.appendChild(field);
-    const actions = content.appendChild(document.createElement('div'));
-    actions.className = 'pad-actions';
-    panel.button('Say text', () => {
-      const text = field.value.trim();
-      if (text) { say(text); panel.close(); }
-    },actions);
-    panel.button('Save phrase', () => {
-      const text = field.value.trim();
-      if (text && !custom.includes(text)) { custom.push(text); savePhrases(custom); }
-      draw();
-    },actions);
-    const back = panel.button('Back',draw,actions);
-    back.dataset.padBack = '';
-    back.focus();
   }
-  function draw() {
-    panel.el.classList.add('phrase-grid');
-    content.textContent = '';
-    if (npc) {
-      const row = section('Talk to ' + npc);
-      for (const text of npcPhrases) panel.button(text, () => say(text),row);
-    }
-    if (custom.length) {
-      const row = section('My phrases');
-      for (const text of custom) panel.button(text, () => { say(text); panel.close(); },row);
-    }
-    const actions = document.createElement('div');
-    actions.className = 'phrase-buttons';
-    content.appendChild(actions);
-    panel.button('Type…',() => form(false),actions);
-    panel.button('Full chat',() => { panel.close(); fullChat(); },actions);
-    if (custom.length) panel.button('Edit',() => form(true),actions);
-    panel.touchButton('Close',panel.close,actions).dataset.padBack = '';
-    content.querySelector('button')?.focus();
-  }
+  panel.el.addEventListener('focusin', event => { if (!row.contains(event.target as Node) && event.target !== remove) choose(null); });
   draw();
 }

@@ -142,7 +142,7 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     el.classList.toggle('reading', reading);
     el.style.bottom = '';
     el.replaceChildren(message);
-    const talk = document.querySelector('.npc-talk:not([hidden])');
+    const talk = document.querySelector('.npc-talk:not([hidden]),.phrase-bar');
     const chat = reading ? null : document.querySelector('.chat-glance-stack');
     const below = talk ?? (chat && getComputedStyle(chat).visibility !== 'hidden' && overlap(message.getBoundingClientRect(), chat.getBoundingClientRect()) ? chat : null);
     if (below) el.style.bottom = `${Math.round(window.innerHeight - below.getBoundingClientRect().top) + 8}px`;

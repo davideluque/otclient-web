@@ -2,7 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { mountController } from '../lib/gamepad/runtime';
 import { saveBindings } from '../lib/gamepad/bindings';
-import { nearbyNpc, openQuickChat } from '../lib/gamepad/phrases';
+import { nearbyNpc, openQuickPhrases } from '../lib/gamepad/phrases';
+import { padInputTo } from '../lib/gamepad/focus';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { GameWorld } from '../lib/GameWorld';
 
@@ -36,8 +37,8 @@ it('finds the closest NPC within two tiles on the same floor', () => {
 it('lists NPC phrases first and keeps the dialog open for a conversation', () => {
   localStorage.setItem('jamera.pad.phrases', JSON.stringify(['buy rope']));
   const say = vi.fn();
-  openQuickChat(say, vi.fn(), 'Merchant');
-  expect(document.querySelector('h3')?.textContent).toBe('Talk to Merchant');
+  openQuickPhrases(say, 'Merchant');
+  expect(document.querySelector('h2')?.textContent).toBe('Talk to Merchant');
   expect(labels().slice(0,6)).toEqual(['hi','trade','yes','no','bye','buy rope']);
   expect(document.activeElement?.textContent).toBe('hi');
   find('hi').click();
@@ -48,7 +49,7 @@ it('lists NPC phrases first and keeps the dialog open for a conversation', () =>
   expect(document.querySelector('[data-pad-dialog]')).toBeNull();
 });
 
-it('opens Quick chat from a bound controller button with the nearby NPC', () => {
+it('opens the quick phrases from a bound controller button with the nearby NPC', () => {
   let frame: FrameRequestCallback = () => {};
   let now = 0;
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
@@ -69,6 +70,31 @@ it('opens Quick chat from a bound controller button with the nearby NPC', () => 
   pad.buttons[4] = {pressed:false,value:0}; tick(16);
   pad.buttons[0] = {pressed:true,value:1};
   tick(32);
-  expect(document.querySelector('[data-pad-dialog]')?.getAttribute('aria-label')).toBe('Quick chat');
-  expect(document.querySelector('h3')?.textContent).toBe('Talk to Merchant');
+  expect(document.querySelector('[data-pad-dialog]')?.getAttribute('aria-label')).toBe('Talk to Merchant');
+});
+
+it('says or keeps something else, and takes a phrase of your own away again', () => {
+  const say = vi.fn();
+  openQuickPhrases(say, null);
+  expect(document.querySelector('h2')?.textContent).toBe('Quick phrases');
+  const field = document.querySelector<HTMLInputElement>('[aria-label="Phrase text"]')!;
+  find('Say').click();
+  expect(say).not.toHaveBeenCalled(); // Nothing to say yet.
+  field.value = ' follow me ';
+  find('Save').click();
+  expect(field.value).toBe('');
+  expect(document.activeElement?.textContent).toBe('follow me');
+  expect(JSON.parse(localStorage.getItem('jamera.pad.phrases')!)).toEqual(['follow me']);
+  expect(document.querySelector('.gp-hints')?.textContent).toContain('Remove');
+  const bar = document.querySelector<HTMLElement>('.phrase-bar')!;
+  expect(padInputTo(bar, 'triangle')).toBe(true); // △ on the controller.
+  expect(JSON.parse(localStorage.getItem('jamera.pad.phrases')!)).toEqual([]);
+  expect(field.value).toBe('follow me'); // Save would bring it back.
+  expect(find('Remove').hidden).toBe(true);
+  find('Say').click();
+  expect(say).toHaveBeenCalledExactlyOnceWith('follow me');
+  expect(document.querySelector('.phrase-bar')).toBeNull();
+  openQuickPhrases(say, null);
+  find('hi').click(); // Nobody to go on talking to.
+  expect(document.querySelector('.phrase-bar')).toBeNull();
 });

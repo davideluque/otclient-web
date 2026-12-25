@@ -69,9 +69,7 @@
 /* During play with the pad no button is selected. One can still hold the focus: closing Settings returns it to the menu button. */
 .pad-input:not(.tv-modal-open) button:focus { outline:none !important }
 
-.phrase-buttons, .phrase-row { display:flex; flex-wrap:wrap }
 [data-pad-dialog] h3 { margin:calc(6*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(19*var(--gp-u)) }
-.phrase-buttons .gp-button, .phrase-row .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 
 .pad-active .container-pane [data-pad-focused] { border: 2px solid #ffda62; }
 .pad-active .container-pane [data-pad-slot] { outline: 3px solid #ffda62; outline-offset: -3px; }
@@ -161,3 +159,19 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 /* An item in hand floats over the slot it would go to. */
 .inv-item.carried { transform:translate(-12%,-18%) scale(1.12); filter:drop-shadow(0 4px 4px rgba(0,0,0,.7)) }
 .inv-info { display:flex; flex:none; align-items:center; min-height:calc(36*var(--gp-u)); margin-top:calc(10*var(--gp-u)); padding-top:calc(6*var(--gp-u)); border-top:1px solid var(--gp-divider) }
+/* Names to choose from (Hotkeys). */
+.phrase-buttons { display:flex; flex-wrap:wrap }
+.phrase-buttons .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }
+/* Quick phrases: between the chat and the spell buttons on a big screen, so the world and the chat stay in view. */
+[data-pad-dialog].phrase-bar { top:auto; bottom:calc(max(var(--game-inset-bottom,0px),12px)); min-width:0; width:min(calc(660*var(--gp-u)),94vw);
+  box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) } /* The world behind it is not dimmed. */
+.tv-layout [data-pad-dialog].phrase-bar {
+  --large:calc(286*(max(1,var(--hotkey-k,1)) - 1)*var(--gp-u)); /* What large hotkeys take (Settings). */
+  top:auto; left:auto; transform:none; right:calc(max(var(--game-inset-right,0px),12*var(--gp-u)) + 294*var(--gp-u) + var(--large)); bottom:5vh; width:calc(450*var(--gp-u) - var(--large)); padding:calc(12*var(--gp-u)) calc(14*var(--gp-u)) }
+@media (max-width:899px) { .tv-layout [data-pad-dialog].phrase-bar { right:3vw; width:94vw } }
+.phrase-row { display:flex; flex:none; overflow:hidden; position:relative; margin-bottom:calc(8*var(--gp-u)) }
+.phrase-row .gp-button { flex:none; max-width:100%; margin-right:calc(8*var(--gp-u)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.phrase-line { display:flex; flex:none; align-items:stretch; margin-bottom:calc(8*var(--gp-u)) }
+.phrase-line .gp-field { flex:1; min-width:0; width:0; margin:0 }
+.phrase-line .gp-button { flex:none; margin:0 0 0 calc(8*var(--gp-u)) }
+.phrase-line .gp-button[hidden] { display:none }

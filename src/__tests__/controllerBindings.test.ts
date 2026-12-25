@@ -59,9 +59,9 @@ it('preserves known assignments when another version saved a retired slot action
   expect(loadBindings()[5]).toBe('exori');
 });
 
-it('keeps Quick chat out of the defaults and round-trips a saved assignment', () => {
+it('has the quick phrases on a held Create, and round-trips a saved assignment', () => {
   expect(loadBindings()).not.toContain('action:quick-chat');
-  expect(Object.values(defaultGestures(false)).some(g => g.press === 'action:quick-chat' || g.hold === 'action:quick-chat')).toBe(false);
+  for (const classic of [false, true]) expect(defaultGestures(classic).create).toEqual({press:'action:chat', hold:'action:quick-chat'});
   const values = loadBindings();
   values[9] = 'action:quick-chat';
   saveBindings(values);

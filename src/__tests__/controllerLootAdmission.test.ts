@@ -196,7 +196,7 @@ it.each([false,true])('consumes Create pressed before the pane transfer, with L1
   button(4,!l1Down); tick(64); // Changing layer never rearms a carried Create.
   button(8,false); tick(80);
   expect(sent).toHaveLength(0);
-  expect(document.querySelector('[aria-label="Quick phrases"]')).toBeNull();
+  expect(document.querySelector('[data-pad-dialog]')?.getAttribute('aria-label')).toBeUndefined();
 });
 
 it.each([false,true])('accepts fresh Create after release at the pane transfer, with L1 %s', l1Down => {
@@ -210,7 +210,7 @@ it.each([false,true])('accepts fresh Create after release at the pane transfer, 
   expect(control.stillHolding(Direction.East)).toBe(!l1Down); // L1 + Create opens an overlay.
   tick(64);
   expect(sent).toEqual(l1Down ? [] : [stackMove(2,0,5)]);
-  expect(!!document.querySelector('[aria-label="Quick phrases"]')).toBe(l1Down);
+  expect(!!document.querySelector('[aria-label="Controller layout"]')).toBe(l1Down);
 });
 
 it.each([false,true])('keeps D-pad selection on the new corpse until neutral, previously polled %s', sampled => {

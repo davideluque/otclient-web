@@ -3,7 +3,7 @@ import { checkLayout, checkPanels } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
-import { controllerFlow, fakeController, openMenu, press, select, tap, tapStick, verifyHatRoll } from './controller-flow.mjs';
+import {controllerFlow, fakeController, openMenu, press, select, tap, tapStick, verifyHatRoll, openControls, openPhrases} from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -452,23 +452,24 @@ if (production) for (const [width,height] of sizes) {
 }
 test('controller NPC phrases use server speech and custom phrases survive reopening', async ({page}) => {
   await fallbackSession(page);
-  async function phrases() {
-    await press(page,4); await tap(page,8); await press(page,4,false);
-    await expect(page.getByRole('dialog',{name:'Quick phrases'})).toBeVisible();
-  }
+  const root = page.locator('.phrase-bar'), phrases = () => openPhrases(page);
   await phrases();
   await select(page,'[data-pad-dialog]','hi');
   await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(s => s.endsWith('hi')))).toBe(true);
   await phrases();
-  const root = page.getByRole('dialog',{name:'Quick phrases'});
   await root.getByRole('textbox').fill('mission');
-  await root.getByRole('button',{name:'Save phrase'}).click();
+  await root.getByRole('button',{name:'Save'}).click();
   await page.keyboard.press('Escape');
   await phrases();
   await expect(root.getByRole('button',{name:'mission',exact:true})).toBeVisible();
-  await root.getByRole('button',{name:'Remove mission'}).click();
+  // △ takes the selected phrase away, as the line of hints says.
+  for (let i = 0; i < 8 && !/Remove/.test(await root.locator('.gp-hints').textContent()); i++) await tapStick(page,15);
+  await tap(page,3);
   await expect(root.getByRole('button',{name:'mission',exact:true})).toHaveCount(0);
-  await root.getByRole('button',{name:'Full chat'}).click();
+  await expect(root.getByRole('textbox')).toHaveValue('mission');
+  await tap(page,1);
+  await expect(root).toHaveCount(0);
+  await tap(page,8);
   await expect(page.locator('.full-chat')).toBeVisible();
 });
 
@@ -707,9 +708,9 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   await tap(page,10);
   await expect.poll(targets).toEqual([1073741825,0,1073741826,0]);
   await page.setViewportSize({width:1280,height:720});
-  // Create's pad picture (#695) shows the sticks as now bound: R3 picks the target, and that layout's own
+  // The pad picture of L1 + Create (#695) shows the sticks as now bound: R3 picks the target, and that layout's own
   // right stick (the east push was reassigned in the standard layout only).
-  await tap(page,8);
+  await openControls(page);
   const layout = page.locator('[aria-label="Controller layout"]');
   await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Next target');
   await expect(layout.locator('[data-area="rdir"] p').nth(1)).toHaveText('→ Face east');

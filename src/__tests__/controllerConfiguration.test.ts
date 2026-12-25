@@ -108,19 +108,19 @@ it('assigns a named action to one slot without losing other saved spells', () =>
   localStorage.clear();
 });
 
-it('offers Quick chat in the slot and stick pickers', () => {
+it('offers the quick phrases in the slot and stick pickers', () => {
   const words = Array<string>(24).fill('');
   const gestures = defaultGestures(false);
   const editor = openBindings(words, () => {}, false, undefined, gestures);
   editor.el.querySelectorAll('button')[4].click();
   tab('Actions');
-  choose('Quick chat');
+  choose('Quick phrases');
   expect(words[4]).toBe('action:quick-chat');
-  expect(editor.el.querySelectorAll('button')[4].textContent).toBe('Quick chat');
+  expect(editor.el.querySelectorAll('button')[4].textContent).toBe('Quick phrases');
   Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Taps, sticks and touchpad')!.click();
   Array.from(editor.el.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Touchpad Press · Inventory')!.click();
   tab('Actions');
-  choose('Quick chat');
+  choose('Quick phrases');
   expect(gestures.touchpad.press).toBe('action:quick-chat');
   editor.close();
 });

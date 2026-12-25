@@ -1,9 +1,9 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { mountController } from '../lib/gamepad/runtime';
 import { saveBindings } from '../lib/gamepad/bindings';
 import { nearbyNpc, openQuickPhrases } from '../lib/gamepad/phrases';
-import { padInputTo } from '../lib/gamepad/focus';
+import { focusAction, padInputTo } from '../lib/gamepad/focus';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { GameWorld } from '../lib/GameWorld';
 
@@ -97,4 +97,33 @@ it('says or keeps something else, and takes a phrase of your own away again', ()
   openQuickPhrases(say, null);
   find('hi').click(); // Nobody to go on talking to.
   expect(document.querySelector('.phrase-bar')).toBeNull();
+});
+
+it('lets a finger change a phrase without saying it', () => {
+  const say = vi.fn();
+  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['follow me']));
+  openQuickPhrases(say, null);
+  find('Edit').click();
+  expect(find('Edit').getAttribute('aria-pressed')).toBe('true');
+  find('follow me').click();
+  expect(say).not.toHaveBeenCalled();
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Phrase text"]')!.value).toBe('follow me');
+  expect(find('Edit').hidden).toBe(true); // Nothing of the player's own is left.
+  find('hi').click();
+  expect(say).toHaveBeenCalledExactlyOnceWith('hi');
+});
+
+it('goes through long phrases with the D-pad and stays in their row', () => {
+  localStorage.setItem('jamera.pad.phrases', JSON.stringify(['a very long phrase', 'another long phrase']));
+  openQuickPhrases(vi.fn(), null);
+  // Two phrases as wide as the panel; Save lies right under the first one's end.
+  const box = (left: number, top: number, width: number) => () => ({ left, top, width, height: 40, right: left + width, bottom: top + 40, x: left, y: top }) as DOMRect;
+  document.querySelectorAll<HTMLElement>('.phrase-row button').forEach((b, i) => { b.getBoundingClientRect = box(i * 410, 0, 400); });
+  find('Say').getBoundingClientRect = box(2300, 48, 60);
+  find('Save').getBoundingClientRect = box(2370, 48, 60);
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) { return [this.getBoundingClientRect()] as unknown as DOMRectList; });
+  HTMLElement.prototype.scrollIntoView = vi.fn(); // Not in jsdom.
+  find('a very long phrase').focus();
+  focusAction(document.querySelector<HTMLElement>('.phrase-bar')!, 1);
+  expect(document.activeElement?.textContent).toBe('another long phrase');
 });

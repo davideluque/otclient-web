@@ -37,6 +37,7 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
   row.dataset.padRow = '';
   const line = document.createElement('div');
   line.className = 'phrase-line';
+  line.dataset.padRow = '';
   panel.el.append(row, line);
 
   const field = document.createElement('input');
@@ -61,14 +62,7 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
   }, line);
   panel.touchButton('Close', panel.close, line).dataset.padBack = '';
   // Only while a phrase of the player's own is selected. It goes to the field: Save brings it back.
-  const remove = panel.button('Remove', () => {
-    const text = selected();
-    if (!text) return;
-    saved.splice(saved.indexOf(text), 1);
-    savePhrases(saved);
-    field.value = text;
-    draw();
-  }, line);
+  const remove = panel.button('Remove', () => { const text = selected(); if (text) takeOut(text); }, line);
   panel.el.dataset.padInput = '';
   panel.el.addEventListener('pad-input', event => {
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
@@ -78,6 +72,22 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
   });
   remove.classList.add('gp-touch');
 
+  /** A finger cannot select without saying: after Edit, a tap on a phrase of the player's own takes it out. */
+  const edit = panel.touchButton('Edit', () => setEditing(!editing), line);
+  let editing = false;
+  function setEditing(on: boolean): void {
+    editing = on;
+    edit.setAttribute('aria-pressed', String(on));
+    edit.hidden = !saved.length;
+    field.placeholder = on ? 'Tap a phrase of your own to change it' : 'Something else';
+  }
+  function takeOut(text: string): void {
+    saved.splice(saved.indexOf(text), 1);
+    savePhrases(saved);
+    field.value = text;
+    draw();
+  }
+
   let chosen: string | null = null;
   const selected = () => chosen !== null && saved.includes(chosen) ? chosen : null;
   function choose(text: string | null): void {
@@ -86,9 +96,11 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
     panel.setHints(selected() ? [selectAndBack[0], [['triangle'], 'Remove'], selectAndBack[1]] : selectAndBack);
   }
   function draw(focus = phrases[0]): void {
+    setEditing(false);
     row.replaceChildren();
     for (const text of [...phrases, ...saved]) {
       const button = panel.button(text, () => {
+        if (editing && saved.includes(text)) { takeOut(text); return; }
         say(text);
         if (!npc || !toNpc.has(text)) panel.close();
       }, row);

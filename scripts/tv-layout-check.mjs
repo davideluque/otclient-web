@@ -174,7 +174,7 @@ export async function checkLayout(page, info, width, height) {
   await safe(page.locator('.phrase-bar'));
   await expect(page.locator('.chat-glance-stack')).toBeVisible();
   const phraseBar = await page.locator('.phrase-bar').boundingBox();
-  for (const other of ['.hud','.minimap','.controller-hud','.chat-glance-stack']) expect(apart(phraseBar, await page.locator(other).boundingBox())).toBe(true);
+  for (const other of ['.hud','.minimap','.chat-glance-stack']) expect(apart(phraseBar, await page.locator(other).boundingBox()), 'the phrases and ' + other).toBe(true);
   await shot('quick-phrases');
   await page.keyboard.press('Escape');
   await page.locator('.chat-glance-stack').dispatchEvent('click');

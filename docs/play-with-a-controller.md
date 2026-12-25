@@ -12,7 +12,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 2. **Open the game** with the link you got from your friend.
 3. **Press any button on the controller.** The browser sees it only after a press. The game now looks as it does on a TV.
 4. **Log in**, choose your character and play.
-5. For the whole screen, click **Full screen** at the bottom right of the login page, or choose it in the menu (**Options** or **Menu** button). If the browser says no, press **F11** (on a Mac **Ctrl + Cmd + F**). It stays on until you choose **Leave full screen** in the menu. In Safari and Firefox, **Esc** on the keyboard ends it as well.
+5. For the whole screen, click **Full screen** at the bottom right of the login page, or choose it in the menu (**Options** or **Menu** button). If the browser says no, press **F11** (on a Mac **Ctrl + Cmd + F**). It stays on until you choose **Leave full screen** in the menu. In Safari and Firefox, **Esc** on the keyboard ends it as well. Chrome or Edge is best for this: Safari leaves the whole screen when something sends the Escape key.
 
 ## The most important buttons
 
@@ -52,7 +52,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 2. **Abre el juego** con el enlace que te dio tu amigo o amiga.
 3. **Pulsa cualquier botón del mando.** El navegador solo lo ve después de pulsar un botón. Ahora el juego se ve como en una tele.
 4. **Inicia sesión**, elige tu personaje y juega. El juego está en inglés: **Log in** es "iniciar sesión".
-5. Para usar toda la pantalla, haz clic en **Full screen**, abajo a la derecha en la página de inicio, o elígelo en el menú (botón **Options** o **Menu**). Si el navegador no lo permite, pulsa **F11** (en un Mac, **Ctrl + Cmd + F**). Se queda así hasta que eliges **Leave full screen** en el menú. En Safari y Firefox también termina con la tecla **Esc**.
+5. Para usar toda la pantalla, haz clic en **Full screen**, abajo a la derecha en la página de inicio, o elígelo en el menú (botón **Options** o **Menu**). Si el navegador no lo permite, pulsa **F11** (en un Mac, **Ctrl + Cmd + F**). Se queda así hasta que eliges **Leave full screen** en el menú. En Safari y Firefox también termina con la tecla **Esc**. Para esto es mejor Chrome o Edge: Safari sale de la pantalla completa cuando algo envía la tecla Escape.
 
 ## Los botones más importantes
 

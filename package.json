@@ -22,6 +22,7 @@
     "test:e2e": "playwright test --config scripts/playwright.config.mjs",
     "test:watch": "vitest",
     "build:proxy": "esbuild proxy/server.ts --bundle --platform=node --target=node24 --format=cjs --log-level=warning --outfile=${PROXY_OUT:-dist-proxy/server.cjs}",
+    "server:package": "node scripts/make-server-package.ts",
     "spells": "tsx scripts/extract-spells.ts",
     "proxy": "npx tsx proxy/server.ts",
     "proxy:jamera": "OT_GAME_PORT=7171 npx tsx proxy/server.ts",

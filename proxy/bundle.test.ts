@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
-// The Docker image and deploy-host.sh both run this bundle, so it must start
+// The Docker image and the server package both run this bundle, so it must start
 // under plain Node (no tsx, no node_modules).
 it('build:proxy output starts, listens and stops on SIGTERM', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'proxy-bundle-'));

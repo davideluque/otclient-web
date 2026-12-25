@@ -5,7 +5,6 @@ import { secondServerForPage } from './scripts/second-server.mjs';
 import { tvLanServing } from './scripts/tv-lan-serving.mjs';
 
 export default defineConfig(({ mode }) => ({
-  publicDir: process.env['OTCLIENT_PUBLIC_DIR'] || 'public', // see vite.config.ts
   plugins: [gameNameHtml(), tvLanServing(), assets860Serving()],
   // From OT2_* in .env.tv.local, so one setting serves the proxy and the page.
   define: {

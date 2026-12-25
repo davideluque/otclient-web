@@ -146,7 +146,7 @@ Add `&playtest=1` to the game URL, for example `http://<host>:5173/jamera.html?p
 
 ## Hosting
 
-To run the game on a Linux server so phones and the TV can play with your computer off, follow the [hosting guide](docs/hosting.md). [Where to host it](docs/hosting-where.md) compares regions and free tiers for players in Denmark and Spain.
+To put the client online next to a Canary server, so that phones and the TV can play with your computer off, run `npm run server:package` and follow the [hosting guide](docs/hosting.md). [Where to host it](docs/hosting-where.md) compares regions and free tiers for players in Denmark and Spain.
 
 ## Project structure
 

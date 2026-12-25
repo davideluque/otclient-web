@@ -1,4 +1,4 @@
-# Copy to /etc/nginx/otclient/security-headers.conf. The site file includes it.
+# otclient.sh installs this as /etc/nginx/otclient/security-headers.conf. The site file includes it.
 # nginx drops every inherited add_header as soon as a location has one of its
 # own, so each such location includes this file again.
 add_header Strict-Transport-Security "max-age=31536000" always;

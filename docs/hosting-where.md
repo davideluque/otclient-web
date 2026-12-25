@@ -1,6 +1,6 @@
 # Where to host the game (Denmark + Spain)
 
-[hosting.md](hosting.md) explains **how** to install the game on a Linux server. This page explains **where** to put it and why, for two players: one in Denmark and one in Spain. The goal is the lowest lag at no cost.
+[hosting.md](hosting.md) explains **how** to install the client next to a Canary server on a Linux machine. This page explains **where** to put it and why, for two players: one in Denmark and one in Spain. The goal is the lowest lag at no cost.
 
 Status on 2026-12-23: the research is done and the region and machine type are **not yet confirmed**. The latency figures below are **estimates**. Replace them with measurements as you take them (see [Measure the real lag](#measure-the-real-lag)), and date every change. Tracking issue: #708.
 
@@ -10,7 +10,8 @@ Status on 2026-12-23: the research is done and the region and machine type are *
 - Stockholm is very good for Denmark and acceptable for Spain (estimated 45–65 ms). Tibia 7.6 moves one tile at a time, so that should be playable.
 - Frankfurt or Paris would be fairer to both players. Free machines run only in the home region, and the home region cannot be changed, so that would need a different account. Oracle allows one free account per person (see [Sources](#sources)). Move only if playing from Stockholm feels bad.
 - **Everything runs on one machine**: nginx, the static client, the WebSocket proxy, the OT server and MariaDB. Splitting them adds network time to every step.
-- **Not decided:** the machine type. See [The catch](#the-catch-arm-or-1-gb).
+- **The game is now Canary** (25 December 2026). Its containers run on Arm, so [The catch](#the-catch-arm-or-1-gb) below is about the older 7.6 server only. In a test with 20 players Canary used about 1.6 GB of memory and little processor time, so the 1 GB machine is still too small.
+- **Not decided:** the machine type.
 
 ## Latency by location (estimates)
 
@@ -55,6 +56,8 @@ The owner remembers Google Cloud doing best in an earlier search. No record of i
 The Oracle machine the development agents run on reported these values on 2026-12-23: `aarch64` (Ampere A1), 4 CPUs, 23 GiB memory, and a 45 GB disk that is 93% full. This matches the old free maximum of 4 OCPU and 24 GB, which is **twice the current free allowance**. Since it is still running, the account has probably been upgraded to Pay As You Go, and the extra 2 OCPU and 12 GB may be billed. Alternatively, Oracle has not yet enforced the limit on it. **The owner must check the account type and the billing page.** The region was not checked; cloud metadata was not queried.
 
 ## The catch: Arm or 1 GB
+
+This section is about the 7.6 server, checked on 2026-12-23. Canary runs on Arm without emulation.
 
 ### The game server does not run natively on Arm today
 
@@ -104,7 +107,7 @@ The playtest tooling from #679 splits each step's delay by hop ([playtest.md](pl
 - **LG TV against the hosted site:** package the TV app for the site (`TV_ORIGIN=https://<site> npm run tv:package && npm run tv:install`, see [tv/README.md](tv/README.md#play-without-the-mac)). Then launch with `TV_ORIGIN=https://<site> npm run tv:launch -- --live --playtest --metrics`. On the Mac's own server, `npm run tv:play -- --playtest --metrics` gives a local baseline.
 - **Phone or desktop browser:** open `https://<site>/jamera.html?playtest=1&metrics=1`.
 - Walk for a few minutes, including single steps from standing still, then fight together.
-- The hosted proxy saves results only when `PLAYTEST_FILE` is set in its service and the `/playtest` block in the nginx site is enabled. The template suggests `~/.local/state/otclient/playtest.jsonl`. Copy the file to a checkout and run `npm run playtest:report -- <file>`, or run `npm run playtest:report` where the proxy runs.
+- The hosted proxy saves results only when `PLAYTEST_FILE` is set in `/etc/otclient/proxy.env`. Copy `/var/lib/otclient/playtest.jsonl` to a checkout and run `npm run playtest:report -- <file>`.
 
 How to read it when the proxy runs on the server:
 
@@ -123,17 +126,17 @@ Record for each player: date, time, connection (Wi-Fi or cable), and p50/p90 for
 1. **Confirm the home region** in the top bar of the Oracle console. Write it here.
 2. **Check the account type and billing** (Always Free or Pay As You Go) and whether the 4 OCPU / 24 GB machine is being charged or flagged. Resize it to 2 OCPU / 12 GB or less if it must stay free.
 3. **Find the machine type** on any candidate machine: `uname -m` (`aarch64` = Arm, `x86_64` = AMD), `nproc`, `free -h`, `df -h`. Write only those facts here, never addresses or keys. Free disk space first: the existing machine has about 3 GB free.
-4. **Choose between options A and B**: review server PR #103 and its prerequisites (#101, #109, #110), or accept emulation for now and install the qemu handler at boot.
+4. For the 7.6 server only: **choose between options A and B**. Canary needs neither.
 5. **Measure the network round trip** from Denmark and Spain (step 1 above). Compare Stockholm with Frankfurt and Paris.
-6. **Deploy** with [hosting.md](hosting.md), after the checklist below.
+6. **Install** with [hosting.md](hosting.md), after the checklist below.
 7. **Play together for 30 minutes** with `--playtest --metrics` (step 2 above). Record each player's numbers here.
 8. **Decide**: stay in Stockholm, or move, and write the reason and date here.
 
 ## Before a friend connects
 
-- The server's Docker setup is labelled **development only**. It ships with known database passwords and a test account (`1` / `1`). Change both.
-- [hosting.md](hosting.md) suggests allowing only the owner's home address. The friend's address must be allowed too, and home addresses change. Choose between an address list and open access with strong passwords.
-- Only 443 (and 80 for certificate renewal) should be public. The game port, the database and the proxy stay on loopback.
+- Test accounts of the game server get new, long passwords, or go. The 7.6 server also ships with known database passwords and the account `1` / `1`.
+- [hosting.md](hosting.md#settings) shows how to let in only some home addresses. These change from time to time. Choose between such a list and open access with a strong password.
+- Only 443 and 80 (for the certificate) are public. The game, the database and the proxy stay on 127.0.0.1.
 - Check the certificate on the LG TV first. It may not trust Let's Encrypt (see [Play without the Mac](tv/README.md#play-without-the-mac)).
 - Set up a daily database backup that is copied off the machine, and restore it once to prove it works.
 - Never put real addresses, passwords or keys in this public repository.

@@ -19,7 +19,8 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | PlayStation | Xbox | What it does |
 |---|---|---|
 | Left stick or D-pad | the same | Walk |
-| ✕ | A | Attack, take the loot, select |
+| L3 (press the left stick) | LS | Attack the next monster. Hold it to stop |
+| ✕ | A | Take the loot after a fight, select in a menu |
 | ○ | B | Back, close |
 | R3 (press the right stick) | RS | Use, talk or open what is in front of you |
 | Touchpad, or L1 + L3 | LB + LS | Inventory |
@@ -27,7 +28,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | Options | Menu | Game menu |
 | L1 + Create | LB + View | A picture of all buttons |
 
-✕, ○, □, △, R1 and R2 are your hotkeys. Choose them in the menu under **Hotkeys**.
+During play ✕, ○, □, △, R1 and R2 are your hotkeys. Choose them in the menu under **Hotkeys**.
 
 ## If something does not work
 
@@ -58,7 +59,8 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | PlayStation | Xbox | Qué hace |
 |---|---|---|
 | Stick izquierdo o cruceta | igual | Caminar |
-| ✕ | A | Atacar, recoger el botín, elegir |
+| L3 (pulsar el stick izquierdo) | LS | Atacar al siguiente monstruo. Mantenlo pulsado para parar |
+| ✕ | A | Recoger el botín después de una pelea, elegir en un menú |
 | ○ | B | Volver, cerrar |
 | R3 (pulsar el stick derecho) | RS | Usar, hablar o abrir lo que tienes delante |
 | Panel táctil, o L1 + L3 | LB + LS | Inventario |
@@ -66,7 +68,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | Options | Menu | Menú del juego |
 | L1 + Create | LB + View | Un dibujo con todos los botones |
 
-✕, ○, □, △, R1 y R2 son tus teclas rápidas. Elígelas en el menú, en **Hotkeys**.
+Mientras juegas, ✕, ○, □, △, R1 y R2 son tus teclas rápidas. Elígelas en el menú, en **Hotkeys**.
 
 ## Si algo no funciona
 

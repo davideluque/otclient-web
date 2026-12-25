@@ -711,7 +711,7 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   // The pad picture of L1 + Create (#695) shows the sticks as now bound: R3 picks the target, and that layout's own
   // right stick (the east push was reassigned in the standard layout only).
   await openControls(page);
-  const layout = page.locator('[aria-label="Controller layout"]');
+  const layout = page.locator('[data-pad-dialog][aria-label="Controller layout"]');
   await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Next target');
   await expect(layout.locator('[data-area="rdir"] p').nth(1)).toHaveText('→ Face east');
   await expect(layout.locator('[data-area="rdir"]')).toBeInViewport({ratio:1});

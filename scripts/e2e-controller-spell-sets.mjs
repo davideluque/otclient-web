@@ -78,7 +78,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
 
   // L1 + Create: the pad picture with all four sets and the sticks.
   await openControls(page);
-  const layout = page.locator('[aria-label="Controller layout"]');
+  const layout = page.locator('[data-pad-dialog][aria-label="Controller layout"]');
   await expect(layout.locator('.pad-map')).toBeVisible();
   await expect(layout.locator('[data-area="cross"] li')).toHaveText(['·exura','L1exura gran','L2exura vita','L1 + L2—']);
   await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Interact with tile');

@@ -195,6 +195,15 @@ export function buildSayPacket(text: string): OutputPacket {
   return say('say', (out) => out.addString(text));
 }
 
+/** Heard by the NPCs around and by nobody else (TALKTYPE_PRIVATE_PN). */
+export function buildSayToNpcPacket(text: string): OutputPacket {
+  const out = new OutputPacket();
+  out.addU8(ClientOp.Say);
+  out.addU8(SpeakClass.PrivatePlayerToNpc);
+  out.addString(text);
+  return out;
+}
+
 export function buildWhisperPacket(text: string): OutputPacket {
   return say('whisper', (out) => out.addString(text));
 }

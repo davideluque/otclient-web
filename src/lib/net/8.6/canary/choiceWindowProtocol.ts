@@ -12,6 +12,9 @@ function readOptions(packet: InputPacket): ChoiceOption[] {
   return options;
 }
 
+/** The question at a bed, how to train while away. The server itself asks it, not a script. */
+const BED_WINDOW = 0xffffffff;
+
 /** 0xFA: a question with buttons and a list. */
 export function parseChoiceWindow(packet: InputPacket): ChoiceWindow {
   const windowId = packet.getU32();
@@ -19,10 +22,13 @@ export function parseChoiceWindow(packet: InputPacket): ChoiceWindow {
   const text = packet.getString();
   const buttons = readOptions(packet);
   const choices = readOptions(packet);
-  const escapeButton = packet.getU8();
-  const enterButton = packet.getU8();
+  let escapeButton = packet.getU8();
+  let enterButton = packet.getU8();
   packet.getU8(); // priority: this client shows the newest question
-  return { windowId, title, text, buttons, choices, escapeButton, enterButton };
+  // That one names its two buttons the wrong way round: Escape would mean Okay there.
+  const bed = windowId === BED_WINDOW;
+  if (bed && escapeButton === 1 && enterButton === 0) [escapeButton, enterButton] = [enterButton, escapeButton];
+  return { windowId, title, text, buttons, choices, escapeButton, enterButton, ...bed && { logoutButton: enterButton } };
 }
 
 /** 0xF9 */

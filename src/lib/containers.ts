@@ -35,14 +35,72 @@ export class ContainerManager {
   /** Windows this client asked the server to close. They stay listed until the answer. */
   private closingIds = new Set<number>();
   private listeners = new Set<() => void>();
+  /** The window that stays open in the background, and whether the player looks into it now. */
+  private keptId: number | null = null;
+  private keptShown = false;
+  private keptListeners = new Set<() => void>();
 
-  /** Open windows sorted by id — stable pane order across updates. */
+  /** Open windows sorted by id — stable pane order across updates. Without the one in the background. */
   get list(): OpenContainer[] {
-    return [...this.containers.values()].sort((a, b) => a.id - b.id);
+    return [...this.containers.values()].filter(c => !this.isHidden(c.id)).sort((a, b) => a.id - b.id);
   }
 
   get(id: number): OpenContainer | undefined {
     return this.containers.get(id);
+  }
+
+  /** The window kept open in the background, shown or not (the quiver's). */
+  get kept(): OpenContainer | undefined {
+    return this.keptId === null ? undefined : this.containers.get(this.keptId);
+  }
+
+  /** A number for a window to keep in the background: the last free one, clear of the player's. */
+  askKept(): number | null {
+    this.prunePendingOpenIds();
+    if (this.keptId !== null) this.pendingOpenIds.delete(this.keptId);
+    for (let id = MAX_CONTAINER_ID; id >= 0; id--) {
+      if (this.containers.has(id) || this.pendingOpenIds.has(id)) continue;
+      const expiresAt = Date.now() + PENDING_OPEN_TTL_MS;
+      this.pendingOpenIds.set(id, expiresAt);
+      this.asked.set(id, { fromWornSlot: false, expiresAt });
+      this.keptId = id;
+      this.keptShown = false;
+      return id;
+    }
+    return null;
+  }
+
+  /** Puts an open window in the background. */
+  keep(id: number): void {
+    this.keptId = id;
+    this.keptShown = false;
+    this.notify();
+  }
+
+  /** Shows the window in the background when it is this item's. Its number, or null. */
+  showKept(itemId: number): number | null {
+    if (this.kept?.itemId !== itemId) return null;
+    this.keptShown = true;
+    this.notify();
+    return this.keptId;
+  }
+
+  /** Back to the background instead of closing it. False for any other window. */
+  hideKept(id: number): boolean {
+    if (id !== this.keptId || !this.containers.has(id)) return false;
+    this.keptShown = false;
+    this.notify();
+    return true;
+  }
+
+  private isHidden(id: number): boolean {
+    return id === this.keptId && !this.keptShown;
+  }
+
+  /** Hears about the window in the background, which `subscribe` leaves out while it is hidden. */
+  subscribeKept(listener: () => void): () => void {
+    this.keptListeners.add(listener);
+    return () => this.keptListeners.delete(listener);
   }
 
   /**
@@ -65,7 +123,7 @@ export class ContainerManager {
       items: [...event.items],
       ...(fromWornSlot === undefined ? {} : { fromWornSlot }),
     });
-    this.notify();
+    this.notify(event.containerId);
   }
 
   /** 0x6F. Unknown ids are ignored (close echo can race a re-open). */
@@ -73,7 +131,13 @@ export class ContainerManager {
     this.pendingOpenIds.delete(id);
     this.asked.delete(id);
     this.closingIds.delete(id);
-    if (this.containers.delete(id)) this.notify();
+    if (!this.containers.has(id)) return;
+    const kept = id === this.keptId, hidden = this.isHidden(id);
+    this.containers.delete(id);
+    // First free, then told: whoever hears of it may ask for the next one at once.
+    if (kept) { this.keptId = null; this.keptShown = false; }
+    if (!hidden) this.notify();
+    if (kept) for (const listener of this.keptListeners) listener();
   }
 
   /** 0x70 — no slot on the wire: the server prepends at slot 0. */
@@ -81,7 +145,7 @@ export class ContainerManager {
     const container = this.containers.get(id);
     if (!container) return;
     container.items.unshift(item);
-    this.notify();
+    this.notify(id);
   }
 
   /** 0x71. Out-of-range slots are dropped rather than corrupting state. */
@@ -89,7 +153,7 @@ export class ContainerManager {
     const container = this.containers.get(id);
     if (!container || slot < 0 || slot >= container.items.length) return;
     container.items[slot] = item;
-    this.notify();
+    this.notify(id);
   }
 
   /** 0x72. */
@@ -97,7 +161,7 @@ export class ContainerManager {
     const container = this.containers.get(id);
     if (!container || slot < 0 || slot >= container.items.length) return;
     container.items.splice(slot, 1);
-    this.notify();
+    this.notify(id);
   }
 
   /**
@@ -114,7 +178,7 @@ export class ContainerManager {
     this.prunePendingOpenIds();
     const expiresAt = exclusive ? Infinity : Date.now() + PENDING_OPEN_TTL_MS;
     for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
-      if (!this.containers.has(id) && !this.pendingOpenIds.has(id)) {
+      if (id !== this.keptId && !this.containers.has(id) && !this.pendingOpenIds.has(id)) {
         this.pendingOpenIds.set(id, expiresAt);
         this.asked.set(id, { fromWornSlot, expiresAt });
         return id;
@@ -124,7 +188,7 @@ export class ContainerManager {
       // Pointer opens traditionally replace the first occupied window. Do
       // not reuse an id while a controller request still awaits its reply.
       for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
-        if (this.containers.has(id) && !this.pendingOpenIds.has(id)) {
+        if (id !== this.keptId && this.containers.has(id) && !this.pendingOpenIds.has(id)) {
           this.asked.set(id, { fromWornSlot, expiresAt });
           return id;
         }
@@ -139,6 +203,8 @@ export class ContainerManager {
     this.pendingOpenIds.clear();
     this.asked.clear();
     this.closingIds.clear();
+    this.keptId = null;
+    this.keptShown = false;
   }
 
   /**
@@ -164,7 +230,10 @@ export class ContainerManager {
     return () => this.listeners.delete(listener);
   }
 
-  private notify(): void {
+  /** A change of a hidden window is news only for who keeps it. */
+  private notify(id?: number): void {
+    if (id !== undefined && id === this.keptId) for (const listener of this.keptListeners) listener();
+    if (id !== undefined && this.isHidden(id)) return;
     for (const listener of this.listeners) listener();
   }
 

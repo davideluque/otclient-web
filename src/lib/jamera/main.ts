@@ -44,6 +44,7 @@ import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
+import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
 import { loadSpellSlots, saveSpellSlots } from '../spells';
@@ -82,7 +83,7 @@ import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } fr
 import { startPlaytest } from '../playtest/session';
 import { padInput } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
-import { isWornBackpackPosition } from '../net/common/virtualPosition';
+import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
 import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
@@ -379,6 +380,7 @@ const login = mountLoginScreen(root, {
     teardownBattle = null;
     teardownVip?.destroy();
     teardownVip = null;
+    quiver?.destroy(); quiver = null;
     outfits?.destroy(); outfits = null;
     questLog?.destroy(); questLog = null;
     choiceWindows?.destroy(); choiceWindows = null;
@@ -475,12 +477,15 @@ const login = mountLoginScreen(root, {
       if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
       return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
     };
-    const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true;
+    const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true || quiver?.isQuiver(id) === true;
     const isRotatable = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Rotatable) === true;
     teardownInventory = bindInventory(client, document.body, {
       isContainer,
       isRotatable,
-      nextContainerId: (wornBackpack) => teardownContainers ? teardownContainers.manager.nextFreeId(false, wornBackpack) : null,
+      nextContainerId: (wornBackpack, itemId) => {
+        const manager = teardownContainers?.manager;
+        return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack);
+      },
       // Lazy atlas read: the bundle may still be loading when the pane
       // binds; slots re-render on every 0x78, so thumbnails appear as
       // soon as the atlas exists.
@@ -506,6 +511,17 @@ const login = mountLoginScreen(root, {
       armTrade: (from) => teardownInteractions?.armTrade(from),
     });
     teardownContainers.closeLeftovers();
+    quiver?.destroy();
+    const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
+    quiver = bindQuiver({
+      containers: teardownContainers.manager,
+      worn: slot => teardownInventory?.items.get(slot),
+      subscribeWorn: teardownInventory.subscribeItems,
+      open: (item, id) => sendUnasked(client.getProtocol().actions.buildUseItem(inventorySlotPosition(QUIVER_SLOT), item.id, QUIVER_SLOT, id)),
+      close: id => { sendUnasked(client.getProtocol().containers.buildClose(id)); teardownContainers?.manager.markClosing(id); },
+      changed: left => teardownStats?.setAmmunition(left),
+      empty: () => teardownChat?.showGameMessage('warning', 'Your quiver is empty.'),
+    });
     teardownShop?.destroy();
     teardownShop = bindShop(client, document.body, {
       // Same lazy atlas read as the container pane above.
@@ -1142,11 +1158,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               capacity: () => teardownStats?.capacity ?? null,
               visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),
               needsTarget: id => attr(id, DatAttr.MultiUse) === true,
-              isContainer: id => attr(id, DatAttr.Container) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
+              isContainer: id => attr(id, DatAttr.Container) === true || quiver?.isQuiver(id) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
               wornIn: id => {
                 const slot = attr(id, DatAttr.Cloth);
                 // 0 is a two-handed weapon: it goes in the weapon hand.
-                return typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
+                const usual = typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
+                return quiver ? quiver.wornIn(id, usual) : usual;
               },
               nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
             });
@@ -1484,6 +1501,7 @@ function loadedPart(world: GameWorld, route: WalkDirection[]): WalkDirection[] {
 let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;
+let quiver: QuiverHandle | null = null;
 let outfits: ReturnType<typeof bindOutfits> | null = null;
 let questLog: QuestLogHandle | null = null;
 let choiceWindows: ReturnType<typeof bindChoiceWindows> | null = null;

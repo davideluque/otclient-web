@@ -30,6 +30,8 @@ export interface ProfileInfo {
   readonly withoutPicture?: readonly number[];
   /** Beds that can be slept in on this server, as [first, last] runs. */
   readonly beds?: ReadonlyArray<readonly [number, number]>;
+  /** Quivers: containers worn in the right hand that hold the arrows. */
+  readonly quivers?: readonly number[];
 }
 
 export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
@@ -39,6 +41,7 @@ export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
   '860-canary': {
     wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true,
     alsoStackable: [51380], // painted arrow
+    quivers: [35562, 35848, 35849],
     // Stronger mana potions, then the storm arrows.
     withoutPicture: [53162, 53163, 53164, 53168, 53169, 53170, 53171, 53172],
     beds: [[694, 726], [731, 745], [764, 767], [2487, 2510], [5495, 5502], [15506, 15517], [17917, 17928],

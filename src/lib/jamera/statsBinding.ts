@@ -21,6 +21,8 @@ export interface StatsBindingHandle {
   readonly capacity: number | null;
   /** The choice of skills under the bars changed. */
   drawFacts(): void;
+  /** Arrows and bolts left in the quiver, or null without one. */
+  setAmmunition(left: number | null): void;
   destroy(): void;
 }
 
@@ -57,7 +59,11 @@ export function bindStats(
   let paneOpen = false;
   let magicLevel = 0;
   const skillLevels = new Map<SkillName, number>();
-  const drawFacts = () => hud?.setFacts(hudFacts(loadHudSkills(), { magicLevel, capacity: capacity ?? 0, skills: skillLevels }));
+  let ammunition: number | null = null;
+  const drawFacts = () => hud?.setFacts([
+    ...ammunition === null ? [] : [{ name: 'Ammo', value: String(ammunition) }],
+    ...hudFacts(loadHudSkills(), { magicLevel, capacity: capacity ?? 0, skills: skillLevels }),
+  ]);
 
   // The pane's own ✕ and the menu entry flip the SAME flag, so the next
   // menu tap re-opens instead of toggling into a hidden state.
@@ -118,6 +124,7 @@ export function bindStats(
     get mana() { return mana; },
     get capacity() { return capacity; },
     drawFacts,
+    setAmmunition: left => { ammunition = left; drawFacts(); },
     destroy: () => {
       dispatcher.off(op.PlayerStats);
       dispatcher.off(op.PlayerSkills);

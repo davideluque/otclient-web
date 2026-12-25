@@ -14,7 +14,7 @@ import { GameProtocol as Protocol86 } from './8.6/GameProtocol';
 import { CanaryGameProtocol } from './8.6/canary/CanaryGameProtocol';
 import { spells as spells76 } from './7.6/spells';
 import { spells as spells86 } from './8.6/spells';
-import { spells as spellsCanary } from './8.6/canary/spells';
+import { spells as spellsCanary } from './8.6/canary/pace';
 import type { SpellDef } from '../spells';
 
 export interface ProtocolProfile {

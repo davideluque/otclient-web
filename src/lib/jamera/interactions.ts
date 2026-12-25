@@ -47,6 +47,8 @@ export interface InteractionsHandle {
   /** Open the reachable container or body on a tile, also when Use climbs there. */
   openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
+  /** Looks at the player, also with something lying on the same tile. */
+  lookAtSelf(): boolean;
   /** Hands a whole route to the server, which walks it. */
   walkRoute(route: WalkDirection[]): void;
   pickUpTile(position: WirePosition): boolean;
@@ -277,6 +279,13 @@ export function bindInteractions(
   function lookAtTile(position: WirePosition): boolean {
     const target = topStackThingAtTile(position);
     return !!target && send(protocol.actions.buildLookAt(target.position, target.thingId, target.stackPos));
+  }
+
+  function lookAtSelf(): boolean {
+    const position = { x: world.playerX, y: world.playerY, z: world.playerZ };
+    const things = world.getTile(position.x, position.y, position.z)?.things ?? [];
+    const stackPos = things.findIndex(thing => thing.kind === 'creature' && thing.creature.id === world.playerCreatureId);
+    return stackPos >= 0 && send(protocol.actions.buildLookAt(position, world.playerCreatureId & 0xffff, stackPos));
   }
 
   function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean): boolean {
@@ -968,7 +977,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, openTile, lookAtTile, walkRoute, pickUpTile, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, openTile, lookAtTile, lookAtSelf, walkRoute, pickUpTile, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     get useWithItem() { return armedUseWith?.thingId ?? null; },
     armUseWith, armTileUseWith,

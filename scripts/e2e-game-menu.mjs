@@ -93,6 +93,12 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await page.mouse.click(20,height/2);
     await expect(menu).toBeHidden();
     await page.locator('.game-menu-btn').click();
+    // Character's own entries, and back with a real click: nothing may lie over the button.
+    await menu.getByRole('button',{name:'Character'}).click();
+    await expect(menu.locator('.game-menu-list button:visible')).toHaveText(['Look at yourself','Outfit','Skills']);
+    await page.screenshot({path:info.outputPath('menu-character-'+width+'x'+height+'.png')});
+    await menu.getByRole('button',{name:'Back to the menu'}).click();
+    await expect(menu.locator('.gp-title')).toHaveText('Menu');
     await menu.getByRole('button',{name:'Touch spells'}).click();
     await expect(page.locator('.spell-customizer')).toBeVisible();
   });

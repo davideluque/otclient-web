@@ -804,7 +804,7 @@ const login = mountLoginScreen(root, {
       noticeOutfit();
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), [
-      { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtTile({ x: world.playerX, y: world.playerY, z: world.playerZ }) },
+      { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtSelf() },
       { label: 'Outfit', onSelect: () => outfits?.request() },
     ]);
     controller?.stampMenu();

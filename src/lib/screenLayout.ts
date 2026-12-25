@@ -6,7 +6,7 @@
  * the layout is first wanted.
  */
 import type { Explained, SettingsChoice } from './settingsPane';
-import { HOTKEY_SIZE_K, HOTKEY_SIZE_KEY, HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize, type HudSize } from './hudSize';
+import { DEFAULT_SIZE, HOTKEY_SIZE_K, HOTKEY_SIZE_KEY, HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize } from './hudSize';
 
 export type LayoutChoice = 'auto' | 'big' | 'desktop';
 const LAYOUT_KEY = 'jamera.display.layout';
@@ -59,14 +59,13 @@ export function layoutSetting(changed: (choice: LayoutChoice) => void): Explaine
 export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Explained<SettingsChoice>[] {
   const root = document.documentElement;
   const key = 'jamera.tv.textSize';
-  let size = 2;
+  let size = DEFAULT_SIZE, hudSize = DEFAULT_SIZE, hotkeySize = DEFAULT_SIZE;
   try {
-    const saved = localStorage.getItem(key);
-    if (saved === '1' || saved === '3') size = Number(saved);
+    size = parseHudSize(localStorage.getItem(key));
+    hudSize = parseHudSize(localStorage.getItem(HUD_SIZE_KEY));
+    hotkeySize = parseHudSize(localStorage.getItem(HOTKEY_SIZE_KEY));
   } catch { /* Storage is optional. */ }
   root.dataset.tvTextSize = String(size);
-  let hudSize: HudSize = 2, hotkeySize: HudSize = 2;
-  try { hudSize = parseHudSize(localStorage.getItem(HUD_SIZE_KEY)); hotkeySize = parseHudSize(localStorage.getItem(HOTKEY_SIZE_KEY)); } catch { /* Storage is optional. */ }
   // They only take effect under html.tv-layout (tv.css), so setting them is harmless on a desktop.
   const applyHud = () => {
     root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
@@ -76,15 +75,15 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
   applyHud();
   const options = ['Small', 'Medium', 'Large'].map((label, i) => ({ label, value: i + 1 }));
   return [{
-    kind: 'choice', section: 'Display', label: 'Text', defaultValue: 2, visible, obvious: true, group: 'UI size',
+    kind: 'choice', section: 'Display', label: 'Text', defaultValue: DEFAULT_SIZE, visible, obvious: true, group: 'UI size',
     options, get: () => size,
     set(value) {
-      size = value;
+      size = parseHudSize(String(value));
       root.dataset.tvTextSize = String(size);
       try { localStorage.setItem(key, String(size)); } catch { /* Session only. */ }
     },
   }, {
-    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: 2, visible, obvious: true, group: 'UI size',
+    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: DEFAULT_SIZE, visible, obvious: true, group: 'UI size',
     options, get: () => hudSize,
     set(value) {
       hudSize = parseHudSize(String(value));
@@ -92,7 +91,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
       try { localStorage.setItem(HUD_SIZE_KEY, String(hudSize)); } catch { /* Session only. */ }
     },
   }, {
-    kind: 'choice', section: 'Display', label: 'Hotkey buttons', defaultValue: 2, visible, obvious: true, group: 'UI size',
+    kind: 'choice', section: 'Display', label: 'Hotkey buttons', defaultValue: DEFAULT_SIZE, visible, obvious: true, group: 'UI size',
     options, get: () => hotkeySize,
     set(value) {
       hotkeySize = parseHudSize(String(value));

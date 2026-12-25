@@ -23,7 +23,7 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .jamera-login[hidden], .jamera-login [hidden] { display:none !important }
 .jamera-login > * { flex:none }
 .jamera-login > h1 { margin:0 0 calc(12*var(--gp-u)); color:var(--gp-text); font:700 calc(80*var(--gp-u))/1.1 var(--gp-title-font);
-  text-shadow:0 2px 3px rgba(0,0,0,.7),0 0 calc(18*var(--gp-u)) rgba(82,170,255,.55),0 0 calc(46*var(--gp-u)) rgba(56,142,255,.35) }
+  text-shadow:0 2px 3px rgba(0,0,0,.7),0 0 calc(18*var(--gp-u)) rgba(240,196,110,.45),0 0 calc(46*var(--gp-u)) rgba(226,160,70,.3) }
 
 .gp-panel.login-panel { position:relative; width:calc(440*var(--gp-u)); max-width:100% }
 .login-panel section, .login-panel form { display:flex; flex-direction:column }

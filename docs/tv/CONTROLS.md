@@ -67,6 +67,8 @@ After an unexpected connection loss the game goes back to the same character by 
 
 **R3 picks the target** in Settings makes R3 choose a monster and L3 stop attacking, both at once on the press; R3 then no longer opens doors. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 
+**A new character** without a vocation starts with two hotkeys that work from level 1: ✕ heals (`exura dis`) and □ is a fire wave (`exevo dis flam hur`). From level 8 the game says once per login that the vocation has better spells, until you change them. It never changes your hotkeys by itself.
+
 In menus, ✕ selects and ○ goes back. The line at the bottom of a panel names its buttons, and only the panel in front shows one. Settings opens with its first setting selected.
 
 | In Settings | Does |
@@ -92,7 +94,7 @@ The remote's arrow keys and a keyboard work the same way; as they have no L1 and
 | Character → Outfit | L1/R1 change the part: Outfit, Addons (if you have any), Head, Body, Legs, Feet. The D-pad or left stick moves through the names or the colours, and the large picture follows at once. ✕ wears the look, from any part. On an addon, left and right switch it on and off. □ makes a random look. L2/R2 turn the character. ○ leaves without changing anything. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Touch spells | Edit the three touch-bar slots. Hidden while a controller is in use: **Hotkeys** edits the pad's separate 24 slots. |
-| Settings | Change the size of the text, the bars and the hotkeys, fighting style, chase, secure mode, auto-attack, minimap and lighting. Related settings stand under one heading, the most used first; in Controller, calibrating and forgetting the pad come last under **Troubleshooting**. Advanced → **Show FPS and ping** puts them under the minimap: **Ping** is the whole way to the game server and back, **TV busy** how long the TV itself keeps things waiting. `~` marks an estimate, and `38–140 ms` means usually 38, at worst 140 in the last 5 seconds. `--metrics` still shows every number. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. The selected setting is explained under the list. |
+| Settings | Change the size of the text, the bars and the hotkeys (all start small), fighting style, chase, secure mode, auto-attack, minimap and lighting. Related settings stand under one heading, the most used first; in Controller, calibrating and forgetting the pad come last under **Troubleshooting**. Advanced → **Show FPS and ping** puts them under the minimap: **Ping** is the whole way to the game server and back, **TV busy** how long the TV itself keeps things waiting. `~` marks an estimate, and `38–140 ms` means usually 38, at worst 140 in the last 5 seconds. `--metrics` still shows every number. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. The selected setting is explained under the list. |
 | Log out | Leave the current game. |
 
 The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).

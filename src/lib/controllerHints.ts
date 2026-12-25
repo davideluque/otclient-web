@@ -20,7 +20,7 @@ export function emptySetHint(name: ButtonName): string {
 
 /** The one-time tip (#695): more spells sit behind the left shoulder and trigger. */
 export function spellSetsTip(name: ButtonName, controls: string | undefined): string {
-  const sets = 'Hold ' + name('l1') + ' or ' + name('l2') + ' or both for more hotkeys. ';
+  const sets = 'Hold ' + name('l1') + ', ' + name('l2') + ' or both for more hotkeys. ';
   if (!controls) return sets + 'Go to Settings → Controller → View controls.';
   return sets + controls + (controls.startsWith('Hold ') ? ' for all controls.' : ' shows all controls.');
 }

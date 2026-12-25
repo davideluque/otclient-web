@@ -25,15 +25,15 @@ describe('the line under the bars (#814)', () => {
     expect(hudFacts({ first: 'magic', second: 'magic', capacity: false }, mage)).toHaveLength(1);
   });
 
-  it('is off until the player wants it, and saves the choice', () => {
-    expect(hudFacts(loadHudSkills(), knight)).toEqual([]);
+  it('starts with what a beginner has, and saves the choice (#909)', () => {
+    expect(hudFacts(loadHudSkills(), knight).map(fact => fact.name)).toEqual(['Fist', 'Magic', 'Cap']);
     const changed = vi.fn();
     const [first, , capacity] = hudSkillSettings(changed);
     if (first.kind === 'choice') first.set(1);
-    if (capacity.kind === 'toggle') capacity.set(true);
+    if (capacity.kind === 'toggle') capacity.set(false);
     expect(changed).toHaveBeenCalledTimes(2);
-    expect(loadHudSkills()).toEqual({ first: 'auto', second: 'off', capacity: true });
+    expect(loadHudSkills()).toEqual({ first: 'auto', second: 'magic', capacity: false });
     localStorage.setItem('jamera.hud.skills', '{"first":"nonsense"}');
-    expect(loadHudSkills().first).toBe('off');
+    expect(loadHudSkills()).toEqual({ first: 'Fist', second: 'magic', capacity: true });
   });
 });

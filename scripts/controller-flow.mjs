@@ -10,6 +10,8 @@ export async function openMenu(page) {
 
 // These functions are also serialized into Chromium 79 by Puppeteer 2.
 export function fakeController() {
+  // A new player starts with small sizes (#909). These tests measure at the medium ones, unless they chose others.
+  try { ['textSize','hudSize','hotkeySize'].forEach(name => { if (!localStorage.getItem('jamera.tv.' + name)) localStorage.setItem('jamera.tv.' + name,'2'); }); } catch (e) { /* No page yet. */ }
   const pad = {
     // A real DualSense id: button names follow the pad family (buttonNames.ts).
     id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, mapping:'standard', connected: true,

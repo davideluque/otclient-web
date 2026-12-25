@@ -1,9 +1,11 @@
 import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
 import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '../spellBar';
-import { loadSpellSlots, spellByWords, spellIconUrl } from '../spells';
+import { loadSpellSlots, spellByWords, spellIconUrl, spellSymbol } from '../spells';
+import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
 import type { GameClient } from '../net/common/GameClient';
+import type { ChatMessage } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import type { ChannelListRequests } from '../chat/channelListRequests';
 
@@ -56,6 +58,8 @@ export interface CombatBindingHandle {
    * locally without sending a separate Attack(0).
    */
   followTarget(id: number): boolean;
+  /** The server echoed a message from this character. */
+  said(message: ChatMessage): void;
   /** 0xBE — cancel attack, follow and walking; also releases auto-attack. */
   stopAll(): void;
   destroy(): void;
@@ -63,6 +67,8 @@ export interface CombatBindingHandle {
 
 const RETARGET_MS = 500;
 const CANCEL_RETRY_MS = 5000;
+/** A cast that failed can be tried again after this; a longer cooldown counts once the server repeats the words. */
+const UNCONFIRMED_MS = 4000;
 /** A channel list not back by then is treated as lost, so auto-attack can't stall on it. */
 const STOP_BARRIER_TIMEOUT_MS = 5000;
 
@@ -72,7 +78,7 @@ function slotSpells(): BarSpell[] {
     const def = spellByWords(words);
     return {
       id: words,
-      label: def ? `${def.icon} ${def.name.split(' ')[0]}` : words,
+      label: def ? `${spellSymbol(def)} ${def.name.split(' ')[0]}` : words,
       disabledReason: def?.parameter ? `Requires ${def.parameter}. Cast from chat.` : undefined,
       iconUrl: def ? spellIconUrl(def) : null,
       cooldownMs: def?.cooldownMs ?? 2000,
@@ -109,12 +115,14 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     }
   };
 
-  const deadlines = new Map<string, number>();
-  const cooldownUntil = (words: string): number => deadlines.get(words) ?? 0;
-  function cast(words: string, facing?: number): boolean {
-    const spell = spellByWords(words);
+  const deadlines = new Map<string, { until: number; full: number }>();
+  const cooldownUntil = (binding: string): number => deadlines.get(parseHotkey(binding).spell?.words ?? binding)?.until ?? 0;
+  function cast(binding: string, facing?: number): boolean {
+    const hotkey = parseHotkey(binding), { spell } = hotkey;
     const now = performance.now();
-    if (!spell || spell.parameter || now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
+    if (!spell || !isReady(hotkey)) return false;
+    const { words } = spell;
+    if (now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     const inTheWay = playerInTheWay({
       world, facing, safety: chase?.modes?.state.secure ?? false,
       // A newly chosen target is not the server's until its attack is sent.
@@ -122,10 +130,21 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       isPlayerId: protocol.creature.isPlayerId, strikeFollowsTarget: protocol.player.strikesFollowTarget ?? false,
     }, spell);
     if (inTheWay) { notice?.(heldBackText(inTheWay)); return false; }
-    if (!send(protocol.chat.buildSay(spell.words))) return false;
-    deadlines.set(words, performance.now() + spell.cooldownMs);
-    bar.triggerCooldown(words);
+    if (!send(protocol.chat.buildSay(spell.parameter ? binding : words))) return false;
+    const wait = Math.min(spell.cooldownMs, UNCONFIRMED_MS);
+    const sent = performance.now();
+    deadlines.set(words, { until: sent + wait, full: sent + spell.cooldownMs });
+    bar.triggerCooldown(words, wait);
     return true;
+  }
+  function said(message: ChatMessage): void {
+    // A server can show spells as orange speech instead, when the player chose that.
+    if (message.messageType !== 'say' && message.messageType !== 'monsterSay' || !message.position || message.toPlayer) return;
+    const words = message.text.split('"')[0].trim().toLowerCase();
+    const deadline = deadlines.get(words), now = performance.now();
+    if (!deadline || deadline.until <= now || deadline.until === deadline.full) return;
+    deadline.until = deadline.full;
+    bar.triggerCooldown(words, deadline.until - now);
   }
   const mountBar = () => createSpellBar({ spells: slotSpells(), onCast: words => cast(words), externalCooldown: true });
   let bar: SpellBarHandle = mountBar();
@@ -282,8 +301,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     // so re-prepend it (it keeps its current visual state).
     bar.destroy();
     bar = mountBar();
-    for (const [words, end] of deadlines) {
-      const remaining = end - performance.now();
+    for (const [words, { until }] of deadlines) {
+      const remaining = until - performance.now();
       if (remaining > 0) bar.triggerCooldown(words, remaining);
     }
     bar.el.prepend(attackBtn);
@@ -293,8 +312,9 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     reloadSpells,
     confirmStop,
     cast,
+    said,
     cooldownUntil,
-    manaCost: words => protocol.player.spellMana?.[words] ?? 0,
+    manaCost: binding => protocol.player.spellMana?.[parseHotkey(binding).spell?.words ?? binding] ?? 0,
     castSlot: index => bar.castSlot(index),
     get attacking() { return attacking; },
     get targetId() { return currentTarget; },

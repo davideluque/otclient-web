@@ -29,6 +29,7 @@
 [data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
 
 /* Hotkeys: a column for each button, a row for each held set. */
+.pad-editor .gp-tabs { flex-wrap:wrap }
 .pad-slots { display:grid; grid-template-columns:auto repeat(6,minmax(0,1fr)); align-items:center; justify-items:center }
 .pad-slots strong { padding-right:calc(10*var(--gp-u)); justify-self:start; white-space:nowrap }
 .pad-slots strong .gp-key { margin-right:calc(3*var(--gp-u)) }
@@ -37,7 +38,22 @@
 .pad-gestures strong { grid-column:1;  padding-right:calc(14*var(--gp-u)) }
 .pad-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:calc(8*var(--gp-u)) }
 .pad-gestures .gp-button, .pad-choices .gp-button { margin:calc(3*var(--gp-u)); padding:calc(4*var(--gp-u)) calc(10*var(--gp-u)); font-size:calc(18*var(--gp-u)); line-height:1.2; text-align:left }
-.pad-choices .gp-button { height:calc(100% - 6*var(--gp-u)); min-height:calc(56*var(--gp-u)) }
+.pad-choices .gp-button { height:calc(100% - 6*var(--gp-u)); min-height:calc(62*var(--gp-u)) }
+.pad-choices > p, .pad-choices > label { grid-column:1 / -1; margin:calc(8*var(--gp-u)) calc(3*var(--gp-u)) }
+.pad-choices > label .gp-field { display:block; width:100%; margin-top:calc(4*var(--gp-u)) }
+.pad-choice { display:flex; align-items:center }
+.pad-choice > span:last-child { min-width:0 }
+.pad-choice small, .pad-slots small { display:block; color:var(--gp-soft); font-size:.86em }
+.pad-choice-icon { flex:none; width:calc(42*var(--gp-u)); margin-right:calc(10*var(--gp-u)); font-size:calc(30*var(--gp-u)); text-align:center }
+.pad-choice-icon img { display:block; width:100%; height:auto; image-rendering:pixelated }
+.pad-choice[data-current] { border-color:var(--gp-key-edge) }
+/* Set but not usable yet, or not by this character. */
+.gp-button.low { color:var(--gp-soft) }
+.low .pad-choice-icon { opacity:.45 }
+/* The panel keeps its size from group to group. */
+.pad-input .pad-choices { min-height:min(calc(400*var(--gp-u)),50vh); align-content:start; grid-auto-rows:minmax(calc(68*var(--gp-u)),auto) }
+.pad-names .gp-field { margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
+.pad-names h3 { margin:calc(12*var(--gp-u)) 0 calc(4*var(--gp-u)) }
 /* Touch: names do not fit beside each other. */
 @media (max-width:899px) {
   .pad-choices { grid-template-columns:minmax(0,1fr) }

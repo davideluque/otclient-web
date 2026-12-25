@@ -1,5 +1,5 @@
 import { defaultGestures, gestureFrame, stickDirection, tapFrame, turnBindings, type Tap, type GestureBindings, type GestureDown, pollGesture } from './gestures';
-import { spellByWords } from '../spells';
+import { oncePerPress, parseHotkey } from '../hotkey';
 import { namedAction } from './actions';
 import { DEFAULT_HOLD_MS, type Holding } from '../holdTime';
 import { Direction } from '../player';
@@ -211,7 +211,7 @@ export function stickTurns(layout: GestureBindings): boolean {
 const defaults = defaultGestures(false);
 /** Puts a turn to `look` before the first cast aimed where the character faces. */
 function faceBeforeCast(actions: Action[], look: Direction): Action[] {
-  const at = actions.findIndex(action => typeof action === 'object' && 'cast' in action && !!spellByWords(action.cast)?.facing);
+  const at = actions.findIndex(action => typeof action === 'object' && 'cast' in action && !!parseHotkey(action.cast).spell?.facing);
   return at < 0 ? actions : [...actions.slice(0, at), { turn: look }, ...actions.slice(at)];
 }
 
@@ -388,12 +388,13 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       const letGo = prev.connected && prev.mode === 'pane' && mode === 'game';
       const first = edge(button) || letGo && !prev.pressed.has(button);
       const armed = !transition && prev.layer === layer && (prev.repeatingSlots & (1 << i)) !== 0;
-      if (repeatSlots?.[slot] && (first || armed)) repeatingSlots |= 1 << i;
+      if (repeatSlots?.[slot] && !oncePerPress(parseHotkey(words)) && (first || armed)) repeatingSlots |= 1 << i;
       if (first || (armed && repeatSlots?.[slot] && now >= prev.retryCastAt)) actions.push({ cast: words });
     });
   }
   if (walk !== null && look !== null) actions = faceBeforeCast(actions, look);
-  const opensOverlay = actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
+  const opensOverlay = actions.some(action => typeof action === 'object' && 'cast' in action && parseHotkey(action.cast).ask)
+    || actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
   return { panePress, holding, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };

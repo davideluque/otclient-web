@@ -36,6 +36,10 @@ import { calibrate } from './calibration';
 import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
 import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
+import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
+import { openNamePicker } from './namePicker';
+import { parseHotkey, withName } from '../hotkey';
+import type { Vocation } from '../spells';
 import { gestureBinding, openPadLayout } from './padLayout';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -98,6 +102,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     : 'Gamepad API unavailable. Open device diagnostics to check controller inputs.';
   document.querySelector('.jamera-login')?.appendChild(hint);
   const words = loadBindings();
+  let owner: HotkeyOwner | null = null;
+  let vocation: Vocation | null = null;
   const repeatSlots = loadRepeatSlots();
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
@@ -251,7 +257,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
-  const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0, pressed: new Set()};
+  const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0,
+    usable: binding => whyNot(binding, vocation, owner?.level() ?? null) === null, pressed: new Set()};
   function showPrompt(pane: PaneParticipant | undefined, ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
     else if (pane && !ui) hud?.prompt(pane.legend);
@@ -441,7 +448,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { saveBindings(words); saveRepeatSlots(repeatSlots); saveGestures(classic,gestures); }, false, repeatSlots, gestures, returnTo);
+    editor = openBindings(words, () => { saveBindings(words, owner?.id); saveRepeatSlots(repeatSlots, owner?.id); saveGestures(classic,gestures); }, false, repeatSlots, gestures, returnTo, owner);
+    editor.onClose(() => { vocation = loadVocation(owner); });
   }
   function openSheet(returnTo?: HTMLElement) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures, returnTo); }
   function showSheet() {
@@ -591,7 +599,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     if (turnSent && (now > turnSent.until || next.walk !== null || worldActions?.settledFacing(now) === turnSent.direction)) turnSent = null;
     // A turn sent just before the cast is not in the world yet: the cast is told where it will face.
-    const castFacing = (words: string, facing?: Direction) => facing === undefined ? combat?.cast(words) : combat?.cast(words, facing);
+    const castFacing = (binding: string, facing?: Direction) => {
+      const { text, ask, spell } = parseHotkey(binding);
+      if (text !== undefined && !spell) return say(text);
+      if (ask && spell) openNamePicker(spell, { people: owner?.people() ?? null, choose: name => combat?.cast(withName(spell.words, name)) });
+      else if (facing === undefined) combat?.cast(text ?? binding); else combat?.cast(text ?? binding, facing);
+    };
     for (const action of next.actions) {
       if (tester && ui === tester.el) {
         // Options + ○ in either order, including the same frame.
@@ -757,7 +770,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       diagonalTaps = []; unseenDiagonal = null;
       return taps;
     },
-    enter(binding: CombatBindingHandle) { combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+    /** `who`: whose hotkeys to use. */
+    enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
+      owner = who;
+      vocation = loadVocation(who);
+      words.splice(0, words.length, ...loadBindings(who?.id));
+      repeatSlots.splice(0, repeatSlots.length, ...loadRepeatSlots(who?.id));
+      combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
     /**
      * The world Quick chat searches for a nearby NPC to talk to, the chat
      * lines the NPC conversation shows, the NPC shop (whose it is; close it), and

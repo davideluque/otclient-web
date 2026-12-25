@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { loadBindings, saveBindings, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
+beforeEach(() => localStorage.clear());
 afterEach(() => document.body.replaceChildren());
+const tab = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role=tab]')).find(b => b.textContent === label)!.click();
+const choose2 = (label: string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent === label)!.click();
+const choose = (title: string) => Array.from(document.querySelectorAll<HTMLElement>('.pad-choice')).find(b => b.querySelector('span:last-child')?.firstChild?.textContent === title)!.click();
 
 it('assigns and clears one later-layer slot without changing the others', () => {
   const words = loadBindings();
@@ -11,7 +15,8 @@ it('assigns and clears one later-layer slot without changing the others', () => 
   const editor = openBindings(words,change);
   const pick = (label: string) => Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === label)!.click();
   editor.el.querySelectorAll('button')[23].click();
-  pick('Light Healing · exura');
+  tab('Healing');
+  choose('Light Healing');
   expect(words[23]).toBe('exura');
   editor.el.querySelectorAll('button')[23].click();
   pick('Clear slot');
@@ -20,16 +25,53 @@ it('assigns and clears one later-layer slot without changing the others', () => 
   editor.close();
 });
 
-it('disables picker buttons for spells with required arguments', () => {
+it('clicking the picker Back hint returns to the slots without changing the hotkey', () => {
+  const change = vi.fn();
+  const editor = openBindings(loadBindings(), change);
+  editor.el.querySelector('button')!.click();
+  const back = editor.el.querySelector<HTMLElement>('.gp-hints span:last-child')!;
+  expect(back.textContent).toBe('Back');
+  back.click();
+  expect(editor.el.querySelector('.pad-slots')).not.toBeNull();
+  expect(editor.el.querySelector('[role=tablist]')).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  editor.close();
+});
+
+it('asks who a spell is for, and saves the name with it', () => {
   const words = loadBindings(), change = vi.fn();
   const editor = openBindings(words,change);
+  const names = () => document.querySelector<HTMLElement>('.pad-names')!;
+  const press = (label: string) => Array.from(names().querySelectorAll('button')).find(b => b.textContent === label)!.click();
   editor.el.querySelector('button')!.click();
-  for (const word of ['exiva','exani hur','exura sio','utevo res','utevo res ina','alana sio']) {
-    const choice = Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent.includes(' · ' + word + ' · requires '));
-    expect(choice?.disabled,word).toBe(true);
-    choice!.click();
-  }
+  tab('Healing'); choose('Heal Friend');
   expect(change).not.toHaveBeenCalled();
+  names().querySelector('input')!.value = ' Best "Friend" ';
+  press('Use this name');
+  expect(words[0]).toBe('exura sio "Best Friend"');
+  editor.el.querySelector('button')!.click();
+  tab('Healing'); choose('Heal Friend'); press('Ask me each time');
+  expect(words[0]).toBe('exura sio "?"');
+  editor.el.querySelector('button')!.click();
+  tab('Support'); choose('Levitate'); press('Up');
+  expect(words[0]).toBe('exani hur "up"');
+  editor.close();
+});
+
+it('keeps a text of my own with its short name, and never repeats it', () => {
+  const words = loadBindings(), repeat = loadRepeatSlots().fill(true);
+  const editor = openBindings(words, () => {}, false, repeat);
+  editor.el.querySelector('button')!.click();
+  tab('Custom');
+  const [said, label] = editor.el.querySelectorAll('input');
+  said.value = 'Follow me | now'; label.value = 'Come';
+  choose2('Use this text');
+  expect(words[0]).toBe('say:Come|Follow me | now');
+  expect(repeat.slice(0, 2)).toEqual([false, true]);
+  expect(editor.el.querySelector('.pad-slots button')?.textContent).toBe('Come');
+  editor.el.querySelector('button')!.click();
+  expect(editor.el.querySelector('input')?.value).toBe('Follow me | now');
+  expect(editor.el.textContent).not.toContain('Repeat while held');
   editor.close();
 });
 
@@ -53,9 +95,8 @@ it('assigns a named action to one slot without losing other saved spells', () =>
   bindings[23] = 'exori';
   const editor = openBindings(bindings, () => saveBindings(bindings));
   editor.el.querySelector('button')!.click();
-  const target = Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Next target');
-  expect(target).toBeDefined();
-  target!.click();
+  tab('Actions');
+  choose('Next target');
   const saved = loadBindings();
   expect(saved[23]).toBe('exori');
   expect(saved[0]).toBe('action:next');
@@ -72,12 +113,14 @@ it('offers Quick chat in the slot and stick pickers', () => {
   const gestures = defaultGestures(false);
   const editor = openBindings(words, () => {}, false, undefined, gestures);
   editor.el.querySelectorAll('button')[4].click();
-  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Quick chat')!.click();
+  tab('Actions');
+  choose('Quick chat');
   expect(words[4]).toBe('action:quick-chat');
   expect(editor.el.querySelectorAll('button')[4].textContent).toBe('Quick chat');
   Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Taps, sticks and touchpad')!.click();
   Array.from(editor.el.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Touchpad Press · Inventory')!.click();
-  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Quick chat')!.click();
+  tab('Actions');
+  choose('Quick chat');
   expect(gestures.touchpad.press).toBe('action:quick-chat');
   editor.close();
 });

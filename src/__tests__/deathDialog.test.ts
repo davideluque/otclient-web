@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { showDeathDialog, type DeathDialogHandle } from '../lib/deathDialog';
+import { leaveDeadGame, showDeathDialog, type DeathDialogHandle } from '../lib/deathDialog';
 
 let handle: DeathDialogHandle | null = null;
 
@@ -67,5 +67,23 @@ describe('showDeathDialog', () => {
 
     show();
     expect(document.querySelectorAll('.death-dialog')).toHaveLength(1);
+  });
+});
+
+describe('Continue after a death', () => {
+  const clientIn = (state: ReturnType<Parameters<typeof leaveDeadGame>[0]['getState']>) => ({ getState: () => state, disconnect: vi.fn() });
+
+  it('ends a game the server has not closed yet', () => {
+    const client = clientIn('in_game');
+    leaveDeadGame(client);
+    expect(client.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the characters that already wait behind the dialog', () => {
+    for (const state of ['character_list', 'disconnected'] as const) {
+      const client = clientIn(state);
+      leaveDeadGame(client);
+      expect(client.disconnect).not.toHaveBeenCalled();
+    }
   });
 });

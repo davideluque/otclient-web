@@ -9,6 +9,7 @@
  */
 
 import './ui/gamePanel.css';
+import type { GameClientState } from './net/common/GameClient';
 
 export interface DeathDialogOptions {
   /** Fired when the player taps Continue (or presses Escape). */
@@ -39,6 +40,14 @@ function ensureStyles(): void {
 // A second death signal (Jamera sends both the text message and, on
 // standard servers, 0x28) must not stack a second modal.
 let active: DeathDialogHandle | null = null;
+
+/**
+ * Continue after a death. Usually the server closed the game by now, and the page is already on its way back to the
+ * characters: that new connection stays. Only a Continue that comes before the server's close ends the game itself.
+ */
+export function leaveDeadGame(client: { getState(): GameClientState; disconnect(): void }): void {
+  if (client.getState() === 'in_game') client.disconnect();
+}
 
 export function showDeathDialog(opts: DeathDialogOptions): DeathDialogHandle {
   // isConnected guards against a stale handle whose element something

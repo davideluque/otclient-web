@@ -52,7 +52,7 @@ it('leaving the game closes the input tester through its cleanup', () => {
   controller.showTester();
   expect(familyListenerCount()).toBe(before + 2); // its hints and its button names
   controller.leave(false);
-  expect(document.querySelector('[aria-label="Controller input tester"]')).toBeNull();
+  expect(document.querySelector('[aria-label="Test buttons"]')).toBeNull();
   expect(familyListenerCount()).toBe(before);
 });
 

@@ -2,7 +2,7 @@ import { createLagReadout } from './lagReadout';
 import { setMetricsSink, type MetricName } from './metrics';
 
 /**
- * Dev metrics overlay (Settings → Show frame rate and ping, or ?metrics=1): FPS,
+ * Dev metrics overlay (Settings → Show FPS and ping, or ?metrics=1): FPS,
  * walk-step latency, and repaint cost — the decomposition that answers
  * "is the walk lag network/server or phone CPU":
  *

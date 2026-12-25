@@ -124,7 +124,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const { words } = spell;
     if (now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     const inTheWay = playerInTheWay({
-      world, facing, safety: chase?.modes?.state.secure ?? false,
+      world, facing, safety: !protocol.player.secureSparesPlayers && (chase?.modes?.state.secure ?? false),
       // A newly chosen target is not the server's until its attack is sent.
       targetId: queuedTarget ? 0 : currentTarget,
       isPlayerId: protocol.creature.isPlayerId, strikeFollowsTarget: protocol.player.strikesFollowTarget ?? false,

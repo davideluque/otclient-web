@@ -60,7 +60,7 @@ export class CanaryGameProtocol extends GameProtocol {
       stepBeatMs: 50,
       parseOutfit: parseCreatureOutfit,
     };
-    this.player = { ...this.player, parseStats: parsePlayerStats, spellMana: manaOf(spells) };
+    this.player = { ...this.player, secureSparesPlayers: true, parseStats: parsePlayerStats, spellMana: manaOf(spells) };
     this.shop = { ...this.shop, parseGoods: parseShopGoods };
     this.textWindows = { ...this.textWindows, parseTextWindow };
     // Its mark on bodies the player may loot is for newer clients only. The white

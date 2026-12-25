@@ -484,7 +484,7 @@ export const ENTRIES: GalleryEntry[] = [
     description:
       'Dev metrics (top-center): FPS, walk-step latency (network + '
       + 'server), repaint cost (device CPU) — the walk-lag decomposition. '
-      + 'In-game: Settings → Show frame rate and ping, or ?metrics=1.',
+      + 'In-game: Settings → Show FPS and ping, or ?metrics=1.',
     mount({ knobs, log }) {
       const overlay = createMetricsOverlay();
       knobs.button('Report step 180ms', () => { reportMetric('step', 180); log('step 180ms'); });

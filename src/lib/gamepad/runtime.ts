@@ -268,16 +268,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let closedGame: ReturnType<typeof dialog> | null = null;
   let wizard: ReturnType<typeof calibrate> | null = null;
   let tester: ReturnType<typeof openInputTester> | null = null;
-  function showTester(returnTo?: HTMLElement) { tester?.close(); tester = openInputTester(returnTo); }
-  function stampMenu() {
-    const stamp = document.querySelector<HTMLMetaElement>('meta[name="tv-build"]')?.content;
-    const menu = document.querySelector('.game-menu-pane');
-    if (!tv || !stamp || !menu || menu.querySelector('.tv-build-stamp')) return;
-    const label = document.createElement('small');
-    label.className = 'tv-build-stamp';
-    label.textContent = 'Build ' + stamp;
-    menu.insertBefore(label, menu.querySelector('.game-menu-list'));
-  }
+  function showTester(returnTo?: HTMLElement) { tester?.close(); tester = openInputTester(returnTo, { get: () => holdMs, set: ms => { holdMs = ms; saveHoldMs(ms); } }); }
   let scope: HTMLElement | null = null;
   let dirty = true;
   const arrowKeys = ['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];
@@ -398,7 +389,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     rescue = panel;
     function close() { panel.close(); rescue = null; reset(); closedGame?.el.querySelector('button')?.focus(); }
     const calibrateButton = panel.button('Recalibrate', () => { close(); startCalibration(); });
-    const standard = panel.button('Use standard mapping', () => {
+    const standard = panel.button('Restore standard controls', () => {
       useStandard(); close();
     });
     const forget = panel.button('Forget this controller', () => {
@@ -485,7 +476,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const sampleMs = now - lastSample;
     lastSample = now;
     if (tester && !tester.el.isConnected) tester = null;
-    if (tester && ui === tester.el) tester.update(snapshot);
+    if (tester && ui === tester.el) tester.update(snapshot, now);
     if (conversation && !conversation.el.isConnected) conversation = null;
     conversation?.update();
     inventory?.update(now);
@@ -884,7 +875,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     targetKeys() { return input.pad ? { previous: buttonFor('action:previous', words, gestures), next: buttonFor('action:next', words, gestures) } : null; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
     showSpellTip() { spellTip.showAgain(); },
-    useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester, stampMenu,
+    useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester,
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');

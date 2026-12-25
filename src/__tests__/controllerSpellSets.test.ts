@@ -342,7 +342,7 @@ describe('the one-time spell sets tip', () => {
     hud.tip(false);
     words[6] = '';
     hud.tip(true);
-    expect(box.textContent).toContain('Settings → Controller → See all the controls');
+    expect(box.textContent).toContain('Settings → Controller → View controls');
     expect(box.textContent).not.toContain('L1 + Create');
     hud.destroy();
   });

@@ -39,7 +39,7 @@ After an unexpected connection loss the game goes back to the same character by 
 - After the last attempt, after a login block, or when you had not played for 10 minutes, it waits for you to choose **Reconnect**.
 - A wrong password, a ban or a similar refusal stops at the login form with the server's text. While the server is off, the login keeps trying by itself in the same way. Logging out and dying never reconnect.
 
-**Tap and hold.** A tap does the main thing, a hold the bigger version of it. A hold takes half a second everywhere (**Settings → Controller → How long to hold**: 0.3, 0.5, 0.7 or 1 second). After 0.2 seconds a ring fills around the button's hint; a button without a hint on the screen shows one for that moment. From then on letting go early cancels: neither the hold nor the tap happens. A button with only one job acts at once on the press and never shows a ring. That includes every hotkey.
+**Tap and hold.** A tap does the main thing, a hold the bigger version of it. A hold takes half a second everywhere (**Settings → Controller → Hold duration**: 0.3, 0.5, 0.7 or 1 second). After 0.2 seconds a ring fills around the button's hint; a button without a hint on the screen shows one for that moment. From then on letting go early cancels: neither the hold nor the tap happens. A button with only one job acts at once on the press and never shows a ring. That includes every hotkey.
 
 | During play | What happens |
 |---|---|
@@ -63,7 +63,7 @@ After an unexpected connection loss the game goes back to the same character by 
 | Options | Open the game menu. Press it again from any menu, including Settings or Hotkeys, to return to the game. |
 | Circle right after opening **Skills** or **Battle** | Closes that pane again. Once you walk or press anything else the pane stays open and Circle is your hotkey; in a fight it always is. The switch in the menu shows which panes are open. |
 | Create | **Tap** opens the chat. **Hold** opens the quick phrases: a small panel at the bottom, so the world and the chat stay in view. ✕ says the selected phrase. When an NPC is within two tiles on your floor, the panel stays open after hi, trade, yes, no and bye, so you can say several in a row; any other phrase closes it. Below the phrases you can write something else: **Say** says it once, **Save** keeps it as a phrase. △ removes the selected phrase of your own. ○ closes the panel. In a container Create takes everything instead. |
-| L1 + Create | Show the list of controls: every button, stick and spell set. Settings → Controller → **See all the controls** opens the same list. Tap, hold and L1 + Create can be changed in **Hotkeys → Taps, sticks and touchpad**. |
+| L1 + Create | Show the list of controls: every button, stick and spell set. Settings → Controller → **View controls** opens the same list. Tap, hold and L1 + Create can be changed in **Hotkeys → Taps, sticks and touchpad**. |
 
 **R3 picks the target** in Settings makes R3 choose a monster and L3 stop attacking, both at once on the press; R3 then no longer opens doors. Each layout remembers its own gesture edits. A control with only a press assignment fires immediately.
 
@@ -72,8 +72,8 @@ In menus, ✕ selects and ○ goes back. The line at the bottom of a panel names
 | In Settings | Does |
 |---|---|
 | Up / Down | Moves between settings; from the last one a new press goes to the first |
-| L2 / R2 or Left / Right | Changes the selected setting: previous or next choice, slider down or up, switch off or on. The two buttons are drawn beside its value |
-| ✕ | Opens a row with an arrow, flips a switch or takes the next choice |
+| Left / Right | Changes the selected setting: previous or next choice, slider down or up, switch off or on |
+| ✕ | Opens a row with an arrow, or turns a switch on or off. It never changes another value |
 | △ | Puts the selected setting back to its default. Shown only when it was changed |
 | L1 / R1 | Previous / next section |
 | ○ | Closes Settings |
@@ -83,7 +83,7 @@ The remote's arrow keys and a keyboard work the same way; as they have no L1 and
 | Game menu | What you can do |
 |---|---|
 | Hotkeys | Choose a button, then what it does. L1 and R1 change the group: Attack, Healing, Support, Conjure, Actions, Custom; the group you used last opens first. On 8.60 and Canary the panel asks your vocation once per character and then lists only its spells, by level; spells above your level are dimmed. **Heal Friend** and other spells with a name ask who it is for: somebody in your party, nearby or on your VIP list, a typed name, or **Ask me each time**. **Custom** says your own words, once per press, with a short name on the button. A hotkey this character cannot use stays, dimmed, with the reason. **Repeat while held** is optional for spells. Every character has its own hotkeys; a new one starts with those this device had. Taps, sticks and touchpad are the same for all characters. |
-| Settings → Controller → Test the buttons | Inspect every mapped button and both sticks. Hold Options and press ○ to leave, or use remote Back. Automatic or recovery calibration opens this screen after saving. Calibration started in Settings returns to the same Settings row. |
+| Settings → Controller → Test buttons | Inspect every mapped button and both sticks. Hold a button: a ring fills, and the line says **Tap**, **Let go too early** or **Hold**. Left and right change the hold duration. Hold Options and press ○ to leave, or use remote Back. Automatic or recovery calibration opens this screen after saving. Calibration started in Settings returns to the same Settings row. |
 | Settings → Controller → Calibrate controller | Follow the prompts for that device. Release each control and let it settle. Use **Skip** for an unavailable control. Finish after assigning select, back, four directions and Options. |
 | Inventory | Opens the inventory screen with the controller; with a pointer it shows the side pane. |
 | Character | **Look at yourself**, **Outfit** and **Skills**. ○ goes back to the menu, Options closes it. |
@@ -92,7 +92,7 @@ The remote's arrow keys and a keyboard work the same way; as they have no L1 and
 | Character → Outfit | L1/R1 change the part: Outfit, Addons (if you have any), Head, Body, Legs, Feet. The D-pad or left stick moves through the names or the colours, and the large picture follows at once. ✕ wears the look, from any part. On an addon, left and right switch it on and off. □ makes a random look. L2/R2 turn the character. ○ leaves without changing anything. |
 | Chat, VIP, Changelog | Open the full conversation, contact list or game updates. |
 | Touch spells | Edit the three touch-bar slots. Hidden while a controller is in use: **Hotkeys** edits the pad's separate 24 slots. |
-| Settings | Change the size of the text, the bars and the hotkeys, fight stance, chase, secure mode, auto-attack, minimap and lighting. Related settings stand under one heading, the most used first; in Controller, calibrating and forgetting the pad come last under **When something is wrong**. Advanced → **Show frame rate and ping** puts them under the minimap: **Ping** is the whole way to the game server and back, **TV busy** how long the TV itself keeps things waiting. `~` marks an estimate, and `38–140 ms` means usually 38, at worst 140 in the last 5 seconds. `--metrics` still shows every number. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. The selected setting is explained under the list. |
+| Settings | Change the size of the text, the bars and the hotkeys, fighting style, chase, secure mode, auto-attack, minimap and lighting. Related settings stand under one heading, the most used first; in Controller, calibrating and forgetting the pad come last under **Troubleshooting**. Advanced → **Show FPS and ping** puts them under the minimap: **Ping** is the whole way to the game server and back, **TV busy** how long the TV itself keeps things waiting. `~` marks an estimate, and `38–140 ms` means usually 38, at worst 140 in the last 5 seconds. `--metrics` still shows every number. In Display, choose Follow the game to adjust Night darkness, or Fixed to adjust Brightness. The selected setting is explained under the list. |
 | Log out | Leave the current game. |
 
 The remote and a USB keyboard remain available. Use the remote's **green key** for controller recovery, including recalibration, standard mapping, forgetting the pad and continuing without one. On the host, `npm run tv:launch -- --reset-pad` clears saved controller profiles on the next launch. For deployment, connection drops and recording device observations, follow [the hardware checklist](TOMORROW.md).
@@ -102,9 +102,9 @@ On a calibrated eight-way D-pad hat, rolling across a diagonal follows the newly
 
 ### Leave a fight
 
-Tap L3 to attack one monster. When it dies or leaves sight, targeting ends. Turn on **Keep attacking the nearest monster** in Settings, or use the ⚔ button, to keep choosing targets automatically.
+Tap L3 to attack one monster. When it dies or leaves sight, targeting ends. Turn on **Attack the next monster** in Settings, or use the ⚔ button, to keep choosing targets automatically.
 
-With **Pause chase when walking** enabled, the left stick, D-pad, keyboard or touch joystick takes priority over chase. The chase indicator turns off and a short message confirms it. Choosing a target again restores your saved chase preference after you release the direction. Hold L3 to stop attacking and pause chase immediately.
+With **Stop chasing when you walk** enabled, the left stick, D-pad, keyboard or touch joystick takes priority over chase. The chase indicator turns off and a short message confirms it. Choosing a target again restores your saved chase preference after you release the direction. Hold L3 to stop attacking and pause chase immediately.
 
 ### Loot a corpse
 

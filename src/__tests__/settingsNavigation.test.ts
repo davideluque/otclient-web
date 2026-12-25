@@ -18,7 +18,7 @@ function setup() {
   const entries: SettingsEntry[] = [
     {kind:'toggle',section:'Combat',label:'Chase opponent',hint:'Walks after the monster.',defaultValue:false,get:()=>state.chase,set:v=>{state.chase=v;}},
     {kind:'toggle',section:'Combat',label:'Secure mode',defaultValue:true,get:()=>state.secure,set:v=>{state.secure=v;}},
-    {kind:'choice',section:'Combat',label:'Fight stance',defaultValue:2,
+    {kind:'choice',section:'Combat',label:'Fighting style',defaultValue:2,
       options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
       get:()=>state.stance,set:v=>{state.stance=v;}},
     {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>state.minimap,set:v=>{state.minimap=v;}},
@@ -27,7 +27,7 @@ function setup() {
       get:()=>state.size,set:v=>{state.size=v;}},
     {kind:'slider',section:'Display',label:'Night darkness',defaultValue:100,min:0,max:100,step:5,
       get:()=>state.darkness,set:v=>{state.darkness=v;}},
-    {kind:'action',section:'Display',label:'Forget explored map',run:()=>{state.opened++;}},
+    {kind:'action',section:'Display',label:'Clear explored map',run:()=>{state.opened++;}},
     {kind:'toggle',section:'Advanced',label:'Show metrics',defaultValue:false,get:()=>false,set:()=>{}},
   ];
   const pane = createSettingsPane(entries, document.body, {buttonName: () => PS});
@@ -76,30 +76,30 @@ describe('Settings with a controller', () => {
     expect(tabs.lastElementChild?.textContent).toBe('R1');
     pad('down');
     const steps = () => Array.from(pane.el.querySelectorAll('.settings-step'));
-    expect(steps().map(step => step.textContent)).toEqual(['L2', 'R2']);
+    expect(steps().map(step => step.textContent)).toEqual(['‹', '›']);
     expect(steps().every(step => step.closest('.settings-row.selected'))).toBe(true);
-    expect(hints()).toBe('○Back');
+    expect(hints()).toBe('○Back✕Turn off');
   });
 
   it('moves between settings with up and down, going round on a new press only', () => {
     const {pane, pad, selected} = setup();
     pane.open();
     pad('down'); pad('down');
-    expect(selected()).toEqual(['Fight stance']);
+    expect(selected()).toEqual(['Fighting style']);
     pad('down',true);
-    expect(selected()).toEqual(['Fight stance']);
+    expect(selected()).toEqual(['Fighting style']);
     pad('down');
     expect(selected()).toEqual(['Chase opponent']);
     pad('up');
-    expect(selected()).toEqual(['Fight stance']);
+    expect(selected()).toEqual(['Fighting style']);
   });
 
-  it('turns a switch off with L2 or left and on with R2 or right', () => {
+  it('turns a switch off with left, on with right, and over with ✕', () => {
     const {pane, pad, state} = setup();
     pane.open();
+    pad('right');
+    expect(state.chase).toBe(true);
     pad('l2');
-    expect(state.chase).toBe(false);
-    pad('r2');
     expect(state.chase).toBe(true);
     pad('right');
     expect(state.chase).toBe(true);
@@ -111,21 +111,21 @@ describe('Settings with a controller', () => {
     expect(state.chase).toBe(true);
   });
 
-  it('steps through a choice, going round on a new press only', () => {
+  it('steps through a choice with left and right only, going round on a new press', () => {
     const {pane, pad, state} = setup();
     pane.open();
     pad('down'); pad('down');
-    pad('r2');
+    pad('right');
     expect(state.stance).toBe(3);
     expect(document.activeElement?.textContent).toBe('Defensive');
-    pad('r2',true);
+    pad('right',true);
     expect(state.stance).toBe(3);
-    pad('r2');
+    pad('right');
     expect(state.stance).toBe(1);
-    pad('l2');
+    pad('left');
     expect(state.stance).toBe(3);
-    pad('activate');
-    expect(state.stance).toBe(1);
+    for (const other of ['activate','l2','r2'] as const) pad(other);
+    expect(state.stance).toBe(3);
   });
 
   it('moves a slider and stops at its ends', () => {
@@ -133,7 +133,7 @@ describe('Settings with a controller', () => {
     pane.open();
     pad('r1'); pad('up'); pad('up');
     expect(focusedRow()).toBe('Night darkness');
-    pad('l2'); pad('l2',true); pad('l2',true); pad('l2');
+    pad('left'); pad('left',true); pad('left',true); pad('left');
     expect(state.darkness).toBe(0);
     pad('right');
     expect(state.darkness).toBe(5);
@@ -145,7 +145,7 @@ describe('Settings with a controller', () => {
     pane.open();
     pad('r1'); pad('up');
     expect(hints()).toBe('○Back✕Open');
-    pad('left'); pad('r2');
+    pad('left'); pad('right');
     expect(state.opened).toBe(0);
     pad('activate');
     expect(state.opened).toBe(1);
@@ -154,11 +154,11 @@ describe('Settings with a controller', () => {
   it('offers △ only while the setting is not at its default', () => {
     const {pane, pad, state, hints} = setup();
     pane.open();
-    pad('r2');
-    expect(hints()).toBe('△Reset○Back');
+    pad('right');
+    expect(hints()).toBe('△Reset○Back✕Turn off');
     pad('triangle');
     expect(state.chase).toBe(false);
-    expect(hints()).toBe('○Back');
+    expect(hints()).toBe('○Back✕Turn on');
   });
 
   it('changes the tab with L1 and R1 and remembers the row during one visit', () => {
@@ -220,7 +220,7 @@ describe('Settings with a mouse', () => {
     option.focus();
     option.click();
     expect(state.stance).toBe(1);
-    expect(selected()).toEqual(['Fight stance']);
+    expect(selected()).toEqual(['Fighting style']);
   });
 
   it('selects the row whose switch is clicked, also in a browser that does not focus it', () => {
@@ -266,7 +266,7 @@ describe('Settings explanations', () => {
     const help = pane.el.querySelector('.settings-help')!;
     expect(pane.el.querySelector('.gp-label')?.textContent).toBe('R3 decides');
     expect(help.textContent).toBe('Nights get dark.');
-    pane.el.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input',{cancelable:true,detail:{input:'r2',repeat:false}}));
+    pane.el.dispatchEvent(new CustomEvent<PadInputDetail>('pad-input',{cancelable:true,detail:{input:'right',repeat:false}}));
     expect(help.textContent).toBe('Press ○ to leave.');
     expect(help.querySelector('.gp-key')?.textContent).toBe('○');
   });
@@ -285,15 +285,13 @@ describe('Settings explanations', () => {
     const words: Record<string,string> = {
       'action:next':'targets', 'action:stop':'stops attacking', 'action:interact':'uses what is in front of you',
     };
-    const [on, off] = namedText(stickTargetHint, PS).split('Off,');
-    for (const [part, classic] of [[on, true], [off, false]] as const) {
-      const gestures = defaultGestures(classic);
-      expect(part).toContain('R3 ' + words[gestures.r3.press]);
-      expect(part).toContain('L3 ' + words[gestures.l3.press]);
+    for (const classic of [true, false]) {
+      const gestures = defaultGestures(classic), text = namedText(stickTargetHint(classic), PS);
+      expect(text).toContain('R3 ' + words[gestures.r3.press]);
+      expect(text).toContain('L3 ' + words[gestures.l3.press]);
     }
     // Turning it on takes interaction off R3.
     expect(defaultGestures(true).r3.press).not.toBe('action:interact');
-    expect(on).toContain('R3 no longer opens doors');
-    expect(namedText(stickTargetHint, button => buttonName(button, 'xbox'))).toContain('RS targets the next monster and LS stops attacking');
+    expect(namedText(stickTargetHint(true), button => buttonName(button, 'xbox'))).toContain('RS targets the next monster, LS stops attacking');
   });
 });

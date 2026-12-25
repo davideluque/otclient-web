@@ -210,7 +210,9 @@ async function roam(p: Player, world: SceneWorld, seconds: number): Promise<void
       await enter(p, { name: 'roam', at: () => place, people: 20, monsters: 20, play: async () => {} }, world);
       await walkLane(p, place, 3000);
     }
-    await takeFrames(p.page); // Or the samples themselves would look like a leak.
+    // What the measuring itself keeps would look like a leak.
+    await takeFrames(p.page);
+    await p.page.evaluate(() => { (window as never as { mockReplies: { messages: string[] } }).mockReplies.messages.length = 0; });
     await p.cdp.send('HeapProfiler.collectGarbage');
     const { JSHeapUsedSize } = await metrics(p.cdp);
     const gpu = await p.page.evaluate(() => (window as never as { perf: { gpu(): { textures: number; mb: number } } }).perf.gpu());
@@ -265,7 +267,10 @@ async function run(dist: string, world: SceneWorld, scenes: Scene[], runName: st
 }
 
 const COLUMNS = ['steps', 'frames', 'p50', 'p99', 'max', 'long', 'work50', 'work95', 'work99', 'workMax', 'busyMs', 'styleMs', 'rebuilds', 'rebuilt%', 'rebuildMs', 'repaintMax', 'draws', 'uploads', 'heapMb', 'pressP50', 'pressMax'];
-const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b), half = sorted.length / 2;
+  return +((sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2).toFixed(1);
+};
 
 const sites = process.argv.slice(2);
 if (!sites.length) { console.error('Usage: npm run perf:scenes -- <built site> [<built site to compare>]'); process.exit(2); }

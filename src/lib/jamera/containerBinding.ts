@@ -71,7 +71,10 @@ export function bindContainers(
     }
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
-  const requestClose = (id: number) => { send(protocol.containers.buildClose(id)); manager.markClosing(id); };
+  const requestClose = (id: number) => {
+    if (manager.hideKept(id)) return;
+    send(protocol.containers.buildClose(id)); manager.markClosing(id);
+  };
   if (parent) {
     pane = createContainerPane(parent, {
       renderThumb: opts.renderThumb,

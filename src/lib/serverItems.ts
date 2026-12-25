@@ -24,3 +24,8 @@ export function withServerUses<T extends UsableItems>(known: T): T {
   }
   return { ...known, useableIds, itemNames };
 }
+
+/** The quivers of this server; none where arrows lie in the ammunition slot. */
+export function serverQuivers(): readonly number[] {
+  return PROFILE_INFO[resolveClientVersion().profileVersion].quivers ?? [];
+}

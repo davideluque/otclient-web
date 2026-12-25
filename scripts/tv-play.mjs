@@ -6,6 +6,7 @@ import { connect } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { secondServer } from './second-server.mjs';
+import { answers, createTunnel, sshHost, tunnelPorts } from './tv-tunnel.mjs';
 
 /** Pull only on a clean main; anything else keeps the player's local work untouched. */
 export function updatePlan(branch, porcelain) {
@@ -113,6 +114,11 @@ function listeners(port) {
   } catch { return []; } // lsof exits 1 when nothing listens.
 }
 
+/** Only whether a port is held; `listeners` also asks who holds it. */
+function portHeld(port) {
+  try { return quiet('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']) !== ''; } catch { return false; }
+}
+
 async function main() {
   process.chdir(path.resolve(import.meta.dirname, '..'));
   if (!existsSync('.env.tv.local')) fail('Missing .env.tv.local. Copy .env.tv.example and fill it in (docs/tv/TOMORROW.md).');
@@ -130,8 +136,8 @@ async function main() {
     if (host.state === 'conflict') fail(host.message);
     return host.state === 'running';
   };
-  let other = null;
-  try { other = secondServer(env); } catch (error) { fail(error.message); }
+  let other = null, ssh = null;
+  try { other = secondServer(env); ssh = sshHost(env); } catch (error) { fail(error.message); }
   // A host that started before OT2_HOST was set has no proxy for it.
   if (checkHost() && other && !listeners(other.proxyPort).length) {
     fail(`The TV host is running without ${other.name}. Stop it with Ctrl-C in its terminal, then run this again.`);
@@ -147,7 +153,7 @@ async function main() {
       catch { say('!', 'Could not pull main (network or diverged history); building the current checkout.'); }
       // A pull that changed this runner restarts it, so the new version does the rest.
       const self = path.relative(process.cwd(), import.meta.filename);
-      if (quiet('git', ['diff', '--name-only', before, 'HEAD', '--', self])) {
+      if (quiet('git', ['diff', '--name-only', before, 'HEAD', '--', self, 'scripts/second-server.mjs', 'scripts/tv-tunnel.mjs'])) {
         say('↻', 'tv:play itself was updated; restarting it.');
         const next = spawn(process.execPath, [self, '--no-update', ...process.argv.slice(2).filter((a) => a !== '--no-update')], { stdio: 'inherit' });
         for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => next.kill(signal));
@@ -157,36 +163,77 @@ async function main() {
     }
   }
 
-  // 3. Dependencies and build.
+  // One idempotent cleanup for every way out: Ctrl-C or another signal (even
+  // during the firewall setup), a failed spawn, or the host exiting. It never
+  // re-blocks Node while another TV host from this checkout is serving.
+  let reblock = () => {};
+  let server = null;
+  let cleaned = false;
+  let tunnel = null;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    tunnel?.close();
+    if (hostState(ports, ports.map(listeners), root).state === 'running') {
+      if (toggle) say('•', 'Another TV host is still serving; leaving the firewall allowance in place.');
+      return;
+    }
+    reblock();
+  };
+  const toggle = process.platform === 'darwin' && env.TV_FIREWALL_TOGGLE === '1';
+  const stop = (code) => { cleanup(); process.exit(code); };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => (server ? server.kill(signal) : stop(130)));
+  process.on('exit', () => tunnel?.close()); // Also after fail().
+
+  // 3. The SSH tunnel, before the build: a key may ask for Touch ID, and you are still here.
+  let opened = false;
+  if (ssh) {
+    tunnel = createTunnel({ host: ssh, ports: tunnelPorts(env, { host: env.OT_HOST, ports: otPorts }, other), listening: portHeld, say });
+    const missing = tunnel.missing();
+    if (!missing.length) say('✓', 'The ports of the game servers are open already; no new SSH tunnel is needed.');
+    else {
+      say('▶', `Opening the SSH tunnel for port ${missing.join(', ')}. Your key may ask for Touch ID.`);
+      opened = await tunnel.open(missing);
+      if (opened) say('✓', 'The SSH tunnel is open.');
+      else say('!', 'The SSH tunnel did not open. The lines above say why; TV_SSH_HOST in .env.tv.local names the machine.');
+    }
+  }
+
+  // 4. Dependencies and build.
   const installed = existsSync('node_modules/.package-lock.json') ? statSync('node_modules/.package-lock.json').mtimeMs : undefined;
   if (needsInstall(statSync('package-lock.json').mtimeMs, installed)) loud('npm', ['ci']);
   else say('✓', 'Dependencies are current.');
   loud('npm', ['run', 'tv:build']);
 
-  // 4. Game server.
-  const otUp = async () => (await Promise.all(otPorts.map((p) => reachable(env.OT_HOST, p)))).every(Boolean);
-  if (await otUp()) say('✓', `Game server is answering on ${env.OT_HOST}:${otPorts.join('/')}.`);
-  else if (!env.OT_COMPOSE_DIR) fail(`Game server is not answering on ${env.OT_HOST}:${otPorts.join('/')}. Start it, or set OT_COMPOSE_DIR in .env.tv.local.`);
-  else {
-    try { quiet('docker', ['info']); } catch { fail('Docker is not running. Start Docker Desktop, then run this again.'); }
-    loud('docker', ['compose', 'up', '-d'], env.OT_COMPOSE_DIR);
+  // 5. The game servers. One of them may be off: the other can still be played.
+  let otherUp = false;
+  if (other) {
+    otherUp = (await Promise.all([other.loginPort, other.gamePort].map((p) => answers(other.host, p)))).every(Boolean);
+    if (otherUp) say('✓', `${other.name} is answering on ${other.host}:${other.loginPort}/${other.gamePort}.`);
+    else say('!', `${other.name} is not answering on ${other.host}:${other.loginPort}/${other.gamePort}. ${ssh ? 'It may be off.' : 'Is its SSH tunnel open?'} The first server works without it.`);
+  }
+  const missingFirst = (text) => {
+    if (!otherUp) fail(text);
+    say('!', `${text} You can play on ${other.name}: choose it under "Server" on the login screen.`);
+  };
+  const otUp = async () => (await Promise.all(otPorts.map((p) => answers(env.OT_HOST, p)))).every(Boolean);
+  const startOt = async () => {
+    try { quiet('docker', ['info']); } catch { return 'Docker is not running. Start Docker Desktop, then run this again.'; }
+    try { loud('docker', ['compose', 'up', '-d'], env.OT_COMPOSE_DIR); } catch { return 'Docker could not start the game server.'; }
     let up = false;
     for (let i = 0; i < 60 && !(up = await otUp()); i++) await new Promise((r) => setTimeout(r, 1000));
-    if (!up) fail('The game server did not start listening within a minute. Check `docker compose logs` in OT_COMPOSE_DIR.');
-    say('✓', 'Game server started.');
+    return up ? null : 'The game server did not start listening within a minute. Check `docker compose logs` in OT_COMPOSE_DIR.';
+  };
+  if (await otUp()) say('✓', `Game server is answering on ${env.OT_HOST}:${otPorts.join('/')}.`);
+  else if (!env.OT_COMPOSE_DIR) missingFirst(`Game server is not answering on ${env.OT_HOST}:${otPorts.join('/')}.${ssh ? ' It may be off.' : ' Start it, or set OT_COMPOSE_DIR in .env.tv.local.'}`);
+  else {
+    const why = await startOt();
+    if (why) missingFirst(why); else say('✓', 'Game server started.');
   }
 
-  // The second server may be off: the first one can still be played.
-  if (other) {
-    const up = (await Promise.all([other.loginPort, other.gamePort].map((p) => reachable(other.host, p)))).every(Boolean);
-    if (up) say('✓', `${other.name} is answering on ${other.host}:${other.loginPort}/${other.gamePort}.`);
-    else say('!', `${other.name} is not answering on ${other.host}:${other.loginPort}/${other.gamePort}. Is its SSH tunnel open? The first server works without it.`);
-  }
-
-  // 5. macOS firewall. With TV_FIREWALL_TOGGLE=1, Node is allowed only while this host runs.
+  // 6. macOS firewall. With TV_FIREWALL_TOGGLE=1, Node is allowed only while this host runs.
   const fw = '/usr/libexec/ApplicationFirewall/socketfilterfw';
   let firewallOn = false;
-  const toggle = process.platform === 'darwin' && env.TV_FIREWALL_TOGGLE === '1';
   if (process.platform === 'darwin') {
     try {
       const globalState = quiet(fw, ['--getglobalstate']);
@@ -223,29 +270,16 @@ async function main() {
     else say('!', 'Could not open the game on the TV. Check that it is on and Developer Mode is active, then run this again.');
   };
 
-  // 6. Serve until Ctrl-C. Check again: the host may have started or stopped meanwhile.
+  // 7. Serve until Ctrl-C. Check again: the host may have started or stopped meanwhile.
   if (checkHost()) {
     say('✓', 'The TV host is already running and now serves this build.');
     await openApp();
+    if (!opened) { tunnel?.close(); return; }
+    say('▶', 'Keeping the SSH tunnel open for it. Press Ctrl-C to close the tunnel.');
+    setInterval(() => {}, 60_000); // The tunnel's own timers do not keep this process alive.
+    await tunnel.keep();
     return;
   }
-  // One idempotent cleanup for every way out: Ctrl-C or another signal (even
-  // during the firewall setup), a failed spawn, or the host exiting. It never
-  // re-blocks Node while another TV host from this checkout is serving.
-  let reblock = () => {};
-  let server = null;
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    if (hostState(ports, ports.map(listeners), root).state === 'running') {
-      if (toggle) say('•', 'Another TV host is still serving; leaving the firewall allowance in place.');
-      return;
-    }
-    reblock();
-  };
-  const stop = (code) => { cleanup(); process.exit(code); };
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => (server ? server.kill(signal) : stop(130)));
 
   if (toggle && firewallOn) {
     say('🔓', 'Allowing Node through the macOS firewall while the host runs. sudo may ask for your Mac password.');
@@ -267,6 +301,7 @@ async function main() {
   server = spawn(process.execPath, ['scripts/tv.mjs', 'serve'], { stdio: 'inherit', env });
   server.on('error', (error) => { say('✗', `Could not start the TV host: ${error.message}`); stop(1); });
   server.on('exit', (code) => stop(code ?? 0));
+  void tunnel?.keep();
   void openApp();
 }
 

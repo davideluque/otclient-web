@@ -121,13 +121,16 @@ describe('bindChat', () => {
     binding.destroy();
   });
 
-  it('shows a long line in the chat only, but a sign where it can be read', () => {
+  it('shows a long line in the chat only, but important news and a sign where they can be read', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);
     const long = 'The server will be saved in five minutes, please find a safe place to stand.';
-    textMessage(dispatcher, TextMessageClass.StatusWarning, long);
+    textMessage(dispatcher, TextMessageClass.StatusDefault, long);
     expect(noticeText()).toBe('');
     expect(glanceText()).toContain(long);
+    textMessage(dispatcher, TextMessageClass.StatusWarning, long + ' Now.');
+    expect(noticeText()).toBe(long + ' Now.');
+    expect(glanceText()).not.toContain('Now.');
     textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a sign.\nYou read: North to the harbour.');
     expect(noticeText()).toContain('North to the harbour.');
     expect(glanceText()).not.toContain('North to the harbour.');

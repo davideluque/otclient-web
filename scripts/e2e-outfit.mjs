@@ -78,6 +78,27 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
   });
 }
 
+test('8.60: the figure stands in the middle of its frame and stays there when it turns (#893)', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await enterGame(page,true);
+  await tap(page,9); await select(page,'.game-menu-pane.open','Outfit');
+  const frame = () => page.evaluate(() => {
+    const canvas = document.querySelector('.outfit-picture canvas'), at = canvas.getBoundingClientRect(), room = canvas.parentElement.getBoundingClientRect();
+    const {data} = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+    let drawn = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]) drawn++;
+    return {box:[at.left,at.top,at.width,at.height].map(Math.round), drawn:drawn > 0, inside:at.width <= room.width && at.height <= room.height,
+      offCentre:Math.round(Math.hypot(at.left+at.width/2-room.left-room.width/2, at.top+at.height/2-room.top-room.height/2))};
+  });
+  await expect.poll(async () => (await frame()).drawn).toBe(true);
+  for (let outfit = 0; outfit < 2; outfit++) {
+    const first = await frame();
+    expect(first).toMatchObject({drawn:true, inside:true, offCentre:0});
+    for (let i = 0; i < 4; i++) { await tap(page,7); expect(await frame()).toEqual(first); }
+    await tap(page,12);
+  }
+});
+
 for (const [width, height] of [[390,844], [844,390], [1100,700]]) {
   test('8.60: the outfit window works with a finger or mouse at ' + width, async ({page}, info) => {
     await page.setViewportSize({width,height});

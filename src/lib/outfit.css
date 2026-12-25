@@ -5,9 +5,8 @@ dialog.outfit-dialog { top:50%; right:auto; bottom:auto; left:50%; transform:tra
 .outfit-body { display:flex; flex:0 1 auto; min-height:0; height:calc(340*var(--gp-u)); margin-top:calc(12*var(--gp-u)) }
 .outfit-look { display:flex; flex:none; flex-direction:column; align-items:center; width:calc(260*var(--gp-u)); margin-right:calc(20*var(--gp-u)) }
 .outfit-picture { position:relative; flex:1; width:100%; min-height:0; overflow:hidden; background:var(--gp-sunken); border:1px solid var(--gp-frame); border-radius:3px }
-/* A creature stands in the bottom right corner of its picture, whatever the picture's size. The pane scales this part of it up. */
-.outfit-picture canvas { position:absolute; top:50%; left:50%; width:56px; height:60px; margin:-30px 0 0 -28px;
-  object-fit:none; object-position:right 4px bottom 2px; image-rendering:pixelated }
+/* The picture is cut to the figure; the pane scales it. */
+.outfit-picture canvas { position:absolute; top:50%; left:50%; image-rendering:pixelated }
 .outfit-look .gp-stepper { margin-top:calc(8*var(--gp-u)) }
 .outfit-look .gp-stepper span:not(.gp-key) { margin:0 .7em; color:var(--gp-soft) }
 .outfit-body .gp-list { flex:1 }

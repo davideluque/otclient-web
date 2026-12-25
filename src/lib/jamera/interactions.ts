@@ -797,8 +797,14 @@ export function bindInteractions(
   // click after a tap, so non-mouse clicks are ignored here (browsers
   // old enough to omit pointerType on clicks just send a benign
   // duplicate route).
+  // The first click of a double-click may start a walk that moves the view, so the
+  // rest keeps to what was under the mouse at the start. It may also have done the
+  // job already: a second Use would close the body or the door again.
+  let firstClick: { tile: WirePosition; done: boolean } | null = null;
   const onClick = (e: MouseEvent): void => {
     if (e.button !== 0 || !inPlayArea(e)) return;
+    const again = e.detail === 2 ? firstClick : null;
+    if (e.detail < 2) firstClick = { tile: worldTileAtPointer(e.clientX, e.clientY), done: false };
     if (Date.now() < suppressClickUntil) return;
     // Legacy browsers synthesize a click after a touch tap WITHOUT a
     // pointerType for the guard below to catch. For plain walking that
@@ -816,10 +822,12 @@ export function bindInteractions(
       fireTrade(e.clientX, e.clientY);
       return;
     }
+    // A second walk would lead past the body that the double-click opens.
+    if (again && (again.done || tileHasItem(again.tile, isContainerItem))) return;
     const monsterId = monsterAtPointer(e.clientX, e.clientY);
     if (monsterId !== null) {
-      // Attacking twice stops the attack, so the second click of a double-click does not count.
-      if (e.detail < 2) opts.onCreatureTap?.(monsterId);
+      if (firstClick) firstClick.done = true;
+      opts.onCreatureTap?.(monsterId);
       return;
     }
     // FIXED direct-use objects (ladders, levers, closed doors, harvest
@@ -836,6 +844,7 @@ export function bindInteractions(
       return;
     }
     if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
+      if (firstClick) firstClick.done = true;
       useItemAtTile(pointed, isFixedDirectUse);
       return;
     }
@@ -846,8 +855,11 @@ export function bindInteractions(
     if (inPlayArea(e)) lookAtTile(worldTileAtPointer(e.clientX, e.clientY));
   };
   const onDblClick = (e: MouseEvent): void => {
-    if (!inPlayArea(e) || monsterAtPointer(e.clientX, e.clientY) !== null) return;
-    const pointed = worldTileAtPointer(e.clientX, e.clientY);
+    if (!inPlayArea(e)) return;
+    const first = firstClick;
+    firstClick = null;
+    if (first?.done) return;
+    const pointed = first?.tile ?? worldTileAtPointer(e.clientX, e.clientY);
     const food = serverUsedFood(pointed);
     if (food) eatFood(food);
     else useItemAtTile(pointed);

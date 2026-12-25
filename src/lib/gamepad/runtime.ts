@@ -253,7 +253,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let holdMs = loadHoldMs();
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
-    const label = binding === 'pane:move' || binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' || binding === 'close-container' ? 'Close' : gestureBinding(binding);
+    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'pane:move' || binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' || binding === 'close-container' ? 'Close' : gestureBinding(binding));
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
@@ -548,20 +548,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       inventory.close();
       return;
     }
-    // Without a left stick the arrows move the map, and L1 and R1 change the floor.
-    const arrowsMove = ui?.dataset.padStick !== undefined && (['leftX+', 'leftX-', 'leftY+', 'leftY-'] as const).some(way => !profile?.[way]);
-    if (ui && arrowsMove && ui.dataset.padArrows === undefined) { ui.dataset.padArrows = ''; ui.dispatchEvent(new Event('pad-arrows')); }
-    // The map moves with the stick itself, not in steps. The touchpad that opened it also closes it.
+    // The map moves with both sticks and the D-pad itself, not in steps. The touchpad that opened it also closes it.
     if (ui?.dataset.padStick !== undefined && snapshot && state.connected && state.mode === next.mode) {
       if (next.pressed.has('touchpad') && !state.pressed.has('touchpad')) { state = next; goBack(ui); return; }
-      const [x, y] = !arrowsMove ? snapshot.left
-        : [Number(next.pressed.has('right')) - Number(next.pressed.has('left')), Number(next.pressed.has('down')) - Number(next.pressed.has('up'))];
+      const arrows = [Number(next.pressed.has('right')) - Number(next.pressed.has('left')), Number(next.pressed.has('down')) - Number(next.pressed.has('up'))];
+      const [x, y] = [snapshot.left, snapshot.right, arrows].reduce((most, way) => Math.hypot(way[0], way[1]) > Math.hypot(most[0], most[1]) ? way : most);
       if (Math.hypot(x, y) >= STICK_REST) ui.dispatchEvent(new CustomEvent('pad-stick', { detail: { x, y, ms: Math.min(50, sampleMs) } }));
     }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
       const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key));
-      if (arrowsMove && (button === 'l1' || button === 'r1')) { state = next; padInputTo(ui, button === 'l1' ? 'up' : 'down', false); return; }
       if (button) heldPanelButton = {button, repeatAt: now + 400};
       else if (heldPanelButton && !next.pressed.has(heldPanelButton.button)) heldPanelButton = null;
       const repeat = !button && heldPanelButton !== null && now >= heldPanelButton.repeatAt
@@ -615,8 +611,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if ('cast' in action) castFacing(action.cast, turnSent?.direction ?? pendingFace?.direction);
         else if ('turn' in action) { turn(action.turn); turnSent = { direction: action.turn, until: now + TURN_KNOWN_MS }; }
         else if ('paneMove' in action) { if (!recentRemote(arrowKeys[action.paneMove])) focusedPane?.move(action.paneMove); }
-        else if (ui?.dataset.padStick !== undefined && !(['up','right','down','left'] as const).some(button => next.pressed.has(button))) continue;
-        else if (ui && !arrowsMove && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
+        else if (ui?.dataset.padStick !== undefined) continue;
+        else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
       else if (action === 'close-container') lootPanes?.closeLast();
       else if (action === 'hold-cross' || action === 'hold-circle') { if (ui) padInputTo(ui, action); }

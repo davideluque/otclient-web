@@ -58,7 +58,7 @@ it('opens the map while the touchpad is held, once', () => {
   expect(openMap).toHaveBeenCalledOnce();
 });
 
-it('moves the map with the stick itself and keeps the arrows for the floors', async () => {
+it('moves the map with both sticks and the D-pad, and sends the shoulder buttons for the floors', async () => {
   const got = await map();
   pad.axes[0] = .5; pad.axes[1] = -.8;
   tick();
@@ -67,8 +67,12 @@ it('moves the map with the stick itself and keeps the arrows for the floors', as
   expect(got.every(detail => 'x' in (detail as object))).toBe(true);
   pad.axes[0] = pad.axes[1] = 0; tick();
   got.length = 0;
-  hold(UP, true); tick();
-  expect(got).toEqual([expect.objectContaining({input: 'up'})]);
+  pad.axes[2] = 1; tick(); // The right stick.
+  pad.axes[2] = 0; hold(UP, true); tick(); hold(UP, false); tick();
+  expect(got).toEqual([{x: expect.closeTo(1, 1), y: 0, ms: 16}, {x: 0, y: -1, ms: 16}]);
+  got.length = 0;
+  hold(4, true); tick(); hold(4, false); tick(); hold(5, true); tick();
+  expect(got).toEqual([expect.objectContaining({input: 'l1'}), expect.objectContaining({input: 'r1'})]);
 });
 
 it('closes the map with the touchpad, but not with the end of the press that opened it', async () => {
@@ -91,5 +95,5 @@ it('moves the map with the arrows on a controller without a stick', async () => 
   expect(got).toEqual([{x: 0, y: -1, ms: 16}]);
   got.length = 0;
   hold(4, true); tick();
-  expect(got).toEqual([expect.objectContaining({input: 'up'})]);
+  expect(got).toEqual([expect.objectContaining({input: 'l1'})]);
 });

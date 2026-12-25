@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openMapScreen, type MapScreen } from '../lib/jamera/mapScreen';
 import type { MapMemory } from '../lib/jamera/minimapBinding';
+import { openMarkers } from '../lib/map/markers';
 
 let map: MapScreen, now = 0;
 const walkTo = vi.fn<(to: { x: number; y: number; z: number }) => Promise<string | null>>(async () => 'There is no way.');
@@ -13,7 +14,8 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   walkTo.mockClear(); closed.mockClear();
   const memory = { chunk: () => null, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {}, view: () => {} } as unknown as MapMemory;
-  map = openMapScreen({ memory, player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => null, closed });
+  localStorage.clear();
+  map = openMapScreen({ memory, markers: openMarkers('here/Trinity'), player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => null, closed });
 });
 afterEach(() => { map.close(); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); });
 
@@ -43,7 +45,7 @@ it('moves a little on a short push and far on a long one', () => {
 });
 
 it('changes the floor, says why it does not walk, and closes', async () => {
-  press('up');
+  press('l1');
   expect(middle().z).toBe(6);
   await Promise.resolve(); await Promise.resolve();
   expect(map.el.querySelector('.map-note')!.textContent).toBe('There is no way.');
@@ -63,4 +65,51 @@ it('walks for a tap, not when a second finger joins', () => {
   expect(walkTo).not.toHaveBeenCalled();
   finger('pointerdown', 3); finger('pointerup', 3);
   expect(walkTo).toHaveBeenCalledOnce();
+});
+
+const editor = () => document.querySelector<HTMLElement>('.marker-editor');
+const button = (name: string) => Array.from(editor()!.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
+
+it('sets a mark with a held cross, edits it and deletes it', () => {
+  press('hold-cross');
+  expect(editor()!.getAttribute('aria-label')).toBe('New marker');
+  button('Skull').click();
+  expect(document.activeElement).toBe(button('Save'));
+  editor()!.querySelector('input')!.value = ' Dragons ';
+  button('Save').click();
+  expect(editor()).toBeNull();
+  expect(document.activeElement).toBe(map.el);
+  expect(openMarkers('here/Trinity').list).toEqual([{ x: 100, y: 100, z: 7, icon: 'skull', text: 'Dragons' }]);
+  expect(openMarkers('here/Neo').list).toEqual([]);
+
+  press('hold-cross');
+  expect(editor()!.getAttribute('aria-label')).toBe('Edit marker');
+  expect(editor()!.querySelector('input')!.value).toBe('Dragons');
+  button('Flag').click(); button('Save').click();
+  expect(openMarkers('here/Trinity').list).toEqual([{ x: 100, y: 100, z: 7, icon: 'flag', text: 'Dragons' }]);
+
+  press('hold-cross');
+  editor()!.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input: 'triangle' } }));
+  expect(editor()).toBeNull();
+  expect(openMarkers('here/Trinity').list).toEqual([]);
+});
+
+it('keeps the map and takes the panel with it when it closes', () => {
+  press('hold-cross');
+  press('hold-cross');
+  expect(document.querySelectorAll('.marker-editor')).toHaveLength(1);
+  editor()!.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input: 'back' } }));
+  expect(editor()).toBeNull();
+  expect(closed).not.toHaveBeenCalled();
+  press('hold-cross');
+  map.close();
+  expect(editor()).toBeNull();
+  expect(openMarkers('here/Trinity').list).toEqual([]);
+});
+
+it('marks with the right mouse button', () => {
+  const view = map.el.querySelector<HTMLElement>('.map-view')!;
+  view.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+  expect(editor()).not.toBeNull();
+  expect(walkTo).not.toHaveBeenCalled();
 });

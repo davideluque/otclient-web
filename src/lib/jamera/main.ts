@@ -75,7 +75,7 @@ import { DatAttr } from '../dat';
 import { LOGIN_SCENE } from './loginSceneFile';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
-import { spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
+import { createFrameSpans, FRAME_PHASES, setFrameSpans, spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
 import { resolveProxyOverride, resolveServer } from './proxyUrl';
 import { serverOptions, serverPageUrl, versionName } from './serverChoice';
 import { chosenSecondServer, secondServer, secondServerUrl } from '../secondServer';
@@ -899,7 +899,7 @@ function ensurePixiApp(): Promise<Application> {
         resolution: app.renderer.resolution,
       });
       debugConsole?.info(`[jamera] PIXI canvas ready (${app.renderer.name})`);
-      if (import.meta.env.DEV) {
+      if (import.meta.env.DEV || import.meta.env.VITE_PERF_HOOKS === '1') {
         (window as unknown as { jameraPixi: Application }).jameraPixi = app;
       }
       return app;
@@ -1060,11 +1060,11 @@ function bindGameWorld(client: GameClient): GameWorld {
   const world = new GameWorld(client.getProtocol());
   world.registerHandlers(client.getDispatcher());
   debugConsole?.info('[jamera] GameWorld bound to dispatcher');
-  if (import.meta.env.DEV) {
-    // Dev-only DevTools hook so we can inspect live tiles / creatures /
-    // player position. Replaced on each re-login so the reference
-    // always points at the live world.
-    (window as unknown as { jameraWorld: GameWorld }).jameraWorld = world;
+  if (import.meta.env.DEV || import.meta.env.VITE_PERF_HOOKS === '1') {
+    // Hook for DevTools and scripts/perf-scenes.ts, so we can inspect live tiles /
+    // creatures / player position. Replaced on each re-login so the
+    // reference always points at the live world.
+    Object.assign(window, { jameraWorld: world, jameraClient: login.client, perfSpans: { createFrameSpans, setFrameSpans, FRAME_PHASES } });
   }
   return world;
 }

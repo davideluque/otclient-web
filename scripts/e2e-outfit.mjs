@@ -50,9 +50,9 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     }
     await tap(page,12); // Up to the Mage, who has one addon.
     await expect(option).toHaveText('Mage');
-    await tap(page,0);
+    await tap(page,5);
     await expect(tab).toHaveText('Addons');
-    await tap(page,0); // Put on.
+    await tap(page,15); // Right puts it on.
     await expect(dialog.getByRole('option').nth(0)).toContainText('On');
     await expect(dialog.getByRole('option').nth(1)).toContainText('Not yours yet');
     await shot('addons');
@@ -65,7 +65,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       expect(await fits(page)).toBe(true);
       await shot('colours-size' + size);
     }
-    await tap(page,3); // △ wears it.
+    await tap(page,0); // ✕ wears it, from any part.
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => worn(page)).toMatchObject({lookType:127, head:98, body:69, legs:58, feet:95, addons:1});
 
@@ -128,7 +128,7 @@ for (const [width, height] of [[390,844], [844,390], [1100,700]]) {
     await expect(dialog.getByRole('option',{selected:true})).toHaveAttribute('aria-label','Colour 25');
     expect(await fits(page)).toBe(true);
     await page.screenshot({path:info.outputPath('colours-' + width + '.png')});
-    await dialog.getByRole('button',{name:'Wear it'}).click();
+    await dialog.getByRole('button',{name:'OK'}).click();
     await expect.poll(() => worn(page)).toMatchObject({lookType:127, legs:24, addons:1});
   });
 }

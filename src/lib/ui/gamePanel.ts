@@ -71,11 +71,14 @@ export function padHas(button: PanelButton): boolean { return !missing.has(butto
 
 /** `hold`: what holding the button does; an empty label means that a tap does nothing. */
 export type Hint = readonly [buttons: readonly PanelButton[], label: string, hold?: string];
-/** The panel's single line of button hints; empty without a controller. */
+/** From the right edge: a button has the same place in every window, whatever else the window offers (#898). */
+const RIGHT: readonly PanelButton[] = ['triangle', 'square', 'circle', 'cross'];
+const rank = ([buttons]: Hint): number => RIGHT.indexOf(buttons[buttons.length - 1]);
+/** The panel's single line of button hints, at the bottom right; empty without a controller. */
 export function showHints(line: HTMLElement, name: PanelButtonName | null, hints: readonly Hint[]): void {
   line.replaceChildren();
   if (!name) return;
-  for (const [buttons, label, hold] of hints) {
+  for (const [buttons, label, hold] of [...hints].sort((a, b) => rank(a) - rank(b))) {
     if (!buttons.every(padHas)) continue;
     const text = document.createElement('span');
     text.textContent = hold ? label ? label + ', hold: ' + hold : 'Hold: ' + hold : label;

@@ -35,7 +35,7 @@ export interface BattleListOptions {
 
 export interface BattleListHandle {
   readonly el: HTMLElement;
-  setEntries(entries: BattleEntry[]): void;
+  setEntries(entries: BattleEntry[], all?: number): void;
   /** Shows these buttons around the title; null for none. */
   setKeys(keys: TargetKeys | null): void;
   setInParty(inParty: boolean): void;
@@ -75,7 +75,14 @@ function ensureStyles(): void {
       background: none; border: 1px solid var(--gp-frame); border-radius: 4px; color: var(--gp-text);
       font-size: 0.76rem; padding: 3px 6px; margin-bottom: 3px; cursor: pointer;
     }
-    .battle-list .entries { overflow-y: auto; min-height: 0; }
+    .battle-list .entries { position: relative; overflow-y: auto; min-height: 0; }
+    .battle-list .more { margin-left: calc(2*var(--gp-u)); color: var(--gp-text); font-weight: 700; }
+    /* Four creatures fit between the map and the hotkeys. */
+    .pad-input .battle-list .entry { padding: calc(1*var(--gp-u)) calc(6*var(--gp-u)) calc(2*var(--gp-u)); line-height: 1.15; }
+    .pad-input .battle-list .drag-handle { padding-bottom: calc(3*var(--gp-u)); }
+    .pad-input .battle-list .drag-handle .spacer { display: none; }
+    .pad-input .battle-list .battle-title .gp-key { margin: 0 calc(4*var(--gp-u)); font-size: .7em; }
+    .battle-list .more[hidden] { display: none; }
     .battle-list .empty { color: var(--gp-soft); text-align: center; padding: 4px 0; }
     .battle-list .drag-handle {
       display: flex; justify-content: space-between; align-items: center;
@@ -155,6 +162,10 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   sharedExpBtn.className = 'shared-exp';
   sharedExpBtn.style.display = 'none';
   sharedExpBtn.addEventListener('click', () => opts.onToggleSharedExp?.());
+  const moreEl = document.createElement('span');
+  moreEl.className = 'more';
+  moreEl.hidden = true;
+  dragHandle.append(moreEl);
   el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl);
   parent.appendChild(el);
   const stopDragging = makeDraggable(el, dragHandle);
@@ -251,7 +262,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   empty.className = 'empty';
   empty.textContent = 'No creatures';
 
-  const setEntries = (entries: BattleEntry[]): void => {
+  const setEntries = (entries: BattleEntry[], all = entries.length): void => {
     const visibleIds = new Set(entries.map(entry => entry.id));
     for (const [id, row] of rows) {
       if (!visibleIds.has(id)) {
@@ -260,6 +271,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       }
     }
     if (!entries.length) {
+      moreEl.hidden = true;
       if (!empty.parentElement) entriesEl.appendChild(empty);
       return;
     }
@@ -294,7 +306,19 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       if (target !== targetedId || padInput() && outOfView(row)) keepInView(entriesEl, row);
     }
     targetedId = target;
+    countMore(all);
   };
+
+  /** A controller cannot scroll the list: say how many creatures are not in it. */
+  function countMore(all: number): void {
+    const { scrollTop, clientHeight } = entriesEl;
+    // Half a row is no row.
+    const seen = [...rows.values()].filter(({ button }) => button.offsetTop >= scrollTop - 1
+      && button.offsetTop + button.offsetHeight <= scrollTop + clientHeight + 1).length;
+    moreEl.hidden = !padInput() || seen >= all;
+    const line = '+' + (all - seen);
+    if (moreEl.textContent !== line) moreEl.textContent = line;
+  }
 
   setEntries([]);
 

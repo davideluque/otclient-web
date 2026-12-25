@@ -74,11 +74,12 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
   background:var(--gp-sunken); border:calc(1.5*var(--gp-u)) solid var(--gp-key-edge); border-radius:4px; color:var(--gp-text);
   font:700 calc(18*var(--gp-u))/calc(25*var(--gp-u)) var(--gp-font); font-feature-settings:"lnum","tnum"; text-align:center; white-space:nowrap }
 .gp-key.round { width:calc(28*var(--gp-u)); padding:0; border-radius:50% }
-.gp-hints { display:flex; flex:none; align-items:center; overflow:hidden; margin:calc(8*var(--gp-u)) 0 0; color:var(--gp-soft);
+.gp-hints { display:flex; flex:none; align-items:center; justify-content:flex-end; overflow:hidden; margin:calc(8*var(--gp-u)) 0 0; color:var(--gp-soft);
   font-size:calc(19*var(--gp-u)); white-space:nowrap }
 .gp-hints span { cursor:pointer }
 .gp-hints .gp-key { margin-right:calc(6*var(--gp-u)) }
 .gp-hints span:not(.gp-key) { margin-right:calc(22*var(--gp-u)) }
+.gp-hints span:not(.gp-key):last-child { margin-right:0 }
 html:not(.pad-input) .gp-hints { display:none }
 /* One line of hints on the screen: that of the panel in front. */
 .tv-modal-open .gp-hints { visibility:hidden }

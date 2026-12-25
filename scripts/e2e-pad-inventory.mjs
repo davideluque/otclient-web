@@ -109,11 +109,11 @@ test('carry everything with the controller', async ({page}) => {
   await tap(page,A);
   await expect(filled(pack)).toHaveCount(2);
 
-  // Floor: the cursor starts on what lies there; two presses of square still put it in the backpack.
+  // Floor: the cursor starts on what lies there; a hold and a press put it in the backpack.
   await tap(page,L1);
   await expect(tab).toHaveText('Floor');
   await expect(filled('floor')).toHaveCount(1);
-  await tap(page,X); await tap(page,X);
+  await pickUp(page); await tap(page,A);
   await expect(filled('floor')).toHaveCount(0);
   await expect(filled(pack)).toHaveCount(3);
 
@@ -274,7 +274,6 @@ test('a controller without L2 and R2 chooses how much of a pile from More (#781)
   await expect(page.locator('.action-sheet')).toContainText('Select all (40)');
   await select(page,'.action-sheet-backdrop','Select 1');
   await expect(amount).toHaveText('Selected: 1 of 40');
-  await tap(page,X);
-  await expect(screen.locator('.gp-hints')).toContainText('Cancel');
+  await pickUp(page);
   await expect(screen.locator('.inv-cell.selected .inv-item:not(.carried) b')).toHaveText('39'); // One is in the hand.
 });

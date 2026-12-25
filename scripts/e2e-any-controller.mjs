@@ -48,7 +48,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   // Menu opens the game menu, whose button guide uses Xbox names.
   await tap(page,9);
   await expect(page.locator('.game-menu-pane.open')).toBeVisible();
-  await expect(page.locator('.tv-button-guide')).toHaveText('ASelectBBack');
+  await expect(page.locator('.tv-button-guide')).toHaveText('BBackASelect');
   await expect(page.locator('.game-menu-pane.open button',{hasText:'Hotkeys'})).toBeVisible();
   await expect(page.locator('.game-menu-pane.open').getByRole('button',{name:'Full screen',exact:true})).toBeVisible();
   await tap(page,9);

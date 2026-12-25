@@ -92,16 +92,15 @@ function ensureStyles(): void {
       border: none; border-top: 1px solid var(--gp-divider); margin: 8px 0;
     }
     /* No pointer to scroll it on a TV: everything fits, above the spell buttons. */
-    .tv-layout .skill-pane { top: var(--game-inset-top, 5vh); right: calc(60px + var(--game-inset-right, 5vw)); transform: none; width: calc(230*var(--gp-u)); max-height: 90vh; padding: calc(8*var(--gp-u)) calc(14*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
+    /* Under the bars, and above the chat (#896). */
+    .tv-layout .skill-pane { top: var(--under-bars) !important; left: max(var(--game-inset-left, 0px), calc(20*var(--gp-u))) !important; right: auto !important; transform: none; width: calc(230*var(--gp-u)); max-height: calc(100vh - var(--under-bars) - var(--game-inset-bottom, 0px) - 12*var(--gp-u)); padding: calc(8*var(--gp-u)) calc(14*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
     .tv-layout .skill-pane h3 { font-size: calc(22*var(--gp-u)); }
     .tv-layout .skill-pane .skill { margin: calc(5*var(--gp-u)) 0; }
-    /* Two columns: one would reach into the spell buttons below. It lies over the minimap, clear of the character. */
+    /* Two columns: one would reach into the chat below. Clear of the character. */
     @media (min-width: 900px) and (min-height: 500px) {
       .tv-layout .skill-pane { width: calc(430*var(--gp-u)); }
       .tv-layout .skill-pane .skill-scroll { display: grid; grid-auto-flow: column; grid-template: repeat(6, auto) / 1fr 1fr; grid-column-gap: calc(24*var(--gp-u)); align-items: center; }
       .tv-layout .skill-pane hr { display: none; }
-      /* A controller in use hides the menu button, which leaves its corner free. */
-      .tv-layout.pad-playing .skill-pane { right: var(--game-inset-right, 5vw); }
     }
   `;
   document.head.appendChild(style);
@@ -163,6 +162,9 @@ export function createSkillPane(
   parent.appendChild(el);
   const stopFade = watchFade(el.querySelector('.skill-scroll') as HTMLElement);
   const stopDragging = makeDraggable(el, el.querySelector('.head') as HTMLElement);
+  // The battle list makes room at the left meanwhile (tv.css).
+  const mark = (open: boolean) => document.documentElement.classList.toggle('skills-open', open);
+  mark(true);
 
   const clampPct = (p: number): string => `${Math.max(0, Math.min(100, p))}%`;
 
@@ -185,10 +187,11 @@ export function createSkillPane(
     },
     // '' (not 'block') so the stylesheet's display:flex — which the
     // scroll clipping depends on — survives a hide/show round trip.
-    setVisible: (visible) => { el.style.display = visible ? '' : 'none'; },
+    setVisible: (visible) => { el.style.display = visible ? '' : 'none'; mark(visible); },
     destroy: () => {
       stopFade();
       stopDragging();
+      mark(false);
       el.remove();
     },
   };

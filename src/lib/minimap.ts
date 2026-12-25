@@ -144,6 +144,7 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
     // Reserve the canvas, its two border pixels, and an 8px gap for the adjacent HUD pane.
     if (visible) parent.style.setProperty('--minimap-clearance', (size + 2 + 8) + 'px');
     else parent.style.removeProperty('--minimap-clearance');
+    document.documentElement.classList.toggle('no-minimap', !visible);
   }
 
   refresh();

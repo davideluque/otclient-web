@@ -139,7 +139,7 @@ A fault of the game server is written as an issue in the server's own repository
 - Walking into something solid still sends the step to the server and only stops drawing it (#849): the client's picture of the map can be wrong, and a step it refused to send would lock the player out of a free tile.
 - Secure mode in the client follows the server's own rule (a player whose skull you see as none is protected) and adds party members (#846). Only strike hotkeys and spell buttons are held back; typed spells and area spells are not.
 - What lies flat on the floor (ground, borders and carpets, pools, bodies) is painted before everything that stands on any tile (#851). Rock that rises keeps its place and still hides who is behind it.
-- In the inventory ✕ uses and □ picks up. ✕ on a kill still loots. Hotkeys never wait, whatever else a button does. The one planned exception is in #832.
+- In the inventory ✕ uses (what heals: on yourself), □ aims it, and holding ✕ picks up. ✕ on a kill still loots. Hotkeys never wait, whatever else a button does. The one planned exception is in #832.
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
 - ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done.
 - Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.

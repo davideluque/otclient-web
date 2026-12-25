@@ -5,6 +5,7 @@ import { bindSoundSettings } from '../lib/jamera/soundSettings';
 import { createSettingsPane } from '../lib/settingsPane';
 
 const position = () => ({x:100,y:100,z:7});
+const world = () => 'Mock';
 const channels: FakeAudio[] = [];
 class FakeAudio {
   src = '';
@@ -34,7 +35,7 @@ beforeEach(() => {
 afterEach(() => {vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers();});
 
 it('advances past an unreadable track without a mood change',async () => {
-  const music = startMusic(position,()=>12,'Mock',vi.fn());
+  const music = startMusic(position,()=>12,world,vi.fn());
   try {
     await vi.advanceTimersByTimeAsync(3200);
     const failed = channels.find(ch=>ch.src.endsWith('/missing.mp3'));
@@ -48,7 +49,7 @@ it('advances past an unreadable track without a mood change',async () => {
 it('continues music when the gamepad API is denied',async () => {
   const original = Object.getOwnPropertyDescriptor(navigator,'getGamepads');
   Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>{throw new DOMException('Denied','SecurityError');}});
-  const music = startMusic(position,()=>12,'Mock',vi.fn(),true);
+  const music = startMusic(position,()=>12,world,vi.fn(),true);
   try {await vi.advanceTimersByTimeAsync(3200);expect(channels.some(ch=>ch.src.endsWith('.mp3'))).toBe(true);}
   finally {
     music.destroy();
@@ -58,7 +59,7 @@ it('continues music when the gamepad API is denied',async () => {
 });
 
 it('updates credits while the player keeps Settings open',async () => {
-  const settings = bindSoundSettings(true,position,'Mock',()=>pane.refresh());
+  const settings = bindSoundSettings(true,position,world,()=>pane.refresh());
   const pane = createSettingsPane(settings.entries);
   try {
     pane.open();
@@ -74,7 +75,7 @@ it('updates credits while the player keeps Settings open',async () => {
 });
 
 it('primes the reusable media element inside the enabling input handler',() => {
-  const settings = bindSoundSettings(false,position,'Mock');
+  const settings = bindSoundSettings(false,position,world);
   try {
     expect(channels).toHaveLength(0);
     const enabled = settings.entries.find(entry => entry.kind === 'toggle' && entry.label === 'Music');
@@ -86,7 +87,7 @@ it('primes the reusable media element inside the enabling input handler',() => {
 });
 
 it('saves music and effects volume while muted without creating media or fetching',async () => {
-  const settings = bindSoundSettings(false,position,'Mock');
+  const settings = bindSoundSettings(false,position,world);
   try {
     const slider = (label:string) => {
       const entry = settings.entries.find(item => item.label === label);
@@ -112,7 +113,7 @@ it('retries a refused start on the next press and reports each refusal',async ()
   }
   vi.stubGlobal('Audio',GuardedAudio);
   const blocked = vi.fn();
-  const music = startMusic(position,()=>12,'Mock',vi.fn(),true,undefined,blocked);
+  const music = startMusic(position,()=>12,world,vi.fn(),true,undefined,blocked);
   try {
     await vi.advanceTimersByTimeAsync(3200);
     const track = channels.find(ch => ch.src.endsWith('.mp3'))!;
@@ -132,7 +133,7 @@ it('pauses while the TV is in standby or the tab is hidden and resumes after',as
   let hidden = false;
   const original = Object.getOwnPropertyDescriptor(Document.prototype,'hidden');
   Object.defineProperty(document,'hidden',{configurable:true,get:() => hidden});
-  const music = startMusic(position,()=>12,'Mock',vi.fn());
+  const music = startMusic(position,()=>12,world,vi.fn());
   try {
     await vi.advanceTimersByTimeAsync(3200);
     const track = channels.find(ch => ch.src.endsWith('.mp3'))!;
@@ -152,14 +153,14 @@ it('pauses while the TV is in standby or the tab is hidden and resumes after',as
 });
 
 it('leaves nothing playing after the session ends, so a new session plays one track',async () => {
-  const first = bindSoundSettings(true,position,'Mock');
+  const first = bindSoundSettings(true,position,world);
   await vi.dynamicImportSettled();
   await vi.advanceTimersByTimeAsync(3200);
   expect(channels.some(ch => !ch.paused && ch.src.endsWith('.mp3'))).toBe(true);
   first.destroy();
   expect(channels.every(ch => ch.paused)).toBe(true);
   const firstSession = channels.length;
-  const second = bindSoundSettings(true,position,'Mock');
+  const second = bindSoundSettings(true,position,world);
   try {
     await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(3200);
@@ -182,7 +183,7 @@ it('tells the player once to press OK when the TV refuses to start music',async 
     }
   });
   watcher.observe(document.body,{childList:true});
-  const settings = bindSoundSettings(true,position,'Mock');
+  const settings = bindSoundSettings(true,position,world);
   try {
     await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(3200);
@@ -197,7 +198,7 @@ it('fades out, changes the track and fades in, with one track at a time (#819)',
   const at = {x:100,y:100,z:7};
   const moods = {tracks:{wilderness:[{file:'field.mp3',credit:''}],dungeon:[{file:'cave.mp3',credit:''}]}};
   vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => moods})));
-  const music = startMusic(() => at,()=>50,'Mock',vi.fn());
+  const music = startMusic(() => at,()=>50,world,vi.fn());
   const playing = () => channels.filter(ch => !ch.paused && ch.src.endsWith('.mp3')) as Array<FakeAudio & {volume:number}>;
   try {
     await vi.advanceTimersByTimeAsync(3300);
@@ -227,5 +228,95 @@ it('fades out, changes the track and fades in, with one track at a time (#819)',
     expect(playing()[0].src).toContain('cave.mp3');
     await vi.advanceTimersByTimeAsync(12000);
     expect(playing()[0].src).toContain('field.mp3');
+  } finally {music.destroy();}
+});
+
+const field = {file:'field.mp3',credit:''}, song = {file:'song.mp3',credit:''};
+const trackNow = () => channels[0] as FakeAudio & {volume:number; duration?:number; currentTime?:number};
+async function atLogin(tracks: Record<string,unknown>) {
+  vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => ({tracks})})));
+  const place: {at: ReturnType<typeof position> | null} = {at:null};
+  const music = startMusic(() => place.at,()=>50,world,vi.fn());
+  await vi.advanceTimersByTimeAsync(1300);
+  expect(trackNow().src).toContain('song.mp3');
+  trackNow().onplaying?.();
+  await vi.advanceTimersByTimeAsync(2100);
+  return {music,place};
+}
+
+it('plays on the login screen, fades into the music of the place, and comes back after leaving',async () => {
+  const {music,place} = await atLogin({login:[song],wilderness:[field]});
+  try {
+    place.at = position(); await vi.advanceTimersByTimeAsync(2300);
+    expect(trackNow().src).toContain('song.mp3');
+    expect(trackNow().volume).toBeLessThan(.5);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(trackNow().src).toContain('field.mp3');
+    trackNow().onplaying?.(); await vi.advanceTimersByTimeAsync(2100);
+    place.at = null; await vi.advanceTimersByTimeAsync(3600);
+    expect(trackNow().src).toContain('song.mp3');
+  } finally {music.destroy();}
+});
+
+it('goes on without a break when the place has the same track',async () => {
+  const {music,place} = await atLogin({login:[song],wilderness:[song,field]});
+  try {
+    const play = vi.spyOn(trackNow(),'play');
+    for (const at of [position(),null]) {
+      place.at = at; await vi.advanceTimersByTimeAsync(5000);
+      expect(trackNow().src).toContain('song.mp3');
+      expect(trackNow().volume).toBeCloseTo(.5);
+    }
+    expect(play).not.toHaveBeenCalled();
+  } finally {music.destroy();}
+});
+
+it('loops on the login screen with a fade instead of a cut',async () => {
+  const {music} = await atLogin({login:[song]});
+  try {
+    const track = trackNow();
+    track.duration = 100; track.currentTime = 90;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(track.volume).toBeCloseTo(.5);
+    const play = vi.spyOn(track,'play');
+    track.currentTime = 97.8; await vi.advanceTimersByTimeAsync(1300);
+    expect(track.volume).toBeLessThan(.5);
+    expect(play).not.toHaveBeenCalled();
+    track.currentTime = 0; await vi.advanceTimersByTimeAsync(1200);
+    expect(play).toHaveBeenCalledOnce();
+    expect(track.volume).toBe(0);
+    track.onplaying?.(); await vi.advanceTimersByTimeAsync(2100);
+    expect(track.volume).toBeCloseTo(.5);
+  } finally {music.destroy();}
+});
+
+it('still changes to the next track when a loop was starting while the player entered',async () => {
+  const {music,place} = await atLogin({login:[song],wilderness:[song,field]});
+  try {
+    const track = trackNow();
+    track.duration = 100; track.currentTime = 97.8;
+    place.at = position(); await vi.advanceTimersByTimeAsync(1100); // The loop fades out, then the world keeps the track.
+    expect(track.src).toContain('song.mp3');
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(track.volume).toBeCloseTo(.5);
+    track.onended?.();
+    await vi.advanceTimersByTimeAsync(31000);
+    expect(track.volume).toBe(0); // The next one is starting.
+  } finally {music.destroy();}
+});
+
+it('asks for the towns of a world again at the next visit when they could not be loaded',async () => {
+  const zones = vi.fn(() => { throw Error('offline'); });
+  vi.stubGlobal('fetch',vi.fn(async (url: URL) => String(url).endsWith('mock.json') ? zones()
+    : {ok:true,json:async () => ({tracks:{login:[song],wilderness:[field]},worlds:{mock:'mock.json'}})}));
+  const place: {at: ReturnType<typeof position> | null} = {at:null};
+  const music = startMusic(() => place.at,()=>50,world,vi.fn());
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    place.at = position(); await vi.advanceTimersByTimeAsync(5000);
+    expect(zones).toHaveBeenCalledOnce();
+    place.at = null; await vi.advanceTimersByTimeAsync(1000);
+    place.at = position(); await vi.advanceTimersByTimeAsync(1000);
+    expect(zones).toHaveBeenCalledTimes(2);
   } finally {music.destroy();}
 });

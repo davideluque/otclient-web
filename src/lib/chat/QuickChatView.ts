@@ -46,6 +46,8 @@ export interface QuickChatViewHandle {
 }
 
 const STYLE_ID = 'quick-chat-style';
+/** The bars and the minimap end here. They lie over the chat. */
+const BELOW_HUD_PX = 208;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -376,9 +378,11 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     const kb = keyboardOverlapHeight();
 
     if (landscape) {
-      el.style.top = `${vp.offsetTop}px`;
+      // A phone on its side has no room to spare for the bars.
+      const above = vp.width >= 900 && vp.height >= 600 ? BELOW_HUD_PX : 0;
+      el.style.top = `${vp.offsetTop + above}px`;
       el.style.left = `${vp.offsetLeft}px`;
-      el.style.height = `${vp.height}px`;
+      el.style.height = `${vp.height - above}px`;
       el.style.bottom = 'auto';
       el.style.width = '';
       if (kb > 0) {

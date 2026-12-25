@@ -28,10 +28,33 @@ jobs:
       - run: npm run build
       - run: npm run typecheck:proxy
       - run: npm test
+
+  # The browser tests, spread over machines that work at the same time: `part` is a share of the
+  # parallel ones, or the long controller walkthroughs, which need the software renderer to themselves.
+  browser:
+    name: browser (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/5', '2/5', '3/5', '4/5', '5/5', walkthroughs]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:e2e
+      - name: Run this part
         env:
-          E2E_FULL_BROWSER_GATE: '1'
+          PART: ${{ matrix.part }}
+        run: |
+          if [[ "$PART" == walkthroughs ]]; then
+            npm run test:e2e -- --project='controller walkthroughs'
+          else
+            npm run test:e2e -- --project=browser --shard="$PART"
+          fi
       - name: Collect failing controller walkthroughs
         id: collect_walkthroughs
         if: failure() && hashFiles('test-results/*/controller-walkthrough.json') != ''
@@ -65,12 +88,13 @@ jobs:
 
   # Branch protection requires this single status for every PR.
   check:
-    needs: [quality, security]
+    needs: [quality, browser, security]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify quality and dependency audit results
         env:
           QUALITY: ${{ needs.quality.result }}
+          BROWSER: ${{ needs.browser.result }}
           SECURITY: ${{ needs.security.result }}
-        run: test "$QUALITY" = success && test "$SECURITY" = success
+        run: test "$QUALITY" = success && test "$BROWSER" = success && test "$SECURITY" = success

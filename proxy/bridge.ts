@@ -1,6 +1,7 @@
 // WebSocket ↔ TCP bridge for the OT server. The TCP target is OT_HOST and its
 // two ports, nothing else: the request path only picks between the two, and no
-// path, query, header or frame can name another host or port.
+// path, query, header or frame can name another host or port. /ping answers
+// pings and connects to nothing.
 //
 // Close codes and reasons, which the browser client reads:
 //   1000 'game session ended'       the game server ended an established session (also after a login)
@@ -15,10 +16,13 @@ import { randomBytes } from 'node:crypto';
 import * as http from 'node:http';
 import * as net from 'node:net';
 import { WebSocketServer, WebSocket } from 'ws';
+import { AnswerClock } from './answerClock';
 import { clientIp, limitKey, logSafe } from './clientIp';
 import type { ProxyConfig } from './config';
 import { controlReply, helloMessage, TurnaroundTracker, wantsProbe } from './latencyProbe';
 import { ConnectionLimits } from './limits';
+import { LoopWatch } from './loopWatch';
+import { answerPings } from './pingSocket';
 import { createProfile76 } from './turnaround76';
 
 // One OT frame is a U16 length prefix + up to 0xffff payload bytes, so the
@@ -51,6 +55,9 @@ export function createBridge(
 ): Bridge {
   const targetPorts = new Map([['/login', config.loginPort], ['/game', config.gamePort]]);
   const limits = new ConnectionLimits(config);
+  // Counted apart, so measuring never takes a place from a player.
+  const pingLimits = new ConnectionLimits(config);
+  const loop = new LoopWatch();
   const sessions = new Set<Session>();
   const logRefusal = throttled(log);
   let heartbeat: NodeJS.Timeout | undefined;
@@ -75,6 +82,29 @@ export function createBridge(
     }
   };
 
+  const track = (session: Session): void => {
+    sessions.add(session);
+    heartbeat ??= setInterval(beat, config.heartbeatMs).unref();
+    session.ws.on('pong', () => { session.alive = true; });
+    session.ws.once('close', () => sessions.delete(session));
+  };
+
+  const openPingSocket = (ws: WebSocket, key: string): void => {
+    const session: Session = {
+      ws,
+      alive: true,
+      end: (code, reason) => { if (code === null) ws.terminate(); else ws.close(code, reason); },
+    };
+    track(session);
+    const idleTimer = setTimeout(() => session.end(1001, 'idle timeout'), config.idleTimeoutMs);
+    ws.on('message', () => idleTimer.refresh());
+    ws.once('close', () => {
+      clearTimeout(idleTimer);
+      pingLimits.release(key);
+    });
+    answerPings(ws, loop);
+  };
+
   wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     // A socket error is always followed by 'close', which does the cleanup.
     ws.on('error', () => {});
@@ -96,7 +126,7 @@ export function createBridge(
       return;
     }
     const targetPort = targetPorts.get(path);
-    if (targetPort === undefined) return refuse(1008, 'unknown path');
+    if (targetPort === undefined && path !== '/ping') return refuse(1008, 'unknown path');
     if (config.allowedOrigins.length && !config.allowedOrigins.includes(origin ?? '')) {
       return refuse(1008, 'origin not allowed');
     }
@@ -106,8 +136,9 @@ export function createBridge(
       log('Warning: a connection came through the trusted proxy without an outside address. Unless it was made on this machine, the reverse proxy does not send X-Real-IP, and all players share one address and its limits.');
     }
     const key = limitKey(ip);
-    const refusal = limits.admit(key, path === '/login', performance.now());
+    const refusal = (targetPort === undefined ? pingLimits : limits).admit(key, path === '/login', performance.now());
     if (refusal) return refuse(1013, refusal);
+    if (targetPort === undefined) return openPingSocket(ws, key);
 
     const id = randomBytes(4).toString('hex');
     const openedAt = performance.now();
@@ -117,6 +148,7 @@ export function createBridge(
     // and time server turnaround — see proxy/latencyProbe.ts. Null otherwise,
     // so the forwarding path below pays one null check per message.
     const probe = wantsProbe(req.url) ? new TurnaroundTracker(createProfile76()) : null;
+    const clock = new AnswerClock();
     const tcp = net.createConnection({ host: config.otHost, port: targetPort, noDelay: true });
     let connected = false;
     let endReason = '';
@@ -136,9 +168,7 @@ export function createBridge(
         else ws.close(code, reason);
       },
     };
-    sessions.add(session);
-    heartbeat ??= setInterval(beat, config.heartbeatMs).unref();
-    ws.on('pong', () => { session.alive = true; });
+    track(session);
 
     const connectTimer = setTimeout(() => {
       endReason = 'game server connect timeout';
@@ -162,7 +192,11 @@ export function createBridge(
 
     tcp.on('data', (data: Buffer) => {
       idleTimer.refresh();
-      probe?.received(data, performance.now());
+      if (probe) {
+        const now = performance.now();
+        clock.arrived(data.length, now);
+        probe.received(data, now);
+      }
       toClient(data);
     });
 
@@ -171,12 +205,16 @@ export function createBridge(
     ws.on('message', (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
       idleTimer.refresh();
       if (!isBinary) {
-        const reply = probe ? controlReply(String(data), probe) : null;
+        const reply = probe ? controlReply(String(data), probe, clock) : null;
         if (reply) toClient(reply);
         return;
       }
       const bytes = data instanceof ArrayBuffer ? Buffer.from(data) : Array.isArray(data) ? Buffer.concat(data) : data;
-      probe?.sent(bytes, performance.now());
+      if (probe) {
+        const now = performance.now();
+        clock.sent(now);
+        probe.sent(bytes, now);
+      }
       // Stop reading from the client while the game server is behind.
       if (tcp.writable && tcp.write(bytes) === false) ws.pause();
     });
@@ -196,7 +234,6 @@ export function createBridge(
 
     ws.on('close', (code: number) => {
       stop(`client closed (${code})`);
-      sessions.delete(session);
       limits.release(key);
       const seconds = ((performance.now() - openedAt) / 1000).toFixed(1);
       log(`[${id}] closed ip=${ip} path=${path} duration=${seconds}s reason="${endReason}"`);

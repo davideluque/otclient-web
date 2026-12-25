@@ -9,14 +9,21 @@
 //   strip the query and never answer, so the client (which only pings after
 //   the hello below) stays silent. Clients that don't opt in never receive
 //   a text frame.
-// - Proxy → client once TCP is up: {"probe":1,"connectMs":N}
+// - Proxy → client once TCP is up: {"probe":1,"connectMs":N,"timesAnswers":true}
 // - Client → proxy:                 {"ping":<id>}
 // - Proxy → client:                 {"pong":<id>,"srvN":n,"srvP50":ms,"srvP90":ms}
 //
+// Where the game server answers a ping of its own (proxy/answerClock.ts):
+// - Client → proxy:                 {"ask":<id>}, then the ping as the next game message
+// - Client → proxy:                 {"answered":<id>,"at":<last byte of the answer in the server's stream>}
+// - Proxy → client:                 {"answer":<id>,"ms":N}
+//
 // srv* is the proxy's view of server turnaround, timed only for requests the
 // server answers directly, as told by a per-version ReplyProfile
-// (proxy/turnaround76.ts). A session the profile does not recognize (login,
-// an encrypted protocol) yields srvN 0.
+// (proxy/turnaround76.ts), and for the answers above. A session with neither
+// yields srvN 0.
+
+import type { AnswerClock } from './answerClock';
 
 export const PROBE_PARAM = 'probe';
 /** Turnaround samples kept for the rolling median/p90. */
@@ -31,7 +38,7 @@ export function wantsProbe(url: string | undefined): boolean {
 }
 
 export function helloMessage(connectMs: number): string {
-  return JSON.stringify({ probe: 1, connectMs: Math.round(connectMs) });
+  return JSON.stringify({ probe: 1, connectMs: Math.round(connectMs), timesAnswers: true });
 }
 
 /** What one client packet means for the pairing. */
@@ -99,7 +106,10 @@ export class TurnaroundTracker {
     if (!this.pending?.expect.answers?.(frame)) return;
     const ms = now - this.pending.at;
     this.pending = null;
-    if (ms < 0 || ms > TURNAROUND_MAX_MS) return;
+    if (ms >= 0 && ms <= TURNAROUND_MAX_MS) this.record(ms);
+  }
+
+  record(ms: number): void {
     if (this.samples.length < TURNAROUND_WINDOW) this.samples.push(ms);
     else this.samples[this.next] = ms;
     this.next = (this.next + 1) % TURNAROUND_WINDOW;
@@ -114,8 +124,8 @@ export class TurnaroundTracker {
   }
 }
 
-/** The proxy's answer to a client text frame, or null to ignore it. */
-export function controlReply(text: string, tracker: TurnaroundTracker): string | null {
+/** The proxy's answer to a client text frame, or null when there is none. */
+export function controlReply(text: string, tracker: TurnaroundTracker, clock: AnswerClock): string | null {
   if (text.length > 64) return null;
   let msg: unknown;
   try {
@@ -124,8 +134,17 @@ export function controlReply(text: string, tracker: TurnaroundTracker): string |
     return null;
   }
   if (!msg || typeof msg !== 'object') return null;
-  const id = (msg as Record<string, unknown>)['ping'];
-  if (typeof id !== 'number' || !Number.isInteger(id)) return null;
-  const s = tracker.stats();
-  return JSON.stringify({ pong: id, srvN: s.n, srvP50: s.p50, srvP90: s.p90 });
+  const { ping, ask, answered, at } = msg as Record<string, unknown>;
+  if (isInteger(ping)) {
+    const s = tracker.stats();
+    return JSON.stringify({ pong: ping, srvN: s.n, srvP50: s.p50, srvP90: s.p90 });
+  }
+  if (isInteger(ask)) clock.arm(ask);
+  if (!isInteger(answered) || !isInteger(at)) return null;
+  const ms = clock.answered(answered, at);
+  if (ms === null) return null;
+  tracker.record(ms);
+  return JSON.stringify({ answer: answered, ms: Math.round(ms * 10) / 10 });
 }
+
+const isInteger = (value: unknown): value is number => Number.isInteger(value);

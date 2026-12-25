@@ -31,10 +31,13 @@ function pct(values: readonly number[], p: number): number {
 }
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 
-export interface ProxySample { rttMs: number; serverP50: number; serverP90: number; serverN: number; connectMs: number }
+/** `rttMs` null: the way to the proxy is timed elsewhere, see `rtt`. */
+export interface ProxySample { rttMs: number | null; serverP50: number; serverP90: number; serverN: number; connectMs: number }
 
 export interface LatencyWindow {
   proxy(s: ProxySample): void;
+  /** Client → proxy → client, timed by the lag worker. */
+  rtt(ms: number): void;
   /** Walk sent from rest → confirmed. */
   step(ms: number): void;
   frame(ms: number): void;
@@ -48,7 +51,8 @@ export function createLatencyWindow(): LatencyWindow {
   let frames: number[] = [];
   let server: ProxySample | null = null;
   return {
-    proxy(s) { rtt.push(s.rttMs); server = s; },
+    proxy(s) { if (s.rttMs !== null) rtt.push(s.rttMs); server = s; },
+    rtt(ms) { rtt.push(ms); },
     step(ms) { steps.push(ms); },
     frame(ms) { frames.push(ms); },
     take(windowMs) {

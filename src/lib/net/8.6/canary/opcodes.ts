@@ -10,5 +10,7 @@ export const CanaryServerOp = {
 
 export const CanaryClientOp = {
   ...ClientOp,
+  // Answered with Ping, 0x1E (Game::playerReceivePingBack).
+  AskPing: 0x1d,
   AnswerChoiceWindow: 0xf9,
 } as const;

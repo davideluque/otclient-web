@@ -284,6 +284,12 @@ export interface ProtocolConfig {
    */
   silenceTimeoutMs?: number;
   /**
+   * Client opcode that asks the server for a ping. Only for servers that
+   * answer it at once with `serverOpcodes.Ping` and also send that opcode by
+   * themselves every 5 seconds or more (common/serverPing.ts).
+   */
+  pingRequest?: number;
+  /**
    * U32 signatures for Tibia.dat / Tibia.spr / Tibia.pic that 7.6 servers
    * may validate against the client's claimed asset versions. Defaults to
    * zeros — jamera and some forks ignore them. Real values should be

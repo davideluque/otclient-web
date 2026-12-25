@@ -48,7 +48,7 @@ export class CanaryGameProtocol extends GameProtocol {
   };
 
   constructor(config: Partial<ProtocolConfig> = {}) {
-    super(config);
+    super({ pingRequest: CanaryClientOp.AskPing, ...config });
     // `declare` makes no field, so what the 8.60 protocol made is still here.
     this.map = { ...this.map, ...mapReaders, parseDescription: parseMapDescription };
     this.creature = {

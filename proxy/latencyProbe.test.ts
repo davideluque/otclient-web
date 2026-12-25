@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
+import { AnswerClock } from './answerClock';
 import { controlReply, TURNAROUND_MAX_MS, TURNAROUND_WINDOW, TurnaroundTracker, wantsProbe } from './latencyProbe';
 import { createProfile76, WALK_REST_MS } from './turnaround76';
 
@@ -127,13 +128,13 @@ describe('TurnaroundTracker with the 7.6 profile', () => {
 describe('controlReply', () => {
   it('answers a ping with its id and the turnaround stats', () => {
     const t = replay([[0, 'client', WALK], [12, 'server', CANCEL]]);
-    expect(JSON.parse(controlReply('{"ping":7}', t)!)).toEqual({ pong: 7, srvN: 1, srvP50: 12, srvP90: 12 });
+    expect(JSON.parse(controlReply('{"ping":7}', t, new AnswerClock())!)).toEqual({ pong: 7, srvN: 1, srvP50: 12, srvP90: 12 });
   });
 
   it('ignores anything else', () => {
     const t = new TurnaroundTracker(createProfile76());
-    for (const text of ['ping', '{}', '{"ping":"x"}', '{"ping":1.5}', 'null', `{"ping":1,"pad":"${'x'.repeat(80)}"}`]) {
-      expect(controlReply(text, t)).toBeNull();
+    for (const text of ['ping', '{}', '{"ping":"x"}', '{"ping":1.5}', '{"ask":1}', '{"answered":1,"at":5}', 'null', `{"ping":1,"pad":"${'x'.repeat(80)}"}`]) {
+      expect(controlReply(text, t, new AnswerClock())).toBeNull();
     }
   });
 });

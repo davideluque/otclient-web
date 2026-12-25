@@ -1,3 +1,4 @@
+import { createLagReadout } from './lagReadout';
 import { setMetricsSink, type MetricName } from './metrics';
 
 /**
@@ -10,6 +11,8 @@ import { setMetricsSink, type MetricName } from './metrics';
  *             ~400-500ms/tile at base speed, so 'laggy' vs 'normal'
  *             needs this number, not a feeling)
  *   repaint = one full visible-region rebuild on this device
+ *   ping    = the way to the game server and back, with its parts
+ *   busy    = how long this page's main thread leaves things waiting
  *
  * The overlay registers as the metrics sink while mounted and runs its
  * own rAF loop for FPS (the renderer only animates while something
@@ -51,11 +54,11 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
   ].join(';');
   parent.appendChild(el);
 
-  const stats: Record<MetricName, Rolling> = {
-    step: new Rolling(), repaint: new Rolling(), stepRest: new Rolling(), proxyRtt: new Rolling(), serverTurn: new Rolling(),
-    firstPicture: new Rolling(),
+  const stats: Partial<Record<MetricName, Rolling>> & { step: Rolling; repaint: Rolling } = {
+    step: new Rolling(), repaint: new Rolling(),
   };
-  setMetricsSink({ report: (name, ms) => stats[name].push(ms) });
+  const lag = createLagReadout();
+  setMetricsSink({ report: (name, ms) => { stats[name]?.push(ms); lag.report(name, ms); } });
 
   let frames = 0;
   let fps = 0;
@@ -71,10 +74,8 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
       windowStart = now;
       const fmt = (r: Rolling): string =>
         r.count === 0 ? '—' : `${r.last.toFixed(0)}ms (avg ${r.avg().toFixed(0)})`;
-      // proxy/server only arrive when the proxy answers the latency probe.
-      const net = stats.proxyRtt.count === 0 ? ''
-        : `\nnet proxy ${stats.proxyRtt.last.toFixed(0)}ms server ${stats.serverTurn.last.toFixed(0)}ms`;
-      const text = `fps ${fps}\nstep ${fmt(stats.step)}\nrepaint ${fmt(stats.repaint)}${net}${memory ? `\n${memory()}` : ''}`;
+      const text = `fps ${fps}\nstep ${fmt(stats.step)}\nrepaint ${fmt(stats.repaint)}`
+        + `\nping ${lag.ping()} · busy ${lag.busy() ?? '—'}\n${lag.parts()}${memory ? `\n${memory()}` : ''}`;
       if (text !== lastText) {
         lastText = text;
         el.textContent = text;
@@ -95,21 +96,25 @@ export function createMetricsOverlay(parent: HTMLElement = document.body, memory
   };
 }
 
-/** The player's readout (Settings): pictures per second and the way to the server and back, in the game's own style. */
-export function createSimpleMetrics(parent: HTMLElement = document.body): MetricsOverlayHandle {
+/**
+ * The player's readout (Settings), in the game's own style: pictures per second, the way to the server and back,
+ * and how long this device leaves things waiting. `device` says whose "busy" it is.
+ */
+export function createSimpleMetrics(parent: HTMLElement = document.body, device?: 'TV'): MetricsOverlayHandle {
   const el = document.createElement('div');
   el.className = 'game-metrics simple';
-  el.textContent = '— fps · — ms';
+  el.textContent = '— FPS · Ping —';
   parent.appendChild(el);
-  // The proxy answers the ping itself and says how long the game server takes: together the whole way.
-  let proxy: number | null = null, server = 0;
-  setMetricsSink({ report: (name, ms) => { if (name === 'proxyRtt') proxy = ms; else if (name === 'serverTurn') server = ms; } });
+  const lag = createLagReadout();
+  setMetricsSink(lag);
+  const busyLabel = device ? `${device} busy` : 'Busy';
   let frames = 0, since = performance.now(), frame = 0;
   const tick = (): void => {
     frames++;
     const now = performance.now();
     if (now - since >= 1000) {
-      const text = Math.round(frames * 1000 / (now - since)) + ' fps · ' + (proxy === null ? '—' : Math.max(1, Math.round(proxy + server))) + ' ms';
+      const busy = lag.busy();
+      const text = `${Math.round(frames * 1000 / (now - since))} FPS · Ping ${lag.ping()}${busy === null ? '' : ` · ${busyLabel} ${busy}`}`;
       if (text !== el.textContent) el.textContent = text;
       frames = 0; since = now;
     }

@@ -197,3 +197,85 @@ describe('limits and addresses', () => {
     await vi.waitFor(() => expect(sockets).toHaveLength(1));
   });
 });
+
+describe('ping path', () => {
+  const ask = async (ws: WebSocket, id: number): Promise<unknown> => {
+    ws.send(`{"ping":${id}}`);
+    return JSON.parse(String((await once(ws, 'message'))[0]));
+  };
+
+  it('answers pings without connecting to the game server', async () => {
+    const { port, sockets } = await gameServer();
+    const { url, log } = await start(ports(port));
+    const { ws } = connect(`${url}/ping`);
+    await once(ws, 'open');
+    expect(await ask(ws, 4)).toEqual({ pong: 4, loop: expect.any(Number) });
+    expect(await ask(ws, 5)).toMatchObject({ pong: 5 });
+    expect(sockets).toHaveLength(0);
+    expect(log).toEqual([]);
+  });
+
+  it('closes on anything that is not a ping', async () => {
+    const { port } = await gameServer();
+    const { url } = await start(ports(port));
+    for (const message of ['hello', '{"ping":"x"}', 'null', '1'.repeat(100), Buffer.from('{"ping":1}')]) {
+      const { ws, closed } = connect(`${url}/ping`);
+      await once(ws, 'open');
+      ws.send(message);
+      expect(await closed).toEqual({ code: 1008, reason: 'only pings' });
+    }
+  });
+
+  it('has limits of its own, so measuring takes no place from a player at home', async () => {
+    const { port } = await gameServer();
+    const { url } = await start({ ...ports(port), WS_MAX_CONNECTIONS_PER_IP: '1', WS_MAX_CONNECTIONS: '1' });
+    const pings = connect(`${url}/ping`);
+    await once(pings.ws, 'open');
+    await once(connect(`${url}/game`).ws, 'open');
+    expect((await connect(`${url}/ping`).closed).code).toBe(1013);
+    expect((await connect(`${url}/game`).closed).code).toBe(1013);
+    pings.ws.close();
+    await pings.closed;
+    await vi.waitFor(async () => { await once(connect(`${url}/ping`).ws, 'open', { signal: AbortSignal.timeout(200) }); });
+  });
+
+  it('checks the origin, hears about a restart and ends when idle', async () => {
+    const { port } = await gameServer();
+    const strict = await start({ ...ports(port), WS_ALLOWED_ORIGINS: 'https://game.example', WS_IDLE_TIMEOUT_MS: '100' });
+    expect(await connect(`${strict.url}/ping`, { origin: 'https://evil.example' }).closed).toEqual({ code: 1008, reason: 'origin not allowed' });
+    expect((await connect(`${strict.url}/ping`, { origin: 'https://game.example' }).closed).code).toBe(1001);
+    const { url, bridge } = await start(ports(port));
+    const { ws, closed } = connect(`${url}/ping`);
+    await once(ws, 'open');
+    await bridge.shutdown();
+    expect((await closed).code).toBe(1012);
+  });
+});
+
+describe('an answer of the game server', () => {
+  it('is timed in the proxy, however late the client tells about it', async () => {
+    // Answers "?" after 60 ms, behind three bytes of other traffic.
+    const { port } = await gameServer((s) => s.on('data', (d) => {
+      if (String(d) === '?') { s.write('abc'); setTimeout(() => s.write('!'), 60); }
+    }));
+    const { url } = await start(ports(port));
+    const { ws } = connect(`${url}/game?probe=1`);
+    const texts: Record<string, unknown>[] = [];
+    let bytes = 0;
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) bytes += (data as Buffer).length;
+      else texts.push(JSON.parse(String(data)) as Record<string, unknown>);
+    });
+    await vi.waitFor(() => expect(texts[0]).toMatchObject({ probe: 1, timesAnswers: true }));
+    ws.send('{"ask":1}');
+    ws.send(Buffer.from('?'));
+    await vi.waitFor(() => expect(bytes).toBe(4));
+    await new Promise((r) => setTimeout(r, 300)); // A busy TV.
+    ws.send('{"answered":1,"at":4}');
+    await vi.waitFor(() => expect(texts[1]).toMatchObject({ answer: 1 }));
+    expect(texts[1]['ms']).toBeGreaterThanOrEqual(58);
+    expect(texts[1]['ms']).toBeLessThan(200);
+    ws.send('{"ping":1}');
+    await vi.waitFor(() => expect(texts[2]).toMatchObject({ pong: 1, srvN: 1, srvP50: texts[1]['ms'] }));
+  });
+});

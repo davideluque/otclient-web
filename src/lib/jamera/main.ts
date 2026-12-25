@@ -86,6 +86,8 @@ import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } fr
 import { startPlaytest } from '../playtest/session';
 import { padInput } from '../ui/gamePanel';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
+import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
+import LagWorker from '../net/common/lagWorker?worker';
 import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
@@ -268,16 +270,35 @@ const launchMetrics = bindLaunchMetrics({
   onRequested: (on) => playtest?.metricsRequested(on),
 });
 
-// While a readout shows: split lag by hop. Pings the proxy over the game socket every
-// 5 s (it answers itself, with its view of server turnaround) for the
-// overlay and the playtest latency breakdown. Off otherwise.
+// While a readout shows: split lag by hop. A worker times the way to the proxy
+// and how busy this page is (lagWatch). The game socket's probe tells the way
+// from the proxy to the server, and stands in where the worker cannot measure.
+let lagWatch: LagWatch | null = null;
+function watchLag(on: boolean): void {
+  if (!on) {
+    lagWatch?.destroy();
+    lagWatch = null;
+    return;
+  }
+  lagWatch ??= createLagWatch(() => new LagWorker(), server.url, (report) => {
+    if (report.rttMs !== null) {
+      reportMetric('proxyRtt', report.rttMs);
+      if (launchMetrics.requested) playtest?.proxyRtt(report.rttMs);
+    }
+    if (report.busyWorstMs !== null) reportMetric('busyWorst', report.busyWorstMs);
+    if (report.busyMs !== null) reportMetric('busy', report.busyMs);
+    if (report.proxyBusyMs !== null) reportMetric('proxyBusy', report.proxyBusyMs);
+  });
+}
 const proxyProbe = createProxyProbe({
   enabled: () => metricsShown !== null || launchMetrics.requested,
   onSample: (sample) => {
-    reportMetric('proxyRtt', sample.rttMs);
-    reportMetric('serverTurn', serverPart(sample));
-    if (launchMetrics.requested) playtest?.proxyLatency(sample);
+    const exact = lagWatch?.timesProxy === true;
+    if (!exact) reportMetric('proxyRttRough', sample.rttMs);
+    if (!sample.serverAnswers) reportMetric('serverRough', serverPart(sample));
+    if (launchMetrics.requested) playtest?.proxyLatency(exact ? { ...sample, rttMs: null } : sample);
   },
+  onServerPing: (ms) => reportMetric('serverTurn', ms),
 });
 
 /** Remembers how the player looks, for the character list. */
@@ -644,7 +665,7 @@ const login = mountLoginScreen(root, {
       {
         kind: 'toggle',
         section: 'Advanced' as const, defaultValue:false, label: 'Show frame rate and ping',
-        hint: 'Pictures per second, and how long the way to the server and back takes. Under the minimap.',
+        hint: 'Ping is the way to the game server and back, Busy how long this device keeps things waiting. A second number is the worst of late.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
@@ -1540,8 +1561,9 @@ function setMetricsVisible(on: boolean): void {
     metricsOverlay = null;
   }
   metricsShown = wanted;
+  watchLag(on);
   if (wanted === 'simple' && !metricsOverlay) {
-    metricsOverlay = createSimpleMetrics(document.body);
+    metricsOverlay = createSimpleMetrics(document.body, tvMode ? 'TV' : undefined);
     proxyProbe.sampleNow();
   } else if (wanted && !metricsOverlay) {
     metricsOverlay = createMetricsOverlay(document.body, tvMode || assetPipeline.atlas?.stream ? () => {

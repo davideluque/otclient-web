@@ -20,7 +20,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
   let waiting = false;
   let failed = false;
   let worlds: Record<string,string> = {};
-  /** The file being heard. */
+  /** The file being heard. `credit` tells whose it is, or '' when nothing plays. */
   let playing = '';
   let active: Channel | null = null;
   let incoming: Channel | null = null;
@@ -81,11 +81,13 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
   }
   function silence(c:Channel) {
     c.el.onplaying = null; c.el.onended = null; c.el.onerror = null; c.el.pause();
+    credit('');
   }
   function ended(c:Channel) {
     if (c !== active || incoming) return;
     cancelFade?.(); cancelFade = null;
     active = null;
+    credit('');
     // The world has quiet moments between two tracks, the login screen has not.
     gap = setTimeout(() => { if (mood) play(mood); },mood === 'login' ? 0 : 12000+Math.random()*18000);
   }
@@ -114,6 +116,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
       c.el.pause();
       if (c === incoming) incoming = null;
       if (c === active) active = null;
+      credit('');
       if (!incoming) {
         clearTimeout(gap);
         gap = setTimeout(() => { if (mood) play(mood); },12000);

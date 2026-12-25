@@ -86,7 +86,7 @@ test('music stays unloaded when off or muted across login',async({page}) => {
 });
 
 // #892: a TV plays the element past WebAudio, so its own volume has to change.
-test('the music volume in Settings is the volume of the audio element',async({page}) => {
+test('the music volume in Settings is the volume of the audio element',async({page},info) => {
   await page.addInitScript(() => {
     window.sources = 0;
     const create = AudioContext.prototype.createMediaElementSource;
@@ -106,6 +106,16 @@ test('the music volume in Settings is the volume of the audio element',async({pa
     await expect.poll(() => page.evaluate(() => window.music.volume)).toBeCloseTo(value/100);
   }
   expect(await page.evaluate(() => window.sources)).toBe(0);
+  // #906: what plays is told whatever is selected.
+  const playing = page.locator('.settings-fact');
+  for (const [width,height] of [[1280,720],[1920,1080],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await page.getByRole('switch',{name:'Music',exact:true}).focus();
+    await expect(playing).toHaveText(/^Now playing: .+ by /);
+    await page.screenshot({path:info.outputPath('sound-' + width + '.png')});
+  }
+  await page.getByRole('switch',{name:'Music',exact:true}).click();
+  await expect(playing).toHaveText('No music');
 });
 
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {

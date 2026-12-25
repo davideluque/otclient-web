@@ -1,5 +1,5 @@
 import type { WirePosition } from '../net/common/types';
-import type { Explained, ExplainedSettingsEntry, SettingsSlider } from '../settingsPane';
+import type { Explained, ExplainedSettingsEntry, SettingsFact, SettingsSlider } from '../settingsPane';
 import { createSoundOutput, volumeKnown } from './soundOutput';
 import { showStorageNotice } from '../storageNotice';
 import type { startMusic } from '../audio/player';
@@ -33,8 +33,11 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     showStorageNotice(tv ? 'Press OK on the remote to start the music.' : 'Tap or press a key to start the music.');
   }
 
+  /** The track being heard, or nothing. */
+  let credit = '';
+  const nowPlaying: SettingsFact = {section: 'Sound', text: () => credit ? 'Now playing: ' + credit : 'No music'};
   function showCredit(text: string) {
-    volume.hint = 'Now playing: ' + text;
+    credit = text;
     refresh();
   }
   function stop() {
@@ -42,7 +45,7 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     player = null;
     pending?.destroy();
     pending = undefined;
-    volume.hint = undefined;
+    credit = '';
   }
   async function update(gesture = false) {
     const epoch = ++generation;
@@ -91,5 +94,5 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     },
   ];
   void update();
-  return {entries, destroy() { disposed = true; generation++; stop(); }};
+  return {entries, nowPlaying, destroy() { disposed = true; generation++; stop(); }};
 }

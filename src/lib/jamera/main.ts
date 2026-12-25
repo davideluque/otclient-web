@@ -713,7 +713,9 @@ const login = mountLoginScreen(root, {
         },
       },
     ];
-    settingsPane = createSettingsPane(settingsEntries, document.body, {buttonName: () => controller?.buttonName ?? null});
+    settingsPane = createSettingsPane(settingsEntries, document.body, {
+      buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying],
+    });
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
     // a lag trace; otherwise the saved Show frame rate and ping choice applies. A TV
     // relaunch replaces the launch flag (launchMetrics.ts).

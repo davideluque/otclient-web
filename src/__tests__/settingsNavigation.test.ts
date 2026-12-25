@@ -43,6 +43,22 @@ function setup() {
 }
 
 describe('Settings with a controller', () => {
+  it('shows a fact in its own section only, and never selects it', () => {
+    root.classList.add('pad-input');
+    const entries: SettingsEntry[] = (['Display','Sound'] as const).map(section =>
+      ({kind:'toggle',section,label:section + ' on',defaultValue:true,get:()=>true,set:()=>{}}));
+    const pane = createSettingsPane(entries, document.body, {facts:[{section:'Sound',text:() => 'No music'}]});
+    const press = (input: PadInput) => pane.el.dispatchEvent(new CustomEvent('pad-input',{cancelable:true,detail:{input,repeat:false}}));
+    const fact = pane.el.querySelector<HTMLElement>('.settings-fact')!;
+    pane.open();
+    expect(fact.hidden).toBe(true);
+    press('r1');
+    expect(fact.hidden).toBe(false);
+    press('up');
+    expect(document.activeElement?.closest('.settings-row')?.textContent).toContain('Sound on');
+    pane.destroy();
+  });
+
   it('opens with the first setting selected and its explanation at the bottom', () => {
     const {pane, tab, selected, focusedRow} = setup();
     pane.open();

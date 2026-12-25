@@ -26,7 +26,7 @@ describe('hudSize', () => {
     for (const width of Object.values(PAGE_UNITS)) expect(panels).toContain(`calc(100vw / ${width})`);
     expect(tv).toContain(`--hud-u:max(${String(HUD_UNIT_MIN).slice(1)}px,var(--gp-u) * var(--hud-k,1.5) / 1.5)`);
   });
-  it('parses saved values, defaulting to medium', () => {
-    expect([null, '1', '2', '3', 'x'].map(parseHudSize)).toEqual([2, 1, 2, 3, 2]);
+  it('parses saved values, starting small (#909)', () => {
+    expect([null, '1', '2', '3', 'x'].map(parseHudSize)).toEqual([1, 1, 2, 3, 1]);
   });
 });

@@ -24,6 +24,8 @@ export function hudUnitPx(pageWidth: number, text: HudSize, bars: HudSize): numb
   return Math.max(HUD_UNIT_MIN, pageWidth / PAGE_UNITS[text] * HUD_SIZE_K[bars] / HUD_SIZE_K[2]);
 }
 
+/** Everything starts small (#909). */
+export const DEFAULT_SIZE: HudSize = 1;
 export function parseHudSize(raw: string | null): HudSize {
-  return raw === '1' || raw === '3' ? Number(raw) as HudSize : 2;
+  return raw === '2' || raw === '3' ? Number(raw) as HudSize : DEFAULT_SIZE;
 }

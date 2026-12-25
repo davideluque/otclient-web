@@ -88,7 +88,7 @@
 .controller-hud li[data-fresh=true] .pad-glow { animation:pad-fresh .6s ease-out }
 @keyframes pad-fresh { 0% { opacity:0 } 25% { opacity:1 } 100% { opacity:0 } }
 .controller-hud li[data-pressed=true] .pad-glow { opacity:1; animation:none; background:rgba(255,255,255,.28);
-  box-shadow:0 0 0 calc(3.5*var(--gp-u)) var(--gp-selected),0 0 calc(18*var(--gp-u)) calc(5*var(--gp-u)) rgba(108,178,255,.5) }
+  box-shadow:0 0 0 calc(3.5*var(--gp-u)) var(--gp-selected),0 0 calc(18*var(--gp-u)) calc(5*var(--gp-u)) rgba(240,214,138,.5) }
 .controller-hud li[data-pressed=true] .pad-art { transform:scale(.92) }
 
 /* This button loots now, whatever hotkey it holds (#766). */

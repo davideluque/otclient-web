@@ -27,7 +27,7 @@ import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
-import { loadBindings, loadLootButton, loadRepeatSlots, saveBindings, saveLootButton, saveRepeatSlots } from './bindings';
+import { hasOwnBindings, loadBindings, loadLootButton, loadRepeatSlots, saveBindings, saveLootButton, saveRepeatSlots, starterBindings, VOCATION_LEVEL } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
 import { followInput, padUseEdges } from './inputSource';
 import { DEAD_ZONE_FRACTION } from '../joystick';
@@ -799,6 +799,22 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const taps = diagonalTaps;
       diagonalTaps = []; unseenDiagonal = null;
       return taps;
+    },
+    /**
+     * The character's level, at the start and when it changes. A beginner without own hotkeys gets the two spells it
+     * can cast. Hotkeys never change by themselves after that: the text says when there are better ones (#909).
+     */
+    level(level: number): string | null {
+      const starter = owner && starterBindings();
+      if (!starter) return null;
+      if (level < VOCATION_LEVEL) {
+        if (hasOwnBindings(owner!.id)) return null;
+        words.splice(0, words.length, ...starter);
+        saveBindings(words, owner!.id);
+        return null;
+      }
+      return words.every((word, i) => word === starter[i])
+        ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
     },
     /** `who`: whose hotkeys to use. */
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {

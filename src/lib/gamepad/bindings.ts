@@ -1,6 +1,6 @@
 import { isReady, parseHotkey } from '../hotkey';
 import { readHotkeySetting } from '../hotkeyStorage';
-import { loadSpellSlots } from '../spells';
+import { loadSpellSlots, SPELLS } from '../spells';
 import { namedAction } from './actions';
 import { lootButtons, slots, type LootButton } from './mapping';
 
@@ -29,6 +29,18 @@ export function loadBindings(who?: string): string[] {
     if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) return value.map(validBinding);
   } catch { /* Use the current touch slots on first use or invalid data. */ }
   return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(validBinding);
+}
+/** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
+export const VOCATION_LEVEL = 8;
+/** What a character without a vocation can cast from level 1: ✕ heals, □ attacks. Null where the server has no such spells (#909). */
+export function starterBindings(): string[] | null {
+  const words = (group: 'healing' | 'attack') => SPELLS.find(spell => spell.group === group && spell.vocations?.includes('none') && (spell.level ?? 0) <= 1)?.words;
+  const heal = words('healing'), attack = words('attack');
+  if (!heal || !attack) return null;
+  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => slots[i] === 'cross' ? heal : slots[i] === 'square' ? attack : '');
+}
+export function hasOwnBindings(who: string): boolean {
+  try { return readHotkeySetting(key, who) !== null; } catch { return true; }
 }
 export function saveBindings(value: string[], who?: string): void {
   try { localStorage.setItem(keyOf(key, who), JSON.stringify(value)); } catch { /* In-memory bindings survive this session. */ }

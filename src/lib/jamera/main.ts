@@ -164,6 +164,11 @@ let hotkeyOwner: HotkeyOwner | null = null;
 // Issue #474: a server that drops the player's creature but keeps the socket
 // open would otherwise strand the player on an empty world.
 let teardownSelfRemoval: (() => void) | null = null;
+/** A beginner gets hotkeys that work, and hears about the vocation's spells later (#909). */
+function tellLevel(): void {
+  const level = teardownStats?.level, text = level ? controller?.level(level) : null;
+  if (text) teardownChat?.showGameMessage('statusSmall', text);
+}
 function loadController(firstPad?: number) {
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => login.back(), text => {
@@ -180,7 +185,7 @@ function loadController(firstPad?: number) {
       const { chat } = login.client.getProtocol();
       login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
     }, firstPad, inputChanged: updateBigScreen, openMap, closeMap});
-    if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); bindPadWorld?.(); }
+    if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     updateBigScreen();
     settingsPane?.refresh();
     login.refresh();
@@ -843,7 +848,7 @@ const login = mountLoginScreen(root, {
         },
       },
     ], stats => {
-      if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
+      if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); tellLevel(); }
       noticeOutfit();
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), [

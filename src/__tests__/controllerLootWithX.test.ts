@@ -67,7 +67,7 @@ function setup() {
   control.bindInventory({ client, containers: manager, equipment: new Map(), subscribeEquipment: () => () => {},
     player: () => ({ x: world.playerX, y: world.playerY, z: 7 }), floorItem: () => null, renderThumb: () => null, capacity: () => null,
     isContainer: id => id === BODY || id === CHEST, isStackable: id => id === GOLD, wornIn: () => null, nameOf: id => id === SWORD ? 'sword' : null,
-    useVerb: () => null, needsTarget: () => false, armUseWith: vi.fn() }, { isBody: id => id === BODY, leaveOut: () => {} });
+    useVerb: () => null, needsTarget: () => false, useOnSelf: vi.fn(), armUseWith: vi.fn() }, { isBody: id => id === BODY, leaveOut: () => {} });
   control.bindWorld(new Container(), world, interactions, id => id >= RAT, combat as unknown as CombatBindingHandle,
     (id, itemId, thing) => control.expectContainer(id, itemId, thing));
 

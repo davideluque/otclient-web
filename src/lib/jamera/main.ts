@@ -94,6 +94,7 @@ import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/vir
 import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
 import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
+import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice, toggleTvSize } from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
@@ -506,6 +507,7 @@ const login = mountLoginScreen(root, {
       onSmallStatus: text => controller?.refuseLoot(text),
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
+      isMonster: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isMonsterId(c.id)),
       channelLists,
       npcNear: () => npcsAround().length > 0,
       buttonName: () => controller?.buttonName ?? null,
@@ -744,6 +746,7 @@ const login = mountLoginScreen(root, {
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
       // Last in Display: a rare, destructive action stays out of the way of everyday choices.
+      battleSideSetting(),
       {
         kind: 'action', section: 'Display' as const, group: 'Map and chat', label: 'Forget explored map',
         hint: 'Clears the minimap colours saved on this device for this world.',
@@ -1196,6 +1199,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               client, containers: teardownContainers.manager, equipment: teardownInventory.items, subscribeEquipment: teardownInventory.subscribeItems,
               player: () => ({x:world.playerX,y:world.playerY,z:world.playerZ}),
               floorItem: interactions.floorItem, useVerb: interactions.useVerbOf, armUseWith: interactions.armUseWith,
+              useOnSelf: from => { interactions.armUseWith(from); interactions.useWithCreature(world.playerCreatureId); },
               renderThumb: (id, count = 0) => atlas.stream ? atlas.stream.thumbnail(id, count) : renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, count),
               capacity: () => teardownStats?.capacity ?? null,
               visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),

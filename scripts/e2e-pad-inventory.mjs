@@ -109,11 +109,11 @@ test('carry everything with the controller', async ({page}) => {
   await tap(page,A);
   await expect(filled(pack)).toHaveCount(2);
 
-  // Floor: the cursor starts on what lies there; two presses of square still put it in the backpack.
+  // Floor: the cursor starts on what lies there; a hold and a press put it in the backpack.
   await tap(page,L1);
   await expect(tab).toHaveText('Floor');
   await expect(filled('floor')).toHaveCount(1);
-  await tap(page,X); await tap(page,X);
+  await pickUp(page); await tap(page,A);
   await expect(filled('floor')).toHaveCount(0);
   await expect(filled(pack)).toHaveCount(3);
 

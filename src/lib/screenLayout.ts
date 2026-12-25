@@ -71,6 +71,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
   const applyHud = () => {
     root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
     root.style.setProperty('--hotkey-k', String(HOTKEY_SIZE_K[hotkeySize]));
+    root.dataset.tvHotkeySize = String(hotkeySize);
   };
   applyHud();
   const options = ['Small', 'Medium', 'Large'].map((label, i) => ({ label, value: i + 1 }));

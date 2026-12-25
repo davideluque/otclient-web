@@ -307,12 +307,12 @@ export class ChatManager {
   handleMessage(msg: ChatMessage): void {
     if (this.isDuplicateSpeech(msg)) return;
     const quiet = !!msg.position && !!this.quiet && Date.now() < this.quiet.until && this.quiet.names.includes(msg.senderName);
-    if (quiet) msg.inPreview = false;
+    if (quiet || msg.onMapOnly) msg.inPreview = false;
     const channelId = this.channelIdForMessage(msg);
     this.ensureChannelForMessage(msg, channelId);
     const channel = this.channels.get(channelId);
 
-    if (channel) {
+    if (channel && !msg.onMapOnly) {
       this.appendMessage(channel, msg);
       if (!this.isIncomingPrivate(msg)) this.countUnread(channel, msg); // Counted in its own tab.
     }

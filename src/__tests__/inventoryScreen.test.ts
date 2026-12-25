@@ -31,6 +31,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt) 
     },
     renderThumb: () => null, capacity: () => 100,
     isContainer: id => id === BAG, isStackable: id => id === GOLD,
+    useOnSelf: vi.fn(),
     wornIn: id => id === SWORD ? 6 : null, nameOf: () => null, useVerb: id => id === FOOD ? 'Eat' : null,
     needsTarget: () => false, armUseWith: vi.fn(), ...over,
   }, start);
@@ -39,9 +40,11 @@ function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt) 
   if (open) { show(0, [{ id: GOLD, count: 40 }, { id: SWORD }, { id: FOOD }]); sent.length = 0; }
   const press = (input: string, repeat = false) =>
     screen.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat } }));
+  /** Picks the item up, or puts the carried one down. */
+  const pick = () => press(screen.el.querySelector('.gp-hints')?.textContent?.includes('Cancel') ? 'activate' : 'hold-cross');
   const tab = () => screen.el.querySelector('.gp-tabs [aria-pressed=true]')?.textContent;
   const wear = () => worn.forEach(run => run());
-  return { screen, wear, containers, equipment, sent, floor, show, press, tab, hints: () => screen.el.querySelector('.gp-hints')?.textContent ?? '' };
+  return { screen, wear, containers, equipment, sent, floor, show, press, pick, tab, hints: () => screen.el.querySelector('.gp-hints')?.textContent ?? '' };
 }
 /** Moves the cursor by tapping a slot: the test page has no layout to steer through. */
 const point = (el: HTMLElement, place: string, index: number) =>
@@ -87,10 +90,10 @@ describe('inventory screen', () => {
   it('wears an item from the backpack with two presses', () => {
     const t = setup();
     point(t.screen.el, '0', 1);
-    t.press('square');
+    t.pick();
     expect(t.tab()).toBe('Equipment');
     expect(t.hints()).toContain('Wear');
-    t.press('square');
+    t.pick();
     expect(t.sent).toEqual([['move', { x: 0xffff, y: 0x40, z: 1 }, SWORD, 1, { x: 0xffff, y: 6, z: 0 }, 1]]);
     expect(t.tab()).toBe('Backpack');
   });
@@ -100,16 +103,16 @@ describe('inventory screen', () => {
     t.show(5, [{ id: GOLD, count: 20 }], 'dead rat');
     point(t.screen.el, '5', 0);
     t.press('l2');
-    t.press('square'); t.press('square');
+    t.pick(); t.pick();
     expect(t.sent).toEqual([['move', { x: 0xffff, y: 0x45, z: 0 }, GOLD, 0, { x: 0xffff, y: 0x40, z: 0 }, 19]]);
   });
 
   it('sends nothing when the carried item is no longer where it was', () => {
     const t = setup();
     point(t.screen.el, '0', 1);
-    t.press('square');
+    t.pick();
     t.containers.addItem(0, { id: FOOD }); // Everything moves up one slot.
-    t.press('square');
+    t.pick();
     expect(t.sent).toEqual([]);
   });
 
@@ -117,16 +120,16 @@ describe('inventory screen', () => {
     const t = setup();
     t.show(5, [{ id: SWORD }], 'dead rat');
     point(t.screen.el, '5', 0);
-    t.press('square');
+    t.pick();
     t.containers.close(5);
     expect(t.hints()).not.toContain('Cancel');
-    t.press('square');
+    t.pick();
     expect(t.sent.filter(p => p[0] === 'move')).toEqual([]);
   });
 
   it('circle first cancels a move, then leaves', () => {
     const t = setup();
-    t.press('square');
+    t.pick();
     t.press('back');
     expect(t.screen.el.isConnected).toBe(true);
     t.press('back');
@@ -139,7 +142,7 @@ describe('inventory screen', () => {
     t.floor.set('11,10', { id: GOLD, count: 7 });
     t.screen.update(1000);
     point(t.screen.el, 'floor', 5);
-    t.press('square'); t.press('square');
+    t.pick(); t.pick();
     expect(t.sent).toEqual([['move', { x: 11, y: 10, z: 7 }, GOLD, 1, { x: 0xffff, y: 0x40, z: 0 }, 7]]);
   });
 
@@ -149,7 +152,7 @@ describe('inventory screen', () => {
     const u = setup({}, false);
     u.show(5, [{ id: SWORD }], 'bag'); // Same kind, open on the ground.
     point(u.screen.el, '5', 0);
-    u.press('square'); u.press('square');
+    u.pick(); u.pick();
     expect(u.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
@@ -225,7 +228,7 @@ describe('inventory screen', () => {
     t.wear();
     t.show(5, [{ id: SWORD }], 'dead rat');
     point(t.screen.el, '5', 0);
-    t.press('square'); t.press('square');
+    t.pick(); t.pick();
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
   });
 
@@ -260,7 +263,7 @@ describe('inventory screen', () => {
     t.show(0, [{ id: SWORD }], 'bag');
     t.show(5, [{ id: SWORD }], 'dead rat');
     point(t.screen.el, '5', 0);
-    t.press('square'); t.press('square');
+    t.pick(); t.pick();
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x45, z: 0 }, SWORD, 0, { x: 0xffff, y: 3, z: 0 }, 1]);
     clock.mockRestore();
   });
@@ -278,9 +281,9 @@ describe('inventory screen', () => {
     t.floor.set('11,10', { id: BAG });
     t.screen.update(1000);
     point(t.screen.el, 'floor', 5);
-    t.press('square');
+    t.pick();
     t.floor.set('11,10', { id: BAG });
-    t.press('square');
+    t.pick();
     expect(t.sent).toEqual([]);
   });
 
@@ -313,7 +316,7 @@ describe('inventory screen', () => {
 
   it('redraws both piles when the amount changes in hand, and forgets it afterwards', () => {
     const t = setup();
-    t.press('square');
+    t.pick();
     t.press('l2');
     expect(t.screen.el.querySelector('.carried b')?.textContent).toBe('39');
     t.press('back');
@@ -336,7 +339,7 @@ describe('inventory screen', () => {
     t.press('triangle');
     expect(choices().map(b => b.textContent)).toEqual(expect.arrayContaining(['Select 1', 'Select all (40)', 'Drop 20']));
     choices().find(b => b.textContent === 'Select 1')!.click();
-    t.press('square');
+    t.pick();
     expect(t.screen.el.querySelector('.carried b')?.textContent ?? '1').toBe('1');
   });
 
@@ -362,9 +365,9 @@ describe('inventory screen', () => {
     t.floor.set('11,10', { id: GOLD, count: 7 }); t.floor.set('12,10', { id: GOLD, count: 7 });
     t.screen.update(1000);
     point(t.screen.el, 'floor', 5);
-    t.press('square');
+    t.pick();
     at.x = 11;
-    t.press('square');
+    t.pick();
     expect(t.sent).toEqual([]);
   });
 
@@ -379,6 +382,44 @@ describe('inventory screen', () => {
     armUseWith.mock.calls[0][1]();
     expect(t.sent).toEqual([['close', 0]]);
     expect(t.screen.el.isConnected).toBe(false);
+  });
+
+  describe('what needs a target (#895)', () => {
+    const with_ = (name: string | null) => {
+      const armUseWith = vi.fn(), useOnSelf = vi.fn();
+      const t = setup({ armUseWith, useOnSelf, needsTarget: id => id === FOOD, nameOf: () => name });
+      point(t.screen.el, '0', 2);
+      return { t, armUseWith, useOnSelf };
+    };
+
+    it.each(['strong health potion', 'mana potion', 'ultimate healing rune', 'antidote rune'])('uses %s on you with cross, and stays open for the next', name => {
+      const { t, armUseWith, useOnSelf } = with_(name);
+      expect(t.hints()).toContain('Use on yourself');
+      expect(t.hints()).toContain('Use with…');
+      t.press('activate');
+      expect(useOnSelf).toHaveBeenCalledWith({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
+      expect(armUseWith).not.toHaveBeenCalled();
+      expect(t.screen.el.isConnected).toBe(true);
+    });
+
+    it.each(['sudden death rune', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
+      const { t, armUseWith, useOnSelf } = with_(name);
+      expect(t.hints()).not.toContain('yourself');
+      t.press('activate');
+      expect(useOnSelf).not.toHaveBeenCalled();
+      expect(armUseWith).toHaveBeenCalledOnce();
+    });
+
+    it('aims with square, and does nothing with it where there is nothing to aim', () => {
+      const { t, armUseWith, useOnSelf } = with_('health potion');
+      point(t.screen.el, '0', 1);
+      t.press('square');
+      expect(armUseWith).not.toHaveBeenCalled();
+      point(t.screen.el, '0', 2);
+      t.press('square');
+      expect(armUseWith).toHaveBeenCalledOnce();
+      expect(useOnSelf).not.toHaveBeenCalled();
+    });
   });
 
   it('eats with the cross button and names what it does', () => {
@@ -476,7 +517,7 @@ describe('inventory screen', () => {
     }
     it('starts on the item there, which one press picks up', () => {
       const t = on(false);
-      t.press('square'); t.press('square');
+      t.pick(); t.pick();
       expect(t.sent.filter(packet => packet[0] === 'move').map(packet => packet[2])).toEqual([GOLD]);
     });
     it('closes a chest with itself, and leaves a body open', () => {
@@ -531,7 +572,7 @@ describe('inventory screen', () => {
     t.press('activate');
     const inner = t.sent.at(-1)![4] as number;
     t.show(inner, [{ id: FOOD }], 'bag');
-    t.press('square');
+    t.pick();
     point(t.screen.el, String(inner), -1);
     expect(t.sent.at(-1)).toEqual(['move', { x: 0xffff, y: 0x40 + inner, z: 0 }, FOOD, 0, { x: 0xffff, y: 0x40 + inner, z: 254 }, 1]);
   });
@@ -599,13 +640,13 @@ describe('inventory screen', () => {
     const t = setup({}, false);
     t.equipment.set(6, { id: SWORD }); t.wear();
     point(t.screen.el, 'worn', 3);
-    if (!t.hints().includes('Cancel')) t.press('square');
+    if (!t.hints().includes('Cancel')) t.pick();
     const cell = t.screen.el.querySelector<HTMLElement>('.inv-cell[data-place="0"]')!;
-    cell.click(); t.press('square');
+    cell.click(); t.pick();
     expect(t.sent.map(p => p[0])).toEqual(['use']);
     expect(t.hints()).toContain('Cancel');
     t.show(0, []);
-    t.press('square');
+    t.pick();
     expect(t.sent.at(-1)?.[0]).toBe('move');
   });
 });

@@ -25,6 +25,25 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
+  it('says for a controller how many creatures do not fit', () => {
+    const list = createBattleList({onSelect: vi.fn()});
+    const entries = list.el.querySelector<HTMLElement>('.entries')!, more = list.el.querySelector<HTMLElement>('.more')!;
+    const size = (scroll: number, client: number) => { Object.defineProperties(entries, {scrollHeight: {value: scroll, configurable: true}, clientHeight: {value: client, configurable: true}}); };
+    const rats = (n: number) => Array.from({length: n}, (_, id) => ({id: id + 1, name: 'Rat', healthPercent: 100, targeted: false}));
+    size(400, 170);
+    list.setEntries(rats(10));
+    expect(more.hidden).toBe(true); // A mouse or finger scrolls.
+    document.documentElement.classList.add('pad-input');
+    try {
+      list.setEntries(rats(10));
+      expect([more.hidden, more.textContent]).toEqual([false, '+6']);
+      size(160, 170);
+      list.setEntries(rats(4));
+      expect(more.hidden).toBe(true);
+    } finally { document.documentElement.classList.remove('pad-input'); }
+    list.destroy();
+  });
+
   it('brings the target back into view for a controller when the creatures change places', () => {
     const list = createBattleList({onSelect: vi.fn()});
     const entriesEl = list.el.querySelector<HTMLElement>('.entries')!;

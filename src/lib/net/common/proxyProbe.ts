@@ -53,9 +53,8 @@ export interface ProxyProbe extends ProxyProbePort {
 }
 
 export const PROBE_INTERVAL_MS = 5000;
-/** How long the server may take to show that it answers: it pings every 5 to 6 seconds, and the question follows. */
-const FIRST_ANSWER_MS = 15_000;
-const NEXT_ANSWER_MS = 30_000;
+/** How long to wait for the server's next answer: it pings every 5 to 6 seconds, and the question follows. */
+const ANSWER_EXPECTED_MS = 15_000;
 
 export interface ProxyProbeOptions {
   onSample(sample: ProxyLatencySample): void;
@@ -88,7 +87,7 @@ export function createProxyProbe(opts: ProxyProbeOptions): ProxyProbe {
     ask: (id) => (send?.(JSON.stringify({ ask: id })) ?? false) && (askServer?.() ?? false),
     answered: (id, position) => send?.(JSON.stringify({ answered: id, at: position })),
   });
-  const trust = (ms: number): void => { trustUntil = Math.max(trustUntil, now() + ms); };
+  const trust = (): void => { trustUntil = now() + ANSWER_EXPECTED_MS; };
 
   const ping = (): void => {
     if (opts.enabled && !opts.enabled()) return;
@@ -124,13 +123,13 @@ export function createProxyProbe(opts: ProxyProbeOptions): ProxyProbe {
         connectMs = typeof msg['connectMs'] === 'number' ? msg['connectMs'] : 0;
         stop();
         timesAnswers = msg['timesAnswers'] === true;
-        trust(FIRST_ANSWER_MS);
+        trust();
         ping();
         timer = setInterval(ping, intervalMs);
         return;
       }
       if (typeof msg['answer'] === 'number' && typeof msg['ms'] === 'number') {
-        trust(NEXT_ANSWER_MS);
+        trust();
         opts.onServerPing?.(msg['ms']);
         return;
       }
@@ -150,7 +149,7 @@ export function createProxyProbe(opts: ProxyProbeOptions): ProxyProbe {
     heardPing: (position) => serverPing.heard(position),
     sampleNow() {
       if (timer === null) return;
-      trust(FIRST_ANSWER_MS);
+      trust();
       ping();
       serverPing.soon();
     },

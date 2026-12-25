@@ -10,13 +10,22 @@ export class RecentValues {
   private values: { at: number; ms: number; worst: number }[] = [];
 
   push(ms: number, worst = ms): void {
+    this.forget();
     this.values.push({ at: performance.now(), ms, worst });
+  }
+
+  get size(): number {
+    return this.values.length;
+  }
+
+  /** When the last value came; -Infinity without one. */
+  get lastAt(): number {
+    return this.values.at(-1)?.at ?? -Infinity;
   }
 
   /** The median, or null when nothing was measured lately. */
   usual(): number | null {
-    const since = performance.now() - USUAL_MS;
-    this.values = this.values.filter((v) => v.at >= since);
+    this.forget();
     if (!this.values.length) return null;
     const sorted = this.values.map((v) => v.ms).sort((a, b) => a - b);
     return sorted[sorted.length >> 1];
@@ -27,6 +36,11 @@ export class RecentValues {
     const since = performance.now() - WORST_MS;
     const late = this.values.filter((v) => v.at >= since);
     return late.length ? Math.max(...late.map((v) => v.worst)) : null;
+  }
+
+  private forget(): void {
+    const since = performance.now() - USUAL_MS;
+    this.values = this.values.filter((v) => v.at >= since);
   }
 }
 

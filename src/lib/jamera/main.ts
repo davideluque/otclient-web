@@ -655,7 +655,7 @@ const login = mountLoginScreen(root, {
       {
         kind: 'toggle',
         section: 'Advanced' as const, defaultValue:false, label: 'Show frame rate and ping',
-        hint: 'Pictures per second, how long the way to the game server and back takes (Ping), and how long this device keeps things waiting (Busy). ~ marks an estimate. A second number is the worst of the last 5 seconds.',
+        hint: 'Ping is the way to the game server and back, Busy how long this device keeps things waiting. A second number is the worst of late.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },

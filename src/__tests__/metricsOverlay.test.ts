@@ -105,6 +105,23 @@ describe('createSimpleMetrics (#816, #890)', () => {
     expect(after(1)).toBe('Ping 35 ms');
   });
 
+  it('follows the estimate as soon as it takes over from the real thing', () => {
+    const { after } = readout();
+    for (let i = 0; i < 5; i++) reportMetric('proxyRtt', 4);
+    reportMetric('serverTurn', 31);
+    after(6);
+    reportMetric('proxyRttRough', 60);
+    expect(after(1.1)).toBe('Ping ~91 ms');
+  });
+
+  it('does not add up two spikes that came at different times', () => {
+    const { after } = readout();
+    for (const ms of [5, 5, 155]) reportMetric('proxyRtt', ms);
+    after(2);
+    for (const ms of [30, 30, 120]) reportMetric('serverTurn', ms);
+    expect(after(1)).toBe('Ping 35–185 ms');
+  });
+
   it('forgets numbers that no longer arrive', () => {
     const { after } = readout();
     reportMetric('proxyRtt', 4);

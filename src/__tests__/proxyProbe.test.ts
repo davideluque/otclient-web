@@ -172,6 +172,8 @@ describe('createProxyProbe', () => {
       probe.receive('{"answer":1,"ms":30}');
       vi.advanceTimersByTime(5 * S);
       expect(pong(5)).toBe(true);
+      vi.advanceTimersByTime(10 * S); // The readout has forgotten that answer by now.
+      expect(pong(7)).toBe(false);
     });
 
     it('stays with the estimate on an older proxy', () => {

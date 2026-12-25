@@ -20,13 +20,11 @@ export function createLagReadout(): LagReadout {
   };
   let busyWorst = 0;
 
-  /** The exact measurement where there is one, else the estimate. */
+  /** From the measurement that reported last: the exact one and the estimate take turns, never both at once. */
   const part = (exact: RecentValues, rough: RecentValues): { ms: number; worst: number; about: string } | null => {
-    for (const values of [exact, rough]) {
-      const ms = values.usual();
-      if (ms !== null) return { ms, worst: Math.max(ms, values.worst() ?? ms), about: values === rough ? '~' : '' };
-    }
-    return null;
+    const values = rough.lastAt > exact.lastAt ? rough : exact;
+    const ms = values.usual();
+    return ms === null ? null : { ms, worst: Math.max(ms, values.worst() ?? ms), about: values === rough ? '~' : '' };
   };
   const toProxy = () => part(recent.proxyRtt, recent.proxyRttRough);
   const toServer = () => part(recent.serverTurn, recent.serverRough);
@@ -41,7 +39,9 @@ export function createLagReadout(): LagReadout {
     ping() {
       const proxy = toProxy(), server = toServer();
       if (!proxy || !server) return '—';
-      return (proxy.about || server.about) + showMs(Math.max(1, proxy.ms + server.ms), proxy.worst + server.worst);
+      // Spikes of the two parts need not come together, so they are not added up.
+      const worst = Math.max(proxy.worst + server.ms, proxy.ms + server.worst);
+      return (proxy.about || server.about) + showMs(Math.max(1, proxy.ms + server.ms), worst);
     },
     busy() {
       const ms = recent.busy.usual();

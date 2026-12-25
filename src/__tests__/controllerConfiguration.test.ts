@@ -25,6 +25,19 @@ it('assigns and clears one later-layer slot without changing the others', () => 
   editor.close();
 });
 
+it('clicking the picker Back hint returns to the slots without changing the hotkey', () => {
+  const change = vi.fn();
+  const editor = openBindings(loadBindings(), change);
+  editor.el.querySelector('button')!.click();
+  const back = editor.el.querySelector<HTMLElement>('.gp-hints span:last-child')!;
+  expect(back.textContent).toBe('Back');
+  back.click();
+  expect(editor.el.querySelector('.pad-slots')).not.toBeNull();
+  expect(editor.el.querySelector('[role=tablist]')).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  editor.close();
+});
+
 it('asks who a spell is for, and saves the name with it', () => {
   const words = loadBindings(), change = vi.fn();
   const editor = openBindings(words,change);

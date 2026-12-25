@@ -1,4 +1,5 @@
 import { isReady, parseHotkey } from '../hotkey';
+import { readHotkeySetting } from '../hotkeyStorage';
 import { loadSpellSlots } from '../spells';
 import { namedAction } from './actions';
 import { slots } from './mapping';
@@ -10,7 +11,7 @@ const repeatKey = 'jamera.controllerRepeat';
 /** Each character has its own; what this device saved before that is where a new one starts. */
 const keyOf = (base: string, who?: string): string => who ? base + ':' + who : base;
 function saved(base: string, who?: string): unknown {
-  return JSON.parse(who && localStorage.getItem(keyOf(base, who)) || (localStorage.getItem(base) ?? 'null'));
+  return JSON.parse(who && readHotkeySetting(base, who) || (localStorage.getItem(base) ?? 'null'));
 }
 
 /** A hotkey as it can be used, or '' for one that cannot work: a retired action, a spell without the name it needs. */
@@ -19,7 +20,7 @@ export function validBinding(value: unknown): string {
   if (value.startsWith('action:')) return namedAction(value) ? value : '';
   const hotkey = parseHotkey(value);
   // A spell this server does not know stays, marked: another server may.
-  return !hotkey.spell || hotkey.ask || isReady(hotkey) ? value : '';
+  return hotkey.text !== undefined || !hotkey.spell || hotkey.ask || isReady(hotkey) ? value : '';
 }
 export function loadBindings(who?: string): string[] {
   try {

@@ -20,11 +20,20 @@ it('follows a local number, and leaves out what depends on the caster', () => {
 
 it('knows strikes, waves and summons', () => {
   const read = (path: string, ...lines: string[]) => readSpell({ path, text: script('name("Test")', ...lines) });
-  expect(read('attack/a.lua', 'words("a b")', 'needCasterTargetOrDirection(true)')).toMatchObject({ facing: true, strike: true });
-  const wave = read('attack/b.lua', 'words("a c")', 'needDirection(true)');
+  expect(read('attack/a.lua', 'words("a b")', 'group("attack")', 'needCasterTargetOrDirection(true)')).toMatchObject({ facing: true, strike: true });
+  const wave = read('attack/b.lua', 'words("a c")', 'group("attack")', 'needDirection(true)');
   expect(wave).toMatchObject({ facing: true });
   expect(wave).not.toHaveProperty('strike');
   expect(read('familiar/c.lua', 'words("a d")', 'group("support")')).toMatchObject({ group: 'conjure' });
+});
+
+it('faces a house door without treating it as a strike', () => {
+  const text = script('name("House Door List")', 'words("aleta grav")', 'group("support")', 'needCasterTargetOrDirection(true)');
+  const door = readSpell({ path: 'support/door.lua', text });
+  for (const spell of [door, ...['860', '860-canary'].map(id => spellsOf(id).find(s => s.words === 'aleta grav'))]) {
+    expect(spell).toMatchObject({ group: 'support', facing: true });
+    expect(spell).not.toHaveProperty('strike');
+  }
 });
 
 it('skips what no player can say, and keeps every spell once', () => {

@@ -79,3 +79,24 @@ it('saves hotkeys per character, starting from what the device had', async () =>
   expect(loadBindings('860/One')[0]).toBe('exori');
   expect(loadBindings('860/Two')[0]).toBe('exura');
 });
+
+it('uses old character settings until each server saves its own', async () => {
+  const { hotkeyOwnerId } = await import('../lib/hotkeyStorage');
+  const { loadBindings, saveBindings, loadRepeatSlots, saveRepeatSlots } = await import('../lib/gamepad/bindings');
+  const { loadVocation, saveVocation } = await import('../lib/gamepad/hotkeyOwner');
+  const character = { worldName: 'World', name: 'One' };
+  const live = { ...owner('One'), id: hotkeyOwnerId('live', '860', character) };
+  const local = { ...owner('One'), id: hotkeyOwnerId('local', '860', character) };
+  const old = '860/World/One';
+  saveBindings(Array(24).fill('exori'), old);
+  saveRepeatSlots(Array(24).fill(true), old);
+  localStorage.setItem('jamera.vocation:' + old, 'druid');
+
+  const settings = (who: HotkeyOwner) => [loadBindings(who.id)[0], loadRepeatSlots(who.id)[0], loadVocation(who)];
+  expect(settings(live)).toEqual(['exori', true, 'druid']);
+  saveBindings(Array(24).fill('exura'), live.id);
+  saveRepeatSlots(Array(24).fill(false), live.id);
+  saveVocation(live, 'knight');
+  expect(settings(local)).toEqual(['exori', true, 'druid']);
+  expect(settings(live)).toEqual(['exura', false, 'knight']);
+});

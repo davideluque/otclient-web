@@ -1,4 +1,5 @@
 import { parseHotkey } from '../hotkey';
+import { readHotkeySetting } from '../hotkeyStorage';
 import { SPELLS, type SpellDef, type Vocation } from '../spells';
 import { namedAction } from './actions';
 
@@ -23,7 +24,7 @@ export const vocationName = (vocation: Vocation): string => vocationNames[vocati
 export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Vocation[])
   .filter(vocation => SPELLS.some(spell => spell.vocations?.includes(vocation)));
 
-const key = (owner: HotkeyOwner): string => 'jamera.vocation:' + owner.id;
+const key = 'jamera.vocation';
 /** Holds the answer also where nothing can be saved. */
 const answers = new Map<string, Vocation>();
 /** The server never says it, so the player is asked once. */
@@ -32,13 +33,13 @@ export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   const chosen = answers.get(owner.id);
   if (chosen) return chosen;
   try {
-    const saved = localStorage.getItem(key(owner));
+    const saved = readHotkeySetting(key, owner.id);
     return vocations.find(vocation => vocation === saved) ?? null;
   } catch { return null; }
 }
 export function saveVocation(owner: HotkeyOwner, vocation: Vocation): void {
   answers.set(owner.id, vocation);
-  try { localStorage.setItem(key(owner), vocation); } catch { /* Asked again after the next start. */ }
+  try { localStorage.setItem(key + ':' + owner.id, vocation); } catch { /* Asked again after the next start. */ }
 }
 
 export const canLearn = (spell: SpellDef, vocation: Vocation | null): boolean =>
@@ -48,8 +49,7 @@ export const canLearn = (spell: SpellDef, vocation: Vocation | null): boolean =>
 export function whyNot(binding: string, vocation: Vocation | null, level: number | null): string | null {
   if (!binding || namedAction(binding)) return null;
   const { spell, text } = parseHotkey(binding);
-  if (text !== undefined) return null;
-  if (!spell) return 'Not on this server';
+  if (!spell) return text !== undefined ? null : 'Not on this server';
   if (!canLearn(spell, vocation)) return 'Other vocation';
   return level !== null && (spell.level ?? 0) > level ? 'Level ' + spell.level : null;
 }

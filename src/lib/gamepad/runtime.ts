@@ -601,9 +601,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // A turn sent just before the cast is not in the world yet: the cast is told where it will face.
     const castFacing = (binding: string, facing?: Direction) => {
       const { text, ask, spell } = parseHotkey(binding);
-      if (text !== undefined) say(text);
-      else if (ask && spell) openNamePicker(spell, { people: owner?.people() ?? null, choose: name => combat?.cast(withName(spell.words, name)) });
-      else if (facing === undefined) combat?.cast(binding); else combat?.cast(binding, facing);
+      if (text !== undefined && !spell) return say(text);
+      if (ask && spell) openNamePicker(spell, { people: owner?.people() ?? null, choose: name => combat?.cast(withName(spell.words, name)) });
+      else if (facing === undefined) combat?.cast(text ?? binding); else combat?.cast(text ?? binding, facing);
     };
     for (const action of next.actions) {
       if (tester && ui === tester.el) {

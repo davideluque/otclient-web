@@ -1,3 +1,4 @@
+/* global window, document, getComputedStyle, innerWidth, URL */
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import { openGroup,fakeController, openMenu, press, select, tap, tapStick} from './controller-flow.mjs';
@@ -401,5 +402,14 @@ for (const width of [390,320]) {
     await expect(slot).toBeVisible();
     expect((await slot.boundingBox()).width).toBeGreaterThan(75);
     await page.screenshot({path:info.outputPath('spells-pad-'+width+'.png')});
+    await slot.click();
+    const picker = page.locator('.pad-editor');
+    await expect(picker.getByRole('tab')).toHaveCount(6);
+    for (const name of ['Attack','Healing','Support','Conjure','Actions','Custom']) {
+      const group = tab(picker,name);
+      await expect(group).toBeInViewport({ratio:.99});
+      await group.click();
+      await expect(group).toHaveAttribute('aria-selected','true');
+    }
   });
 }

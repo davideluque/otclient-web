@@ -38,19 +38,20 @@ export function readSpell({ path, text }: SpellScript): SpellDef | null {
   // Words that begin with # cannot be said: other scripts cast those.
   if (!words || !name || words.startsWith('#') || OTHER_FOLDERS.includes(path.split('/')[0]) || /(^|\/)#/.test(path)) return null;
   const who = quoted(call(text, 'vocation')).map(vocation => vocation.split(';')[0]);
-  const strike = call(text, 'needCasterTargetOrDirection') === 'true';
+  const group = groupOf(path, words, quoted(call(text, 'group'))[0]);
+  const targetOrDirection = call(text, 'needCasterTargetOrDirection') === 'true';
   const parameter = parameterOf(text, words);
   const level = amount(text, call(text, 'level')), mana = amount(text, call(text, 'mana'));
   return {
-    words, name, group: groupOf(path, words, quoted(call(text, 'group'))[0]),
+    words, name, group,
     cooldownMs: amount(text, call(text, 'cooldown')) || 2000, // Some say 0; the client still needs a pause.
     ...level && { level },
     ...mana && { mana },
     // "elder druid" is a druid; without a list everybody can cast it.
     ...who.length > 0 && { vocations: VOCATIONS.filter(base => who.some(vocation => vocation.split(' ').includes(base))) },
     ...parameter && { parameter },
-    ...(strike || call(text, 'needDirection') === 'true') && { facing: true as const },
-    ...strike && { strike: true as const },
+    ...(targetOrDirection || call(text, 'needDirection') === 'true') && { facing: true as const },
+    ...targetOrDirection && group === 'attack' && { strike: true as const },
   };
 }
 

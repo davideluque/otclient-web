@@ -146,7 +146,8 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
   function input(event: Event): void {
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
     const onTab = tabs.contains(document.activeElement);
-    if (input === 'l1' || input === 'r1') step(input === 'l1' ? -1 : 1);
+    if (input === 'back') el.querySelector<HTMLButtonElement>('[data-pad-back]')?.click();
+    else if (input === 'l1' || input === 'r1') step(input === 'l1' ? -1 : 1);
     else if (onTab && (input === 'left' || input === 'right')) step(input === 'left' ? -1 : 1, true);
     else return;
     event.preventDefault();

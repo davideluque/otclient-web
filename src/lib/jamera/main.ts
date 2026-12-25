@@ -46,6 +46,7 @@ import { bindQuestLog, type QuestLogHandle } from '../questLog';
 import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import type { HotkeyOwner } from '../gamepad/hotkeyOwner';
+import { hotkeyOwnerId } from '../hotkeyStorage';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
@@ -459,8 +460,7 @@ const login = mountLoginScreen(root, {
     teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
     hotkeyOwner = character ? {
-      // Not the server's address: that changes with the network of the computer it goes through.
-      id: [activeVersion.profileVersion, character.worldName, character.name].join('/'),
+      id: hotkeyOwnerId(server.selected, activeVersion.profileVersion, character),
       level: () => teardownStats?.level ?? null,
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;
@@ -481,7 +481,7 @@ const login = mountLoginScreen(root, {
     // Whose shop opens when several NPCs stand near: the one that answered the player.
     const shopkeeper = createShopkeeperGuess();
     teardownChat.manager.subscribe(msg => { if (msg.toPlayer) shopkeeper.answeredBy(msg.senderName); });
-    teardownChat.manager.subscribe(msg => { if (msg.senderName === character?.name) teardownCombat?.said(msg.text); });
+    teardownChat.manager.subscribe(msg => { if (msg.senderName === character?.name) teardownCombat?.said(msg); });
     teardownInventory?.destroy();
     const renderThumb = (id: number, subType = 0) => {
       const atlas = assetPipeline.atlas;

@@ -15,7 +15,7 @@ export interface Hotkey {
   name?: string;
   /** Choose the name at every press. */
   ask: boolean;
-  /** Said as it is. */
+  /** Original custom text, including when it casts a spell. */
   text?: string;
   /** What lists call it. */
   label: string;
@@ -30,12 +30,15 @@ export const askEachTime = (words: string): string => withName(words, '?');
 export const sayHotkey = (label: string, text: string): string => `say:${label.replace(/\|/g, '').trim()}|${text.trim()}`;
 
 function read(binding: string): Hotkey {
-  if (binding.startsWith('say:') && binding.includes('|')) {
-    const at = binding.indexOf('|'), text = binding.slice(at + 1), label = binding.slice(4, at) || text;
-    return { ask: false, text, label, tag: label };
+  const at = binding.startsWith('say:') ? binding.indexOf('|') : -1;
+  const value = at < 0 ? binding : binding.slice(at + 1);
+  const [, words, name] = /^(.*?) "([^"]*)"?$/.exec(value) ?? [undefined, value, undefined];
+  const spell = spellByWords(words.trim().toLowerCase());
+  if (at >= 0) {
+    const label = binding.slice(4, at) || value;
+    return { spell, name, ask: false, text: value, label, tag: label };
   }
-  const [, words, name] = /^(.*?) "([^"]*)"?$/.exec(binding) ?? [undefined, binding, undefined];
-  const spell = spellByWords(words), ask = name === '?';
+  const ask = name === '?';
   if (name === undefined) return { spell, ask, label: words };
   return { spell, name, ask, label: `${words} · ${ask ? 'ask me' : name}`, tag: ask ? 'Ask' : name };
 }

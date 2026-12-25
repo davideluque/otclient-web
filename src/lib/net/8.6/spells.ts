@@ -105,7 +105,7 @@ export const spells: readonly SpellDef[] = [
   { words: 'exura max vita', name: 'Restoration', group: 'healing', cooldownMs: 6000, level: 300, mana: 260, vocations: ['druid', 'sorcerer'] },
   { words: 'exura med ico', name: 'Fair Wound Cleansing', group: 'healing', cooldownMs: 1000, level: 300, mana: 90, vocations: ['knight'] },
   { words: 'alana sio', name: 'House Kick', group: 'support', cooldownMs: 2000, parameter: 'player name' },
-  { words: 'aleta grav', name: 'House Door List', group: 'support', cooldownMs: 2000, facing: true, strike: true },
+  { words: 'aleta grav', name: 'House Door List', group: 'support', cooldownMs: 2000, facing: true },
   { words: 'aleta sio', name: 'House Guest List', group: 'support', cooldownMs: 2000 },
   { words: 'aleta som', name: 'House Subowner List', group: 'support', cooldownMs: 2000 },
   { words: 'exiva', name: 'Find Person', group: 'support', cooldownMs: 2000, level: 8, mana: 20, vocations: ['knight', 'paladin', 'druid', 'sorcerer', 'monk'], parameter: 'player name' },

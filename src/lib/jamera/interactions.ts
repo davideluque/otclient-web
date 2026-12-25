@@ -456,6 +456,12 @@ export function bindInteractions(
     return displacedCreature(clientX, clientY) ?? topCreatureAtTile(worldTileAtPointer(clientX, clientY));
   }
 
+  /** Only a monster: with a mouse, a click on a player or an NPC never starts an attack. */
+  function monsterAtPointer(clientX: number, clientY: number): number | null {
+    const id = opts.onCreatureTap ? creatureAtPointer(clientX, clientY) : null;
+    return id !== null && protocol.creature.isMonsterId(id) ? id : null;
+  }
+
   /** The way up or down on this tile where the server lets it be used below a body, or -1. */
   function climbStackPos(tile: Readonly<MapTile>): number {
     if (!protocol.actions.usesSentStack) return -1;
@@ -786,7 +792,7 @@ export function bindInteractions(
     });
   }
 
-  // Desktop: left-click walks, right-click looks, double-click uses.
+  // Desktop: left-click attacks a monster and walks elsewhere, right-click looks, double-click uses.
   // Touch taps walk via pointerup below; browsers also synthesize a
   // click after a tap, so non-mouse clicks are ignored here (browsers
   // old enough to omit pointerType on clicks just send a benign
@@ -808,6 +814,12 @@ export function bindInteractions(
     }
     if (armedTrade) {
       fireTrade(e.clientX, e.clientY);
+      return;
+    }
+    const monsterId = monsterAtPointer(e.clientX, e.clientY);
+    if (monsterId !== null) {
+      // Attacking twice stops the attack, so the second click of a double-click does not count.
+      if (e.detail < 2) opts.onCreatureTap?.(monsterId);
       return;
     }
     // FIXED direct-use objects (ladders, levers, closed doors, harvest
@@ -834,7 +846,7 @@ export function bindInteractions(
     if (inPlayArea(e)) lookAtTile(worldTileAtPointer(e.clientX, e.clientY));
   };
   const onDblClick = (e: MouseEvent): void => {
-    if (!inPlayArea(e)) return;
+    if (!inPlayArea(e) || monsterAtPointer(e.clientX, e.clientY) !== null) return;
     const pointed = worldTileAtPointer(e.clientX, e.clientY);
     const food = serverUsedFood(pointed);
     if (food) eatFood(food);

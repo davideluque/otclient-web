@@ -408,6 +408,26 @@ describe('long-press pointer tracking', () => {
       handle.destroy();
     });
 
+    it('is attacked by one mouse click, and a double-click counts once and uses nothing below it', () => {
+      const onCreatureTap = vi.fn();
+      const { handle, canvas, sent } = mountRat({ onCreatureTap });
+      for (const [type, detail] of [['click', 1], ['click', 2], ['dblclick', 2]] as const) {
+        canvas.dispatchEvent(new MouseEvent(type, { button: 0, detail, clientX: 400, clientY: 300, bubbles: true }));
+      }
+      expect(onCreatureTap.mock.calls).toEqual([[rat.id]]);
+      expect(sent).toEqual([]);
+      handle.destroy();
+    });
+
+    it('a mouse click on a player walks and never attacks', () => {
+      const onCreatureTap = vi.fn();
+      const player = 0x10000077;
+      const { handle, canvas } = mountRat({ onCreatureTap, creatureDrawnAt: () => player });
+      canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400, clientY: 300, bubbles: true }));
+      expect(onCreatureTap).not.toHaveBeenCalled();
+      handle.destroy();
+    });
+
     it('is the target of a use-with click on its sprite, at its real tile', () => {
       const { handle, canvas, sent } = mountRat();
       handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: 2120, stackPos: 0 });

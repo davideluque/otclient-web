@@ -288,12 +288,22 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     cursor = from;
     render();
   }
+  const onItself = (item: Readonly<MapTileItem>) => protocol.actions.useOnItself?.(item.id, countOf(item)) ?? null;
+  const changeIt = ({ position, thingId, stackPos }: ThingRef): void =>
+    { send(protocol.actions.buildUseItemWith(position, thingId, stackPos, position, thingId, stackPos)); };
+  /** What a tap on cross does with this item, or null for nothing. */
+  function crossVerb(item: Readonly<MapTileItem>): string | null {
+    const itself = onItself(item);
+    return itself ? itself.plain ? itself.label : null : tapVerb(host, item.id);
+  }
   function use(): void {
     if (carried) { pickOrPut(); return; }
     if (cursor.index === UP) { goUp(); return; }
     const found = itemAt(cursor);
     if (!found) return;
     if (host.isContainer(found.item.id)) { openAt(cursor, true); return; }
+    const itself = onItself(found.item);
+    if (itself) { if (itself.plain) changeIt(found.ref); return; }
     if (host.needsTarget(found.item.id)) {
       if (helpsYou(host.nameOf(found.item.id))) host.useOnSelf(found.ref); else useWith(cursor, found.ref);
       return;
@@ -303,7 +313,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   /** Square: the crosshair, also for what cross would use on you. */
   function aim(): void {
     const found = carried ? null : itemAt(cursor);
-    if (found && host.needsTarget(found.item.id)) useWith(cursor, found.ref);
+    if (found && host.needsTarget(found.item.id) && !onItself(found.item)) useWith(cursor, found.ref);
   }
   function useWith(spot: Spot, ref: ThingRef): void {
     // The item is addressed through its window: that has to stay open until it is used.
@@ -323,9 +333,11 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       const { ref, item } = found, spot = cursor;
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
-      const verb = tapVerb(host, item.id);
+      const verb = crossVerb(item), itself = onItself(item);
       if (verb && verb !== 'Use with…') actions.push({ label: verb, onSelect: still(use) });
-      if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
+      if (itself) {
+        if (itself.label && !itself.plain) actions.push({ label: itself.label, onSelect: still(() => changeIt(ref)) });
+      } else if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
       actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       // A controller without L2 or R2 chooses how much of a pile here.
       const max = countOf(item), now = chosen(found);
@@ -571,7 +583,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       add('circle', 'Cancel', 'Close');
     } else {
       if (found) {
-        const verb = tapVerb(host, found.item.id);
+        const verb = crossVerb(found.item);
         add('cross', verb ?? '', 'Move');
         if (verb === 'Use on yourself') add('square', 'Use with…');
       }

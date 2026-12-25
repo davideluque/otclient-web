@@ -1,12 +1,13 @@
 import type { PacketDispatcher } from '../../common/PacketDispatcher';
 import type {
-  ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, EffectsProtocol, GameProtocol as GameProtocolSpec, MapProtocol,
+  ActionsProtocol, ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, EffectsProtocol, GameProtocol as GameProtocolSpec, MapProtocol,
   PlayerProtocol, ProtocolConfig, QuestProtocol, ShopProtocol, TextWindowProtocol,
 } from '../../common/types';
 import { GameProtocol } from '../GameProtocol';
 import { buildSayToNpcPacket, isMoveRefusal } from '../chatProtocol';
 import { createMapReaders } from '../mapParser';
 import { buildChoiceAnswer, parseChoiceWindow } from './choiceWindowProtocol';
+import { useCoins } from './coins';
 import { parseCreature, parseCreatureOutfit } from './creatureParser';
 import { CanaryClientOp, CanaryServerOp } from './opcodes';
 import { parseOutfitWindow } from './outfitProtocol';
@@ -31,6 +32,7 @@ const FIRST_PLAYER = 0x10000000, FIRST_MONSTER = 0x50000001, FIRST_NPC = 0x80000
 export class CanaryGameProtocol extends GameProtocol {
   override readonly serverOpcodes = CanaryServerOp;
   override readonly clientOpcodes = CanaryClientOp;
+  declare readonly actions: ActionsProtocol;
   declare readonly map: MapProtocol;
   declare readonly creature: CreatureProtocol;
   declare readonly player: PlayerProtocol;
@@ -61,6 +63,7 @@ export class CanaryGameProtocol extends GameProtocol {
       parseOutfit: parseCreatureOutfit,
     };
     this.player = { ...this.player, secureSparesPlayers: true, parseStats: parsePlayerStats, spellMana: manaOf(spells) };
+    this.actions = { ...this.actions, useOnItself: useCoins };
     this.shop = { ...this.shop, parseGoods: parseShopGoods };
     this.textWindows = { ...this.textWindows, parseTextWindow };
     // Its mark on bodies the player may loot is for newer clients only. The white

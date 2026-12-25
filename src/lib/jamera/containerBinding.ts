@@ -90,7 +90,7 @@ export function bindContainers(
         const count = item.count ?? 1;
         const actions: ActionSheetAction[] = [
           carriedItemUse(client, { position: from, thingId: item.id, stackPos: slot },
-            opts.isContainer?.(item.id) === true, () => cid),
+            opts.isContainer?.(item.id) === true, () => cid, count),
           {
             // The move target is the backpack *equipment slot*: with a
             // backpack equipped the server's queryDestination forwards

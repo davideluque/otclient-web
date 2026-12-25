@@ -496,6 +496,9 @@ export interface PartyProtocol {
   buildSetSharedExperience?(enabled: boolean): OutputPacket;
 }
 
+/** What using an item on itself does now. `label` is null when it does nothing; `plain`: an ordinary use does it too. */
+export interface UseOnItself { label: string | null; plain: boolean }
+
 export interface ActionsProtocol {
   /** 0x8C — ask the server to describe the thing at a position. */
   buildLookAt(pos: WirePosition, spriteId: number, stackPos: number): OutputPacket;
@@ -533,6 +536,8 @@ export interface ActionsProtocol {
   buildUseItemWith(from: WirePosition, fromSpriteId: number, fromStackPos: number, to: WirePosition, toSpriteId: number, toStackPos: number): OutputPacket;
   /** Use `from` on a creature by id (Battle list). The 7.6 server refuses players. */
   buildUseItemOnCreature(from: WirePosition, spriteId: number, fromStackPos: number, creatureId: number): OutputPacket;
+  /** Items this server wants used on themselves with buildUseItemWith, such as coins; null for every other item. */
+  useOnItself?(itemId: number, count: number): UseOnItself | null;
   /** Use takes the thing at the stack position sent, whatever lies above it. */
   readonly usesSentStack: boolean;
   /** The map item the server's ground Use picks; `hasScript` says which

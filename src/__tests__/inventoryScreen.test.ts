@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
+import { useCoins } from '../lib/net/8.6/canary/coins';
 import { openInventoryScreen, type InventoryHost, type StartAt } from '../lib/gamepad/inventoryScreen';
 import type { MapTileItem, WirePosition } from '../lib/net/common/types';
 import { setMissingButtons } from '../lib/ui/gamePanel';
 
 const BAG = 1, SWORD = 2, GOLD = 3, FOOD = 4;
 
-function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt) {
+function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt, useOnItself?: typeof useCoins) {
   const containers = over.containers ?? new ContainerManager();
   const equipment = new Map<number, MapTileItem>([[3, { id: BAG }]]);
   const sent: unknown[][] = [];
@@ -17,7 +18,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt) 
   const client = {
     send: (packet: unknown[]) => { sent.push(packet); return true; },
     getProtocol: () => ({
-      actions: { buildMoveThing: log('move'), buildUseItem: log('use'), buildLookAt: log('look') },
+      actions: { buildMoveThing: log('move'), buildUseItem: log('use'), buildUseItemWith: log('with'), useOnItself, buildLookAt: log('look') },
       containers: { buildClose: log('close'), buildUp: log('up') },
     }),
   };
@@ -53,6 +54,24 @@ const point = (el: HTMLElement, place: string, index: number) =>
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); setMissingButtons([]); });
 
 describe('inventory screen', () => {
+  it('changes a full pile of coins with one press, and a smaller one only from the menu', () => {
+    const t = setup({ needsTarget: () => true, isStackable: () => true }, true, undefined, useCoins), at = { x: 0xffff, y: 64, z: 0 };
+    t.show(0, [{ id: 3031, count: 100 }]);
+    t.sent.length = 0;
+    expect(t.hints()).toContain('Change to platinum');
+    t.press('activate');
+    expect(t.sent).toEqual([['with', at, 3031, 0, at, 3031, 0]]);
+    t.show(0, [{ id: 3035, count: 7 }]);
+    t.sent.length = 0;
+    t.press('activate');
+    t.press('square');
+    expect(t.sent).toEqual([]);
+    expect(t.hints()).not.toContain('Change');
+    t.press('triangle');
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'Change 1 to 100 gold')!.click();
+    expect(t.sent).toEqual([['with', at, 3035, 0, at, 3035, 0]]);
+  });
+
   it('opens the backpack, starts in it, and closes it again', () => {
     const t = setup({}, false);
     expect(t.sent).toEqual([['use', { x: 0xffff, y: 3, z: 0 }, BAG, 3, 0]]);

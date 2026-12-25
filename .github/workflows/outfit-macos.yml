@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/e2e-mock-server.mjs'
+      - 'scripts/e2e-outfit.mjs'
       - 'src/lib/jamera/outfitBinding.ts'
       - 'src/lib/keyboard.ts'
       - '.github/workflows/outfit-macos.yml'
@@ -30,4 +31,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --only-shell chromium
-      - run: npm run test:e2e
+      # Only what this job is for: the outfit window and the keyboard on a Mac. The whole suite runs on Linux (#796).
+      - run: npm run test:e2e -- e2e-outfit e2e-mock-server

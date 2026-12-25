@@ -1,92 +1,33 @@
 # Status
 
-Handover of 25 December 2026, at the start of a break the owner asked for. **Nothing is running.** Go on only when the owner writes, with "What is next" below. Each session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the exact wish, what is known, and how to check it on the TV.
+State of 25 December 2026, after the owner's big round of wishes. **Everything that was built is on main, and nothing is running.** A new session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the wish, what is known, and how to check it on the TV.
 
 This file is public. Private paths, addresses and accounts stay out of it.
 
-## Done and on main
+## Where it stands
 
-- **Playing on 8.60:** login, characters, walking, fighting, spells, looting, trading, chat, reconnecting after a drop, and the real graphics converted from a private set.
-- **Look and menus:** the final HUD, shop, inventory, talk panel, settings and game menu in one style; the Ardora login page with a living town behind it; a full-screen map.
-- **Controller:** one button pattern (L1 / R1 tabs, L2 / R2 value, ○ back), ✕ loots after a kill, R3 for what is in front, short taps on L1 / L2 for the previous and next target, diagonal walking without a setting.
-- **From the feedback of 24 December:** stairs under a body or blood (#803, #823), hotkeys stay dark for presses in a menu (#801), new inventory buttons and bags in bags (#804 to #806), all 8.60 status icons (#820), music that fades between areas (#819), the new outfit screen (#818), panes that turn on and off and that ○ closes right after opening (#813), and "Hotkeys" as the name (#812).
-- **Books under bookcases (#769)** had a different cause than the stairs and is fixed as well.
-
-Waiting for a look on the real TV: the eight bugs of step 1 below, the freeze with utani hur (#768), the music between a dungeon and a town (walk out, wait 10 seconds: it fades out and in), the protection zone icon, and target taps in a fight.
-
-## The order of work
-
-The owner's order of 24 December, evening. It replaces the earlier ones. One thing is finished completely before the next, and a serious bug the owner reports goes first.
-
-**Step 1. Finish what was open: done**
-
-The bugs seen on the TV (#800, #846 to #852), settings (#840), skills under the bars (#841), bags after reconnecting (#879), and one rule for tap and hold (#878, the list is [BUTTONS.md](tv/BUTTONS.md)).
-
-**Step 2. Canary, before everything else: done, on main since 25 December (#883)**
-
-The game moves to the real Tibia world on a Canary server. The goal: start the client on the Mac as always, choose the Canary server, and play in Thais on the TV with the controller, while the current server keeps working.
-
-1. The profile `860-canary` with its own folder `src/lib/net/8.6/canary/`, tested with messages recorded on the server (#880)
-2. Every unknown packet is noted with the one before it, and a missing picture shows a placeholder
-3. A second server on the login screen (`OT2_HOST`, [QUICK_START.md](tv/QUICK_START.md))
-4. The question window and the quest log with the controller
-5. `tv:play` opens the SSH tunnel itself (`TV_SSH_HOST`), and starts when only one of the two servers answers (#889). Not tested on a Mac or with a Touch ID key
-6. Paladins wear a quiver, with the arrows left under the bars (#885)
-7. A play test of everything on the list below, and a long session: done on 24 December, see "The Canary server"
-
-Walking, fighting, spells, looting, shop, bank, depot, boat, quest log and chat must all work.
-
-**Step 3. The old list: under way**
-
-Done and on main: the login music (#835) and the keyboard's own buttons (#836).
+- The game is played on the **Canary** server with today's Tibia world, on an LG TV with a controller or in a browser on a computer. The 8.60 server is parked. 7.6 and 8.60 keep working through their automatic tests.
+- When 8.60 and today's Tibia differ, today's Tibia counts.
+- Everything a player can see is in the changelog, one file for each change in `src/lib/changelog/entries/`.
+- **Looting** (#766): ✕ opens the kills around you in one row and takes one item with each press. A fight gives the button back to its hotkey at once. There is no "take all", on purpose.
+- **Speed** (#798): walking past roofs (#918), spell effects (#930) and the first opening of the map (#932). Measured on a computer. The TV has not confirmed it yet.
+- **In a browser:** `npm run play` on a computer, with full screen and a TV size on the login page. How to play: [play-with-a-controller.md](play-with-a-controller.md).
+- **Going online next to Canary:** a package and one script, `platforms/server/otclient.sh`, for install, update, going back and removing. Steps: [hosting.md](hosting.md). Rehearsed on a copy, nothing is online. The LG TV has its own part there, "The LG TV".
 
 ## What is next
 
-In this order. Every merge needs a fresh run of CI, so they go one after another: bring the branch up to date with main, wait for green, squash merge, then move the next branch onto main.
+Nothing is half finished. The next step is the owner's own test: on a Mac in the browser with a new character, and on the TV. Their list for the TV is in #447. A serious bug they report goes before everything below.
 
-1. #886 `message-spot` (#853, small): one browser test failed in CI, "a tap on L2 and L1 steps through the targets". Not looked into yet: find out whether the change or the timing of the test is at fault.
-2. Canary, what is left (small): fill the quiver, shoot it empty, reconnect with it worn, and the blue and red quivers on the running server. Buy arrows first. So far only unit tests cover these. The test paladin still stands in the sewers of Thais among rats, unharmed, and holds its test account: log it out first, or use the other test account.
-3. `amount-line` (#857, small): built and reviewed. Look at the picture with L2 / R2 at TV size, then open the pull request. Move it with `git rebase --onto origin/main <base>`, where the base is `6b07ae0b`, the last commit of `quiver` below it.
-4. The stack on `keyboard`, each on the one before it (medium, all built): `spell-lists`, `hotkeys-panel` (#834), `character-menu` (#854), `quick-phrases` (#508, #855), `map-markers` (#856). Move the first one with the base `669a1cab`, and after each squash merge the next one with the last commit of the branch before it. Run once more before merging: `TV layout and focus` on `quick-phrases` (the panel touched the chat by 3 pixels; made narrower, not measured again), and `e2e-map` on `map-markers` (the marker editor moved).
-5. `computer-play` (#858, medium), on top of that stack: written and reviewed, unit tests pass. Still to do: the browser tests `e2e-any-controller`, pictures at 1366×625, 1024×600 and 1280×720, a changelog entry, a link to `docs/play-with-a-controller.md` from the README, and a test in WebKit. Real Edge, Safari and real controllers cannot be tested here: say so.
-6. The rest of #862 (large): general code out of `src/lib/jamera`, the last version checks into the profile, `net/8.6/shopProtocol.ts` without its import from 7.6, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
-7. #842 Sound effects (small), last of everything.
+Ideas, in the order they seem to help most:
 
-**Not now**
+1. Food and potions on hotkeys (#465), and a ready set of hotkeys for each vocation at level 8 (with #833).
+2. The shop is the slowest panel to open: its item pictures and its layout (#798).
+3. The quiver on the real server: fill it, shoot it empty, reconnect with it worn. Only unit tests cover that.
+4. Quiet sound effects (#822): first one hit on the TV, because LG may play it late.
+5. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
+6. Playing on a phone (#859): the very last wish. Until then nothing that works on phones may break.
 
-- #798 the performance pass (with #830, #843, #690 and #441), #737 and #736 idle animations, #833 hotkey presets
-- #859 Playing on a phone: the very last wish. Until then nothing that works on phones may break
-- Everything under "Later" below
-
-## Open pull requests
-
-- #886 `message-spot`: a browser test failed, see "What is next". It does not merge by itself.
-- The built branches without a pull request are listed there too.
-- #842 `sound-effects`: quiet sound effects (#822). Draft, ready. **Merge last of everything.**
-- #830 `perf-scenes` and #843 `speed-check`: measuring tools (#798). Not now. Take the draw order change out of #830 before merging; #843 comes after it.
-
-Older drafts that belong to nobody at the moment: #716, #650 and #572.
-
-## Other open issues
-
-**Bugs outside the order**
-
-- #768 The freeze with utani hur: fixed, confirm on the TV
-- #838 7.6: blood on stairs may make them disappear
-
-**Fixed or built earlier, only a check on the TV is left**
-
-- #454 black parts of the map, #451 creatures that move oddly, #449 a short press that walks two tiles, #472 the night look, #509 the explored map, #461 turning with the right stick, #443 LG's keyboard, #704 and #506 music, #447 the checklist
-
-**Later**
-
-- #766 the loot window in the final style, #719 a last look at the remaining panels
-- #465 items on a hotkey, #466 attacking from the Battle list and #467 choosing a target without a pointer: check first what already works
-- #457 the TV's screensaver, #503 LG's keyboard on purpose, #664 battery level, #535 the name above the player, #549 following moves one tile at a time
-- #500 a cursor on the map, #507 the rest of the saved settings, #756 the right equipment slot on 7.6
-- #783 characters in the login scene
-- #796 the macOS tests never finish, #615 and #592 playtest tools
-- #597 the players' addresses through the proxy, #738 replacing published game files, #708 hosting, #605 and #606 server features
+Old problems that are still open: a short press that sometimes walks two tiles (#449), the TV's screensaver (#457), creatures that sometimes move oddly (#451), and scenery and standing creatures without their full animation (#736, #737).
 
 ## Build and test
 
@@ -98,13 +39,14 @@ npm run lint && npm test && npm run build   # the basics, as in CI
 npm run test:e2e                            # browser tests, with a mock server
 npm run tv:build                            # the TV build (Chromium 79)
 npm run tv:play                             # on the Mac: build, serve and open it on the TV
+npm run play                                # the same for the browser of this computer
 ```
 
 - One browser test: `npx playwright test --config scripts/playwright.config.mjs e2e-controller -g "steps through the targets"`. Never run two at once: they share ports.
 - The simulated controller is `scripts/controller-flow.mjs`. Test at 1280×720 and 1920×1080.
 - `convertAssets` and `assetCommands` fail when the temp folder lies in a git work tree. Set `TMPDIR` to another folder then.
 - The TV's Chromium 79 knows no flex `gap`, `inset`, `aspect-ratio` or `:is()`.
-- Measuring: `npm run perf:build -- <folder>` and `npm run perf:scenes -- <build> [<build to compare>]` (#830). Compare in turns on the same machine, and look at the slowest frames, not the average.
+- Measuring: `npm run perf:build -- <folder>` and `npm run perf:scenes -- <build> [<build to compare>]` (#917). Compare in turns on the same machine, and look at the slowest frames, not the average.
 - Real graphics: [assets-860.md](assets-860.md). Going live next to Canary: `npm run server:package`, then [hosting.md](hosting.md). Rehearsed in a container on 25 December, nothing is online.
 
 ## The Canary server
@@ -139,12 +81,12 @@ A fault of the game server is written as an issue in the server's own repository
 - Walking into something solid still sends the step to the server and only stops drawing it (#849): the client's picture of the map can be wrong, and a step it refused to send would lock the player out of a free tile.
 - On a server that spares other players by itself (Canary, `secureSparesPlayers`) the client holds nothing back in secure mode (#912). For the others: secure mode in the client follows the server's own rule (a player whose skull you see as none is protected) and adds party members (#846). Only strike hotkeys and spell buttons are held back; typed spells and area spells are not.
 - What lies flat on the floor (ground, borders and carpets, pools, bodies) is painted before everything that stands on any tile (#851). Rock that rises keeps its place and still hides who is behind it.
-- In the inventory ✕ uses (what heals: on yourself), □ aims it, and holding ✕ picks up. ✕ on a kill still loots. Hotkeys never wait, whatever else a button does. The one planned exception is in #832.
+- In the inventory ✕ uses (what heals: on yourself), □ aims it, and holding ✕ picks up. ✕ beside a kill loots (#766). Hotkeys never wait, whatever else a button does.
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
 - ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done. Only in the chat does every way out keep the text, for each tab, and R2 sends it (#901). A quick phrase beside an NPC speaks at once.
 - Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.
 - Important server messages wait for each other in one spot. Refusals such as "You are exhausted" are dropped while one shows.
-- Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls. In a container it takes everything.
+- Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls.
 - Markers on the large map (`map-markers`) are saved on the device for each character. The marks a server sends are not shown yet.
 - The ports of the SSH tunnel open on 127.0.0.1 only. The machine's name stays in `.env.tv.local`.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.
@@ -157,7 +99,7 @@ A fault of the game server is written as an issue in the server's own repository
 
 - An empty `/tmp/.git` folder on the shared machine (not from this project) breaks three asset tests locally. Run the unit tests with `TMPDIR` set to a folder of your own. CI is not affected.
 - A test with the simulated controller can pass while the TV shows something else, as with #800. Tests that check the messages to the server are stronger than tests that look at the layout.
-- CI takes 30 to 37 minutes. Some browser tests depend on timing; #829 repaired the three that failed most.
-- The `browser` job on macOS runs into its limit and is not required (#796).
-- CodeQL marks a 1024-bit key on #830. It is a throwaway key for a mock server, and the game's protocol fixes that size.
-- Opening a panel during a big fight stalled for about 1.4 seconds in one measurement (#798).
+- CI takes about 10 minutes: the browser tests run on several machines at once. Some of them depend on timing. If one fails that has nothing to do with the change, run it again first.
+- The `browser` job on macOS runs only the tests it is there for, and is not required (#796).
+- CodeQL marks the saved login (`src/lib/jamera/loginMemory.ts`), which keeps the password on the device when the player asks for it. The owner decides whether that stays.
+- Opening the shop during a big fight is still the slowest moment (#798).

@@ -14,13 +14,14 @@
 
 /* What belongs together stands under its own name, and ends with a line (#904). */
 .settings-group { flex:none; padding:calc(18*var(--gp-u)) calc(16*var(--gp-u)) calc(6*var(--gp-u)); color:var(--gp-gold); font-family:var(--gp-title-font); font-size:calc(24*var(--gp-u)); line-height:1.2 }
-.settings-group:not(.first), .settings-end { margin-top:calc(16*var(--gp-u)); border-top:1px solid var(--gp-divider) }
+.settings-group:not(.first), .settings-end { margin-top:calc(12*var(--gp-u)); border-top:2px solid var(--gp-frame) }
+.settings-row.ends:not(.selected) { border-bottom-color:transparent }
 
 /* The value sits in one column; the two buttons that change it take its ends, so nothing moves when a row is selected. */
 .settings-value { position:relative; display:flex; flex:none; align-items:center; justify-content:flex-end; color:var(--gp-soft) }
 .selected .settings-value { color:#fff }
 .pad-input .settings-value { justify-content:center; box-sizing:border-box; width:calc(300*var(--gp-u)); height:100%; padding:0 calc(48*var(--gp-u)) }
-.settings-step { position:absolute; top:0; bottom:0; padding:0; background:none; border:0 }
+.settings-step { position:absolute; top:0; bottom:0; width:calc(44*var(--gp-u)); padding:0 0 calc(6*var(--gp-u)); background:none; border:0; color:#fff; font-size:calc(36*var(--gp-u)); line-height:1 }
 .settings-step.less { left:0 } .settings-step.more { right:0 }
 
 .settings-switch { position:relative; min-width:calc(94*var(--gp-u)); height:44px; padding:0 0 0 calc(62*var(--gp-u)); background:none; border:0; text-align:left }

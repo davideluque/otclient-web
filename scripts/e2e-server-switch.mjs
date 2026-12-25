@@ -33,6 +33,8 @@ test('a controller switches between the live and local server, and the device re
 for (const [width, height] of [[1280,720], [1920,1080]]) test('the D-pad reaches every row of the TV login at ' + width, async ({page}, info) => {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
+  // Without these files the page also shows a report about the missing graphics, with its own buttons.
+  for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
   await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0');
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,9);

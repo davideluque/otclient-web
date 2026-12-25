@@ -291,10 +291,13 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
       follow(candidates[next]);
       return;
     }
-    const next = neighbour(items.map(item => rowOf(item).getBoundingClientRect()), index, action);
-    if (vertical && (next === index || items.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
-    if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
-    follow(items[next]);
+    // What stands beside a panel is reached sideways: down from its last row must not leave it.
+    const aside = item?.closest('[data-pad-aside]') ?? null;
+    const near = vertical ? items.filter(other => (other.closest('[data-pad-aside]') ?? null) === aside) : items;
+    const at = item ? near.indexOf(item) : -1, next = neighbour(near.map(item => rowOf(item).getBoundingClientRect()), at, action);
+    if (vertical && (next === at || near.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
+    if (fromPad) focusFromPad(scope, near[next]); else near[next].focus();
+    follow(near[next]);
   }
 }
 

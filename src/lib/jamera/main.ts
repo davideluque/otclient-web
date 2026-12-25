@@ -95,9 +95,9 @@ import { reportMetric } from './metrics';
 import type { BigScreen } from '../tv/bigScreen';
 import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
 import { hudSkillSettings } from '../hudSkills';
-import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice } from '../screenLayout';
+import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice, toggleTvSize } from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
-import { toggleFullScreen } from './fullScreen';
+import { bindFullScreen } from './fullScreen';
 
 // Settings → Controller → Button names. The order matches buttonNames.familyChoices.
 const familyChoiceOrder = ['auto', 'playstation', 'xbox', 'nintendo'] as const;
@@ -127,7 +127,7 @@ function updateBigScreen() {
     if (!controller && loadLayoutChoice() !== 'big') return;
     bigScreen = import('../tv/bigScreen').then(({ mountBigScreen }) => mountBigScreen(false, () => controller?.padInput ?? false));
   }
-  void bigScreen.then(screen => { screen.update(); settingsPane?.refresh(); });
+  void bigScreen.then(screen => { screen.update(); settingsPane?.refresh(); login.refresh(); });
 }
 updateBigScreen();
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
@@ -303,6 +303,12 @@ const proxyProbe = createProxyProbe({
   onServerPing: (ms) => reportMetric('serverTurn', ms),
 });
 
+const fullScreen = bindFullScreen({
+  refused: text => { if (teardownChat) teardownChat.showGameMessage('consoleOrange', text); else login.tell(text); },
+  ended: text => teardownChat?.showGameMessage('consoleOrange', text), // The login page has the button in view.
+  changed: () => login.refresh(),
+});
+
 /** Remembers how the player looks, for the character list. */
 let noticeOutfit = (): void => {};
 const login = mountLoginScreen(root, {
@@ -315,6 +321,10 @@ const login = mountLoginScreen(root, {
     label: servers[0].label,
     change: () => window.location.replace(serverPageUrl(window.location.href, servers[1].key)),
   } : undefined,
+  corner: tvMode ? undefined : [
+    { label: () => 'TV size: ' + (isBigScreen() ? 'On' : 'Off'), run: () => { toggleTvSize(); updateBigScreen(); } },
+    ...fullScreen.supported ? [{ label: () => fullScreen.on ? 'Leave full screen' : 'Full screen', run: () => fullScreen.toggle() }] : [],
+  ],
   savedLoginFor: second?.name,
   proxyProbe,
   remember: tvMode ? { password: import.meta.env.MODE === 'tv' } : undefined,
@@ -793,7 +803,8 @@ const login = mountLoginScreen(root, {
         },
       },
       { label: 'Settings', group: 'setup', onSelect: () => settingsPane?.open() },
-      { label: 'Full screen', group: 'setup', visible: () => !tvMode, onSelect: () => toggleFullScreen(text => teardownChat?.showGameMessage('consoleOrange', text)) },
+      { label: 'Full screen', group: 'setup', visible: () => !tvMode && fullScreen.supported && !fullScreen.on, onSelect: () => fullScreen.toggle() },
+      { label: 'Leave full screen', group: 'setup', visible: () => !tvMode && fullScreen.on, onSelect: () => fullScreen.toggle() },
       {
         label: 'Changelog',
         group: 'game',
@@ -951,7 +962,7 @@ function attachPixiApp(app: Application): Application {
   document.body.appendChild(app.canvas);
   // Cover-zoom + debounced resize/orientation tracking; the app is a
   // page-lifetime singleton so the binding never needs tearing down.
-  bindViewportCover(app);
+  bindViewportCover(app, tvMode ? undefined : () => window.devicePixelRatio);
   timePixiRender(app);
   app.start();
   return app;

@@ -14,7 +14,9 @@ export default defineConfig({
   testDir: '.',
   // A whole scenario. CI draws 1920x1080 in software, several tests at once, and took over a minute
   // for scenarios that need 30 seconds alone (#600). Each single check keeps its own 5 seconds.
-  timeout: process.env.CI ? 180_000 : 60_000,
+  timeout: process.env.CI || process.env.E2E_BROWSER ? 180_000 : 60_000,
+  // Another engine than Chromium has no fast software drawing: a frame can take a second.
+  ...(process.env.E2E_BROWSER ? { expect: { timeout: 30_000 } } : {}),
   testMatch: process.env.TV_SMOKE === '1' ? 'e2e-controller.mjs' : 'e2e-*.mjs',
   projects: process.env.TV_SMOKE === '1' ? undefined : [
     {
@@ -31,7 +33,12 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:15180',
     viewport: { width: 1100, height: 700 },
     screenshot: 'only-on-failure',
-    launchOptions: { executablePath: process.env.PW_CHROME, args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'] },
+    // E2E_BROWSER=webkit runs the same tests in Safari's engine.
+    browserName: process.env.E2E_BROWSER,
+    launchOptions: {
+      executablePath: process.env.PW_CHROME,
+      args: process.env.E2E_BROWSER ? [] : ['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+    },
   },
   webServer: [
     {

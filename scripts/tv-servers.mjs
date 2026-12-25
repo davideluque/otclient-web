@@ -8,6 +8,13 @@ export function localServer(env) {
   return { origin: new URL('http://' + host + ':' + (env.TV_PORT || '8180')).origin, proxyPort: env.WS_PORT || '8090' };
 }
 
+/** The addresses the game may be opened at: from the TV, and in this computer's own browser. */
+export function pageOrigins(env) {
+  const port = env.TV_PORT || '8180';
+  // As a browser names them: without :80.
+  return [localServer(env).origin, ...['localhost', '127.0.0.1'].map(host => new URL(`http://${host}:${port}`).origin)].filter((origin, i, all) => all.indexOf(origin) === i);
+}
+
 /** The hosted server (TV_ORIGIN=https://game.example), or null when none is set. */
 export function liveServer(env) {
   if (!env.TV_ORIGIN) return null;

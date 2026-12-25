@@ -2,9 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followInput, MOUSE_TRAVEL_PX } from '../lib/gamepad/inputSource';
 import { createDevice } from '../lib/gamepad/device';
-import { BIG_SCREEN_MIN, layoutSetting, loadLayoutChoice, wantsBigScreen } from '../lib/screenLayout';
+import { BIG_SCREEN_MIN, layoutSetting, loadLayoutChoice, toggleTvSize, wantsBigScreen } from '../lib/screenLayout';
 import { mountBigScreen } from '../lib/tv/bigScreen';
-import { FULL_SCREEN_REFUSED, toggleFullScreen } from '../lib/jamera/fullScreen';
+import { bindFullScreen, FULL_SCREEN_ENDED, FULL_SCREEN_REFUSED } from '../lib/jamera/fullScreen';
 import { createGameMenu } from '../lib/gameMenu';
 
 afterEach(() => {
@@ -130,23 +130,60 @@ describe('big-screen layout on a computer', () => {
   });
 });
 
-describe('Full screen from the game menu', () => {
+describe('Full screen', () => {
+  function setup(answer: () => Promise<void> = () => Promise.resolve()) {
+    const doc = new EventTarget() as unknown as Document;
+    const show = (on: boolean) => { Object.assign(doc, { fullscreenElement: on ? {} : null }); doc.dispatchEvent(new Event('fullscreenchange')); };
+    Object.assign(doc, {
+      fullscreenElement: null,
+      documentElement: { requestFullscreen: () => answer().then(() => show(true)) },
+      exitFullscreen: () => Promise.resolve().then(() => show(false)),
+    });
+    const host = { refused: vi.fn(), ended: vi.fn(), changed: vi.fn() }, lock = vi.fn(() => Promise.resolve());
+    return { host, lock, show, screen: bindFullScreen(host, doc, { lock }) };
+  }
+  const settle = () => new Promise(done => setTimeout(done));
+
   it('names the keyboard shortcut when the browser refuses', async () => {
-    const tell = vi.fn();
-    const doc = { fullscreenElement: null, documentElement: { requestFullscreen: () => Promise.reject(Error('no gesture')) } } as unknown as Document;
-    toggleFullScreen(tell, doc);
-    await Promise.resolve(); await Promise.resolve();
-    expect(tell).toHaveBeenCalledWith(FULL_SCREEN_REFUSED);
+    const { host, screen } = setup(() => Promise.reject(Error('no gesture')));
+    screen.toggle();
+    await settle();
+    expect(host.refused).toHaveBeenCalledWith(FULL_SCREEN_REFUSED);
   });
 
-  it('leaves full screen when already there, and says so when unsupported', () => {
-    const tell = vi.fn();
-    const exitFullscreen = vi.fn(() => Promise.resolve());
-    toggleFullScreen(tell, { fullscreenElement: {}, exitFullscreen } as unknown as Document);
-    expect(exitFullscreen).toHaveBeenCalled();
-    toggleFullScreen(tell, { fullscreenElement: null, documentElement: {} } as unknown as Document);
-    expect(tell).toHaveBeenCalledWith(FULL_SCREEN_REFUSED);
+  it('asks again without the keyboard when a browser does not give it', async () => {
+    let asked = 0;
+    const { host, screen } = setup(() => asked++ ? Promise.resolve() : Promise.reject(Error('no keyboard')));
+    screen.toggle(); await settle();
+    expect(screen.on).toBe(true);
+    expect(host.refused).not.toHaveBeenCalled();
   });
+
+  it('keeps Escape for the game, and ends quietly when the player asked for it', async () => {
+    const { host, lock, screen } = setup();
+    screen.toggle(); await settle();
+    expect(screen.on).toBe(true);
+    expect(lock).toHaveBeenCalledWith(['Escape']);
+    screen.toggle(); await settle();
+    expect(screen.on).toBe(false);
+    expect(host.ended).not.toHaveBeenCalled();
+    expect(host.changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('says so when it ends on its own', async () => {
+    const { host, screen, show } = setup();
+    screen.toggle(); await settle();
+    show(false);
+    expect(host.ended).toHaveBeenCalledWith(FULL_SCREEN_ENDED);
+  });
+});
+
+it('the TV size switch is remembered, and off means off', () => {
+  toggleTvSize();
+  expect(loadLayoutChoice()).toBe('big');
+  document.documentElement.classList.add('tv-layout');
+  toggleTvSize();
+  expect(loadLayoutChoice()).toBe('desktop');
 });
 
 it('game menu entries can appear once a controller is found', () => {

@@ -9,6 +9,7 @@ After setup, run `npm run tv:deploy` from the checkout. This builds the client, 
 | Command | Purpose |
 | --- | --- |
 | `npm run tv:play` | Update, build, start the OT server if needed and serve, in one rerunnable command. See the [quick start](QUICK_START.md). |
+| `npm run play` | The same, but to play in this computer's browser: nothing opens on the TV, and nothing listens outside this computer. See [Play in a browser](QUICK_START.md#play-in-a-browser). |
 | `npm run tv:build` / `npm run tv:check` | Build the TV distribution, or repeat its syntax, API and CSS checks. |
 | `npm run tv:package` | Make the IPK under .webos-build using the global LG CLI. It is address-free unless `TV_ORIGIN` is set (see [Live and local server](#live-and-local-server)). |
 | `npm run tv:install` | Install the last IPK on the configured CLI device. |

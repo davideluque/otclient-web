@@ -96,7 +96,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     document.dispatchEvent(new Event('pad-input-changed'));
     if (!pad) reset();
     options.inputChanged?.(pad);
-  }, tv);
+  }, tv, window, escapeOfPad);
   // The press that loaded controller support is pad use, even if it was released before the first frame.
   if (options.firstPad !== undefined) input.padUsed();
   document.documentElement.classList.toggle('pad-input', input.pad);
@@ -472,7 +472,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (!pad && !switching && !tv && input.pad) { input.padLeft(); padGone.show(); }
     if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
     const ui = currentScope();
-    const snapshot = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
+    const seen = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
+    const snapshot = seen && owed ? {...seen, pressed: new Set([...seen.pressed, owed])} : seen;
+    owed = null;
     // Only a new press or stick push counts: a held shoulder must not fight the mouse.
     if (pad && padUse.sample(snapshot ? snapshot.pressed : rawPressed(pad), snapshot ? [snapshot.left, snapshot.right] : [])) input.padUsed();
     if (wizard && pad) { wizard.sample(pad, now); return; }
@@ -636,7 +638,22 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hud.tip(spellTip.update({calm: input.pad && !!snapshot && !ui && !looting?.open && !worldActions?.inFight(), layer: next.layer, now}));
     }
   }, undefined, undefined, undefined, options.firstPad);
+  /** A press that came with an Escape before any frame saw it: the next frame counts it, also when it is over by then. */
+  let owed: 'circle' | 'options' | null = null;
+  /** Programs such as Steam also send Escape for circle or Options. The press on the pad counts, not that key. */
+  function escapeOfPad(e: KeyboardEvent): boolean {
+    const pad = !tv && e.isTrusted && e.key === 'Escape' && profile && !wizard ? device.readSelected() : null;
+    if (!pad) return false;
+    const { pressed } = normalize(pad, profile!);
+    return pressed.has('circle') || pressed.has('options');
+  }
   function keydown(e: KeyboardEvent) {
+    if (escapeOfPad(e)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const button = normalize(device.readSelected()!, profile!).pressed.has('circle') ? 'circle' : 'options';
+      if (!e.repeat && !state.pressed.has(button)) owed = button;
+      return;
+    }
     // Walking or typing on a keyboard or remote gives circle back as well.
     if (e.isTrusted && !currentScope() && (e.key.startsWith('Arrow') || e.key.length === 1)) closeNewPane = null;
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {

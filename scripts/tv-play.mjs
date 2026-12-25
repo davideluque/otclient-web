@@ -1,7 +1,8 @@
-// One command to play on the TV: update, build, start the game server if
+// One command to play on the TV (`npm run tv:play`) or in this computer's
+// browser (`npm run play`, --browser): update, build, start the game server if
 // needed, check the host ports, then serve. Safe to rerun at any point.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,6 +29,12 @@ export function parseListeners(output) {
     else if (line.startsWith('c') && found.length) found[found.length - 1].name = line.slice(1);
   }
   return found;
+}
+
+/** Whether lsof's names (-Fn) say that nothing outside this computer can connect. */
+export function onlyHere(output) {
+  const names = output.split('\n').filter((line) => line.startsWith('n'));
+  return names.length > 0 && names.every((line) => /^n(127\.|\[::1\]|localhost:)/.test(line));
 }
 
 /** A listener started by `npm run tv:serve`, `tv:deploy` (same preview server) or this script. */
@@ -87,7 +94,7 @@ export const LAUNCH_FLAGS = ['--playtest', '--metrics', '--reset-pad', '--diagno
 
 /** The flags to open the TV app with, or null when `--no-launch` asks not to. */
 export function launchPlan(argv) {
-  if (argv.includes('--no-launch')) return null;
+  if (argv.includes('--no-launch') || argv.includes('--browser')) return null;
   // tv:play serves the game from this computer, so it opens that even when a live server is set.
   return ['--local', ...argv.filter((arg) => LAUNCH_FLAGS.includes(arg))];
 }
@@ -119,11 +126,18 @@ function portHeld(port) {
   try { return heldHere(quiet('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fn'])); } catch { return false; }
 }
 
+function servedHere(port) {
+  try { return onlyHere(quiet('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fn'])); } catch { return false; }
+}
+
 async function main() {
   process.chdir(path.resolve(import.meta.dirname, '..'));
   if (!existsSync('.env.tv.local')) fail('Missing .env.tv.local. Copy .env.tv.example and fill it in (docs/tv/TOMORROW.md).');
   process.loadEnvFile('.env.tv.local');
   const env = process.env;
+  // In the browser nothing outside this computer is needed, so nothing listens for others.
+  const browser = process.argv.includes('--browser');
+  if (browser) Object.assign(env, { HOST_IP: '127.0.0.1', WS_HOST: '127.0.0.1' });
   for (const key of ['HOST_IP', 'OT_HOST']) if (!env[key]) fail(`Set ${key} in .env.tv.local.`);
   const ports = [env.TV_PORT || '8180', env.WS_PORT || '8090'];
   const otPorts = [...new Set([env.OT_LOGIN_PORT || '7171', env.OT_GAME_PORT || '7172'])];
@@ -134,6 +148,8 @@ async function main() {
   const checkHost = () => {
     const host = hostState(ports, ports.map(listeners), root);
     if (host.state === 'conflict') fail(host.message);
+    // The other way round is fine: a host for the TV serves this computer's browser as well.
+    if (host.state === 'running' && !browser && servedHere(ports[0])) fail('`npm run play` is running, and only this computer can open that. Stop it with Ctrl-C in its terminal, then run this again.');
     return host.state === 'running';
   };
   let other = null, ssh = null;
@@ -180,7 +196,7 @@ async function main() {
     }
     reblock();
   };
-  const toggle = process.platform === 'darwin' && env.TV_FIREWALL_TOGGLE === '1';
+  const toggle = !browser && process.platform === 'darwin' && env.TV_FIREWALL_TOGGLE === '1';
   const stop = (code) => { cleanup(); process.exit(code); };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => (server ? server.kill(signal) : stop(130)));
   process.on('exit', () => tunnel?.close()); // Also after fail().
@@ -201,7 +217,10 @@ async function main() {
 
   // 4. Dependencies and build.
   const installed = existsSync('node_modules/.package-lock.json') ? statSync('node_modules/.package-lock.json').mtimeMs : undefined;
-  if (needsInstall(statSync('package-lock.json').mtimeMs, installed)) loud('npm', ['ci']);
+  // npm ci would empty the folder a link points to, which belongs to another checkout.
+  const linked = lstatSync('node_modules', { throwIfNoEntry: false })?.isSymbolicLink();
+  if (linked) say('•', 'node_modules is a link to another folder; using it as it is.');
+  else if (needsInstall(statSync('package-lock.json').mtimeMs, installed)) loud('npm', ['ci']);
   else say('✓', 'Dependencies are current.');
   loud('npm', ['run', 'tv:build']);
 
@@ -220,7 +239,7 @@ async function main() {
   }
   const missingFirst = (text) => {
     if (!otherUp) fail(text);
-    say('!', `${text} You can play on ${other.name}: choose it under "Server" on the login screen.`);
+    say(browser ? '•' : '!', browser ? `${text} The game opens on ${other.name}.` : `${text} You can play on ${other.name}: choose it under "Server" on the login screen.`);
   };
   const otUp = async () => (await Promise.all(otPorts.map((p) => answers(env.OT_HOST, p)))).every(Boolean);
   const startOt = async () => {
@@ -231,7 +250,7 @@ async function main() {
     return up ? null : 'The game server did not start listening within a minute. Check `docker compose logs` in OT_COMPOSE_DIR.';
   };
   if (await otUp()) say('✓', `Game server is answering on ${env.OT_HOST}:${otPorts.join('/')}.`);
-  else if (!env.OT_COMPOSE_DIR) missingFirst(`Game server is not answering on ${env.OT_HOST}:${otPorts.join('/')}.${ssh ? ' It may be off.' : ' Start it, or set OT_COMPOSE_DIR in .env.tv.local.'}`);
+  else if (!env.OT_COMPOSE_DIR || browser && otherUp) missingFirst(`Game server is not answering on ${env.OT_HOST}:${otPorts.join('/')}.${ssh ? ' It may be off.' : ' Start it, or set OT_COMPOSE_DIR in .env.tv.local.'}`);
   else {
     const why = await startOt();
     if (why) missingFirst(why); else say('✓', 'Game server started.');
@@ -240,7 +259,7 @@ async function main() {
   // 6. macOS firewall. With TV_FIREWALL_TOGGLE=1, Node is allowed only while this host runs.
   const fw = '/usr/libexec/ApplicationFirewall/socketfilterfw';
   let firewallOn = false;
-  if (process.platform === 'darwin') {
+  if (process.platform === 'darwin' && !browser) {
     try {
       const globalState = quiet(fw, ['--getglobalstate']);
       firewallOn = globalState.includes('enabled');
@@ -253,9 +272,16 @@ async function main() {
   // load the fresh build and launch options. A TV that is off only warns.
   const flags = launchPlan(process.argv.slice(2));
   const openApp = async () => {
-    if (!flags) return;
+    if (!flags && !browser) return;
     let up = false;
     for (let i = 0; i < 30 && !(up = await reachable(env.HOST_IP, ports[0])); i++) await new Promise((r) => setTimeout(r, 1000));
+    if (browser) {
+      const address = `http://localhost:${ports[0]}`;
+      if (!up) { say('!', 'The page did not start. The lines above say why.'); return; }
+      say('🎮', `The game is at ${address}`);
+      if (!process.argv.includes('--no-launch')) spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [address], { stdio: 'ignore' }).on('error', () => {});
+      return;
+    }
     if (!up) { say('!', 'The TV host did not answer, so the game was not opened on the TV.'); return; }
     const run = (cmd, args) => new Promise((done) => {
       let out = '';

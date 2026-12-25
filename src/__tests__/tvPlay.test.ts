@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- plain ESM helper script without type declarations
-import { firewallWarning, hostState, isTVHost, launchPlan, needsInstall, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
+import { firewallWarning, hostState, isTVHost, launchPlan, needsInstall, onlyHere, parseListeners, updatePlan } from '../../scripts/tv-play.mjs';
 
 describe('tv:play decisions', () => {
+  it('knows a host that only this computer can open', () => {
+    expect(onlyHere('p1\nf12\nn127.0.0.1:8180')).toBe(true);
+    expect(onlyHere('p1\nf12\nn*:8180')).toBe(false);
+    expect(onlyHere('p1\nf12\nn127.0.0.1:8180\nf13\nn192.0.2.5:8180')).toBe(false);
+    expect(onlyHere('')).toBe(false);
+  });
   it('pulls only on a clean main', () => {
     expect(updatePlan('main', '')).toBeNull();
     expect(updatePlan('main', '?? telemetry.jsonl\n?? scripts/probe.ts')).toBeNull();
@@ -106,5 +112,6 @@ describe('tv:play decisions', () => {
     expect(launchPlan([])).toEqual(['--local']);
     expect(launchPlan(['--no-update', '--playtest', '--metrics'])).toEqual(['--local', '--playtest', '--metrics']);
     expect(launchPlan(['--playtest', '--no-launch'])).toBeNull();
+    expect(launchPlan(['--browser'])).toBeNull(); // npm run play: never the TV.
   });
 });

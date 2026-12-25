@@ -98,7 +98,7 @@ export function computeViewportZoom(screenWidth: number, screenHeight: number, a
  * recenter) re-read them *after* the renderer actually resized — a
  * plain `resize` listener would fire before the debounce settles.
  */
-export function bindViewportCover(app: Application): () => void {
+export function bindViewportCover(app: Application, pixelRatio?: () => number): () => void {
   let resizeRaf: number | null = null;
 
   const apply = (): void => {
@@ -126,9 +126,16 @@ export function bindViewportCover(app: Application): () => void {
     // visualViewport.resize fires liberally (URL-bar reveal, pinch) and
     // the cold-start path applies twice by design — skip the renderer
     // churn and the downstream recenters when nothing actually changed.
-    if (!sizeChanged && !positionChanged && !areaChanged && zoom === app.stage.scale.x) return;
+    // Another screen can have other pixels: a laptop's window moved to the TV.
+    const ratio = pixelRatio?.() ?? app.renderer.resolution, ratioChanged = ratio !== app.renderer.resolution;
+    if (!sizeChanged && !positionChanged && !areaChanged && !ratioChanged && zoom === app.stage.scale.x) return;
     playAreas.set(app, area);
-    if (sizeChanged) app.renderer.resize(w, h);
+    if (ratioChanged) {
+      app.renderer.resize(w, h, ratio);
+      // From 1920x1080 at 2 to 3840x2160 at 1 the canvas has as many pixels as before, and Pixi keeps the old size.
+      if (app.screen.width !== w || app.screen.height !== h) { app.renderer.resize(w, h + 1, ratio); app.renderer.resize(w, h, ratio); }
+    }
+    else if (sizeChanged) app.renderer.resize(w, h);
     // Keep the HiDPI backing store (canvas.width/height) mapped onto the
     // visual viewport in CSS pixels. This is explicit because renderer.resize
     // does not restore a CSS size that a host style previously removed.
@@ -165,6 +172,16 @@ export function bindViewportCover(app: Application): () => void {
   // visual viewport's size, in which case only `scroll` fires.
   window.visualViewport?.addEventListener('scroll', schedule);
 
+  // The window can keep its size on the other screen, and then no resize tells of it.
+  let screenQuery: MediaQueryList | null = null;
+  const screenChanged = (): void => { schedule(); watchScreen(); };
+  function watchScreen(): void {
+    screenQuery?.removeEventListener('change', screenChanged);
+    screenQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    screenQuery.addEventListener('change', screenChanged);
+  }
+  if (pixelRatio) watchScreen();
+
   apply();
   // Cold-start fixes: iOS (Safari and installed PWAs) can report a
   // stale viewport for a while after load — URL-bar/status-bar layout
@@ -184,6 +201,7 @@ export function bindViewportCover(app: Application): () => void {
     if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
     for (const t of settleTimers) clearTimeout(t);
     window.removeEventListener('pointerdown', onFirstTouch);
+    screenQuery?.removeEventListener('change', screenChanged);
     window.removeEventListener('resize', schedule);
     window.removeEventListener('orientationchange', schedule);
     window.visualViewport?.removeEventListener('resize', schedule);

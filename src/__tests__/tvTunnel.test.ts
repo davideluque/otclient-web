@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error -- plain ESM helper script without type declarations
-import { answers, createTunnel, sshArgs, sshHost, tunnelPorts } from '../../scripts/tv-tunnel.mjs';
+import { answers, createTunnel, heldHere, sshArgs, sshHost, tunnelPorts } from '../../scripts/tv-tunnel.mjs';
 
 const first = { host: '127.0.0.1', ports: ['7271', '7272'] };
 const second = { host: '127.0.0.1', loginPort: '7571', gamePort: '7575' };
@@ -82,6 +82,27 @@ describe('keeping it open', () => {
     expect(said.at(-1)).toContain('open again');
     tunnel.close();
     expect(started[2]!.kill).toHaveBeenCalled();
+  });
+
+  it('also replaces a tunnel of somebody else that breaks while its own one lives', async () => {
+    held.add('7571');
+    const tunnel = make();
+    const opening = tunnel.open(); up(started[0]!); await opening;
+    void tunnel.keep();
+    held.delete('7571');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(argsOf[1]).toContain('127.0.0.1:7571:127.0.0.1:7571');
+    expect(argsOf[1]).not.toContain('127.0.0.1:7575:127.0.0.1:7575');
+    up(started[1]!);
+    tunnel.close();
+    for (const ssh of started) expect(ssh.kill).toHaveBeenCalled();
+  });
+
+  it('counts only a program that listens on 127.0.0.1 or everywhere', () => {
+    expect(heldHere('p12\nf4\nn127.0.0.1:7571')).toBe(true);
+    expect(heldHere('p12\nf4\nn*:7571')).toBe(true);
+    expect(heldHere('p12\nf4\nn192.0.2.5:7571\nf5\nn[::1]:7571')).toBe(false);
+    expect(heldHere('')).toBe(false);
   });
 
   it('opens nothing after it was closed', async () => {

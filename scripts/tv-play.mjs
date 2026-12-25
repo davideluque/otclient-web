@@ -6,7 +6,7 @@ import { connect } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { secondServer } from './second-server.mjs';
-import { answers, createTunnel, sshHost, tunnelPorts } from './tv-tunnel.mjs';
+import { answers, createTunnel, heldHere, sshHost, tunnelPorts } from './tv-tunnel.mjs';
 
 /** Pull only on a clean main; anything else keeps the player's local work untouched. */
 export function updatePlan(branch, porcelain) {
@@ -116,7 +116,7 @@ function listeners(port) {
 
 /** Only whether a port is held; `listeners` also asks who holds it. */
 function portHeld(port) {
-  try { return quiet('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']) !== ''; } catch { return false; }
+  try { return heldHere(quiet('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fn'])); } catch { return false; }
 }
 
 async function main() {
@@ -204,6 +204,12 @@ async function main() {
   if (needsInstall(statSync('package-lock.json').mtimeMs, installed)) loud('npm', ['ci']);
   else say('✓', 'Dependencies are current.');
   loud('npm', ['run', 'tv:build']);
+
+  // The build takes a while: the tunnel may be gone again, or its first try failed.
+  if (tunnel?.missing().length) {
+    say('▶', 'Opening the SSH tunnel once more. Your key may ask for Touch ID.');
+    if (await tunnel.open()) { opened = true; say('✓', 'The SSH tunnel is open.'); }
+  }
 
   // 5. The game servers. One of them may be off: the other can still be played.
   let otherUp = false;

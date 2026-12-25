@@ -60,12 +60,16 @@ export function answers(host, port, quietMs = 1200) {
   });
 }
 
+/** From `lsof -Fn` of one port: whether 127.0.0.1 is taken. A program that listens on another address only leaves it free. */
+export const heldHere = (output) => output.split('\n').some((line) => /^n(127\.0\.0\.1|\*):/.test(line));
+
 /**
  * `listening(port)` tells whether a program on this computer holds a port. It
  * looks at the system, not at the port, so the game servers are left alone.
  */
 export function createTunnel({ host, ports, listening, say, start = spawn, wait = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); }) }) {
-  let child = null, closed = false;
+  const running = new Set(); // More than one when a tunnel somebody else opened broke later.
+  let closed = false;
   const missing = () => ports.filter((port) => !listening(port));
 
   /** Opens what is missing. False when ssh ended before it was open; its own words are on the screen then. */
@@ -73,10 +77,10 @@ export function createTunnel({ host, ports, listening, say, start = spawn, wait 
     if (!wanted.length || closed) return Promise.resolve(true);
     return new Promise((done) => {
       const ssh = start('ssh', sshArgs(host, wanted), { stdio: ['ignore', 'pipe', 'inherit'] });
-      child = ssh;
+      running.add(ssh);
       let out = '';
       ssh.stdout.on('data', (chunk) => { out += chunk; if (out.includes(OPEN)) done(true); });
-      const gone = () => { if (child === ssh) child = null; done(false); };
+      const gone = () => { running.delete(ssh); done(false); };
       ssh.once('error', gone);
       ssh.once('exit', gone);
     });
@@ -89,8 +93,7 @@ export function createTunnel({ host, ports, listening, say, start = spawn, wait 
       let tries = 0;
       while (!closed) {
         await wait(LOOK_MS);
-        // ssh is still there: it waits for the key or the network, or all is well.
-        if (closed || child) continue;
+        if (closed) return;
         const wanted = missing();
         if (!wanted.length) { tries = 0; continue; }
         say('↻', 'The SSH tunnel is gone; opening it again. Your key may ask for Touch ID on this computer.');
@@ -102,6 +105,6 @@ export function createTunnel({ host, ports, listening, say, start = spawn, wait 
       }
     },
     /** Ends only the ssh this run started. */
-    close() { closed = true; child?.kill(); child = null; },
+    close() { closed = true; for (const ssh of running) ssh.kill(); running.clear(); },
   };
 }

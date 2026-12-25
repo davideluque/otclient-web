@@ -1,6 +1,6 @@
 # Status
 
-Handover of 24 December 2026, with the owner's new order of the same day. Each session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the exact wish, what is known, and how to check it on the TV.
+Handover of 25 December 2026, at the start of a break the owner asked for. **Nothing is running.** Go on only when the owner writes, with "What is next" below. Each session starts here, then reads [CONTROLS.md](tv/CONTROLS.md), the repo's CLAUDE.md and the open issues. Each issue holds the exact wish, what is known, and how to check it on the TV.
 
 This file is public. Private paths, addresses and accounts stay out of it.
 
@@ -30,23 +30,27 @@ The game moves to the real Tibia world on a Canary server. The goal: start the c
 2. Every unknown packet is noted with the one before it, and a missing picture shows a placeholder
 3. A second server on the login screen (`OT2_HOST`, [QUICK_START.md](tv/QUICK_START.md))
 4. The question window and the quest log with the controller
-5. A play test of everything on the list below, and a long session: done on 24 December, see "The Canary server"
+5. `tv:play` opens the SSH tunnel itself (`TV_SSH_HOST`), and starts when only one of the two servers answers (#889). Not tested on a Mac or with a Touch ID key
+6. Paladins wear a quiver, with the arrows left under the bars (#885)
+7. A play test of everything on the list below, and a long session: done on 24 December, see "The Canary server"
 
 Walking, fighting, spells, looting, shop, bank, depot, boat, quest log and chat must all work.
 
-**Step 3. The old list, where it stopped**
+**Step 3. The old list: under way**
 
-Built, and merging one after another, because every merge needs a fresh run of CI. Each branch stands on the one before it; `login-music`, `message-spot` and `quiver` stand on main.
+Done and on main: the login music (#835) and the keyboard's own buttons (#836).
 
-6. `login-music` (#835, pull request #884), `message-spot` (#853, #886), `keyboard` (#836)
-7. `quiver` (#885, belongs to Canary), then `amount-line` (#857)
-8. After `keyboard`: `spell-lists` and `hotkeys-panel` (#834), `character-menu` (#854), `quick-phrases` (#508 and #855), `map-markers` (#856)
+## What is next
 
-Still to build:
+In this order. Every merge needs a fresh run of CI, so they go one after another: bring the branch up to date with main, wait for green, squash merge, then move the next branch onto main.
 
-13. #858 Play on a computer with a controller, with a page for friends in English and Spanish
-14. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder
-15. #842 Sound effects, last of everything
+1. #886 `message-spot` (#853, small): one browser test failed in CI, "a tap on L2 and L1 steps through the targets". Not looked into yet: find out whether the change or the timing of the test is at fault.
+2. Canary, what is left (small): fill the quiver, shoot it empty, reconnect with it worn, and the blue and red quivers on the running server. Buy arrows first. So far only unit tests cover these. The test paladin still stands in the sewers of Thais among rats, unharmed, and holds its test account: log it out first, or use the other test account.
+3. `amount-line` (#857, small): built and reviewed. Look at the picture with L2 / R2 at TV size, then open the pull request. Move it with `git rebase --onto origin/main <base>`, where the base is `6b07ae0b`, the last commit of `quiver` below it.
+4. The stack on `keyboard`, each on the one before it (medium, all built): `spell-lists`, `hotkeys-panel` (#834), `character-menu` (#854), `quick-phrases` (#508, #855), `map-markers` (#856). Move the first one with the base `669a1cab`, and after each squash merge the next one with the last commit of the branch before it. Run once more before merging: `TV layout and focus` on `quick-phrases` (the panel touched the chat by 3 pixels; made narrower, not measured again), and `e2e-map` on `map-markers` (the marker editor moved).
+5. `computer-play` (#858, medium), on top of that stack: written and reviewed, unit tests pass. Still to do: the browser tests `e2e-any-controller`, pictures at 1366×625, 1024×600 and 1280×720, a changelog entry, a link to `docs/play-with-a-controller.md` from the README, and a test in WebKit. Real Edge, Safari and real controllers cannot be tested here: say so.
+6. The rest of #862 (large): general code out of `src/lib/jamera`, the last version checks into the profile, `net/8.6/shopProtocol.ts` without its import from 7.6, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
+7. #842 Sound effects (small), last of everything.
 
 **Not now**
 
@@ -56,7 +60,8 @@ Still to build:
 
 ## Open pull requests
 
-- #884, #886 and `keyboard`: see step 3. They merge by themselves when CI is green; bring the next one up to date with main after each merge.
+- #886 `message-spot`: a browser test failed, see "What is next". It does not merge by itself.
+- The built branches without a pull request are listed there too.
 - #842 `sound-effects`: quiet sound effects (#822). Draft, ready. **Merge last of everything.**
 - #830 `perf-scenes` and #843 `speed-check`: measuring tools (#798). Not now. Take the draw order change out of #830 before merging; #843 comes after it.
 
@@ -105,7 +110,7 @@ npm run tv:play                             # on the Mac: build, serve and open 
 ## The Canary server
 
 - Its repository is `davideluque/otserver-canary`. What a client must do differently there is in its `docs/ardora/canary-profile.md`, with recorded messages next to it. A fault of that server is an issue there, never in the original project.
-- It listens only on its own machine: login on port 7571, game on 7575. From another computer, use an SSH tunnel.
+- It listens only on its own machine: login on port 7571, game on 7575. From another computer, `tv:play` opens an SSH tunnel.
 - On a development machine: `OT_HOST=127.0.0.1 OT_LOGIN_PORT=7571 OT_GAME_PORT=7575 WS_HOST=127.0.0.1 WS_PORT=8095 npm run proxy`, then `npm run dev` with `VITE_CLIENT_VERSION=860` and `VITE_SECOND_SERVER="Canary|860-canary|8095"`, and choose Canary on the login screen.
 - On the TV: [QUICK_START.md](tv/QUICK_START.md), "Choose between two servers".
 - After "hi" its NPCs hear only speech meant for them (kind 4). The talk panel speaks that way, so nobody else reads your bank business. What is typed in the chat near an NPC goes out both ways: aloud, and to the NPC.
@@ -114,7 +119,7 @@ npm run tv:play                             # on the Mac: build, serve and open 
 - Seen working there with the controller on 24 December: log in, stairs, ladders and doors, fight and loot, eat, spells, outfit, bags, shop (sell and buy), bank, the depot, private messages, a friend online, a trade between two players, writing and reading a book, a quest and the quest log, the boat to Carlin and back, dying and coming back, a mana potion, sleeping in a bed. A session of 32 minutes with 67 kills went through a restart of the server: the character was back after 46 seconds without a press, with no unknown packet and steady memory.
 - Paladins there wear a quiver in the right hand (#885). The client keeps it open in the background, because the server only tells what is in an open container, and shows the arrows left under the bars.
 - Its beds are listed in the profile (`beds`), because the converted set comes from another server. Going to bed logs the character out, and the client does not reconnect then: that would wake the character. Training counts from 10 minutes on.
-- More than five quick connections from one address are blocked for three seconds, and more than 25 packets a second end the connection.
+- The server limits quick connections and packets. A test that is faster than a player gets cut off.
 
 ## How work gets merged
 
@@ -139,8 +144,9 @@ A fault of the game server is written as an issue in the server's own repository
 - ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done.
 - Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.
 - Important server messages wait for each other in one spot. Refusals such as "You are exhausted" are dropped while one shows.
-- Create: a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls. In a container it takes everything.
-- Markers on the large map are saved on the device for each character. The marks a server sends are not shown yet.
+- Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls. In a container it takes everything.
+- Markers on the large map (`map-markers`) are saved on the device for each character. The marks a server sends are not shown yet.
+- The ports of the SSH tunnel open on 127.0.0.1 only. The machine's name stays in `.env.tv.local`.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.
 - Many chat tabs wrap to two rows instead of one long row.
 - A fight means: a target, a monster within three tiles, or damage in the last five seconds.

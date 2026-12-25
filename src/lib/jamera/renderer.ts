@@ -1,4 +1,4 @@
-import { Container, Graphics, RenderTexture, Sprite, type Texture } from 'pixi.js';
+import { Container, RenderTexture, type Sprite, type Texture } from 'pixi.js';
 import type { Application } from 'pixi.js';
 import {
   buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture, lightContentKey,
@@ -34,6 +34,7 @@ import {
 import { directionFromStepDelta } from '../player';
 import { TILE_SIZE } from '../../constants';
 import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/region';
+import { EffectSprites } from '../render/effectSprites';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
 import { CreatureSprites, GLIDE_PAD, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
@@ -106,7 +107,7 @@ export function bindRenderer(
   let root: Container | null = null;
   /** After a texture was let go: Pixi binds every one its old list names, also those no sprite shows any more. */
   function forgetDrawList(): void {
-    if (root?.renderGroup) root.renderGroup.structureDidChange = true;
+    for (const group of [root?.renderGroup, effectSprites.container.renderGroup]) if (group) group.structureDidChange = true;
   }
   // Deepest first, with both tiles and creatures sharing each floor's
   // perspective offset. A roof therefore covers everything below it.
@@ -126,11 +127,9 @@ export function bindRenderer(
   let plateLayer: Container | null = null;
   // A newly visible floor needs its creatures even when they stand still.
   let tileLayoutRev = 0;
-  // Combat effects (magic effects, target square). Persistent like the
-  // bubble layer — tiles/creatures/light insert themselves below it —
-  // but its children are transient: rebuilt every frame while any
-  // effect is live, which is rare and brief.
-  let effectsLayer: Container | null = null;
+  // Persistent like the bubble layer; tiles, creatures and light insert
+  // themselves below it.
+  const effectSprites = new EffectSprites();
   // Light overlay (multiply-blended) above tiles + creatures. The
   // RenderTexture, bubble pool, and mask persist across rebuilds —
   // buildIlluminationOverlay resizes/recycles them.
@@ -242,15 +241,13 @@ export function bindRenderer(
     visit: (use: (texture: Texture, priority: SheetPriority) => void) => {
       for (const [z, floor] of floors) floor.visitTextures((texture, x, y) => use(texture, tilePriority(x, y, z)));
       creatureSprites.visitTextures((texture) => use(texture, SheetPriority.Visible));
-      for (const child of effectsLayer?.children ?? []) {
-        if (child instanceof Sprite) use(child.texture, SheetPriority.Visible);
-      }
+      effectSprites.visitTextures((texture) => use(texture, SheetPriority.Visible));
     },
     posesMissing: () => creatureSprites.posesMissing(),
     texturesReady: (textures) => {
       for (const floor of floors.values()) floor.refreshTextures(textures);
       creatureSprites.refreshTextures(textures);
-      if (effectsLayer) refreshSprites(effectsLayer, textures);
+      refreshSprites(effectSprites.spriteParent, textures);
     },
     texturesGone: forgetDrawList,
     posesReady: () => {
@@ -361,13 +358,9 @@ export function bindRenderer(
   /**
    * Repaint the effects layer for this frame: every live magic effect
    * at its current animation phase, plus the attack-target square.
-   * Children are rebuilt wholesale — a handful of sprites for well
-   * under a second at a time. Sprite textures come from the memoised
-   * atlas.get, so destroy() here never touches shared GPU resources.
    */
   const drawEffects = (now: number): void => {
-    if (!effectsLayer) return;
-    for (const child of effectsLayer.removeChildren()) child.destroy();
+    effectSprites.begin();
 
     for (const e of world.magicEffects) {
       if (e.z !== world.playerZ) continue;
@@ -388,10 +381,7 @@ export function bindRenderer(
           if (!id) continue;
           const texture = atlas.get(id);
           if (!texture) continue;
-          const sprite = new Sprite(texture);
-          sprite.x = (e.x - w) * TILE_SIZE - displacement.x;
-          sprite.y = (e.y - h) * TILE_SIZE - displacement.y;
-          effectsLayer.addChild(sprite);
+          effectSprites.sprite(texture, (e.x - w) * TILE_SIZE - displacement.x, (e.y - h) * TILE_SIZE - displacement.y);
         }
       }
     }
@@ -414,10 +404,11 @@ export function bindRenderer(
       if (!texture) continue;
       const u = shotProgressAt(now, s.startedAt);
       const displacement = readPixelDisplacement(thing);
-      const sprite = new Sprite(texture);
-      sprite.x = (s.fromX + (s.toX - s.fromX) * u) * TILE_SIZE - displacement.x;
-      sprite.y = (s.fromY + (s.toY - s.fromY) * u) * TILE_SIZE - displacement.y;
-      effectsLayer.addChild(sprite);
+      effectSprites.sprite(
+        texture,
+        (s.fromX + (s.toX - s.fromX) * u) * TILE_SIZE - displacement.x,
+        (s.fromY + (s.toY - s.fromY) * u) * TILE_SIZE - displacement.y,
+      );
     }
 
     for (const [creatureId, square] of world.creatureSquares) {
@@ -426,11 +417,9 @@ export function bindRenderer(
       // Follow the creature through its glide, not its logical tile —
       // renderPosFor is the same interpolation the creature sprite uses.
       const p = renderPosFor(target, now);
-      const g = new Graphics();
-      g.rect(p.x * TILE_SIZE + 1, p.y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2)
-        .stroke({ color: tibiaColorToHex(square.color), width: 2 });
-      effectsLayer.addChild(g);
+      effectSprites.square(tibiaColorToHex(square.color), p.x * TILE_SIZE, p.y * TILE_SIZE);
     }
+    effectSprites.end();
   };
 
   /** Timed effects can outlast the 7.6 default. */
@@ -571,8 +560,7 @@ export function bindRenderer(
       root.addChild(floorsRoot);
       plateLayer = new Container();
       root.addChild(plateLayer);
-      effectsLayer = new Container();
-      root.addChild(effectsLayer);
+      root.addChild(effectSprites.container);
       root.addChild(combatTexts.getContainer());
       if (bubbles) root.addChild(bubbles.getContainer());
       onWorldRoot?.(root, now => {
@@ -866,6 +854,7 @@ export function bindRenderer(
     movables = [];
     playback.clear();
     combatTexts.destroy();
+    effectSprites.destroy();
     bubbles?.destroy();
     window.removeEventListener('resize', onResize);
     window.removeEventListener(VIEWPORT_EVENT, onResize);
@@ -876,7 +865,6 @@ export function bindRenderer(
       root = null;
       floors.clear();
       plateLayer = null;
-      effectsLayer = null;
     }
   };
 }

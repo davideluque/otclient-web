@@ -210,6 +210,38 @@ describe('ContainerManager', () => {
     expect(manager.isClosing(0)).toBe(false);
   });
 
+  it('no longer shows a window from the moment it is asked to close (#891)', () => {
+    const manager = new ContainerManager();
+    const bag = { containerId: 0, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] };
+    const drawn: number[][] = [];
+    manager.open(bag);
+    manager.open({ ...bag, containerId: 1 });
+    manager.subscribe(() => drawn.push(manager.shown.map(c => c.id)));
+    manager.markClosing(0);
+    manager.markClosing(0);
+    expect(drawn).toEqual([[1]]);
+    // Sent before the server read the close: the window still goes.
+    manager.open(bag);
+    expect(manager.shown.map(c => c.id)).toEqual([1]);
+    manager.close(0);
+    manager.open(bag);
+    expect(manager.shown.map(c => c.id)).toEqual([0, 1]);
+  });
+
+  it('does not show a replacement that was asked for before the close (#891)', () => {
+    const manager = new ContainerManager();
+    const bag = (containerId: number) => ({ containerId, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] });
+    for (let id = 0; id <= 15; id++) manager.open(bag(id));
+    expect(manager.nextFreeId()).toBe(0);
+    manager.markClosing(0);
+    manager.open(bag(0));
+    expect(manager.shown.map(c => c.id)).not.toContain(0);
+    // Asked for after the close, it is a new window.
+    expect(manager.nextFreeId()).toBe(0);
+    manager.open(bag(0));
+    expect(manager.shown.map(c => c.id)).toContain(0);
+  });
+
   it('knows a replaced window by what was asked for last (#800)', () => {
     const manager = new ContainerManager();
     for (let id = 0; id <= 15; id++) manager.open({ containerId: id, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] });

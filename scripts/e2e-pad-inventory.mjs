@@ -221,6 +221,39 @@ for (const delay of [0, 130]) test('opening the inventory leaves open bags alone
   await expect(windows).toHaveCount(0);
 });
 
+// #891: the server needs a moment to answer. No frame may show the bag at the left meanwhile.
+test('closing the inventory never shows its bags in the game', async ({page}) => {
+  await enter(page, 130);
+  const screen = page.locator('.inventory-screen');
+  await page.evaluate(() => {
+    window.framesWithBags = 0;
+    const look = () => {
+      if ([...document.querySelectorAll('.container-pane .window')].some(el => el.getClientRects().length)) window.framesWithBags++;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const seen = () => page.evaluate(() => window.framesWithBags);
+  await page.waitForTimeout(1500); // A new session first closes what the last one left open.
+  await page.evaluate(() => { window.sentToGame.length = 0; });
+  const closes = () => page.evaluate(() => window.sentToGame.filter(opcode => opcode === 0x87).length);
+  // The bag is open.
+  await tap(page,TOUCHPAD);
+  await expect(screen.locator('.inv-section').last().locator('.inv-item')).toHaveCount(3);
+  await tap(page,TOUCHPAD);
+  await expect(screen).toHaveCount(0);
+  await page.waitForTimeout(700);
+  expect(await seen()).toBe(0);
+  expect(await closes()).toBe(1);
+  // The bag is still on its way.
+  await tap(page,TOUCHPAD);
+  await tap(page,TOUCHPAD);
+  await expect(screen).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(await seen()).toBe(0);
+  expect(await closes()).toBe(2);
+});
+
 test('a controller without L2 and R2 chooses how much of a pile from More (#781)', async ({page}, info) => {
   await enter(page);
   await page.evaluate(async () => {

@@ -46,6 +46,11 @@ export class ContainerManager {
     return [...this.containers.values()].filter(c => !this.isHidden(c.id)).sort((a, b) => a.id - b.id);
   }
 
+  /** The windows to draw: those of `list` that are not on their way out. */
+  get shown(): OpenContainer[] {
+    return this.list.filter(c => !this.isClosing(c.id));
+  }
+
   get(id: number): OpenContainer | undefined {
     return this.containers.get(id);
   }
@@ -119,8 +124,9 @@ export class ContainerManager {
    */
   open(event: ContainerOpenEvent): void {
     this.pendingOpenIds.delete(event.containerId);
-    this.closingIds.delete(event.containerId);
     const asked = this.asked.get(event.containerId);
+    // Answers come in order: a window described again before the close is answered still goes.
+    if (asked) this.closingIds.delete(event.containerId);
     this.asked.delete(event.containerId);
     const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
     this.containers.set(event.containerId, {
@@ -219,10 +225,14 @@ export class ContainerManager {
 
   /**
    * Call when a close for this window is sent. Until the server answers the
-   * window is still listed, but nobody should build on it: it is about to go.
+   * window is still listed, but nobody should build on it: it is about to go,
+   * and no longer `shown` (#891).
    */
   markClosing(id: number): void {
-    if (this.containers.has(id)) this.closingIds.add(id);
+    if (!this.containers.has(id) || this.closingIds.has(id)) return;
+    this.closingIds.add(id);
+    this.asked.delete(id); // Asked before the close: that answer goes with the window.
+    this.notify(id);
   }
 
   /** Open, or asked for and not answered yet. */

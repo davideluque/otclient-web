@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadBindings } from '../lib/gamepad/bindings';
 import { resetButtonNames, setDetectedPad, setFamilyChoice, slotCombo } from '../lib/gamepad/buttonNames';
+import { buttonFor } from '../lib/gamepad/editor';
 import { closeDialog } from '../lib/gamepad/focus';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { createControllerHUD, setLabels } from '../lib/gamepad/hud';
@@ -228,7 +229,7 @@ describe('a held set', () => {
   });
 });
 
-describe('the full layout (Create)', () => {
+describe('the full layout (L1 + Create)', () => {
   const area = (panel: ReturnType<typeof openPadLayout>, name: string) =>
     [...panel.el.querySelectorAll<HTMLElement>('[data-area="' + name + '"] h3, [data-area="' + name + '"] li, [data-area="' + name + '"] p')]
       .map(el => el.textContent);
@@ -242,7 +243,7 @@ describe('the full layout (Create)', () => {
     expect(area(panel, 'rdir')).toEqual(['Right stick', '↑ Face north', '→ Face east', '↓ Face south', '← Face west', 'With L2 · Walk diagonally']);
     expect(area(panel, 'dpad')).toEqual(['D-pad · Left stick', 'Walk', 'Two D-pad directions · Walk diagonally']);
     expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Next target', 'Hold · Stop attacking', 'L1 + L3 · Inventory']);
-    expect(area(panel, 'centre')).toContain('Create · This layout');
+    expect(area(panel, 'centre')).toEqual(expect.arrayContaining(['Create · Chat, hold Quick phrases', 'L1 + Create · List of controls']));
     expect(document.activeElement?.textContent).toBe('Close');
     panel.close();
   });
@@ -254,7 +255,7 @@ describe('the full layout (Create)', () => {
     expect(area(panel, 'lstick')).toEqual(['LS', 'Press · Stop attacking', 'Hold · —', 'LB + LS · Stop attacking']);
     expect(area(panel, 'cross')[0]).toBe('A');
     expect(area(panel, 'rdir')).toContain('With LT · Walk diagonally');
-    expect(area(panel, 'centre')).toContain('View · This layout');
+    expect(area(panel, 'centre')).toContain('LB + View · List of controls');
     expect(area(panel, 'centre').some(line => line.startsWith('Touchpad'))).toBe(false);
     setFamilyChoice('playstation');
     expect(area(panel, 'cross')[0]).toBe('✕');
@@ -304,18 +305,45 @@ describe('the one-time spell sets tip', () => {
   });
 
   it('the HUD words it with the pad in use', () => {
-    const hud = createControllerHUD();
-    hud.update(0, loadBindings(), () => 0, 0);
+    const words = loadBindings(), gestures = defaultGestures(false);
+    const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
+    hud.update(0, words, () => 0, 0);
     const box = hud.el.querySelector<HTMLElement>('.controller-hud-tip')!;
     expect(box.hidden).toBe(true);
     hud.tip(true);
     expect(box.hidden).toBe(false);
-    expect(box.textContent).toBe('Hold L1 or L2 (or both) for more spells. Create shows the full layout.');
+    expect(box.textContent).toBe('Hold L1 or L2 (or both) for more spells. L1 + Create shows the full layout.');
     setDetectedPad(XBOX);
-    hud.update(0, loadBindings(), () => 0, 1);
-    expect(box.textContent).toBe('Hold LB or LT (or both) for more spells. View shows the full layout.');
+    hud.update(0, words, () => 0, 1);
+    expect(box.textContent).toBe('Hold LB or LT (or both) for more spells. LB + View shows the full layout.');
     hud.tip(false);
     expect(box.hidden).toBe(true);
+    hud.destroy();
+  });
+
+  it('looks up the controls shortcut again when the tip returns', () => {
+    const words = loadBindings(), gestures = defaultGestures(false);
+    const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
+    const box = hud.el.querySelector('.controller-hud-tip')!;
+    gestures.l1Create.press = 'action:inventory';
+    gestures.l1R3.press = 'action:controls';
+    hud.tip(true);
+    expect(box.textContent).toContain('L1 + R3 shows the full layout.');
+    hud.tip(false);
+    gestures.l1R3.press = '';
+    gestures.r3.hold = 'action:controls';
+    hud.tip(true);
+    expect(box.textContent).toContain('Hold R3 for the full layout.');
+    hud.tip(false);
+    gestures.r3.hold = '';
+    words[6] = 'action:controls';
+    hud.tip(true);
+    expect(box.textContent).toContain('L1 + ✕ shows the full layout.');
+    hud.tip(false);
+    words[6] = '';
+    hud.tip(true);
+    expect(box.textContent).toContain('Settings → Controller → See all the controls');
+    expect(box.textContent).not.toContain('L1 + Create');
     hud.destroy();
   });
 });

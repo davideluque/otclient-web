@@ -15,7 +15,7 @@ async function enterGame(page, tv) {
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.game-menu-btn')).toBeAttached(); // A pad hides it: Options opens the menu.
 }
-const withPad = ['Skills','Inventory','Map','Outfit','Battle','Focus next pane','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
+const withPad = ['Character','Inventory','Map','Battle','Focus next pane','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('every entry fits on one TV screen and answers the controller at ' + width, async ({page}, info) => {
@@ -36,7 +36,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await expect(menu).toBeVisible();
       await expect(menu.locator('button:visible')).toHaveText(withPad);
       await expect(menu.locator('.tv-build-stamp')).toHaveText('Build 0123456789ab · 2026-12-23T12:34:56.789Z');
-      await expect(focused).toHaveText('Skills');
+      await expect(focused).toHaveText('Character');
       await expect(menu.locator('.gp-hints')).toHaveText('✕Select○Back');
       await expect(page.locator('.tv-button-guide')).toBeHidden();
       const box = await menu.boundingBox();
@@ -55,6 +55,18 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,9);
     for (const name of withPad.slice(1)) { await tapStick(page,13); await expect(focused).toHaveText(name); }
     await tap(page,1);
+    // Character has its own entries. Circle comes back to it, Options closes everything.
+    await tap(page,9);
+    await select(page,'.game-menu-pane.open','Character');
+    await expect(menu.locator('button:visible')).toHaveText(['Look at yourself','Outfit','Skills']);
+    await expect(menu.locator('.gp-title')).toHaveText('Character');
+    await expect(focused).toHaveText('Look at yourself');
+    await page.screenshot({path:info.outputPath('menu-character-'+width+'.png')});
+    await tap(page,1);
+    await expect(focused).toHaveText('Character');
+    await tap(page,0);
+    await tap(page,9);
+    await expect(menu).toBeHidden();
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Changelog');
     await expect(page.locator('.changelog-pane')).toBeVisible();
@@ -70,7 +82,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     const menu = page.locator('.game-menu-pane');
     await page.locator('.game-menu-btn').click();
     await expect(menu.locator('button:visible')).toHaveText(
-      ['Skills','Inventory','Map','Outfit','Battle','Chat','VIP','Touch spells','Settings','Full screen','Changelog','Log out']);
+      ['Character','Inventory','Map','Battle','Chat','VIP','Touch spells','Settings','Full screen','Changelog','Log out']);
     await expect(menu.locator('.gp-hints')).toBeHidden();
     await expect(menu.locator('button:focus')).toHaveCount(0);
     expect(await menu.evaluate(pane => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < 44).length)).toBe(0);
@@ -81,6 +93,12 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await page.mouse.click(20,height/2);
     await expect(menu).toBeHidden();
     await page.locator('.game-menu-btn').click();
+    // Character's own entries, and back with a real click: nothing may lie over the button.
+    await menu.getByRole('button',{name:'Character'}).click();
+    await expect(menu.locator('.game-menu-list button:visible')).toHaveText(['Look at yourself','Outfit','Skills']);
+    await page.screenshot({path:info.outputPath('menu-character-'+width+'x'+height+'.png')});
+    await menu.getByRole('button',{name:'Back to the menu'}).click();
+    await expect(menu.locator('.gp-title')).toHaveText('Menu');
     await menu.getByRole('button',{name:'Touch spells'}).click();
     await expect(page.locator('.spell-customizer')).toBeVisible();
   });
@@ -99,6 +117,7 @@ for (const [width, height] of [[390,844], [320,640], [844,390]]) {
       expect(rows.length).toBeGreaterThan(9);
       for (const [tall, text] of rows) { expect(tall).toBeGreaterThanOrEqual(44); expect(text).toBeGreaterThanOrEqual(16); }
       await page.screenshot({path:info.outputPath('menu-big-screen-'+size+'-'+width+'x'+height+'.png')});
+      await menu.getByRole('button',{name:'Character'}).click();
       await menu.getByRole('button',{name:'Skills'}).click();
       await expect(menu).toBeHidden();
     }

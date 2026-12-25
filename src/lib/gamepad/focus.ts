@@ -200,7 +200,7 @@ function isTextField(item: HTMLElement): item is HTMLInputElement | HTMLTextArea
 // focus to a temporary accessible button and draw the ring on the field.
 const representedField = new WeakMap<HTMLElement, HTMLElement>();
 
-function focusFromPad(scope: HTMLElement, item: HTMLElement) {
+export function focusFromPad(scope: HTMLElement, item: HTMLElement) {
   if (!isTextField(item)) { item.focus(); return; }
   if (document.activeElement instanceof HTMLElement && representedField.get(document.activeElement) === item) return;
 
@@ -280,18 +280,18 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
     item.dispatchEvent(new Event('input', { bubbles: true }));
   } else {
     adjusting = null;
-    const row = item.closest('.pad-key-row');
+    const row = item.closest('.pad-key-row,[data-pad-row]');
     if (row && index >= 0) {
       const horizontal = action === Direction.East || action === Direction.West;
       const adjacent = action === Direction.North ? row.previousElementSibling : row.nextElementSibling;
       const candidates = horizontal ? items.filter(key => key.parentElement === row)
         : items.filter(key => key === item || key.parentElement === adjacent);
       const next = neighbour(candidates.map(key => key.getBoundingClientRect()), candidates.indexOf(item), action);
-      candidates[next].focus();
+      if (fromPad) focusFromPad(scope, candidates[next]); else candidates[next].focus();
       follow(candidates[next]);
       return;
     }
-    const next = neighbour(items.map(item => rowOf(item).getBoundingClientRect()), index, action, scope.classList.contains('phrase-grid'));
+    const next = neighbour(items.map(item => rowOf(item).getBoundingClientRect()), index, action);
     if (vertical && (next === index || items.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
     if (fromPad) focusFromPad(scope, items[next]); else items[next].focus();
     follow(items[next]);

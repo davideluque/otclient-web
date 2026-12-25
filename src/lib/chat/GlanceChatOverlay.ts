@@ -100,8 +100,8 @@ function ensureStyles(): void {
     /* Big screen (#693, #808): plain lines on a soft shade in the corner, at most seven rows high. The lines fill it from
        the bottom, and the first that does not fit whole wraps to a next column, out of sight. */
     .tv-layout .chat-glance-stack {
-      left: max(var(--game-inset-left, 0px), calc(20 * var(--gp-u))); bottom: max(var(--game-inset-bottom, 0px), calc(20 * var(--gp-u))); top: auto;
-      box-sizing: border-box; width: max(200px, 410 * var(--gp-u)); max-width: 50vw; padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
+      left: var(--glance-left); bottom: max(var(--game-inset-bottom, 0px), calc(20 * var(--gp-u))); top: auto;
+      box-sizing: border-box; width: var(--glance-width); max-width: none; padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
       background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
       font: 600 max(13px, 18 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
       flex-wrap: wrap; max-height: calc(9.1em + 32 * var(--gp-u)); overflow: hidden; contain: layout paint;
@@ -112,6 +112,8 @@ function ensureStyles(): void {
     /* Play goes on under a panel, but its lines would stick out from behind it. */
     .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }
     .tv-layout.chat-fades .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
+    /* Quick phrases: read what the others say while you answer. */
+    .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
     .tv-layout .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }
     .tv-layout .chat-glance-msg, .tv-layout .chat-glance-msg.faded, .tv-layout .chat-glance-msg.persistent {
       background: none; color: var(--gp-text); border-radius: 0; box-sizing: border-box; padding: 0 calc(14 * var(--gp-u)) 0 0; line-height: inherit; opacity: 1; backdrop-filter: none;

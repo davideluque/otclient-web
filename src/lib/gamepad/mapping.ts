@@ -17,7 +17,7 @@ export interface Snapshot {
 }
 export type Mode = 'game' | 'ui' | 'pane';
 export type PaneAction = 'pane:use'|'pane:move'|'pane:take'|'pane:options'|'pane:close'|'pane:leave'|'pane:up'|'pane:take-all';
-export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'phrases' | 'sheet' | 'next' | 'stop'
+export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'full-chat' | 'sheet' | 'next' | 'stop'
   | 'hold-cross' | 'hold-circle' | 'close-container' | 'previous' | 'loot' | 'focus-pane' | 'quick-chat' | 'inventory' | 'map' | PaneAction | {paneMove:Direction}
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
@@ -84,7 +84,12 @@ export function transferPaneFocus(prev: Mapping, snapshot: Snapshot, now: number
     if (pressed.has(button)) panePress[button] = {key:button, since:now, finished:true};
   }
   const blockDirection = cardinals.some(button => pressed.has(button));
-  return {...prev, pressed, panePress, direction:null, blockDirection, repeatAt:0};
+  // Create has a tap and a hold in the world: what is down now belongs to neither.
+  const down = {...prev.gestures?.down};
+  delete down.create;
+  const gestures = {rightDirection:null, bindings:[], ...prev.gestures,
+    down: pressed.has('create') ? {...down, create:{key:'create' as const, since:now, finished:true}} : down};
+  return {...prev, pressed, panePress, gestures, direction:null, blockDirection, repeatAt:0};
 }
 
 /**
@@ -277,9 +282,11 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   }
   let actions: Action[] = [];
   const edge = (b: Button) => !transition && pressed.has(b) && !prev.pressed.has(b);
-  const allowGesture = !transition && mode !== 'ui' && !pressed.has('options') && !pressed.has('create');
+  const allowGesture = !transition && mode !== 'ui' && !pressed.has('options');
+  // In a container Create takes everything.
+  const takesAll = mode === 'pane' && !pressed.has('l1') && edge('create');
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
-  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs);
+  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, takesAll);
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
   const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture, now);
@@ -336,7 +343,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       repeatAt = now + (direction !== prev.direction ? 380 : 150);
     }
   } else if (edge('options')) actions.push('menu');
-  else if (edge('create')) actions.push(pressed.has('l1') ? 'phrases' : mode === 'pane' ? 'pane:take-all' : 'sheet');
+  else if (takesAll) actions.push('pane:take-all');
   else {
     if (mode === 'pane' && direction !== null && !blockDirection && (direction !== prev.direction || now >= repeatAt)) {
       actions.push({paneMove:direction});
@@ -394,7 +401,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   }
   if (walk !== null && look !== null) actions = faceBeforeCast(actions, look);
   const opensOverlay = actions.some(action => typeof action === 'object' && 'cast' in action && parseHotkey(action.cast).ask)
-    || actions.includes('phrases') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
+    || actions.includes('full-chat') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
   return { panePress, holding, leftBlocked, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };

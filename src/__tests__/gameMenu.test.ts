@@ -82,3 +82,26 @@ it('opens the selected entry when Select is clicked, and selects one first if no
   expect(opened).toBe(1);
   menu.destroy();
 });
+
+it('shows the entries behind an entry in its place, and goes back to it', () => {
+  document.documentElement.className = 'pad-input';
+  let worn = 0;
+  const menu = createGameMenu([item('Map','a'), {label:'Character', group:'a', items:[{label:'Outfit', onSelect: () => { worn++; }}, {label:'Skills', on: () => true}]}]);
+  const names = () => entries(menu.el).map(b => b.textContent);
+  const pick = (label: string) => entries(menu.el).find(b => b.textContent === label)!.click();
+  menu.open();
+  pick('Character');
+  expect(names()).toEqual(['Outfit','Skills']);
+  expect(menu.el.querySelector('.gp-title')?.textContent).toBe('Character');
+  expect(entries(menu.el)[1].getAttribute('aria-pressed')).toBe('true');
+  menu.el.querySelector<HTMLElement>('[data-pad-back]')!.click();
+  expect(names()).toEqual(['Map','Character']);
+  expect(document.activeElement?.textContent).toBe('Character');
+  expect(menu.el.querySelector('[data-pad-back]')).toBeNull();
+  pick('Character'); pick('Outfit');
+  expect(worn).toBe(1);
+  expect(menu.el.querySelector('.game-menu-pane.open')).toBeNull();
+  menu.open(); // Always at the beginning.
+  expect(names()).toEqual(['Map','Character']);
+  menu.destroy();
+});

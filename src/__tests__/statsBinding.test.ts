@@ -64,6 +64,8 @@ describe('bindStats', () => {
 
     // Open via the game menu entry.
     (document.querySelector('.game-menu-btn') as HTMLButtonElement).click();
+    const entry = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.game-menu-pane button')].find(b => b.textContent === label)!;
+    entry('Character').click();
     const skillsItem = [...document.querySelectorAll('.game-menu-pane button')]
       .find((b) => b.textContent === 'Skills') as HTMLButtonElement;
     skillsItem.click();

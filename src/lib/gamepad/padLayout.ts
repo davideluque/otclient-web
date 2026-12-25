@@ -134,7 +134,8 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
       }
       body.appendChild(card('rdir', 'Right stick', [directions, 'With ' + buttonName('l2') + ' · Walk diagonally']));
     }
-    const centre = [buttonName('create') + ' · This layout', combo('l1', 'create') + ' · Phrases', buttonName('options') + ' · Menu'];
+    const what = (name: Gesture, usual: string) => gestureLabel(name) + ' · ' + (gestures ? describe(gestures, name) || '—' : usual);
+    const centre = [what('create', 'Chat, hold Quick phrases'), what('l1Create', 'List of controls'), buttonName('options') + ' · Menu'];
     if (gestures && hasTouchpad()) centre.push(gestureLabel('touchpad') + ' · ' + (describe(gestures, 'touchpad') || '—'));
     body.appendChild(card('centre', 'Menus', centre));
     map.replaceChildren(legend, body);

@@ -7,12 +7,15 @@ import { dialog, selectAndBack } from './focus';
 import { drawHotkeyPicker } from './hotkeyPicker';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 
-/** The first button that does an action: a tap or stick press before the hotkey sets. */
+/** Prefer a tap or press, then a hotkey, then a hold. */
 export function buttonFor(binding: string, words: readonly string[], gestures: GestureBindings): string | undefined {
-  const gesture = gestureNames.find(name => gestures[name].press === binding && (name !== 'touchpad' || hasTouchpad()));
+  const available = (name: Gesture) => name !== 'touchpad' || hasTouchpad();
+  const gesture = gestureNames.find(name => gestures[name].press === binding && available(name));
   if (gesture) return gestureLabel(gesture);
   const slot = words.indexOf(binding);
-  return slot < 0 ? undefined : slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length);
+  if (slot >= 0) return slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length);
+  const hold = gestureNames.find(name => gestures[name].hold === binding && available(name));
+  return hold ? 'Hold ' + gestureLabel(hold) : undefined;
 }
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */

@@ -33,7 +33,7 @@ import { followInput, padUseEdges } from './inputSource';
 import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
-import { nearbyNpc, openPhrases, openQuickChat } from './phrases';
+import { nearbyNpc, openQuickPhrases } from './phrases';
 import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
@@ -233,7 +233,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function interactionLabel(layer: number, binding: string) {
     for (const name of gestureNames) {
       const l1 = (layer & 1) !== 0;
-      if (l1 && (name === 'r3' || name === 'l3') || !l1 && (name === 'l1R3' || name === 'l1L3')) continue;
+      if (l1 && (name === 'r3' || name === 'l3' || name === 'create') || !l1 && (name === 'l1R3' || name === 'l1L3' || name === 'l1Create')) continue;
       if (gestures[name].press === binding) return gestureLabel(name);
       if (gestures[name].hold === binding) return 'Hold ' + gestureLabel(name);
     }
@@ -645,8 +645,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(); }
       else if (action === 'map') { if (!ui) showMap(); }
-      else if (action === 'phrases') openPhrases(say,fullChat);
-      else if (action === 'quick-chat') openQuickChat(say,fullChat,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null);
+      else if (action === 'full-chat') { if (!ui) fullChat(); }
+      else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
     }
     if (combat && hud) {
       const pane = activePane(); // A press above can leave or enter a pane this frame.
@@ -776,7 +776,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       vocation = loadVocation(who);
       words.splice(0, words.length, ...loadBindings(who?.id));
       repeatSlots.splice(0, repeatSlots.length, ...loadRepeatSlots(who?.id));
-      combat = binding; hud?.destroy(); hud = createControllerHUD(); reset(); },
+      combat = binding;
+      hud?.destroy();
+      hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
+      reset();
+    },
     /**
      * The world Quick chat searches for a nearby NPC to talk to, the chat
      * lines the NPC conversation shows, the NPC shop (whose it is; close it), and

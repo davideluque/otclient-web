@@ -1,5 +1,6 @@
+/* global window, document, localStorage, getComputedStyle, KeyboardEvent, setTimeout */
 import { expect } from '@playwright/test';
-import { fakeController, openMenu, press, tap, tapStick } from './controller-flow.mjs';
+import {fakeController, openMenu, tap, tapStick, openControls, openPhrases} from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 /** What lies over the status area, or shows a panel behind it (#775). Dimming may only be under it. */
@@ -60,6 +61,7 @@ export async function checkLayout(page, info, width, height) {
   }
   const menu = async name => {
     await openMenu(page);
+    if (['Skills','Outfit','Look at yourself'].includes(name)) await page.locator('.game-menu-pane').getByRole('button',{name:'Character'}).click();
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
   const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
@@ -165,12 +167,15 @@ export async function checkLayout(page, info, width, height) {
   await shot('keyboard-help');
   await tap(page,1);
   await expect(help).toHaveCount(0);
-  await tap(page,8);
+  await openControls(page);
   await safe(page.getByRole('dialog',{name:'Controller layout'}));
   await shot('spell-layout');
   await page.keyboard.press('Escape');
-  await press(page,4); await tap(page,8); await press(page,4,false);
-  await safe(page.getByRole('dialog',{name:'Quick phrases'}));
+  await openPhrases(page);
+  await safe(page.locator('.phrase-bar'));
+  await expect(page.locator('.chat-glance-stack')).toBeVisible();
+  const phraseBar = await page.locator('.phrase-bar').boundingBox();
+  for (const other of ['.hud','.minimap','.chat-glance-stack']) expect(apart(phraseBar, await page.locator(other).boundingBox()), 'the phrases and ' + other).toBe(true);
   await shot('quick-phrases');
   await page.keyboard.press('Escape');
   await page.locator('.chat-glance-stack').dispatchEvent('click');
@@ -375,6 +380,7 @@ export async function checkPanels(page, info, width, height) {
   await expect(page.locator('.controller-hud')).toBeVisible();
   const menu = async name => {
     await openMenu(page);
+    if (['Skills','Outfit','Look at yourself'].includes(name)) await page.locator('.game-menu-pane').getByRole('button',{name:'Character'}).click();
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
   const say = async text => {
@@ -403,7 +409,7 @@ export async function checkPanels(page, info, width, height) {
     ['changelog', '.changelog-card', () => menu('Changelog')],
     ['settings', '.settings-panel', () => menu('Settings')],
     ['spells', '[data-pad-dialog]', () => menu('Hotkeys')],
-    ['controls', '.pad-layout', () => tap(page,8)],
+    ['controls', '.pad-layout', () => openControls(page)],
     ['tester', '[data-pad-dialog]', () => settings('Test the buttons'), 0],
     ['inventory', '.inventory-screen', () => menu('Inventory')],
     ['outfit', '.outfit-dialog', () => menu('Outfit')],
@@ -411,7 +417,7 @@ export async function checkPanels(page, info, width, height) {
     ['shop', '.shop-pane', () => fixture('shop')],
     ['trade', '.trade-pane', () => fixture('trade')],
     ['letter', '.text-window .card', () => fixture('letter')],
-    ['phrases', '[data-pad-dialog]', async () => { await press(page,4); await tap(page,8); await press(page,4,false); }],
+    ['phrases', '[data-pad-dialog]', () => openPhrases(page)],
     ['keyboard', '.pad-keyboard', async () => { await menu('Chat'); await tap(page,13); await page.locator('.full-chat-input-row input').evaluate(el => el.focus()); await tap(page,0); }, 2],
   ];
   await menu('Chat');
@@ -430,6 +436,12 @@ export async function checkPanels(page, info, width, height) {
       await expect(panel, title).toBeVisible();
       if (width === 1280) await page.screenshot({path:info.outputPath(name + '-' + text + '.png')});
       const r = await panel.boundingBox(), hud = await page.locator('.hud').boundingBox();
+      if (name === 'phrases') {
+        const chat = page.locator('.chat-glance-stack');
+        await expect(chat).toBeVisible();
+        const preview = await chat.boundingBox();
+        expect.soft(r.x, title + ' leaves chat visible').toBeGreaterThanOrEqual(preview.x + preview.width - 1);
+      }
       if (name !== 'menu') {
         expect.soft(r.x, title + ': left').toBeGreaterThanOrEqual(width * .05 - 1);
         expect.soft(r.y, title + ': top, below the status').toBeGreaterThanOrEqual(hud.y + hud.height - 1);

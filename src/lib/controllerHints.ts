@@ -27,6 +27,8 @@ export function emptySetHint(name: ButtonName): string {
 }
 
 /** The one-time tip (#695): more spells sit behind the left shoulder and trigger. */
-export function spellSetsTip(name: ButtonName): string {
-  return 'Hold ' + name('l1') + ' or ' + name('l2') + ' (or both) for more spells. ' + name('create') + ' shows the full layout.';
+export function spellSetsTip(name: ButtonName, controls: string | undefined): string {
+  const sets = 'Hold ' + name('l1') + ' or ' + name('l2') + ' (or both) for more spells. ';
+  if (!controls) return sets + 'Go to Settings → Controller → See all the controls.';
+  return sets + controls + (controls.startsWith('Hold ') ? ' for the full layout.' : ' shows the full layout.');
 }

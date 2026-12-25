@@ -1,7 +1,7 @@
 /* global window, document, getComputedStyle, innerWidth, URL */
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import { openGroup,fakeController, openMenu, press, select, tap, tapStick} from './controller-flow.mjs';
+import {openGroup, fakeController, openMenu, press, select, tap, tapStick, openControls, openPhrases} from './controller-flow.mjs';
 
 async function enterGame(page, tv) {
   if (tv) await page.addInitScript(fakeController);
@@ -270,11 +270,11 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,1);
     await expect(settings).toBeHidden();
 
-    await tap(page,8);
+    await openControls(page);
     await inFront('Controller layout','○Close');
     await shot('layout');
     await tap(page,8);
-    await press(page,4); await tap(page,8); await press(page,4,false);
+    await openPhrases(page);
     await inFront('Quick phrases','✕Select○Back');
     await shot('phrases');
     await select(page,'[data-pad-dialog]','Phrase text');

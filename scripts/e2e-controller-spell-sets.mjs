@@ -1,9 +1,9 @@
 // #695: the L1 / L2 spell sets on the controller HUD, the one-time tip and Create's pad picture.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openMenu, press, tap} from './controller-flow.mjs';
+import {fakeController, openMenu, press, tap, openControls} from './controller-flow.mjs';
 
-const L1 = 4, L2 = 6, CREATE = 8, OPTIONS = 9, CIRCLE = 1, UP = 12;
+const L1 = 4, L2 = 6, OPTIONS = 9, CIRCLE = 1, UP = 12;
 // L1 partly filled, L2 full, L1 + L2 empty: every state of a set on one profile.
 const spells = ['exura','exura gran','utevo lux','exana pox','utamo vita','utani hur',
   'exura gran','','exura','','action:next','',
@@ -48,7 +48,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.waitForFunction(() => window.jameraWorld.playerY <= 97);
   await press(page,UP,false);
   await expect(tip).toBeVisible();
-  await expect(tip).toHaveText('Hold L1 or L2 (or both) for more spells. Create shows the full layout.');
+  await expect(tip).toHaveText('Hold L1 or L2 (or both) for more spells. L1 + Create shows the full layout.');
   await page.screenshot({path:info.outputPath('rest-tip-' + width + '.png')});
 
   const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
@@ -76,8 +76,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await expect(tip).toBeHidden();
   await shot('rest');
 
-  // Create: the pad picture with all four sets and the sticks.
-  await tap(page,CREATE);
+  // L1 + Create: the pad picture with all four sets and the sticks.
+  await openControls(page);
   const layout = page.locator('[aria-label="Controller layout"]');
   await expect(layout.locator('.pad-map')).toBeVisible();
   await expect(layout.locator('[data-area="cross"] li')).toHaveText(['·exura','L1exura gran','L2exura vita','L1 + L2—']);

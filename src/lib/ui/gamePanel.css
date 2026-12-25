@@ -10,7 +10,11 @@
   --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
   --gp-u:1px; --gp-fade:3em;
 }
-html.tv-layout { --gp-u:calc(100vw / 1280) }
+html.tv-layout {
+  --gp-u:calc(100vw / 1280);
+  --glance-left:max(var(--game-inset-left,0px),20*var(--gp-u));
+  --glance-width:min(50vw,max(200px,410*var(--gp-u)));
+}
 html.tv-layout[data-tv-text-size="1"] { --gp-u:calc(100vw / 1420) }
 html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 /* Big screen chosen on a phone: in a panel, a share of so small a page would be unreadable. */

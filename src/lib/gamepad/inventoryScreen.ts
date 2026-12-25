@@ -128,6 +128,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
   };
   /** Asks the server to close a window. From now on it counts as gone, here and for the next screen. */
   const closeWindow = (id: number): boolean => {
+    if (containers.hideKept(id)) return true;
     if (!send(protocol.containers.buildClose(id))) return false;
     containers.markClosing(id);
     return true;
@@ -189,8 +190,15 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     if (place === 'worn') return inventorySlotPosition(WORN_GRID[index]);
     return place === 'floor' ? floorPosition(index) : containerSlotPosition(place, index === UP ? UP_SLOT : index);
   }
+  /** Arrows in the worn quiver, when that is what lies here. */
+  function ammunition(spot: Spot): number | null {
+    const kept = containers.kept;
+    if (!kept || spot.place !== 'worn' || itemAt(spot)?.item.id !== kept.itemId) return null;
+    return kept.items.reduce((sum, item) => sum + countOf(item), 0);
+  }
   function describe(item: Readonly<MapTileItem>): string {
-    const name = host.nameOf(item.id);
+    const kept = containers.kept;
+    const name = host.nameOf(item.id) ?? (kept?.itemId === item.id ? kept.name : null);
     if (name) return name.charAt(0).toUpperCase() + name.slice(1);
     const verb = host.useVerb(item.id);
     return host.isContainer(item.id) ? 'Bag' : verb === 'Eat' ? 'Food' : verb === 'Read' ? 'Something to read' : 'Item';
@@ -220,7 +228,8 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
   /** The likeliest place for an item just picked up. */
   function suggest(from: Spot, item: Readonly<MapTileItem>): Spot {
     const slot = host.wornIn(item.id);
-    if (typeof from.place === 'number' && mine.has(from.place)) {
+    const fromQuiver = from.place === containers.kept?.id;
+    if (typeof from.place === 'number' && mine.has(from.place) && !fromQuiver) {
       const worn = slot === null || slot === PLAYER_BACKPACK_SLOT && host.equipment.has(slot) ? -1 : WORN_GRID.indexOf(slot);
       return worn >= 0 ? { place: 'worn', index: worn } : from;
     }
@@ -243,7 +252,15 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     const found = itemAt(spot);
     if (!found) return false;
     forgetUnanswered();
-    const id = containers.nextFreeId(false, spot.place === 'worn' && WORN_GRID[spot.index] === PLAYER_BACKPACK_SLOT);
+    const kept = spot.place === 'worn' ? containers.showKept(found.item.id) : null;
+    if (kept !== null) {
+      opened.add(kept); mine.add(kept);
+      if (!containers.get(kept)) opening.set(kept, { follow, expires: performance.now() + OPEN_MS });
+      else if (follow) cursor = { place: kept, index: 0 };
+      render();
+      return true;
+    }
+    const id = containers.nextFreeId(false, spot.place === 'worn');
     if (id === null || containers.get(id)) return false;
     if (!send(protocol.actions.buildUseItem(found.ref.position, found.ref.thingId, found.ref.stackPos, id))) return false;
     opening.set(id, { follow, expires: performance.now() + OPEN_MS });
@@ -458,7 +475,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     const lifted = carried && carried.from.place === spot.place && carried.from.index === spot.index;
     const found = itemAt(spot);
     if (spot.place === 'floor' && spot.index === 4) box.classList.add('here');
-    if (found) picture(box, found.item, lifted ? countOf(found.item) - (carried?.amount ?? 0) : countOf(found.item), !!lifted);
+    if (found) picture(box, found.item, lifted ? countOf(found.item) - (carried?.amount ?? 0) : ammunition(spot) ?? countOf(found.item), !!lifted);
     if (isCursor && carried) picture(box, carried.item, carried.amount, false, 'carried');
     return box;
   }
@@ -532,7 +549,10 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     const subject = carried?.item ?? found?.item;
     const label = make('span', 'gp-label', info);
     if (carried) label.textContent = 'Moving ' + describe(carried.item).toLowerCase();
-    else if (subject) label.textContent = describe(subject);
+    else if (subject) {
+      const left = ammunition(cursor);
+      label.textContent = describe(subject) + (left === null ? '' : ' · ' + (left || 'nothing') + ' inside');
+    }
     else if (cursor.index === UP) label.textContent = 'Back to ' + outerName(cursor.place as number);
     else label.textContent = cursor.place === 'worn' ? WORN_NAMES[WORN_GRID[cursor.index]] + ': empty'
       : cursor.place === 'floor' ? cursor.index === 4 ? 'Floor under you' : 'Floor next to you' : 'Empty';
@@ -592,7 +612,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     if (closed) return;
     closed = true;
     window.removeEventListener('resize', resized);
-    stopContainers(); stopWorn(); stopNames();
+    stopContainers(); stopKept(); stopWorn(); stopNames();
     sheet?.close();
     el.remove();
     document.documentElement.classList.remove('inventory-open');
@@ -614,6 +634,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
   }
 
   const stopContainers = containers.subscribe(windowsChanged);
+  const stopKept = containers.subscribeKept(render); // The arrows in the quiver.
   const stopWorn = host.subscribeEquipment(() => {
     // Another backpack, or none: the open window is no longer where loot goes.
     const now = host.equipment.get(PLAYER_BACKPACK_SLOT);

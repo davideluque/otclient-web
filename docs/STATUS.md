@@ -22,7 +22,7 @@ The owner's order of 24 December, evening. It replaces the earlier ones. One thi
 
 The bugs seen on the TV (#800, #846 to #852), settings (#840), skills under the bars (#841), bags after reconnecting (#879), and one rule for tap and hold (#878, the list is [BUTTONS.md](tv/BUTTONS.md)).
 
-**Step 2. Canary, before everything else**
+**Step 2. Canary, before everything else: done, on main since 25 December (#883)**
 
 The game moves to the real Tibia world on a Canary server. The goal: start the client on the Mac as always, choose the Canary server, and play in Thais on the TV with the controller, while the current server keeps working.
 
@@ -36,13 +36,14 @@ Walking, fighting, spells, looting, shop, bank, depot, boat, quest log and chat 
 
 **Step 3. The old list, where it stopped**
 
-6. #836 the on-screen keyboard, #834 the Hotkeys panel, #835 login music
-7. #853 Important server messages in one calm, fixed spot
-8. #854 Game menu: one entry "Character"
-9. #508 Create: a tap opens the chat, a hold the quick phrases
-10. #855 Quick phrases as a small panel at the bottom
-11. #856 Large map: one set of controls, and markers
-12. #857 Inventory: the amount line as one tidy line
+Built, and merging one after another, because every merge needs a fresh run of CI. Each branch stands on the one before it; `login-music`, `message-spot` and `quiver` stand on main.
+
+6. `login-music` (#835, pull request #884), `message-spot` (#853, #886), `keyboard` (#836)
+7. `quiver` (#885, belongs to Canary), then `amount-line` (#857)
+8. After `keyboard`: `spell-lists` and `hotkeys-panel` (#834), `character-menu` (#854), `quick-phrases` (#508 and #855), `map-markers` (#856)
+
+Still to build:
+
 13. #858 Play on a computer with a controller, with a page for friends in English and Spanish
 14. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder
 15. #842 Sound effects, last of everything
@@ -55,6 +56,7 @@ Walking, fighting, spells, looting, shop, bank, depot, boat, quest log and chat 
 
 ## Open pull requests
 
+- #884, #886 and `keyboard`: see step 3. They merge by themselves when CI is green; bring the next one up to date with main after each merge.
 - #842 `sound-effects`: quiet sound effects (#822). Draft, ready. **Merge last of everything.**
 - #830 `perf-scenes` and #843 `speed-check`: measuring tools (#798). Not now. Take the draw order change out of #830 before merging; #843 comes after it.
 
@@ -110,6 +112,7 @@ npm run tv:play                             # on the Mac: build, serve and open 
 - Bankers there name no words, so the panel offers balance, deposit all and withdraw, then amounts.
 - Its window at a bed names Okay and Cancel the wrong way round. The client corrects that one window, so ○ never puts the character to sleep.
 - Seen working there with the controller on 24 December: log in, stairs, ladders and doors, fight and loot, eat, spells, outfit, bags, shop (sell and buy), bank, the depot, private messages, a friend online, a trade between two players, writing and reading a book, a quest and the quest log, the boat to Carlin and back, dying and coming back, a mana potion, sleeping in a bed. A session of 32 minutes with 67 kills went through a restart of the server: the character was back after 46 seconds without a press, with no unknown packet and steady memory.
+- Paladins there wear a quiver in the right hand (#885). The client keeps it open in the background, because the server only tells what is in an open container, and shows the arrows left under the bars.
 - Its beds are listed in the profile (`beds`), because the converted set comes from another server. Going to bed logs the character out, and the client does not reconnect then: that would wake the character. Training counts from 10 minutes on.
 - More than five quick connections from one address are blocked for three seconds, and more than 25 packets a second end the connection.
 
@@ -133,6 +136,11 @@ A fault of the game server is written as an issue in the server's own repository
 - What lies flat on the floor (ground, borders and carpets, pools, bodies) is painted before everything that stands on any tile (#851). Rock that rises keeps its place and still hides who is behind it.
 - In the inventory ✕ uses and □ picks up. ✕ on a kill still loots. Hotkeys never wait, whatever else a button does. The one planned exception is in #832.
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
+- ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done.
+- Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.
+- Important server messages wait for each other in one spot. Refusals such as "You are exhausted" are dropped while one shows.
+- Create: a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls. In a container it takes everything.
+- Markers on the large map are saved on the device for each character. The marks a server sends are not shown yet.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.
 - Many chat tabs wrap to two rows instead of one long row.
 - A fight means: a target, a monster within three tiles, or damage in the last five seconds.
@@ -143,7 +151,7 @@ A fault of the game server is written as an issue in the server's own repository
 
 - An empty `/tmp/.git` folder on the shared machine (not from this project) breaks three asset tests locally. Run the unit tests with `TMPDIR` set to a folder of your own. CI is not affected.
 - A test with the simulated controller can pass while the TV shows something else, as with #800. Tests that check the messages to the server are stronger than tests that look at the layout.
-- CI takes about 25 minutes. Some browser tests depend on timing; #829 repaired the three that failed most.
+- CI takes 30 to 37 minutes. Some browser tests depend on timing; #829 repaired the three that failed most.
 - The `browser` job on macOS runs into its limit and is not required (#796).
 - CodeQL marks a 1024-bit key on #830. It is a throwaway key for a mock server, and the game's protocol fixes that size.
 - Opening a panel during a big fight stalled for about 1.4 seconds in one measurement (#798).

@@ -34,6 +34,7 @@ import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
 import { nearbyNpc, openQuickPhrases } from './phrases';
+import { createPadGoneNote } from './padGone';
 import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
@@ -276,6 +277,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const spellTip = createSpellSetsTip();
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
+  const padGone = createPadGoneNote();
   let closedGame: ReturnType<typeof dialog> | null = null;
   let wizard: ReturnType<typeof calibrate> | null = null;
   let tester: ReturnType<typeof openInputTester> | null = null;
@@ -471,14 +473,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       stopWizard();
       useProfile(pad ? loadProfile(pad) : null);
       if (pad && disconnectedPad) closePadNotice();
-      // A TV asks the player to reconnect. A computer goes back to keyboard and mouse without a dialog (below).
+      if (pad) padGone.hide();
+      // A TV asks the player to reconnect. A computer says it and goes back to keyboard and mouse (below).
       if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
       padUse.reset();
       if (!rescue && !closedGame && !controllerPaused && pad && !profile) startCalibration();
       if (rescue) showRescue();
     }
     // On a computer, no active pad means keyboard and mouse, even if it vanished before its first frame.
-    if (!pad && !switching && !tv && input.pad) input.padLeft();
+    if (!pad && !switching && !tv && input.pad) { input.padLeft(); padGone.show(); }
     if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
     const ui = currentScope();
     const snapshot = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
@@ -855,6 +858,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
+      padGone.hide();
       document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);

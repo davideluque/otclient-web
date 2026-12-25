@@ -93,6 +93,7 @@ describe('big-screen layout on a computer', () => {
     expect(wantsBigScreen('auto', true, width, height)).toBe(true);
     expect(wantsBigScreen('auto', false, 1920, 1080)).toBe(false);
     expect(wantsBigScreen('auto', true, 900, 1080)).toBe(false);
+    expect(wantsBigScreen('auto', true, 1366, 625)).toBe(true); // A small laptop, under the browser's bars.
     expect(wantsBigScreen('big', false, 400, 300)).toBe(true);
     expect(wantsBigScreen('desktop', true, 1920, 1080)).toBe(false);
   });

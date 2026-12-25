@@ -6,7 +6,7 @@ const xbox = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0
 
 // #707: no ?gamepad=1 and no ?tv=1. The first button press loads controller
 // support, Xbox names show, and the screen follows the input used last.
-test('a pad pressed on a computer loads controller support with its own button names', async ({page}) => {
+test('a pad pressed on a computer loads controller support with its own button names', async ({page}, info) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const paths = [];
@@ -79,6 +79,18 @@ test('a pad pressed on a computer loads controller support with its own button n
   await expect(page.locator('html.pad-input')).toHaveCount(0);
   await expect(page.locator('html.tv-layout')).toHaveCount(0);
   await expect(page.getByRole('dialog',{name:/Controller disconnected/})).toHaveCount(0);
+  // A note says it, without standing in the way, until the controller is back or a key or click.
+  const gone = page.getByRole('status').filter({hasText:'Controller disconnected'});
+  await expect(gone).toBeVisible();
+  await page.screenshot({path:info.outputPath('pad-gone.png')});
+  await page.evaluate(() => { window.testPad.connected = true; });
+  await tap(page,1);
+  await expect(gone).toHaveCount(0);
+  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await page.evaluate(() => { window.testPad.connected = false; });
+  await expect(gone).toBeVisible();
+  await page.mouse.click(600,500);
+  await expect(gone).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

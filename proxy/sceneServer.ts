@@ -252,7 +252,14 @@ export async function startSceneServer(map: SceneMap, start: { x: number; y: num
   const server: SceneServer = {
     link: DIRECT, lane: -1, player, mobs, steps,
     place(x, y, z = GROUND) { walker.teleport(); Z = z; Object.assign(player, { x, y }); wholeMap(); },
-    populate(next) { mobs.clear(); for (const m of next) mobs.set(m.id, m); known.clear(); wholeMap(); },
+    populate(next) {
+      // A whole map does not tell the client that somebody has gone.
+      for (const m of mobs.values()) if (seen(m.x, m.y)) w().u8(0x6c).pos(m.x, m.y, Z).u8(stackAt(m.x, m.y));
+      mobs.clear();
+      for (const m of next) mobs.set(m.id, m);
+      known.clear();
+      wholeMap();
+    },
     fight(everyMs) { fightEvery = everyMs; fightAt = 0; },
     openShop() {
       w().u8(0x7a).u8(60);

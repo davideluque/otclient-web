@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, press, select, tap} from './controller-flow.mjs';
 
-const X = 0, CIRCLE = 1, SQUARE = 2, L2 = 6, R2 = 7, OPTIONS = 9, UP = 12, DOWN = 13, TOUCHPAD = 17;
+const X = 0, CIRCLE = 1, SQUARE = 2, TRIANGLE = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, OPTIONS = 9, RIGHT = 15, TOUCHPAD = 17;
 
 async function enter(page, controller) {
   await page.setViewportSize({width:1280,height:720});
@@ -46,10 +46,10 @@ test('the controller opens the map, moves it, changes floor and walks to a place
   await expect.poll(() => colours(page)).toBeGreaterThan(2);
   await page.screenshot({path:info.outputPath('map.png')});
 
-  await tap(page,UP);
+  await tap(page,L1);
   await expect(map.locator('.gp-amount')).toHaveText('Floor +1');
-  await tap(page,DOWN);
-  await tap(page,DOWN);
+  await tap(page,R1);
+  await tap(page,R1);
   await expect(map.locator('.gp-amount')).toHaveText('Floor −1');
   await tap(page,X);
   await expect(note).toHaveText('That is on another floor.');
@@ -105,13 +105,22 @@ test('the mouse drags, zooms and clicks a place on the map', async ({page}) => {
   await expect.poll(() => colours(page),{timeout:15_000}).toBeGreaterThan(2);
   const box = await map.locator('.map-view').boundingBox();
   const middle = [box.x+box.width/2, box.y+box.height/2];
+  await page.mouse.click(...middle,{button:'right'});
+  const editor = page.locator('.marker-editor');
+  await expect(editor).toBeVisible();
+  const panel = await editor.boundingBox();
+  expect(panel.x + panel.width / 2).toBeCloseTo(middle[0],0);
+  await editor.getByLabel('Marker text').fill('Home');
+  await editor.getByRole('button',{name:'Save'}).click();
+  await expect(editor).toBeHidden();
+
   await page.mouse.move(...middle);
   await page.mouse.wheel(0,-600); // as a busy page gets six turns of the wheel
   await page.mouse.down();
   await page.mouse.move(middle[0]-200,middle[1],{steps:5});
   await page.mouse.up();
   await expect(map).toBeVisible(); // Dragging walks nowhere.
-  await map.getByRole('button',{name:'Me'}).click();
+  await map.getByRole('button',{name:'Center'}).click();
   const before = await at(page);
   // Clicks go by the picture on screen, which follows the wheel and the button a frame later.
   await expect(map.locator('.map-view')).toHaveAttribute('data-shows',before[0]+','+before[1]+' at 18',{timeout:15_000});
@@ -123,4 +132,45 @@ test('the mouse drags, zooms and clicks a place on the map', async ({page}) => {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Escape');
   await expect(map).toBeHidden();
+});
+
+test('a held cross marks a place for this character, also after the map closed', async ({page}, info) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({width:1920,height:1080});
+  await enter(page,true);
+  await page.setViewportSize({width:1920,height:1080});
+  const map = page.getByRole('dialog',{name:'Map'}), editor = page.locator('.marker-editor');
+  const openMap = async () => { await tap(page,OPTIONS); await select(page,'.game-menu-pane','Map'); await expect(map).toBeVisible(); };
+  const holdCross = async () => { await press(page,X); await expect(editor).toBeVisible(); await press(page,X,false); };
+  const saved = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('jamera.map.markers:')).map(key => [key.split('/').pop(), JSON.parse(localStorage.getItem(key))]));
+  await openMap();
+  await holdCross();
+  await expect(editor.getByRole('heading')).toHaveText('New marker');
+  await tap(page,RIGHT); await tap(page,X); // The flag; Save is next.
+  await expect(editor.getByRole('button',{name:'Flag'})).toHaveAttribute('aria-pressed','true');
+  await editor.getByLabel('Marker text',{exact:true}).fill('Home');
+  // The place itself stays in view above the panel.
+  const view = await map.locator('.map-view').boundingBox();
+  expect((await editor.boundingBox()).y).toBeGreaterThan(view.y + view.height / 2 + 20);
+  await page.screenshot({path:info.outputPath('marker-editor.png')});
+  await select(page,'.marker-editor','Save');
+  await expect(editor).toHaveCount(0);
+  await expect.poll(saved).toEqual([['Trinity',[{x:100,y:100,z:7,icon:'flag',text:'Home'}]]]);
+  await tap(page,CIRCLE);
+  await expect(map).toBeHidden();
+
+  await openMap();
+  await expect(map.locator('.gp-hints')).toContainText('Edit marker');
+  await page.screenshot({path:info.outputPath('marker.png')});
+  // Away from it the same button makes a new one.
+  await stick(page,1,0);
+  await expect(map.locator('.gp-hints')).not.toContainText('Edit marker',{timeout:15_000});
+  await stick(page,0,0);
+  await tap(page,SQUARE);
+  await expect(map.locator('.gp-hints')).toContainText('Edit marker');
+  await holdCross();
+  await expect(editor.getByRole('heading')).toHaveText('Edit marker');
+  await tap(page,TRIANGLE);
+  await expect(editor).toHaveCount(0);
+  await expect.poll(saved).toEqual([['Trinity',[]]]);
 });

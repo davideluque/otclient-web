@@ -34,6 +34,7 @@ import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
 import { nearbyNpc, openQuickPhrases } from './phrases';
+import { createPadGoneNote } from './padGone';
 import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
@@ -253,7 +254,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let holdMs = loadHoldMs();
   /** The drawn button of a hold on its way, and what it will do. */
   function holdHint({button, binding, since}: Holding): HoldHint {
-    const label = binding === 'pane:move' || binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' || binding === 'close-container' ? 'Close' : gestureBinding(binding);
+    const label = binding === 'hold-cross' && currentScope()?.dataset.padHoldWord || (binding === 'pane:move' || binding === 'hold-cross' ? 'Move' : binding === 'pane:close' || binding === 'hold-circle' || binding === 'close-container' ? 'Close' : gestureBinding(binding));
     return {name: button === 'cross' || button === 'circle' ? buttonName(button) : gestureLabel(button), label, since};
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
@@ -276,6 +277,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const spellTip = createSpellSetsTip();
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
+  const padGone = createPadGoneNote();
   let closedGame: ReturnType<typeof dialog> | null = null;
   let wizard: ReturnType<typeof calibrate> | null = null;
   let tester: ReturnType<typeof openInputTester> | null = null;
@@ -471,14 +473,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       stopWizard();
       useProfile(pad ? loadProfile(pad) : null);
       if (pad && disconnectedPad) closePadNotice();
-      // A TV asks the player to reconnect. A computer goes back to keyboard and mouse without a dialog (below).
+      if (pad) padGone.hide();
+      // A TV asks the player to reconnect. A computer says it and goes back to keyboard and mouse (below).
       if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
       padUse.reset();
       if (!rescue && !closedGame && !controllerPaused && pad && !profile) startCalibration();
       if (rescue) showRescue();
     }
     // On a computer, no active pad means keyboard and mouse, even if it vanished before its first frame.
-    if (!pad && !switching && !tv && input.pad) input.padLeft();
+    if (!pad && !switching && !tv && input.pad) { input.padLeft(); padGone.show(); }
     if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
     const ui = currentScope();
     const snapshot = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
@@ -548,20 +551,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       inventory.close();
       return;
     }
-    // Without a left stick the arrows move the map, and L1 and R1 change the floor.
-    const arrowsMove = ui?.dataset.padStick !== undefined && (['leftX+', 'leftX-', 'leftY+', 'leftY-'] as const).some(way => !profile?.[way]);
-    if (ui && arrowsMove && ui.dataset.padArrows === undefined) { ui.dataset.padArrows = ''; ui.dispatchEvent(new Event('pad-arrows')); }
-    // The map moves with the stick itself, not in steps. The touchpad that opened it also closes it.
+    // The map moves with both sticks and the D-pad itself, not in steps. The touchpad that opened it also closes it.
     if (ui?.dataset.padStick !== undefined && snapshot && state.connected && state.mode === next.mode) {
       if (next.pressed.has('touchpad') && !state.pressed.has('touchpad')) { state = next; goBack(ui); return; }
-      const [x, y] = !arrowsMove ? snapshot.left
-        : [Number(next.pressed.has('right')) - Number(next.pressed.has('left')), Number(next.pressed.has('down')) - Number(next.pressed.has('up'))];
+      const arrows = [Number(next.pressed.has('right')) - Number(next.pressed.has('left')), Number(next.pressed.has('down')) - Number(next.pressed.has('up'))];
+      const [x, y] = [snapshot.left, snapshot.right, arrows].reduce((most, way) => Math.hypot(way[0], way[1]) > Math.hypot(most[0], most[1]) ? way : most);
       if (Math.hypot(x, y) >= STICK_REST) ui.dispatchEvent(new CustomEvent('pad-stick', { detail: { x, y, ms: Math.min(50, sampleMs) } }));
     }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
       const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key));
-      if (arrowsMove && (button === 'l1' || button === 'r1')) { state = next; padInputTo(ui, button === 'l1' ? 'up' : 'down', false); return; }
       if (button) heldPanelButton = {button, repeatAt: now + 400};
       else if (heldPanelButton && !next.pressed.has(heldPanelButton.button)) heldPanelButton = null;
       const repeat = !button && heldPanelButton !== null && now >= heldPanelButton.repeatAt
@@ -615,8 +614,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if ('cast' in action) castFacing(action.cast, turnSent?.direction ?? pendingFace?.direction);
         else if ('turn' in action) { turn(action.turn); turnSent = { direction: action.turn, until: now + TURN_KNOWN_MS }; }
         else if ('paneMove' in action) { if (!recentRemote(arrowKeys[action.paneMove])) focusedPane?.move(action.paneMove); }
-        else if (ui?.dataset.padStick !== undefined && !(['up','right','down','left'] as const).some(button => next.pressed.has(button))) continue;
-        else if (ui && !arrowsMove && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
+        else if (ui?.dataset.padStick !== undefined) continue;
+        else if (ui && !recentRemote(arrowKeys[action.focus])) focusAction(ui, action.focus, true, action.repeat);
       } else if (action === 'activate' && ui && !recentRemote('Enter')) focusAction(ui, action);
       else if (action === 'close-container') lootPanes?.closeLast();
       else if (action === 'hold-cross' || action === 'hold-circle') { if (ui) padInputTo(ui, action); }
@@ -666,6 +665,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // Walking or typing on a keyboard or remote gives circle back as well.
     if (e.isTrusted && !currentScope() && (e.key.startsWith('Arrow') || e.key.length === 1)) closeNewPane = null;
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {
+      padGone.hide(); // Its own listener never hears this key.
       e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -859,6 +859,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
+      padGone.hide();
       document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);

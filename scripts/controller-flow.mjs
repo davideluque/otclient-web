@@ -227,9 +227,9 @@ export async function controllerFlow(page, url, production = false, interruptedL
     }
     await tap(page,1);
     await openControls(page);
-    assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Controller layout"]')),true);
+    assert.equal(await page.evaluate(() => !!document.querySelector('[data-pad-dialog][aria-label="Controller layout"]')),true);
     await tap(page,8);
-    assert.equal(await page.evaluate(() => !!document.querySelector('[aria-label="Controller layout"]')),false);
+    assert.equal(await page.evaluate(() => !!document.querySelector('[data-pad-dialog][aria-label="Controller layout"]')),false);
   }
   for (const [index, layer] of [[4,'L1'],[6,'L2']]) {
     await press(page,index);

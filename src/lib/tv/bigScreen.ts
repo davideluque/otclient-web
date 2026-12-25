@@ -9,7 +9,7 @@ export interface BigScreen {
 
 /**
  * Switches the big-screen layout (html.tv-layout) on and off. A TV keeps it
- * on. A computer follows Settings → Display → Screen layout: Automatic uses
+ * on. A computer follows Settings → Display → Controller layout: Automatic uses
  * it while the controller is the input in use and the window is large. A
  * computer monitor gets no TV margins.
  */

@@ -181,3 +181,5 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .phrase-line .gp-button[hidden] { display:none }
 /* Keep Remove's space so focus cannot move a button during a click. */
 .phrase-line .gp-button:disabled { visibility:hidden }
+/* A controller that disconnected on a computer (#858): over everything, and in nobody's way. */
+.gp-panel.pad-gone { z-index:200; top:18%; left:50%; transform:translateX(-50%); width:max-content; max-width:min(calc(760*var(--gp-u)),90vw); margin:0; text-align:center; pointer-events:none }

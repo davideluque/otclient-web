@@ -1,5 +1,6 @@
 import { createMapWalk } from './mapWalk';
 import { openMapScreen, type MapScreen } from './mapScreen';
+import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
 import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
@@ -1508,6 +1509,7 @@ function bindMapWalk(client: GameClient, world: GameWorld, memory: MapMemory): v
   });
   openMapFor = memory => openMapScreen({
     memory,
+    markers: openMarkers(hotkeyOwner?.id ?? ''),
     player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
     walkTo: position => mapWalk?.start(position) ?? Promise.resolve(null),
     buttonName: () => padInput() ? controller?.buttonName ?? null : null,

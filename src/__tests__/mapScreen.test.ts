@@ -13,10 +13,13 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   walkTo.mockClear(); closed.mockClear();
-  const memory = { chunk: () => null, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {}, view: () => {} } as unknown as MapMemory;
   localStorage.clear();
-  map = openMapScreen({ memory, markers: openMarkers('here/Trinity'), player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => null, closed });
+  open();
 });
+function open(): void {
+  const memory = { chunk: () => null, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {}, view: () => {} } as unknown as MapMemory;
+  map = openMapScreen({ memory, markers: openMarkers('here/Trinity'), player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => null, closed });
+}
 afterEach(() => { map.close(); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); });
 
 function push(x: number, frames: number) {
@@ -112,4 +115,20 @@ it('marks with the right mouse button', () => {
   view.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
   expect(editor()).not.toBeNull();
   expect(walkTo).not.toHaveBeenCalled();
+});
+
+it('walks to a mark near the middle, but not to one of the floor left a moment ago', () => {
+  openMarkers('here/Trinity').set({ x: 101, y: 100, z: 7, icon: 'star', text: '' });
+  map.close();
+  open();
+  push(1, 1); // Off the player, on the way to the mark.
+  expect(middle()).toEqual({ x: 101, y: 100, z: 7 });
+  press('l1');
+  expect(middle()).toEqual({ x: 100, y: 100, z: 6 });
+});
+
+it('makes no mark beyond the edge of the world', () => {
+  const view = map.el.querySelector<HTMLElement>('.map-view')!;
+  view.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: -10, clientY: 10 }));
+  expect(editor()).toBeNull();
 });

@@ -216,7 +216,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   }
   /** A new mark on a tile, or the one that is there. */
   function mark(x: number, y: number, floor = z): void {
-    if (editor) return;
+    if (editor || Math.min(x, y) < 0 || Math.max(x, y) >= 65536) return; // Beyond the edge of the world.
     const known = markerNear(markers.list, x, y, floor, reach());
     const marker = known ?? { x: Math.floor(x), y: Math.floor(y), z: floor, icon: 'star' as const, text: '' };
     // The map stands still under the panel, also when something moves the player.
@@ -236,7 +236,11 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     const { x, y, z: floor } = host.player();
     if (following) mark(x + .5, y + .5, floor); else mark(center.x, center.y);
   }
-  const walkToMiddle = () => { if (aimed && !following) void walkTo(aimed.x, aimed.y); else if (following) say('You are already here.'); else void walkTo(center.x, center.y); };
+  const walkToMiddle = () => {
+    // Looked up now: the picture may still show the floor or place of a moment ago.
+    const target = following ? null : markerNear(markers.list, center.x, center.y, z, reach());
+    if (target) void walkTo(target.x, target.y); else if (following) say('You are already here.'); else void walkTo(center.x, center.y);
+  };
 
   el.addEventListener('pad-stick', event => {
     const { x, y, ms } = (event as CustomEvent<{ x: number; y: number; ms: number }>).detail;

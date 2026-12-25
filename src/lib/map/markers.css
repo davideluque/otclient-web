@@ -1,5 +1,5 @@
 /* Choosing a picture and a few words for a mark on the large map (#856). It stands low, so the place itself stays in view. */
-[data-pad-dialog].marker-editor, .tv-layout [data-pad-dialog].marker-editor { top:auto; bottom:calc(5vh + 14px); width:min(calc(760*var(--gp-u)),90vw);
+[data-pad-dialog].marker-editor, .tv-layout [data-pad-dialog].marker-editor { top:auto; bottom:calc(5vh + 14px); transform:translateX(-50%); width:min(calc(760*var(--gp-u)),90vw);
   box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
 .marker-icons { display:flex; flex:none; flex-wrap:wrap; margin-bottom:calc(8*var(--gp-u)) }
 .marker-icons .gp-button { display:flex; align-items:center; justify-content:center; width:calc(62*var(--gp-u)); min-width:44px; min-height:calc(54*var(--gp-u)); margin:0 calc(8*var(--gp-u)) calc(6*var(--gp-u)) 0; padding:0 }

@@ -4,7 +4,6 @@ import { minimapIndexToRgb } from '../minimap';
 import { showHints, onPadChange, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import type { WirePosition } from '../net/common/types';
 import type { MapMemory } from './minimapBinding';
-import { openMarkerEditor } from '../map/markerEditor';
 import { drawMarker } from '../map/markerIcons';
 import { markerNear, type MapMarker, type MarkerStore } from '../map/markers';
 
@@ -231,12 +230,18 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     center = { x: marker.x + .5, y: marker.y + .5 };
     z = marker.z;
     const kept = (saved: boolean) => { if (!saved) say('This device has no room to keep your markers.'); redraw(); };
-    editor = openMarkerEditor({
-      marker, known: !!known,
-      save: changed => kept(markers.set(changed)),
-      remove: () => kept(markers.remove(marker)),
-      closed: () => { editor = null; setButtonsDisabled(false); if (open) { el.focus({ preventScroll: true }); redraw(); } },
-    });
+    const closed = () => { editor = null; setButtonsDisabled(false); if (open) { el.focus({ preventScroll: true }); redraw(); } };
+    // Loaded when it is first wanted: it brings the panels of the controller along.
+    const loading = editor = { close: closed };
+    void import('../map/markerEditor').then(({ openMarkerEditor }) => {
+      if (editor !== loading) return; // The map was closed meanwhile.
+      editor = openMarkerEditor({
+        marker, known: !!known,
+        save: changed => kept(markers.set(changed)),
+        remove: () => kept(markers.remove(marker)),
+        closed,
+      });
+    }, () => { if (editor === loading) { closed(); say('The marker panel did not load. Try again.'); } });
     redraw();
   }
   function markMiddle(): void {

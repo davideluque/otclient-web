@@ -104,6 +104,10 @@ export function bindRenderer(
   onWorldRoot?: (root: Container, selfMoving: (now: number) => boolean) => void,
 ): () => void {
   let root: Container | null = null;
+  /** After a texture was let go: Pixi binds every one its old list names, also those no sprite shows any more. */
+  function forgetDrawList(): void {
+    if (root?.renderGroup) root.renderGroup.structureDidChange = true;
+  }
   // Deepest first, with both tiles and creatures sharing each floor's
   // perspective offset. A roof therefore covers everything below it.
   const floorsRoot = new Container();
@@ -215,7 +219,7 @@ export function bindRenderer(
     const shown = new Set<Texture>();
     creatureSprites.visitTextures((texture) => shown.add(texture));
     return shown;
-  });
+  }, undefined, () => forgetDrawList());
 
   // ── Sprites that load on demand (8.60 assets) ──
   const { stream } = atlas;
@@ -248,9 +252,7 @@ export function bindRenderer(
       creatureSprites.refreshTextures(textures);
       if (effectsLayer) refreshSprites(effectsLayer, textures);
     },
-    texturesGone: () => {
-      if (root?.renderGroup) root.renderGroup.structureDidChange = true;
-    },
+    texturesGone: forgetDrawList,
     posesReady: () => {
       poseRev++;
       // While something moves, this frame's update is already on its way.

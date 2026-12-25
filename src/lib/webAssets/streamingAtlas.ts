@@ -168,7 +168,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
   /** Textures handed out, by sheet and then by sprite. */
   const textures = new Map<number, Map<number, SheetTexture>>();
   const poses = new Map<string, StoredPose | 'empty'>();
-  const posePictures = new PicturePages(limits.poseBytes, () => used().textures, (key) => poses.delete(key));
+  const posePictures = new PicturePages(limits.poseBytes, () => used().textures, (key) => poses.delete(key), () => view?.texturesGone());
   const posesWanted = new Map<string, SheetPriority>();
   let posesArrived = false;
   const thumbnails = new Map<string, HTMLCanvasElement>();

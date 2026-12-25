@@ -78,6 +78,7 @@ export class PicturePages {
   private readonly limitBytes: number;
   private readonly inUse: () => ReadonlySet<Texture>;
   private readonly onEvict: (key: string) => void;
+  private readonly onSourceGone: () => void;
   /** Oldest use first; re-inserted when used. */
   private readonly pictures = new Map<string, Picture>();
   private readonly pages: Page[] = [];
@@ -85,11 +86,18 @@ export class PicturePages {
   bytes = 0;
   private addedOverLimit = 0;
 
-  /** `inUse` tells which pictures must stay. Only while those need more are there more than `limitBytes`. */
-  constructor(limitBytes = Infinity, inUse: () => ReadonlySet<Texture> = () => new Set(), onEvict: (key: string) => void = () => {}) {
+  /**
+   * `inUse` tells which pictures must stay. Only while those need more are there more than `limitBytes`.
+   * `onSourceGone`: the next frame needs a new draw list, or Pixi puts the texture back on the GPU for the old one.
+   */
+  constructor(
+    limitBytes = Infinity, inUse: () => ReadonlySet<Texture> = () => new Set(), onEvict: (key: string) => void = () => {},
+    onSourceGone: () => void = () => {},
+  ) {
     this.limitBytes = limitBytes;
     this.inUse = inUse;
     this.onEvict = onEvict;
+    this.onSourceGone = onSourceGone;
   }
 
   get(key: string): Texture | undefined {
@@ -146,6 +154,7 @@ export class PicturePages {
 
   /** Lets go of pictures with a texture of their own until `bytes` more fit. */
   private evictLarge(bytes: number): void {
+    if (this.bytes + bytes <= this.limitBytes) return; // Finding out what is on screen is not cheap.
     this.evict(() => this.bytes + bytes <= this.limitBytes, (picture) => !picture.page);
   }
 
@@ -198,6 +207,7 @@ export class PicturePages {
     this.bytes -= PAGE_BYTES;
     // Not destroyed: the batches of the last frame may still list it.
     page.source.unload();
+    this.onSourceGone();
     return true;
   }
 
@@ -223,7 +233,10 @@ export class PicturePages {
     this.pictures.delete(key);
     page?.free.push(slot);
     this.bytes -= bytes;
-    if (!page) texture.source.unload(); // Not destroyed, for the same reason as a page.
+    if (!page) {
+      texture.source.unload(); // Not destroyed, for the same reason as a page.
+      this.onSourceGone();
+    }
     texture.destroy();
   }
 }

@@ -107,4 +107,14 @@ describe('PicturePages', () => {
     expect(gone).toHaveLength(49);
     expect(pages.bytes).toBe(4 * MB);
   });
+
+  it('asks for a new draw list whenever a texture is let go, and looks at the screen only when memory is short', () => {
+    const inUse = vi.fn(() => new Set<Texture>()), gone = vi.fn();
+    const pages = new PicturePages(MB, inUse, undefined, gone);
+    for (let i = 0; i < 4; i++) pages.add('large' + i, picture(1, 256), 256, 256);
+    expect([inUse.mock.calls.length, gone.mock.calls.length]).toEqual([0, 0]);
+    for (let i = 4; i < 40; i++) pages.add('large' + i, picture(1, 256), 256, 256);
+    expect(inUse).toHaveBeenCalled();
+    expect(gone.mock.calls.length).toBeGreaterThan(0);
+  });
 });

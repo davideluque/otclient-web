@@ -1,6 +1,6 @@
 import type { ContainerManager } from './containers';
 import type { MapTileItem } from './net/common/types';
-import { serverQuivers } from './serverItems';
+import { serverAmmunition, serverQuivers } from './serverItems';
 
 /** The hand a quiver is worn in, and where arrows lie without one. */
 export const QUIVER_SLOT = 5;
@@ -30,7 +30,7 @@ export interface QuiverHost {
  * right hand (#885). The server tells how many are left only while its window
  * is open. So it is opened in the background and stays open, without being shown.
  */
-export function bindQuiver(host: QuiverHost, quivers = serverQuivers()) {
+export function bindQuiver(host: QuiverHost, quivers = serverQuivers(), ammunition = serverAmmunition()) {
   const { containers } = host;
   let left: number | null = null;
   let started = false, waiting = false;
@@ -88,7 +88,8 @@ export function bindQuiver(host: QuiverHost, quivers = serverQuivers()) {
     /** Where an item is worn: a quiver in the right hand, and arrows in the worn quiver. */
     wornIn(id: number, slot: number | null): number | null {
       if (quivers.includes(id)) return QUIVER_SLOT;
-      return slot === AMMUNITION_SLOT && quivers.includes(host.worn(QUIVER_SLOT)?.id ?? 0) ? QUIVER_SLOT : slot;
+      const isAmmunition = slot === AMMUNITION_SLOT || ammunition.includes(id);
+      return isAmmunition && quivers.includes(host.worn(QUIVER_SLOT)?.id ?? 0) ? QUIVER_SLOT : slot;
     },
     destroy(): void {
       clearTimeout(timer);

@@ -22,10 +22,9 @@ Ideas, in the order they seem to help most:
 
 1. Food and potions on hotkeys (#465), and a ready set of hotkeys for each vocation at level 8 (with #833).
 2. The shop is the slowest panel to open: its item pictures and its layout (#798).
-3. The quiver on the real server: fill it, shoot it empty, reconnect with it worn. Only unit tests cover that.
-4. Quiet sound effects (#822): first one hit on the TV, because LG may play it late.
-5. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
-6. Playing on a phone (#859): the very last wish. Until then nothing that works on phones may break.
+3. Quiet sound effects (#822): first one hit on the TV, because LG may play it late.
+4. The rest of #862: general code out of `src/lib/jamera`, the last version checks into the profile, and `docs/adding-a-version.md`. A test already fails when shared code imports a version folder.
+5. Playing on a phone (#859): the very last wish. Until then nothing that works on phones may break.
 
 Old problems that are still open: a short press that sometimes walks two tiles (#449), the TV's screensaver (#457), creatures that sometimes move oddly (#451), and scenery and standing creatures without their full animation (#736, #737).
 

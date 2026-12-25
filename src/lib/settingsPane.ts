@@ -182,6 +182,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       control.row.hidden = !shown.includes(entry);
       control.sync();
     }
+    shown.forEach((entry, i) => controls.get(entry)!.row.classList.toggle('ends', shown[i + 1]?.group !== entry.group));
     let first = true;
     for (const {node, section: of, group} of headings) {
       node.hidden = of !== section || !shown.some(entry => entry.group === group);

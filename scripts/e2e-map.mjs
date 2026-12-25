@@ -140,6 +140,9 @@ test('a held cross marks a place for this character, also after the map closed',
   await tap(page,RIGHT); await tap(page,X); // The flag; Save is next.
   await expect(editor.getByRole('button',{name:'Flag'})).toHaveAttribute('aria-pressed','true');
   await editor.getByLabel('Marker text',{exact:true}).fill('Home');
+  // The place itself stays in view above the panel.
+  const view = await map.locator('.map-view').boundingBox();
+  expect((await editor.boundingBox()).y).toBeGreaterThan(view.y + view.height / 2 + 20);
   await page.screenshot({path:info.outputPath('marker-editor.png')});
   await select(page,'.marker-editor','Save');
   await expect(editor).toHaveCount(0);

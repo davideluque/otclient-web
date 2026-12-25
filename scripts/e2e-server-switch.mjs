@@ -29,6 +29,30 @@ test('a controller switches between the live and local server, and the device re
   expect(sockets[0].startsWith(LOCAL)).toBe(true);
 });
 
+// #894: the small switch sits at the right end of its row, and going down went past it.
+for (const [width, height] of [[1280,720], [1920,1080]]) test('the D-pad reaches every row of the TV login at ' + width, async ({page}, info) => {
+  await page.setViewportSize({width,height});
+  await page.addInitScript(fakeController);
+  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0');
+  await page.waitForFunction(() => window.padPolls > 2);
+  await tap(page,9);
+  const at = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el.name || el.getAttribute('aria-label') || el.textContent;
+  });
+  await expect.poll(at).toBe('Edit Account number');
+  const rows = [], UP = 12, DOWN = 13;
+  for (let i = 0; i < 4; i++) { await tap(page,DOWN); rows.push(await at()); }
+  expect(rows).toEqual(['Edit Password', 'remember', 'Log in', 'Server: Live']);
+  for (let i = 0; i < 4; i++) { await tap(page,UP); rows.push(await at()); }
+  expect(rows.slice(4)).toEqual(['Log in', 'remember', 'Edit Password', 'Edit Account number']);
+  await tap(page,DOWN); await tap(page,DOWN);
+  const remember = page.locator('.login-remember input'), before = await remember.isChecked();
+  await page.screenshot({path:info.outputPath('remember-' + width + '.png')});
+  await tap(page,0);
+  expect(await remember.isChecked()).toBe(!before);
+});
+
 test('the live server is the default, never logs in by itself and hides the button while connected', async ({page}) => {
   for (const [file, body] of Object.entries(mockAssets)) await page.route('**/assets/760/'+file, route => route.fulfill({body}));
   const sockets = [], telemetry = [];

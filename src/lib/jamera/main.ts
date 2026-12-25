@@ -640,7 +640,7 @@ const login = mountLoginScreen(root, {
           run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
         {kind:'toggle' as const, group:'Controls', defaultValue:false, label:'{r3} picks the target', getHint:()=>stickTargetHint(controller?.classicSticks ?? false),
           get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
-        {kind:'action' as const, group:'Controls', label:'Show the hotkey tip again',hint:'How to reach more hotkeys with {l1} and {l2}.',
+        {kind:'action' as const, group:'Controls', label:'Show the tips again',hint:'How to attack, and how to reach more hotkeys with {l1} and {l2}.',
           run:()=>controller?.showSpellTip()},
         {kind:'choice' as const, group:'Buttons', defaultValue:0, label:'Button names',
           hint:'Automatic uses the names of your controller.',

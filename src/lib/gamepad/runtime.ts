@@ -45,6 +45,7 @@ import { gestureBinding, openPadLayout } from './padLayout';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
 import { createSpellSetsTip } from './spellSetsTip';
+import { createAttackTip } from './attackTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
 import './controller.css';
@@ -263,7 +264,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let swallowed = false;
   let sheet: ReturnType<typeof openPadLayout> | null = null;
   /** The one-time tip about the L1 / L2 spell sets (#695). */
-  const spellTip = createSpellSetsTip();
+  const spellTip = createSpellSetsTip(), attackTip = createAttackTip();
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
   const padGone = createPadGoneNote();
@@ -631,7 +632,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.
-      hud.tip(spellTip.update({calm: input.pad && !!snapshot && !ui && !looting?.open && !worldActions?.inFight(), layer: next.layer, now}));
+      const calm = input.pad && !!snapshot && !ui && !looting?.open;
+      hud.tip(attackTip.update({calm, monster: () => !!worldActions?.monsterInView(), target: !!combat.targetId, now}) ? 'attack'
+        : spellTip.update({calm: calm && !worldActions?.inFight(), layer: next.layer, now}));
     }
   }, undefined, undefined, undefined, options.firstPad);
   /** A press that came with an Escape before any frame saw it: the next frame counts it, also when it is over by then. */
@@ -831,7 +834,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       lootButton = loadLootButton(who?.id);
       combat = binding;
       hud?.destroy();
-      hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
+      hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 
+        // L2 does it too, but holding L2 means something else: L3 is the clearer answer.
+        () => gestures.l3.press === 'action:next' ? buttonName('l3') : buttonFor('action:next', words, gestures));
       reset();
     },
     /**
@@ -899,7 +904,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     /** The buttons that step through the targets, while the pad is in use. */
     targetKeys() { return input.pad ? { previous: buttonFor('action:previous', words, gestures), next: buttonFor('action:next', words, gestures) } : null; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
-    showSpellTip() { spellTip.showAgain(); },
+    showSpellTip() { spellTip.showAgain(); attackTip.showAgain(); },
     useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester,
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);

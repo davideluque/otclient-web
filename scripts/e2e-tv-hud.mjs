@@ -27,6 +27,7 @@ async function enter(page, width, height, query = 'tv=1') {
   await page.addInitScript(words => {
     localStorage.setItem('jamera.controllerSpells', JSON.stringify(words));
     localStorage.setItem('jamera.controller.spellSetsTip', 'seen');
+    localStorage.setItem('jamera.controller.attackTip', 'seen');
     const Pad = window.WebSocket;
     window.WebSocket = class extends Pad {
       constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }

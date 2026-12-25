@@ -18,6 +18,9 @@ export function emptySetHint(name: ButtonName): string {
   return 'No hotkeys here yet. ' + name('options') + ' → Hotkeys';
 }
 
+/** The one-time tip in the first fight. Null when no button picks the next target. */
+export const attackTip = (next: string | undefined): string | null => next ? (next.startsWith('Hold ') ? '' : 'Press ') + next + ' to attack the nearest monster.' : null;
+
 /** The one-time tip (#695): more spells sit behind the left shoulder and trigger. */
 export function spellSetsTip(name: ButtonName, controls: string | undefined): string {
   const sets = 'Hold ' + name('l1') + ', ' + name('l2') + ' or both for more hotkeys. ';

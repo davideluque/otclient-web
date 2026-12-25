@@ -14,7 +14,7 @@ function thing(sprite, attrs = [], animated = false) {
 }
 
 function dat(stress = false, lamp = false, automap = false) {
-  const bytes = [...u32(0), ...u16(117), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
+  const bytes = [...u32(0), ...u16(118), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100), ...(automap ? [28,...u16(51)] : [])], stress && item === 102));
   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
@@ -26,6 +26,7 @@ function dat(stress = false, lamp = false, automap = false) {
   bytes.push(...thing(1,[5])); // 114: stackable loot.
   // 115: standing sign (LensHelp 1111), 116: empty blueberry bush, 117: blueberries.
   bytes.push(...thing(4,[2,12,13,29,...u16(1111)]), ...thing(1,[2,12,13]), ...thing(5,[5,16]));
+  bytes.push(...thing(3,[4,26])); // 118: corpse.
   for (let outfit = 1; outfit <= 128; outfit++) bytes.push(...thing(2));
   if (stress) bytes.push(...thing(2, [], true));
   return Buffer.from(bytes);

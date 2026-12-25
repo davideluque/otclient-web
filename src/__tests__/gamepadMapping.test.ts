@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { idle, mapFrame, type Button, type Mode, type Snapshot } from '../lib/gamepad/mapping';
+import { idle, mapFrame, type Button, type LootPad, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 import { Direction } from '../lib/player';
 
 const bindings = Array.from({length: 24}, (_, i) => String(i));
@@ -164,7 +164,7 @@ it('dispatches a quick phrases slot once and stops the walk', () => {
 });
 
 describe('Create (#508)', () => {
-  function create(mode: 'game' | 'pane' | 'ui' = 'game') {
+  function create(mode: 'game' | 'ui' = 'game') {
     let state = idle();
     const frame = (buttons: Button[], time: number, now = mode) => {
       state = mapFrame(state, {pressed:new Set(buttons), left:[0,0],right:[0,0]}, now, Array<string>(24).fill(''), time);
@@ -185,24 +185,6 @@ describe('Create (#508)', () => {
     expect(frame(['create'], 1300, 'ui').actions).toEqual([]);
     expect(frame([], 1400, 'ui').actions).toEqual([]);
   });
-  it('takes everything in a container, at once and only once', () => {
-    const frame = create('pane');
-    expect(frame(['create'], 10).actions).toEqual(['pane:take-all']);
-    expect(frame(['create'], 2000).actions).toEqual([]);
-    expect(frame([], 2100).actions).toEqual([]);
-    expect(frame(['l1','create'], 2200).actions).toEqual(['sheet']);
-  });
-  it('does nothing when a container opens or closes under a pressed Create', () => {
-    const opens = create();
-    opens(['create'], 10);
-    expect(opens(['create'], 20, 'pane').actions).toEqual([]);
-    expect(opens([], 30, 'pane').actions).toEqual([]);
-    const closes = create('pane');
-    closes(['create'], 10); // Took everything, and the empty body closes.
-    expect(closes(['create'], 20, 'game').actions).toEqual([]);
-    expect(closes(['create'], 1500, 'game').actions).toEqual([]);
-    expect(closes([], 1600, 'game').actions).toEqual([]);
-  });
 });
 
 describe('a panel where cross has a second job (#832)', () => {
@@ -210,7 +192,7 @@ describe('a panel where cross has a second job (#832)', () => {
   function panel(second: () => boolean = () => true) {
     let state = mapFrame(idle(),pad([]),'ui',[],0);
     return (buttons: Button[], now: number) => {
-      state = mapFrame(state,pad(buttons),'ui',[],now,undefined,undefined,false,500,button => button === 'cross' && second());
+      state = mapFrame(state,pad(buttons),'ui',[],now,undefined,undefined,null,500,button => button === 'cross' && second());
       return state.actions;
     };
   }
@@ -262,7 +244,7 @@ describe('a panel where cross has a second job (#832)', () => {
   it('cross does nothing while circle is on its way, which has a hold when something is in hand', () => {
     let state = mapFrame(idle(),pad([]),'ui',[],0);
     const frame = (buttons: Button[], now: number) =>
-      (state = mapFrame(state,pad(buttons),'ui',[],now,undefined,undefined,false,500,button => button === 'circle')).actions;
+      (state = mapFrame(state,pad(buttons),'ui',[],now,undefined,undefined,null,500,button => button === 'circle')).actions;
     expect([frame(['circle','cross'],10),frame([],90)]).toEqual([[],['back']]);
     expect([frame(['circle'],200),frame(['circle','cross'],260),frame(['cross'],300),frame([],340)]).toEqual([[],[],['back'],[]]);
     expect(frame(['cross'],400)).toEqual(['activate']);
@@ -271,89 +253,48 @@ describe('a panel where cross has a second job (#832)', () => {
     let state = mapFrame(idle(),pad([]),'game',[],0);
     const holds = () => true;
     for (const [mode,buttons,now] of [['game',['cross'],10],['ui',['cross'],20],['ui',['cross'],700],['ui',[],720]] as const) {
-      state = mapFrame(state,pad([...buttons]),mode,[],now,undefined,undefined,false,500,holds);
+      state = mapFrame(state,pad([...buttons]),mode,[],now,undefined,undefined,null,500,holds);
       expect(state.actions).toEqual([]);
     }
   });
 });
 
-describe('circle with a container open while playing (#832)', () => {
-  const pad = (buttons: Button[]): Snapshot => ({pressed:new Set(buttons),left:[0,0],right:[0,0]});
-  const words = Array.from({length:24}, (_, i) => 'spell ' + i), heal = {cast:'spell 1'};
-  function play({calm = (): boolean => true, window = (): number | null => 3, repeat = false, circle = 'spell 1'} = {}) {
-    const slots = words.map((_, i) => repeat && i === 1), own = words.map((word, i) => i === 1 ? circle : word);
-    let state = mapFrame(idle(),pad([]),'game',own,0,slots);
-    return (buttons: Button[], now: number, mode: Mode = 'game') => {
-      state = mapFrame(state,pad(buttons),mode,own,now,slots,undefined,false,500,undefined,{calm:calm(),window:window()});
-      return state.actions;
-    };
+describe('the loot button (#766)', () => {
+  const words = Array.from({length:24}, (_, i) => 'spell ' + i);
+  function play(loot: LootPad | null) {
+    let state = mapFrame(idle(),{pressed:new Set(),left:[0,0],right:[0,0]},'game',words,0);
+    const frame = (buttons: Button[], now: number, next = loot, left: [number,number] = [0,0]) =>
+      (state = mapFrame(state,{pressed:new Set(buttons),left,right:[0,0]},'game',words,now,undefined,undefined,next));
+    return frame;
   }
-  it('taps on release and closes with a hold; a ring that is let go does neither', () => {
-    const frame = play();
-    expect([frame(['circle'],10),frame(['circle'],150),frame([],208)]).toEqual([[],[],[heal]]);
-    expect([frame(['circle'],220),frame(['circle'],720),frame(['circle'],1300),frame([],1400)]).toEqual([[],['close-container'],[],[]]);
-    expect([frame(['circle'],1410),frame([],1500)]).toEqual([[],[heal]]); // Right after a hold.
-    expect([frame(['circle'],1600),frame(['circle'],1850),frame([],1900)]).toEqual([[],[],[]]);
+  const none: LootPad = {button:'cross',press:'none',dpad:false}, take: LootPad = {button:'cross',press:'take',dpad:true};
+  it('acts on the way down, once, and only without L1 and L2', () => {
+    const frame = play({...none,press:'loot'});
+    expect([frame(['cross'],10).actions,frame(['cross'],900).actions,frame([],910).actions]).toEqual([['loot'],[],[]]);
+    frame(['l2'],920);
+    expect(frame(['l2','cross'],930).actions).toEqual([{cast:'spell 12'}]);
   });
-  it('is the hotkey at once when something is wrong, and every time', () => {
-    const frame = play({calm:() => false});
-    for (let now = 10; now < 400; now += 40) expect([frame(['circle'],now),frame([],now + 20)]).toEqual([[heal],[]]);
+  it('a press never changes its job, whichever way the moment turns', () => {
+    const frame = play(none);
+    expect(frame(['cross'],10).actions).toEqual([{cast:'spell 0'}]);
+    expect(frame(['cross'],20,take).actions).toEqual([]);
+    frame([],30,take);
+    expect(frame(['cross'],40,take).actions).toEqual(['loot-take']);
+    expect(frame(['cross'],50,none).actions).toEqual([]);
   });
-  it('casts at once, and once, when the trouble starts in the middle of a press', () => {
-    for (const at of [100, 300]) { // Before and after the ring.
-      let calm = true;
-      const frame = play({calm:() => calm});
-      frame(['circle'],10); frame(['circle'],at - 16);
-      calm = false;
-      expect([frame(['circle'],at),frame(['circle'],at + 600),frame([],at + 700)]).toEqual([[heal],[],[]]);
-      expect(frame(['circle'],at + 800)).toEqual([heal]);
-    }
+  it('circle closes, or cross where circle loots', () => {
+    expect(play(take)(['circle'],10).actions).toEqual(['loot-close']);
+    const other = play({...take,button:'circle'});
+    expect(other(['circle'],10).actions).toEqual(['loot-take']);
+    expect(other(['circle','cross'],20).actions).toEqual(['loot-close']);
   });
-  it('a window that goes away takes the hold with it: nothing after the ring, the hotkey before it', () => {
-    for (const [at, after] of [[300,[]],[100,[heal]]] as const) {
-      let window: number | null = 3;
-      const frame = play({window:() => window});
-      frame(['circle'],10); frame(['circle'],at - 16);
-      window = null;
-      expect([frame(['circle'],at),frame(['circle'],at + 600),frame([],at + 700)]).toEqual([after,[],[]]);
-    }
-  });
-  it('a tap counts also when the window goes away in the frame of the release', () => {
-    let window: number | null = 3;
-    const frame = play({window:() => window});
-    frame(['circle'],10); window = null;
-    expect(frame([],60)).toEqual([heal]);
-  });
-  it('never closes another window than the one its ring filled for', () => {
-    let window = 3;
-    const frame = play({window:() => window});
-    frame(['circle'],10); frame(['circle'],300);
-    window = 2;
-    expect([frame(['circle'],320),frame(['circle'],600),frame([],700)]).toEqual([[],[],[]]);
-    frame(['circle'],800); window = 1; // Before the ring the player has not seen a window yet.
-    expect([frame(['circle'],820),frame(['circle'],1310)]).toEqual([[],['close-container']]);
-  });
-  it('a hotkey that repeats while held never waits', () => {
-    const frame = play({repeat:true});
-    expect([frame(['circle'],10),frame(['circle'],700)]).toEqual([[heal],[heal]]);
-  });
-  it('leaves the other sets and buttons alone, and changing the set in the middle fires nothing', () => {
-    const frame = play();
-    expect(frame(['square'],10)).toEqual([{cast:'spell 2'}]);
-    frame([],20); frame(['l1'],30);
-    expect(frame(['l1','circle'],40)).toEqual([{cast:'spell 7'}]);
-    frame([],400); frame(['circle'],410);
-    expect([frame(['circle','l1'],450),frame(['circle'],480),frame(['circle'],1200),frame([],1300)]).toEqual([[],[],[],[]]);
-  });
-  it('without a hotkey on it only the hold does something', () => {
-    const frame = play({circle:''});
-    expect([frame(['circle'],10),frame([],60),frame(['circle'],100),frame(['circle'],600)]).toEqual([[],[],[],['close-container']]);
-  });
-  it('a menu or a container window that comes in the middle ends the press', () => {
-    for (const mode of ['ui','pane'] as const) {
-      const frame = play();
-      frame(['circle'],10);
-      expect([frame(['circle'],50,mode),frame(['circle'],700,mode),frame([],720,mode)]).toEqual([[],[],[]]);
-    }
+  it('the D-pad steps once, then repeats, and the left stick walks meanwhile', () => {
+    const frame = play(take);
+    const moves = [10,200,350,365,480,495].map(now => frame(['right'],now,take,[0,1]).actions);
+    expect(moves).toEqual([[{lootMove:Direction.East}],[],[],[{lootMove:Direction.East}],[],[{lootMove:Direction.East}]]);
+    expect(frame(['right'],500,take,[0,1]).held).toBe(Direction.South);
+    expect(frame(['right'],510,none).held).toBeNull(); // Closed meanwhile: it does not walk off.
+    frame([],520,none);
+    expect(frame(['right'],530,none).held).toBe(Direction.East);
   });
 });

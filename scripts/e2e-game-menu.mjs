@@ -15,7 +15,7 @@ async function enterGame(page, tv) {
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.game-menu-btn')).toBeAttached(); // A pad hides it: Options opens the menu.
 }
-const withPad = ['Character','Inventory','Map','Battle','Focus next pane','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
+const withPad = ['Character','Inventory','Map','Battle','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('every entry fits on one TV screen and answers the controller at ' + width, async ({page}, info) => {

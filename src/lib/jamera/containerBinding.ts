@@ -14,6 +14,8 @@ export interface ContainerBindingHandle {
   /** Closes what the server still has open from before this session. */
   closeLeftovers(): void;
   closeAll(): void;
+  /** Windows that are drawn somewhere else, by number. */
+  leaveOut(ids: ReadonlySet<number>): void;
   destroy(): void;
 }
 
@@ -58,6 +60,8 @@ export function bindContainers(
 
   let pane: ContainerPaneHandle | null = null;
   let unsubscribe: (() => void) | null = null;
+  let elsewhere: ReadonlySet<number> = new Set();
+  const drawPane = () => pane?.update(manager.shown.filter(container => !elsewhere.has(container.id)));
   let sheet: ActionSheetHandle | null = null;
   const closeSheet = (): void => {
     sheet?.close();
@@ -137,7 +141,7 @@ export function bindContainers(
       },
     });
     unsubscribe = manager.subscribe(() => {
-      pane?.update(manager.shown);
+      drawPane();
       // Container updates can prepend/remove items and shift stack positions.
       // Force the player to tap the freshly rendered slot before sending.
       closeSheet();
@@ -169,6 +173,11 @@ export function bindContainers(
     closeLeftovers() {
       leftovers?.stop();
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));
+    },
+    leaveOut(ids) {
+      if (ids.size === elsewhere.size && [...ids].every(id => elsewhere.has(id))) return;
+      elsewhere = ids;
+      drawPane();
     },
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {

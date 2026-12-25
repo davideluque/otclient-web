@@ -22,32 +22,23 @@ PlayStation names; other controllers use the button in the same place. Details a
 | Right stick | Turn | – |
 | L2 + right stick | One diagonal step | Walk diagonally |
 
-Three things change while you play:
+Two things change while you play:
 
 | When | Button | Tap | Hold |
 |---|---|---|---|
-| Your kill lies next to you and no monster is close | ✕ | Loot it | – |
-| A bag or body is open, nothing is wrong | ○ | Hotkey, when you let go | Close it |
+| Your kill lies next to you and no fight goes on (the button says **Loot**) | ✕ | Open your kills around you | – |
 | You have just opened Skills or Battle | ○ | Close it again | – |
 
-"Nothing is wrong" means: your health is full, you have no target, no monster is within three tiles, and nothing hit you in the last five seconds. In every other case ○ is your hotkey at once. A hotkey set to repeat while held never waits.
-
-## A bag or body has the controls (yellow border)
+## Bodies are open and an item is selected (gold border)
 
 | Button | Tap | Hold |
 |---|---|---|
-| ✕ | Use, open, eat or read the item | Pick it up; then one ✕ puts it down |
-| ✕ on a kill opened with ✕ | Take everything | – |
-| □ | Take the item to your backpack | – |
-| △ | Everything you can do with the item | – |
-| Create | Take everything | – |
-| ○ on your own bag | Back to the game | Close the bag |
-| ○ on a body, or a bag on the ground | Close it | – |
-| L1 + ○ | One bag up | – |
+| ✕ (the button says **Take**) | Take the item, the whole pile | – |
+| ○ (the button says **Close**) | Close the bodies | – |
 | D-pad | Choose the item | Keep going |
-| R1, R2, everything with L1 or L2 | Hotkey, at once | – |
+| Touchpad | Inventory, on this item | – |
 
-Left stick, right stick, L3 and Options work as always. When a monster hits you, all buttons are hotkeys again at once.
+Everything else works as always: walking with the left stick, turning, targeting, and every other hotkey. An attack makes ✕, ○ and the D-pad normal again at once; a press on the D-pad goes back to the items. ✕ can be another button: **Hotkeys → Loot button**.
 
 ## Inventory
 

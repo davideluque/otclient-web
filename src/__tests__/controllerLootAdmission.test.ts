@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
 import { mountController } from '../lib/gamepad/runtime';
-import { loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
 import { showActionSheet } from '../lib/actionSheet';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -47,12 +47,12 @@ function fixture() {
   const sword = 115;
   control.bindInventory({client, containers:manager, equipment:new Map(), subscribeEquipment:() => () => {}, player:() => pos,
     floorItem:() => null, renderThumb:() => null, capacity:() => null, isContainer:id => id===106, isStackable:id => id===114,
-    wornIn:id => id===sword ? 6 : null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn()});
-  control.bindLoot(client,manager,() => pos, id => id===106, id => id===114, vi.fn());
+    wornIn:id => id===sword ? 6 : null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn()},
+    {isBody:id => id===106, leaveOut:() => {}});
   function tick(time:number) { now = time; frame(time); }
   function button(index:number, down:boolean) { pad.buttons[index] = {pressed:down,value:Number(down)}; }
   button(4,true); tick(0); button(4,false); tick(16);
-  const reserve = (id:number) => control.expectContainer(id,pos,false,106);
+  const reserve = (id:number) => control.expectContainer(id,106,{position:pos,thingId:106,stackPos:1,item:{id:106}});
   function receive(id:number, counts = [5]) {
     manager.open({containerId:id,containerItemId:106,name:'Training corpse',capacity:8,
       hasParent:false,items:counts.map(count => ({id:114,count}))});
@@ -64,26 +64,6 @@ function fixture() {
   return {control,combat,open,reserve,receive,tick,button,pad,sent,take};
 }
 
-function stackMove(windowId:number, slot:number, count:number) {
-  return Uint8Array.of(0x78,
-    0xff, 0xff, 0x40 + windowId, 0, slot, // source container and slot
-    114, 0, slot,                        // item and source stack position
-    0xff, 0xff, 3, 0, 0,                 // backpack equipment slot
-    count);
-}
-
-it('accepts a new Cross hold after Tile actions closes and its Open reply arrives before another poll', async () => {
-  const {control,reserve,receive,tick,button} = fixture();
-  const sheet = showActionSheet({title:'Tile actions',actions:[{label:'Open',onSelect:() => reserve(1)}]});
-  await vi.waitFor(() => expect(control.blocksMovement).toBe(true));
-  tick(32);
-  sheet.el.querySelector('button')!.click();
-  receive(1);
-  await vi.waitFor(() => expect(control.blocksMovement).toBe(false));
-  button(0,true); tick(50); tick(600);
-  expect(document.querySelector('.inventory-screen .gp-hints')?.textContent ?? '').toContain('Cancel'); // In hand.
-});
-
 it('lets a left stick already walking east continue as the server opens the first corpse', () => {
   const {control,open,tick,pad} = fixture();
   pad.axes[0]=1; tick(32);
@@ -91,21 +71,6 @@ it('lets a left stick already walking east continue as the server opens the firs
   open(1); tick(48);
   expect(control.heldDirection).toBe(Direction.East);
   pad.axes[0]=0; tick(64);
-  expect(control.heldDirection).toBeNull();
-});
-
-it('rechecks the walking stick between pane frames without consuming spell presses or D-pad navigation', () => {
-  const {control,combat,open,tick,button,pad} = fixture();
-  open(1); tick(32);
-  pad.axes[0] = 1; tick(48);
-  button(5,true); // R1 still belongs to the spell bar in a pane.
-  expect(control.stillHolding(Direction.East)).toBe(true);
-  pad.axes[0] = 0; button(15,true); // The pane owns D-pad right.
-  expect(control.stillHolding(Direction.East)).toBe(false);
-  expect(control.stillHolding(Direction.East)).toBe(false);
-  expect(combat.cast).not.toHaveBeenCalled();
-  tick(64);
-  expect(combat.cast).toHaveBeenCalledTimes(1);
   expect(control.heldDirection).toBeNull();
 });
 
@@ -122,17 +87,7 @@ it('rechecks the walking stick with the chosen hold time', () => {
   } finally { localStorage.clear(); }
 });
 
-it('lights the spell buttons that still cast beside an open corpse, not the four the corpse uses', () => {
-  const {open,tick,button} = fixture();
-  open(1); tick(32);
-  for (const index of [0,2,3,5]) button(index,true);
-  tick(48);
-  const pressed = [...document.querySelectorAll<HTMLElement>('.controller-hud ul.on li')]
-    .filter(li => li.dataset.pressed === 'true').map(li => li.dataset.key);
-  expect(pressed).toEqual(['r1']);
-});
-
-it('sends no repeated move when a closed modal hands D-pad right to the corpse pane before a frame', () => {
+it('sends no repeated move when a closed modal hands D-pad right to the open body before a frame', () => {
   const {control,open,tick,button,pad,sent} = fixture();
   const world = {playerX:100,playerY:100,playerZ:7,selfSteps:0} as GameWorld;
   const walker = createWalkController({client:{getState:() => 'in_game',getProtocol:() => new GameProtocol(),
@@ -147,95 +102,17 @@ it('sends no repeated move when a closed modal hands D-pad right to the corpse p
     advance(50);
     expect(moves()).toBe(1);
     world.selfSteps++;
-    // A modal covers the corpse as it opens, so no frame caches the pane.
+    // A modal covers the corpse as it opens, so no frame sees it.
     const sheet = showActionSheet({title:'Tile actions',actions:[{label:'Close',onSelect:() => {}}]});
     open(1);
     sheet.close();
-    pad.axes[0] = 0; button(15,true); // The pane is active now, but the cached frame mode is still gameplay.
+    pad.axes[0] = 0; button(15,true); // The D-pad belongs to the body now, but no frame has seen that yet.
     advance(400);
     expect(moves()).toBe(1);
   } finally { walker.destroy(); }
 });
 
-it('consumes Cross already down when focus transfers to another corpse, without stopping a held walk', () => {
-  const {control,open,tick,button,pad,sent} = fixture();
-  open(1); tick(32);
-  pad.axes[0]=1; tick(48);
-  expect(control.heldDirection).toBe(Direction.East);
-  button(0,true); open(2); tick(64); button(0,false); tick(80);
-  expect(sent).toHaveLength(0);
-  expect(control.heldDirection).toBe(Direction.East);
-});
-
-it('accepts a new tap on the next corpse if Cross was physically released when that corpse opened', () => {
-  const {open,tick,button,sent} = fixture();
-  open(1); tick(32); button(0,true); tick(48);
-  button(0,false); open(2);
-  button(0,true); tick(64); button(0,false); tick(80);
-  expect(sent.map(packet => [packet[0],packet[3]])).toEqual([[ClientOp.UseItem,0x42]]); // Used where it lies.
-});
-
-it('consumes Square already down when focus transfers to another corpse, but not a spell of another set', () => {
-  const previous = loadBindings(), words = [...previous];
-  words[14] = 'exura'; // L2 and Square.
-  saveBindings(words);
-  const {open,tick,button,combat,sent} = fixture();
-  saveBindings(previous);
-  open(1); tick(32);
-  button(2,true); open(2); tick(48); button(2,false); tick(64);
-  expect(sent).toHaveLength(0);
-  button(6,true); tick(80); button(2,true); open(3); tick(96);
-  expect(combat.cast).toHaveBeenCalledTimes(1);
-  expect(sent).toHaveLength(0);
-});
-
-it.each([false,true])('consumes Create pressed before the pane transfer, with L1 initially %s', l1Down => {
-  const {open,tick,button,sent} = fixture();
-  open(1); tick(32);
-  button(4,l1Down); button(8,true); open(2); tick(48);
-  button(4,!l1Down); tick(64); // Changing layer never rearms a carried Create.
-  button(8,false); tick(80);
-  expect(sent).toHaveLength(0);
-  expect(document.querySelector('[data-pad-dialog]')?.getAttribute('aria-label')).toBeUndefined();
-});
-
-it.each([false,true])('accepts fresh Create after release at the pane transfer, with L1 %s', l1Down => {
-  const {control,open,tick,button,pad,sent} = fixture();
-  open(1,[]); tick(32);
-  pad.axes[0] = 1; tick(40);
-  button(8,true); tick(48); // Take all on an empty corpse closes it immediately.
-  expect(sent.splice(0)).toEqual([Uint8Array.of(0x87,1)]);
-  button(8,false); open(2);
-  button(4,l1Down); button(8,true);
-  expect(control.stillHolding(Direction.East)).toBe(!l1Down); // L1 + Create opens an overlay.
-  tick(64);
-  expect(sent).toEqual(l1Down ? [] : [stackMove(2,0,5)]);
-  expect(!!document.querySelector('[aria-label="Controller layout"]')).toBe(l1Down);
-});
-
-it.each([false,true])('keeps D-pad selection on the new corpse until neutral, previously polled %s', sampled => {
-  const {open,tick,button,sent,take} = fixture();
-  open(1,[5,6,7,8]); tick(32);
-  button(15,true);
-  if (sampled) tick(48); // The original pane owns the rightward repeat.
-  open(2,[5,6,7,8,9,10,11,12]); tick(64); tick(450);
-  button(13,true); button(15,false); button(4,true); tick(620); // Roll right to down.
-  button(13,false); button(4,false); tick(636); take(652);
-  expect(sent).toEqual([stackMove(2,0,5)]);
-});
-
-it('starts D-pad navigation and repeat afresh when neutral at transfer follows a right press', () => {
-  const {open,tick,button,sent,take} = fixture();
-  open(1,[5,6,7,8]); tick(32);
-  button(15,true); tick(48);
-  button(15,false); open(2,[5,6,7,8]); button(15,true); tick(64);
-  take(80); take(410); // The new press moves once, then waits 380 ms.
-  tick(444); take(460);
-  tick(594); take(610); // Its subsequent repeat is 150 ms.
-  expect(sent).toEqual([stackMove(2,1,6),stackMove(2,1,6),stackMove(2,2,7),stackMove(2,3,8)]);
-});
-
-it('preserves active targeting and repeating spells when a different corpse receives focus', () => {
+it('preserves active targeting and repeating spells when another corpse opens', () => {
   const previous = loadRepeatSlots();
   const repeats = [...previous];
   repeats[4] = true;

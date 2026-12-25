@@ -38,6 +38,9 @@ import type { ObjectRoles } from './objectRoles';
  */
 export type FloorItem = ThingRef & { count: number; item: Readonly<MapTileItem> };
 
+/** A container on the ground; `item` is the same object for as long as the server leaves it alone. */
+export type OpenableThing = ThingRef & { item: Readonly<MapTileItem> };
+
 export interface InteractionsHandle {
   describeTile(position: WirePosition): TileActions;
   /** The certain result of using this item, or null when Use is unknown. */
@@ -46,6 +49,10 @@ export interface InteractionsHandle {
   useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void): boolean;
   /** Open the reachable container or body on a tile, also when Use climbs there. */
   openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean;
+  /** The bodies, bags and chests on a tile that Use can open, the newest first. */
+  containersOn(position: WirePosition): OpenableThing[];
+  /** Opens exactly this one, also under others; nothing when it is gone or out of reach. */
+  openThing(thing: OpenableThing, onContainer: (id:number,itemId:number) => void): boolean;
   lookAtTile(position: WirePosition): boolean;
   /** Looks at the player, also with something lying on the same tile. */
   lookAtSelf(): boolean;
@@ -550,6 +557,22 @@ export function bindInteractions(
     return body ? sendUseItem(body, onContainer) : describeTile(position).use === 'open' && useTile(position, onContainer);
   }
 
+  function containersOn(position: WirePosition): OpenableThing[] {
+    const tile = world.getTile(position.x, position.y, position.z);
+    const all = tile?.things.flatMap((thing, stackPos) => thing.kind === 'item' && isContainerItem(thing.item.id)
+      ? [{ position, thingId: thing.item.id, stackPos, item: thing.item }] : []) ?? [];
+    if (protocol.actions.usesSentStack) return all;
+    // Here Use always takes the server's own choice, never one below it.
+    const first = directUseItem(position)?.stackPos;
+    return all.filter(thing => thing.stackPos === first);
+  }
+
+  function openThing(thing: OpenableThing, onContainer: (id:number,itemId:number) => void): boolean {
+    if (!isWithinReach(thing.position)) return false;
+    const now = containersOn(thing.position).find(other => other.item === thing.item);
+    return !!now && sendUseItem(now, onContainer);
+  }
+
   function moveItem(item: ThingRef & { count: number }, destination: WirePosition): boolean {
     return send(protocol.actions.buildMoveThing(item.position, item.thingId, item.stackPos, destination, item.count));
   }
@@ -977,7 +1000,7 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, openTile, lookAtTile, lookAtSelf, walkRoute, pickUpTile, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    describeTile, useVerbOf, useTile, openTile, containersOn, openThing, lookAtTile, lookAtSelf, walkRoute, pickUpTile, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armedUseWith !== null; },
     get useWithItem() { return armedUseWith?.thingId ?? null; },
     armUseWith, armTileUseWith,

@@ -81,16 +81,6 @@ describe('a short tap on L1 or L2 (#811, #821)', () => {
     frame(70, ['l1'], {mode: 'ui'}); frame(80, ['l1']);
     expect(frame(100, [])).toEqual([]);
   });
-
-  it('goes on beside a selected pane, but not as part of the pane\'s own combination', () => {
-    const frame = pad();
-    frame(5, [], {mode: 'pane'}); frame(10, ['l2'], {mode: 'pane'});
-    expect(frame(60, [], {mode: 'pane'})).toEqual(['next']);
-    frame(100, ['l1'], {mode: 'pane'});
-    expect(frame(110, ['l1', 'circle'], {mode: 'pane'})).toEqual(['pane:up']);
-    expect(frame(140, ['l1'], {mode: 'pane'})).toEqual([]);
-    expect(frame(160, [], {mode: 'pane'})).toEqual([]);
-  });
 });
 
 describe('the Battle header', () => {

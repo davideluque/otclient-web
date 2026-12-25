@@ -102,8 +102,6 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(selected(settings)).toContainText('See all the controls');
     await expect(settings.locator('.settings-group:visible')).toHaveText(['Everyday','Buttons','When something is wrong']);
     await tapStick(page,13); await tapStick(page,13);
-    await expect(selected(settings)).toContainText('Stop looting when hit');
-    await tapStick(page,13);
     await expect(selected(settings)).toContainText('R3 picks the target');
     await expect(settings.locator('.settings-help .gp-key')).toHaveText(['R3','L3','R3','R3','L3']);
     await fits(settings);
@@ -111,7 +109,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     // A list longer than the panel follows the selection and fades where it goes on.
     const list = settings.locator('.settings-list');
     await expect(list).toHaveClass(/more-below/);
-    for (let i=0;i<4;i++) await tapStick(page,12);
+    for (let i=0;i<3;i++) await tapStick(page,12);
     await expect(selected(settings)).toContainText('Forget this controller');
     await expect(selected(settings)).toBeInViewport({ratio:.97});
     await expect(list).toHaveClass(/more-above/);

@@ -91,6 +91,15 @@
   box-shadow:0 0 0 calc(3.5*var(--gp-u)) var(--gp-selected),0 0 calc(18*var(--gp-u)) calc(5*var(--gp-u)) rgba(108,178,255,.5) }
 .controller-hud li[data-pressed=true] .pad-art { transform:scale(.92) }
 
+/* This button loots now, whatever hotkey it holds (#766). */
+.pad-does { display:none; position:absolute; top:0; left:0; width:100%; height:100%; border-radius:50%; background:#3a2c1e; color:var(--gp-gold); box-sizing:border-box;
+  font-size:calc(24*var(--gp-u)); line-height:calc(86*var(--gp-u)); text-align:center }
+[data-key=circle] .pad-does { padding-right:calc(13*var(--gp-u)) }
+[data-key=square] .pad-does { padding-left:calc(13*var(--gp-u)) }
+.controller-hud li[data-loots=true] .pad-does { display:block }
+.controller-hud li[data-loots=true] .pad-ring { border-color:var(--gp-gold) !important }
+.controller-hud li[data-loots=true] .pad-seconds, .controller-hud li[data-loots=true] .pad-drop { display:none }
+
 /* Which button it is. */
 .pad-key { position:absolute; box-sizing:border-box; min-width:calc(34*var(--gp-u)); height:calc(34*var(--gp-u)); padding:0 calc(5*var(--gp-u)); border-radius:calc(17*var(--gp-u));
   background:var(--gp-sunken); border:calc(1.5*var(--gp-u)) solid var(--gp-key-edge); box-shadow:0 2px 6px rgba(0,0,0,.6);
@@ -129,7 +138,7 @@
 .controller-hud-notes > * { box-sizing:border-box; max-width:100%; margin:calc(6*var(--gp-u)) 0 0; padding:calc(5*var(--gp-u)) calc(12*var(--gp-u)); text-align:center;
   background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
 .controller-world-action { white-space:pre-line }
-.controller-hud-loot .gp-key, .controller-hud-hold .gp-key, .controller-r3 .gp-key { margin-right:calc(8*var(--gp-u)) }
+.controller-hud-hold .gp-key, .controller-r3 .gp-key { margin-right:calc(8*var(--gp-u)) }
 /* A hold on its way (#832): a ring goes around the button and is full when the hold counts. */
 [data-hold] { position:relative }
 .hold-ring { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none }

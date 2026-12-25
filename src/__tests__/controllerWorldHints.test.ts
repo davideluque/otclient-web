@@ -49,20 +49,20 @@ it('counts an attack only while the named attacker is in view on this floor', ()
   const controls = bindControllerWorld(new Container(), world, {describeTile: () => ({})} as unknown as InteractionsHandle, id => id === 42,
     {} as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id < 10);
   // A bystander in town does not turn the poison of a snake far away into an attack.
-  expect(controls.enemyInView('a snake')).toBe(false);
-  expect(controls.enemyInView('Trinity')).toBe(true);
-  expect(controls.enemyInView('Me')).toBe(false);
+  expect(controls.enemyInView('a snake')).toBeNull();
+  expect(controls.enemyInView('Trinity')).toBe(2);
+  expect(controls.enemyInView('Me')).toBeNull();
   creatures[2] = {id:42, z:8, name:'Snake', health:100};
-  expect(controls.enemyInView('a snake')).toBe(false);
+  expect(controls.enemyInView('a snake')).toBeNull();
   creatures[2].z = 7;
-  expect(controls.enemyInView('a snake')).toBe(true);
+  expect(controls.enemyInView('a snake')).toBe(42);
   inView = false;
-  expect(controls.enemyInView('a snake')).toBe(false);
+  expect(controls.enemyInView('a snake')).toBeNull();
   inView = true;
   creatures[2].health = 0;
-  expect(controls.enemyInView('a snake')).toBe(false);
+  expect(controls.enemyInView('a snake')).toBeNull();
   creatures[3] = {id:70, z:7, name:'Sam', health:100};
-  expect(controls.enemyInView('Sam')).toBe(false);
+  expect(controls.enemyInView('Sam')).toBeNull();
   controls.destroy();
 });
 
@@ -174,13 +174,16 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const describe = (p: {x:number;y:number}) => ({inReach:true, use:null, canPickUp:false, canUseWith:false, canLook:true,
     creatureId:null, ...tiles[p.x + ',' + p.y]}) as TileActions;
   const useTile = vi.fn(() => true), lookAtTile = vi.fn(() => true), attackTarget = vi.fn(() => true);
-  const interactions = { describeTile: describe, useTile, lookAtTile } as unknown as InteractionsHandle;
+  const openThing = vi.fn(() => true);
+  const containersOn = (position: {x:number; y:number; z:number}) => { const {use, useTarget, body} = describe(position);
+    return [use === 'open' ? useTarget : null, body].flatMap(thing => thing ? [{...thing, position, item:{id:thing.thingId}}] : []); };
+  const interactions = { describeTile: describe, useTile, lookAtTile, containersOn, openThing } as unknown as InteractionsHandle;
   const combat = {attackTarget, targetId};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
     combat as unknown as CombatBindingHandle, containerOpened, undefined, undefined, id => id === 5);
   const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, r3, false, now); };
   const at = (now: number) => clock.mockReturnValue(now);
-  return {controls, world, tiles, frame, at, useTile, lookAtTile, attackTarget, combat};
+  return {controls, world, tiles, frame, at, useTile, lookAtTile, openThing, attackTarget, combat};
 }
 
 it('acts with the same decision the prompt names, for every kind of verb', () => {
@@ -274,8 +277,11 @@ it('climbs from a ladder with a body on it or in front, and lists both on hold',
     '101,100': {use:'open', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}}, 0, [], () => {});
   expect(t.frame(400)).toContain('R3 · Climb');
   t.controls.options();
-  expect(sheetLabels().slice(0, 2)).toEqual(['Climb', 'Loot all']);
+  expect(sheetLabels().slice(0, 2)).toEqual(['Climb', 'Open']);
   expect(sheetLabels()).toContain('Open ahead');
+  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Open')!.click();
+  expect(t.openThing).toHaveBeenCalledWith(expect.objectContaining({thingId:8, stackPos:2}), expect.any(Function));
+  expect(t.useTile).not.toHaveBeenCalled();
   t.controls.destroy();
   vi.restoreAllMocks();
   const npc = live({...ladderUnder, '101,100': {creatureId:77, use:'open', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}});
@@ -453,7 +459,7 @@ describe('an NPC close by but not in front (#694)', () => {
   });
 });
 
-it('names Open and the Loot all hold on a reachable corpse (#699), and only Open without a hold binding', () => {
+it('names Open on a reachable corpse, and the hold only with a hold binding (#699)', () => {
   vi.spyOn(performance, 'now').mockReturnValue(0);
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
     getCreature: () => ({direction: 1}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
@@ -461,12 +467,12 @@ it('names Open and the Loot all hold on a reachable corpse (#699), and only Open
     useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(new Container(), world, interactions, () => false,
     {attackTarget: vi.fn(), followTarget: vi.fn()} as unknown as CombatBindingHandle, vi.fn(), () => false);
-  expect(controls.update(true, withHold, false, 1000)).toBe('R3 · Open\nHold: Loot all');
+  expect(controls.update(true, withHold, false, 1000)).toBe('R3 · Open\nHold: more');
   expect(controls.update(true, r3, false, 1100)).toBe('R3 · Open');
   controls.destroy();
 });
 
-it('opens a depot locker but never offers to empty it (#759)', () => {
+it('opens a depot locker and a corpse, and never offers to empty them (#759, #766)', () => {
   const locker = {use:'open', useVerb:'Open', useTarget:{thingId:9, stackPos:1}, furniture:true} as const;
   const t = live({'101,100': locker}, 0, [], () => {});
   expect(t.controls.update(true, withHold, false, 400)).toBe('R3 · Open\nHold: more');
@@ -476,9 +482,9 @@ it('opens a depot locker but never offers to empty it (#759)', () => {
   t.controls.destroy();
   vi.restoreAllMocks();
   const body = live({'101,100': {...locker, furniture:false}}, 0, [], () => {});
-  expect(body.controls.update(true, withHold, false, 400)).toBe('R3 · Open\nHold: Loot all');
+  expect(body.controls.update(true, withHold, false, 400)).toBe('R3 · Open\nHold: more');
   body.controls.options();
-  expect(sheetLabels()).toContain('Loot all');
+  expect(sheetLabels()).not.toContain('Loot all');
   body.controls.destroy();
 });
 

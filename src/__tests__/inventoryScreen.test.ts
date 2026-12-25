@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContainerManager } from '../lib/containers';
-import { openInventoryScreen, type CarryIn, type InventoryHost } from '../lib/gamepad/inventoryScreen';
+import { openInventoryScreen, type InventoryHost, type StartAt } from '../lib/gamepad/inventoryScreen';
 import type { MapTileItem, WirePosition } from '../lib/net/common/types';
 import { setMissingButtons } from '../lib/ui/gamePanel';
 
 const BAG = 1, SWORD = 2, GOLD = 3, FOOD = 4;
 
-function setup(over: Partial<InventoryHost> = {}, open = true, carry?: CarryIn) {
+function setup(over: Partial<InventoryHost> = {}, open = true, start?: StartAt) {
   const containers = over.containers ?? new ContainerManager();
   const equipment = new Map<number, MapTileItem>([[3, { id: BAG }]]);
   const sent: unknown[][] = [];
@@ -33,7 +33,7 @@ function setup(over: Partial<InventoryHost> = {}, open = true, carry?: CarryIn) 
     isContainer: id => id === BAG, isStackable: id => id === GOLD,
     wornIn: id => id === SWORD ? 6 : null, nameOf: () => null, useVerb: id => id === FOOD ? 'Eat' : null,
     needsTarget: () => false, armUseWith: vi.fn(), ...over,
-  }, carry);
+  }, start);
   const show = (id: number, items: MapTileItem[], name = 'backpack') =>
     containers.open({ containerId: id, containerItemId: BAG, name, capacity: 8, hasParent: false, items } as never);
   if (open) { show(0, [{ id: GOLD, count: 40 }, { id: SWORD }, { id: FOOD }]); sent.length = 0; }
@@ -468,43 +468,24 @@ describe('inventory screen', () => {
     });
   });
 
-  describe('opened from a container window with an item in hand (#832)', () => {
-    function carrying() {
+  describe('opened on another window (#766)', () => {
+    function on(closes: boolean) {
       const containers = new ContainerManager();
-      containers.open({ containerId: 5, containerItemId: 9, name: 'dead rat', capacity: 8, hasParent: false, items: [{ id: FOOD }, { id: GOLD, count: 7 }] } as never);
-      const done = vi.fn();
-      return { ...setup({ containers }, false, { place: 5, index: 1, done }), done };
+      containers.open({ containerId: 5, containerItemId: 9, name: 'chest', capacity: 8, hasParent: false, items: [{ id: FOOD }, { id: GOLD, count: 7 }] } as never);
+      return setup({ containers }, false, { place: 5, index: 1, closes });
     }
-    const moves = (t: ReturnType<typeof carrying>) => t.sent.filter(packet => packet[0] === 'move');
-
-    it('one press puts it in the backpack, and the screen is gone', () => {
-      const t = carrying();
-      expect(t.hints()).toContain('Cancel');
-      t.press('activate');
-      expect(moves(t)).toEqual([['move', { x: 0xffff, y: 0x45, z: 1 }, GOLD, 1, { x: 0xffff, y: 3, z: 0 }, 7]]);
-      expect(t.screen.el.isConnected).toBe(false);
-      expect(t.done).toHaveBeenCalledOnce();
-      expect(t.containers.get(5)).toBeDefined(); // The body it came from stays open.
+    it('starts on the item there, which one press picks up', () => {
+      const t = on(false);
+      t.press('square'); t.press('square');
+      expect(t.sent.filter(packet => packet[0] === 'move').map(packet => packet[2])).toEqual([GOLD]);
     });
-
-    it('circle puts it back and goes back as well', () => {
-      const t = carrying();
-      t.press('back');
-      expect([moves(t), t.screen.el.isConnected, t.done.mock.calls.length]).toEqual([[], false, 1]);
-    });
-
-    it('a held circle closes the inventory without giving the window the controls', () => {
-      const t = carrying();
-      t.press('hold-circle');
-      expect([moves(t), t.screen.el.isConnected, t.done.mock.calls.length]).toEqual([[], false, 0]);
-    });
-
-    it('stays open as the usual inventory when the body is gone', () => {
-      const t = carrying();
-      t.containers.close(5);
-      expect(t.hints()).not.toContain('Cancel');
-      t.press('back');
-      expect(t.done).not.toHaveBeenCalled();
+    it('closes a chest with itself, and leaves a body open', () => {
+      for (const closes of [true, false]) {
+        const t = on(closes);
+        t.press('back');
+        expect(t.screen.el.isConnected).toBe(false);
+        expect(t.containers.isClosing(5)).toBe(closes);
+      }
     });
   });
 

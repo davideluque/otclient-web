@@ -12,15 +12,6 @@ type ButtonName = (button: 'l1' | 'l2' | 'r1' | 'l3' | 'r3' | 'cross' | 'circle'
 export const stickTargetHint = 'On: {r3} targets the next monster and {l3} stops attacking, so {r3} no longer opens doors. '
   + 'Off, best for most: {r3} uses what is in front of you and {l3} targets.';
 
-/** Stop looting when hit: the pane buttons go back to their spells. */
-export const stopLootingHint = 'When you are attacked while a corpse is open, {cross}, {circle}, {square} and {triangle} go back to your spells at once. '
-  + 'Poison alone does not do this.';
-
-/** The HUD line while a container has focus (#699): the four spell buttons now act on it. */
-export function lootFocusHint(name: ButtonName): string {
-  return [name('cross'), name('circle'), name('square')].join(', ') + ' and ' + name('triangle') + ' act on the container, not spells';
-}
-
 /** A spell set with nothing assigned (#695): where to fill it. */
 export function emptySetHint(name: ButtonName): string {
   return 'No hotkeys here yet. ' + name('options') + ' → Hotkeys';

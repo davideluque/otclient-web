@@ -9,6 +9,7 @@ import { arrows, buttonName, combo, hasTouchpad, layerNames, onFamilyChange, slo
 import { gestureLabel, turnBindings, type Gesture, type GestureBindings } from './gestures';
 import { LAYER_COUNT } from './bindings';
 import { dialog } from './focus';
+import type { Button } from './mapping';
 
 function ensureStyles() {
   if (document.getElementById('pad-layout-style')) return;
@@ -71,7 +72,8 @@ function pressHold(gestures: GestureBindings, name: Gesture): string[] {
   return ['Press · ' + (press ? gestureBinding(press) : '—'), 'Hold · ' + (hold ? gestureBinding(hold) : '—')];
 }
 
-export function openPadLayout(words: readonly string[], repeatSlots?: readonly boolean[], gestures?: GestureBindings, returnTo?: HTMLElement) {
+export function openPadLayout(words: readonly string[], repeatSlots?: readonly boolean[], gestures?: GestureBindings, returnTo?: HTMLElement,
+  lootButton: Button = 'cross') {
   ensureStyles();
   const panel = dialog('Controller layout', [[['circle'],'Close']]);
   panel.el.classList.add('pad-layout');
@@ -104,7 +106,7 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
       tag.textContent = layer ? name : '·';
       item.append(layer ? 'Hold ' + name : 'Nothing held');
     });
-    legend.appendChild(document.createElement('span')).textContent = buttonName('cross') + ' beside your kill · Loot';
+    legend.appendChild(document.createElement('span')).textContent = buttonName(lootButton) + ' beside your kill · Loot';
     const body = document.createElement('div');
     body.className = 'pad-map-body';
     // The spell buttons: four face buttons in a diamond, R1 and R2 on the right shoulder.

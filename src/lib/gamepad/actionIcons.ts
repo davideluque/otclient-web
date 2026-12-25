@@ -36,8 +36,6 @@ const signs: Record<string, Sign> = {
     line(9, 28, 15, 28, 1.4), line(9, 28, 9, 22, 1.4), line(28, 28, 22, 28, 1.4), line(28, 28, 28, 22, 1.4)), over: dot(MID, MID, 4) },
   'action:tile-options': { main: all(line(15, 11, 29, 11, 1.7), line(15, MID, 29, MID, 1.7), line(15, 26, 29, 26, 1.7)),
     over: all(dot(9, 11, 2), dot(9, MID, 2), dot(9, 26, 2)) },
-  'action:focus-pane': { main: all(line(9, 9, 28, 9, 1.4), line(9, 28, 28, 28, 1.4), line(9, 9, 9, 28, 1.4), line(28, 9, 28, 28, 1.4)),
-    over: all(box(14.5, 14.5, 2.5, 2.5), box(22.5, 14.5, 2.5, 2.5)) },
 };
 
 function draw({ main, over, overLight = '#b9dcff', overDark = '#6cb2ff' }: Sign): string {

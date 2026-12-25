@@ -8,7 +8,7 @@ import { actionIconUrl } from './actionIcons';
 import { namedAction } from './actions';
 import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
 import { LAYER_COUNT } from './bindings';
-import type { Button } from './mapping';
+import { lootCloseButton, type Button, type LootPad } from './mapping';
 
 const SLOTS = slotButtons.length;
 /** A spell seen becoming ready glows once; one that got ready while its set was hidden does not. */
@@ -82,6 +82,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
       const seconds = part(item, 'pad-seconds');
       part(item, 'pad-drop').append(createIcon(DROP));
       part(item, 'pad-glow', 'i');
+      part(item, 'pad-does');
       const held = said(item), key = part(item, 'pad-key'), label = said(item);
       return {el: item, art, held, key, label, seconds, sweep, words: null, spell: false, until: 0};
     });
@@ -99,10 +100,9 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   const tip = part(notes, 'controller-hud-tip', 'p');
   tip.setAttribute('role', 'status');
   const prompt = part(notes, 'controller-world-action', 'div');
-  const loot = part(notes, 'controller-hud-loot', 'div');
   // Always in the same corner, away from the chat: what R3 does here.
   const r3 = part(el, 'controller-r3', 'p');
-  empty.hidden = tip.hidden = prompt.hidden = loot.hidden = r3.hidden = true;
+  empty.hidden = tip.hidden = prompt.hidden = r3.hidden = true;
   parent.appendChild(el);
 
   let family = activeFamily();
@@ -110,7 +110,7 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   let drawnSets = '';
   let tipShown = false;
   let promptText = '';
-  let lootButton = '';
+  let lootShown = '';
   let r3Text = '';
 
   function drawSlot(slot: Slot, layer: number, index: number, words: string) {
@@ -235,13 +235,19 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     drawR3(text);
     r3.hidden = !text;
   },
-  /** What the attack button does while a body waits (#770). */
-  loot(show: boolean) {
-    const name = show ? buttonName('cross') : '';
-    if (name === lootButton) return;
-    lootButton = name;
-    loot.hidden = !show;
-    loot.replaceChildren(...show ? [keyBadge(name), 'Loot'] : []);
+  /** The hotkeys that loot right now say so instead of showing their spell (#766); null for none. */
+  loot(pad: Pick<LootPad, 'button' | 'press'> | null) {
+    const press = pad?.press ?? 'none', shown = press === 'none' ? '' : pad!.button + press;
+    if (shown === lootShown) return;
+    lootShown = shown;
+    const does = new Map<string, string>();
+    if (press === 'loot') does.set(pad!.button, 'Loot');
+    if (press === 'take') does.set(pad!.button, 'Take').set(lootCloseButton(pad!.button), 'Close');
+    sets[0].slots.forEach((slot, i) => {
+      const text = does.get(slotButtons[i]) ?? '';
+      flag(slot.el, 'loots', !!text);
+      slot.el.querySelector('.pad-does')!.textContent = text;
+    });
   },
   /** Says what a hold on its way will do, for a button without a hint on screen. */
   holdHint({ name, label }: { name: string; label: string }) {

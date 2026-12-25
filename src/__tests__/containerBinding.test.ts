@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { ContainerManager } from '../lib/containers';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -175,6 +175,10 @@ describe('ContainerManager', () => {
     manager.open({containerId:1,containerItemId:BAG_ID,name:'Bag',capacity:8,hasParent:false,items:[]});
     expect(manager.nextFreeId()).toBe(1);
     expect(manager.nextFreeId(true)).toBeNull();
+    // A request the server never answers does not keep its number for ever.
+    const now = Date.now(), clock = vi.spyOn(Date, 'now').mockReturnValue(now + 16_000);
+    expect(manager.nextFreeId(true)).toBe(0);
+    clock.mockRestore();
   });
 
   it('remembers which window was asked for from the worn backpack (#800)', () => {

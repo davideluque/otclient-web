@@ -138,7 +138,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     return true;
   }
   function said(message: ChatMessage): void {
-    if (message.messageType !== 'say' || !message.position || message.toPlayer) return;
+    // A server can show spells as orange speech instead, when the player chose that.
+    if (message.messageType !== 'say' && message.messageType !== 'monsterSay' || !message.position || message.toPlayer) return;
     const words = message.text.split('"')[0].trim().toLowerCase();
     const deadline = deadlines.get(words), now = performance.now();
     if (!deadline || deadline.until <= now || deadline.until === deadline.full) return;

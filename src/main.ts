@@ -12,7 +12,8 @@ import { buildAtlasPages, collectReferencedSpriteIds, computeAtlasLayout } from 
 import { TileMap } from './lib/tileMap';
 import type { Bounds, FloorChange } from './lib/tileMap';
 import { createAtlasTextures, tileTextureLookup, setItemAnimationFrame, renderPlayer, buildDatIndex } from './lib/tileRenderer';
-import type { AnimatedSprite, TintedTextureCache } from './lib/tileRenderer';
+import type { AnimatedSprite } from './lib/tileRenderer';
+import { PicturePages } from './lib/render/picturePages';
 import { TileFloor, creatureDrawOrder } from './lib/render/tileFloor';
 import { readPlayArea } from './lib/safeArea';
 import { Viewport, computePlayZoom } from './lib/viewport';
@@ -364,7 +365,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
   const lightMask = createLightMaskTexture();
   // Tinted-outfit cache lives across rebuilds — same outfit + direction
   // re-uses the texture. Cleared on app teardown, never during runtime.
-  const tintedOutfitCache: TintedTextureCache = new Map();
+  const tintedOutfitCache = new PicturePages();
 
   // Row to render the player against. During a south walk we render the
   // player as part of the destination row so its body (which extends into
@@ -429,6 +430,7 @@ async function startApp(loaded: CompleteLoadedFiles, buildingAtlas: (active: boo
     lastPlayerDirection = player.direction;
     currentPlayerSprite?.destroy({ children: true });
     const playerSprite = renderPlayer(player, creatureIndex, atlasTextures, atlasPages, layout, tintedOutfitCache);
+    tintedOutfitCache.upload();
     if (playerSprite) {
       // Apply the current walk offset on creation so a mid-walk rebuild
       // doesn't briefly snap the player back to its rest position before

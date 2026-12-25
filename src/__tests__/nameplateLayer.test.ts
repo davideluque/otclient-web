@@ -10,6 +10,7 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { DatAttr } from '../lib/dat';
 import { TILE_SIZE } from '../constants';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
+import { PicturePages } from '../lib/render/picturePages';
 
 // No canvas here to measure text with: every letter is 6 pixels wide.
 vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation((text = '') => (
@@ -56,7 +57,7 @@ describe('drawCreatures nameplate parenting', () => {
       world,
       {} as SpriteAtlas,
       new Map([[8, floorLayer]]),
-      new Map(),
+      new PicturePages(),
       nameplates,
       () => false,
       1000,
@@ -127,7 +128,7 @@ describe('drawCreatures under a drawn upper floor', () => {
     const plateLayer = new Container();
     const sprites = new CreatureSprites();
     const plates = new Map<number, NameplateHandle>();
-    drawCreatures(world, atlas, layers, new Map(), plates, () => false, 1000, plateLayer, 2, sprites,
+    drawCreatures(world, atlas, layers, new PicturePages(), plates, () => false, 1000, plateLayer, 2, sprites,
       undefined, (c) => (c.id === npcId ? drawnAt : c));
     const marker = plateLayer.children.find((child) => child.label === 'attack-target');
     const top = plates.get(npcId)!.container.parent === plateLayer;
@@ -187,7 +188,7 @@ describe('drawCreatures under a drawn upper floor', () => {
 describe('drawCreatures nameplates on other floors', () => {
   const drawFloors = (world: GameWorld, nameplates = new Map<number, NameplateHandle>()) => {
     const layers = new Map([[7, new Container()], [8, new Container()], [9, new Container()]]);
-    drawCreatures(world, {} as SpriteAtlas, layers, new Map(), nameplates, () => false, 1000, new Container());
+    drawCreatures(world, {} as SpriteAtlas, layers, new PicturePages(), nameplates, () => false, 1000, new Container());
     return nameplates;
   };
 
@@ -264,7 +265,7 @@ describe('plateCenterX', () => {
   it('drawCreatures puts the plate over the displaced body, not the tile', () => {
     const world = worldWith([at(128), { ...at(135), id: 2, x: 52 }]);
     const nameplates = new Map<number, NameplateHandle>();
-    drawCreatures(world, atlas, new Map([[8, new Container()]]), new Map(), nameplates, () => false, 1000, new Container());
+    drawCreatures(world, atlas, new Map([[8, new Container()]]), new PicturePages(), nameplates, () => false, 1000, new Container());
     expect(nameplates.get(1)?.container.x).toBe(tileCentre - 8);
     expect(nameplates.get(2)?.container.x).toBe(52.5 * TILE_SIZE);
   });

@@ -10,6 +10,7 @@ import { ThingCategory, type ThingType } from '../lib/dat';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
 import { WALK_FRAME_MS } from '../lib/render/effects';
 import { getSpriteTexture } from '../lib/tileRenderer';
+import { PicturePages } from '../lib/render/picturePages';
 
 // No canvas here to measure text with: every letter is 6 pixels wide.
 vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation((text = '') => (
@@ -102,7 +103,7 @@ describe('CreatureSprites', () => {
     const floor = freshFloor();
     const sprites = new CreatureSprites();
     const run = (now: number, moving: (c: WorldCreature) => boolean) =>
-      drawCreatures(world, atlas, new Map([[7, floor]]), new Map(), new Map(), moving, now, null, 0, sprites)
+      drawCreatures(world, atlas, new Map([[7, floor]]), new PicturePages(), new Map(), moving, now, null, 0, sprites)
         .filter(m => m.isSprite).map(m => m.node);
     const [self, other] = run(0, () => false);
     const otherSprite = other.children[0];
@@ -123,7 +124,7 @@ describe('CreatureSprites', () => {
     const world = worldWith([creature(1, 100, 100), rat]);
     const floor = freshFloor();
     const sprites = new CreatureSprites();
-    const run = () => drawCreatures(world, atlas, new Map([[7, floor]]), new Map(), new Map(), () => false, 0, null, 0, sprites);
+    const run = () => drawCreatures(world, atlas, new Map([[7, floor]]), new PicturePages(), new Map(), () => false, 0, null, 0, sprites);
     run();
     const ratNode = run().find(m => m.c.id === 2 && m.isSprite)!.node;
     rat.outfit = { lookType: BIG, head: 0, body: 0, legs: 0, feet: 0 };
@@ -170,14 +171,44 @@ describe('CreatureSprites', () => {
       for (const target of [0, 2, 3, 5]) {
         now += WALK_FRAME_MS;
         const moving = (c: WorldCreature) => (c.id + i) % 2 === 0;
-        drawCreatures(world, atlas, kept.floors, new Map(), plates, moving, now, kept.self, target, sprites);
+        drawCreatures(world, atlas, kept.floors, new PicturePages(), plates, moving, now, kept.self, target, sprites);
         const fresh = { floors: new Map([[7, freshFloor()], [6, freshFloor()]]), self: new Container() };
-        drawCreatures(world, atlas, fresh.floors, new Map(), new Map(), moving, now, fresh.self, target);
+        drawCreatures(world, atlas, fresh.floors, new PicturePages(), new Map(), moving, now, fresh.self, target);
         for (const z of [7, 6]) {
           expect(paint(kept.floors.get(z)!), `step ${i} target ${target} z ${z}`).toEqual(paint(fresh.floors.get(z)!));
         }
         expect(paint(kept.self)).toEqual(paint(fresh.self));
       }
     }
+  });
+
+  it('touches the floor only when the draw order changes, and then paints like new', () => {
+    const [self, other, third] = [creature(1, 100, 100), creature(2, 101, 100), creature(3, 101, 101)];
+    const world = worldWith([self, other, third]);
+    const floor = freshFloor(), sprites = new CreatureSprites(), plates = new Map<number, NameplateHandle>();
+    /** Creature 1 glides: it is drawn `behind` rows north of its tile. */
+    let behind = 0;
+    const draw = (to: Container, by: CreatureSprites, now: number, names = plates) => drawCreatures(
+      world, atlas, new Map([[7, to]]), new PicturePages(), names, () => true, now, null, 0, by, undefined,
+      (c) => ({ x: c.x, y: c.id === 1 ? c.y - behind : c.y }),
+    );
+    draw(floor, sprites, 0);
+    floor.sortChildren();
+    const added = vi.spyOn(floor, 'addChild');
+    // Other poses, and a step whose first half is drawn on the row it leaves.
+    draw(floor, sprites, WALK_FRAME_MS);
+    behind = 1;
+    self.y = 101;
+    draw(floor, sprites, 2 * WALK_FRAME_MS);
+    expect(added).not.toHaveBeenCalled();
+    expect(floor.sortDirty).toBe(false);
+
+    // Below the tile, and onto a tile shared with another creature.
+    behind = 0;
+    other.y = 101;
+    draw(floor, sprites, 3 * WALK_FRAME_MS);
+    const fresh = freshFloor();
+    draw(fresh, new CreatureSprites(), 3 * WALK_FRAME_MS, new Map());
+    expect(paint(floor)).toEqual(paint(fresh));
   });
 });

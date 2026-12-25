@@ -5,11 +5,12 @@
 // its sheet is on the GPU. Then the same object points at the sheet, and the
 // renderer only has to touch the sprites that show it.
 
-import { BufferImageSource, ImageSource, Rectangle, Texture, type TextureSource } from 'pixi.js';
+import { ImageSource, Rectangle, Texture, type TextureSource } from 'pixi.js';
 import { recordFailure } from '../diagnostics';
 import { ThingCategory, type DatFile } from '../dat';
 import { itemPattern } from '../itemPattern';
 import type { SpriteAtlas } from '../spriteAtlas';
+import { PicturePages } from '../render/picturePages';
 import { spriteIndex } from '../tileRenderer';
 import {
   lookKey, paintPose, planPose, walkStepCount, WALK_STEP_MS,
@@ -29,6 +30,12 @@ export interface SceneView {
   posesMissing(): number;
   /** These textures have just got their picture. */
   texturesReady(textures: ReadonlySet<Texture>): void;
+  /**
+   * A sheet was destroyed. The next frame needs a new draw list: Pixi binds
+   * every texture the old one names, also those no sprite shows any more, and
+   * fails on a destroyed one.
+   */
+  texturesGone(): void;
   /** A creature picture that was missing can be drawn now. */
   posesReady(): void;
 }
@@ -147,7 +154,7 @@ class SheetTexture extends Texture {
   }
 }
 
-interface StoredPose extends CreaturePose { bytes: number; sheets: readonly number[] }
+interface StoredPose extends CreaturePose { sheets: readonly number[] }
 
 export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtlas & { stream: SpriteStream } {
   const { dat, spriteCount, limits } = options;
@@ -160,9 +167,8 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
   const sources = new Map<number, TextureSource>();
   /** Textures handed out, by sheet and then by sprite. */
   const textures = new Map<number, Map<number, SheetTexture>>();
-  // Oldest use first; re-inserted when used.
   const poses = new Map<string, StoredPose | 'empty'>();
-  let poseBytes = 0;
+  const posePictures = new PicturePages(limits.poseBytes, () => used().textures, (key) => poses.delete(key), () => view?.texturesGone());
   const posesWanted = new Map<string, SheetPriority>();
   let posesArrived = false;
   const thumbnails = new Map<string, HTMLCanvasElement>();
@@ -210,6 +216,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       textures.get(sheet)?.forEach((texture) => texture.show(Texture.EMPTY.source));
       textures.delete(sheet);
       sources.get(sheet)?.destroy();
+      view?.texturesGone();
       sources.delete(sheet);
     },
     inUse: () => used().sheets,
@@ -222,6 +229,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     },
     starting: () => firstPictureMs === null,
     onJobs: () => {
+      posePictures.upload();
       if (posesArrived) {
         posesArrived = false;
         view?.posesReady();
@@ -312,28 +320,8 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
   }
 
   function storePose(key: string, plan: PosePlan, look: CreatureLook): void {
-    const pixels = paintPose(plan, look, readCells);
-    const { width, height, displacement } = plan;
-    const texture = new Texture({
-      source: new BufferImageSource({
-        resource: pixels, width, height, format: 'rgba8unorm',
-        alphaMode: 'premultiply-alpha-on-upload', scaleMode: 'nearest',
-      }),
-    });
-    poses.set(key, { texture, displacement, bytes: pixels.length, sheets: [...sheetsOf(plan.sprites)] });
-    poseBytes += pixels.length;
-    if (poseBytes > limits.poseBytes) evictPoses();
-  }
-
-  function evictPoses(): void {
-    const inUse = used().textures;
-    for (const [key, pose] of poses) {
-      if (poseBytes <= limits.poseBytes * 0.9) return;
-      if (pose === 'empty' || inUse.has(pose.texture)) continue;
-      poses.delete(key);
-      poseBytes -= pose.bytes;
-      pose.texture.destroy(true);
-    }
+    const texture = posePictures.add(key, paintPose(plan, look, readCells), plan.width, plan.height);
+    poses.set(key, { texture, displacement: plan.displacement, sheets: [...sheetsOf(plan.sprites)] });
   }
 
   const poseKey = (look: CreatureLook, direction: number, step: PoseStep) => `${lookKey(look)}:${direction}:${step}`;
@@ -369,8 +357,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
     const key = poseKey(look, direction, step);
     const known = poses.get(key);
     if (known) {
-      poses.delete(key);
-      poses.set(key, known);
+      posePictures.get(key); // Used now: it goes last.
       return known;
     }
     requestPose(key, look, direction, step, priority);
@@ -539,7 +526,7 @@ export function createStreamingAtlas(options: StreamingAtlasOptions): SpriteAtla
       return {
         sheetsLoaded: store.stats.loaded, sheetsKnown: options.sheetCount, bytes: store.stats.bytes,
         failures: store.stats.failures, texturesResident: store.stats.textures, texturesPeak: store.stats.peakTextures,
-        imagesResident: store.stats.images, poses: poses.size, poseBytes, evictions: store.stats.evictions, firstPictureMs,
+        imagesResident: store.stats.images, poses: poses.size, poseBytes: posePictures.bytes, evictions: store.stats.evictions, firstPictureMs,
       };
     },
   };

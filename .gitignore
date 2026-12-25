@@ -11,6 +11,7 @@ node_modules
 dist
 dist-proxy
 dist-ssr
+dist-server
 *.local
 
 # Tibia data files (users provide their own)

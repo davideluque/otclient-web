@@ -1,62 +1,61 @@
-# systemd USER unit for the WebSocket bridge. Install without sudo:
-#   mkdir -p ~/.config/systemd/user
-#   cp platforms/server/otclient-proxy.service.example ~/.config/systemd/user/otclient-proxy.service
-#   (edit the paths and origin below)
-#   systemctl --user daemon-reload && systemctl --user enable --now otclient-proxy
-# Keep it running while you are logged out (needs sudo once):
-#   sudo loginctl enable-linger "$USER"
+# The proxy between the browser and the game server. otclient.sh installs this
+# file. Your settings belong in /etc/otclient/proxy.env.
 [Unit]
-Description=OTClient WebSocket bridge
+Description=OTClient WebSocket proxy
 After=network-online.target
+Wants=network-online.target
+# Never give up. Without this, systemd also refuses otclient.sh, which may
+# restart it several times in a row when it goes back.
+StartLimitIntervalSec=0
 
 [Service]
-# Production mode requires WS_ALLOWED_ORIGINS, turns the connection limits on
-# and the development sinks off.
+User=otweb
+Group=otweb
+# Node lets these win over the settings file. The first two keep the limits on
+# and the proxy reachable only for nginx on this machine. otclient.sh fills in
+# the others together with the nginx file, so that both always agree.
 Environment=NODE_ENV=production
-# Reachable only through nginx on this host.
 Environment=WS_HOST=127.0.0.1
-Environment=WS_PORT=8090
+Environment=WS_PORT=8091
 Environment=WS_ALLOWED_ORIGINS=https://game.example
-Environment=OT_HOST=127.0.0.1
-# The ports the game server publishes on this host: loginProtocolPort and
-# gameProtocolPort in its config.lua, or the host side of its container ports.
-# Jamera serves the game on the login port too, so use 7171 for both there.
-Environment=OT_LOGIN_PORT=7171
-Environment=OT_GAME_PORT=7172
-# Limits and their production defaults (proxy/config.ts); 0 means unlimited.
-# Environment=WS_MAX_CONNECTIONS=200
-# Environment=WS_MAX_CONNECTIONS_PER_IP=20
-# Environment=WS_CONNECTS_PER_IP_PER_MINUTE=30
-# Environment=WS_LOGINS_PER_IP_PER_MINUTE=10
-# To collect playtest results, and enable the /playtest block in the nginx site:
-# Environment=PLAYTEST_FILE=%S/otclient/playtest.jsonl
+ExecStart=/opt/node-24/bin/node --env-file=/etc/otclient/proxy.env /srv/otclient/current/proxy/server.cjs
 StateDirectory=otclient
 WorkingDirectory=%S/otclient
-# Use an absolute Node 24 path; nvm installs are not on the unit's PATH.
-ExecStart=/home/USER/.nvm/versions/node/v24.22.3/bin/node /var/www/game.example/current/proxy/server.cjs
 Restart=on-failure
 RestartSec=5
-# 78: a setting is wrong. Restarting would not help; see journalctl --user -u otclient-proxy.
+# 78: a setting is wrong. Starting again would not help; see journalctl -u otclient-proxy.
 RestartPreventExitStatus=78
 TimeoutStopSec=5
 
-# Hardening that works in a user unit. Options that need a mount namespace
-# (ProtectSystem=, PrivateTmp= and similar) are left out: distributions that
-# restrict unprivileged user namespaces ignore them or refuse to start the
-# unit. MemoryDenyWriteExecute= would stop Node's JIT compiler.
+# It reads its program and settings, writes only to its own folder, and talks
+# only to this machine. MemoryDenyWriteExecute= would stop Node's compiler.
+UMask=0077
+CapabilityBoundingSet=
 NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
 LockPersonality=yes
+RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
-RestrictNamespaces=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
-UMask=0077
 MemoryMax=512M
 TasksMax=64
 LimitNOFILE=4096
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target

@@ -105,7 +105,7 @@ npm run tv:play                             # on the Mac: build, serve and open 
 - `convertAssets` and `assetCommands` fail when the temp folder lies in a git work tree. Set `TMPDIR` to another folder then.
 - The TV's Chromium 79 knows no flex `gap`, `inset`, `aspect-ratio` or `:is()`.
 - Measuring: `npm run perf:build -- <folder>` and `npm run perf:scenes -- <build> [<build to compare>]` (#830). Compare in turns on the same machine, and look at the slowest frames, not the average.
-- Real graphics: [assets-860.md](assets-860.md). Going live: [hosting.md](hosting.md).
+- Real graphics: [assets-860.md](assets-860.md). Going live next to Canary: `npm run server:package`, then [hosting.md](hosting.md). Rehearsed in a container on 25 December, nothing is online.
 
 ## The Canary server
 

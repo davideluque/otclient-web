@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Prints an nginx file with two fresh random secrets for the site's password
-# gate (platforms/server/nginx-site.conf.example). Store it outside git and
-# readable by root only (docs/hosting.md, step 4):
-#
-#   platforms/server/new-access-secrets.sh | sudo install -m 600 /dev/stdin /etc/nginx/otclient/access.conf
+# gate (nginx-site.conf.example). otclient.sh stores it once in
+# /etc/nginx/otclient/access.conf, readable by root only. To lock everybody out,
+# write it again (docs/hosting.md).
 #
 # The cookie value proves that a browser already gave the password. The TV
 # secret goes in the TV app's /enter/<secret> address. They differ so that a

@@ -1,8 +1,6 @@
-# nginx site for a hosted OTClient. Copy to /etc/nginx/conf.d/otclient.conf
-# (sudo), replace game.example and the paths, then `sudo nginx -t && sudo systemctl reload nginx`.
-# docs/hosting.md has the full steps, including the two files included below.
-# Layout from scripts/deploy-host.sh: /var/www/game.example/current/{web,tv}
-# and /var/www/game.example/shared/assets/<set>.
+# nginx site of the browser client. otclient.sh writes it to
+# /etc/nginx/conf.d/otclient.conf with your domain and port, and again at every
+# update: put your own rules in /etc/nginx/otclient/local.conf (docs/hosting.md).
 #
 # Everything is behind a password except /icon-180.png and certificate
 # renewal. A browser that gave the password gets a cookie, which then opens
@@ -24,7 +22,8 @@ map $uri $otclient_asset_cache {
     default "private, no-cache";
     "~^/assets/860/[^/]+-[0-9a-f]{8,}\.[a-z0-9]+$" "private, max-age=31536000, immutable";
 }
-map $http_upgrade $connection_upgrade {
+# Its own name: nginx shares these between all sites of the machine.
+map $http_upgrade $otclient_connection {
     default upgrade;
     ''      close;
 }
@@ -41,7 +40,6 @@ map $otclient_realm $otclient_guess_from {
 }
 limit_req_zone $otclient_guess_from zone=otclient_guess:1m rate=10r/m;
 limit_req_zone $binary_remote_addr zone=otclient_enter:1m rate=10r/m;
-# Only for the optional /playtest and /tv blocks below.
 limit_req_zone $binary_remote_addr zone=otclient_post:1m rate=60r/m;
 
 server {
@@ -50,9 +48,10 @@ server {
     server_name game.example;
     server_tokens off;
 
-    # Certificate renewal with the webroot method.
+    # Certificate renewal, in the folder of nginx's own default site: the same
+    # certbot command then works before and after the installation.
     location ^~ /.well-known/acme-challenge/ {
-        root /var/www/letsencrypt;
+        root /var/www/html;
         default_type text/plain;
     }
     # The TV secret must never travel or be logged in the clear.
@@ -76,9 +75,8 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/game.example/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
 
-    # Optional: only your home connection, on top of the Oracle security list.
-    # allow 203.0.113.7;
-    # deny all;
+    # Your own rules, if the file exists.
+    include /etc/nginx/otclient/local*.conf;
 
     # The password gate. Every location inherits it; only /icon-180.png and
     # /enter/ switch it off. Do not use `return` or `rewrite` in a gated
@@ -88,8 +86,8 @@ server {
     limit_req zone=otclient_guess burst=10 nodelay;
     limit_req_status 429;
 
-    root /var/www/game.example/current/$otclient_build;
-    index index.html;
+    root /srv/otclient/current/$otclient_build;
+    index jamera.html;
     server_tokens off;
     client_max_body_size 64k;
     client_body_timeout 10s;
@@ -112,9 +110,9 @@ server {
         include /etc/nginx/otclient/security-headers.conf;
         add_header Cache-Control "private, max-age=2592000";
     }
-    # Tibia files, stored once for all releases (scripts/deploy-host.sh).
+    # Tibia files, stored once for all releases (docs/hosting.md).
     location ~ ^/assets/[0-9]+/ {
-        root /var/www/game.example/shared;
+        root /srv/otclient/shared;
         include /etc/nginx/otclient/security-headers.conf;
         add_header Cache-Control $otclient_asset_cache;
     }
@@ -152,10 +150,10 @@ server {
     # the web build defaults to the page's own origin (wss://game.example/login).
     # /ping measures the way to the proxy and opens no game connection.
     location ~ ^/(ws/)?(login|game|ping)$ {
-        proxy_pass http://127.0.0.1:8090/$2$is_args$args;
+        proxy_pass http://127.0.0.1:8091/$2$is_args$args;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Connection $otclient_connection;
         proxy_set_header Host $host;
         # The address nginx saw, replacing whatever the client claims. The
         # proxy logs it and counts its limits by it.
@@ -171,21 +169,15 @@ server {
         proxy_send_timeout 10m;
     }
 
-    # Playtest results (?playtest=1). Also set PLAYTEST_FILE in the proxy's
-    # service: with NODE_ENV=production the proxy refuses them otherwise.
-    # location = /playtest {
-    #     limit_except POST { deny all; }
-    #     limit_req zone=otclient_guess burst=10 nodelay;
-    #     limit_req zone=otclient_post burst=20 nodelay;
-    #     proxy_pass http://127.0.0.1:8090;
-    #     proxy_set_header Host $host;
-    # }
-    # Opt-in TV error reports, only when the proxy runs with TV_DIAGNOSTICS=1.
-    # location ~ ^/tv/(log|report)$ {
-    #     limit_except POST { deny all; }
-    #     limit_req zone=otclient_guess burst=10 nodelay;
-    #     limit_req zone=otclient_post burst=20 nodelay;
-    #     proxy_pass http://127.0.0.1:8090;
-    # }
-    # /telemetry is a development-build sink and stays unproxied.
+    # Playtest results (?playtest=1). The proxy answers 404 unless PLAYTEST_FILE
+    # is set. /telemetry is for development only and has no way in here.
+    location = /playtest {
+        limit_except POST { deny all; }
+        limit_req zone=otclient_guess burst=10 nodelay;
+        limit_req zone=otclient_post burst=20 nodelay;
+        proxy_pass http://127.0.0.1:8091;
+        proxy_set_header Host $host;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+    }
 }

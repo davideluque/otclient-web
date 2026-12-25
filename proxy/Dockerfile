@@ -1,5 +1,5 @@
 # Build stage: bundle the proxy into one CommonJS file (same script as
-# scripts/deploy-host.sh). Node's type stripping cannot run the sources
+# scripts/make-server-package.ts). Node's type stripping cannot run the sources
 # directly because they use extensionless relative imports.
 FROM node:24-alpine AS build
 WORKDIR /app

@@ -10,9 +10,6 @@ import { assets860Serving } from './scripts/assets-860-serving.mjs';
  * the jamera page even though it works under `npm run dev`.
  */
 export default defineConfig({
-  // scripts/deploy-host.sh points this at a copy without the Tibia files, which
-  // it publishes once for all releases instead of inside every build.
-  publicDir: process.env['OTCLIENT_PUBLIC_DIR'] || 'public',
   plugins: [gameNameHtml(), assets860Serving()],
   build: {
     rollupOptions: {

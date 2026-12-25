@@ -257,7 +257,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await openGroup(page,'Conjure');
     for (let i=0;i<8;i++) await tapStick(page,13);
     await expect(editor.locator('.pad-choices')).toHaveClass(/more-above.*more-below|more-below.*more-above/);
-    await inFront('Hotkeys','L1R1Group✕Select○Back');
+    await inFront('Hotkeys','L1R1Group○Back✕Select');
     await shot('spell-picker');
     await tap(page,1);
     await select(page,'[data-pad-dialog]','Taps, sticks and touchpad');

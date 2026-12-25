@@ -274,7 +274,6 @@ test('a controller without L2 and R2 chooses how much of a pile from More (#781)
   await expect(page.locator('.action-sheet')).toContainText('Select all (40)');
   await select(page,'.action-sheet-backdrop','Select 1');
   await expect(amount).toHaveText('Selected: 1 of 40');
-  await tap(page,X);
-  await expect(screen.locator('.gp-hints')).toContainText('Cancel');
+  await pickUp(page);
   await expect(screen.locator('.inv-cell.selected .inv-item:not(.carried) b')).toHaveText('39'); // One is in the hand.
 });

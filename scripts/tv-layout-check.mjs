@@ -100,11 +100,9 @@ export async function checkLayout(page, info, width, height) {
     const status = await hudBox('.status-bar');
     if (status) {
       expect(hud.y + hud.height).toBeLessThanOrEqual(status.y + 1);
-      expect(status.y + status.height).toBeLessThanOrEqual(battle.y + 1);
+      expect(apart(status,battle)).toBe(true);
     }
-    expect(hud.y + hud.height).toBeLessThanOrEqual(battle.y + 1);
-    expect(apart(map,battle)).toBe(true);
-    expect(battle.y + battle.height).toBeLessThanOrEqual(height * .95 + 1);
+    for (const other of [hud,map,metrics,await hudBox('.controller-hud')]) expect(apart(battle,other)).toBe(true);
     await menu('Battle');
     return bar.height;
   }

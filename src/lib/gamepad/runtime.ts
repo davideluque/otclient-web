@@ -640,7 +640,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }, undefined, undefined, undefined, options.firstPad);
   /** A press that came with an Escape before any frame saw it: the next frame counts it, also when it is over by then. */
   let owed: 'circle' | 'options' | null = null;
-  /** Programs such as Steam also send Escape for a controller's circle or Options. The pad's own press counts, not that key. */
+  /** Programs such as Steam also send Escape for circle or Options. The press on the pad counts, not that key. */
   function escapeOfPad(e: KeyboardEvent): boolean {
     const pad = !tv && e.isTrusted && e.key === 'Escape' && profile && !wizard ? device.readSelected() : null;
     if (!pad) return false;

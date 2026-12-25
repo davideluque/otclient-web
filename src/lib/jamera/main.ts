@@ -33,7 +33,7 @@ import { looksSolid } from '../movement/solidAhead';
 import { draftsFor } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
-import { showDeathDialog } from '../deathDialog';
+import { leaveDeadGame, showDeathDialog } from '../deathDialog';
 import type { ChatManager } from '../chat/ChatManager';
 import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
@@ -469,13 +469,7 @@ const login = mountLoginScreen(root, {
     // connection while it's showing and it must outlive the session.
     const onDeath = (): void => {
       diedThisSession = true;
-      showDeathDialog({
-        onContinue: () => {
-          // Usually the server already closed the connection by now;
-          // disconnect() covers a Continue tap that beats the close.
-          if (client.getState() !== 'disconnected') client.disconnect();
-        },
-      });
+      showDeathDialog({ onContinue: () => leaveDeadGame(client) });
     };
     client.getDispatcher().on(client.getProtocol().serverOpcodes.ReloginWindow, onDeath);
     logoutIntent?.dispose();

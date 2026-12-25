@@ -5,6 +5,7 @@ import { createGlanceChatOverlay } from './GlanceChatOverlay';
 import { createQuickChatView, type EmergencySpellAction } from './QuickChatView';
 import { createFullChatView, type FullChatViewHandle } from './FullChatView';
 import type { SendPacketFn } from './ChatUI';
+import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
 import type { PanelButtonName } from '../ui/gamePanel';
 
@@ -18,6 +19,8 @@ export interface ChatPresentationOptions {
   channelActions?: ChatChannelActions;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
+  /** Text not sent yet, kept for longer than this chat (see draftsFor). */
+  drafts?: ChatDrafts;
 }
 
 export interface ChatPresentationHandle {
@@ -34,7 +37,7 @@ export interface ChatPresentationHandle {
 }
 
 export function createChatPresentation(opts: ChatPresentationOptions): ChatPresentationHandle {
-  const { chatManager, protocol, sendPacket } = opts;
+  const { chatManager, protocol, sendPacket, drafts = createDrafts() } = opts;
   let modeBeforeFull: ChatPresentationMode = 'glance';
   let quickWasOpen = false;
 
@@ -81,6 +84,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     chatManager,
     protocol,
     sendPacket,
+    drafts,
     getEmergencySpells: opts.getEmergencySpells,
     parent: opts.parent,
     onClose: () => setMode('glance'),
@@ -89,8 +93,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   });
 
   const fullView = createFullChatView(chatManager, protocol, sendPacket, opts.parent ?? document.body, {
-    getDraft: () => chatManager.draft,
-    setDraft: (text) => chatManager.setDraft(text),
+    drafts,
     channelActions: opts.channelActions,
     buttonName: opts.buttonName,
     onClose: () => {

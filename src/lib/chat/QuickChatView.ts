@@ -2,6 +2,7 @@ import type { ChatManager } from './ChatManager';
 import type { GameProtocol } from '../net/common/types';
 import { sayAloud, submitChatInput, type SendPacketFn } from './ChatUI';
 import { buildMessageRow } from './chatDom';
+import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
 import {
   bindVisualViewport,
@@ -20,6 +21,7 @@ export interface QuickChatViewOptions {
   chatManager: ChatManager;
   protocol: GameProtocol;
   sendPacket: SendPacketFn;
+  drafts: ChatDrafts;
   onClose: () => void;
   onExpand: () => void;
   /** Opens the channel list; without it there is no Channels button. */
@@ -237,6 +239,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
           messagesEl.scrollTop,
         );
         opts.chatManager.setActiveChannel(channel.id);
+        draft.show();
         renderTabs();
         renderMessages(true);
       });
@@ -306,26 +309,17 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     }
   };
 
-  const syncDraftFromManager = (): void => {
-    if (document.activeElement !== inputEl) {
-      inputEl.value = opts.chatManager.draft;
-    }
-  };
+  const draft = bindDraft(inputEl, opts.chatManager, opts.drafts);
+  const syncDraft = (): void => draft.show(document.activeElement !== inputEl);
 
   const handleSend = (): void => {
-    const text = inputEl.value.trim();
-    if (!text) return;
-    inputEl.value = '';
-    opts.chatManager.setDraft('');
-    submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
+    const text = draft.take();
+    if (text) submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
   };
 
   sendBtn.addEventListener('click', handleSend);
   inputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') handleSend();
-  });
-  inputEl.addEventListener('input', () => {
-    opts.chatManager.setDraft(inputEl.value);
   });
   inputEl.addEventListener('focus', () => {
     inputFocused = true;
@@ -406,7 +400,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   };
 
   const render = (): void => {
-    syncDraftFromManager();
+    syncDraft();
     renderTabs();
     renderMessages(true);
     renderNpc();
@@ -414,7 +408,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   };
 
   const renderIncremental = (): void => {
-    syncDraftFromManager();
+    syncDraft();
     renderTabs();
     renderMessages(false);
   };

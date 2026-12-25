@@ -27,18 +27,21 @@ export function releaseKeyboard(): void { open?.release(); }
 /**
  * Writes in `field` with the controller. The field can ask for more:
  * `data-pad-words` quick words above the letters,
- * `data-pad-next` a label for triangle; it then gets a `pad-next` event.
+ * `data-pad-next` a label for triangle; it then gets a `pad-next` event,
+ * `data-pad-send` a label for R2; it then gets a `pad-send` event. Such a
+ * field keeps the text however the keyboard closes, and `pad-leave` closes it (#901).
  */
 export function textEntry(field: Field, closed?: () => void): void {
   const numeric = field instanceof HTMLInputElement && field.type === 'number';
   const secret = field instanceof HTMLInputElement && field.type === 'password';
-  const next = field.dataset.padNext;
+  const next = field.dataset.padNext, sends = field.dataset.padSend;
   const hintsFor = (symbols: boolean): Hint[] => [
     [['square'], 'Delete', 'Delete all'],
     ...numeric || symbols ? [] : [[['l1'], 'Capitals']] as const,
     ...numeric ? [] : [[['l2'], symbols ? 'Letters' : 'Symbols']] as const,
     ...numeric ? [] : [[['r1'], 'Space']] as const,
     ...secret ? [[['r2'], 'Show']] as const : [],
+    ...sends ? [[['r2'], sends]] as const : [],
     ...next ? [[['triangle'], next], [['options'], 'Done']] as const : [[(['triangle', 'options'] as const).filter(padHas), 'Done']] as const,
     [['circle'], 'Back'],
   ];
@@ -72,11 +75,19 @@ export function textEntry(field: Field, closed?: () => void): void {
     for (const { key, char } of letters) key.textContent = capital(char);
     shift?.setAttribute('aria-pressed', String(locked || held));
   };
-  const save = () => {
+  const store = () => {
     field.value = value;
     field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const save = () => {
+    store();
     field.dispatchEvent(new Event('change', { bubbles: true }));
     panel.close();
+  };
+  const send = () => {
+    if (!value.trim()) return;
+    panel.close();
+    field.dispatchEvent(new Event('pad-send'));
   };
   const row = (className = '') => {
     const el = document.createElement('div');
@@ -129,9 +140,10 @@ export function textEntry(field: Field, closed?: () => void): void {
       reveal.setAttribute('aria-pressed', String(shown));
       reveal.dataset.shortcut = 'r2';
     }
+    if (sends) panel.button(sends, send, finish).dataset.shortcut = 'r2';
     if (next) panel.button(next, () => { save(); field.dispatchEvent(new Event('pad-next')); }, finish).dataset.shortcut = 'triangle';
     panel.button('Done', save, finish).dataset.shortcut = next ? 'options' : 'triangle options';
-    panel.button('Cancel', () => panel.close(), finish).dataset.padBack = '';
+    panel.button(sends ? 'Back' : 'Cancel', () => panel.close(), finish).dataset.padBack = '';
     showCase();
     if (typeof focus === 'object') {
       const keys = rows[Math.min(focus.row, rows.length - 1)].querySelectorAll<HTMLElement>('.pad-char');
@@ -185,12 +197,18 @@ export function textEntry(field: Field, closed?: () => void): void {
     if (fresh('l2') && !numeric) { otherPage(); return true; }
     if (fresh('r1') && !numeric) { append(' '); return true; }
     if (fresh('r2') && secret) { peek = true; show(); }
+    if (fresh('r2') && sends) { press('r2'); return true; }
     return false;
   }
 
   const mine: Open = { el: panel.el, frame, release };
   open = mine;
-  panel.onClose(() => { if (open === mine) open = null; closed?.(); });
+  if (sends) field.addEventListener('pad-leave', panel.close);
+  panel.onClose(() => {
+    if (open === mine) open = null;
+    if (sends) { field.removeEventListener('pad-leave', panel.close); store(); }
+    closed?.();
+  });
   draw();
   show();
 }

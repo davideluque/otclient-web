@@ -210,10 +210,30 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await shot('words');
     await select(page, '.pad-keyboard', 'thanks');
     await select(page, '.pad-keyboard', 'Follow me, please');
-    await tap(page, 9);
-    await expect(page.locator('.full-chat-input-row input')).toHaveValue('thanks Follow me, please');
-    await select(page, '.full-chat', 'Send');
+    // Circle closes the keyboard and keeps the text, each tab has its own, and R2 sends (#901).
+    const message = page.locator('.full-chat-input-row input');
+    await tap(page, 1);
+    await expect(page.locator('.pad-keyboard')).toHaveCount(0);
+    await expect(message).toHaveValue('thanks Follow me, please');
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveText('SendR2');
+    await shot('draft');
+    await tap(page, 4);
+    await expect(active).toHaveText('Help');
+    await expect(message).toHaveValue('');
+    await tap(page, 7); // Nothing to send here.
+    await expect(page.locator('.full-chat-messages .msg')).toHaveCount(0);
+    await tap(page, 5);
+    await expect(active).toHaveText('b');
+    await expect(message).toHaveValue('thanks Follow me, please');
+    await tap(page, 7);
     await expect(page.locator('.full-chat-messages')).toContainText('You: thanks Follow me, please');
+    await expect(message).toHaveValue('');
+    // The keyboard sends as well.
+    await select(page, '.full-chat', 'Message');
+    await select(page, '.pad-keyboard', 'ok');
+    await tap(page, 7);
+    await expect(page.locator('.pad-keyboard')).toHaveCount(0);
+    await expect(page.locator('.full-chat-messages')).toContainText('You: ok');
     await tap(page, 4);
     await expect(active).toHaveText('Help');
     await page.evaluate(() => {

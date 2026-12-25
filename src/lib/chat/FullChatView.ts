@@ -2,6 +2,7 @@ import { keyBadge, onPadChange, padHas, padInput, showHints, watchFade, type Hin
 import { buildMessageRow, makeSpan } from './chatDom';
 import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
+import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { submitChatInput, type SendPacketFn } from './ChatUI';
 
@@ -14,8 +15,8 @@ import { submitChatInput, type SendPacketFn } from './ChatUI';
  */
 
 export interface FullChatViewOptions {
-  getDraft?: () => string;
-  setDraft?: (text: string) => void;
+  /** Text not sent yet; without it the view keeps its own. */
+  drafts?: ChatDrafts;
   /** Called after close — host restores the previous presentation mode. */
   onClose?: () => void;
   /** Server channel actions; without them there is no channel list, private chat or tab closing. */
@@ -68,6 +69,8 @@ function ensureStyles(): void {
     .full-chat-messages .msg { margin: calc(4*var(--gp-u)) 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .full-chat-messages .msg .timestamp { margin-right: .4em; color: var(--gp-soft); font-size: .85em; }
     .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); border-top: 1px solid var(--gp-divider); }
+    .full-chat-input-row > * { min-height: max(44px, calc(44*var(--gp-u))); }
+    .full-chat-input-row .gp-key { margin-left: calc(8*var(--gp-u)); vertical-align: middle; }
     .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: 8px; }
     /* The server's answer, for example that nobody has this name. */
     .full-chat.open ~ .game-message-overlay { z-index: 61; }
@@ -96,8 +99,8 @@ export function createFullChatView(
       </div>
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
       <div class="full-chat-input-row">
-        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words autocomplete="off" />
-        <button type="button" class="gp-button">Send</button>
+        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words data-pad-send="Send" autocomplete="off" />
+        <button type="button" class="gp-button" aria-label="Send">Send</button>
       </div>
       <div class="full-chat-private">
         <input type="text" class="gp-field" placeholder="Name of the player" aria-label="Name of the player" maxlength="32" autocomplete="off" />
@@ -122,6 +125,7 @@ export function createFullChatView(
   const newBtn = el.querySelector('.full-chat-new') as HTMLButtonElement;
   const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
   const hints = el.querySelector('.gp-hints') as HTMLElement;
+  const draft = bindDraft(inputEl, chatManager, viewOpts.drafts ?? createDrafts());
   const actions = viewOpts.channelActions;
   if (!actions) { channelsBtn.remove(); newBtn.remove(); }
   let picker: ChannelPickerHandle | null = null;
@@ -191,9 +195,10 @@ export function createFullChatView(
   /** The buttons that work now, here and at the ends of the tabs. */
   const draw = (): void => {
     const name = padInput() ? viewOpts.buttonName?.() ?? null : null;
-    for (const badge of strip.querySelectorAll('.gp-key')) badge.remove();
+    for (const badge of el.querySelectorAll('.gp-tabs > .gp-key, .full-chat-input-row .gp-key')) badge.remove();
     if (name && padHas('l1')) strip.prepend(keyBadge(name('l1')));
     if (name && padHas('r1')) channelsBtn.after(keyBadge(name('r1')));
+    if (name && padHas('r2')) sendBtn.append(keyBadge(name('r2')));
     const line: Hint[] = [[['cross'], 'Select']];
     if (!picker && !naming()) {
       const tab = focusedTab();
@@ -216,6 +221,7 @@ export function createFullChatView(
   };
 
   const renderTabs = (): void => {
+    draft.show();
     const focused = focusedTab();
     tabsEl.replaceChildren();
     for (const channel of chatManager.channelList) {
@@ -266,11 +272,12 @@ export function createFullChatView(
   };
 
   el.addEventListener('pad-input', (event) => {
-    const { input } = (event as CustomEvent<PadInputDetail>).detail;
+    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
     if (input === 'back') { goBack(); event.preventDefault(); return; }
     if (picker || naming()) return;
     const tab = focusedTab();
     if (input === 'l1' || input === 'r1') step(input === 'l1' ? -1 : 1);
+    else if (input === 'r2') { if (!repeat) handleSend(); }
     else if (input === 'square') askName();
     else if (input === 'triangle' && tab !== null && closable(tab)) actions?.close(tab);
   });
@@ -293,19 +300,14 @@ export function createFullChatView(
   };
 
   const handleSend = (): void => {
-    const text = inputEl.value.trim();
-    if (!text) return;
-    inputEl.value = '';
-    viewOpts.setDraft?.('');
-    submitChatInput(chatManager, protocol, sendPacket, text);
+    const text = draft.take();
+    if (text) submitChatInput(chatManager, protocol, sendPacket, text);
   };
   sendBtn.addEventListener('click', handleSend);
   inputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') handleSend();
   });
-  inputEl.addEventListener('input', () => {
-    viewOpts.setDraft?.(inputEl.value);
-  });
+  inputEl.addEventListener('pad-send', handleSend);
 
   const unsubscribe = chatManager.subscribe(() => {
     if (!isOpen()) return;
@@ -329,7 +331,7 @@ export function createFullChatView(
     goBack();
   };
   const open = (): void => {
-    if (viewOpts.getDraft) inputEl.value = viewOpts.getDraft();
+    draft.show(true);
     el.classList.add('open'); // First: a hidden list cannot scroll to its place.
     drawn = null;
     renderTabs();

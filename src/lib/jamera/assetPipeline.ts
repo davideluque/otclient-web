@@ -12,7 +12,7 @@ import { setItemWireFlags } from '../net/common/itemFlags';
 import { parseDat, parseThings } from '../dat';
 import { ParseError } from '../parseError';
 import { resolveClientVersion, resolveVersionNumber } from '../clientVersion';
-import { withServerItems } from '../serverItems';
+import { withServerItems, withServerUses } from '../serverItems';
 import { objectRolesFromOtb, type ObjectRoles } from './objectRoles';
 import { parseItemKnowledge } from './itemKnowledge';
 import { OtbFlags, OtbGroups, parseOtb, type OtbFile, floorChangeClientIds, moveableClientIds, useableClientIds } from '../otb';
@@ -115,13 +115,13 @@ export function defaultPrepareWireData(
   setItemWireFlags(withServerItems(readAsset(loaded.dat, 'Tibia.dat', (b) => parseDat(b, version))));
   if (version >= FIRST_VERSION_WITH_ROLES_FILE && roles !== undefined) {
     try {
-      return parseItemKnowledge(roles);
+      return withServerUses(parseItemKnowledge(roles));
     } catch (error) {
       debugConsole?.warn('[jamera-assets] item roles ignored:', error instanceof Error ? error.message : error);
     }
   }
   const parsedOtb = readAsset(loaded.otb, 'items.otb', (b) => parseOtb(b));
-  return version >= FIRST_VERSION_WITH_ROLES_FILE ? otbFlagWireData(parsedOtb) : wireDataFrom76Otb(parsedOtb);
+  return version >= FIRST_VERSION_WITH_ROLES_FILE ? withServerUses(otbFlagWireData(parsedOtb)) : wireDataFrom76Otb(parsedOtb);
 }
 
 /** Without a roles file: only what the flags say. Stairs, doors and food stay unknown. */
@@ -184,7 +184,7 @@ function openWebSet(set: WebAssetSet, limits: SheetLimits): { atlas: SpriteAtlas
     }
   };
   const dat = withServerItems(named('things', () => parseThings(set.things)));
-  const wireData = named('items', () => parseItemKnowledge(set.items));
+  const wireData = withServerUses(named('items', () => parseItemKnowledge(set.items)));
   setItemWireFlags(dat);
   const atlas = createStreamingAtlas({
     dat, spriteCount: set.spriteCount, sheetCount: set.sheets.length, setId: setIdOf(set), limits,

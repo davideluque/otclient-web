@@ -1,6 +1,6 @@
-import { DEFAULT_CHANNEL_ID, type ChatManager } from './ChatManager';
+import type { ChatManager } from './ChatManager';
 import type { GameProtocol } from '../net/common/types';
-import { parseCommand, submitChatInput, type SendPacketFn } from './ChatUI';
+import { sayAloud, submitChatInput, type SendPacketFn } from './ChatUI';
 import { buildMessageRow } from './chatDom';
 import { resolveNpcReplies } from './npcContext';
 import {
@@ -285,8 +285,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       chip.type = 'button';
       chip.textContent = reply.label;
       chip.addEventListener('click', () => {
-        const packet = parseCommand(reply.text, DEFAULT_CHANNEL_ID, opts.protocol);
-        if (packet) opts.sendPacket(packet);
+        sayAloud(opts.chatManager, opts.protocol, opts.sendPacket, reply.text);
       });
       npcEl.appendChild(chip);
     }

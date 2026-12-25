@@ -193,10 +193,25 @@ export function submitChatInput(
   const recipient = chatManager.activeChannel?.privateWith;
   const packet = parseCommand(text, chatManager.activeChannelId, protocol, recipient);
   if (!packet) return;
-  sendPacket(packet);
+  const aloud = recipient === undefined && isLocalTab(chatManager.activeChannelId) && !text.trimStart().startsWith('/');
+  if (aloud) sayAloud(chatManager, protocol, sendPacket, text.trimStart());
+  else sendPacket(packet);
   if (recipient !== undefined && !text.trimStart().startsWith('/')) {
     chatManager.recordOwnPrivateMessage(recipient, text);
   }
+}
+
+/** What is said in this tab is said on the spot. */
+const isLocalTab = (channelId: number): boolean => channelId === DEFAULT_CHANNEL_ID || channelId === PLAYTEST_CHANNEL_ID;
+
+/**
+ * Says it to everybody around, NPCs included. To them first: an NPC greeted
+ * that way no longer listens to the "hi" said aloud, so it answers once.
+ */
+export function sayAloud(chatManager: ChatManager, protocol: GameProtocol, sendPacket: SendPacketFn, text: string): void {
+  const toNpc = chatManager.npcNear() ? protocol.chat.buildSayToNpc?.(text) : undefined;
+  if (toNpc) sendPacket(toNpc);
+  sendPacket(protocol.chat.buildSay(text));
 }
 
 /**
@@ -253,7 +268,7 @@ export function parseCommand(
   if (privateRecipient !== undefined) {
     return protocol.chat.buildPrivateMessage(privateRecipient, text);
   }
-  if (activeChannelId === DEFAULT_CHANNEL_ID || activeChannelId === PLAYTEST_CHANNEL_ID) {
+  if (isLocalTab(activeChannelId)) {
     return protocol.chat.buildSay(text);
   }
   const channelId = activeChannelId === GUILD_CHANNEL_TAB_ID ? protocol.chat.guildChannelId : activeChannelId;

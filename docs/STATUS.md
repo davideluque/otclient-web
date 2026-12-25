@@ -30,7 +30,7 @@ The game moves to the real Tibia world on a Canary server. The goal: start the c
 2. Every unknown packet is noted with the one before it, and a missing picture shows a placeholder
 3. A second server on the login screen (`OT2_HOST`, [QUICK_START.md](tv/QUICK_START.md))
 4. The question window and the quest log with the controller
-5. A play test of everything on the list below, and a long session
+5. A play test of everything on the list below, and a long session: done on 24 December, see "The Canary server"
 
 Walking, fighting, spells, looting, shop, bank, depot, boat, quest log and chat must all work.
 
@@ -106,6 +106,11 @@ npm run tv:play                             # on the Mac: build, serve and open 
 - It listens only on its own machine: login on port 7571, game on 7575. From another computer, use an SSH tunnel.
 - On a development machine: `OT_HOST=127.0.0.1 OT_LOGIN_PORT=7571 OT_GAME_PORT=7575 WS_HOST=127.0.0.1 WS_PORT=8095 npm run proxy`, then `npm run dev` with `VITE_CLIENT_VERSION=860` and `VITE_SECOND_SERVER="Canary|860-canary|8095"`, and choose Canary on the login screen.
 - On the TV: [QUICK_START.md](tv/QUICK_START.md), "Choose between two servers".
+- After "hi" its NPCs hear only speech meant for them (kind 4). The talk panel speaks that way, so nobody else reads your bank business. What is typed in the chat near an NPC goes out both ways: aloud, and to the NPC.
+- Bankers there name no words, so the panel offers balance, deposit all and withdraw, then amounts.
+- Its window at a bed names Okay and Cancel the wrong way round. The client corrects that one window, so ○ never puts the character to sleep.
+- Seen working there with the controller on 24 December: log in, stairs, ladders and doors, fight and loot, eat, spells, outfit, bags, shop (sell and buy), bank, the depot, private messages, a friend online, a trade between two players, writing and reading a book, a quest and the quest log, the boat to Carlin and back, dying and coming back, a mana potion, sleeping in a bed. A session of 32 minutes with 67 kills went through a restart of the server: the character was back after 46 seconds without a press, with no unknown packet and steady memory.
+- Its beds are listed in the profile (`beds`), because the converted set comes from another server. Going to bed logs the character out, and the client does not reconnect then: that would wake the character. Training counts from 10 minutes on.
 - More than five quick connections from one address are blocked for three seconds, and more than 25 packets a second end the connection.
 
 ## How work gets merged

@@ -1,4 +1,4 @@
-import { npcAnswers, npcTextNodes } from '../chat/npcKeywords';
+import { isBanker, npcAnswers, npcTextNodes } from '../chat/npcKeywords';
 import { keepInView, showHints, watchFade, type PadInputDetail } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
 import { closeDialog, dialog, textEntry } from './focus';
@@ -87,6 +87,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   let closed = false;
   let hiddenForShop = false;
   let trades = true;
+  let banks = false;
   /** The player's last phrase, and what the NPC has said since. */
   let phrase = '';
   let replied = false;
@@ -143,6 +144,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     // the answer goes under the phrase it belongs to, not under the last one.
     const now = performance.now();
     waiting = waiting.filter(own => now - own.at < REPLY_MS);
+    banks ||= isBanker(text);
     const row = line(name, text, false);
     const forLast = waiting.length <= 1;
     show(row, waiting.length > 1 ? waiting[0].row : undefined);
@@ -158,7 +160,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   const unlisten = host.listen?.(heard => { if (heard.senderName === npc.name) hear(heard.text); });
 
   function offer() {
-    let words = npcAnswers(heardSince, phrase, trades);
+    let words = npcAnswers(heardSince, phrase, trades, banks);
     // No new words to answer with: the last ones still work, but for a trade it refused.
     if (!words.length) words = offered.filter(word => trades || word.toLowerCase() !== 'trade');
     if (words.join('\n') !== offered.join('\n')) {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildMessageRow } from '../lib/chat/chatDom';
 import { ChatManager } from '../lib/chat/ChatManager';
-import { asksYesOrNo, npcAnswers, plainNpcText } from '../lib/chat/npcKeywords';
+import { asksYesOrNo, isBanker, npcAnswers, plainNpcText } from '../lib/chat/npcKeywords';
 import type { ChatMessage } from '../lib/net/common/types';
 
 const line = (over: Partial<ChatMessage>): ChatMessage =>
@@ -21,11 +21,26 @@ describe('NPC keywords', () => {
     ['And what can I do for you?', false],
     ['Which one? Do you like red?', true],
     ['I can help you.', false],
+    ["Where do you want to go? To {Carlin}, {Ab'Dendriel} or {Edron}?", false],
   ])('%s: yes or no is %s', (text, answer) => expect(asksYesOrNo(text)).toBe(answer));
 
   it('offers each word once, across several lines, without amounts, bye or the word just said', () => {
     expect(npcAnswers(['{Ice} or {ice} for {1,500}?', 'Or {bye}, or {sand}.'], 'sand', false)).toEqual(['Ice', 'yes', 'no']);
     expect(npcAnswers(['Say {yes} or {no}. Do you?'], '', true)).toEqual(['yes', 'no', 'trade']);
+  });
+});
+
+describe('a banker', () => {
+  it('is known by the greeting, not by any talk of a bank', () => {
+    expect(isBanker('Welcome to the Tibian bank, Bob What can I do for you?')).toBe(true);
+    expect(isBanker('Yes? What may I do for you, Bob? Bank business, perhaps?')).toBe(true);
+    expect(isBanker('You find the bank north of the depot.')).toBe(false);
+  });
+
+  it('gets the words that work there, amounts when it asks for one, and yes or no when it checks', () => {
+    expect(npcAnswers(['Welcome to the Tibian bank, Bob What can I do for you?'], 'hi', true, true)).toEqual(['balance', 'deposit all', 'withdraw']);
+    expect(npcAnswers(['Please tell me how much gold you would like to withdraw.'], 'withdraw', true, true)).toEqual(['100', '1000', '10000']);
+    expect(npcAnswers(['Would you really like to deposit 40 gold?'], 'deposit all', true, true)).toEqual(['yes', 'no']);
   });
 });
 

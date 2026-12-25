@@ -70,6 +70,8 @@ export const GUILD_CHANNEL_TAB_ID = 0x7fff0000;
 export const OWN_PRIVATE_SENDER = 'You';
 
 export class ChatManager {
+  /** Set by the host: an NPC stands close enough to hear the player. */
+  npcNear: () => boolean = () => false;
   private channels = new Map<number, Channel>();
   private _activeChannelId: number;
   private _speechBubbles: SpeechBubble[] = [];

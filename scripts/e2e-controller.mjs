@@ -341,7 +341,8 @@ test('pad navigation keeps editable fields unfocused and pointer entry stays nat
   await expect(account).toHaveValue('123');
 });
 
-test('a tap on L2 and L1 steps through the targets, and the Battle pane shows it', async ({page}) => {
+// Alone, after the parallel tests: beside other browsers a frame can take longer than a tap may (0.2 s).
+test('a tap on L2 and L1 steps through the targets, and the Battle pane shows it @controller-walkthrough', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await fallbackSession(page);
   await openMenu(page);

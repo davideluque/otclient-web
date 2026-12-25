@@ -370,8 +370,8 @@ test('TV battle list clears the minimap and combat modes are available in Settin
       .toBe(Math.round(height*.05) + 'px');
     const battle = await page.locator('.battle-list').boundingBox();
     const minimap = await page.locator('.minimap').boundingBox();
-    // Under the minimap, and above the hotkeys.
-    expect(battle.y).toBeGreaterThan(minimap.y + minimap.height);
+    // Beside the minimap, because this session shows the frame rate under it, and above the hotkeys.
+    expect(battle.x + battle.width).toBeLessThan(minimap.x);
     const hotkeys = await page.locator('.controller-hud').boundingBox();
     expect(battle.y + battle.height).toBeLessThanOrEqual(hotkeys.y);
     expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(21);

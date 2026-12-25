@@ -8,7 +8,8 @@ describe('createLatencyWindow', () => {
     const w = createLatencyWindow();
     expect(w.take(10_000)).toBeNull();
     w.proxy({ rttMs: 8, serverP50: 3, serverP90: 9, serverN: 12, connectMs: 1 });
-    w.proxy({ rttMs: 12, serverP50: 4, serverP90: 10, serverN: 14, connectMs: 1 });
+    w.rtt(12);
+    w.proxy({ rttMs: null, serverP50: 4, serverP90: 10, serverN: 14, connectMs: 1 });
     for (const ms of [40, 50, 60]) w.step(ms);
     for (let i = 0; i < 9; i++) w.frame(16);
     w.frame(LONG_FRAME_MS + 10);

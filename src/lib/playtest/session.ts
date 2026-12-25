@@ -72,6 +72,8 @@ export interface Playtest {
   handleChat(text: string): boolean;
   /** A proxy probe answer (metrics mode): feeds the latency breakdown. */
   proxyLatency(sample: ProxySample): void;
+  /** The way to the proxy and back, from the lag worker (metrics mode). */
+  proxyRtt(ms: number): void;
   /** A TV relaunch turned the metrics flag on or off: start or stop long-frame attribution. */
   metricsRequested(on: boolean): void;
 }
@@ -354,6 +356,7 @@ export function startPlaytest(params: URLSearchParams, opts: PlaytestStartOption
     walkBlocked: (gate) => game?.tap.blocked(gate),
     handleChat,
     proxyLatency: (sample) => game?.latency.proxy(sample),
+    proxyRtt: (ms) => game?.latency.rtt(ms),
     metricsRequested: (on) => game?.setMetrics(on),
   };
 }

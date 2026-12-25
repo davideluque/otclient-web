@@ -7,11 +7,11 @@ class FakeSocket {
   sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
   readonly url: string;
   constructor(url: string) { this.url = url; FakeSocket.all.push(this); }
   send(text: string): void { this.sent.push(text); }
-  close(): void { this.onclose?.(); }
+  close(): void { this.onclose?.({ code: 1005 }); }
   pong(loop = 0): void { this.onmessage?.({ data: JSON.stringify({ pong: (JSON.parse(this.sent.at(-1)!) as { ping: number }).ping, loop }) }); }
 }
 
@@ -69,16 +69,23 @@ describe('lag meter', () => {
     expect(Math.max(...reports.map((r) => r.busyWorstMs ?? 0))).toBe(1);
   });
 
-  it('comes back after a proxy restart, but does not knock again where the path is unknown', () => {
+  it('comes back after a proxy restart, more slowly before the first answer, and never where the path is unknown', () => {
     const { socket } = start(() => 1);
-    socket().onclose!();
-    vi.advanceTimersByTime(60_000);
-    expect(FakeSocket.all).toHaveLength(1);
-
-    start(() => 1);
-    socket().onopen!(); socket().pong(); socket().onclose!();
+    socket().onopen!(); socket().pong(); socket().onclose!({ code: 1012 });
     vi.advanceTimersByTime(5000);
-    expect(FakeSocket.all).toHaveLength(3);
+    expect(FakeSocket.all).toHaveLength(2);
+
+    FakeSocket.all = [];
+    start(() => 1);
+    socket().onclose!({ code: 1013 });
+    vi.advanceTimersByTime(59_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+
+    socket().onclose!({ code: 1008 });
+    vi.advanceTimersByTime(600_000);
+    expect(FakeSocket.all).toHaveLength(2);
   });
 });
 

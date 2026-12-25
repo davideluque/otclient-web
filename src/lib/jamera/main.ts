@@ -278,21 +278,20 @@ function watchLag(on: boolean): void {
   lagWatch ??= createLagWatch(() => new LagWorker(), server.url, (report) => {
     if (report.rttMs !== null) {
       reportMetric('proxyRtt', report.rttMs);
-      proxyRttMs = report.rttMs;
+      if (launchMetrics.requested) playtest?.proxyRtt(report.rttMs);
     }
     if (report.busyWorstMs !== null) reportMetric('busyWorst', report.busyWorstMs);
     if (report.busyMs !== null) reportMetric('busy', report.busyMs);
     if (report.proxyBusyMs !== null) reportMetric('proxyBusy', report.proxyBusyMs);
   });
 }
-let proxyRttMs = 0;
 const proxyProbe = createProxyProbe({
   enabled: () => metricsShown !== null || launchMetrics.requested,
   onSample: (sample) => {
     const exact = lagWatch?.timesProxy === true;
     if (!exact) reportMetric('proxyRttRough', sample.rttMs);
     if (!sample.serverAnswers) reportMetric('serverRough', serverPart(sample));
-    if (launchMetrics.requested) playtest?.proxyLatency(exact ? { ...sample, rttMs: proxyRttMs } : sample);
+    if (launchMetrics.requested) playtest?.proxyLatency(exact ? { ...sample, rttMs: null } : sample);
   },
   onServerPing: (ms) => reportMetric('serverTurn', ms),
 });

@@ -19,6 +19,10 @@ export interface LagReport {
 export const BOUNCE_MS = 25;
 export const REPORT_MS = 1000;
 const RECONNECT_MS = 5000;
+/** Before the first answer: the web server in front may not know the path at all. */
+const FIRST_RETRY_MS = 60_000;
+/** The proxy's close code for a path it does not know. */
+const UNKNOWN_PATH = 1008;
 /** A wait this long means that the device slept, or that the connection is gone. */
 const GIVE_UP_MS = 10_000;
 
@@ -51,10 +55,9 @@ export function createLagMeter(url: string, port: LagMeterPort): { bounced(): vo
       proxyBusyMs = msg.loop ?? null;
       ping = null;
     };
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       socket = ping = null;
-      // An older proxy or web server does not know the path: asking again would not help.
-      if (answersHere) setTimeout(open, RECONNECT_MS);
+      if (event.code !== UNKNOWN_PATH) setTimeout(open, answersHere ? RECONNECT_MS : FIRST_RETRY_MS);
     };
   };
 

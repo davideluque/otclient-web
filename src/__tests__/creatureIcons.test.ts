@@ -13,6 +13,7 @@ import { parseCreatureOutfit } from '../lib/net/7.6/creatureParser';
 import { ThingCategory, type ThingType } from '../lib/dat';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
 import type { NameplateHandle } from '../lib/render/nameplate';
+import { PicturePages } from '../lib/render/picturePages';
 
 const labels = (c: Container) => c.children.map(child => child.label);
 
@@ -77,7 +78,7 @@ describe('drawCreatures marker icons', () => {
     const world = worldWith(base({ skull: 'Red' }));
     const plates = new Map<number, NameplateHandle>();
     const floor = new Container();
-    const draw = () => drawCreatures(world, {} as SpriteAtlas, new Map([[7, floor]]), new Map(), plates, () => false, 1, null);
+    const draw = () => drawCreatures(world, {} as SpriteAtlas, new Map([[7, floor]]), new PicturePages(), plates, () => false, 1, null);
     draw();
     const plate = plates.get(0x40000001)!;
     expect(labels(plate.container)).toContain('skull-icon');
@@ -119,7 +120,7 @@ describe('item-look creatures (lookType 0 + lookTypeEx)', () => {
   it('renders the item sprite on the creature tile', () => {
     const world = worldWith(base({ outfit: { lookType: 0, head: 0, body: 0, legs: 0, feet: 0, lookTypeEx: ITEM } }));
     const floor = new Container();
-    const movables = drawCreatures(world, atlas, new Map([[7, floor]]), new Map(), new Map(), () => false, 1, null);
+    const movables = drawCreatures(world, atlas, new Map([[7, floor]]), new PicturePages(), new Map(), () => false, 1, null);
     expect(movables.some(m => m.isSprite)).toBe(true);
     const sprite = sprites(floor)[0].children[0];
     expect(sprite.x).toBe(101 * 32);
@@ -130,7 +131,7 @@ describe('item-look creatures (lookType 0 + lookTypeEx)', () => {
     for (const lookTypeEx of [undefined, 999]) {
       const world = worldWith(base({ outfit: { lookType: 0, head: 0, body: 0, legs: 0, feet: 0, lookTypeEx } }));
       const floor = new Container();
-      const movables = drawCreatures(world, atlas, new Map([[7, floor]]), new Map(), new Map(), () => false, 1, null);
+      const movables = drawCreatures(world, atlas, new Map([[7, floor]]), new PicturePages(), new Map(), () => false, 1, null);
       expect(movables.some(m => m.isSprite)).toBe(false);
     }
   });

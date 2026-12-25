@@ -10,6 +10,7 @@ import type { AtlasPages, SpriteLocation } from './atlas';
 import { ATLAS_SIZE } from './atlas';
 import type { PlayerState } from './player';
 import { extractSpritePixels, tintOutfitSprite } from './outfitTint';
+import type { PicturePages } from './render/picturePages';
 import { TILE_SIZE, tilePositionKey } from '../constants';
 
 /**
@@ -79,8 +80,8 @@ function isPixelDisplacement(value: unknown): value is PixelDisplacement {
   );
 }
 
-/** Cache key → tinted 32×32 texture, owned by the caller (main.ts). */
-export type TintedTextureCache = Map<string, Texture>;
+/** Cache key → tinted 32×32 texture, owned by the caller (main.ts). Upload it before drawing. */
+export type TintedTextureCache = PicturePages;
 
 export interface AtlasTextures {
   pages: Map<number, Texture>;
@@ -245,17 +246,7 @@ function resolveTintedTexture(
     ? tintOutfitSprite(basePixels, maskPixels, { head: headColor, body: bodyColor, legs: legsColor, feet: feetColor })
     : basePixels;
 
-  const source = new BufferImageSource({
-    resource: finalPixels,
-    width: SPRITE_SIZE,
-    height: SPRITE_SIZE,
-    format: 'rgba8unorm',
-    alphaMode: 'premultiply-alpha-on-upload',
-    scaleMode: 'nearest',
-  });
-  const texture = new Texture({ source });
-  cache.set(key, texture);
-  return texture;
+  return cache.add(key, finalPixels, SPRITE_SIZE, SPRITE_SIZE);
 }
 
 /**

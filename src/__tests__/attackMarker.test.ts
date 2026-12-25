@@ -6,6 +6,7 @@ import { drawCreatures, showsAttackMarker } from '../lib/render/creatures';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
+import { PicturePages } from '../lib/render/picturePages';
 
 // lookType 0 skips sprite rendering, so no .dat/.spr fixtures are needed.
 function creature(id: number, x: number, y: number, z = 7, health = 100): WorldCreature {
@@ -35,7 +36,7 @@ function draw(world: GameWorld, targetId: number): Container[] {
   const floors = [new Container(), new Container()];
   drawCreatures(
     world, {} as SpriteAtlas, new Map([[7, floors[0]], [6, floors[1]]]),
-    new Map(), new Map(), () => false, 1000, null, targetId,
+    new PicturePages(), new Map(), () => false, 1000, null, targetId,
   );
   return floors;
 }

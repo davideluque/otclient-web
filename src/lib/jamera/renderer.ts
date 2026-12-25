@@ -4,10 +4,8 @@ import {
   buildIlluminationOverlay, collectTileLights, computePlayerAmbient, createLightMaskTexture, lightContentKey,
   creatureLightSource, loadBrightness, loadLightMode, tibiaColorToHex, LightSpritePool, type LightSource,
 } from '../lighting';
-import {
-  spriteIndex, readPixelDisplacement, refreshSprites,
-  type TintedTextureCache,
-} from '../tileRenderer';
+import { spriteIndex, readPixelDisplacement, refreshSprites } from '../tileRenderer';
+import { PicturePages } from '../render/picturePages';
 import { buildOcclusionSets } from '../render/floorOcclusion';
 import { firstVisibleFloorForGlide } from '../render/floorVisibility';
 import {
@@ -52,6 +50,8 @@ import type { CreatureStep, ViewCell } from '../playtest/instruments';
  */
 const TILE_REBUILD_HYSTERESIS = 2;
 const TILE_REVISION_THROTTLE_MS = 300;
+/** Coloured 7.6 outfits kept on the GPU: about 1800 cells. */
+const OUTFIT_BYTES = 8 << 20;
 
 /**
  * Settings fires this when the brightness slider moves so the light
@@ -166,9 +166,6 @@ export function bindRenderer(
   let deferredRepaint: number | undefined;
   let creatureKey = '';
   let paintedTarget = 0;
-  // Outfit tint compositions are expensive; cache them for the lifetime
-  // of this binding (i.e. per session).
-  const tintedCache: TintedTextureCache = new Map();
   // Nameplates persist across rebuilds (PIXI Text layout is costly);
   // keyed by creature id, evicted when the creature leaves view.
   const nameplates = new Map<number, NameplateHandle>();
@@ -213,6 +210,12 @@ export function bindRenderer(
   let movables: CreatureDisplay[] = [];
   // Creature bodies persist across pose ticks; drawCreatures updates them.
   const creatureSprites = new CreatureSprites();
+  // Coloured outfit cells of 7.6; streamed assets keep theirs in the atlas.
+  const tintedCache = new PicturePages(OUTFIT_BYTES, () => {
+    const shown = new Set<Texture>();
+    creatureSprites.visitTextures((texture) => shown.add(texture));
+    return shown;
+  });
 
   // ── Sprites that load on demand (8.60 assets) ──
   const { stream } = atlas;
@@ -244,6 +247,9 @@ export function bindRenderer(
       for (const floor of floors.values()) floor.refreshTextures(textures);
       creatureSprites.refreshTextures(textures);
       if (effectsLayer) refreshSprites(effectsLayer, textures);
+    },
+    texturesGone: () => {
+      if (root?.renderGroup) root.renderGroup.structureDidChange = true;
     },
     posesReady: () => {
       poseRev++;
@@ -688,6 +694,7 @@ export function bindRenderer(
         now, plateLayer, target, creatureSprites, (c) => motionStates.get(c.id)?.facing ?? c.direction,
         (c) => motionStates.get(c.id) ?? c,
       );
+      tintedCache.upload();
       spanEnd(creaturesSpan);
       creatureKey = ck;
       paintedTarget = target;
@@ -849,13 +856,11 @@ export function bindRenderer(
     illuminationTexture?.destroy(true);
     lightMask?.destroy(true);
     lightLayer = null; // destroyed with root below
-    // Tinted outfit textures are dynamically created GPU resources; the
-    // shared atlas textures live for the page, but these are per-binding.
-    for (const tex of tintedCache.values()) tex.destroy(true);
-    tintedCache.clear();
     for (const plate of nameplates.values()) plate.destroy();
     nameplates.clear();
     creatureSprites.destroy();
+    // The atlas textures live for the page, but these are per-binding.
+    tintedCache.destroy();
     movables = [];
     playback.clear();
     combatTexts.destroy();

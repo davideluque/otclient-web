@@ -14,6 +14,7 @@ import { diagnosticsText } from '../lib/diagnostics';
 import { MISSING_SPRITE, missingTexture, ThingIndex } from '../lib/webAssets/placeholder';
 import { SheetPriority, type LoadedSheet } from '../lib/webAssets/sheetStore';
 import { createStreamingAtlas, type SceneView } from '../lib/webAssets/streamingAtlas';
+import { PicturePages } from '../lib/render/picturePages';
 
 // Generated drawings only. `cells` in the reader stand for a 2D canvas, which happy-dom lacks.
 
@@ -74,12 +75,12 @@ function draw(atlas: ReturnType<typeof setup>['atlas'], c: WorldCreature, nodes 
   const layer = new Container();
   const plates = new Map();
   plates.set(c.id, { container: new Container(), update: () => {}, destroy: () => {} });
-  drawCreatures(world, atlas, new Map([[7, layer]]), new Map(), plates, () => moving, now, null, 0, nodes);
+  drawCreatures(world, atlas, new Map([[7, layer]]), new PicturePages(), plates, () => moving, now, null, 0, nodes);
   return layer.children.flatMap((node) => node.children).filter((child): child is Sprite => child instanceof Sprite);
 }
 
 const viewOf = (over: Partial<SceneView> = {}): SceneView => (
-  { visit: () => {}, posesMissing: () => 0, texturesReady: () => {}, posesReady: () => {}, ...over }
+  { visit: () => {}, posesMissing: () => 0, texturesReady: () => {}, texturesGone: () => {}, posesReady: () => {}, ...over }
 );
 
 it('loads nothing before something needs it, then swaps the picture into the same texture', async () => {
@@ -162,6 +163,8 @@ it('a creature is one sprite, keeps its last pose while the next one loads, and 
   // Its own strides were prepared along with the standing pose.
   const strides = [0, 200, 400].map((now) => draw(atlas, c, nodes, true, now)[0]?.texture);
   expect(strides.every((texture) => texture && texture !== standing)).toBe(true);
+  // On the same page: another texture would make Pixi build the list of everything on screen again.
+  expect(strides.every((texture) => texture.source === standing.source)).toBe(true);
 });
 
 it('paints mount, outfit, chosen addons and colours in that order, with real transparency', async () => {
@@ -178,7 +181,8 @@ it('paints mount, outfit, chosen addons and colours in that order, with real tra
     const pose = atlas.stream.pose(look, 2, 0, SheetPriority.Visible);
     if (!pose || pose === 'empty') throw new Error('no pose');
     expect(pose.texture.source.alphaMode).toBe('premultiply-alpha-on-upload');
-    return Array.from((pose.texture.source.resource as Uint8Array).subarray(0, 4));
+    const { source, frame } = pose.texture, at = (frame.y * source.width + frame.x) * 4;
+    return Array.from((source.resource as Uint8Array).subarray(at, at + 4));
   };
   // Head colour 0 is white, so the base shows as drawn.
   expect(await pixel({})).toEqual([200, 100, 50, 255]);
@@ -205,6 +209,21 @@ it('keeps what the scene shows when memory is full, and drops the rest', async (
   expect(atlas.get(1)).toBe(first);
 });
 
+it('tells the scene whenever a sheet is destroyed: its draw list may still name it', async () => {
+  const cells = Array.from({ length: CELLS_PER_SHEET * 2 }, () => solid(1, 2, 3));
+  const { atlas, settle } = setup(custom({ items: [{ groups: [{ spriteIds: [1] }] }] }), cells, { textures: 1 });
+  const texturesGone = vi.fn();
+  atlas.stream.bindScene(viewOf({ texturesGone }));
+  const texture = atlas.get(1)!;
+  await settle();
+  const { source } = texture;
+  expect(texturesGone).not.toHaveBeenCalled();
+  atlas.get(CELLS_PER_SHEET + 1);
+  await settle();
+  expect(source.destroyed).toBe(true);
+  expect(texturesGone).toHaveBeenCalledTimes(1);
+});
+
 it('loads the scene again after the GPU lost it', async () => {
   const { atlas, load, settle } = setup(things, sprites);
   const texture = atlas.get(1)!;
@@ -218,12 +237,16 @@ it('loads the scene again after the GPU lost it', async () => {
 });
 
 it('bounds the memory of creature pictures', async () => {
-  const { atlas, settle } = setup(things, sprites, { poseBytes: 20 * 32 * 32 * 4 });
-  for (let head = 0; head < 60; head++) {
-    atlas.stream.pose({ lookType: 8, head, body: 0, legs: 0, feet: 0 }, 2, 0, SheetPriority.Visible);
-    await settle();
-  }
-  expect(atlas.stream.stats.poseBytes).toBeLessThanOrEqual(20 * 32 * 32 * 4);
+  const { atlas, settle } = setup(things, sprites, { poseBytes: 1 << 20 });
+  const look = (i: number) => ({ lookType: 8, head: i % 100, body: Math.floor(i / 100), legs: 0, feet: 0 });
+  for (let i = 0; i < 300; i++) atlas.stream.pose(look(i), 2, 0, SheetPriority.Visible);
+  await settle();
+  expect(atlas.stream.stats.poseBytes).toBeLessThanOrEqual(1 << 20);
+  expect(atlas.stream.stats.poses).toBeLessThan(300);
+  // One that was let go is painted again when it is needed.
+  expect(atlas.stream.pose(look(0), 2, 0, SheetPriority.Visible)).toBeNull();
+  await settle();
+  expect(atlas.stream.pose(look(0), 2, 0, SheetPriority.Visible)).toMatchObject({ texture: { destroyed: false } });
 });
 
 it('lets go of evicted textures: the shared empty source does not keep listening for them', async () => {
@@ -252,7 +275,7 @@ it('counts only what the scene lacks now, not a creature that has left', async (
   atlas.stream.sceneDrawn();
   expect(atlas.stream.firstPicture()).toEqual({ ready: 0, needed: 1 });
   (world as unknown as { creatures: Map<number, WorldCreature> }).creatures.clear();
-  drawCreatures(world, atlas, new Map([[7, new Container()]]), new Map(), new Map(), () => false, 0, null, 0, nodes);
+  drawCreatures(world, atlas, new Map([[7, new Container()]]), new PicturePages(), new Map(), () => false, 0, null, 0, nodes);
   atlas.stream.sceneDrawn();
   expect(atlas.stream.firstPicture()).toBeNull();
   expect(atlas.stream.stats.firstPictureMs).not.toBeNull();

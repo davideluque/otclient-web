@@ -81,7 +81,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
 test('8.60: the figure stands in the middle of its frame and stays there when it turns (#893)', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await enterGame(page,true);
-  await tap(page,9); await select(page,'.game-menu-pane.open','Outfit');
+  await tap(page,9); await select(page,'.game-menu-pane.open','Character'); await select(page,'.game-menu-pane.open','Outfit');
   const frame = () => page.evaluate(() => {
     const canvas = document.querySelector('.outfit-picture canvas'), at = canvas.getBoundingClientRect(), room = canvas.parentElement.getBoundingClientRect();
     const {data} = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);

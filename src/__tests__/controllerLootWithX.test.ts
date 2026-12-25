@@ -1,28 +1,32 @@
 // @vitest-environment happy-dom
-// #770: after a kill the attack button opens the body and then takes everything.
+// #766: one button loots; every other button stays what it is, and a fight gives the button back.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
 import { ContainerManager } from '../lib/containers';
 import type { GameWorld, WorldCreature } from '../lib/GameWorld';
 import { resetButtonNames } from '../lib/gamepad/buttonNames';
 import { mountController } from '../lib/gamepad/runtime';
-import { saveBindings, loadBindings } from '../lib/gamepad/bindings';
+import { defaultGestures } from '../lib/gamepad/gestures';
+import { saveGestures } from '../lib/gamepad/gesturePreferences';
+import { loadBindings, saveBindings, saveLootButton, saveRepeatSlots } from '../lib/gamepad/bindings';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
-import type { InteractionsHandle } from '../lib/jamera/interactions';
-import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import type { InteractionsHandle, OpenableThing } from '../lib/jamera/interactions';
+import { GameProtocol } from '../lib/net/8.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { OutputPacket } from '../lib/net/common/OutputPacket';
-import type { WirePosition } from '../lib/net/common/types';
+import type { MapTileItem, WirePosition } from '../lib/net/common/types';
+import { Direction } from '../lib/player';
 
 let controller: ReturnType<typeof mountController> | undefined;
-beforeEach(() => vi.useFakeTimers({toFake:['setTimeout','setInterval','clearTimeout','clearInterval']}));
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] }));
 afterEach(() => {
   controller?.destroy(); controller = undefined;
   vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();
   document.body.replaceChildren(); resetButtonNames(); localStorage.clear();
 });
 
-const X = 0, CIRCLE = 1, CREATE = 8, L1 = 4, R3 = 11, RAT = 0x40000001;
+const X = 0, CIRCLE = 1, SQUARE = 2, L1 = 4, R3 = 11, UP = 12, RIGHT = 15, TOUCHPAD = 17;
+const RAT = 0x40000001, BODY = 106, CHEST = 107, GOLD = 114, SWORD = 115;
 const CLOSE = 0x87, MOVE = 0x78;
 
 function setup() {
@@ -30,312 +34,297 @@ function setup() {
   let now = 0;
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  vi.spyOn(performance,'now').mockImplementation(() => now);
-  const pad = {index:0, id:'DualSense (Vendor: 054c Product: 0ce6)', mapping:'standard', connected:true, axes:[0,0,0,0],
-    buttons:Array.from({length:18}, () => ({pressed:false,value:0}))};
-  vi.stubGlobal('navigator',{getGamepads:() => [pad]});
-  const words = loadBindings(); words[0] = 'exura'; words[6] = 'exura vita'; saveBindings(words);
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const pad = { index: 0, id: 'DualSense (Vendor: 054c Product: 0ce6)', mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
+  vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+  const words = loadBindings();
+  Object.assign(words, { 0: 'exori', 1: 'exura', 2: 'exori gran', 6: 'exura vita' });
+  saveBindings(words);
 
   const manager = new ContainerManager();
-  const sent: number[] = [];
-  const client = {getProtocol:() => new GameProtocol(), send:(packet:OutputPacket) => { sent.push(packet.toUint8Array()[0]); return true; }} as unknown as GameClient;
+  const sent: Uint8Array[] = [];
+  const client = { getProtocol: () => new GameProtocol(), send: (packet: OutputPacket) => { sent.push(packet.toUint8Array()); return true; } } as unknown as GameClient;
   const control = controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
-  const combat = {targetId:0, cooldownUntil:() => 0, attackNextMonster: vi.fn(), manaCost:() => 0, cast:vi.fn()};
-  control.enter(combat as unknown as CombatBindingHandle);
+  const combat = { targetId: 0, cooldownUntil: () => 0, attackNextMonster: vi.fn(), manaCost: () => 0, cast: vi.fn() };
   const creatures: WorldCreature[] = [];
-  const world = {playerX:100, playerY:100, playerZ:7, selfSteps:0, playerCreatureId:1,
-    getCreature:() => ({direction:0, name:'Me'}), getAllCreatures:() => creatures, onCreatureDied:null,
-    mayLootAt:() => true, canSee:() => true} as unknown as GameWorld;
-  const used: WirePosition[] = [], t = {item:106};
-  const bodies = new Set<string>();
-  const open = (position:WirePosition, opened:(id:number,itemId:number) => void) => { used.push(position); opened(used.length,106); return true; };
-  const interactions = {
-    describeTile:({x,y}:WirePosition) => ({inReach:true, use:bodies.has(x+','+y) ? 'open' : null, useTarget:{thingId:t.item, stackPos:1}, creatureId:null}),
-    openTile:open, useTile:open,
-  } as unknown as InteractionsHandle;
-  const player = () => ({x:world.playerX,y:world.playerY,z:7});
-  control.bindLoot(client,manager,player,id => id === 106,id => id === 114,vi.fn());
-  control.bindInventory({client, containers:manager, equipment:new Map(), subscribeEquipment:() => () => {}, player,
-    floorItem:() => null, renderThumb:() => null, capacity:() => null, isContainer:id => id === 106, isStackable:id => id === 114,
-    wornIn:() => null, nameOf:() => null, useVerb:() => null, needsTarget:() => false, armUseWith:vi.fn()});
-  control.bindWorld(new Container(),world,interactions,id => id >= RAT,combat as unknown as CombatBindingHandle,
-    (id,position,all,itemId) => control.expectContainer(id,position,all,itemId));
+  const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0, playerCreatureId: 1, tileRevision: 0, creatureRevision: 0,
+    getCreature: (id: number) => id === 1 ? { id: 1, direction: 1, name: 'Me' } : creatures.find(c => c.id === id), getAllCreatures: () => creatures,
+    onCreatureDied: null, onAttackedBy: null, mayLootAt: () => true, canSee: () => true } as unknown as GameWorld;
+  const tiles = new Map<string, OpenableThing[]>();
+  const at = ({ x, y }: WirePosition) => [...tiles.get(x + ',' + y) ?? []];
+  const used: Array<{ id: number; thing: OpenableThing }> = [];
+  const open = (thing: OpenableThing, asked: (id: number, itemId: number) => void) => {
+    used.push({ id: used.length, thing });
+    asked(used.length - 1, thing.thingId);
+    return true;
+  };
+  const useTile = (position: WirePosition, asked: (id: number, itemId: number) => void) => open(at(position)[0], asked);
+  const interactions = { containersOn: at, openThing: open, useTile, useVerbOf: () => null,
+    describeTile: (position: WirePosition) => ({ inReach: true, sceneryPrompt: true, creatureId: null,
+      ...at(position)[0] ? { use: 'open', useVerb: 'Open', useTarget: at(position)[0] } : { use: null } }) } as unknown as InteractionsHandle;
+  control.enter(combat as unknown as CombatBindingHandle);
+  control.bindInventory({ client, containers: manager, equipment: new Map(), subscribeEquipment: () => () => {},
+    player: () => ({ x: world.playerX, y: world.playerY, z: 7 }), floorItem: () => null, renderThumb: () => null, capacity: () => null,
+    isContainer: id => id === BODY || id === CHEST, isStackable: id => id === GOLD, wornIn: () => null, nameOf: id => id === SWORD ? 'sword' : null,
+    useVerb: () => null, needsTarget: () => false, armUseWith: vi.fn() }, { isBody: id => id === BODY, leaveOut: () => {} });
+  control.bindWorld(new Container(), world, interactions, id => id >= RAT, combat as unknown as CombatBindingHandle,
+    (id, itemId, thing) => control.expectContainer(id, itemId, thing));
 
   const tick = (ms = 16) => { now += ms; frame(now); };
-  const button = (index:number, down:boolean) => { pad.buttons[index] = {pressed:down,value:Number(down)}; };
-  const tap = (index:number) => { button(index,true); tick(); button(index,false); tick(); };
-  function kill(x:number, y = 100) {
-    bodies.add(x+','+y);
-    world.onCreatureDied!({id:RAT,x,y,z:7,health:0} as WorldCreature);
+  const button = (index: number, down: boolean) => { pad.buttons[index] = { pressed: down, value: Number(down) }; };
+  const press = (index: number) => { button(index, true); tick(); };
+  const release = (index: number) => { button(index, false); tick(); };
+  const tap = (index: number) => { press(index); release(index); };
+  function put(x: number, id = BODY) {
+    const position = { x, y: 100, z: 7 }, here = at(position), item = { id } as MapTileItem;
+    tiles.set(x + ',100', [{ position, thingId: id, stackPos: 1, item }, ...here]);
+    (world as { tileRevision: number }).tileRevision++;
   }
-  const reply = (count = 1, id = used.length) => manager.open({containerId:id,containerItemId:106,name:'Dead rat',capacity:8,
-    hasParent:false,items:Array.from({length:count},(_,i) => ({id:114,count:i+2}))});
-  const hint = () => document.querySelector<HTMLElement>('.controller-hud-loot')!;
-  const note = () => document.querySelector<HTMLElement>('.controller-world-action')!.textContent;
-  button(L1,true); tick(); button(L1,false); tick();
-  return {top:t,control,manager,combat,creatures,world,used,sent,tick,button,tap,kill,reply,hint,note};
+  function kill(x: number) {
+    put(x);
+    world.onCreatureDied!({ id: RAT, x, y: 100, z: 7, health: 0 } as WorldCreature);
+  }
+  /** The server opens what was asked for, with these items. */
+  const reply = (...items: number[]) => {
+    const { id, thing } = used[used.length - 1];
+    manager.open({ containerId: id, containerItemId: thing.thingId, name: 'dead rat', capacity: 8, hasParent: false,
+      items: items.map((item, i) => ({ id: item, count: i + 2 })) });
+    tick();
+  };
+  const monster = (x: number, name = 'Rat') => { creatures.push({ id: RAT + 1, name, x, y: 100, z: 7, health: 50 } as WorldCreature); tick(); };
+  const on = (key: string) => document.querySelector<HTMLElement>(`.controller-hud ul[data-set="0"] li[data-key=${key}]`)!;
+  /** What the picture says the button does. */
+  const says = (key: string) => on(key).dataset.loots === 'true' ? on(key).querySelector('.pad-does')!.textContent : 'hotkey';
+  const selected = () => document.querySelector('.loot-row [aria-current=true]')?.getAttribute('aria-label') ?? null;
+  const ops = () => sent.map(packet => packet[0]);
+  tap(L1);
+  return { control, manager, combat, creatures, world, used, sent, ops, tick, button, press, release, tap, put, kill, reply, monster, says, selected, pad };
+}
+/** Two items in one open body, the first selected. */
+function looting() {
+  const t = setup();
+  t.kill(101); t.tick(400); t.tap(X); t.reply(GOLD, SWORD);
+  return t;
 }
 
-it('opens the body with one press, takes everything with the next and closes it', () => {
+it('opens the kill, takes pile after pile with the same button, and says on it what it does', () => {
   const t = setup();
-  t.kill(101); t.tick(300);
-  expect(t.hint().hidden).toBe(false);
-  expect(t.hint().textContent).toBe('✕Loot');
+  expect(t.says('cross')).toBe('hotkey');
+  t.kill(101); t.tick(400);
+  expect([t.says('cross'), t.says('circle')]).toEqual(['Loot', 'hotkey']);
+  t.tap(X); t.reply(GOLD, SWORD);
+  expect([t.says('cross'), t.says('circle'), t.selected()]).toEqual(['Take', 'Close', 'Stack of 2']);
   t.tap(X);
-  expect(t.used).toEqual([expect.objectContaining({x:101})]);
-  t.tap(X); // Before the answer a second Use would close it again.
-  expect(t.used).toHaveLength(1);
-  t.reply(2); t.tick();
-  expect(t.hint().hidden).toBe(true);
+  expect([t.ops(), t.selected()]).toEqual([[MOVE], 'Sword']);
   t.tap(X);
-  expect(t.sent).toEqual([MOVE]);
-  t.manager.removeItem(1,0); vi.advanceTimersByTime(200);
-  expect(t.sent).toEqual([MOVE,MOVE]);
-  t.manager.removeItem(1,0);
-  expect(t.sent).toEqual([MOVE,MOVE,CLOSE]);
-  t.manager.close(1); t.tick();
-  expect(t.note()).toBe('All items taken.');
+  expect(t.ops()).toEqual([MOVE]); // The second waits for the first.
+  t.manager.removeItem(0, 0); t.tick();
+  expect(t.ops()).toEqual([MOVE, MOVE]);
+  t.manager.removeItem(0, 0); t.tick();
+  expect(t.ops()).toEqual([MOVE, MOVE, CLOSE]);
   expect(t.combat.cast).not.toHaveBeenCalled();
-  t.tap(X); // Nothing left to loot: the button attacks again.
-  expect(t.used).toHaveLength(1);
-  expect(t.combat.cast).toHaveBeenCalledWith('exura');
-});
-
-it('ignores a press just after the kill, and a button held through it opens nothing', () => {
-  const t = setup();
-  t.button(X,true); t.tick();
-  expect(t.combat.cast).toHaveBeenCalledTimes(1);
-  t.kill(101); t.tick();
-  expect(t.hint().hidden).toBe(true);
-  t.tick(500);
-  expect(t.used).toEqual([]); // Held since before the kill.
-  t.button(X,false); t.tick();
-  t.kill(101); t.tick();
-  t.button(X,true); t.tick(); t.tick(600); t.button(X,false); t.tick();
-  expect(t.used).toEqual([]); // Pressed too soon, however long it is held.
-  expect(t.combat.cast).toHaveBeenCalledTimes(1);
+  expect(t.says('cross')).toBe('hotkey');
   t.tap(X);
-  expect(t.used).toHaveLength(1);
+  expect(t.combat.cast).toHaveBeenCalledWith('exori');
 });
 
-it('goes to a living monster first, also while the body is open, and comes back to the open body', () => {
-  const t = setup();
-  t.kill(101); t.tick(300);
-  t.creatures.push({id:RAT+1,x:99,y:100,z:7,health:50} as WorldCreature); t.tick();
-  expect(t.hint().hidden).toBe(true);
-  t.tap(X);
-  expect(t.combat.cast).toHaveBeenCalledTimes(1);
-  t.creatures.pop(); t.tick();
-  t.tap(X); t.reply(); t.tick();
-  t.creatures.push({id:RAT+1,x:99,y:100,z:7,health:50} as WorldCreature); t.tick();
-  t.tap(X);
-  expect(t.combat.cast).toHaveBeenCalledTimes(2);
-  expect(t.sent).toEqual([]);
-  t.creatures.pop(); t.tick();
-  t.tap(X); // The window is still there: take it back instead of using the body again.
-  expect(t.used).toHaveLength(1);
-  t.tap(X);
-  expect(t.sent).toEqual([MOVE]);
-});
-
-it('leaves the other spell sets alone', () => {
-  const t = setup();
-  t.kill(101); t.tick(300);
-  t.button(L1,true); t.tick(); t.tap(X); t.button(L1,false); t.tick();
-  expect(t.combat.cast).toHaveBeenCalledWith('exura vita');
-  expect(t.used).toEqual([]);
-  t.button(L1,true); t.tick();
-  expect(t.hint().hidden).toBe(true); // It would cast now.
-  t.button(L1,false); t.tick();
-  expect(t.hint().hidden).toBe(false);
-});
-
-it('keeps the body open and says so when something does not fit', () => {
-  const t = setup();
-  t.kill(101); t.tick(300); t.tap(X); t.reply(2); t.tick(); t.tap(X);
-  t.control.refuseLoot('You cannot put more objects in this container.'); t.tick();
-  expect(t.note()).toBe('Not everything fits.');
-  expect(t.sent).toEqual([MOVE]);
-  expect(t.manager.get(1)).toBeDefined();
-});
-
-it('gives the button back when the server refuses to open the body', () => {
-  const t = setup();
-  t.kill(101); t.tick(300); t.tap(X);
-  t.control.refuseLoot('You are not the owner.'); t.tick();
-  expect(t.hint().hidden).toBe(true);
-  t.tap(X);
-  expect(t.combat.cast).toHaveBeenCalledTimes(1);
-  expect(t.used).toHaveLength(1);
-});
-
-it.each([['the attack button',X],['R3',R3]] as const)('circle closes a body opened with %s and does not offer it again', (_, opener) => {
-  const t = setup();
-  t.world.getCreature = () => ({direction:1}) as WorldCreature;
-  t.kill(101); t.tick(300);
-  t.tap(opener); t.reply(); t.tick();
-  t.tap(CIRCLE);
-  expect(t.sent).toEqual([CLOSE]);
-  t.manager.close(1); t.tick();
-  expect(t.hint().hidden).toBe(true);
-});
-
-it('fights after a hit from afar took the controls back, and offers the open body again later', () => {
-  const t = setup();
-  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
-  t.creatures.push({id:RAT+1,name:'Archer',x:104,y:100,z:7,health:100} as WorldCreature);
-  t.control.hitBy('Archer'); t.tick();
-  expect(t.hint().hidden).toBe(true);
-  t.tap(X);
-  expect(t.combat.cast).toHaveBeenCalledTimes(1);
-  t.tick(3000); t.tap(X); t.tap(X);
-  expect(t.used).toHaveLength(1);
-  expect(t.sent).toEqual([MOVE]);
-});
-
-it('fights after a hit with an item of the body in hand, too (#832)', () => {
-  const t = setup();
-  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
-  t.tap(3); // Everything the item can do.
-  [...document.querySelectorAll<HTMLElement>('.action-sheet button')].find(b => b.textContent === 'Move')!.click();
-  t.tick();
-  expect(document.querySelector('.inventory-screen .gp-hints')?.textContent).toContain('Cancel');
-  t.creatures.push({id:RAT+1,name:'Archer',x:104,y:100,z:7,health:100} as WorldCreature);
-  t.control.hitBy('Archer'); t.tick();
-  expect(document.querySelector('.inventory-screen')).toBeNull();
-  expect(document.querySelector('.pad-loot-help')).toBeNull();
-  t.tap(X);
-  expect(t.combat.cast).toHaveBeenCalledTimes(1);
-  t.tick(3000); t.tap(X); t.tap(X);
-  expect(t.sent).toEqual([MOVE]);
-});
-
-it('does not open a bag that lies where the body was', () => {
-  const t = setup();
-  t.kill(101); t.tick(300);
-  t.top.item = 200; t.tick();
-  expect(t.hint().hidden).toBe(true);
-  t.tap(X);
-  expect(t.used).toEqual([]);
-});
-
-it('opens a second body that falls on one already open', () => {
-  const t = setup();
-  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
-  t.creatures.push({id:RAT+1,x:101,y:100,z:7,health:50} as WorldCreature); t.tick();
-  t.creatures.pop(); t.kill(101); t.tick(300);
-  t.tap(X);
-  expect(t.used).toHaveLength(2);
-});
-
-it('still waits for the body when a walk is refused', () => {
-  const t = setup();
-  t.kill(101); t.tick(300); t.tap(X);
-  t.control.refuseLoot('There is no way.'); t.tick();
-  t.reply(); t.tick(); t.tap(X);
-  expect(t.sent).toEqual([MOVE]);
-});
-
-it('circle leaves the own backpack open', () => {
-  const t = setup();
-  t.reply(1,5); t.control.focusPane(); t.tick();
-  t.tap(CIRCLE);
-  t.tap(CREATE);
-  expect(t.sent).toEqual([]);
-  expect(t.manager.get(5)).toBeDefined();
-});
-
-it('walking away closes the body', () => {
-  const t = setup();
-  t.kill(101); t.tick(300); t.tap(X); t.reply(); t.tick();
-  t.world.playerX = 98; t.tick();
-  expect(t.sent).toEqual([CLOSE]);
-});
-
-describe('circle while playing with a bag open (#832)', () => {
-  function bagOpen() {
+describe('one press is one thing', () => {
+  it('held through the kill it stays the hotkey, and right after the kill it is still the hotkey', () => {
     const t = setup();
-    t.reply(1, 5); t.tick();
-    const spells = () => t.combat.cast.mock.calls.length;
-    const hold = (ms: number) => { t.button(CIRCLE,true); t.tick(); for (let spent = 0; spent < ms; spent += 20) t.tick(20); t.button(CIRCLE,false); t.tick(); };
-    const offered = () => !!document.querySelector('.pad-loot-close.on');
-    return {...t,spells,hold,offered};
-  }
-  // The window list of the page, so the hint has a window to stand on.
-  beforeEach(() => { document.body.innerHTML = '<div class="container-pane"><div data-container-id="5"></div></div>'; });
-
-  it('a tap is the hotkey, a hold closes the bag and says so on it', () => {
-    const t = bagOpen();
-    expect(t.offered()).toBe(true);
-    t.hold(60);
-    expect([t.spells(),t.sent]).toEqual([1,[]]);
-    t.hold(560);
-    expect([t.spells(),t.sent]).toEqual([1,[CLOSE]]);
-    expect(t.offered()).toBe(false);
-    t.tap(CIRCLE); t.button(CIRCLE,true); t.tick(); // On its way out already: the hotkey is back on the press.
-    expect(t.spells()).toBe(3);
+    t.monster(101); t.press(X);
+    t.creatures.pop(); t.kill(101); t.tick(); t.tick(1000);
+    expect(t.used).toHaveLength(0);
+    t.release(X);
+    t.monster(99); t.creatures.pop(); t.tick();
+    t.tap(X);
+    expect(t.used).toHaveLength(0);
+    expect(t.combat.cast).toHaveBeenCalledTimes(2);
   });
-
-  it('is the hotkey at once with health missing, a target or a monster close', () => {
-    for (const trouble of ['health','target','monster'] as const) {
-      const t = bagOpen();
-      if (trouble === 'health') t.control.health(99,100);
-      else if (trouble === 'target') t.combat.targetId = RAT;
-      else t.creatures.push({id:RAT,name:'Rat',x:101,y:100,z:7,health:100} as WorldCreature);
-      t.tick(); t.tick();
-      expect(t.offered()).toBe(false);
-      t.button(CIRCLE,true); t.tick();
-      expect(t.spells()).toBe(1);
-      for (let i = 0; i < 40; i++) t.tick(20);
-      t.button(CIRCLE,false); t.tick();
-      expect([t.spells(),t.sent]).toEqual([1,[]]);
-      controller!.destroy();
-    }
+  it('a press that opened takes nothing, however long it is held', () => {
+    const t = setup();
+    t.kill(101); t.tick(400); t.press(X); t.reply(GOLD);
+    t.tick(3000); t.release(X);
+    expect(t.ops()).toEqual([]);
   });
-
-  it('the hint moves to the next window while the last one is still closing', () => {
-    document.body.innerHTML = '<div class="container-pane"><div data-container-id="2"></div><div data-container-id="5"></div></div>';
-    const t = bagOpen();
-    t.reply(1, 2); t.tick();
-    const on = () => document.querySelector('.pad-loot-close')?.closest<HTMLElement>('[data-container-id]')?.dataset.containerId;
-    expect(on()).toBe('5');
-    t.manager.markClosing(5); t.tick();
-    expect(on()).toBe('2');
+  it('a press that took does not cast when a monster comes', () => {
+    const t = looting();
+    t.press(X); t.monster(99); t.tick(1000); t.release(X);
+    expect(t.combat.cast).not.toHaveBeenCalled();
   });
-
-  it('a bag that goes away or turns into another one while the ring fills ends the hold, without a spell', () => {
-    for (const change of ['gone','replaced'] as const) {
-      const t = bagOpen();
-      t.button(CIRCLE,true); t.tick(); for (let i = 0; i < 15; i++) t.tick(20);
-      if (change === 'gone') t.manager.close(5); else t.reply(2, 5);
-      for (let i = 0; i < 40; i++) t.tick(20);
-      t.button(CIRCLE,false); t.tick();
-      expect([change,t.spells(),t.sent]).toEqual([change,0,[]]);
-      controller!.destroy();
-    }
+  it('goes on repeating a held hotkey after the kill', () => {
+    const repeats = Array<boolean>(24).fill(false); repeats[0] = true;
+    saveRepeatSlots(repeats);
+    const t = setup();
+    t.monster(101); t.press(X);
+    t.creatures.pop(); t.kill(101); t.tick(400); t.tick(400);
+    expect(t.combat.cast.mock.calls.length).toBeGreaterThan(2);
+    expect(t.used).toHaveLength(0);
   });
+});
 
-  it('does not offer to close while another set or a new Skills pane has circle', () => {
-    const t = bagOpen();
-    t.button(L1,true); t.tick();
-    expect(t.offered()).toBe(false);
-    t.button(L1,false); t.tick();
-    expect(t.offered()).toBe(true);
-    const close = vi.fn();
-    t.control.paneToggled(close); t.tick();
-    expect(t.offered()).toBe(false);
-    t.tap(CIRCLE);
-    expect([close.mock.calls.length,t.spells(),t.sent]).toEqual([1,0,[]]);
+describe('a fight', () => {
+  it('gives the button back in the very frame a monster attacks, also when it misses from afar', () => {
+    const t = looting();
+    t.creatures.push({ id: RAT + 1, name: 'Archer', x: 104, y: 100, z: 7, health: 100 } as WorldCreature);
+    t.world.onAttackedBy!(RAT + 1);
+    t.tap(X);
+    expect(t.combat.cast).toHaveBeenCalledWith('exori');
+    expect(t.ops()).toEqual([]);
+    expect([t.says('cross'), t.selected()]).toEqual(['hotkey', null]);
+    expect(document.querySelector<HTMLElement>('.loot-row')!.hidden).toBe(false);
   });
+  it('does not count poison from somebody who is gone', () => {
+    const t = looting();
+    t.control.hitBy('Snake'); t.tick();
+    expect(t.says('cross')).toBe('Take');
+  });
+  it('is not left again by a D-pad that was already held', () => {
+    const t = looting();
+    t.press(RIGHT);
+    t.monster(99); t.tick(400); t.tick(400);
+    expect([t.selected(), t.control.heldDirection]).toEqual([null, null]);
+    t.tap(X);
+    expect(t.combat.cast).toHaveBeenCalledWith('exori');
+    t.release(RIGHT); t.press(RIGHT);
+    expect(t.selected()).toBe('Sword');
+  });
+  it('needs one press of the D-pad for the selection, which walks nowhere', () => {
+    const t = looting();
+    t.monster(99);
+    t.press(RIGHT);
+    expect([t.selected(), t.control.heldDirection]).toEqual(['Stack of 2', null]);
+    t.release(RIGHT); t.tap(X);
+    expect(t.ops()).toEqual([MOVE]);
+    t.tick(2600); t.tap(X);
+    expect(t.combat.cast).toHaveBeenCalledTimes(1);
+  });
+});
 
-  it('heals at once when damage comes in the middle of a hold', () => {
-    const t = bagOpen();
-    t.control.health(100,100);
-    t.button(CIRCLE,true); t.tick(); t.tick(300);
-    expect(t.spells()).toBe(0);
-    t.control.health(60,100); t.tick();
-    expect(t.spells()).toBe(1);
-    for (let i = 0; i < 40; i++) t.tick(20);
-    expect([t.spells(),t.sent]).toEqual([1,[]]);
+describe('every other button', () => {
+  it('stays a hotkey while an item is selected, and so do both other sets', () => {
+    const t = looting();
+    t.tap(SQUARE);
+    t.press(L1); t.tap(X); t.release(L1);
+    expect(t.combat.cast.mock.calls.map(call => call[0])).toEqual(['exori gran', 'exura vita']);
+    expect(t.ops()).toEqual([]);
   });
+  it('walks with the left stick and chooses with the D-pad', () => {
+    const t = looting();
+    t.press(RIGHT);
+    expect([t.selected(), t.control.heldDirection]).toEqual(['Sword', null]);
+    t.release(RIGHT);
+    t.pad.axes[0] = 1; t.tick();
+    expect(t.control.heldDirection).toBe(Direction.East);
+    expect(t.control.stillHolding(Direction.East)).toBe(true);
+    expect(t.selected()).toBe('Sword');
+  });
+  it('a D-pad held while the last body closes walks only after a new press', () => {
+    const t = looting();
+    t.press(UP); t.tap(CIRCLE);
+    t.tick(500);
+    expect(t.control.heldDirection).toBeNull();
+    t.release(UP); t.press(UP);
+    expect(t.control.heldDirection).toBe(Direction.North);
+  });
+  it('a D-pad that was walking when the body opened moves no selection', () => {
+    const t = setup();
+    t.kill(101); t.tick(400); t.press(RIGHT); t.tap(X); t.reply(GOLD, SWORD); t.tick(1000);
+    expect(t.selected()).toBe('Stack of 2');
+  });
+  it('the touchpad opens the inventory on the selected item', () => {
+    const t = looting();
+    t.tap(RIGHT); t.tap(TOUCHPAD);
+    expect(document.querySelector('.inventory-screen')).not.toBeNull();
+  });
+});
+
+it('circle closes the bodies, and does not offer them again', () => {
+  const t = looting();
+  t.tap(CIRCLE);
+  expect(t.ops()).toEqual([CLOSE]);
+  t.manager.close(0); t.tick(1000);
+  expect([t.says('cross'), t.says('circle')]).toEqual(['hotkey', 'hotkey']);
+});
+
+describe('R3', () => {
+  it('opens a body into the same row, and goes on with it instead of closing it', () => {
+    const t = setup();
+    t.kill(101); t.tick(400); t.tap(R3); t.reply(GOLD);
+    expect(t.says('cross')).toBe('Take');
+    t.tick(1000); t.monster(99); t.creatures.pop(); t.tick(4000);
+    t.tap(R3); t.tick();
+    expect(t.used).toHaveLength(1);
+    expect(t.says('cross')).toBe('Take');
+  });
+  it('leaves a chest out of the inventory when a fight starts before it opens', () => {
+    const t = setup();
+    t.put(101, CHEST); t.tick(400); t.tap(R3); t.monster(99); t.reply(GOLD); t.tick();
+    expect(document.querySelector('.inventory-screen')).toBeNull();
+  });
+  it('opens a chest in the inventory', () => {
+    const t = setup();
+    t.put(101, CHEST); t.tick(400); t.tap(R3); t.reply(GOLD); t.tick();
+    expect(document.querySelector('.inventory-screen')).not.toBeNull();
+    expect(document.querySelector<HTMLElement>('.loot-row')!.hidden).toBe(true);
+  });
+});
+
+it('loots with the button chosen in Hotkeys, and leaves cross alone', () => {
+  saveLootButton('square');
+  const t = setup();
+  t.kill(101); t.tick(400);
+  expect([t.says('cross'), t.says('square')]).toEqual(['hotkey', 'Loot']);
+  t.tap(X);
+  expect(t.combat.cast).toHaveBeenCalledWith('exori');
+  t.tap(SQUARE); t.reply(GOLD); t.tap(SQUARE);
+  expect(t.ops()).toEqual([MOVE]);
+});
+
+it('loots with R3 when that is chosen, and does not use the tile as well', () => {
+  saveLootButton('r3');
+  const t = setup();
+  t.kill(99); t.tick(400);
+  expect(document.querySelector('.controller-r3')!.textContent).toContain('Loot');
+  t.press(L1);
+  expect(document.querySelector('.controller-r3')!.textContent).not.toContain('Loot');
+  t.release(L1); t.tick(400);
+  t.tap(R3); t.reply(GOLD); t.tap(R3);
+  expect(t.used).toHaveLength(1);
+  expect(t.ops()).toEqual([MOVE]);
+});
+
+it('a heal on R3 as loot button is kept like any other', () => {
+  saveLootButton('r3');
+  const gestures = defaultGestures(false); gestures.r3 = { press: 'exura', hold: '' };
+  saveGestures(false, gestures);
+  const t = setup();
+  t.control.health(100, 200);
+  t.monster(101); t.creatures.pop(); t.kill(99); t.tick(400);
+  t.tap(R3);
+  expect(t.combat.cast).toHaveBeenCalledWith('exura');
+  t.tick(2000); t.tap(R3); t.tick(2900);
+  expect(t.used).toHaveLength(0);
+  t.tick(200); t.tap(R3);
+  expect(t.used).toHaveLength(1);
+});
+
+it('circle that closes a panel does nothing to the bodies', () => {
+  const t = looting(), close = vi.fn();
+  t.control.paneToggled(close);
+  t.tap(CIRCLE);
+  expect(close).toHaveBeenCalled();
+  expect(t.ops()).toEqual([]);
+  expect(t.selected()).toBe('Stack of 2');
+  t.control.paneToggled(close);
+  t.press(CIRCLE); t.tap(X); // Circle is still down.
+  expect(t.ops()).toEqual([MOVE]);
+});
+
+it('says why something was not taken and keeps the body open', () => {
+  const t = looting();
+  t.tap(X);
+  t.control.refuseLoot('This object is too heavy for you to carry.'); t.tick();
+  expect(document.querySelector('.controller-world-action')!.textContent).toBe('This object is too heavy for you to carry.');
+  expect(t.selected()).toBe('Stack of 2');
 });

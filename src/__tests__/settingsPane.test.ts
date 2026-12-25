@@ -127,11 +127,11 @@ it('keeps focus on a visible row when a device disconnects', () => {
   let connected = true;
   const pane = createSettingsPane([
     {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>true,set:()=>{}},
-    {kind:'toggle',section:'Controller',label:'Stop looting when hit',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
+    {kind:'toggle',section:'Controller',label:'Vibrate when hit',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
   ]);
   pane.open();
   press(pane.el,'r1');
-  expect(document.activeElement).toBe(sw('Stop looting when hit'));
+  expect(document.activeElement).toBe(sw('Vibrate when hit'));
   connected = false;
   pane.refresh();
   expect(document.activeElement).toBe(sw('Minimap'));

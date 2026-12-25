@@ -154,8 +154,8 @@ describe('the R3 line', () => {
     const hud = createControllerHUD();
     const line = hud.el.querySelector<HTMLElement>('.controller-r3')!;
     expect(line.hidden).toBe(true);
-    hud.r3('R3 · Open: chest\nHold: Loot all');
-    expect([...line.querySelectorAll('.action')].map(part => part.textContent)).toEqual(['R3 · Open: chest', 'Hold: Loot all']);
+    hud.r3('R3 · Open: chest\nHold: more');
+    expect([...line.querySelectorAll('.action')].map(part => part.textContent)).toEqual(['R3 · Open: chest', 'Hold: more']);
     expect([...line.querySelectorAll('.gp-key')].map(key => key.textContent)).toEqual(['R3']);
     // Messages have their own place and leave the line alone.
     hud.prompt('Nothing to do here');
@@ -239,7 +239,7 @@ describe('the full layout (L1 + Create)', () => {
     expect(panel.el.getAttribute('aria-label')).toBe('Controller layout');
     expect(area(panel, 'cross')).toEqual(['✕', '·exura', 'L1exura gran', 'L2—', 'L1 + L2—']);
     expect(area(panel, 'r1')).toEqual(['R1', '·utamo vita', 'L1Next target', 'L2—', 'L1 + L2—']);
-    expect(area(panel, 'rstick')).toEqual(['R3', 'Press · Interact with tile', 'Hold · Tile actions', 'L1 + R3 · Focus next pane']);
+    expect(area(panel, 'rstick')).toEqual(['R3', 'Press · Interact with tile', 'Hold · Tile actions']);
     expect(area(panel, 'rdir')).toEqual(['Right stick', '↑ Face north', '→ Face east', '↓ Face south', '← Face west', 'With L2 · Walk diagonally']);
     expect(area(panel, 'dpad')).toEqual(['D-pad · Left stick', 'Walk', 'Two D-pad directions · Walk diagonally']);
     expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Next target', 'Hold · Stop attacking', 'L1 + L3 · Inventory']);

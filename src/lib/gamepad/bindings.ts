@@ -2,12 +2,13 @@ import { isReady, parseHotkey } from '../hotkey';
 import { readHotkeySetting } from '../hotkeyStorage';
 import { loadSpellSlots } from '../spells';
 import { namedAction } from './actions';
-import { slots } from './mapping';
+import { lootButtons, slots, type LootButton } from './mapping';
 
 /** Four layers of six slots. Names come from buttonNames: slotNames() and layerNames(). */
 export const LAYER_COUNT = 4;
 const key = 'jamera.controllerSpells';
 const repeatKey = 'jamera.controllerRepeat';
+const lootKey = 'jamera.controllerLoot';
 /** Each character has its own; what this device saved before that is where a new one starts. */
 const keyOf = (base: string, who?: string): string => who ? base + ':' + who : base;
 function saved(base: string, who?: string): unknown {
@@ -43,4 +44,12 @@ export function loadRepeatSlots(who?: string): boolean[] {
 }
 export function saveRepeatSlots(values: readonly boolean[], who?: string): void {
   try { localStorage.setItem(keyOf(repeatKey, who),JSON.stringify(values)); } catch { /* Keep the session preference. */ }
+}
+
+/** The button that opens the bodies and takes from them (#766). */
+export function loadLootButton(who?: string): LootButton {
+  try { return lootButtons.find(button => button === saved(lootKey, who)) ?? 'cross'; } catch { return 'cross'; }
+}
+export function saveLootButton(button: LootButton, who?: string): void {
+  try { localStorage.setItem(keyOf(lootKey, who), JSON.stringify(button)); } catch { /* Keep it in this session. */ }
 }

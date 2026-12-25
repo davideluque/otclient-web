@@ -4,6 +4,7 @@ import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
 import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
+import { isBodyItem } from '../bodyItem';
 import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
@@ -19,7 +20,7 @@ import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
-import { stickTargetHint, stopLootingHint } from '../controllerHints';
+import { stickTargetHint } from '../controllerHints';
 import { createMetricsOverlay, createSimpleMetrics, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
@@ -611,8 +612,6 @@ const login = mountLoginScreen(root, {
           run:(button:HTMLButtonElement)=>controller?.openSheet(button)},
         {kind:'action' as const, group:'Everyday', label:'Change the hotkeys',hint:'Choose the spell or action of every button, and which spells repeat while you hold them.',
           run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
-        {kind:'toggle' as const, group:'Everyday', defaultValue:true, label:'Stop looting when hit', hint:stopLootingHint,
-          get:()=>controller?.exitLootOnDamage ?? true, set:(on:boolean)=>controller?.changeExitLootOnDamage(on)},
         {kind:'toggle' as const, group:'Everyday', defaultValue:false, label:'{r3} picks the target', hint:stickTargetHint,
           get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
         {kind:'choice' as const, group:'Buttons', defaultValue:0, label:'Button names',
@@ -773,7 +772,6 @@ const login = mountLoginScreen(root, {
         teardownBattle?.setVisible(!teardownBattle.visible);
         controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null);
       } },
-      { label: 'Focus next pane', group: 'panes', visible: withPad, onSelect: () => controller?.focusPane() },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
       { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFull() },
       { label: 'VIP', group: 'people', onSelect: () => teardownVip?.list.open() },
@@ -1174,11 +1172,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       client ? (root, selfMoving) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
-          controller.bindLoot(client,teardownContainers.manager,
-            () => ({x:world.playerX,y:world.playerY,z:world.playerZ}), id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Container) === true,
-            id => atlas.datIndex.get(id)?.attrs.has(DatAttr.Stackable) === true, from => teardownInteractions?.armUseWith(from),
-            id => teardownInteractions?.useVerbOf(id) ?? null);
-          if (teardownStats?.health != null) controller.health(teardownStats.health, teardownStats.maxHealth ?? 0);
+          const isBody = (id: number) => isBodyItem(atlas.datIndex.get(id)?.attrs.has(DatAttr.LyingCorpse) === true, assetPipeline.itemNames?.get(id) ?? null);
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
@@ -1203,11 +1197,12 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
                 return quiver ? quiver.wornIn(id, usual) : usual;
               },
               nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
-            });
+            }, { isBody, leaveOut: ids => teardownContainers?.leaveOut(ids) });
           }
+          if (teardownStats?.health != null) controller.health(teardownStats.health, teardownStats.maxHealth ?? 0);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
-            (id,position,all,itemId) => controller?.expectContainer(id,position,all,itemId), selfMoving, makePartyHost(client, world),
-            client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null);
+            (id,itemId,thing) => controller?.expectContainer(id,itemId,thing), selfMoving, makePartyHost(client, world),
+            client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null, isBody);
         };
         bindPadWorld();
       } : undefined,

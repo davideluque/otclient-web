@@ -29,13 +29,8 @@ export interface InventoryHost extends ItemKinds {
   closed?(): void;
 }
 
-/** An item of an open container that is in the hand from the start. The screen closes after that one move. */
-export interface CarryIn {
-  place: number;
-  index: number;
-  /** It was put down or put back. */
-  done(): void;
-}
+/** Where the cursor starts instead of in the backpack. `closes`: the window goes away with this screen. */
+export interface StartAt { place: number; index: number; closes: boolean }
 
 export interface InventoryScreen {
   readonly el: HTMLElement;
@@ -75,7 +70,7 @@ interface Carried { from: Spot; ref: ThingRef; item: Readonly<MapTileItem>; amou
  * Every part has its place from the first frame (#800): the backpack's before
  * the server answers, and a bag inside a bag opens in the place of the outer one.
  */
-export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): InventoryScreen {
+export function openInventoryScreen(host: InventoryHost, start?: StartAt): InventoryScreen {
   const { client, containers } = host;
   const protocol = client.getProtocol();
   const el = document.createElement('section');
@@ -292,15 +287,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
       send(protocol.actions.buildMoveThing(ref.position, ref.thingId, ref.stackPos, destination(cursor), count));
     }
     cursor = from;
-    if (!endCarry()) render();
-  }
-  /** After the one move it was opened for, the screen goes away again. */
-  function endCarry(): boolean {
-    if (!carry) return false;
-    const { done } = carry;
-    close();
-    done();
-    return true;
+    render();
   }
   function use(): void {
     if (carried) { pickOrPut(); return; }
@@ -434,7 +421,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
       case 'triangle': more(); break;
       case 'hold-circle': close(); break;
       case 'back':
-        if (carried) { cursor = carried.from; carried = null; if (!endCarry()) render(); } else if (!goUp()) close();
+        if (carried) { cursor = carried.from; carried = null; render(); } else if (!goUp()) close();
     }
   });
 
@@ -502,7 +489,7 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     if (closed) return;
     const all = places();
     if (!all.includes(cursor.place)) cursor = { place: 'worn', index: WORN_GRID.indexOf(PLAYER_BACKPACK_SLOT) };
-    if (carried && !all.includes(carried.from.place)) { carried = null; carry = undefined; }
+    if (carried && !all.includes(carried.from.place)) carried = null;
     cursor.index = Math.max(hasUp(cursor.place) ? UP : 0, Math.min(cursor.index, sizeOf(cursor.place) - 1));
     const openPackWindow = pack === null ? undefined : containers.get(pack);
     if (openPackWindow) capacities.set(openPackWindow.itemId, openPackWindow.capacity);
@@ -661,9 +648,9 @@ export function openInventoryScreen(host: InventoryHost, carry?: CarryIn): Inven
     }
     if (pack !== null) cursor = { place: pack, index: 0 };
   }
-  if (carry) {
-    const { place, index } = carry;
-    if (windows().includes(place) && itemAt({ place, index })) { cursor = { place, index }; pickOrPut(); } else carry = undefined;
+  if (start && windows().includes(start.place)) {
+    cursor = { place: start.place, index: start.index };
+    if (start.closes) opened.add(start.place);
   }
   render();
   body.focus();

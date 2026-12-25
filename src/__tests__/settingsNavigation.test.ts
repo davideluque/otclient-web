@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsEntry } from '../lib/settingsPane';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { buttonName } from '../lib/gamepad/buttonNames';
-import { stickTargetHint, stopLootingHint } from '../lib/controllerHints';
+import { stickTargetHint } from '../lib/controllerHints';
 import { namedText, type PadInput, type PadInputDetail } from '../lib/ui/gamePanel';
 
 const PS = (button: Parameters<typeof buttonName>[0]) => buttonName(button, 'playstation');
@@ -295,6 +295,5 @@ describe('Settings explanations', () => {
     expect(defaultGestures(true).r3.press).not.toBe('action:interact');
     expect(on).toContain('R3 no longer opens doors');
     expect(namedText(stickTargetHint, button => buttonName(button, 'xbox'))).toContain('RS targets the next monster and LS stops attacking');
-    expect(namedText(stopLootingHint, button => buttonName(button, 'xbox'))).toContain('A, B, X and Y go back to your spells');
   });
 });

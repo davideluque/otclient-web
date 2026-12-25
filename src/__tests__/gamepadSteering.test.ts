@@ -453,7 +453,8 @@ describe('L2 and the right stick walk diagonally (#778)', () => {
     expect(frame([], [0, 0]).actions).toEqual([]);
   });
 
-  it.each(['ui', 'pane'] as const)('does nothing in %s, nor when the game comes back with the stick still pushed', mode => {
+  it('does nothing in a menu, nor when the game comes back with the stick still pushed', () => {
+    const mode = 'ui';
     const frame = pad();
     frame(['l2'], [0, 0], [0, 0], mode);
     expect(frame(['l2'], polar(45), [0, 0], mode).held).toBeNull();

@@ -143,9 +143,10 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
     el.style.bottom = '';
     el.replaceChildren(message);
     const talk = document.querySelector('.npc-talk:not([hidden]),.phrase-bar');
-    const chat = reading ? null : document.querySelector('.chat-glance-stack');
-    const below = talk ?? (chat && getComputedStyle(chat).visibility !== 'hidden' && overlap(message.getBoundingClientRect(), chat.getBoundingClientRect()) ? chat : null);
-    if (below) el.style.bottom = `${Math.round(window.innerHeight - below.getBoundingClientRect().top) + 8}px`;
+    // Above the chat and the bodies being looted, whichever it would cover.
+    const under = talk ? [talk] : (reading ? [] : [...document.querySelectorAll('.chat-glance-stack,.loot-row:not([hidden])')])
+      .filter(other => getComputedStyle(other).visibility !== 'hidden' && overlap(message.getBoundingClientRect(), other.getBoundingClientRect()));
+    if (under.length) el.style.bottom = `${Math.round(window.innerHeight - Math.min(...under.map(other => other.getBoundingClientRect().top))) + 8}px`;
     clearTimeout(timer);
     timer = setTimeout(clear, messageTtl(reading, important, text));
   }

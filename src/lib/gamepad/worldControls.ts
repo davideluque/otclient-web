@@ -5,7 +5,7 @@ import { TILE_SIZE } from '../../constants';
 import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from '../actionSheet';
 import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
-import type { FloorItem, InteractionsHandle } from '../jamera/interactions';
+import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from '../jamera/interactions';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
@@ -24,9 +24,9 @@ const MARK_MS = 500;
 
 export function bindControllerWorld(root: Container, world: GameWorld, interactions: InteractionsHandle,
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
-  containerOpened?: (id:number, position:WirePosition, all:boolean, itemId:number) => void,
+  containerOpened?: (id:number, itemId:number, thing:OpenableThing | null) => void,
   selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean,
-  itemName: (id: number) => string | null = () => null) {
+  itemName: (id: number) => string | null = () => null, isBody: (itemId: number) => boolean | null = () => null) {
   const pulse = tileCorners(0xffffff);
   pulse.label = 'Controller interaction flash';
   pulse.visible = false;
@@ -48,6 +48,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let lastAct = { key:'', verb:'', at:-Infinity };
   /** The decision captured when R3 went down; undefined when no press is pending. */
   let armedKey: string | null | undefined;
+  /** Goes on with a body that is open already: a second Use would close it. */
+  let resume: ((thing: OpenableThing) => boolean) | null = null;
   /** Asks where a thing on the floor goes (#807). */
   let mover: ((item: FloorItem) => void) | null = null;
   // Without a player test nothing counts as an NPC, so R3 never talks to a player.
@@ -55,7 +57,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   /** The NPC the prompt names (#694), held briefly so a wandering NPC does not flicker. */
   const settle = createNpcSettle();
   let nearby: NearbyNpc | null = null;
-  const bodies = trackLootBodies(world, interactions, isMonster, combat);
+  const bodies = trackLootBodies(world, interactions, isMonster, combat, isBody);
   let fighting = false;
   let lastHp = -1;
   let damagedAt = -Infinity;
@@ -120,6 +122,13 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     nearby = settle.update(nearestNpc(position, faced, creatures, isNpc), now);
     fighting = inCombat(position, creatures, isMonster, combat.targetId, damagedAt, now);
   }
+  /** The container on that tile with this place in the pile. */
+  const containerAt = (position: WirePosition, stackPos: number | undefined) =>
+    interactions.containersOn(position).find(thing => thing.stackPos === stackPos) ?? null;
+  function useOrResume(position: WirePosition, tile: TileActions): boolean {
+    const thing = tile.use === 'open' ? containerAt(position, tile.useTarget?.stackPos) : null;
+    return !!thing && !!resume?.(thing) || interactions.useTile(position,(id,itemId) => containerOpened?.(id,itemId,thing));
+  }
   /** Carry out one tile decision; true when something was sent or opened. */
   function act(choice: TileChoice, talk?: Talk): boolean {
     const {position} = choice;
@@ -133,7 +142,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         talk({id, name:npcName(choice)});
         return true;
       }
-      case 'use': return interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
+      case 'use': return useOrResume(position, choice.tile);
       case 'look': return interactions.lookAtTile(position);
       default: return false;
     }
@@ -196,19 +205,16 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         // Only the object the menu named: a moved corpse must not turn into eating what lay under it.
         const now = interactions.describeTile(position).useTarget;
         if (named && now?.thingId === named.thingId && now.stackPos === named.stackPos) {
-          interactions.useTile(position,(id,itemId) => containerOpened?.(id,position,false,itemId));
+          useOrResume(position, tile);
         }
       }});
     };
     // The way up or down comes before the body that lies on it.
-    if (tile.body) useEntry();
-    if ((tile.use === 'open' && !tile.furniture || tile.body) && tile.inReach && containerOpened) {
-      const snapshot = world.getTile(position.x,position.y,position.z)?.items.slice();
-      entries.push({label:'Loot all',onSelect:() => {
-        const current = world.getTile(position.x,position.y,position.z)?.items;
-        if (snapshot && current && current.length === snapshot.length && current.every((item,i) => item === snapshot[i])) {
-          interactions.openTile(position,(id,itemId) => containerOpened(id,position,true,itemId));
-        }
+    if (tile.body) {
+      useEntry();
+      const body = tile.inReach ? containerAt(position, tile.body.stackPos) : null;
+      if (body) entries.push({label:'Open',onSelect:() => {
+        if (!resume?.(body)) interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body));
       }});
     }
     if (target.npcId !== null && tile.inReach && talk) {
@@ -291,9 +297,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         lines.push(press + ' · ' + target.verb + (name && ': ' + name));
       }
       if (hold) {
-        // A corpse or chest names the hold that empties it (#699): the hold menu lists it first.
         const what = !target.verb ? target.hint.label
-          : target.verb === 'Open' && target.tile.use === 'open' && !target.tile.furniture && target.tile.inReach && containerOpened ? 'Loot all' : 'more';
+          : 'more';
         // Short only below the press, which names the button.
         lines.push(lines.length && hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
       }
@@ -320,20 +325,27 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
    * Is the attacker a damage message names in view? A poison tick keeps naming
    * the snake that bit the player, long after the player walked away from it.
    */
-  function enemyInView(description: string): boolean {
+  function enemyInView(description: string): number | null {
     for (const creature of world.getAllCreatures()) {
       if (creature.id === world.playerCreatureId || creature.z !== world.playerZ || isNpc(creature.id)) continue;
       // The world also keeps the dead and those just out of view for a moment.
       if (creature.health <= 0 || !world.canSee(creature)) continue;
-      if (describesCreature(description, creature.name, isMonster(creature.id))) return true;
+      if (describesCreature(description, creature.name, isMonster(creature.id))) return creature.id;
     }
-    return false;
+    return null;
   }
   /** A target, a monster close or recent damage: as of the last update, or as of `now`. */
   const inFight = (now?: number) => { if (now !== undefined) track(now); return fighting; };
-  /** Open the body the attack button offers; its window reports to `opened`. */
-  function openBody(position: WirePosition, opened: (id: number, itemId: number) => void): void {
-    interactions.openTile(position, opened);
+  const chosen = tileCorners(0xdcb765);
+  chosen.label = 'Selected body';
+  chosen.visible = false;
+  root.addChild(chosen);
+  /** Shows on the map which body the selected item is in. */
+  function markBody(position: WirePosition | null) {
+    if (!position && !chosen.visible) return;
+    chosen.visible = !!position;
+    if (position) chosen.position.set(position.x * TILE_SIZE, position.y * TILE_SIZE);
+    world.onChange?.();
   }
-  return {moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,openBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); }};
+  return {resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

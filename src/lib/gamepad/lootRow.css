@@ -1,0 +1,28 @@
+/* The bodies being looted (#766): between the chat and the hotkeys, under the character. */
+.loot-row { position:fixed; z-index:29; bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u))); left:calc(var(--glance-left) + var(--glance-width) + 4*var(--gp-u));
+  right:calc(max(var(--game-inset-right,0px),12*var(--gp-u)) + (4 + 286*max(1,var(--hotkey-k,1)))*var(--gp-u)); pointer-events:none; color:var(--gp-text); font:700 max(12px,calc(17*var(--gp-u)))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum"; user-select:none; opacity:.72 }
+.loot-row[hidden] { display:none }
+.loot-row.in-hand { opacity:1 }
+.loot-row p { margin:0 }
+.loot-bodies { display:flex; align-items:flex-end; justify-content:center }
+.loot-body, .loot-help { box-sizing:border-box; pointer-events:auto; background:var(--gp-surface); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) }
+.loot-body { flex:none; width:calc(144*var(--gp-u)); padding:calc(3*var(--gp-u)) calc(5*var(--gp-u)) calc(5*var(--gp-u)) }
+.loot-body.selected { border-color:var(--gp-gold) }
+.loot-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-height:1.25em; color:var(--gp-soft) }
+.loot-body.selected .loot-name { color:var(--gp-gold) }
+.loot-items { display:grid; grid-template-columns:repeat(3,calc(42*var(--gp-u))); grid-auto-rows:calc(42*var(--gp-u)); grid-gap:calc(2*var(--gp-u)); min-height:calc(42*var(--gp-u)) }
+.loot-item { position:relative; box-sizing:border-box; padding:0; color:inherit; font:inherit; background:var(--gp-sunken); border:1px solid var(--gp-divider); border-radius:2px; cursor:pointer }
+.loot-item canvas { position:absolute; top:5%; left:5%; width:90%; height:90%; object-fit:contain; image-rendering:pixelated }
+.loot-item[aria-current=true] { border:calc(3*var(--gp-u)) solid var(--gp-gold); background:#3a2c1e; box-shadow:0 0 calc(8*var(--gp-u)) rgba(220,183,101,.55) }
+.loot-item.taking { opacity:.35 }
+.loot-count { position:absolute; right:calc(2*var(--gp-u)); bottom:0; color:#fff; text-shadow:0 0 3px #000,0 1px 2px #000 }
+.loot-empty { color:var(--gp-soft); text-align:center }
+.loot-more { margin:0 calc(8*var(--gp-u)); color:var(--gp-soft) }
+.loot-help { width:-webkit-fit-content; width:fit-content; max-width:100%; overflow:hidden; text-overflow:ellipsis; margin:calc(5*var(--gp-u)) auto 0 !important; padding:calc(3*var(--gp-u)) calc(8*var(--gp-u)); white-space:nowrap }
+.loot-help b { color:var(--gp-gold) }
+.loot-close { margin-left:14px; font:inherit; color:inherit; background:var(--gp-raised); border:1px solid var(--gp-frame); border-radius:3px; cursor:pointer }
+.pad-input .loot-close { display:none }
+/* What the pad has to say goes above the bodies. */
+.loot-row:not([hidden]) ~ .controller-hud .controller-hud-notes, .looting .controller-hud-notes { bottom:calc(max(var(--game-inset-bottom,0px),12*var(--gp-u)) + 250*var(--gp-u)) }
+.inventory-open .loot-row, .use-with-aiming .loot-row { display:none }
+.pad-active:not(.tv-layout) .loot-row { right:8px; left:8px; bottom:calc(14px + var(--game-inset-bottom,0px)) }

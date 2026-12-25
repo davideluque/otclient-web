@@ -6,6 +6,7 @@ import { keyBadge } from '../ui/gamePanel';
 import { dialog, selectAndBack } from './focus';
 import { drawHotkeyPicker } from './hotkeyPicker';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
+import { lootButtons, type LootButton } from './mapping';
 
 /** Prefer a tap or press, then a hotkey, then a hold. */
 export function buttonFor(binding: string, words: readonly string[], gestures: GestureBindings): string | undefined {
@@ -19,7 +20,8 @@ export function buttonFor(binding: string, words: readonly string[], gestures: G
 }
 
 /** All controls are ordinary focusable buttons so the same editor works with a mouse. */
-export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement, owner: HotkeyOwner | null = null) {
+export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement, owner: HotkeyOwner | null = null,
+  loot?: { get(): LootButton; set(button: LootButton): void }) {
   const name = readOnly ? 'Controller layout' : 'Hotkeys';
   const panel = dialog(name);
   panel.el.classList.add('pad-editor');
@@ -87,12 +89,30 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
       });
     });
     if (gestures) panel.button(hasTouchpad() ? 'Taps, sticks and touchpad' : 'Taps and sticks', gestureGrid);
+    if (loot && !readOnly) panel.button('Loot button: ' + buttonName(loot.get()), lootGrid);
     const close = panel.touchButton('Close', () => {
       panel.close();
       if (returnTo?.isConnected) returnTo.focus();
     });
     close.dataset.padBack = '';
     if (readOnly) { panel.focusSelf(); close.focus(); }
+  }
+  /** Which button opens the bodies around the player and takes from them (#766). */
+  function lootGrid() {
+    if (!loot) return;
+    view = lootGrid;
+    clear();
+    panel.heading.textContent = 'Loot button';
+    panel.touchButton('Back to slots', grid).dataset.padBack = '';
+    const note = panel.el.appendChild(document.createElement('div'));
+    note.textContent = 'Opens your kills around you and takes the selected item. In a fight, and with nothing to loot, it is your usual hotkey.';
+    const choices = panel.el.appendChild(document.createElement('div'));
+    choices.className = 'pad-actions';
+    for (const button of lootButtons) {
+      const choice = panel.button(buttonName(button), () => { loot.set(button); grid(); }, choices);
+      choice.setAttribute('aria-pressed', String(button === loot.get()));
+      if (button === loot.get()) choice.focus();
+    }
   }
   function picker() {
     clear();

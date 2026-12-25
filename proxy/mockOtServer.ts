@@ -168,7 +168,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
 
   // Private to this game connection. The fixture changes its UI only after
   // receiving a use packet with the carried thing's actual virtual address.
-  const bagId = 106, foodId = 107, corpseWindow = 3;
+  const bagId = 106, foodId = 107, corpseItem = 118, corpseWindow = 3;
   let carriedFixture = false;
   let bags: ReturnType<typeof mockBags> | null = null;
   let foodInCorpse = true;
@@ -184,7 +184,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     nested = inside;
     corpseId = id;
     const items = inside ? [] : contents;
-    const w = new FrameWriter().u8(0x6e).u8(id).u16(bagId).str(inside ? 'Nested bag' : 'Training corpse')
+    const w = new FrameWriter().u8(0x6e).u8(id).u16(inside ? bagId : corpseItem).str(inside ? 'Nested bag' : 'Training corpse')
       .u8(8).u8(Number(inside)).u8(items.length);
     for (const item of items) {
       w.u16(item.id);
@@ -258,7 +258,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     worldFixture = true;
     const w = new FrameWriter();
     // Protocol76::sendAddTileItem. Client DAT flags determine their stack priority.
-    for (const [x,y,id] of [[101,100,108],[99,100,110],[100,101,111],[100,100,loose ? 113 : bagId]]) {
+    for (const [x,y,id] of [[101,100,108],[99,100,110],[100,101,111],[100,100,loose ? 113 : corpseItem]]) {
       w.u8(0x6a).pos(x,y,7).u16(id);
     }
     send(w);
@@ -299,10 +299,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       const w = new FrameWriter().u8(0x64).pos(player.x,player.y,player.z);
       writeMapArea(w,18,14,player.z,player.x-8,strip);
       send(w);
-    } else if (x === 100 && y === 100 && id === bagId && stack === 2) {
+    } else if (x === 100 && y === 100 && id === corpseItem && stack === 2) {
       if (lootFixture) openLoot(p[9]);
       else fixtureWindow(p[9], 'Training corpse', [foodId,bagId]);
-    } else if (killed && x === 101 && y === 101 && id === bagId && stack === 1) openLoot(p[9]);
+    } else if (killed && x === 101 && y === 101 && id === corpseItem && stack === 1) openLoot(p[9]);
   }
 
   // A rat dies on the free tile south-east of the spawn, as Creature::onDie sends it: no health,
@@ -316,7 +316,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
     const w = new FrameWriter().u8(0x6a).pos(101,101,7);
     writeCreature76(w, 0x40000002, 'Rat');
     send(w.u8(0x8c).u32(0x40000002).u8(0).u8(0x84).pos(player.x,player.y,player.z).u8(215).str('5')
-      .u8(0x6a).pos(101,101,7).u16(bagId).u8(0x6c).pos(101,101,7).u8(1));
+      .u8(0x6a).pos(101,101,7).u16(corpseItem).u8(0x6c).pos(101,101,7).u8(1));
   }
 
   // An NPC that answers hi / trade / yes / no / bye like the Lua npcsystem and

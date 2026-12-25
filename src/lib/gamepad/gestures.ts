@@ -37,7 +37,6 @@ export function defaultGestures(classic: boolean): GestureBindings {
   const result = {} as GestureBindings;
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
-  result.l1R3.press = 'action:focus-pane';
   result.l1.press = 'action:previous';
   result.l2.press = 'action:next';
   result.create = {press:'action:chat', hold:'action:quick-chat'};
@@ -130,9 +129,9 @@ export function tapFrame(previous: Tap | null, was: ReadonlySet<string>, pad: Sn
 /** A gesture is armed by its physical edge. Suspension or a modifier
  * change consumes it through release, including when the game reopens.
  * `stickTaken` drops what the right stick was doing without firing it.
- * `createTaken`: this press of Create did its work already. */
+ * `r3Taken`: this press of R3 did its work already. */
 export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
-  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS, createTaken = false): GestureFrame {
+  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS, r3Taken = false): GestureFrame {
   const rightDirection = stickTaken ? null : stickDirection(pad.right, previous?.rightDirection ?? null);
   if ((!previous || previous === idleGestures) && rightDirection === null &&
     !clicks.some(button => pad.pressed.has(button))) return idleGestures;
@@ -152,7 +151,7 @@ export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, 
     const key = gestureKey(input, pad.pressed.has('l1'));
     const choice = layout[key];
     // The original layout gave Stop priority when both sticks clicked together.
-    const allow = enabled && !(input === 'create' && createTaken) && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
+    const allow = enabled && !(input === 'r3' && r3Taken) && !(input === 'r3' && stopEdge && choice.press === 'action:next' && !choice.hold);
     if (active) {
       if (!old) {
         const finished = !allow || !choice.hold;

@@ -110,8 +110,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await page.waitForFunction(() => window.jameraWorld.getTile(100,101,7).items.some(i => i.id === 112));
     checkpoint('Face north and await the underfoot prompt');
     await face(page,0); // Another player is north. The corpse underfoot wins.
-    // A corpse also names the hold that loots it (#699).
-    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: Loot all$/);
+    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: more$/);
     checkpoint('Hold R3 and check the tile actions');
     const actions = await sheet(page);
     await expect(actions.getByRole('button',{name:'Attack'})).toHaveCount(0);
@@ -121,11 +120,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(actions).toHaveCount(0);
     await neutral(page);
     await shortInteract(page);
-    await expect(page.locator('.container-pane .name')).toHaveText('Training corpse');
-    await expect(page.locator('.container-pane [data-pad-focused]')).toBeVisible();
+    await expect(page.locator('.loot-row .loot-name')).toHaveText('Training corpse');
     await neutral(page);
     await shortInteract(page,1);
-    await expect(page.locator('.container-pane [data-pad-focused]')).toHaveCount(0);
+    await expect(page.locator('.loot-row')).toBeHidden();
     expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.endsWith('Target 268435458')))).toBe(false);
     checkpoint('Face and use the stairs and await the floor change');
     await face(page,3);

@@ -49,8 +49,7 @@ After an unexpected connection loss the game goes back to the same character by 
 | Walk + right stick | The left stick (or D-pad) alone decides the path: the right stick never changes it. While walking, the right stick remembers where to look. When the walk stops the character faces that way (the direction it points, or the last one it pointed while walking), and just before a spell aimed where you face (strikes, waves, beams, Wild Growth) it turns that way first. If any right-stick direction is assigned to something other than turning, the stick keeps that assignment while walking. |
 | Hold L2 + right stick (LT on Xbox, ZL on Nintendo) | Walk diagonally: north-east, south-east, south-west or north-west, whichever is closest to the stick. A flick is one step; holding walks on. It wins over the left stick and the D-pad. Within 15° of straight up, down, left or right nothing is chosen, so tilt it clearly into a corner; the chosen diagonal then stays until the stick is 5° from straight, so a wobbling thumb does not interrupt the walk. While L2 is held the right stick turns nothing, and after L2 it aims again once you have let go of the stick. The L2 spells work as always and letting go of L2 does nothing. A stick already held for 0.15 s to look around does not start a walk when you press L2 for a spell. Only during play, not while a container, panel or menu has the controller. |
 | ✕, ○, □, △, R1, R2 | Cast the spell above that button on the HUD. A dimmed slot is cooling down. |
-| ✕ beside your kill | Loot it: ✕ opens the body, ✕ again takes everything. The line **✕ Loot** shows while this works. See **Loot a corpse**. |
-| ○ with a bag or body open | While nothing is wrong, a tap is your hotkey when you let go, and holding ○ closes the window that says **○ Hold: Close**. With health missing, a target, a monster within three tiles or damage in the last five seconds, ○ is your hotkey at once, also if that starts in the middle of the press. A hotkey that repeats while held never waits. |
+| ✕ beside your kill | Loot it: ✕ opens your kills around you, ✕ again takes the selected item, the D-pad moves, ○ closes. The buttons say **Loot**, **Take** and **Close** while this works. See **Loot a corpse**. Choose another button in Hotkeys. |
 | Hold L1, L2, or both | Switch to a second, third, or fourth set of six spells. Press the spell button after choosing the layer. |
 | Tap L1, tap L2 | **Previous target** and **Next target**, in the order of the Battle list: only living monsters you can see, never players or NPCs. The Battle pane shows both buttons and marks the current target. A tap counts when you let go within 0.2 seconds without using another button or the right stick; walking may go on. Give the taps another job in **Hotkeys → Taps, sticks and touchpad**. |
 | Right stick | Standing still, without L2: face north, east, south or west, one turn per push. Release it, or push another way, to turn again. Each direction can be reassigned in Hotkeys. In full chat it scrolls messages instead, and closing chat with the stick held does not turn you. A stick that slips while you click R3 turns nothing until it is let go. |
@@ -109,31 +108,27 @@ With **Pause chase when walking** enabled, the left stick, D-pad, keyboard or to
 
 ### Loot a corpse
 
-After a kill, **✕ Loot** appears at the bottom of the screen. ✕ opens the body and ✕ again takes everything, one item at a time. Then the window closes. If something does not fit, the window stays open and the HUD says **Not everything fits.** An empty body closes with either button.
+Loot never switches the controller to another mode. You go on walking, turning, targeting and casting while bodies are open.
 
-- A living monster always comes first. While you have a living target, or any monster stands next to you, ✕ casts its spell, also when a body is already open. When they are gone, ✕ goes back to that body.
-- It works for bodies you may loot, on the tiles next to you, for 10 seconds after the kill: the newest first, then the next. Where several bodies lie on one tile, only the top one can be reached.
-- For 0.3 seconds after a kill ✕ does nothing if it would loot, and holding ✕ never opens a body.
-- Only the plain ✕ loots. With L1 or L2 held it casts that set's spell.
+1. After a kill, **Loot** appears on the ✕ button at the bottom right. ✕ opens your kills on the tiles around you, side by side at the bottom centre: from west to east, and on one tile the newest first.
+2. The first item is selected. ✕ takes it, the whole pile, and the next one is selected. The **D-pad** moves the selection, also from one body to the next. The left stick walks.
+3. ○ closes all of them. An empty body closes by itself, and so does everything you walk away from.
 
-8.60 servers mark the bodies you or your party may loot, if there is something in them, and ✕ follows that mark. 7.6 servers do not say whose a body is and let anybody open it. There ✕ takes the bodies of monsters you had as target or that gave you experience, so it can also open an empty one.
+You choose every item; there is no "take all". If something does not fit, it stays and the server's reason shows at the top.
 
-R3 opens any body, at any time.
+- **A fight always comes first.** With a living target, a monster beside you or an attack in the last three seconds, ✕ and ○ are your hotkeys. An attack takes the selection away at once; the bodies stay in view, dimmed. A press on the D-pad brings the selection back, without a step.
+- In a fight the selection goes again 2.5 seconds after you last used it, or at once at a hard hit (a tenth of your health).
+- **Healing never waits.** If the loot button holds a healing spell or potion and you miss health, it heals for three seconds after a fight and after each heal, before it loots.
+- A press keeps the job it had when the button went down. Poison and fire do not count as an attack.
+- For 0.3 seconds after a kill ✕ does not loot, so a last attack cannot open the body.
+- Only the plain ✕ and ○ change. With L1 or L2 held they cast that set's spells.
+- With a mouse, click an item to take it.
 
-Facing a corpse, the line shows `R3 Open` and `Hold: Loot all`. Tap R3 to open it. Hold R3 and choose **Loot all** (the first entry) to empty it and close its window. A depot locker or a chest only opens: **Loot all** is for bodies and bags on the floor.
+**Another loot button:** Hotkeys → **Loot button** offers ✕, □, △, ○, R1, R2 and R3, for each character. With ○ as loot button, ✕ closes.
 
-The open window explains itself. A gold border marks the active window and the selected slot; the D-pad moves the slot. Under the items the window shows:
+Your own kills can be looted for a minute. 8.60 servers mark the bodies you or your party may loot, if there is something in them, and ✕ follows that mark. 7.6 servers do not say whose a body is; there ✕ takes the bodies of monsters you had as target or that gave you experience, so it can also open an empty one.
 
-- what the selected slot holds: its name on 8.60; on 7.6, whose game files have no names, **Stack of 5**, **Bag**, **Food**, **Something to read** or **Item**;
-- the main buttons: tap **✕** to open, eat, read or use the item where it lies, and hold ✕ to pick it up: the inventory opens with the item in your hand, one more ✕ puts it down, and you are back in the window. **□ Take** puts the whole stack in your backpack, **Create · Take all** everything, one item at a time. After ✕ Loot, ✕ only means **Take all**. **○ Close** closes a body or a bag on the ground. In your own backpack or bag a tap on ○ goes **back to the game** and leaves the window open; holding it closes the bag;
-- **△ More**: everything you can do with the item, with **Take some**, **Look**, **Drop** and **Use with…**; and **L1 + ○ · Up a level** inside a nested bag;
-- with several windows open, **Window 1 of 2** and the button that switches (L1 + R3 by default, or your own binding for **Focus next pane**).
-
-**Take all** closes a corpse, chest or bag on the ground once it is empty. An empty window says **Empty** and offers only **Close**. After a take, the HUD says **Taken.** once the server has moved the item, or shows the server's reason instead (for example **You cannot put more objects in this container.**). A full backpack also stops Take all, with **Not everything fits.** If the server closes the window, the HUD says **The container closed.**
-
-While a window has focus, the HUD line reads **✕, ○, □ and △ act on the container, not spells**. The left stick still walks. R1, R2, the spells behind L1 and L2, and combat targeting remain available. Walking away closes a corpse opened with the pad. Being hit gives all four back to spells immediately; poison or fire does not, unless whoever caused it is still in view. You can turn that off in Settings under **Stop looting when hit**.
-
-With **R3 picks the target** on, L3 stops and R3 selects a monster even on the L1 spell layer. Use **Focus next pane** in the game menu or assign a different binding to it.
+R3 opens any body in front of you or underfoot, at any time, in the same row. A chest or a bag on the ground opens in the **inventory** instead. The **touchpad** opens the inventory on the selected item, for everything else you can do with it: use, look, take some, move.
 
 ## Talking to NPCs
 

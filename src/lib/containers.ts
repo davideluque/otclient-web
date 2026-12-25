@@ -21,6 +21,8 @@ export interface OpenContainer {
 /** The server rejects window ids above 0x0F (player.cpp addContainer). */
 export const MAX_CONTAINER_ID = 0x0f;
 const PENDING_OPEN_TTL_MS = 5_000;
+/** The controller's requests keep their number longer, against a very late answer. Not forever: a refused one gets none. */
+export const EXCLUSIVE_OPEN_TTL_MS = 15_000;
 
 /**
  * Client-side mirror of the player's open containers. Bindings feed it
@@ -191,7 +193,7 @@ export class ContainerManager {
    */
   nextFreeId(exclusive = false, fromWornSlot = false): number | null {
     this.prunePendingOpenIds();
-    const expiresAt = exclusive ? Infinity : Date.now() + PENDING_OPEN_TTL_MS;
+    const expiresAt = Date.now() + (exclusive ? EXCLUSIVE_OPEN_TTL_MS : PENDING_OPEN_TTL_MS);
     for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
       if (!this.containers.has(id) && !this.pendingOpenIds.has(id)) {
         if (id === this.keptId) this.keptId = null; // Never answered: free for anyone.

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
 import { defaultGestures } from '../lib/gamepad/gestures';
-import { loadBindings, saveBindings, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
+import { loadBindings, loadLootButton, saveBindings, saveLootButton, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
 beforeEach(() => localStorage.clear());
 afterEach(() => document.body.replaceChildren());
 const tab = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role=tab]')).find(b => b.textContent === label)!.click();
@@ -55,6 +55,20 @@ it('asks who a spell is for, and saves the name with it', () => {
   editor.el.querySelector('button')!.click();
   tab('Support'); choose('Levitate'); press('Up');
   expect(words[0]).toBe('exani hur "up"');
+  editor.close();
+});
+
+it('lets another button loot, remembered for each character (#766)', () => {
+  const words = loadBindings();
+  const editor = openBindings(words, () => {}, false, undefined, undefined, undefined, null,
+    { get: () => loadLootButton('knight'), set: button => saveLootButton(button, 'knight') });
+  choose2('Loot button: Bottom');
+  expect(document.activeElement?.textContent).toBe('Bottom');
+  choose2('R2');
+  expect(document.activeElement).toBe(editor.el.querySelector('.pad-slots button'));
+  expect([loadLootButton('knight'), loadLootButton('druid')]).toEqual(['r2', 'cross']);
+  choose2('Loot button: R2');
+  expect(document.querySelector('[aria-pressed=true]')?.textContent).toBe('R2');
   editor.close();
 });
 

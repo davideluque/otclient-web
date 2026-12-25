@@ -25,22 +25,23 @@ describe('createBattleList', () => {
     list.destroy();
   });
 
-  it('says for a controller how many creatures do not fit', () => {
+  it('says for a controller how many creatures do not fit, also those beyond the longest list', () => {
     const list = createBattleList({onSelect: vi.fn()});
     const entries = list.el.querySelector<HTMLElement>('.entries')!, more = list.el.querySelector<HTMLElement>('.more')!;
-    const size = (scroll: number, client: number) => { Object.defineProperties(entries, {scrollHeight: {value: scroll, configurable: true}, clientHeight: {value: client, configurable: true}}); };
+    // Rows of 30, the third one taller for its skull.
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { const i = [...entries.children].indexOf(this); return i * 30 + (i > 2 ? 20 : 0); });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return entries.children[2] === this ? 50 : 30; });
+    Object.defineProperty(entries, 'clientHeight', {value: 145, configurable: true});
     const rats = (n: number) => Array.from({length: n}, (_, id) => ({id: id + 1, name: 'Rat', healthPercent: 100, targeted: false}));
-    size(400, 170);
     list.setEntries(rats(10));
     expect(more.hidden).toBe(true); // A mouse or finger scrolls.
     document.documentElement.classList.add('pad-input');
     try {
-      list.setEntries(rats(10));
-      expect([more.hidden, more.textContent]).toEqual([false, '+6']);
-      size(160, 170);
+      list.setEntries(rats(10), 30);
+      expect([more.hidden, more.textContent]).toEqual([false, '+26']);
       list.setEntries(rats(4));
       expect(more.hidden).toBe(true);
-    } finally { document.documentElement.classList.remove('pad-input'); }
+    } finally { document.documentElement.classList.remove('pad-input'); vi.restoreAllMocks(); }
     list.destroy();
   });
 

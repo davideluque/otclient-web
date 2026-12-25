@@ -89,7 +89,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-display-'+width+'.png')});
     for (let i=0; i<5 && !(await selected(settings).textContent()).startsWith('Forget explored map'); i++) await tapStick(page,13);
-    await expect(settings.locator('.gp-hints')).toHaveText('✕Open○Back');
+    await expect(settings.locator('.gp-hints')).toHaveText('○Back✕Open');
     await tap(page,0);
     await expect(page.locator('.action-sheet')).toBeVisible();
     await page.screenshot({path:info.outputPath('settings-forget-map-'+width+'.png')});
@@ -250,7 +250,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(tester).toHaveCount(0);
     await expect(settings.locator('.settings-help')).toContainText('See what the game receives');
     await openRow('Change the hotkeys');
-    const editor = await inFront('Hotkeys','✕Select○Back');
+    const editor = await inFront('Hotkeys','○Back✕Select');
     await shot('spells');
     await select(page,'[data-pad-dialog]','L1 ✕: Empty');
     await expect(editor.getByRole('heading')).toHaveText('Hotkey for L1 + ✕');
@@ -261,7 +261,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await shot('spell-picker');
     await tap(page,1);
     await select(page,'[data-pad-dialog]','Taps, sticks and touchpad');
-    await inFront('Hotkeys','✕Select○Back');
+    await inFront('Hotkeys','○Back✕Select');
     await shot('stick-bindings');
     await tap(page,1); await tap(page,1);
     await expect(selected(settings)).toContainText('Change the hotkeys');
@@ -273,7 +273,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await shot('layout');
     await tap(page,8);
     await openPhrases(page);
-    await inFront('Quick phrases','✕Select○Back');
+    await inFront('Quick phrases','○Back✕Select');
     await shot('phrases');
     await select(page,'[data-pad-dialog]','Phrase text');
     const keyboard = await inFront('Phrase text','□Delete, hold: Delete allL1CapitalsL2SymbolsR1Space△OptionsDone○Back');

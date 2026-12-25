@@ -128,7 +128,7 @@ for (const [width, height] of [[390,844], [844,390], [1100,700]]) {
     await expect(dialog.getByRole('option',{selected:true})).toHaveAttribute('aria-label','Colour 25');
     expect(await fits(page)).toBe(true);
     await page.screenshot({path:info.outputPath('colours-' + width + '.png')});
-    await dialog.getByRole('button',{name:'Wear it'}).click();
+    await dialog.getByRole('button',{name:'OK'}).click();
     await expect.poll(() => worn(page)).toMatchObject({lookType:127, legs:24, addons:1});
   });
 }

@@ -77,7 +77,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await expect(preview).toBeVisible();
     await outfit.getByRole('button', {name:'Head',exact:true}).click();
     await outfit.getByLabel('Colour 42', {exact:true}).click();
-    const apply = outfit.getByRole('button', { name: 'Wear it' });
+    const apply = outfit.getByRole('button', { name: 'OK' });
     // Hold across movement polls so a key that escapes the dialog would walk.
     await apply.focus();
     await apply.press('ArrowDown', { delay: 250 });

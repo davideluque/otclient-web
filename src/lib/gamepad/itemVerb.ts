@@ -12,9 +12,9 @@ export interface ItemKinds {
 
 /**
  * Certainly good for whoever gets it: one press may use it on you. Goes by the name, the only thing a client
- * knows about it, so everything else (attack runes, vials that can hold slime, unknown names) asks for a target.
+ * knows about it, so everything else (attack runes, quest potions, vials that can hold slime, unknown names) asks for a target.
  */
-export const helpsYou = (name: string | null): boolean => /\bpotion$|\b(healing|antidote|cure poison) rune$/i.test(name ?? '');
+export const helpsYou = (name: string | null): boolean => /\b((health|mana|spirit|antidote|berserk|bullseye|mastermind|transcendence|magic shield) potion|(healing|antidote|cure poison) rune)$/i.test(name ?? '');
 
 /** What a tap on cross does with an item, or null for nothing: the server refuses to use what is only worn. */
 export function tapVerb(kinds: ItemKinds, id: number): string | null {

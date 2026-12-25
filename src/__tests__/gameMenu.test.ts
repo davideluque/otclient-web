@@ -25,7 +25,7 @@ it('selects the first entry for a controller and names its buttons once', () => 
   const menu = createGameMenu([item('Hotkeys','a',() => false), item('Skills','a')], document.body, () => button => button.toUpperCase());
   menu.open();
   expect(document.activeElement?.textContent).toBe('Skills');
-  expect(menu.el.querySelector('.gp-hints')?.textContent).toBe('CROSSSelectCIRCLEBack');
+  expect(menu.el.querySelector('.gp-hints')?.textContent).toBe('CIRCLEBackCROSSSelect');
   menu.destroy();
 });
 

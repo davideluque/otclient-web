@@ -11,7 +11,7 @@ import { HSI_H_STEPS, outfitIndexToRgb, PALETTE_SIZE } from './outfitColors';
 import { Direction } from './player';
 import {
   keepInView, keyBadge, onPadChange, padHas, padInput, showHints, updateFade, watchFade,
-  type Hint, type PadInput, type PadInputDetail, type PanelButtonName,
+  type PadInput, type PadInputDetail, type PanelButtonName,
 } from './ui/gamePanel';
 import './outfit.css';
 
@@ -95,7 +95,7 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   if (canApply) {
     const actions = make('div', 'outfit-actions gp-touch', el);
     makeButton('gp-button', 'Random', shuffle, actions);
-    makeButton('gp-button', 'Wear it', wear, actions);
+    makeButton('gp-button', 'OK', wear, actions);
   }
   const hints = make('p', 'gp-hints', el);
 
@@ -141,17 +141,6 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
   function stepPart(by: 1 | -1): void {
     setPart(parts[stepIn(parts.length, parts.indexOf(part), by, false)]);
   }
-  /** What the select button goes on to, or null on the last part. An outfit without addons skips them. */
-  function following(): Part | null {
-    const next = parts[parts.indexOf(part) + 1];
-    return next === 'addons' && !ownAddons() ? COLOUR_PARTS[0] : next ?? null;
-  }
-  function activate(): void {
-    if (part === 'addons') { toggleAddon(); return; }
-    const next = following();
-    if (next) setPart(next); else wear();
-  }
-
   /** Does what a button or key asks for; false when it means nothing here. */
   function navigate(input: PadInput, repeat: boolean, keys: boolean): boolean {
     if (input === 'back') { opts.onClose(); return true; }
@@ -161,8 +150,7 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
     switch (input) {
       case 'l1': case 'r1': stepPart(input === 'l1' ? -1 : 1); break;
       case 'square': shuffle(); break;
-      case 'triangle': wear(); break;
-      case 'activate': if (onTab) list.focus(); else if (!repeat) activate(); break;
+      case 'activate': if (onTab) list.focus(); else if (!repeat) wear(); break;
       case 'up': case 'down': case 'left': case 'right': {
         const sideways = input === 'left' || input === 'right';
         const by = input === 'up' || input === 'left' ? -1 : 1;
@@ -230,17 +218,11 @@ export function openOutfitPane({ current, choices, canApply }: OutfitWindow, opt
     const on = (bit: number): boolean => Boolean(addons & ownAddons() & 1 << bit);
     if (part === 'addons') {
       list.querySelectorAll('.gp-soft').forEach((state, i) => {
-        state.textContent = !(ownAddons() & 1 << i) ? 'Not yours yet' : on(i) ? 'On' : 'Off';
+        // Left and right switch it: the select button wears the whole look.
+        state.textContent = !(ownAddons() & 1 << i) ? 'Not yours yet' : on(i) ? '‹ On ›' : '‹ Off ›';
       });
     }
-    const next = canApply ? following() : null;
-    const choose: Hint[] = part === 'addons'
-      ? ownAddons() & 1 << addonAt ? [[['cross'], on(addonAt) ? 'Take off' : 'Put on']] : []
-      : next ? [[['cross'], 'Next: ' + LABELS[next]]] : [];
-    showHints(hints, name, [
-      ...canApply ? [...choose, [['square'], 'Random'], [['triangle'], 'Wear it']] as const : [],
-      [['circle'], 'Back'],
-    ]);
+    showHints(hints, name, [...canApply ? [[['cross'], 'OK'], [['square'], 'Random']] as const : [], [['circle'], 'Back']]);
   }
 
   function row(label: string, index: number): HTMLElement {

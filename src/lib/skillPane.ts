@@ -93,7 +93,7 @@ function ensureStyles(): void {
     }
     /* No pointer to scroll it on a TV: everything fits, above the spell buttons. */
     /* Under the bars, and above the chat (#896). */
-    .tv-layout .skill-pane { top: var(--under-bars); left: max(var(--game-inset-left, 0px), calc(20*var(--gp-u))); right: auto; transform: none; width: calc(230*var(--gp-u)); max-height: calc(100vh - var(--under-bars) - var(--game-inset-bottom, 0px) - 12*var(--gp-u)); padding: calc(8*var(--gp-u)) calc(14*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
+    .tv-layout .skill-pane { top: var(--under-bars) !important; left: max(var(--game-inset-left, 0px), calc(20*var(--gp-u))) !important; right: auto !important; transform: none; width: calc(230*var(--gp-u)); max-height: calc(100vh - var(--under-bars) - var(--game-inset-bottom, 0px) - 12*var(--gp-u)); padding: calc(8*var(--gp-u)) calc(14*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
     .tv-layout .skill-pane h3 { font-size: calc(22*var(--gp-u)); }
     .tv-layout .skill-pane .skill { margin: calc(5*var(--gp-u)) 0; }
     /* Two columns: one would reach into the chat below. Clear of the character. */

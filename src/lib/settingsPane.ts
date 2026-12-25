@@ -64,8 +64,8 @@ function button(className: string, label: string) {
   node.type = 'button';
   return node;
 }
-/** A line above the settings of a section that only tells something. It cannot be selected. */
-export interface SettingsFact { section: SettingsSection; text(): string }
+/** A line above the settings of a section, or at its end, that only tells something. It cannot be selected. */
+export interface SettingsFact { section: SettingsSection; last?: true; text(): string }
 export interface SettingsPaneOptions {
   facts?: readonly SettingsFact[];
   /** Names the buttons of the pad in use, or null without one. */
@@ -97,8 +97,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   const help = element('div','settings-help');
   help.id = 'settings-help';
   const hints = element('p','gp-hints');
-  const facts = (opts.facts ?? []).map(({section: of, text}) => ({of, text, node: element('p','settings-fact')}));
-  panel.append(head,tabs,...facts.map(({node}) => node),list,help,hints);
+  const facts = (opts.facts ?? []).map(({section: of, text, last}) => ({of, text, last, node: element('p','settings-fact')}));
+  panel.append(head,tabs,...facts.filter(fact => !fact.last).map(({node}) => node),list,help,hints);
   el.appendChild(panel);
   parent.appendChild(el);
 
@@ -151,9 +151,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         const step = button('settings-step ' + (by < 0 ? 'less' : 'more'),'');
         step.tabIndex = -1;
         step.setAttribute('aria-label', by < 0 ? 'Previous' : 'Next');
-        const trigger = by < 0 ? 'l2' : 'r2';
-        // Left and right change the value too.
-        step.append(pad ? keyBadge(padHas(trigger) ? pad(trigger) : by < 0 ? '←' : '→') : by < 0 ? '‹' : '›');
+        step.textContent = by < 0 ? '‹' : '›';
         step.addEventListener('mousedown', event => event.preventDefault()); // A new focus draws the steps again, and the click would miss.
         step.addEventListener('click', () => change(entry, by, false));
         if (by < 0) value.prepend(step); else value.append(step);
@@ -162,7 +160,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     explain(chosen);
     const line: Hint[] = [];
     if (chosen?.kind === 'action') line.push([['cross'],'Open']);
-    else if (chosen && chosen.get() !== chosen.defaultValue) line.push([['triangle'],'Reset']);
+    if (chosen?.kind === 'toggle') line.push([['cross'],chosen.get() ? 'Turn off' : 'Turn on']);
+    if (chosen && chosen.kind !== 'action' && chosen.get() !== chosen.defaultValue) line.push([['triangle'],'Reset']);
     line.push([['circle'],'Back']);
     showHints(hints, pad, line);
   }
@@ -183,7 +182,13 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       control.row.hidden = !shown.includes(entry);
       control.sync();
     }
-    for (const {node, section: of, group} of headings) node.hidden = of !== section || !shown.some(entry => entry.group === group);
+    shown.forEach((entry, i) => controls.get(entry)!.row.classList.toggle('ends', shown[i + 1]?.group !== entry.group));
+    let first = true;
+    for (const {node, section: of, group} of headings) {
+      node.hidden = of !== section || !shown.some(entry => entry.group === group);
+      node.classList.toggle('first', first && !node.hidden);
+      if (!node.hidden) first = false;
+    }
     resetSection.hidden = !shown.some(entry => entry.kind !== 'action');
     resetSection.textContent = 'Reset ' + section + ' to defaults';
     draw();
@@ -230,9 +235,9 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     refresh();
     controls.get(entry)?.focus();
   }
+  /** Left and right change a value; the main button turns a switch over or opens something (#905). */
   function activate(entry: SettingsEntry) {
     if (entry.kind === 'toggle') change(entry, entry.get() ? -1 : 1, false);
-    else if (entry.kind === 'choice') change(entry, 1, false);
     else if (entry.kind === 'action') controls.get(entry)?.target.click();
   }
 
@@ -300,7 +305,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
           const item = button('',option.label);
           item.addEventListener('click', event => {
             // With a controller, and in a long list, only the chosen option is in view: a pointer on it asks for the next one.
-            if (event.detail > 0 && (padInput() || isLong(entry)) && option.value === entry.get()) { activate(entry); return; }
+            if (event.detail > 0 && (padInput() || isLong(entry)) && option.value === entry.get()) { change(entry, 1, false); return; }
             entry.set(option.value);
             refresh();
           });
@@ -343,7 +348,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   }
   const resetSection = button('gp-button gp-touch settings-reset','');
   resetSection.addEventListener('click', () => { active().forEach(reset); refresh(); });
-  list.appendChild(resetSection);
+  list.append(element('div','settings-end'), resetSection);
+  list.append(...facts.filter(fact => fact.last).map(({node}) => node));
 
   function close() {
     el.classList.remove('open');
@@ -373,9 +379,9 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         else if (!repeat) select(rows[at < 0 ? rows.length - 1 : 0]);
         break;
       }
-      case 'left': case 'right': case 'l2': case 'r2': {
-        const by = input === 'left' || input === 'l2' ? -1 : 1;
-        if (onTab && (input === 'left' || input === 'right')) stepSection(by);
+      case 'left': case 'right': {
+        const by = input === 'left' ? -1 : 1;
+        if (onTab) stepSection(by);
         else if (entry) change(entry, by, repeat);
         break;
       }

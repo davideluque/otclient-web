@@ -385,15 +385,17 @@ test('TV battle list clears the minimap and combat modes are available in Settin
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   // Settings opens on the first setting of Combat.
-  const stance = page.getByRole('group',{name:'Fight stance'});
+  const stance = page.getByRole('group',{name:'Fighting style'});
   await expect(stance.getByRole('button',{name:'Balanced'})).toBeFocused();
   await tapStick(page,15);
   await expect(stance.getByRole('button',{name:'Defensive'})).toHaveAttribute('aria-pressed','true');
   await tapStick(page,13);
   await expect(page.getByRole('switch',{name:'Chase opponent'})).toBeFocused();
   await tapStick(page,0);
-  await tapStick(page,13);
-  await expect(page.getByRole('switch',{name:'Secure mode'})).toBeFocused();
+  for (const name of ['Stop chasing when you walk','Attack the next monster','Secure mode']) {
+    await tapStick(page,13);
+    await expect(page.getByRole('switch',{name})).toBeFocused();
+  }
   await tapStick(page,0);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')));
   expect(saved.fightMode).toBe(3); expect(saved.chase).toBe(true); expect(saved.secure).toBe(false);
@@ -478,21 +480,20 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   await fallbackSession(page);
   checkpoint('Navigate to the controller input tester');
   await openMenu(page);
-  if (production) await expect(page.locator('.tv-build-stamp')).toHaveText(/Build [0-9a-f]{7,12} · \d{4}-/);
   const menu = page.locator('.game-menu-pane');
-  await expect(menu.getByRole('button',{name:'Controller input tester'})).toHaveCount(0);
+  await expect(menu.getByRole('button',{name:'Test buttons'})).toHaveCount(0);
   await expect(menu.getByRole('button',{name:'Calibrate controller'})).toHaveCount(0);
   await expect(menu.getByRole('button',{name:'Hotkeys'})).toBeVisible();
   await expect(menu.getByRole('button',{name:'Close containers'})).toBeVisible();
   await select(page,'.game-menu-pane','Settings');
   await tap(page,5); await tap(page,5); // R1 twice: Combat → Display → Controller.
-  const testButtons = page.getByRole('button',{name:'Test the buttons'});
+  const testButtons = page.getByRole('button',{name:'Test buttons'});
   while (!await testButtons.evaluate(el => el === document.activeElement)) {
     await tap(page,13);
     if (await page.getByRole('button',{name:'Forget this controller'}).evaluate(el => el === document.activeElement)) throw Error('Controller tester row was passed');
   }
   await tap(page,0);
-  const panel = page.getByRole('dialog',{name:'Controller input tester'});
+  const panel = page.getByRole('dialog',{name:'Test buttons'});
   checkpoint('Check R1, dismiss the tester and reopen it');
   await expect(panel).toBeFocused(); // Nothing to select here, and keys must not reach Settings behind it.
   await press(page,5);
@@ -514,7 +515,7 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   checkpoint('Dismiss the tester and navigate to calibration');
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  await tap(page,13); await tap(page,13); // Past the tip, to what helps when something is wrong.
+  await tap(page,13); // To what helps when something is wrong.
   await expect(page.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
   await tap(page,0);
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();

@@ -78,7 +78,7 @@ it('says at the top of Sound which music plays, whatever is selected (#906)',asy
     await vi.advanceTimersByTimeAsync(31000);
     track.onplaying?.();
     expect(line()).toBe('Now playing: Test Composer · CC0');
-    pane.el.querySelector<HTMLButtonElement>('[role=switch][aria-label=Music]')!.click();
+    pane.el.querySelector<HTMLButtonElement>('[role=switch][aria-label="Play music"]')!.click();
     expect(line()).toBe('No music');
   } finally {settings.destroy();pane.destroy();}
 });
@@ -87,7 +87,7 @@ it('primes the reusable media element inside the enabling input handler',() => {
   const settings = bindSoundSettings(false,position,world);
   try {
     expect(channels).toHaveLength(0);
-    const enabled = settings.entries.find(entry => entry.kind === 'toggle' && entry.label === 'Music');
+    const enabled = settings.entries.find(entry => entry.kind === 'toggle' && entry.label === 'Play music');
     if (enabled?.kind !== 'toggle') throw Error('Missing Music switch');
     expect(enabled.get()).toBe(false);
     enabled.set(true);

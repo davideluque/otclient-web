@@ -5,7 +5,7 @@
 :root {
   --gp-surface:#1c140e; --gp-raised:#281d14; --gp-sunken:#120c08; --gp-outline:#0b0705;
   --gp-frame:#5a4630; --gp-divider:#3a2c1e; --gp-text:#efe6d2; --gp-soft:#b9aa8e;
-  --gp-gold:#dcb765; --gp-selected:#6cb2ff; --gp-selected-fill:#22364c; --gp-danger:#ff8276;
+  --gp-gold:#dcb765; --gp-selected:#f0d68a; --gp-selected-fill:#46361a; --gp-danger:#ff8276;
   --gp-key-edge:#8d7a5a; --gp-shadow:0 4px 14px rgba(0,0,0,.55);
   --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
   --gp-u:1px; --gp-fade:3em;

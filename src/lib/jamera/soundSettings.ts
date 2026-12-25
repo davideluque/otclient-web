@@ -73,20 +73,20 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     void update(true);
   }
   const volume: Explained<SettingsSlider> = {
-    kind: 'slider', section: 'Sound', label: 'Music volume', min: 0, max: 100, unit: '%', defaultValue: defaultVolume, obvious: true,
+    kind: 'slider', section: 'Sound', group: 'Music', label: 'Music volume', min: 0, max: 100, unit: '%', defaultValue: defaultVolume, obvious: true,
     get: () => values.music,
     set(value) { values.music = value; save(); },
   };
   const entries: ExplainedSettingsEntry[] = [
     {
-      kind: 'toggle', section: 'Sound', label: 'Music', defaultValue: tv,
-      hint: 'Music follows you between towns, the wilderness and dungeons.',
+      kind: 'toggle', section: 'Sound', group: 'Music', label: 'Play music', defaultValue: tv,
+      hint: 'It changes with the place you are in.',
       get: () => !values.mute,
       set(enabled) { values.mute = !enabled; save(); },
     },
     volume,
     {
-      kind: 'slider', section: 'Sound', label: 'Effects volume', min: 0, max: 100, unit: '%', defaultValue: 0,
+      kind: 'slider', section: 'Sound', group: 'Sound effects', label: 'Effects volume', min: 0, max: 100, unit: '%', defaultValue: 0,
       hint: 'How loud the sound effects are.',
       visible: () => false, // Nothing uses it yet; the sound effects show it again (#822).
       get: () => values.effects,

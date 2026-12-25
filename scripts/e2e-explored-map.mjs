@@ -71,8 +71,8 @@ test('exploration returns outside the fresh map, then the player can forget it',
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('tab',{name:'Display',exact:true}).click();
-  await page.getByRole('button',{name:'Forget explored map'}).click();
-  await page.getByRole('button',{name:'Forget map',exact:true}).click();
+  await page.getByRole('button',{name:'Clear explored map'}).click();
+  await page.getByRole('button',{name:'Clear map',exact:true}).click();
   await expect.poll(eastColor).toEqual([0,0,0]);
   await login();
   await expect.poll(() => page.evaluate(() => {

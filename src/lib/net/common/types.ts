@@ -744,6 +744,8 @@ export interface PlayerProtocol {
    * tile in front (8.x). Absent: always the tile in front.
    */
   readonly strikesFollowTarget?: boolean;
+  /** With secure mode on, spells and runes pass by every player who did not attack first. Absent: they hit everybody. */
+  readonly secureSparesPlayers?: boolean;
 }
 
 /** A one-shot effect (spell hit, poof, teleport flash) at a position. */

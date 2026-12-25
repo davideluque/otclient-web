@@ -75,7 +75,7 @@ test('music stays unloaded when off or muted across login',async({page}) => {
   await page.locator('.game-menu-btn').click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('tab',{name:'Sound'}).click();
-  await expect(page.getByRole('switch',{name:'Music',exact:true})).toHaveAttribute('aria-checked','false');
+  await expect(page.getByRole('switch',{name:'Play music',exact:true})).toHaveAttribute('aria-checked','false');
   const volume = page.getByRole('slider',{name:'Music volume'});
   await expect(volume).toHaveValue('12');
   await volume.focus();
@@ -110,11 +110,11 @@ test('the music volume in Settings is the volume of the audio element',async({pa
   const playing = page.locator('.settings-fact');
   for (const [width,height] of [[1280,720],[1920,1080],[390,844]]) {
     await page.setViewportSize({width,height});
-    await page.getByRole('switch',{name:'Music',exact:true}).focus();
+    await page.getByRole('switch',{name:'Play music',exact:true}).focus();
     await expect(playing).toHaveText(/^Now playing: .+ by /);
     await page.screenshot({path:info.outputPath('sound-' + width + '.png')});
   }
-  await page.getByRole('switch',{name:'Music',exact:true}).click();
+  await page.getByRole('switch',{name:'Play music',exact:true}).click();
   await expect(playing).toHaveText('No music');
 });
 

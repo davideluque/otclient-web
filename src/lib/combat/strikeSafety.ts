@@ -3,7 +3,7 @@
  *
  * The server's safety mode stops a direct attack on an unmarked player, but not a spell: a strike
  * cast at the tile in front hits whoever stands there and gives a skull. So the client looks before
- * it sends the words.
+ * it sends the words. A server that spares players by itself (secureSparesPlayers) needs none of this.
  */
 import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { SpellDef } from '../spells';
@@ -23,6 +23,13 @@ export interface StrikeView {
 
 /** The few words that say why nothing was cast. */
 export const heldBackText = (player: WorldCreature): string => `Secure mode: ${player.name} is in the way.`;
+
+/** Settings → Combat → Secure mode, as it is now. `spares`: the server's area spells respect it too. */
+export function secureModeHint(on: boolean, spares: boolean): string {
+  if (!on) return 'You can hit every player except your party and guild, also with area spells. You get a skull.';
+  return spares ? 'You hit only players who attacked you first.'
+    : 'You cannot attack players without a skull. But your area spells still hit them, and you get a skull.';
+}
 
 /** North, east, south, west, as on the wire. */
 const AHEAD = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;

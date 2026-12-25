@@ -45,16 +45,16 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     const settings = await openWithPad(page);
     // The first setting is selected at once, with its explanation, and Back as the only other hint.
     await expect(tab(settings,'Combat')).toHaveAttribute('aria-selected','true');
-    await expect(selected(settings)).toContainText('Fight stance');
+    await expect(selected(settings)).toContainText('Fighting style');
     await expect(settings.locator('.settings-help')).toContainText('Offensive hits harder');
     await expect(settings.locator('.gp-hints')).toHaveText('○Back');
     await expect(page.locator('.tv-button-guide')).toBeHidden();
     await expect(settings.locator('.settings-tabs > :first-child')).toHaveText('L1');
     await expect(settings.locator('.settings-tabs > :last-child')).toHaveText('R1');
-    await expect(settings.locator('.settings-step')).toHaveText(['L2','R2']);
+    await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-combat-'+width+'.png')});
-    await tap(page,7);
+    await tap(page,15);
     await expect(selected(settings).locator('.settings-choice button:visible')).toHaveText('Defensive');
     await expect(settings.locator('.gp-hints')).toHaveText('△Reset○Back');
     await tap(page,3);
@@ -63,32 +63,32 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     const chase = settings.getByRole('switch',{name:'Chase opponent'});
     await tapStick(page,15);
     await expect(chase).toHaveAttribute('aria-checked','true');
-    await tap(page,6);
+    await tap(page,14);
     await expect(chase).toHaveAttribute('aria-checked','false');
 
     await tap(page,5);
     await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
-    await expect(selected(settings)).toContainText('Text size');
-    await expect(settings.locator('.settings-group:visible')).toHaveText(['Sizes','Under the bars','Light','Map and chat']);
+    await expect(selected(settings)).toContainText('Text');
+    await expect(settings.locator('.settings-group:visible')).toHaveText(['UI size','Character stats','Lighting','Map and chat']);
     for (let i=0; i<12 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
     await expect(selected(settings)).toContainText('Day and night');
-    await expect(settings.locator('.settings-help')).toContainText('nights get dark');
+    await expect(settings.locator('.settings-help')).toContainText('Nights are dark');
     await tapStick(page,13);
     const darkness = settings.getByRole('slider',{name:'Night darkness'});
     await expect(darkness).toHaveValue('100');
-    await tap(page,6);
+    await tap(page,14);
     await expect(darkness).toHaveValue('95');
-    // Holding the trigger goes on to the end and stays there.
-    await press(page,6,true);
+    // Holding left goes on to the end and stays there.
+    await press(page,14,true);
     await expect(darkness).toHaveValue('0',{timeout:15000});
-    await press(page,6,false);
+    await press(page,14,false);
     await expect(selected(settings)).toContainText('Night darkness');
     await tap(page,3);
     await expect(darkness).toHaveValue('100');
     await page.evaluate(() => document.fonts.ready);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-display-'+width+'.png')});
-    for (let i=0; i<5 && !(await selected(settings).textContent()).startsWith('Forget explored map'); i++) await tapStick(page,13);
+    for (let i=0; i<5 && !(await selected(settings).textContent()).startsWith('Clear explored map'); i++) await tapStick(page,13);
     await expect(settings.locator('.gp-hints')).toHaveText('○Back✕Open');
     await tap(page,0);
     await expect(page.locator('.action-sheet')).toBeVisible();
@@ -99,11 +99,11 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
 
     await tap(page,5);
     await expect(tab(settings,'Controller')).toHaveAttribute('aria-selected','true');
-    await expect(selected(settings)).toContainText('See all the controls');
-    await expect(settings.locator('.settings-group:visible')).toHaveText(['Everyday','Buttons','When something is wrong']);
+    await expect(selected(settings)).toContainText('View controls');
+    await expect(settings.locator('.settings-group:visible')).toHaveText(['Controls','Buttons','Troubleshooting']);
     await tapStick(page,13); await tapStick(page,13);
     await expect(selected(settings)).toContainText('R3 picks the target');
-    await expect(settings.locator('.settings-help .gp-key')).toHaveText(['R3','L3','R3','R3','L3']);
+    await expect(settings.locator('.settings-help .gp-key')).toHaveText(['R3','L3']);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-controller-'+width+'.png')});
     // A list longer than the panel follows the selection and fades where it goes on.
@@ -117,10 +117,10 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.screenshot({path:info.outputPath('settings-controller-end-'+width+'.png')});
 
     await tap(page,5);
-    await expect(selected(settings)).toContainText('Music');
+    await expect(selected(settings)).toContainText('Play music');
     await page.screenshot({path:info.outputPath('settings-sound-'+width+'.png')});
     await tap(page,5);
-    await expect(selected(settings)).toContainText('Show frame rate and ping');
+    await expect(selected(settings)).toContainText('Show FPS and ping');
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-advanced-'+width+'.png')});
     await tap(page,1);
@@ -148,17 +148,17 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     // Ten skills do not fit side by side: one is in view, with a step to either side.
     const skill = settings.locator('.settings-row',{hasText:'First skill'});
     await skill.getByRole('button',{name:'Next'}).click();
-    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Automatic');
-    await expect(page.locator('.hud-facts span')).toHaveCount(1);
+    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Shielding');
+    await expect(page.locator('.hud-facts span').first()).toContainText('Shield');
     await skill.getByRole('button',{name:'Previous'}).click();
-    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Off');
-    await expect(page.locator('.hud-facts span')).toHaveCount(0);
+    await expect(skill.locator('.settings-choice button:visible')).toHaveText('Fist');
+    await expect(page.locator('.hud-facts span')).toHaveCount(3); // Fist, magic level and capacity from the start.
     const day = settings.getByRole('group',{name:'Day and night'});
     await day.getByRole('button',{name:'Fixed',exact:true}).click();
     await expect(settings.getByRole('slider',{name:'Brightness',exact:true})).toBeVisible();
     await day.getByRole('button',{name:'Follow the game'}).click();
     await expect(settings.getByRole('slider',{name:'Night darkness'})).toBeVisible();
-    await expect(settings.locator('.settings-help')).toContainText('nights get dark');
+    await expect(settings.locator('.settings-help')).toContainText('Nights are dark');
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({path:info.outputPath('display-'+width+'x'+height+'.png')});
     expect(fonts.length).toBeGreaterThan(0);
@@ -177,7 +177,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await page.keyboard.press('ArrowRight');
     await expect(tab(settings,'Sound')).toHaveAttribute('aria-selected','true');
     await page.keyboard.press('ArrowDown');
-    await expect(settings.getByRole('switch',{name:'Music'})).toBeFocused();
+    await expect(settings.getByRole('switch',{name:'Play music'})).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(settings).toBeHidden();
   });
@@ -217,13 +217,13 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await tap(page,0);
     };
     await tap(page,5); await tap(page,5);
-    await openRow('See all the controls');
+    await openRow('View controls');
     const controls = await inFront('Controller layout','○Close');
     await expect(controls).toContainText('With L2 · Walk diagonally');
     await shot('controls-from-settings');
     await tap(page,1);
     await expect(controls).toHaveCount(0);
-    await expect(selected(settings)).toContainText('See all the controls');
+    await expect(selected(settings)).toContainText('View controls');
     await openRow('Calibrate controller');
     await inFront('Calibrate controller',null);
     await page.waitForTimeout(500); // it waits for a pad at rest first
@@ -239,17 +239,17 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(dialog('Calibrate controller')).toHaveCount(0);
     await expect(selected(settings)).toContainText('Calibrate controller');
     await expect(settings.locator('.settings-help')).toContainText('does the wrong thing');
-    await openRow('Use standard mapping');
-    await openRow('Test the buttons');
+    await openRow('Restore standard controls');
+    await openRow('Test buttons');
     await press(page,4); await press(page,15);
-    const tester = await inFront('Controller input tester','Options○together: close');
+    const tester = await inFront('Test buttons','Options○together: Close');
     await expect(tester.locator('.down')).toHaveText(['L1','D-pad right']);
     await shot('tester');
     await press(page,4,false); await press(page,15,false);
     await press(page,9); await tap(page,1); await press(page,9,false);
     await expect(tester).toHaveCount(0);
-    await expect(settings.locator('.settings-help')).toContainText('See what the game receives');
-    await openRow('Change the hotkeys');
+    await expect(settings.locator('.settings-help')).toContainText('See if every button works');
+    await openRow('Edit hotkeys');
     const editor = await inFront('Hotkeys','○Back✕Select');
     await shot('spells');
     await select(page,'[data-pad-dialog]','L1 ✕: Empty');
@@ -264,7 +264,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Hotkeys','○Back✕Select');
     await shot('stick-bindings');
     await tap(page,1); await tap(page,1);
-    await expect(selected(settings)).toContainText('Change the hotkeys');
+    await expect(selected(settings)).toContainText('Edit hotkeys');
     await tap(page,1);
     await expect(settings).toBeHidden();
 
@@ -301,7 +301,7 @@ test('a lost controller leaves Settings on a setting that still exists', async (
   await expect(recover).toBeFocused();
   await recover.click();
   await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
-  await expect(selected(settings)).toContainText('Text size');
+  await expect(selected(settings)).toContainText('Text');
   await page.keyboard.press('ArrowDown'); // the remote goes on from there
   await expect(selected(settings)).toContainText('Health and mana bars');
 });
@@ -342,7 +342,7 @@ test('a pad calibrated without shoulder buttons reaches every section with the D
   await enterGame(page,true);
   const settings = await openWithPad(page);
   await expect(settings.locator('.settings-tabs .gp-key')).toHaveCount(0);
-  await expect(settings.locator('.settings-step')).toHaveText(['←','→']);
+  await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
   await tapStick(page,12);
   await expect(tab(settings,'Combat')).toBeFocused();
   for (const name of ['Display','Controller']) { await tapStick(page,15); await expect(tab(settings,name)).toBeFocused(); }

@@ -232,7 +232,7 @@ test('no button keeps a focus ring after a menu closes', async ({page}) => {
   expect(await page.evaluate(() => {
     const style = getComputedStyle(document.activeElement);
     return [style.borderColor, style.outlineStyle];
-  })).toEqual(['rgb(108, 178, 255)','none']);
+  })).toEqual(['rgb(240, 214, 138)','none']);
 });
 
 /** Holds a button until its ring shows and lets go in that same frame; says what the ring stood on. */

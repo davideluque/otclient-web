@@ -48,7 +48,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.waitForFunction(() => window.jameraWorld.playerY <= 97);
   await press(page,UP,false);
   await expect(tip).toBeVisible();
-  await expect(tip).toHaveText('Hold L1 or L2 (or both) for more spells. L1 + Create shows the full layout.');
+  await expect(tip).toHaveText('Hold L1, L2 or both for more hotkeys. L1 + Create shows all controls.');
   await page.screenshot({path:info.outputPath('rest-tip-' + width + '.png')});
 
   const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
@@ -104,7 +104,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   const settings = page.locator('.settings-pane.open');
   await settings.getByRole('tab',{name:'Controller',exact:true}).click();
-  await settings.getByRole('button',{name:'Show the spell sets tip again'}).click();
+  await settings.getByRole('button',{name:'Show the hotkey tip again'}).click();
   await expect(tip).toBeHidden();
   await tap(page,OPTIONS);
   await expect(settings).toHaveCount(0);

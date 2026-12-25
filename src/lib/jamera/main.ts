@@ -21,6 +21,8 @@ import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
 import { stickTargetHint } from '../controllerHints';
+import { secureModeHint } from '../combat/strikeSafety';
+import { buildFact } from '../buildStamp';
 import { createMetricsOverlay, createSimpleMetrics, type MetricsOverlayHandle } from './metricsOverlay';
 import { bindLaunchMetrics } from './launchMetrics';
 import { initTelemetry, telemetry } from './telemetry';
@@ -162,6 +164,11 @@ let hotkeyOwner: HotkeyOwner | null = null;
 // Issue #474: a server that drops the player's creature but keeps the socket
 // open would otherwise strand the player on an empty world.
 let teardownSelfRemoval: (() => void) | null = null;
+/** A beginner gets hotkeys that work, and hears about the vocation's spells later (#909). */
+function tellLevel(): void {
+  const level = teardownStats?.level, text = level ? controller?.level(level) : null;
+  if (text) teardownChat?.showGameMessage('statusSmall', text);
+}
 function loadController(firstPad?: number) {
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => login.back(), text => {
@@ -178,7 +185,7 @@ function loadController(firstPad?: number) {
       const { chat } = login.client.getProtocol();
       login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
     }, firstPad, inputChanged: updateBigScreen, openMap, closeMap});
-    if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); bindPadWorld?.(); controller.stampMenu(); }
+    if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     updateBigScreen();
     settingsPane?.refresh();
     login.refresh();
@@ -624,70 +631,73 @@ const login = mountLoginScreen(root, {
       // Controller entries appear once a pad is connected, whenever support loaded.
       // Most used first; what can undo a setup stands apart at the end (#817).
       ...[
-        {kind:'action' as const, group:'Everyday', label:'See all the controls',hint:'Shows what every button and stick does, also how to walk diagonally.',
+        {kind:'action' as const, group:'Controls', label:'View controls',hint:'What every button and stick does.',
           run:(button:HTMLButtonElement)=>controller?.openSheet(button)},
-        {kind:'action' as const, group:'Everyday', label:'Change the hotkeys',hint:'Choose the spell or action of every button, and which spells repeat while you hold them.',
+        {kind:'action' as const, group:'Controls', label:'Edit hotkeys',hint:'Choose a spell, an action or a message for each button.',
           run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
-        {kind:'toggle' as const, group:'Everyday', defaultValue:false, label:'{r3} picks the target', hint:stickTargetHint,
+        {kind:'toggle' as const, group:'Controls', defaultValue:false, label:'{r3} picks the target', getHint:()=>stickTargetHint(controller?.classicSticks ?? false),
           get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
+        {kind:'action' as const, group:'Controls', label:'Show the hotkey tip again',hint:'How to reach more hotkeys with {l1} and {l2}.',
+          run:()=>controller?.showSpellTip()},
         {kind:'choice' as const, group:'Buttons', defaultValue:0, label:'Button names',
-          hint:'Automatic follows the controller in use. Choose one if the names look wrong.',
+          hint:'Automatic uses the names of your controller.',
           options:familyOptions.map((label,value) => ({value,label})),
           get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
           set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
-        {kind:'choice' as const, group:'Buttons', defaultValue:DEFAULT_HOLD_MS, label:'How long to hold',
-          hint:'A ring fills around the button while you hold it. Let go before it is full and nothing happens.',
+        {kind:'choice' as const, group:'Buttons', defaultValue:DEFAULT_HOLD_MS, label:'Hold duration',
+          hint:'A hold counts when the ring around the button is full.',
           options:HOLD_CHOICES.map(ms => ({value:ms, label:ms / 1000 + ' s'})),
           get:()=>controller?.holdMs ?? DEFAULT_HOLD_MS, set:(ms:number)=>controller?.changeHoldMs(ms)},
-        {kind:'action' as const, group:'Buttons', label:'Test the buttons',hint:'See what the game receives when you press each button.',
-          run:(button:HTMLButtonElement)=>controller?.showTester(button)},
-        {kind:'action' as const, group:'Buttons', label:'Show the spell sets tip again',hint:'Explains again how to reach your other spells and the full layout.',
-          run:()=>controller?.showSpellTip()},
-        {kind:'action' as const, group:'When something is wrong', label:'Calibrate controller',hint:'Use this if a button or stick does the wrong thing.',
+        {kind:'action' as const, group:'Buttons', label:'Test buttons',hint:'See if every button works, and try the hold duration.',
+          run:(button:HTMLButtonElement)=>controller?.showTester(button, () => settingsPane?.refresh())},
+        {kind:'action' as const, group:'Troubleshooting', label:'Calibrate controller',hint:'For a button or stick that does the wrong thing.',
           run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
-        {kind:'action' as const, group:'When something is wrong', label:'Use standard mapping',hint:'Goes back to the normal button layout and drops your calibration.',
+        {kind:'action' as const, group:'Troubleshooting', label:'Restore standard controls',hint:'Removes your calibration.',
           run:()=>controller?.useStandard()},
-        {kind:'action' as const, group:'When something is wrong', label:'Forget this controller',hint:'Deletes what is saved for this controller. You set it up again next time.',
+        {kind:'action' as const, group:'Troubleshooting', label:'Forget this controller',hint:'Removes everything saved for it.',
           run:()=>controller?.forgetCurrent()},
       ].map(entry => ({...entry, section:'Controller' as const, visible:()=>!!controller?.hasDevice})),
       // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
       ...[
-        { kind: 'choice' as const, section:'Combat' as const, defaultValue:2, label: 'Fight stance', visible: hidesTouchControls,
-          hint: 'Offensive hits harder, Defensive blocks more, Balanced is in between.',
+        { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style', visible: hidesTouchControls,
+          hint: 'Offensive hits harder, Defensive blocks more.',
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls,
-          hint: 'Your character walks after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
+        { kind: 'toggle' as const, section: 'Combat' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls,
+          hint: 'You walk after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, defaultValue:true, label: 'Secure mode', visible: hidesTouchControls, hint: 'Stops an attack, a rune or a strike hotkey aimed at a player you are not fighting. Area spells can still hit players and give you a skull.',
-          get: () => teardownCombatModes?.modes.state.secure ?? true,
-          set: (on: boolean) => teardownCombatModes?.update({secure:on}) },
       ],
-      {kind:'toggle', section:'Combat', defaultValue:true, label:'Pause chase when walking',
-        hint:'When you move, your character stops chasing until you pick a target again.',
+      {kind:'toggle', section:'Combat', group:'Fighting', defaultValue:true, label:'Stop chasing when you walk',
+        hint:'Choose a target again to chase it.',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
       {
         kind: 'toggle',
-        section: 'Combat', defaultValue: false, label: 'Keep attacking the nearest monster',
-        hint: 'When a monster dies, the next closest one is attacked automatically.',
+        section: 'Combat', group: 'Fighting', defaultValue: false, label: 'Attack the next monster',
+        hint: 'When a monster dies, you attack the nearest one.',
         get: () => teardownCombat?.attacking ?? false,
         set: (on) => teardownCombat?.setAttacking(on),
       },
-      ...(tvMode ? tvSettings : [...bigScreenSizeSettings(), layoutSetting(updateBigScreen)]),
+      {
+        kind: 'toggle', section: 'Combat', group: 'Safety', defaultValue: true, label: 'Secure mode', visible: hidesTouchControls,
+        getHint: () => secureModeHint(teardownCombatModes?.modes.state.secure ?? true, client.getProtocol().player.secureSparesPlayers ?? false),
+        get: () => teardownCombatModes?.modes.state.secure ?? true,
+        set: on => teardownCombatModes?.update({secure:on}),
+      },
+      ...(tvMode ? tvSettings : [layoutSetting(updateBigScreen), ...bigScreenSizeSettings()]),
       ...hudSkillSettings(() => teardownStats?.drawFacts()),
       ...soundSettings.entries,
       {
         kind: 'toggle',
-        section: 'Advanced' as const, defaultValue:false, label: 'Show frame rate and ping',
-        hint: 'Ping is the way to the game server and back, Busy how long this device keeps things waiting. A second number is the worst of late.',
+        section: 'Advanced' as const, group: 'Performance', defaultValue:false, label: 'Show FPS and ping',
+        hint: 'Ping: to the server and back. Busy: how long this device keeps you waiting. The second number is the recent worst.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
       {
-        kind:'action', section:'Advanced', label:'Save diagnostics',
-        hint:'Saves a report to send when something goes wrong.',
+        kind:'action', section:'Advanced', group:'Diagnostics', label:'Save diagnostics',
+        hint:'A report to send when something goes wrong.',
         getValue:() => {
           const count = diagnosticsCount();
           return count + (count === 1 ? ' entry' : ' entries');
@@ -696,16 +706,16 @@ const login = mountLoginScreen(root, {
       },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
-        section: 'Gameplay' as const, defaultValue:true, label: 'Tap to walk',
-        hint: 'Off: move with the joystick; taps still open and use objects.',
+        section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk',
+        hint: 'Off: walk with the joystick. A tap still opens and uses things.',
         get: () => loadTapToWalk(),
         set: (on: boolean) => saveTapToWalk(on),
       }]),
       {
-        kind: 'choice', section: 'Display', group: 'Light', defaultValue:1, label:'Day and night',
+        kind: 'choice', section: 'Display', group: 'Lighting', defaultValue:1, label:'Day and night',
         options:[{value:1,label:'Follow the game'},{value:0,label:'Fixed'}],
-        getHint: () => loadLightMode() === 'follow' ? 'Follow the game: nights get dark and days are bright.'
-          : 'Fixed: the world keeps the same brightness day and night.',
+        getHint: () => loadLightMode() === 'follow' ? 'Nights are dark, days are bright.'
+          : 'Always the same brightness.',
         get: () => loadLightMode() === 'follow' ? 1 : 0,
         set: (follow) => {
           saveLightMode(follow === 1 ? 'follow' : 'fixed');
@@ -714,10 +724,10 @@ const login = mountLoginScreen(root, {
       },
       {
         kind: 'slider',
-        section: 'Display' as const, group: 'Light', defaultValue:100, label: 'Night darkness',
+        section: 'Display' as const, group: 'Lighting', defaultValue:100, label: 'Night darkness',
         getLabel: () => loadLightMode() === 'follow' ? 'Night darkness' : 'Brightness',
-        getHint: () => loadLightMode() === 'follow' ? 'How dark the world gets at night and in caves. Lower it if you cannot see monsters from the sofa.'
-          : 'How bright the world is: higher is brighter.',
+        getHint: () => loadLightMode() === 'follow' ? 'Also in caves. Lower it to see monsters better.'
+          : '',
         min: 0,
         max: 100,
         step: 5,
@@ -731,8 +741,8 @@ const login = mountLoginScreen(root, {
       ...(tvMode ? [] : [
       {
         kind: 'toggle' as const,
-        section: 'Display' as const, group: 'Light', defaultValue:true, label: 'Keep the screen awake',
-        hint: 'Prevents sleep while the game is visible when the browser allows it.',
+        section: 'Display' as const, group: 'Screen', defaultValue:true, label: 'Keep the screen awake',
+        hint: 'While you play, if your browser allows it.',
         get: () => screenWakeLock?.enabled ?? loadKeepScreenAwake(),
         set: (on: boolean) => screenWakeLock?.setEnabled(on),
       }
@@ -745,28 +755,28 @@ const login = mountLoginScreen(root, {
       },
       {
         kind: 'toggle', section: 'Display', group: 'Map and chat', defaultValue: true, label: 'Keep chat in view', visible: isBigScreen,
-        hint: 'The latest lines stay at the bottom left while you play. Off: they fade when nobody talks.',
+        hint: 'Off: the messages fade when nobody talks.',
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
       // Last in Display: a rare, destructive action stays out of the way of everyday choices.
       battleSideSetting(),
       {
-        kind: 'action', section: 'Display' as const, group: 'Map and chat', label: 'Forget explored map',
-        hint: 'Clears the minimap colours saved on this device for this world.',
+        kind: 'action', section: 'Display' as const, group: 'Map and chat', label: 'Clear explored map',
+        hint: 'Removes the map you explored in this world from this device.',
         run: () => {
-          const sheet = showActionSheet({title:'Forget the explored map for this world?',actions:[
-            {label:'Forget map',onSelect:() => teardownMinimap?.forget()},
+          const sheet = showActionSheet({title:'Clear the explored map of this world?',actions:[
+            {label:'Clear map',onSelect:() => teardownMinimap?.forget()},
           ]});
           sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
         },
       },
     ];
     settingsPane = createSettingsPane(settingsEntries, document.body, {
-      buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying],
+      buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying, ...buildFact()],
     });
     // ?metrics=1 (or 0) decides for this launch only, e.g. before reporting
-    // a lag trace; otherwise the saved Show frame rate and ping choice applies. A TV
+    // a lag trace; otherwise the saved Show FPS and ping choice applies. A TV
     // relaunch replaces the launch flag (launchMetrics.ts).
     launchMetrics.enterGame();
     const withPad = () => controller !== null;
@@ -838,14 +848,13 @@ const login = mountLoginScreen(root, {
         },
       },
     ], stats => {
-      if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); }
+      if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); tellLevel(); }
       noticeOutfit();
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
     }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), [
       { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtSelf() },
       { label: 'Outfit', onSelect: () => outfits?.request() },
     ]);
-    controller?.stampMenu();
     playtest?.enterGame({
       world,
       chat: teardownChat,

@@ -25,12 +25,12 @@ describe('createSettingsPane', () => {
     const keys = () => [...pane.el.querySelectorAll('.gp-key')].map(key => key.textContent);
     pane.open();
     press(pane.el, 'right'); // Not the default any more, so Reset is offered.
-    expect(keys()).toEqual(['L1','R1','L2','R2','TRIANGLE','CIRCLE']);
+    expect(keys()).toEqual(['L1','R1','TRIANGLE','CIRCLE','CROSS']);
     press(pane.el, 'up');
     expect(document.activeElement?.getAttribute('role')).toBe('switch'); // With L1 and R1, up goes round.
     setMissingButtons(['l1','r1','l2','r2','triangle']);
     pane.refresh();
-    expect(keys()).toEqual(['←','→','CIRCLE']);
+    expect(keys()).toEqual(['CIRCLE','CROSS']);
     press(pane.el, 'up');
     const tab = () => document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.textContent : null;
     const first = tab();
@@ -112,11 +112,11 @@ describe('createSettingsPane', () => {
 
 it('runs a settings action from its labelled row and supplies the focus return button', () => {
   let invoked: HTMLButtonElement | undefined;
-  const pane = createSettingsPane([{kind:'action',section:'Controller',label:'Controller input tester',hint:'Inspect the pad.',
+  const pane = createSettingsPane([{kind:'action',section:'Controller',label:'Test buttons',hint:'Inspect the pad.',
     run: button => { invoked = button; }}]);
   try {
     pane.open();
-    const button = Array.from(pane.el.querySelectorAll('button')).find(b => b.textContent === 'Controller input tester')!;
+    const button = Array.from(pane.el.querySelectorAll('button')).find(b => b.textContent === 'Test buttons')!;
     button.click();
     expect(invoked).toBe(button);
     expect(pane.el.querySelector('.settings-help')?.textContent).toBe('Inspect the pad.');

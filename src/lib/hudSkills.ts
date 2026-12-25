@@ -13,16 +13,18 @@ const WEAPONS: readonly SkillName[] = ['Sword', 'Axe', 'Club', 'Distance', 'Fist
 const KEY = 'jamera.hud.skills';
 
 export interface HudSkillChoice { first: Pick; second: Pick; capacity: boolean }
+/** What a new player sees: everybody starts with bare fists and without a vocation (#909). */
+const START: HudSkillChoice = { first: 'Fist', second: 'magic', capacity: true };
 export interface HudNumbers { magicLevel: number; capacity: number; skills: ReadonlyMap<SkillName, number> }
 export interface HudFact { name: string; value: string }
 
 export function loadHudSkills(): HudSkillChoice {
-  const choice: HudSkillChoice = { first: 'off', second: 'off', capacity: false };
+  const choice = { ...START };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (picks.includes(saved?.first)) choice.first = saved.first;
     if (picks.includes(saved?.second)) choice.second = saved.second;
-    choice.capacity = saved?.capacity === true;
+    if (typeof saved?.capacity === 'boolean') choice.capacity = saved.capacity;
   } catch { /* Storage is optional. */ }
   return choice;
 }
@@ -45,7 +47,7 @@ export function hudFacts(choice: HudSkillChoice, numbers: HudNumbers): HudFact[]
   return facts;
 }
 
-/** Settings → Display → Under the bars. */
+/** Settings → Display → Character stats. */
 export function hudSkillSettings(changed: () => void): Array<Explained<SettingsChoice | SettingsToggle>> {
   const save = (part: Partial<HudSkillChoice>) => {
     try { localStorage.setItem(KEY, JSON.stringify({ ...loadHudSkills(), ...part })); } catch { /* Storage is optional. */ }
@@ -53,14 +55,14 @@ export function hudSkillSettings(changed: () => void): Array<Explained<SettingsC
   };
   const options = picks.map((pick, value) => ({ value, label: labels[pick] ?? pick }));
   const choice = (label: string, slot: 'first' | 'second'): Explained<SettingsChoice> => ({
-    kind: 'choice', section: 'Display', group: 'Under the bars', label, defaultValue: 0, options,
-    hint: 'Automatic picks magic level for mages, and the best weapon skill and shielding for everybody else.',
+    kind: 'choice', section: 'Display', group: 'Character stats', label, defaultValue: picks.indexOf(START[slot]), options,
+    hint: 'Shown under the bars. Automatic picks what suits your character.',
     get: () => picks.indexOf(loadHudSkills()[slot]),
     set: value => save({ [slot]: picks[value] ?? 'off' }),
   });
   return [choice('First skill', 'first'), choice('Second skill', 'second'), {
-    kind: 'toggle', section: 'Display', group: 'Under the bars', label: 'Capacity', defaultValue: false,
-    hint: 'How much more you can carry, in oz.',
+    kind: 'toggle', section: 'Display', group: 'Character stats', label: 'Capacity', defaultValue: START.capacity,
+    hint: 'How much weight you can still carry.',
     get: () => loadHudSkills().capacity, set: capacity => save({ capacity }),
   }];
 }

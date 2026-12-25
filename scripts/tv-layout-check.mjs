@@ -66,10 +66,10 @@ export async function checkLayout(page, info, width, height) {
   };
   const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
   const closeSettings = async () => { await tap(page,1); await expect(page.locator('.settings-pane')).toBeHidden(); };
-  /** With a controller a choice shows only its current option: R2 steps to the next until it is `label`. */
+  /** With a controller a choice shows only its current option: right steps to the next until it is `label`. */
   async function choose(group, label) {
     await group.locator('[aria-pressed=true]').focus();
-    for (let i=0; i<4 && await group.locator('[aria-pressed=true]').textContent() !== label; i++) await tap(page,7);
+    for (let i=0; i<4 && await group.locator('[aria-pressed=true]').textContent() !== label; i++) await tap(page,15);
     await expect(group.getByRole('button',{name:label})).toHaveAttribute('aria-pressed','true');
   }
   // HUD bars: size follows the HUD size setting; nothing overlaps; inside the safe area.
@@ -188,20 +188,20 @@ export async function checkLayout(page, info, width, height) {
   await page.getByRole('tab',{name:'Display',exact:true}).click();
   await expect(page.locator('.game-metrics')).toBeHidden();
   await expect(page.getByText('Tap to walk',{exact:true})).toHaveCount(0);
-  const textSize = page.getByRole('group',{name:'Text size'});
+  const textSize = page.getByRole('group',{name:'Text',exact:true});
   await textSize.getByRole('button',{name:'Medium'}).focus();
   await page.keyboard.press('ArrowRight');
   await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
   // #626: a controller reset moves focus to the default option, so Space cannot re-select Large.
   await tap(page,3);
-  const medium = textSize.getByRole('button',{name:'Medium'});
-  await expect(medium).toHaveAttribute('aria-pressed','true');
+  const small = textSize.getByRole('button',{name:'Small'});
+  await expect(small).toHaveAttribute('aria-pressed','true');
   await expect(textSize.getByRole('button',{name:'Large',includeHidden:true})).toHaveAttribute('aria-pressed','false');
-  await expect(medium).toBeFocused();
+  await expect(small).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(medium).toHaveAttribute('aria-pressed','true');
-  await expect(medium).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await expect(small).toHaveAttribute('aria-pressed','true');
+  await expect(small).toBeFocused();
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
   await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
   await safe(page.locator('.settings-panel'));
   await page.keyboard.press('ArrowLeft');
@@ -224,9 +224,9 @@ export async function checkLayout(page, info, width, height) {
   for (const [label,selector,passive] of [
     ['Skills','.skill-pane',true],['Inventory','.inventory-screen'],['Battle','.battle-list',true],
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],
-    ['Hotkeys','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test the buttons','[data-pad-dialog]'],
+    ['Hotkeys','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test buttons','[data-pad-dialog]'],
   ]) {
-    const settingsTool = label === 'Calibrate controller' || label === 'Test the buttons';
+    const settingsTool = label === 'Calibrate controller' || label === 'Test buttons';
     if (settingsTool) {
       await menu('Settings');
       await page.getByRole('tab',{name:'Controller',exact:true}).click();
@@ -408,7 +408,7 @@ export async function checkPanels(page, info, width, height) {
     ['settings', '.settings-panel', () => menu('Settings')],
     ['spells', '[data-pad-dialog]', () => menu('Hotkeys')],
     ['controls', '.pad-layout', () => openControls(page)],
-    ['tester', '[data-pad-dialog]', () => settings('Test the buttons'), 0],
+    ['tester', '[data-pad-dialog]', () => settings('Test buttons'), 0],
     ['inventory', '.inventory-screen', () => menu('Inventory')],
     ['outfit', '.outfit-dialog', () => menu('Outfit')],
     ['map', '.map-screen', () => menu('Map')],

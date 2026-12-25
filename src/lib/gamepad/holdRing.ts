@@ -3,7 +3,7 @@ import { RING_MS } from '../holdTime';
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Goes once around the badge, clockwise from the top, and is full when the hold counts. */
-function drawRing(badge: HTMLElement, ms: number, gone: number): SVGElement {
+export function drawRing(badge: HTMLElement, ms: number, gone: number): SVGElement {
   const w = badge.offsetWidth, h = badge.offsetHeight, width = Math.max(3, h / 8), inset = width / 2;
   const r = Math.min(parseFloat(getComputedStyle(badge).borderTopLeftRadius) || 0, h / 2, w / 2);
   const ring = document.createElementNS(SVG, 'svg'), path = document.createElementNS(SVG, 'path');

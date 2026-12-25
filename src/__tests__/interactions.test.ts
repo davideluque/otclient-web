@@ -305,6 +305,35 @@ describe('long-press pointer tracking', () => {
     handle.destroy();
   });
 
+  it('a double-click on something that one click already uses, uses it once', () => {
+    const lever = { x: 100, y: 200, z: 7, things: [{ kind: 'item', item: { id: 2772 } }], items: [{ id: 2772 }], creatures: [] } as MapTile;
+    const { canvas, handle, sent } = mount(lever);
+    for (const [type, detail] of [['click', 1], ['click', 2], ['dblclick', 2]] as const) {
+      canvas.dispatchEvent(new MouseEvent(type, { button: 0, detail, clientX: 400, clientY: 300, bubbles: true }));
+    }
+    expect(sent.map(p => p[0])).toEqual([0x82]);
+    handle.destroy();
+  });
+
+  it('a double-click opens the body aimed at first, though the first click already walks and moves the view', () => {
+    const self = { x: 100, y: 200 };
+    const { canvas, handle, sent, world } = mount(undefined, { getSelfRenderPos: () => self });
+    const tileOf = (id: number) => (x: number, y: number): MapTile => ({
+      x, y, z: 7, things: [{ kind: 'item', item: { id } }], items: [{ id }], creatures: [],
+    });
+    const ground = tileOf(200), body = tileOf(1987);
+    Object.assign(world, { getTile: (x: number, y: number) => (x === 102 && y === 200 ? body : ground)(x, y) });
+    const at = { button: 0, clientX: 400 + 64, clientY: 300, bubbles: true };
+    canvas.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
+    self.x = 101;
+    canvas.dispatchEvent(new MouseEvent('click', { ...at, detail: 2 }));
+    canvas.dispatchEvent(new MouseEvent('dblclick', { ...at, detail: 2 }));
+
+    expect(sent.map(p => p[0])).toEqual([0x64, 0x82]);
+    expect(sent[1].slice(1, 6)).toEqual([102, 0, 200, 0, 7]);
+    handle.destroy();
+  });
+
   it('walks toward a ForceUse ladder that is out of reach instead of using it', () => {
     const ladderTile: MapTile = {
       x: 102, y: 200, z: 7,
@@ -405,6 +434,46 @@ describe('long-press pointer tracking', () => {
         touch('pointerup', 1, x, 300);
       }
       expect(onCreatureTap.mock.calls).toEqual([[rat.id], [rat.id]]);
+      handle.destroy();
+    });
+
+    it('is attacked by one mouse click, and a double-click counts once and uses nothing below it', () => {
+      const onCreatureTap = vi.fn();
+      const { handle, canvas, sent } = mountRat({ onCreatureTap });
+      for (const [type, detail] of [['click', 1], ['click', 2], ['dblclick', 2]] as const) {
+        canvas.dispatchEvent(new MouseEvent(type, { button: 0, detail, clientX: 400, clientY: 300, bubbles: true }));
+      }
+      expect(onCreatureTap.mock.calls).toEqual([[rat.id]]);
+      expect(sent).toEqual([]);
+      handle.destroy();
+    });
+
+    it('a double-click never attacks after its first click aimed an item, or walked', () => {
+      const onCreatureTap = vi.fn();
+      let drawn: number | null = rat.id;
+      const { handle, canvas, sent } = mountRat({ onCreatureTap, creatureDrawnAt: () => drawn });
+      const doubleClick = (between = () => {}) => {
+        const at = { button: 0, clientX: 400 + 32, clientY: 300, bubbles: true };
+        canvas.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
+        between();
+        canvas.dispatchEvent(new MouseEvent('click', { ...at, detail: 2 }));
+        canvas.dispatchEvent(new MouseEvent('dblclick', { ...at, detail: 2 }));
+      };
+      handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: 2120, stackPos: 0 });
+      doubleClick();
+      expect(sent.map(p => p[0])).toEqual([0x83]);
+      drawn = null;
+      doubleClick(() => { drawn = rat.id; });
+      expect(onCreatureTap).not.toHaveBeenCalled();
+      handle.destroy();
+    });
+
+    it('a mouse click on a player walks and never attacks', () => {
+      const onCreatureTap = vi.fn();
+      const player = 0x10000077;
+      const { handle, canvas } = mountRat({ onCreatureTap, creatureDrawnAt: () => player });
+      canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400, clientY: 300, bubbles: true }));
+      expect(onCreatureTap).not.toHaveBeenCalled();
       handle.destroy();
     });
 

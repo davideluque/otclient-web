@@ -456,6 +456,12 @@ export function bindInteractions(
     return displacedCreature(clientX, clientY) ?? topCreatureAtTile(worldTileAtPointer(clientX, clientY));
   }
 
+  /** Only a monster: with a mouse, a click on a player or an NPC never starts an attack. */
+  function monsterAtPointer(clientX: number, clientY: number): number | null {
+    const id = opts.onCreatureTap ? creatureAtPointer(clientX, clientY) : null;
+    return id !== null && protocol.creature.isMonsterId(id) ? id : null;
+  }
+
   /** The way up or down on this tile where the server lets it be used below a body, or -1. */
   function climbStackPos(tile: Readonly<MapTile>): number {
     if (!protocol.actions.usesSentStack) return -1;
@@ -786,13 +792,19 @@ export function bindInteractions(
     });
   }
 
-  // Desktop: left-click walks, right-click looks, double-click uses.
+  // Desktop: left-click attacks a monster and walks elsewhere, right-click looks, double-click uses.
   // Touch taps walk via pointerup below; browsers also synthesize a
   // click after a tap, so non-mouse clicks are ignored here (browsers
   // old enough to omit pointerType on clicks just send a benign
   // duplicate route).
+  // The first click of a double-click may start a walk that moves the view, so the
+  // rest keeps to what was under the mouse at the start. It may also have done the
+  // job already: a second Use would close the body or the door again.
+  let firstClick: { tile: WirePosition; done: boolean } | null = null;
   const onClick = (e: MouseEvent): void => {
     if (e.button !== 0 || !inPlayArea(e)) return;
+    const again = e.detail === 2 ? firstClick : null;
+    if (e.detail < 2) firstClick = { tile: worldTileAtPointer(e.clientX, e.clientY), done: false };
     if (Date.now() < suppressClickUntil) return;
     // Legacy browsers synthesize a click after a touch tap WITHOUT a
     // pointerType for the guard below to catch. For plain walking that
@@ -802,12 +814,19 @@ export function bindInteractions(
     if (Date.now() - lastTouchTapAt < SYNTHESIZED_CLICK_MS) return;
     const pointerType = (e as PointerEvent).pointerType;
     if (pointerType && pointerType !== 'mouse') return;
-    if (armedUseWith) {
-      useWithAtPointer(e.clientX, e.clientY);
+    if (armedUseWith || armedTrade) {
+      if (firstClick) firstClick.done = true;
+      if (armedUseWith) useWithAtPointer(e.clientX, e.clientY);
+      else fireTrade(e.clientX, e.clientY);
       return;
     }
-    if (armedTrade) {
-      fireTrade(e.clientX, e.clientY);
+    // A second walk would lead past the body or the door that the double-click uses.
+    if (again && (again.done || tileHasItem(again.tile, id => isContainerItem(id) || isTapUseable(id)))) return;
+    // A monster that only came under the mouse as the view moved is not the one meant.
+    const monsterId = again ? null : monsterAtPointer(e.clientX, e.clientY);
+    if (monsterId !== null) {
+      if (firstClick) firstClick.done = true;
+      opts.onCreatureTap?.(monsterId);
       return;
     }
     // FIXED direct-use objects (ladders, levers, closed doors, harvest
@@ -824,6 +843,7 @@ export function bindInteractions(
       return;
     }
     if (tileHasItem(pointed, isFixedDirectUse) && isWithinReach(pointed)) {
+      if (firstClick) firstClick.done = true;
       useItemAtTile(pointed, isFixedDirectUse);
       return;
     }
@@ -835,7 +855,10 @@ export function bindInteractions(
   };
   const onDblClick = (e: MouseEvent): void => {
     if (!inPlayArea(e)) return;
-    const pointed = worldTileAtPointer(e.clientX, e.clientY);
+    const first = firstClick;
+    firstClick = null;
+    if (first?.done) return;
+    const pointed = first?.tile ?? worldTileAtPointer(e.clientX, e.clientY);
     const food = serverUsedFood(pointed);
     if (food) eatFood(food);
     else useItemAtTile(pointed);

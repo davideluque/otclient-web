@@ -141,7 +141,7 @@ A fault of the game server is written as an issue in the server's own repository
 - What lies flat on the floor (ground, borders and carpets, pools, bodies) is painted before everything that stands on any tile (#851). Rock that rises keeps its place and still hides who is behind it.
 - In the inventory ✕ uses (what heals: on yourself), □ aims it, and holding ✕ picks up. ✕ on a kill still loots. Hotkeys never wait, whatever else a button does. The one planned exception is in #832.
 - The TV plays only one track at a time, so music fades out and then in, with a pause against quick changes at a border.
-- ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done.
+- ○ on the on-screen keyboard cancels: what was typed is not taken over. △ and Options are done. Only in the chat does every way out keep the text, for each tab, and R2 sends it (#901). A quick phrase beside an NPC speaks at once.
 - Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.
 - Important server messages wait for each other in one spot. Refusals such as "You are exhausted" are dropped while one shows.
 - Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls. In a container it takes everything.

@@ -276,7 +276,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Quick phrases','○Back✕Select');
     await shot('phrases');
     await select(page,'[data-pad-dialog]','Phrase text');
-    const keyboard = await inFront('Phrase text','L1CapitalsL2SymbolsR1Space△OptionsDone□Delete, hold: Delete all○Back');
+    const keyboard = await inFront('Phrase text',''); // Its buttons stand on the keys.
+    await expect(keyboard.locator('.gp-key')).toHaveText(['□','△','L1','L2','R1','○']);
     await tap(page,0); await tap(page,5); await tap(page,0);
     await expect(keyboard.locator('output')).toHaveText('1 1');
     await tap(page,2);
@@ -352,7 +353,7 @@ test('a pad calibrated without shoulder buttons reaches every section with the D
   await expect(settings).toBeHidden();
 });
 
-test('the text keyboard is usable on a screen lower than itself', async ({page}) => {
+test('the text keyboard is usable on a screen lower than itself', async ({page}, info) => {
   await page.setViewportSize({width:844,height:390});
   await page.addInitScript(fakeController);
   await page.goto('/jamera.html?tv=1&autologin=0');
@@ -367,6 +368,15 @@ test('the text keyboard is usable on a screen lower than itself', async ({page})
   for (let i=0;i<5;i++) await tapStick(page,13); // Down to the last row.
   await expect(keyboard.locator('.pad-key-actions button:focus')).toBeInViewport({ratio:.99});
   expect(await keyboard.evaluate(el => el.offsetWidth - el.clientWidth)).toBeLessThanOrEqual(4);
+  for (const [width,height] of [[844,390],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await page.screenshot({path:info.outputPath('keyboard-'+width+'.png')});
+    expect(await keyboard.locator('button').evaluateAll(keys => keys.filter(key => {
+      const words = document.createRange();
+      words.selectNodeContents(key);
+      return words.getBoundingClientRect().width > key.clientWidth;
+    }).map(key => key.textContent))).toEqual([]);
+  }
 });
 
 for (const width of [390,320]) {

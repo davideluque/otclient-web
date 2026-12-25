@@ -30,6 +30,7 @@ import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
 import { createWalkController } from './walkController';
 import { looksSolid } from '../movement/solidAhead';
+import { draftsFor } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import { showDeathDialog } from '../deathDialog';
@@ -523,6 +524,7 @@ const login = mountLoginScreen(root, {
       channelLists,
       npcNear: () => npcsAround().length > 0,
       buttonName: () => controller?.buttonName ?? null,
+      drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
     });
     // Whose shop opens when several NPCs stand near: the one that answered the player.

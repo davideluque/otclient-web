@@ -2,6 +2,7 @@ import { debugConsole } from '../debugConsole';
 import { ChatManager, DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID } from '../chat/ChatManager';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import type { ChatChannelActions } from '../chat/channelPicker';
+import type { ChatDrafts } from '../chat/drafts';
 import { createChatPresentation, type ChatPresentationHandle } from '../chat/ChatPresentation';
 import type { NpcChatContext } from '../chat/npcContext';
 import type { GameClient } from '../net/common/GameClient';
@@ -65,6 +66,8 @@ export interface ChatBindingOptions {
   npcNear?: () => boolean;
   /** Names a button of the controller in use; null without one. */
   buttonName?: () => PanelButtonName | null;
+  /** Text not sent yet, from before a reconnect. */
+  drafts?: ChatDrafts;
   /** Casts a quick-chat spell button through the same checks as a hotkey (cooldown, secure mode). */
   castSpell?: (words: string) => boolean;
 }
@@ -151,6 +154,7 @@ export function bindChat(
     parent,
     channelActions,
     buttonName: opts.buttonName,
+    drafts: opts.drafts,
     getEmergencySpells: () => loadSpellSlots()
       .slice(0, EMERGENCY_SPELL_LIMIT)
       .map((words) => {

@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatManager } from '../lib/chat/ChatManager';
+import { createDrafts } from '../lib/chat/drafts';
 import { createChatPresentation } from '../lib/chat/ChatPresentation';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { ChannelId, PUBLIC_CHANNELS } from '../lib/net/7.6/chatProtocol';
@@ -11,16 +12,17 @@ import { resolveNpcReplies, DEFAULT_NPC_REPLIES } from '../lib/chat/npcContext';
 afterEach(() => document.body.replaceChildren());
 
 function mountPresentation(manager = new ChatManager(PUBLIC_CHANNELS)) {
-  const sent: unknown[] = [];
+  const sent: unknown[] = [], drafts = createDrafts();
   const presentation = createChatPresentation({
     chatManager: manager,
+    drafts,
     protocol: new GameProtocol(),
     sendPacket: (p) => sent.push(p),
     getEmergencySpells: () => [
       { id: 'exura', label: 'Light Healing', onCast: vi.fn() },
     ],
   });
-  return { presentation, manager, sent };
+  return { presentation, manager, sent, drafts };
 }
 
 describe('createChatPresentation', () => {
@@ -87,12 +89,12 @@ describe('createChatPresentation', () => {
   });
 
   it('preserves draft across state changes', () => {
-    const { presentation, manager } = mountPresentation();
+    const { presentation, manager, drafts } = mountPresentation();
     presentation.openQuick();
     const input = document.querySelector('.quick-chat-input-row input') as HTMLInputElement;
     input.value = 'unsent draft';
     input.dispatchEvent(new Event('input'));
-    expect(manager.draft).toBe('unsent draft');
+    expect(drafts.get(manager.activeChannel)).toBe('unsent draft');
 
     presentation.setMode('glance');
     presentation.openQuick();

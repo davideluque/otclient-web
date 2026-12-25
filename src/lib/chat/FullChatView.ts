@@ -2,6 +2,7 @@ import { keyBadge, onPadChange, padHas, padInput, showHints, watchFade, type Hin
 import { buildMessageRow, makeSpan } from './chatDom';
 import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
+import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { submitChatInput, type SendPacketFn } from './ChatUI';
 
@@ -14,8 +15,8 @@ import { submitChatInput, type SendPacketFn } from './ChatUI';
  */
 
 export interface FullChatViewOptions {
-  getDraft?: () => string;
-  setDraft?: (text: string) => void;
+  /** Text not sent yet; without it the view keeps its own. */
+  drafts?: ChatDrafts;
   /** Called after close — host restores the previous presentation mode. */
   onClose?: () => void;
   /** Server channel actions; without them there is no channel list, private chat or tab closing. */
@@ -41,12 +42,22 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .full-chat .full-chat-card { width: calc(1000*var(--gp-u)); height: 100%; }
-    .full-chat .gp-tabs { --tab-height: calc(42*var(--gp-u)); margin: 0; }
+    .full-chat .gp-tabs { --tab-gap: calc(6*var(--gp-u)); --tab-height: calc(48*var(--gp-u)); margin: 0; padding-top: 1px; }
+    /* Raised, and the open one pressed in with a yellow line. */
+    .full-chat .gp-tabs button { box-sizing: border-box; height: calc(var(--tab-height) - var(--tab-gap)); min-height: 0; margin: 0 var(--tab-gap) var(--tab-gap) 0;
+      background: var(--gp-raised); border: 1px solid var(--gp-frame); border-bottom: calc(3*var(--gp-u)) solid var(--gp-outline); border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+    .full-chat .gp-tabs button[aria-pressed=true] { background: var(--gp-sunken); border-color: var(--gp-outline); border-bottom-color: var(--gp-gold); box-shadow: inset 0 calc(3*var(--gp-u)) calc(6*var(--gp-u)) rgba(0,0,0,.7); color: var(--gp-text); }
+    /* Selected but not open: filled, without a square around it. */
+    .full-chat .gp-tabs button:focus { outline: none !important; color: #fff; }
+    .full-chat .gp-tabs button:not([aria-pressed=true]):focus { background: var(--gp-selected-fill); }
     .full-chat .gp-tabs > button { flex: none; min-width: calc(44*var(--gp-u)); font-size: 1.2em; }
+    .full-chat .gp-tabs > .gp-key { flex: none; margin-bottom: var(--tab-gap); }
+    .full-chat .gp-tabs > .gp-key:first-child { margin-right: calc(16*var(--gp-u)); }
+    .full-chat .gp-tabs > button + .gp-key { margin-left: calc(10*var(--gp-u)); }
     /* Two rows of tabs at most. More scroll up and down, which a mouse wheel can do too. */
     .full-chat-tabs { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; max-height: calc(2*var(--tab-height)); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
     .full-chat-tabs::-webkit-scrollbar { display: none; }
-    .full-chat-tabs button { flex: 0 0 auto; display: flex; height: var(--tab-height); min-height: 0; align-items: center; justify-content: center; padding: 0 calc(16*var(--gp-u)); }
+    .full-chat-tabs button { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 0 calc(16*var(--gp-u)); }
     .full-chat-tabs span { max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .full-chat-tabs button[data-unread] { color: var(--gp-text); }
     .full-chat-tabs button[data-unread]::after { content: attr(data-unread); box-sizing: border-box; min-width: 1.5em; margin-left: .4em; padding: 0 .4em;
@@ -58,6 +69,8 @@ function ensureStyles(): void {
     .full-chat-messages .msg { margin: calc(4*var(--gp-u)) 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .full-chat-messages .msg .timestamp { margin-right: .4em; color: var(--gp-soft); font-size: .85em; }
     .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); border-top: 1px solid var(--gp-divider); }
+    .full-chat-input-row > * { min-height: max(44px, calc(44*var(--gp-u))); }
+    .full-chat-input-row .gp-key { margin-left: calc(8*var(--gp-u)); vertical-align: middle; }
     .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: 8px; }
     /* The server's answer, for example that nobody has this name. */
     .full-chat.open ~ .game-message-overlay { z-index: 61; }
@@ -86,8 +99,8 @@ export function createFullChatView(
       </div>
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
       <div class="full-chat-input-row">
-        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words autocomplete="off" />
-        <button type="button" class="gp-button">Send</button>
+        <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words data-pad-send="Send" autocomplete="off" />
+        <button type="button" class="gp-button" aria-label="Send">Send</button>
       </div>
       <div class="full-chat-private">
         <input type="text" class="gp-field" placeholder="Name of the player" aria-label="Name of the player" maxlength="32" autocomplete="off" />
@@ -112,6 +125,7 @@ export function createFullChatView(
   const newBtn = el.querySelector('.full-chat-new') as HTMLButtonElement;
   const channelsBtn = el.querySelector('.full-chat-channels') as HTMLButtonElement;
   const hints = el.querySelector('.gp-hints') as HTMLElement;
+  const draft = bindDraft(inputEl, chatManager, viewOpts.drafts ?? createDrafts());
   const actions = viewOpts.channelActions;
   if (!actions) { channelsBtn.remove(); newBtn.remove(); }
   let picker: ChannelPickerHandle | null = null;
@@ -181,9 +195,10 @@ export function createFullChatView(
   /** The buttons that work now, here and at the ends of the tabs. */
   const draw = (): void => {
     const name = padInput() ? viewOpts.buttonName?.() ?? null : null;
-    for (const badge of strip.querySelectorAll('.gp-key')) badge.remove();
+    for (const badge of el.querySelectorAll('.gp-tabs > .gp-key, .full-chat-input-row .gp-key')) badge.remove();
     if (name && padHas('l1')) strip.prepend(keyBadge(name('l1')));
     if (name && padHas('r1')) channelsBtn.after(keyBadge(name('r1')));
+    if (name && padHas('r2')) sendBtn.append(keyBadge(name('r2')));
     const line: Hint[] = [[['cross'], 'Select']];
     if (!picker && !naming()) {
       const tab = focusedTab();
@@ -206,6 +221,7 @@ export function createFullChatView(
   };
 
   const renderTabs = (): void => {
+    draft.show();
     const focused = focusedTab();
     tabsEl.replaceChildren();
     for (const channel of chatManager.channelList) {
@@ -242,19 +258,26 @@ export function createFullChatView(
     renderTabs();
     renderMessages();
   };
+  /** One place to the side: the tabs open as they are passed, + and # wait to be pressed. */
   const step = (by: 1 | -1): void => {
+    const focused = document.activeElement, extra = [newBtn, channelsBtn].filter(button => button.isConnected);
     const ids = chatManager.channelList.map(channel => channel.id);
-    const onTabs = strip.contains(document.activeElement);
-    show(ids[(ids.indexOf(chatManager.activeChannelId) + by + ids.length) % ids.length]);
+    const beside = extra.findIndex(button => button === focused);
+    const next = (beside < 0 ? ids.indexOf(chatManager.activeChannelId) : ids.length + beside) + by;
+    if (next >= ids.length) { extra[next - ids.length]?.focus(); return; }
+    if (next < 0) return;
+    const onTabs = strip.contains(focused);
+    show(ids[next]);
     if (onTabs) tabsEl.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
   };
 
   el.addEventListener('pad-input', (event) => {
-    const { input } = (event as CustomEvent<PadInputDetail>).detail;
+    const { input, repeat } = (event as CustomEvent<PadInputDetail>).detail;
     if (input === 'back') { goBack(); event.preventDefault(); return; }
     if (picker || naming()) return;
     const tab = focusedTab();
     if (input === 'l1' || input === 'r1') step(input === 'l1' ? -1 : 1);
+    else if (input === 'r2') { if (!repeat) handleSend(); }
     else if (input === 'square') askName();
     else if (input === 'triangle' && tab !== null && closable(tab)) actions?.close(tab);
   });
@@ -277,19 +300,14 @@ export function createFullChatView(
   };
 
   const handleSend = (): void => {
-    const text = inputEl.value.trim();
-    if (!text) return;
-    inputEl.value = '';
-    viewOpts.setDraft?.('');
-    submitChatInput(chatManager, protocol, sendPacket, text);
+    const text = draft.take();
+    if (text) submitChatInput(chatManager, protocol, sendPacket, text);
   };
   sendBtn.addEventListener('click', handleSend);
   inputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') handleSend();
   });
-  inputEl.addEventListener('input', () => {
-    viewOpts.setDraft?.(inputEl.value);
-  });
+  inputEl.addEventListener('pad-send', handleSend);
 
   const unsubscribe = chatManager.subscribe(() => {
     if (!isOpen()) return;
@@ -313,7 +331,7 @@ export function createFullChatView(
     goBack();
   };
   const open = (): void => {
-    if (viewOpts.getDraft) inputEl.value = viewOpts.getDraft();
+    draft.show(true);
     el.classList.add('open'); // First: a hidden list cannot scroll to its place.
     drawn = null;
     renderTabs();

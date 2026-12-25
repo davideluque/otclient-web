@@ -137,7 +137,7 @@ export async function checkLayout(page, info, width, height) {
   await tap(page,0);
   await safe(page.getByRole('dialog'));
   await shot('text-entry');
-  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Log in'}).click();

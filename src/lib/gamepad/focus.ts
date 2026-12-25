@@ -128,7 +128,6 @@ export function dialog(title: string, hints: readonly Hint[] | null = selectAndB
       if (input === 'activate') return;
       event.preventDefault();
       if (input === 'back') back(el);
-      else el.querySelector<HTMLButtonElement>('[data-shortcut~="' + input + '"]')?.click();
     });
     draw();
     setHints = next => { hints = next; draw(); };
@@ -187,7 +186,8 @@ const gridOrigin = new WeakMap<HTMLElement, HTMLElement>();
 /** Opens the on-screen keyboard; the grid that is left stays selected on this field. */
 function write(scope: HTMLElement, field: HTMLInputElement | HTMLTextAreaElement): void {
   gridOrigin.set(scope, field);
-  textEntry(field);
+  // A draft waits to be sent, or to be written further: the field stays selected.
+  textEntry(field, field.dataset.padSend === undefined ? undefined : () => { if (visible(field)) focusFromPad(scope, field); });
 }
 
 function isTextField(item: HTMLElement): item is HTMLInputElement | HTMLTextAreaElement {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fakeController, openMenu, select, tap } from './controller-flow.mjs';
+import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 // Both mocks answer the channel list (0x97 → 0xAB), joins (0x98 → 0xAC),
@@ -140,6 +140,7 @@ test('controller: the D-pad reaches the channel list and Back closes it', async 
 
 for (const [width, height] of [[1280, 720], [1920, 1080]]) {
   test('controller: tabs, a private chat by name and unread messages at ' + width, async ({ page }, info) => {
+    test.setTimeout(180_000);
     const errors = watchErrors(page);
     await page.setViewportSize({ width, height });
     await page.addInitScript(fakeController);
@@ -165,7 +166,30 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await tap(page, 3);
     await expect(tabs).not.toContainText('Trade');
     await expect(active).toHaveText('Default');
-    await tap(page, 4);
+    await tap(page, 4); // Nothing before the first tab.
+    await expect(active).toHaveText('Default');
+    await expect(active).toBeFocused();
+    // The open tab is pressed in, with room before it and no square around it (#900).
+    expect(await active.evaluate(el => {
+      const style = getComputedStyle(el), badge = document.querySelector('.full-chat .gp-tabs > .gp-key').getBoundingClientRect();
+      return [style.outlineStyle, el.getBoundingClientRect().left - badge.right > 12];
+    })).toEqual(['none', true]);
+    await shot('open-tab');
+    for (let i = 0; i < 4 && await active.textContent() !== 'Help'; i++) await tap(page, 5);
+    await expect(active).toHaveText('Help');
+    // R1 goes on to + and #, which wait for Cross.
+    const plus = page.getByRole('button', { name: 'New private chat' }), channels = page.getByRole('button', { name: 'Channels' });
+    await tap(page, 5);
+    await expect(plus).toBeFocused();
+    await shot('plus');
+    await tap(page, 5);
+    await expect(channels).toBeFocused();
+    await tap(page, 5);
+    await expect(channels).toBeFocused();
+    await expect(page.locator('.pad-keyboard, .chat-channel-picker')).toHaveCount(0);
+    await expect(active).toHaveText('Help');
+    await tap(page, 4); await tap(page, 4);
+    await expect(active).toBeFocused();
     await expect(active).toHaveText('Help');
 
     // Square: the keyboard opens at once, Circle leaves it and stays in the chat.
@@ -185,12 +209,38 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     // The receiver answers while another tab is open. Quick words write the message, but never offered a name (#810).
     await select(page, '.full-chat', 'Message');
     await shot('words');
+    await page.evaluate(() => { document.documentElement.dataset.tvTextSize = '3'; });
+    await shot('words-large');
+    await page.evaluate(() => { document.documentElement.dataset.tvTextSize = '2'; });
     await select(page, '.pad-keyboard', 'thanks');
     await select(page, '.pad-keyboard', 'Follow me, please');
-    await tap(page, 9);
-    await expect(page.locator('.full-chat-input-row input')).toHaveValue('thanks Follow me, please');
-    await select(page, '.full-chat', 'Send');
+    // Circle closes the keyboard and keeps the text, each tab has its own, and R2 sends (#901).
+    const message = page.locator('.full-chat-input-row input');
+    await tap(page, 1);
+    await expect(page.locator('.pad-keyboard')).toHaveCount(0);
+    await expect(message).toHaveValue('thanks Follow me, please');
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveText('SendR2');
+    await shot('draft');
+    await tap(page, 4);
+    await expect(active).toHaveText('Help');
+    await expect(message).toHaveValue('');
+    await tap(page, 7); // Nothing to send here.
+    await expect(page.locator('.full-chat-messages .msg')).toHaveCount(0);
+    await tap(page, 5);
+    await expect(active).toHaveText('b');
+    await expect(message).toHaveValue('thanks Follow me, please');
+    await tap(page, 7);
     await expect(page.locator('.full-chat-messages')).toContainText('You: thanks Follow me, please');
+    await expect(message).toHaveValue('');
+    // The keyboard sends as well.
+    await select(page, '.full-chat', 'Message');
+    await select(page, '.pad-keyboard', 'ok');
+    await press(page, 6);
+    await shot('symbols');
+    await press(page, 6, false);
+    await tap(page, 7);
+    await expect(page.locator('.pad-keyboard')).toHaveCount(0);
+    await expect(page.locator('.full-chat-messages')).toContainText('You: ok');
     await tap(page, 4);
     await expect(active).toHaveText('Help');
     await page.evaluate(() => {

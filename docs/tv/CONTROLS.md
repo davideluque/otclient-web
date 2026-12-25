@@ -31,7 +31,7 @@ The family comes from the name the browser reports for the pad (its vendor: Sony
 If the app offers **Live server** and **Local server**, it opens the marked one after two seconds. Move with the D-pad or left stick to stop the countdown, then press ✕ (or OK on the remote).
 
 
-Press and release any button on the paired pad. On the login screen the most likely choice is already selected: the character you played last, or the first empty field. Move with the D-pad or left stick and press ✕ to select. On a field, press ✕ to open the character grid. Clicking a field with the remote or mouse gives it native text focus. Number fields open a number pad. The keyboard has the same buttons everywhere: ✕ types, □ deletes one character and everything after one second, holding L1 writes capitals and a double tap locks them, L2 changes between letters and symbols, R1 is a space where spaces are allowed, and holding R2 shows the password. Options is done, ○ cancels. △ is done as well; in the login it goes to the next field, and logs in after the password. Every one of these is also a key, so the D-pad and ✕ are enough. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. **Remember me on this TV** saves the account and password on the TV without encryption; anyone who uses it can play. Turning it off erases both. With a remembered login, and after every logout, the game goes straight to your characters. Below them, **Back to login** (or ○) opens an empty login page, where ○ leads back, and **Forget this login** erases what was saved. The selected character stands in the town behind the page once you have played it on this device.
+Press and release any button on the paired pad. On the login screen the most likely choice is already selected: the character you played last, or the first empty field. Move with the D-pad or left stick and press ✕ to select. On a field, press ✕ to open the on-screen keyboard. Clicking a field with the remote or mouse gives it native text focus. Number fields open a number pad. The keyboard is laid out like a real one, with **Done** where Enter is, and has the same buttons everywhere; each stands on its key. ✕ types, □ deletes one character and everything after one second (so does ✕ held on **Delete**), R1 is a space where spaces are allowed, and holding R2 shows the password. Capitals (L1) and symbols (L2) are there while you hold the button: the characters change on their keys and the selected key stays where it is. To keep them on, press ✕ on **Shift** or **Symbols**; the key stays lit until you press ✕ on it again. Options is done, ○ cancels. In the chat both keep the text, and R2 sends it. △ is done as well; in the login it goes to the next field, and logs in after the password. Every one of these is also a key, so the D-pad and ✕ are enough. Choose **Done** to return to the form. Select **Log in**, then your character. If the game server is full, its message and retry countdown appear. Press ✕ on **Cancel queue** to return to login, or wait to retry the same character. **Remember me on this TV** saves the account and password on the TV without encryption; anyone who uses it can play. Turning it off erases both. With a remembered login, and after every logout, the game goes straight to your characters. Below them, **Back to login** (or ○) opens an empty login page, where ○ leads back, and **Forget this login** erases what was saved. The selected character stands in the town behind the page once you have played it on this device.
 
 After an unexpected connection loss the game goes back to the same character by itself. **Connection lost** shows the reason, the attempt and a countdown. It tries at once, then after 1, 2, 4, 8 and every 15 seconds, for about two minutes.
 
@@ -154,15 +154,17 @@ Spell buttons keep casting while the NPC prompt is shown.
 
 The latest chat lines stay at the bottom left while you play: at most seven rows, above what R3 does. Lines that need more than four rows are shortened there; the full chat has them whole. **Settings → Display → Keep chat in view** turns this off: the lines then fade eight seconds after the last one.
 
-**Chat** in the game menu opens the full chat. Its channels and private chats are tabs at the top; a number on a tab counts what was said there since you last looked.
+**Chat** in the game menu opens the full chat. Its channels and private chats are tabs at the top. The open one is pressed in, with a yellow line; a number on a tab counts what was said there since you last looked.
 
 | In the full chat | Does |
 |---|---|
-| L1 / R1 | Previous / next tab |
+| L1 / R1 | Previous / next tab. After the last tab come **+** and **#**; it stops at both ends. Passing **+** or **#** opens nothing: ✕ does |
 | ✕ | Selects: a tab, the message field (opens the keyboard), Send |
+| R2 | Sends the text in the message field, from anywhere in the chat and from the keyboard. Does nothing when the field is empty |
+| ○ on the keyboard | Closes it. The text stays in the field, as with Done. Every tab keeps its own text until you send or delete it, or close the game |
 | △ on the tabs | Closes that channel or private chat. Default always stays |
-| □, or the **+** tab | Asks for a player's name and starts a private chat with them |
-| ✕ on a word above the letters | Where you say something, the keyboard starts with quick words (hi, bye, yes, no, thanks, ? …) and your saved phrases. ✕ adds one to the line, Options is Done |
-| **#** | Lists every channel, to open one or open a closed one again |
+| □, or ✕ on **+** | Asks for a player's name and starts a private chat with them |
+| ✕ on a word above the letters | Where you say something, the keyboard starts with quick words (hi, bye, yes, no, thanks, ? …) and your saved phrases. ✕ adds one to the line |
+| ✕ on **#** | Lists every channel, to open one or open a closed one again |
 | Right stick | Scrolls the messages. New ones do not pull you down while you read further up |
 | ○ | Goes back: from the name or the list to the chat, then to the game |

@@ -62,9 +62,9 @@ describe('createFullChatView', () => {
     const pad = (input: string) => view.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } }));
     const tab = (id: number) => document.querySelector<HTMLElement>(`[data-channel-id="${id}"]`)!;
 
-    pad('l1'); // Round the end to the last one.
-    expect(manager.activeChannelId).toBe(6);
-    pad('r1'); pad('r1');
+    pad('l1'); // The first one: nothing before it.
+    expect(manager.activeChannelId).toBe(0);
+    pad('r1');
     expect(manager.activeChannelId).toBe(5);
 
     pad('triangle'); // Not on the tabs.
@@ -88,6 +88,39 @@ describe('createFullChatView', () => {
     expect(view.el.classList.contains('open')).toBe(true);
     pad('back');
     expect(view.el.classList.contains('open')).toBe(false);
+    view.destroy();
+  });
+
+  it('goes on from the last tab to + and #, opens neither by passing, and stops at the ends (#900)', () => {
+    const manager = new ChatManager([{ id: 5, name: 'Trade' }]);
+    const view = createFullChatView(manager, new GameProtocol(), vi.fn(), document.body, {
+      channelActions: { requestList: vi.fn(), open: vi.fn(), openPrivate: vi.fn(), close: vi.fn() },
+    });
+    view.open();
+    const pad = (input: string) => view.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } }));
+    const at = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent;
+    const card = document.querySelector('.full-chat-card')!;
+    document.querySelector<HTMLElement>('[data-channel-id="0"]')!.focus();
+    const seen = [];
+    for (const button of ['r1', 'r1', 'r1', 'r1', 'l1', 'l1', 'l1', 'l1']) { pad(button); seen.push([at(), manager.activeChannelId]); }
+    expect(seen).toEqual([['Trade', 5], ['New private chat', 5], ['Channels', 5], ['Channels', 5],
+      ['New private chat', 5], ['Trade', 5], ['Default', 0], ['Default', 0]]);
+    expect(card.classList.contains('naming')).toBe(false);
+    expect(document.querySelector('.chat-channel-picker')).toBeNull();
+    // The open tab stays marked while + is only selected; the D-pad may have come here from any tab.
+    document.querySelector<HTMLElement>('.full-chat-new')!.focus();
+    expect(document.querySelector('.full-chat-tabs [aria-pressed=true]')?.textContent).toBe('Default');
+    pad('l1');
+    expect([at(), manager.activeChannelId]).toEqual(['Trade', 5]);
+    view.destroy();
+  });
+
+  it('stops at the last tab where there are no channels to open', () => {
+    const manager = new ChatManager([{ id: 5, name: 'Trade' }]);
+    const view = createFullChatView(manager, new GameProtocol(), vi.fn());
+    view.open();
+    for (let i = 0; i < 3; i++) view.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input: 'r1', repeat: false } }));
+    expect(manager.activeChannelId).toBe(5);
     view.destroy();
   });
 

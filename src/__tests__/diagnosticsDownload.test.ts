@@ -11,10 +11,19 @@ it('records warnings without displaying a persistent download link',async () => 
   expect(document.querySelector('a[download]')).toBeNull();
 });
 
+it.each(['Connection unavailable', 'Account login refused', 'Game login refused', 'Packet send failed'] as const)('records "%s" without offering a report', async (failure) => {
+  const diagnostics = await import('../lib/diagnostics');
+  diagnostics.recordFailure(failure);
+  diagnostics.enableDiagnosticsDownload();
+  diagnostics.recordFailure(failure);
+  expect(document.querySelector('[data-diagnostic-report]')).toBeNull();
+  expect(diagnostics.diagnosticsCount()).toBe(2);
+});
+
 it('can dismiss a failed start and clears the notice after recovery',async () => {
   const diagnostics = await import('../lib/diagnostics');
   diagnostics.enableDiagnosticsDownload();
-  diagnostics.recordFailure('Game login refused');
+  diagnostics.recordFailure('Asset loading failed');
   expect(document.querySelector('a[download]')).not.toBeNull();
   const dismiss = document.querySelector<HTMLButtonElement>('[aria-label="Dismiss diagnostics"]');
   expect(dismiss).not.toBeNull();

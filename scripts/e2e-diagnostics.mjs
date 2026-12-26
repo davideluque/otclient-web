@@ -47,7 +47,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
   });
 }
 
-test('controller can download and dismiss an account-server refusal without exposing its message',async ({page}) => {
+test('an account-server refusal offers no report, and records it without its message',async ({page}) => {
   for (const [filename,body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/'+filename,r=>r.fulfill({body}));
   }
@@ -59,16 +59,26 @@ test('controller can download and dismiss an account-server refusal without expo
   await page.getByLabel('Password',{exact:true}).fill('mock');
   await page.getByRole('button',{name:'Log in'}).click();
   await expect(page.locator('[data-role=error]')).toHaveText('Mock login refused.');
+  await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+  const text=await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).diagnosticsText());
+  expect(JSON.parse(text)).toContainEqual({level:'error',message:'Account login refused',time:expect.any(String)});
+  expect(text).not.toContain('Mock login refused');
+});
+
+test('controller can download and dismiss a report on the login page',async ({page}) => {
+  await page.addInitScript(fakeController);
+  await page.goto('/jamera.html?tv=1&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await expect.poll(()=>page.evaluate(()=>window.padPolls)).toBeGreaterThan(0);
+  await tap(page,9);
+  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
+  await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).recordFailure('Asset loading failed'));
   const link=page.getByRole('link',{name:'Save diagnostics'});
   await expect(link).toBeVisible();
   // A report must leave the parent login controls reachable without dismissing it.
+  await tap(page,13);
   await expect(page.getByRole('button',{name:'Edit Password'})).toBeFocused();
-  await tap(page,12);
-  await expect(page.getByRole('button',{name:'Edit Account number'})).toBeFocused();
   const [download]=await Promise.all([page.waitForEvent('download'),select(page,'.jamera-login','Save diagnostics')]);
-  const report=JSON.parse(await readFile(await download.path(),'utf8'));
-  expect(report).toContainEqual({level:'error',message:'Account login refused',time:expect.any(String)});
-  expect(JSON.stringify(report)).not.toContain('Mock login refused');
+  expect(await readFile(await download.path(),'utf8')).toContain('Asset loading failed');
   await tap(page,1);
   await expect(link).toHaveCount(0);
 });

@@ -16,28 +16,46 @@ export interface TileMenuHost {
 
 /** What the controller does in its own way: it goes on with bodies that are open already, and has its own aim. */
 export interface TileMenuWays {
-  use(position: WirePosition, tile: TileActions): void;
-  open(body: OpenableThing): void;
+  /** False when nothing could be opened. */
+  open(body: OpenableThing): boolean;
   /** Asks where a thing goes; absent while nothing can ask. */
   move?(item: FloorItem): void;
   /** Comes right after the uses of the tile. */
   talk?: ActionSheetAction | null;
 }
 
-/** What can be done with a creature. It may walk on while the menu is open, but not to another floor. */
-function creatureEntries({ world, combat, isMonster, party }: TileMenuHost, id: number): ActionSheetAction[] {
+/**
+ * An entry of a menu. The menu holds the item or the creature it was opened for, never only the place:
+ * `run` does something with that one alone, and returns false when it cannot. Then the player is told.
+ */
+const entry = ({ interactions }: TileMenuHost, label: string, run: () => boolean): ActionSheetAction =>
+  ({ label, onSelect: () => { if (!run()) interactions.tooLate(); } });
+
+/** What can be done with a creature. It may walk on while the menu is open, but not out of view or to another floor. */
+function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
+  const { world, combat, isMonster, party } = host;
   const entries: ActionSheetAction[] = [];
-  const still = () => world.getCreature(id)?.z === world.playerZ;
+  const still = (): boolean => {
+    const now = world.getCreature(id);
+    return !!now && now.z === world.playerZ && now.health > 0 && world.canSee(now);
+  };
   if (isMonster(id)) {
     const stop = combat.targetId === id;
-    entries.push({ label: stop ? 'Stop attack' : 'Attack', onSelect: () => {
+    entries.push(entry(host, stop ? 'Stop attack' : 'Attack', () => {
       // attackTarget toggles: read the attack state now, so Stop only stops and Attack only starts.
-      if ((combat.targetId === id) === stop && (stop || still())) combat.attackTarget(id);
-    } });
+      if ((combat.targetId === id) !== stop) return true;
+      if (!stop && !still()) return false;
+      combat.attackTarget(id);
+      return true;
+    }));
   }
-  entries.push({ label: 'Follow', onSelect: () => { if (still()) combat.followTarget(id); } });
+  entries.push(entry(host, 'Follow', () => still() && combat.followTarget(id)));
   const creature = world.getCreature(id);
-  if (party && creature) entries.push(...partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id))));
+  if (party && creature) {
+    for (const { label, onSelect } of partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id)))) {
+      entries.push(entry(host, label, () => { if (!still()) return false; onSelect(); return true; }));
+    }
+  }
   return entries;
 }
 
@@ -45,43 +63,45 @@ function creatureEntries({ world, combat, isMonster, party }: TileMenuHost, id: 
 export function tileEntries(host: TileMenuHost, position: WirePosition, tile: TileActions, ways: TileMenuWays): ActionSheetAction[] {
   const { interactions, party } = host;
   const entries: ActionSheetAction[] = [];
+  const { use, useWith, rotate, look } = tile.items ?? {};
+  const containers = tile.inReach ? interactions.containersOn(position) : [];
   if (tile.inReach && tile.use) {
-    const named = tile.useTarget;
-    entries.push({ label: tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'), onSelect: () => {
-      // Only the object the menu named: a moved corpse must not turn into eating what lay under it.
-      const now = interactions.describeTile(position).useTarget;
-      if (named && now?.thingId === named.thingId && now.stackPos === named.stackPos) ways.use(position, tile);
-    } });
+    const bag = tile.use === 'open' ? containers.find(thing => thing.item === use) : null;
+    entries.push(entry(host, tile.useVerb ?? (tile.use === 'open' ? 'Open' : 'Use'), () =>
+      bag ? ways.open(bag) : !!use && interactions.useTile(position, undefined, use)));
   }
   // The body that lies on a way up or down comes after that way.
-  const onLadder = tile.inReach ? tile.body : null;
-  const body = onLadder && interactions.containersOn(position).find(thing => thing.stackPos === onLadder.stackPos);
-  if (body) entries.push({ label: 'Open', onSelect: () => ways.open(body) });
+  const body = tile.body && containers.find(thing => thing.stackPos === tile.body!.stackPos);
+  if (body) entries.push(entry(host, 'Open', () => ways.open(body)));
   if (ways.talk) entries.push(ways.talk);
   if (tile.creatureId !== null) entries.push(...creatureEntries(host, tile.creatureId));
   const item = tile.canPickUp ? interactions.floorItem(position) : null;
   if (item) {
     const { move } = ways;
-    entries.push({ label: 'Pick up', onSelect: () => { interactions.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT)); } });
-    if (move) entries.push({ label: 'Move', onSelect: () => move(item) });
+    entries.push(entry(host, 'Pick up', () => interactions.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT))));
+    if (move) entries.push(entry(host, 'Move', () => {
+      if (interactions.floorItem(position)?.item !== item.item) return false;
+      move(item);
+      return true;
+    }));
   }
-  if (tile.canUseWith) entries.push({ label: 'Use with…', onSelect: () => { interactions.armTileUseWith(position); } });
-  if (tile.canRotate) entries.push({ label: 'Rotate', onSelect: () => { interactions.rotateTile(position); } });
+  if (tile.canUseWith) entries.push(entry(host, 'Use with…', () => !!useWith && interactions.armTileUseWith(position, useWith)));
+  if (tile.canRotate) entries.push(entry(host, 'Rotate', () => !!rotate && interactions.rotateTile(position, rotate)));
   if (party) entries.push(...partySheetActions(party, selfPartyActions(party)));
-  if (tile.canLook) entries.push({ label: 'Look', onSelect: () => { interactions.lookAtTile(position); } });
+  if (tile.canLook) entries.push(entry(host, 'Look', () =>
+    tile.creatureId !== null ? interactions.lookAtCreature(tile.creatureId) : !!look && interactions.lookAtTile(position, look)));
   return entries;
 }
 
-/** How the menu was asked for: by a finger that is still down, or with the right mouse button. */
-export interface TileMenuPress { by: 'finger' | 'mouse'; x: number; y: number }
+/** How the menu was asked for: by a finger (`pointer`) that is still down, or with the right mouse button. */
+export interface TileMenuPress { by: 'finger' | 'mouse'; x: number; y: number; pointer?: number }
 
 /** The menu for touch and mouse; null where there is nothing to do. */
 export function openTileMenu(host: TileMenuHost, position: WirePosition, press: TileMenuPress, itemName: (id: number) => string | null): ActionSheetHandle | null {
   const { world, interactions } = host;
   const tile = interactions.describeTile(position);
   const actions = tileEntries(host, position, tile, {
-    use: at => { interactions.useTile(at); },
-    open: body => { interactions.openThing(body, () => {}); },
+    open: body => interactions.openThing(body, () => {}),
     move: interactions.armMove,
   });
   if (!actions.length) return null;

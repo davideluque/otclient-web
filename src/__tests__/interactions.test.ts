@@ -173,7 +173,7 @@ describe('long-press pointer tracking', () => {
     touch('pointermove', 2, 90, 500);
     touch('pointerup', 2, 90, 500);
     vi.advanceTimersByTime(600);
-    expect(onMenu).toHaveBeenCalledExactlyOnceWith({ x: 100, y: 200, z: 7 }, { by: 'finger', x: 400, y: 300 });
+    expect(onMenu).toHaveBeenCalledExactlyOnceWith({ x: 100, y: 200, z: 7 }, { by: 'finger', x: 400, y: 300, pointer: 1 });
     expect(sent).toHaveLength(0);
     handle.destroy();
   });

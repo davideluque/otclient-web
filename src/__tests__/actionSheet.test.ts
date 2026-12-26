@@ -71,6 +71,31 @@ describe('a sheet opened by a finger that is still down', () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it('is not fooled by a second finger while the one that opened it is still down', () => {
+    const onSelect = vi.fn();
+    showActionSheet({ actions: [{ label: 'Attack', onSelect }], finger: { x: 5, y: 5, pointer: 1 } });
+    const pointer = (type: string, pointerId: number, isPrimary: boolean) =>
+      window.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary, pointerType: 'touch' }));
+    pointer('pointerdown', 2, false);
+    pointer('pointerup', 2, false);
+    pointer('pointerup', 1, true);
+    sheetButton('Attack').dispatchEvent(lift());
+    expect(onSelect).not.toHaveBeenCalled();
+    // Now also a finger that is not the first one, as with a thumb on the joystick.
+    pointer('pointerdown', 3, false);
+    sheetButton('Attack').dispatchEvent(lift());
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('leaves nothing listening behind when it closes', () => {
+    const added = vi.spyOn(window, 'addEventListener'), removed = vi.spyOn(window, 'removeEventListener');
+    box(100);
+    showActionSheet({ actions: [], finger: { x: 5, y: 500, pointer: 1 } }).close();
+    const left = added.mock.calls.filter(([type, run]) => !removed.mock.calls.some(([gone, same]) => gone === type && same === run));
+    expect(added.mock.calls.map(([type]) => type)).toContain('resize');
+    expect(left.map(([type]) => type)).toEqual([]);
+  });
+
   it.each([
     ['upright, low', 390, 844, { x: 200, y: 600 }, { bottom: '272px', maxHeight: '572px' }],
     ['upright, high', 390, 844, { x: 200, y: 400 }, { bottom: '0px', maxHeight: '416px' }],

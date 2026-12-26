@@ -9,19 +9,21 @@ afterEach(() => document.body.replaceChildren());
 
 const at = { x: 101, y: 100, z: 7 };
 const RAT = 42, SAM = 43, FRIEND = 5;
+const LADDER = { id: 9 }, BODY = { id: 8 };
 const everything: Partial<TileActions> = { use: 'use', useVerb: 'Climb', useTarget: { thingId: 9, stackPos: 1 }, body: { thingId: 8, stackPos: 2 },
-  canPickUp: true, canUseWith: true, canRotate: true, canLook: true };
+  canPickUp: true, canUseWith: true, canRotate: true, canLook: true,
+  items: { use: LADDER, useWith: LADDER, rotate: LADDER, look: LADDER } };
 
 function setup(tile: Partial<TileActions>, by: 'finger' | 'mouse' = 'finger') {
   const now: Partial<TileActions> = { inReach: true, creatureId: null, ...tile };
-  const item = { position: at, thingId: 8, stackPos: 2, count: 4, item: { id: 8 } };
+  const item = { position: at, thingId: 8, stackPos: 2, count: 4, item: BODY };
   const interactions = {
     describeTile: () => now, containersOn: () => [item], floorItem: () => now.canPickUp ? item : null,
-    useTile: vi.fn(), openThing: vi.fn(), moveFloorItem: vi.fn(), armMove: vi.fn(), armTileUseWith: vi.fn(), rotateTile: vi.fn(), lookAtTile: vi.fn(),
+    useTile: vi.fn(() => true), openThing: vi.fn(() => true), moveFloorItem: vi.fn(() => true), armMove: vi.fn(), tooLate: vi.fn(),
   };
-  const creature = { id: tile.creatureId, name: 'cave rat', z: 7 };
-  const world = { playerZ: 7, getCreature: () => creature } as unknown as GameWorld;
-  const combat = { targetId: 0, attackTarget: vi.fn(), followTarget: vi.fn() };
+  const creature = { id: tile.creatureId, name: 'cave rat', z: 7, health: 100 };
+  const world = { playerZ: 7, getCreature: () => creature, canSee: () => true } as unknown as GameWorld;
+  const combat = { targetId: 0, attackTarget: vi.fn(), followTarget: vi.fn(() => true) };
   const party = { party: { buildInvite: (id: number) => ['invite', id] }, isPlayerId: (id: number) => id === FRIEND, selfShield: () => undefined, send: vi.fn() };
   const host: TileMenuHost = { world, interactions: interactions as unknown as InteractionsHandle, combat, isMonster: id => id === RAT, party: party as unknown as PartyHost };
   const sheet = openTileMenu(host, at, { by, x: 1, y: 1 }, id => id === 8 ? 'dead rat' : null);
@@ -82,15 +84,16 @@ it('never stops an attack that began while the menu was open', () => {
   expect(t.combat.attackTarget).not.toHaveBeenCalled();
 });
 
-it('uses only the thing it named', () => {
+it('uses the very thing it named, and says when that is no longer possible', () => {
   const t = setup(everything);
   t.choose('Climb');
-  expect(t.interactions.useTile).toHaveBeenCalledExactlyOnceWith(at);
+  expect(t.interactions.useTile).toHaveBeenCalledExactlyOnceWith(at, undefined, LADDER);
+  expect(t.interactions.tooLate).not.toHaveBeenCalled();
   document.body.replaceChildren();
   const moved = setup(everything);
-  moved.now.useTarget = { thingId: 12, stackPos: 1 };
+  moved.interactions.useTile.mockReturnValue(false);
   moved.choose('Climb');
-  expect(moved.interactions.useTile).not.toHaveBeenCalled();
+  expect(moved.interactions.tooLate).toHaveBeenCalledOnce();
 });
 
 it('picks up and moves the whole pile it was opened on', () => {

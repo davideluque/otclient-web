@@ -1205,6 +1205,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           world, interactions: teardownInteractions, combat: teardownCombat,
           isMonster: client.getProtocol().creature.isMonsterId, party: makePartyHost(client, world),
         }, position, press, itemKinds.nameOf),
+        onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of

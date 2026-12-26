@@ -20,8 +20,8 @@ export interface ActionSheetOptions {
   parent?: HTMLElement;
   /** Runs once when the sheet goes away, however it closed (before a selected action runs). */
   onClose?(): void;
-  /** The finger that opened it and is still down: the sheet stays clear of it, and lifting it chooses nothing. */
-  finger?: { x: number; y: number };
+  /** The finger that opened it: the sheet stays clear of it, and lifting it chooses nothing. `pointer` while it is still down. */
+  finger?: { x: number; y: number; pointer?: number };
 }
 
 export interface ActionSheetHandle {
@@ -59,10 +59,13 @@ function ensureStyles(): void {
   document.head.appendChild(style);
 }
 
-/** A sheet at the bottom that would lie under the finger goes beside it on a wide screen, else above or below it. */
-function keepClear(sheet: HTMLElement, { x, y }: { x: number; y: number }): void {
+/**
+ * A sheet at the bottom that would lie under the finger goes beside it on a wide screen, else above or below it.
+ * Returns what to call when the sheet closes.
+ */
+function keepClear(sheet: HTMLElement, { x, y }: { x: number; y: number }): () => void {
   const box = sheet.getBoundingClientRect(), width = window.innerWidth, height = window.innerHeight;
-  if (x < box.left - FINGER_PX || x > box.right + FINGER_PX || y < box.top - FINGER_PX || y > box.bottom + FINGER_PX) return;
+  if (x < box.left - FINGER_PX || x > box.right + FINGER_PX || y < box.top - FINGER_PX || y > box.bottom + FINGER_PX) return () => {};
   const at = { top: 'auto', right: '0', bottom: '0', left: '0', width: 'auto', transform: 'none', maxHeight: '' };
   if (width > height) {
     if (x > width / 2) at.right = `${width - x + FINGER_PX}px`; else at.left = `${x + FINGER_PX}px`;
@@ -72,7 +75,9 @@ function keepClear(sheet: HTMLElement, { x, y }: { x: number; y: number }): void
   } else at.maxHeight = `${height - y - FINGER_PX}px`;
   Object.assign(sheet.style, at);
   // Turned, the screen has other sides: back to the bottom.
-  window.addEventListener('resize', () => { for (const side of Object.keys(at)) sheet.style[side as keyof typeof at] = ''; }, { once: true });
+  const turned = (): void => { for (const side of Object.keys(at)) sheet.style[side as keyof typeof at] = ''; };
+  window.addEventListener('resize', turned, { once: true });
+  return () => window.removeEventListener('resize', turned);
 }
 
 export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
@@ -90,10 +95,20 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     e.preventDefault();
     e.stopImmediatePropagation();
   };
-  const pressedAgain = (): void => backdrop.removeEventListener('click', lift, true);
+  const pointerEvents = ['pointerdown', 'pointerup', 'pointercancel'] as const;
+  let down = opts.finger?.pointer;
+  const onPointer = (e: PointerEvent): void => {
+    if (e.type !== 'pointerdown') { if (e.pointerId === down) down = undefined; return; }
+    // Another finger, while the one that opened the sheet is still down, changes nothing. A first finger means that all were up.
+    if (down === undefined || e.pointerType === 'touch' && e.isPrimary) stopGuard();
+  };
+  const stopGuard = (): void => {
+    backdrop.removeEventListener('click', lift, true);
+    for (const type of pointerEvents) window.removeEventListener(type, onPointer, true);
+  };
   if (opts.finger) {
     backdrop.addEventListener('click', lift, true);
-    window.addEventListener('pointerdown', pressedAgain, { capture: true, once: true });
+    for (const type of pointerEvents) window.addEventListener(type, onPointer, true);
   }
 
   // Escape closes too — matching the other overlays. The sheet is
@@ -104,9 +119,11 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
     close();
   };
   let open = true;
+  let stopClear = (): void => {};
   const close = (): void => {
     document.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('pointerdown', pressedAgain, true);
+    stopGuard();
+    stopClear();
     backdrop.remove();
     if (!open) return;
     open = false;
@@ -148,6 +165,6 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   });
 
   (opts.parent ?? document.body).appendChild(backdrop);
-  if (opts.finger) keepClear(sheet, opts.finger);
+  if (opts.finger) stopClear = keepClear(sheet, opts.finger);
   return { el: backdrop, close };
 }

@@ -234,6 +234,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   }
   function options(talk?: Talk) {
     armedKey = undefined; // a hold is not a tap
+    interactions.cancelArmed(); // What a finger or the mouse still had to aim.
     const target = aim();
     if (!target) return;
     const {position,tile,npcId} = target;
@@ -247,8 +248,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       talkEntry = {label:'Talk to ' + npc.name,onSelect:() => { if (canHear(npc.id)) talk({id:npc.id, name:npc.name}); }};
     }
     const entries = tileEntries({world, interactions, combat, isMonster, party}, position, tile, {
-      use: useOrResume,
-      open: body => { if (!resume?.(body)) interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body)); },
+      open: body => !!resume?.(body) || interactions.openThing(body,(id,itemId) => containerOpened?.(id,itemId,body)),
       move: mover ?? undefined,
       talk: talkEntry,
     });

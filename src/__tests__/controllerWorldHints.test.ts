@@ -17,8 +17,8 @@ function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = 
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const root = new Container();
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
-    getCreature: () => ({direction, z:7}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
-  const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
+    getCreature: () => ({direction, z:7, health:100}), canSee: () => true, getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
+  const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true, containersOn: () => [], cancelArmed() {}, tooLate() {} } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
     {nextMonster: () => null, attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
   function frame(now: number, held = false) {
@@ -174,16 +174,16 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const describe = (p: {x:number;y:number}) => ({inReach:true, use:null, canPickUp:false, canUseWith:false, canLook:true,
     creatureId:null, ...tiles[p.x + ',' + p.y]}) as TileActions;
   const useTile = vi.fn(() => true), lookAtTile = vi.fn(() => true), attackTarget = vi.fn(() => true);
-  const openThing = vi.fn(() => true);
+  const openThing = vi.fn(() => true), tooLate = vi.fn();
   const containersOn = (position: {x:number; y:number; z:number}) => { const {use, useTarget, body} = describe(position);
     return [use === 'open' ? useTarget : null, body].flatMap(thing => thing ? [{...thing, position, item:{id:thing.thingId}}] : []); };
-  const interactions = { describeTile: describe, useTile, lookAtTile, containersOn, openThing } as unknown as InteractionsHandle;
+  const interactions = { describeTile: describe, useTile, lookAtTile, containersOn, openThing, cancelArmed() {}, tooLate } as unknown as InteractionsHandle;
   const combat = {attackTarget, targetId, nextMonster: () => null};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
     combat as unknown as CombatBindingHandle, containerOpened, undefined, undefined, id => id === 5);
   const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, r3, false, now); };
   const at = (now: number) => clock.mockReturnValue(now);
-  return {controls, world, tiles, frame, at, useTile, lookAtTile, openThing, attackTarget, combat};
+  return {controls, world, tiles, frame, at, useTile, lookAtTile, openThing, tooLate, attackTarget, combat};
 }
 
 it('acts with the same decision the prompt names, for every kind of verb', () => {
@@ -313,6 +313,7 @@ it('a hold-menu Use does nothing once the object it named has changed', () => {
   t.world.tileRevision++;
   [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Open')!.click();
   expect(t.useTile).not.toHaveBeenCalled();
+  expect(t.tooLate).toHaveBeenCalledOnce();
   t.controls.destroy();
 });
 
@@ -460,7 +461,7 @@ it('names Open on a reachable corpse, and the hold only with a hold binding (#69
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
     getCreature: () => ({direction: 1}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
   const interactions = { describeTile: () => ({inReach:true, sceneryPrompt:true, use:'open', useVerb:'Open', creatureId:null}),
-    useTile: () => true } as unknown as InteractionsHandle;
+    useTile: () => true, containersOn: () => [], cancelArmed() {} } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(new Container(), world, interactions, () => false,
     {nextMonster: () => null, attackTarget: vi.fn(), followTarget: vi.fn()} as unknown as CombatBindingHandle, vi.fn(), () => false);
   expect(controls.update(true, withHold, false, 1000)).toBe('R3 · Open\nHold: more');

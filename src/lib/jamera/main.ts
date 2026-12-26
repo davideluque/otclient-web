@@ -1328,7 +1328,7 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
       },
       // Open at once, without asking the server: what is typed next must go nowhere else.
       message: name => { chat.manager.openPrivateChannel(name, true); chat.presentation.openQuick(true); },
-      trade: (id, name) => { inventory.show(); interactions.armPartner(id, name); },
+      trade: (id, name) => { inventory.show(); interactions.armPartner(id, name, () => inventory.visible); },
     },
   };
 }

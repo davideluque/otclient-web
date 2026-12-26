@@ -54,6 +54,7 @@ describe('crosshair (use-with) mode', () => {
     const liveWorld = {
       playerX: 100, playerY: 200, playerZ: 7, playerCreatureId: 1,
       getTile: () => tile,
+      canSee: () => true,
       getCreature: (id: number) => tile.creatures.find(c => c.id === id),
     } as unknown as GameWorld;
     const sent: number[][] = [];
@@ -166,7 +167,7 @@ describe('crosshair (use-with) mode', () => {
 
   it('a trade can begin with the player: the next carried item goes to them, once', () => {
     const playerId = 0x10203040, { handle, sent, tap, world } = mount();
-    vi.spyOn(world, 'getCreature').mockImplementation(id => id === playerId ? { id } as never : undefined);
+    vi.spyOn(world, 'getCreature').mockImplementation(id => id === playerId ? { id, z: 7, health: 100 } as never : undefined);
     expect(handle.offerItem(ropeFrom)).toBe(false);
     handle.armPartner(playerId, 'Alice');
     expect(hint()?.textContent).toContain('Choose an item to trade with Alice');

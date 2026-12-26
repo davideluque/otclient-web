@@ -68,6 +68,13 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await open('Other player');
     await choose('Trade…');
     await expect(page.locator('.use-with-hint')).toContainText('Choose an item to trade with Other player');
+    // Closing the inventory calls it off.
+    await press(page.getByRole('button',{name:'Close inventory'}));
+    await expect(page.locator('.use-with-hint')).toHaveCount(0);
+    await open('Other player');
+    await choose('Trade…');
+    await page.waitForTimeout(400);
+    await expect(page.locator('.use-with-hint')).toContainText('Choose an item to trade with Other player');
     await press(page.locator('.inventory-pane .slot.filled'));
     await press(page.locator('.container-pane .cell.filled').first());
     await expect.poll(() => packets('trade').length).toBe(1);

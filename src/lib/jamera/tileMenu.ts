@@ -4,7 +4,7 @@ import type { WirePosition } from '../net/common/types';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import type { CombatBindingHandle } from './combatBinding';
-import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from './interactions';
+import { inSight, type FloorItem, type InteractionsHandle, type OpenableThing, type TileActions } from './interactions';
 
 export interface TileMenuHost {
   world: GameWorld;
@@ -45,10 +45,8 @@ const entry = ({ interactions }: TileMenuHost, label: string, run: () => boolean
 function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
   const { world, combat, isMonster, party, people } = host;
   const entries: ActionSheetAction[] = [];
-  const still = (): boolean => {
-    const now = world.getCreature(id);
-    return !!now && now.z === world.playerZ && now.health > 0 && world.canSee(now);
-  };
+  const still = (): boolean => inSight(world, id);
+  const person = (label: string, run: () => void) => entries.push(entry(host, label, () => { if (!still()) return false; run(); return true; }));
   if (isMonster(id)) {
     const stop = combat.targetId === id;
     entries.push(entry(host, stop ? 'Stop attack' : 'Attack', () => {
@@ -60,15 +58,16 @@ function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
     }));
   }
   const creature = world.getCreature(id);
-  if (creature && people?.isNpc(id)) entries.push({ label: 'Talk', onSelect: () => people.talk({ id, name: creature.name }) });
+  if (creature && people?.isNpc(id)) person('Talk', () => people.talk({ id, name: creature.name }));
   entries.push(entry(host, 'Follow', () => still() && combat.followTarget(id)));
   if (party && creature) {
     for (const { label, onSelect } of partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id)))) {
-      entries.push(entry(host, label, () => { if (!still()) return false; onSelect(); return true; }));
+      person(label, onSelect);
     }
   }
   if (creature && people?.isPlayer(id)) {
-    entries.push({ label: 'Trade…', onSelect: () => people.trade(id, creature.name) });
+    person('Trade…', () => people.trade(id, creature.name));
+    // A message also reaches somebody who has left.
     entries.push({ label: 'Message', onSelect: () => people.message(creature.name) });
   }
   return entries;

@@ -17,6 +17,8 @@ export interface InventoryBindingHandle {
   readonly items: ReadonlyMap<number, Readonly<MapTileItem>>;
   subscribeItems(listener: () => void): () => void;
   show(): void;
+  /** On screen, and not hidden while a controller plays. */
+  readonly visible: boolean;
   /** Toggle pane visibility (wired to a game-menu entry). */
   toggle(): void;
   destroy(): void;
@@ -104,6 +106,7 @@ export function bindInventory(
       open = true;
       ensurePane().setVisible(open);
     },
+    get visible() { return open && (pane?.el.getClientRects().length ?? 0) > 0; },
     toggle: () => {
       open = !open;
       ensurePane().setVisible(open);

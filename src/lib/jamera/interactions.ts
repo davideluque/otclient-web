@@ -93,8 +93,8 @@ export interface InteractionsHandle {
   /** Arm trade mode: the next creature tap offers `from` to that player. */
   armTrade(from: ThingRef): void;
   cancelTrade(): void;
-  /** The other way round: the player is chosen, and the next carried item that is picked goes to them. */
-  armPartner(playerId: number, name: string): void;
+  /** The other way round: the player is chosen, and the next carried item that is picked goes to them, while `choosing` says that one can be picked. */
+  armPartner(playerId: number, name: string, choosing?: () => boolean): void;
   /** Offers a carried item to the player chosen before; false when nobody is. */
   offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
@@ -210,6 +210,12 @@ const MOVE_TOLERANCE_PX = 12;
 /** How long after a touch tap a (legacy, pointerType-less) synthesized
  *  click is still attributed to that tap and dropped. */
 const SYNTHESIZED_CLICK_MS = 500;
+
+/** Is this creature still there to do something with? The world also keeps the dead and those out of view for a moment. */
+export function inSight(world: GameWorld, id: number): boolean {
+  const creature = world.getCreature(id);
+  return !!creature && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature);
+}
 
 export function bindInteractions(
   client: GameClient,
@@ -764,7 +770,7 @@ export function bindInteractions(
   // Crosshair (use-with) mode: armed from an action sheet, consumed by
   // the next tap/click. A miss (empty tile) still disarms — the tap was
   // the player's one answer to "on what?".
-  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem } | { kind: 'partner'; playerId: number };
+  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem } | { kind: 'partner'; playerId: number; choosing(): boolean };
   let armed: Armed | null = null;
   let lastTouchTapAt = 0;
   let hint: HTMLElement | null = null;
@@ -775,15 +781,17 @@ export function bindInteractions(
    * What waits for a target, at its place now. Null when it lay on the floor and is gone, covered or out of reach,
    * as after a change of floor. The controller's own Move ends in the same way (moveAim.ts).
    */
-  function armedThing({ kind, from }: Armed): ThingRef | null {
+  function armedThing({ kind, from }: Exclude<Armed, { kind: 'partner' }>): ThingRef | null {
     if (kind === 'trade' || from.position.x === 0xffff) return from; // Carried.
     const now = kind === 'move' ? pickupItem(from.position) : tileUseWithSource(from.position);
     return now?.item === (from as Partial<TileThing>).item ? now : null;
   }
   function checkArmed(): void {
-    if (!armed || armedThing(armed)) return;
+    if (!armed || (armed.kind === 'partner' ? armed.choosing() && inSight(world, armed.playerId) : armedThing(armed))) return;
+    // Whoever closed the inventory knows that the trade is off.
+    const closed = armed.kind === 'partner' && !armed.choosing();
     disarm();
-    tooLate();
+    if (!closed) tooLate();
   }
 
   function disarm(): void {
@@ -819,13 +827,14 @@ export function bindInteractions(
   const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from }, 'Tap a player to trade…', 'Cancel trade');
   const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
 
-  const armPartner = (playerId: number, name: string): void => arm({ kind: 'partner', playerId }, `Choose an item to trade with ${name}…`, 'Cancel trade');
+  const armPartner = (playerId: number, name: string, choosing = () => true): void => arm({ kind: 'partner', playerId, choosing }, `Choose an item to trade with ${name}…`, 'Cancel trade');
 
   function offerItem(from: ThingRef): boolean {
+    checkArmed();
     if (armed?.kind !== 'partner') return false;
     const { playerId } = armed;
     disarm();
-    if (world.getCreature(playerId)) send(protocol.actions.buildRequestTrade(from.position, from.thingId, from.stackPos, playerId));
+    send(protocol.actions.buildRequestTrade(from.position, from.thingId, from.stackPos, playerId));
     return true;
   }
 

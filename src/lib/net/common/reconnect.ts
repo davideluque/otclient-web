@@ -4,10 +4,11 @@
 /**
  * What a refusal from the server means for an automatic retry.
  * 'later': it passes by itself (the old session is still being saved).
+ * 'turnedAway': too many tries or connections for now. A first login waits for the player, a lost game keeps trying, slowly.
  * 'blocked': trying again now makes it worse; the player decides when.
  * 'final': only the player can fix it (wrong password, ban).
  */
-export type RefusalKind = 'later' | 'blocked' | 'final';
+export type RefusalKind = 'later' | 'turnedAway' | 'blocked' | 'final';
 
 /** Sort a version's refusal texts by their first line; servers break some of them over two. */
 export function refusalClassifier(temporary: readonly string[], block: string): (message: string) => RefusalKind {
@@ -23,8 +24,6 @@ export interface ConnectionFailure {
   readonly text: string;
   /** Set when the server or proxy answered and said no. */
   readonly refusal?: RefusalKind;
-  /** Turned away at a connection limit: a first login waits for the player, a lost game keeps trying. */
-  readonly turnedAway?: true;
 }
 
 /**
@@ -38,7 +37,7 @@ export function describeClose(code: number, reason = ''): ConnectionFailure | nu
     case 1012: return { text: 'The server is restarting.', refusal: 'later' };
     case 1013: return {
       text: reason ? `${reason[0].toUpperCase()}${reason.slice(1)}.` : 'Too many connections to the server right now.',
-      refusal: 'later', turnedAway: true,
+      refusal: 'turnedAway',
     };
     default: return null;
   }
@@ -46,6 +45,8 @@ export function describeClose(code: number, reason = ''): ConnectionFailure | nu
 
 const DELAYS_MS = [0, 1000, 2000, 4000, 8000];
 const MAX_DELAY_MS = 15_000;
+/** At a limit, a quick try is only refused again. */
+const TURNED_AWAY_DELAY_MS = 5000;
 /** Wait before the next attempt, after `failed` attempts of the same interruption. */
 export function reconnectDelay(failed: number): number {
   return DELAYS_MS[failed] ?? MAX_DELAY_MS;
@@ -95,6 +96,8 @@ export function createReconnector(options: ReconnectorOptions) {
   let startedAt: number | null = null;
   let enteredAt = 0;
   let dueAt = 0;
+  /** No attempt of our own before this: the last one was turned away at a limit. */
+  let notBefore = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function changed(): void {
@@ -116,7 +119,7 @@ export function createReconnector(options: ReconnectorOptions) {
   const outsideWindow = (at: number) => at - (startedAt ?? at) > RECONNECT_WINDOW_MS;
   function schedule(): void {
     if (options.idleMs() > AWAY_MS) { stop('away'); return; }
-    dueAt = now() + reconnectDelay(failures);
+    dueAt = Math.max(notBefore, now() + reconnectDelay(failures));
     if (outsideWindow(dueAt)) { stop('exhausted'); return; }
     phase = 'waiting';
     stopped = null;
@@ -161,7 +164,10 @@ export function createReconnector(options: ReconnectorOptions) {
       clearTimeout(timer);
       failures++;
       if (refusal === 'blocked') stop('blocked');
-      else schedule();
+      else {
+        if (refusal === 'turnedAway') notBefore = now() + TURNED_AWAY_DELAY_MS;
+        schedule();
+      }
     },
     entered(): void {
       clearTimeout(timer);
@@ -181,7 +187,11 @@ export function createReconnector(options: ReconnectorOptions) {
       if (phase !== 'waiting' && (phase !== 'stopped' || stopped === 'blocked')) return;
       if (options.idleMs() > AWAY_MS) { stop('away'); return; }
       fresh();
-      begin();
+      if (now() >= notBefore) { begin(); return; }
+      phase = 'waiting';
+      stopped = null;
+      dueAt = notBefore;
+      tick();
     },
     /** The attempt reached its next step: the server gets the full time again. */
     progress(): void {

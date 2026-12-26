@@ -31,6 +31,8 @@ async function gateLogins(page) {
   return gate;
 }
 const LIMIT = { code: 1013, reason: 'too many logins, wait a minute' };
+/** Tried again after 0, 1, 2, 4 and 8 seconds; at a limit at least 5 seconds lie between two tries. */
+const RESTARTING = { code: 1012, reason: '' };
 const lost = page => page.getByRole('group', { name: 'Connection lost' });
 const inGame = page => expect(page.locator('.jamera-login')).toBeHidden();
 /** The controller cannot leave the message for its first moment. */
@@ -154,7 +156,7 @@ test('a controller alone waits, tries now, returns to login and stays logged out
   await enter(page,'46804',true);
   await page.waitForFunction(() => window.padPolls > 2);
   await tap(page,10);
-  gate.mode = LIMIT;
+  gate.mode = RESTARTING;
   // Back pressed as the connection drops belongs to the game. Pressed by the
   // page itself: a slow test machine would come after the moment for that.
   await page.evaluate(() => {
@@ -222,7 +224,7 @@ test.describe('touchscreen', () => {
     const gate = await gateLogins(page);
     await page.addInitScript(fakeController);
     await enter(page,'46807',false,true);
-    gate.mode = LIMIT;
+    gate.mode = RESTARTING;
     await page.evaluate(() => window.dropMockSession());
     await expect(lost(page)).toContainText(/Reconnecting in \d+ s \(attempt 4\)/, {timeout:9000});
     gate.mode = 'pass';

@@ -1,5 +1,7 @@
 import { diagnosticsCount } from '../lib/diagnostics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveProtocolProfile } from '../lib/net/createProtocol';
+import { InputPacket } from '../lib/net/common/InputPacket';
 import { GameClient } from '../lib/net/common/GameClient';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { JameraGameProtocol } from '../lib/net/7.6/jamera/JameraGameProtocol';
@@ -56,7 +58,7 @@ describe('why the connection ended', () => {
   it('keeps the proxy close code of a refused game login', async () => {
     const { client, socket, events } = await enter(new GameProtocol());
     socket.onclose?.({ code: 1013, reason: 'limit' });
-    expect(client.failure).toMatchObject({ refusal: 'later' });
+    expect(client.failure).toMatchObject({ refusal: 'turnedAway' });
     expect(events.onLoginError).toHaveBeenCalledWith(client.failure!.text);
   });
 
@@ -106,7 +108,7 @@ describe('too many tries', () => {
   it('shows the wait the proxy names when it turns a login away', async () => {
     const { client, socket } = await refusedLogin(new GameProtocol());
     socket.onclose?.({ code: 1013, reason: 'too many logins, wait a minute' });
-    expect(client.failure).toEqual({ text: 'Too many logins, wait a minute.', refusal: 'later', turnedAway: true });
+    expect(client.failure).toEqual({ text: 'Too many logins, wait a minute.', refusal: 'turnedAway' });
   });
 });
 
@@ -142,6 +144,33 @@ describe('8.6 refusals', () => {
     expect(classifyRefusal('Too many failed login attempts. Please try again later.')).toBe('blocked');
     expect(classifyRefusal('Account name or password is not correct.')).toBe('final');
     expect(classifyRefusal('Your account has been banned until tomorrow.')).toBe('final');
+  });
+});
+
+describe('refusals of the Canary server', () => {
+  const canary = resolveProtocolProfile('860-canary').createGameProtocol().login.classifyRefusal!;
+  const TOO_OFTEN = 'Too many login attempts for this account. Please wait a few seconds and try again.';
+
+  it('knows its limit for each account, which the other 8.60 server does not have', () => {
+    expect(canary(TOO_OFTEN)).toBe('turnedAway');
+    expect(classifyRefusal(TOO_OFTEN)).toBe('final');
+  });
+  it('shows that text from the login port and from the game port', async () => {
+    const profile = () => resolveProtocolProfile('860-canary').createGameProtocol();
+    const read = profile().login;
+    const packet = (...bytes: number[]) => new InputPacket(new Uint8Array(bytes).buffer);
+    const refused = read.parseLoginResponse(packet(0x0b, ...text(TOO_OFTEN)));
+    expect(read.isLoginError(refused) && refused.message).toBe(TOO_OFTEN);
+    expect(read.readGameLoginRefusal(packet(0x14, ...text(TOO_OFTEN)))).toBe(TOO_OFTEN);
+  });
+  it('knows that the lost character is still online, whatever number of characters it allows', () => {
+    expect(canary('You may only login with 1 character\nof your account at the same time.')).toBe('later');
+    expect(canary('You may only login with 2 characters\nof your account at the same time.')).toBe('later');
+  });
+  it('sorts everything else as 8.60 does', () => {
+    expect(canary('The game is just going down.\nPlease try again later.')).toBe('later');
+    expect(canary('Your character has been namelocked.')).toBe('final');
+    expect(canary('You can only have one character from your account outside of a protection zone.')).toBe('final');
   });
 });
 

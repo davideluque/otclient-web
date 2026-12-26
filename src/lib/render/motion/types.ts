@@ -26,6 +26,6 @@ export interface PlaybackSample {
 
 export interface PlaybackState extends RenderPos {
   moving: boolean;
-  /** Direction of the step being drawn, while newer steps wait behind it. */
+  /** Where the creature looks during a glide. Without it, the world's current direction counts. */
   facing?: number;
 }

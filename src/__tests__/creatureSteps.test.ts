@@ -137,11 +137,22 @@ describe('other creatures walk tile by tile', () => {
     expect(down.length * FRAME_MS).toBeGreaterThan(0.7 * 700);
   });
 
+  it('a single step looks where it goes until it ends, whatever the server turns the creature to meanwhile (#451)', () => {
+    for (const [x, y, way] of [[-1, 0, 3], [0, -1, 0], [1, 0, 1], [0, 1, 2]] as const) {
+      const frames = draw([{ at: 1000, x, y, stepMs: 700 }]);
+      const moving = frames.filter((f) => f.moving);
+      expect(moving.length * FRAME_MS).toBeGreaterThan(650);
+      expect(new Set(moving.map((f) => f.facing))).toEqual(new Set([way]));
+      expect(frames[frames.length - 1].facing).toBeUndefined(); // Standing still: as the server says.
+    }
+  });
+
   it('a real diagonal is one glide over the longer time', () => {
     const stepMs = expectedStepMs(134, 150, true, 3);
     const moving = draw([{ at: 1000, x: 1, y: 1, stepMs }]).filter((f) => f.moving);
     expect(moving.length * FRAME_MS).toBeCloseTo(3357, -2);
     for (const f of moving) expect(f.x).toBeCloseTo(f.y, 5);
+    expect(new Set(moving.map((f) => f.facing))).toEqual(new Set([1])); // Tibia has no diagonal looks: to the side.
   });
 
   it('a speed change mid-walk only affects the steps after it', () => {
@@ -163,6 +174,7 @@ describe('other creatures walk tile by tile', () => {
     expect(tilesVisited(frames)).toEqual(['0,0', '1,0', '1,-1']);
     expect(topSpeed(frames)).toBeLessThanOrEqual(1000 / (0.75 * STEP_MS) + 0.01);
     expect(diagonalFrames(frames)).toEqual([]);
+    expect(new Set(frames.filter((f) => f.moving && f.y < 0).map((f) => f.facing))).toEqual(new Set([0]));
   });
 
   it('a floor change shows the new floor at once, also with steps waiting', () => {
@@ -170,12 +182,16 @@ describe('other creatures walk tile by tile', () => {
       { at: 1000, x: 1, y: 0, stepMs: 700 }, { at: 1001, x: 2, y: 0, stepMs: 700 },
       { at: 1500, x: 3, y: 1, z: 6, stepMs: 700 },
     ]);
-    expect(frames.find(({ t }) => t >= 1500)).toMatchObject({ x: 3, y: 1, moving: false });
+    const there = frames.find(({ t }) => t >= 1500);
+    expect(there).toMatchObject({ x: 3, y: 1, moving: false });
+    expect(there?.facing).toBeUndefined();
   });
 
   it('a teleport snaps without gliding', () => {
     const frames = draw([{ at: 1000, x: 1, y: 0, stepMs: 700 }, { at: 1100, x: 9, y: 4, stepMs: 700 }]);
-    expect(frames.find(({ t }) => t >= 1100 + RENDER_DELAY_MS)).toMatchObject({ x: 9, y: 4, moving: false });
+    const there = frames.find(({ t }) => t >= 1100 + RENDER_DELAY_MS);
+    expect(there).toMatchObject({ x: 9, y: 4, moving: false });
+    expect(there?.facing).toBeUndefined();
   });
 
   it('a teleport drops the waiting steps, and the next step glides from it at once', () => {

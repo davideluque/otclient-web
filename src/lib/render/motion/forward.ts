@@ -113,6 +113,7 @@ export function forwardStateAt(
   if (b.stepMs === 0 || !isGlide(a, b)) return { x: b.x, y: b.y, moving: false };
   const u = Math.min(1, (t - startOf(b)) / (b.stepMs ?? STEP_GLIDE_DEFAULT_MS));
   const state: PlaybackState = { x: a.x + dx * u, y: a.y + dy * u, moving: u < 1 };
-  if (state.moving && i + 1 < samples.length) state.facing = directionFromStepDelta(dx, dy, 0);
+  // The server may turn the creature to its target while this step is still drawn: it turns when the step ends.
+  if (state.moving) state.facing = directionFromStepDelta(dx, dy, 0);
   return state;
 }

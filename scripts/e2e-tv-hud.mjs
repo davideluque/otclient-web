@@ -144,24 +144,26 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await hear(page, ...stats({hp:171, max:445, level:60, percent:37, mana:62, maxMana:1420}));
     await page.waitForTimeout(1200);
     await expect(page.locator('.hud-danger')).toBeHidden();
-    // The bar drops at once; what was lost stays in view for a moment. That moment is held still here: a slow machine can miss it.
-    await page.evaluate(() => {
-      document.querySelector('.hud .hp .trail').addEventListener('transitionrun', event => {
-        window.heldTrail = event.target.getAnimations()[0];
-        window.heldTrail.pause();
-        window.heldTrail.currentTime = 0;
-      }, {once:true});
-    });
+    // The bar drops at once; what was lost stays in view for a moment. That moment is held still here, and made so long
+    // that a slow machine cannot miss it: one frame there can take longer than the whole of it.
+    await page.evaluate(() => { document.querySelector('.hud .hp .trail').style.transitionDuration = '100s'; });
     await hear(page, ...stats({hp:97, max:445, level:60, percent:37, mana:62, maxMana:1420}));
     await icons(1 | 128);
     const wide = part => page.locator('.hud .hp ' + part).evaluate(el => el.getBoundingClientRect().width);
-    await page.waitForFunction(() => window.heldTrail);
+    await page.waitForFunction(() => {
+      const [animation] = document.querySelector('.hud .hp .trail').getAnimations();
+      if (!animation) return false;
+      animation.pause();
+      animation.currentTime = 0;
+      window.heldTrail = animation;
+      return true;
+    });
     await expect.poll(async () => await wide('.trail') - await wide('.fill')).toBeGreaterThan(10);
     expect(await page.evaluate(() => window.heldTrail.effect.getTiming().delay)).toBeGreaterThanOrEqual(300);
     await expect(page.locator('.hud-heart')).toBeVisible();
     await expect(page.locator('.hud-danger')).toBeVisible();
     await shot('status-low');
-    await page.evaluate(() => window.heldTrail.play());
+    await page.evaluate(() => window.heldTrail.finish());
     await expect.poll(async () => Math.abs(await wide('.trail') - await wide('.fill'))).toBeLessThan(1);
     await expect(chip.locator('b').first()).toBeHidden({timeout:4000});
     await shot('status-icons');

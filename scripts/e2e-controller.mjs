@@ -139,7 +139,7 @@ test('Options closes the game menu from a nested surface', async ({page}) => {
   // The spell picker steps back to its slot grid first; Options must still close everything.
   await tap(page,9);
   await select(page,'.game-menu-pane.open','Hotkeys');
-  await select(page,'[data-pad-dialog]','Base ✕: exura');
+  await select(page,'[data-pad-dialog]','✕: Light Healing');
   await expect(page.getByRole('heading',{name:'Hotkey for ✕'})).toBeVisible();
   await tap(page,9);
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
@@ -602,7 +602,7 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   await fallbackSession(page);
   await openMenu(page);
   await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
-  await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
+  await page.getByRole('button',{name:'✕: Light Healing',exact:true}).click();
   await page.getByRole('tab',{name:'Actions'}).click();
   await page.getByRole('button',{name:'Next target',exact:true}).click();
   await tap(page,1);
@@ -712,11 +712,12 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   await fallbackSession(page);
   await openMenu(page);
   await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
-  await page.getByRole('button',{name:'Sticks and touchpad'}).click();
+  await page.locator('[data-spot=stick]').click(); // Chooses it; the second click opens it.
+  await page.locator('[data-spot=stick]').click();
   await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
   await page.getByRole('tab',{name:'Actions'}).click();
   await page.getByRole('button',{name:'Next target',exact:true}).click();
-  await tap(page,1); await tap(page,1); // Sticks and touchpad → slots → game.
+  await tap(page,1); await tap(page,1); // Right stick → Hotkeys → game.
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   // Release any UI-mode input and sample one neutral gameplay frame first.
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

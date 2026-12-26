@@ -6,6 +6,9 @@ import { loadBindings, loadLootButton, saveBindings, saveLootButton, loadRepeatS
 beforeEach(() => localStorage.clear());
 afterEach(() => document.body.replaceChildren());
 const tab = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role=tab]')).find(b => b.textContent === label)!.click();
+/** A slot of the set in view: 0 to 5, in the order of the HUD. */
+const spot = (name: number | string) => document.querySelector<HTMLElement>(`[data-spot="${name}"]`)!;
+const showSet = (set: number) => document.querySelectorAll<HTMLElement>('.pad-set')[set].click();
 const choose2 = (label: string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent === label)!.click();
 const choose = (title: string) => Array.from(document.querySelectorAll<HTMLElement>('.pad-choice')).find(b => b.querySelector('span:last-child')?.firstChild?.textContent === title)!.click();
 
@@ -13,13 +16,14 @@ it('assigns and clears one later-layer slot without changing the others', () => 
   const words = loadBindings();
   const change = vi.fn();
   const editor = openBindings(words,change);
-  const pick = (label: string) => Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === label)!.click();
-  editor.el.querySelectorAll('button')[23].click();
+  const pick = (label: string) => editor.el.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!.click();
+  showSet(3);
+  spot(23).click();
   tab('Healing');
   choose('Light Healing');
   expect(words[23]).toBe('exura');
-  editor.el.querySelectorAll('button')[23].click();
-  pick('Clear slot');
+  expect(document.activeElement).toBe(spot(23)); // Back at the button, in its set.
+  pick('Clear');
   expect(words[23]).toBe('');
   expect(change).toHaveBeenCalledTimes(2);
   editor.close();
@@ -28,11 +32,11 @@ it('assigns and clears one later-layer slot without changing the others', () => 
 it('clicking the picker Back hint returns to the slots without changing the hotkey', () => {
   const change = vi.fn();
   const editor = openBindings(loadBindings(), change);
-  editor.el.querySelector('button')!.click();
+  spot(0).click();
   const back = editor.el.querySelectorAll<HTMLElement>('.gp-hints span:not(.gp-key)')[1];
   expect(back.textContent).toBe('Back');
   back.click();
-  expect(editor.el.querySelector('.pad-slots')).not.toBeNull();
+  expect(editor.el.querySelector('.pad-map')).not.toBeNull();
   expect(editor.el.querySelector('[role=tablist]')).toBeNull();
   expect(change).not.toHaveBeenCalled();
   editor.close();
@@ -43,16 +47,16 @@ it('asks who a spell is for, and saves the name with it', () => {
   const editor = openBindings(words,change);
   const names = () => document.querySelector<HTMLElement>('.pad-names')!;
   const press = (label: string) => Array.from(names().querySelectorAll('button')).find(b => b.textContent === label)!.click();
-  editor.el.querySelector('button')!.click();
+  spot(0).click();
   tab('Healing'); choose('Heal Friend');
   expect(change).not.toHaveBeenCalled();
   names().querySelector('input')!.value = ' Best "Friend" ';
   press('Use this name');
   expect(words[0]).toBe('exura sio "Best Friend"');
-  editor.el.querySelector('button')!.click();
+  spot(0).click();
   tab('Healing'); choose('Heal Friend'); press('Ask me each time');
   expect(words[0]).toBe('exura sio "?"');
-  editor.el.querySelector('button')!.click();
+  spot(0).click();
   tab('Support'); choose('Levitate'); press('Up');
   expect(words[0]).toBe('exani hur "up"');
   editor.close();
@@ -60,32 +64,32 @@ it('asks who a spell is for, and saves the name with it', () => {
 
 it('lets another button loot, remembered for each character (#766)', () => {
   const words = loadBindings();
-  const editor = openBindings(words, () => {}, false, undefined, undefined, undefined, null,
-    { get: () => loadLootButton('knight'), set: button => saveLootButton(button, 'knight') });
+  const editor = openBindings(words, () => {},
+    { loot: { get: () => loadLootButton('knight'), set: button => saveLootButton(button, 'knight') } });
   choose2('Loot button: Bottom');
   expect(document.activeElement?.textContent).toBe('Bottom');
   choose2('R2');
-  expect(document.activeElement).toBe(editor.el.querySelector('.pad-slots button'));
+  expect(document.activeElement).toBe(spot(0));
   expect([loadLootButton('knight'), loadLootButton('druid')]).toEqual(['r2', 'cross']);
   choose2('Loot button: R2');
-  expect(document.querySelector('[aria-pressed=true]')?.textContent).toBe('R2');
+  expect(document.querySelector('.pad-actions [aria-pressed=true]')?.textContent).toBe('R2');
   editor.close();
 });
 
 it('keeps a text of my own with its short name, and never repeats it', () => {
   const words = loadBindings(), repeat = loadRepeatSlots().fill(true);
-  const editor = openBindings(words, () => {}, false, repeat);
-  editor.el.querySelector('button')!.click();
+  const editor = openBindings(words, () => {}, { repeatSlots: repeat });
+  spot(0).click();
   tab('Custom');
   const [said, label] = editor.el.querySelectorAll('input');
   said.value = 'Follow me | now'; label.value = 'Come';
   choose2('Use this text');
   expect(words[0]).toBe('say:Come|Follow me | now');
   expect(repeat.slice(0, 2)).toEqual([false, true]);
-  expect(editor.el.querySelector('.pad-slots button')?.textContent).toBe('Come');
-  editor.el.querySelector('button')!.click();
-  expect(editor.el.querySelector('input')?.value).toBe('Follow me | now');
+  expect(spot(0).getAttribute('aria-label')).toBe('Bottom: Come');
   expect(editor.el.textContent).not.toContain('Repeat while held');
+  spot(0).click();
+  expect(editor.el.querySelector('input')?.value).toBe('Follow me | now');
   editor.close();
 });
 
@@ -93,11 +97,13 @@ it('persists repeat for one slot and leaves the other 23 off', () => {
   localStorage.clear();
   const repeat = loadRepeatSlots();
   expect(repeat).toEqual(Array(24).fill(false));
-  const editor = openBindings(loadBindings(),() => saveRepeatSlots(repeat),false,repeat);
-  editor.el.querySelectorAll('button')[12].click();
-  const toggle = editor.el.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
-  toggle.click();
-  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  const editor = openBindings(Array<string>(24).fill('exori'),() => saveRepeatSlots(repeat),{ repeatSlots: repeat });
+  showSet(2);
+  spot(12).focus();
+  const toggle = () => editor.el.querySelector<HTMLButtonElement>('.pad-card [aria-pressed]')!;
+  expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  toggle().click();
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
   expect(loadRepeatSlots().map((on,i) => on ? i : -1).filter(i => i >= 0)).toEqual([12]);
   editor.close();
   localStorage.clear();
@@ -108,7 +114,7 @@ it('assigns a named action to one slot without losing other saved spells', () =>
   const bindings = loadBindings();
   bindings[23] = 'exori';
   const editor = openBindings(bindings, () => saveBindings(bindings));
-  editor.el.querySelector('button')!.click();
+  spot(0).click();
   tab('Actions');
   choose('Next target');
   const saved = loadBindings();
@@ -116,25 +122,99 @@ it('assigns a named action to one slot without losing other saved spells', () =>
   expect(saved[0]).toBe('action:next');
   editor.close();
 
-  const sheet = openBindings(saved, () => {}, true);
-  expect(sheet.el.querySelector('button')?.textContent).toContain('Next target');
-  sheet.close();
   localStorage.clear();
 });
 
 it('offers the quick phrases in the slot and stick pickers', () => {
   const words = Array<string>(24).fill('');
   const gestures = defaultGestures(false);
-  const editor = openBindings(words, () => {}, false, undefined, gestures);
-  editor.el.querySelectorAll('button')[4].click();
+  const editor = openBindings(words, () => {}, { gestures });
+  spot(4).click();
   tab('Actions');
   choose('Quick phrases');
   expect(words[4]).toBe('action:quick-chat');
-  expect(editor.el.querySelectorAll('button')[4].textContent).toBe('Quick phrases');
-  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Sticks and touchpad')!.click();
-  Array.from(editor.el.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Touchpad Press · Inventory')!.click();
+  expect(spot(4).getAttribute('aria-label')).toBe('R1: Quick phrases');
+  spot('touchpad').focus();
+  spot('touchpad').click(); // Goes on to what a press and a hold do.
+  expect((document.activeElement as HTMLElement).textContent).toBe('Press: Inventory');
+  (document.activeElement as HTMLElement).click();
   tab('Actions');
   choose('Quick phrases');
   expect(gestures.touchpad.press).toBe('action:quick-chat');
   editor.close();
+});
+
+/** The page as the controller sees it: loaded from storage nothing, everything on it given here. */
+function page(words = ['exura', 'exori', 'action:next', ...Array<string>(21).fill('')]) {
+  const repeatSlots = Array<boolean>(24).fill(false), gestures = defaultGestures(false), change = vi.fn();
+  const editor = openBindings(words, change, { repeatSlots, gestures });
+  const press = (input: string) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } }));
+  const hold = (layer: number) => editor.el.dispatchEvent(new CustomEvent('pad-layer', { detail: layer }));
+  const card = () => editor.el.querySelector('.pad-card')!.textContent;
+  return { editor, words, repeatSlots, gestures, change, press, hold, card };
+}
+
+it('shows the set that is held, and the first one again when L1 or L2 is let go (#966)', () => {
+  const t = page();
+  t.words[12] = 'exevo gran mas vis';
+  expect(document.activeElement).toBe(spot(0));
+  t.hold(2);
+  expect(document.activeElement).toBe(spot(12));
+  expect(spot(12).getAttribute('aria-label')).toContain('L2 + Bottom: ');
+  expect(t.card()).toContain('exevo gran mas vis');
+  expect(spot(0)).toBeNull();
+  t.hold(0);
+  expect(document.activeElement).toBe(spot(0));
+  t.editor.close();
+});
+
+it('clears with Square and repeats with Triangle, only where that means something (#966)', () => {
+  const t = page();
+  t.press('triangle');
+  expect(t.repeatSlots[0]).toBe(true);
+  expect(spot(0).getAttribute('aria-label')).toContain('repeats');
+  t.press('square');
+  expect([t.words[0], t.repeatSlots[0]]).toEqual(['', false]);
+  expect(document.activeElement).toBe(spot(0));
+  expect(spot(0).classList.contains('empty')).toBe(true);
+  t.press('square'); t.press('triangle');
+  expect(t.repeatSlots[0]).toBe(false);
+  expect(t.change).toHaveBeenCalledTimes(2);
+  spot(2).focus(); // An action never repeats.
+  t.press('triangle');
+  expect(t.repeatSlots[2]).toBe(false);
+  spot('create').focus();
+  t.press('square'); // Press or hold? Neither is chosen yet.
+  expect(t.gestures.create.press).toBe('action:chat');
+  document.querySelector<HTMLElement>('[data-edge=hold]')!.focus();
+  t.press('square');
+  expect(t.gestures.create).toEqual({ press: 'action:chat', hold: '' });
+  expect((document.activeElement as HTMLElement).dataset.edge).toBe('hold');
+  t.editor.close();
+});
+
+it('chooses with the first click and opens with the second (#966)', () => {
+  const t = page();
+  const click = (el: HTMLElement) => { el.dispatchEvent(new Event('pointerdown')); el.focus(); el.click(); };
+  click(spot(1));
+  expect(t.card()).toContain('exori');
+  expect(document.querySelector('[role=tablist]')).toBeNull();
+  click(spot(1));
+  expect(document.querySelector('[role=tablist]')).not.toBeNull();
+  t.editor.close();
+});
+
+it('lists the four directions of the right stick, and comes back to them (#966)', () => {
+  const t = page();
+  spot('stick').focus();
+  spot('stick').click();
+  document.querySelector<HTMLElement>('[aria-label="Right stick → Press · Face east"]')!.click();
+  tab('Actions');
+  choose('Next target');
+  expect(t.gestures.stickEast.press).toBe('action:next');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Right stick → Press · Next target');
+  t.editor.el.querySelector<HTMLElement>('[data-pad-back]')!.click();
+  expect(document.activeElement).toBe(spot('stick'));
+  expect(spot('stick').textContent).toContain('Your own hotkeys');
+  t.editor.close();
 });

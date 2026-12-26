@@ -207,7 +207,7 @@ export async function checkLayout(page, info, width, height) {
     }
     await shot(label);
     if (label === 'Hotkeys') {
-      await page.locator(selector + ' button').first().click();
+      await page.locator(selector + ' .pad-spot').first().click();
       await shot('picker');
       await page.keyboard.press('Escape');
     }

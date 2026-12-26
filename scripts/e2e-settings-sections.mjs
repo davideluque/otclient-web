@@ -252,9 +252,11 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(tester).toHaveCount(0);
     await expect(settings.locator('.settings-help')).toContainText('See if every button works');
     await openRow('Edit hotkeys');
-    const editor = await inFront('Hotkeys','○Back✕Select');
+    const editor = await inFront('Hotkeys','L1L2Hold: other sets△Repeat while held□Clear○Back✕Change');
     await shot('spells');
-    await select(page,'[data-pad-dialog]','L1 ✕: Empty');
+    await press(page,4);
+    await select(page,'[data-pad-dialog]','L1 + ✕: Empty');
+    await press(page,4,false);
     await expect(editor.getByRole('heading')).toHaveText('Hotkey for L1 + ✕');
     await openGroup(page,'Conjure');
     for (let i=0;i<8;i++) await tapStick(page,13);
@@ -262,7 +264,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Hotkeys','L1R1Group○Back✕Select');
     await shot('spell-picker');
     await tap(page,1);
-    await select(page,'[data-pad-dialog]','Sticks and touchpad');
+    await press(page,4); await press(page,4,false); // Letting go shows the first set again.
+    await select(page,'[data-pad-dialog]','Right stick: Look around');
     await inFront('Hotkeys','○Back✕Select');
     await shot('stick-bindings');
     await tap(page,1); await tap(page,1);
@@ -408,7 +411,7 @@ for (const width of [390,320]) {
     await tap(page,1);
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Hotkeys');
-    const slot = page.locator('.pad-slots .gp-button').first();
+    const slot = page.locator('.pad-spot').first();
     await expect(slot).toBeVisible();
     expect((await slot.boundingBox()).width).toBeGreaterThan(75);
     await page.screenshot({path:info.outputPath('spells-pad-'+width+'.png')});

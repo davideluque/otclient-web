@@ -14,6 +14,7 @@ import { loadTapToWalk } from './interactionPreferences';
 import type { ObjectRoles } from './objectRoles';
 import type { ActionSheetHandle } from '../actionSheet';
 import type { TileMenuPress } from './tileMenu';
+import type { CarriedThing } from './carriedThings';
 
 /**
  * World-interaction input on the game canvas:
@@ -178,6 +179,8 @@ export interface InteractionsOptions {
   onManualRoute?: () => void;
   /** Attacks a tapped or clicked monster through the combat binding. Never called for a player or an NPC. */
   onCreatureTap?: (creatureId: number) => void;
+  /** All carried things the client knows now, to notice when an armed one moves or goes. */
+  carried?: () => CarriedThing[];
   /** Opens the menu of a player or an NPC that was tapped or clicked. Without it such a tap walks there. */
   onPerson?: (creatureId: number, press: TileMenuPress) => ActionSheetHandle | null;
   /** Opens the menu of a tile: a finger was held on it, or the right mouse button pressed. */
@@ -778,13 +781,16 @@ export function bindInteractions(
   const tooLate = (): void => opts.onTooLate?.();
 
   /**
-   * What waits for a target, at its place now. Null when it lay on the floor and is gone, covered or out of reach,
+   * What waits for a target, at its place now: the server hears only the place, so the aim goes with the item.
+   * Null when a carried item is gone or changed, and when one on the floor is gone, covered or out of reach,
    * as after a change of floor. The controller's own Move ends in the same way (moveAim.ts).
    */
   function armedThing({ kind, from }: Exclude<Armed, { kind: 'partner' }>): ThingRef | null {
-    if (kind === 'trade' || from.position.x === 0xffff) return from; // Carried.
+    const { item } = from as Partial<TileThing>;
+    if (from.position.x === 0xffff && item) return opts.carried?.().find(thing => thing.item === item)?.from ?? null;
+    if (kind === 'trade' || from.position.x === 0xffff) return from;
     const now = kind === 'move' ? pickupItem(from.position) : tileUseWithSource(from.position);
-    return now?.item === (from as Partial<TileThing>).item ? now : null;
+    return now?.item === item ? now : null;
   }
   function checkArmed(): void {
     if (!armed || (armed.kind === 'partner' ? armed.choosing() && inSight(world, armed.playerId) : armedThing(armed))) return;
@@ -823,8 +829,13 @@ export function bindInteractions(
 
   const cancelUseWith = (): void => { if (armed?.kind === 'use') disarm(); };
   const cancelTrade = (): void => { if (armed?.kind === 'trade') disarm(); };
-  const armUseWith = (from: ThingRef): void => arm({ kind: 'use', from }, 'Tap a target…', 'Cancel use with');
-  const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from }, 'Tap a player to trade…', 'Cancel trade');
+  /** A carried item together with the object itself, so that the aim can go with it. */
+  const known = (from: ThingRef): ThingRef & Partial<TileThing> => {
+    const { x, y, z } = from.position;
+    return x === 0xffff ? { ...from, item: opts.carried?.().find(({ from: { position: at } }) => at.x === x && at.y === y && at.z === z)?.item } : from;
+  };
+  const armUseWith = (from: ThingRef): void => arm({ kind: 'use', from: known(from) }, 'Tap a target…', 'Cancel use with');
+  const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from: known(from) }, 'Tap a player to trade…', 'Cancel trade');
   const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
 
   const armPartner = (playerId: number, name: string, choosing = () => true): void => arm({ kind: 'partner', playerId, choosing }, `Choose an item to trade with ${name}…`, 'Cancel trade');
@@ -844,7 +855,7 @@ export function bindInteractions(
   /** The tap or click that says what the armed item is for. */
   function fireArmed(clientX: number, clientY: number): void {
     if (armed?.kind === 'use') useWithAtPointer(clientX, clientY);
-    else if (armed?.kind === 'trade') fireTrade(armed.from, clientX, clientY);
+    else if (armed?.kind === 'trade') fireTrade(armedThing(armed), clientX, clientY);
     else if (armed?.kind === 'move') {
       const { from } = armed, to = worldTileAtPointer(clientX, clientY);
       disarm();
@@ -852,9 +863,10 @@ export function bindInteractions(
     } else disarm(); // It waits for an item, not for a place.
   }
 
-  function fireTrade(from: ThingRef, clientX: number, clientY: number): void {
+  function fireTrade(from: ThingRef | null, clientX: number, clientY: number): void {
     const playerId = creatureMeant(clientX, clientY);
     disarm();
+    if (!from) { tooLate(); return; }
     // Do not turn an accidental monster tap into a
     // doomed trade request (or an attack while this mode is armed).
     if (playerId === null || !protocol.creature.isPlayerId(playerId)) return;

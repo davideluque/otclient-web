@@ -3,8 +3,8 @@
  * that stand beside the game, like Battle: who has just clicked a monster there needs the hotkeys at once.
  */
 const windows = 'dialog,[role="dialog"],[data-pad-dialog],.full-chat,.death-dialog,.action-sheet-backdrop,.settings-pane,.shop-pane,.trade-pane,.text-window';
-/** These cover the game and are only there while they are open, wherever the focus is. */
-const covering = 'dialog[open],[data-pad-dialog],.full-chat,.death-dialog,.action-sheet-backdrop';
+/** These cover the game while they are open, wherever the focus is. */
+const covering = 'dialog[open],[data-pad-dialog],.full-chat.open,.death-dialog,.action-sheet-backdrop';
 
 /** Whether keys go to a text field or an open window now, and not to the game. */
 export const takesKeys = (el: Element | null): boolean => !!document.querySelector(covering)

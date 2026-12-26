@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { ChatManager } from '../lib/chat/ChatManager';
+import { createChatPresentation } from '../lib/chat/ChatPresentation';
+import { createDrafts } from '../lib/chat/drafts';
+import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { createVipList } from '../lib/vipList';
 import { back } from '../lib/gamepad/focus';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
@@ -44,7 +48,7 @@ describe('the number keys', () => {
     expect(hotkey).toHaveBeenCalledTimes(1);
     field.remove();
     // The big chat, a menu and the question after a death have the keys, wherever the focus is.
-    for (const name of ['full-chat', 'action-sheet-backdrop', 'death-dialog']) {
+    for (const name of ['full-chat open', 'action-sheet-backdrop', 'death-dialog']) {
       const open = document.body.appendChild(document.createElement('div'));
       open.className = name;
       const button = open.appendChild(document.createElement('button'));
@@ -52,8 +56,14 @@ describe('the number keys', () => {
       expect(hotkey, name).toHaveBeenCalledTimes(1);
       open.remove();
     }
+    // The big chat is part of the page from the start: closed, it takes nothing.
+    const drafts = createDrafts(), chat = createChatPresentation({chatManager:new ChatManager(),drafts,protocol:new GameProtocol(),sendPacket:() => {}});
     press(document.body,'1');
     expect(hotkey).toHaveBeenCalledTimes(2);
+    chat.openFull();
+    press(document.body,'1');
+    expect(hotkey).toHaveBeenCalledTimes(2);
+    chat.destroy();
     // Battle stands beside the game: after a click on a monster the hotkeys work at once.
     const battle = document.body.appendChild(document.createElement('div'));
     battle.className = 'battle-list';

@@ -16,6 +16,7 @@ async function openChat(page) {
 }
 async function ackCount(page,text,count) {
   await openChat(page);
+  await page.locator('.full-chat-tabs').getByRole('button',{name:'Server Log'}).click();
   await expect(page.locator('.full-chat-messages .msg').filter({hasText:text})).toHaveCount(count);
 }
 async function sayThroughChat(page,text) {

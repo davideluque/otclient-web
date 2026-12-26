@@ -205,7 +205,9 @@ function loadController(firstPad?: number) {
     () => settingsPane?.refresh(), {sayToNpc: text => {
       if (teardownChat?.manager.handleLocalCommand(text)) return;
       const { chat } = login.client.getProtocol();
-      login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
+      const toNpc = chat.buildSayToNpc?.(text);
+      login.client.send(toNpc ?? chat.buildSay(text));
+      if (toNpc) teardownChat?.manager.recordOwnToNpc(text);
     }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
@@ -545,6 +547,7 @@ const login = mountLoginScreen(root, {
       onSmallStatus: text => controller?.refuseLoot(text),
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
+      isSelf: name => name === character?.name,
       // A player or NPC of the same name keeps its lines in the chat.
       isMonster: name => {
         const named = world.getAllCreatures().filter(c => c.name === name);

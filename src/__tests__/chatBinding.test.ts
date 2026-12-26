@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../lib/chat/ChatManager';
 import { bindChat } from '../lib/jamera/chatBinding';
+import { submitChatInput } from '../lib/chat/ChatUI';
+import { resolveProtocolProfile } from '../lib/net/createProtocol';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { registerWireSkips } from '../lib/net/7.6/wireSkips';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
@@ -32,10 +35,10 @@ function textMessage(dispatcher: PacketDispatcher, wireClass: number, text: stri
   dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
 }
 
-function npcSays(dispatcher: PacketDispatcher, text: string): void {
+function npcSays(dispatcher: PacketDispatcher, text: string, name = 'Sam'): void {
   const out = new OutputPacket();
   out.addU8(0xaa);
-  out.addString('Sam');
+  out.addString(name);
   out.addU8(0x01); // Say
   out.addU16(100); out.addU16(200); out.addU8(7);
   out.addString(text);
@@ -44,6 +47,119 @@ function npcSays(dispatcher: PacketDispatcher, text: string): void {
 
 const glanceText = (): string => document.querySelector('.chat-glance-stack')!.textContent ?? '';
 const noticeText = (): string => document.querySelector('.game-message-overlay')!.textContent ?? '';
+
+describe('a tab for each kind of message, as in Tibia (#951)', () => {
+  function setup() {
+    const { client, dispatcher, sent } = makeClient();
+    let near = true;
+    const binding = bindChat(client, document.body, { isNpc: name => name === 'Sam', isSelf: name => name === 'Trinity', npcNear: () => near });
+    const lines = (id: number) => binding.manager.getChannel(id)?.messages.map(m => m.text);
+    return { binding, dispatcher, sent, lines, says: (name: string, text: string) => npcSays(dispatcher, text, name), walkAway: () => { near = false; } };
+  }
+
+  it('sorts players, NPCs and the server, and still shows all of them at the bottom left', () => {
+    const t = setup();
+    expect(t.binding.manager.channelList.map(c => c.name)).toEqual(['Default', 'Server Log']);
+    t.says('Ann', 'anyone hunting?');
+    t.says('Trinity', 'hi');
+    t.says('Sam', 'Hello, Trinity!');
+    textMessage(t.dispatcher, TextMessageClass.EventDefault, 'You lose 20 hitpoints due to an attack by a cyclops.');
+    textMessage(t.dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
+    expect(t.binding.manager.channelList.map(c => c.name)).toEqual(['Default', 'Server Log', 'NPCs']);
+    expect(t.lines(DEFAULT_CHANNEL_ID)).toEqual(['anyone hunting?', 'hi']);
+    expect(t.lines(NPC_CHANNEL_ID)).toEqual(['hi', 'Hello, Trinity!']);
+    expect(t.lines(SERVER_LOG_CHANNEL_ID)).toEqual(['You lose 20 hitpoints due to an attack by a cyclops.', 'You are poisoned.']);
+    for (const text of ['hi', 'Hello, Trinity!', 'You are poisoned.']) expect(glanceText()).toContain(text);
+    expect(glanceText().match(/Trinity: ?hi/g)).toHaveLength(1);
+    // With the Server Log open the game still shows what people say.
+    t.binding.manager.setActiveChannel(SERVER_LOG_CHANNEL_ID);
+    t.says('Ann', 'at the bridge');
+    expect(glanceText()).toContain('at the bridge');
+    t.binding.destroy();
+  });
+
+  it('keeps the order in which lines came, also within one moment', () => {
+    vi.useFakeTimers();
+    const t = setup();
+    for (const [name, text] of [['Ann', 'one'], ['Ann', 'two'], ['Ann', 'three'], ['Trinity', 'hi'], ['Sam', 'Hello!']]) t.says(name, text);
+    textMessage(t.dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
+    const rows = () => [...document.querySelectorAll('.chat-glance-stack .text')].map(el => el.textContent).reverse();
+    expect(rows()).toEqual(['hi', 'Hello!', 'You are poisoned.']);
+    document.documentElement.classList.add('tv-layout');
+    t.says('Ann', 'four');
+    expect(rows()).toEqual(['three', 'hi', 'Hello!', 'You are poisoned.', 'four']);
+    document.documentElement.className = '';
+    t.binding.destroy();
+    vi.useRealTimers();
+  });
+
+  it('does not count own words as unread, and keeps what is said to an NPC alone', () => {
+    const t = setup();
+    t.says('Sam', 'Hello!');
+    t.binding.manager.setActiveChannel(NPC_CHANNEL_ID);
+    t.says('Trinity', 'trade');
+    expect(t.binding.manager.getChannel(DEFAULT_CHANNEL_ID)?.unread).toBe(0);
+    t.says('Ann', 'hey');
+    expect(t.binding.manager.getChannel(DEFAULT_CHANNEL_ID)?.unread).toBe(1);
+    t.binding.manager.recordOwnToNpc('bye');
+    expect(t.lines(NPC_CHANNEL_ID)).toEqual(['Hello!', 'trade', 'bye']);
+    expect(glanceText()).not.toContain('bye');
+    t.binding.destroy();
+  });
+
+  it('knows an NPC by an answer to this player alone, also when it is out of view (8.60, Canary)', () => {
+    for (const version of ['860', '860-canary']) {
+      const protocol = resolveProtocolProfile(version).createGameProtocol(), dispatcher = new PacketDispatcher();
+      const client = { getProtocol: () => protocol, getDispatcher: () => dispatcher, send: () => true } as unknown as GameClient;
+      const binding = bindChat(client, document.body, { isNpc: () => false });
+      const out = new OutputPacket();
+      out.addU8(0xaa); out.addU32(0); out.addString('Sam'); out.addU16(0); out.addU8(5);
+      out.addU16(100); out.addU16(200); out.addU8(7); out.addString('Your balance is 5 gold.');
+      dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+      expect(binding.manager.getChannel(NPC_CHANNEL_ID)?.messages.map(m => m.text)).toEqual(['Your balance is 5 gold.']);
+      binding.destroy();
+    }
+  });
+
+  it('has nothing to do with any channel a server can open or close', () => {
+    const t = setup();
+    for (const id of [0xfff1, 0xfff2, 0xffff]) {
+      const open = new OutputPacket(); open.addU8(0xac); open.addU16(id); open.addString('Guild hall');
+      t.dispatcher.dispatch(new InputPacket(open.toArrayBuffer()));
+      const close = new OutputPacket(); close.addU8(0xb3); close.addU16(id);
+      t.dispatcher.dispatch(new InputPacket(close.toArrayBuffer()));
+    }
+    textMessage(t.dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
+    expect(t.lines(SERVER_LOG_CHANNEL_ID)).toEqual(['You are poisoned.']);
+    t.binding.destroy();
+  });
+
+  it('keeps own words out of the NPCs tab when no NPC can hear them', () => {
+    const t = setup();
+    t.walkAway();
+    t.says('Trinity', 'hello world');
+    expect(t.lines(DEFAULT_CHANNEL_ID)).toEqual(['hello world']);
+    expect(t.lines(NPC_CHANNEL_ID)).toBeUndefined();
+    t.binding.destroy();
+  });
+
+  it('says aloud what is typed in either tab, and leaving the NPCs tab tells the server nothing', () => {
+    const t = setup();
+    t.says('Sam', 'Hello!');
+    for (const id of [SERVER_LOG_CHANNEL_ID, NPC_CHANNEL_ID]) {
+      t.sent.length = 0;
+      t.binding.manager.setActiveChannel(id);
+      submitChatInput(t.binding.manager, new GameProtocol(), p => { t.sent.push(p.toUint8Array()); }, 'bye');
+      expect(t.sent.map(p => [...p].slice(0, 2))).toEqual([[0x96, 1]]);
+      expect(t.binding.manager.isServerChannel(id)).toBe(false);
+    }
+    t.binding.manager.removeChannel(NPC_CHANNEL_ID);
+    expect(t.binding.manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+    t.says('Sam', 'Good bye.');
+    expect(t.lines(NPC_CHANNEL_ID)).toEqual(['Good bye.']);
+    t.binding.destroy();
+  });
+});
 
 describe('bindChat', () => {
   it('renders an incoming say (0xAA) in the glance overlay', () => {
@@ -95,9 +211,10 @@ describe('bindChat', () => {
     for (let i = 0; i < 3; i++) textMessage(dispatcher, TextMessageClass.StatusSmall, 'Sorry, not possible.');
     textMessage(dispatcher, TextMessageClass.StatusConsoleOrange, 'Welcome to Jamera!');
 
-    const texts = binding.manager.getChannel(0)!.messages.map((m) => m.text);
+    const texts = binding.manager.getChannel(SERVER_LOG_CHANNEL_ID)!.messages.map((m) => m.text);
     expect(texts).toEqual(['You see a sign.', 'Sorry, not possible.', 'Welcome to Jamera!']);
     expect(noticeText()).toContain('Sorry, not possible.');
+    binding.manager.setActiveChannel(SERVER_LOG_CHANNEL_ID);
     binding.presentation.openQuick();
     expect(document.querySelector('.quick-chat-messages')!.textContent).toContain('You see a sign.');
     binding.destroy();
@@ -111,7 +228,7 @@ describe('bindChat', () => {
       'You lose 5 mana blocking an attack by a troll.', 'You lose 3 hitpoints.'];
     for (const line of lines) textMessage(dispatcher, TextMessageClass.EventDefault, line);
 
-    expect(binding.manager.getChannel(0)!.messages.map((m) => m.text)).toEqual(lines);
+    expect(binding.manager.getChannel(SERVER_LOG_CHANNEL_ID)!.messages.map((m) => m.text)).toEqual(lines);
     expect(noticeText()).toBe('');
     expect(glanceText()).not.toContain('hitpoint');
     expect(onHitBy.mock.calls).toEqual([['a snake']]);

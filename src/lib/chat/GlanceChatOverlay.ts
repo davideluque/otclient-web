@@ -1,5 +1,5 @@
 import '../ui/gamePanel.css';
-import { DEFAULT_CHANNEL_ID, type Channel, type ChatManager } from './ChatManager';
+import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, type Channel, type ChatManager } from './ChatManager';
 import type { ChatMessage } from '../net/common/types';
 import { buildMessageRow, isPersistentGlanceMessage } from './chatDom';
 
@@ -156,32 +156,33 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let shown: readonly ChatMessage[] = [];
   const age = (msg: ChatMessage) => Date.now() - msg.timestamp;
-  /** The newest lines of the open channel, with the server's own: those go to Default whatever tab is open. */
-  const latest = (channel: Channel): ChatMessage[] => {
-    const last = (messages: readonly ChatMessage[], serverOnly: boolean) => {
-      const found: ChatMessage[] = [];
-      for (let i = messages.length - 1; i >= 0 && found.length < STAY_MAX; i--) {
-        if (messages[i].inPreview !== false && (!serverOnly || messages[i].system)) found.unshift(messages[i]);
-      }
-      return found;
-    };
-    const lines = last(channel.messages, false);
-    if (channel.id === DEFAULT_CHANNEL_ID) return lines;
-    const news = last(opts.chatManager.getChannel(DEFAULT_CHANNEL_ID)?.messages ?? [], true);
-    return [...lines, ...news].sort((a, b) => a.timestamp - b.timestamp).slice(-STAY_MAX);
+  /** What people say in the open channel. The Server Log is no conversation: with it open, Default is shown. */
+  const talk = (open: Channel): { channel: Channel; isDefault: boolean } => {
+    const channel = open.id === SERVER_LOG_CHANNEL_ID ? opts.chatManager.getChannel(DEFAULT_CHANNEL_ID) ?? open : open;
+    return { channel, isDefault: channel.id === DEFAULT_CHANNEL_ID };
   };
+  const asHeard = (a: ChatMessage, b: ChatMessage) => (a.order ?? 0) - (b.order ?? 0) || a.timestamp - b.timestamp;
+  /** The newest `max` lines for this place, with the server's own whatever tab is open. NPCs are heard with Default. */
+  const newest = (open: Channel, max: number, newsAge = Infinity): ChatMessage[] => {
+    const { channel, isDefault } = talk(open), found: ChatMessage[] = [];
+    const add = (messages: readonly ChatMessage[] = [], wanted: (msg: ChatMessage) => boolean = () => true) => {
+      for (let i = messages.length - 1, n = 0; i >= 0 && n < max; i--) {
+        if (messages[i].inPreview !== false && wanted(messages[i])) { found.push(messages[i]); n++; }
+      }
+    };
+    add(channel.messages);
+    add(opts.chatManager.getChannel(SERVER_LOG_CHANNEL_ID)?.messages, msg => isDefault || age(msg) < newsAge);
+    if (isDefault) add(opts.chatManager.getChannel(NPC_CHANNEL_ID)?.messages, msg => msg.fromNpc === true);
+    return found.reverse().sort(asHeard);
+  };
+  const latest = (channel: Channel): ChatMessage[] => newest(channel, STAY_MAX).slice(-STAY_MAX);
   /** The last few lines of what is going on now. While people talk, only the newest server line joins them. */
   const current = (channel: Channel): ChatMessage[] => {
-    let lines = channel.messages.filter((msg) => msg.inPreview !== false);
-    if (channel.id !== DEFAULT_CHANNEL_ID) {
-      const news = opts.chatManager.getChannel(DEFAULT_CHANNEL_ID)?.messages
-        .filter((msg) => msg.system && msg.inPreview !== false && age(msg) < GLANCE_IDLE_MS) ?? [];
-      if (news.length) lines = [...lines, ...news].sort((a, b) => a.timestamp - b.timestamp);
-    }
+    const lines = newest(channel, GLANCE_MAX, GLANCE_IDLE_MS);
     const talking = lines.some((msg) => !msg.system && age(msg) < GLANCE_IDLE_MS);
     const serverLines = lines.filter((msg) => msg.system);
-    const newest = serverLines[serverLines.length - 1];
-    return (talking ? lines.filter((msg) => msg.system ? msg === newest : age(msg) < CONVERSATION_MS) : lines).slice(-GLANCE_MAX);
+    const last = serverLines[serverLines.length - 1];
+    return (talking ? lines.filter((msg) => msg.system ? msg === last : age(msg) < CONVERSATION_MS) : lines).slice(-GLANCE_MAX);
   };
   const render = (): void => {
     const channel = opts.chatManager.activeChannel;

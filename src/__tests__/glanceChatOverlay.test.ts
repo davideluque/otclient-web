@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ChatManager } from '../lib/chat/ChatManager';
+import { SERVER_LOG_CHANNEL_ID, type ChatManager } from '../lib/chat/ChatManager';
 import { createGlanceChatOverlay, GLANCE_IDLE_MS, keepChatInView } from '../lib/chat/GlanceChatOverlay';
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -10,7 +10,7 @@ it('goes idle a while after the last line and returns only with a new one', () =
   const messages: object[] = [];
   const say = (text: string) => { messages.push({ id: messages.length, sender: 'Ann', text, timestamp: Date.now(), mode: 'say' }); };
   const chat = createGlanceChatOverlay({
-    chatManager: { activeChannel: { id: 0, messages }, unreadCount: 0 } as unknown as ChatManager, onOpenQuick: vi.fn(),
+    chatManager: { activeChannel: { id: 0, messages }, getChannel: () => undefined, unreadCount: 0 } as unknown as ChatManager, onOpenQuick: vi.fn(),
   });
   const idle = () => chat.el.classList.contains('idle');
   say('hello'); chat.render();
@@ -30,7 +30,7 @@ it('goes idle a while after the last line and returns only with a new one', () =
 
 it('does not bring back lines that came while the full chat was open, or old ones of another channel', () => {
   const line = (text: string, age: number) => ({ senderName: 'Ann', text, timestamp: Date.now() - age, messageType: 'say' });
-  const manager = { activeChannel: { id: 0, messages: [line('long ago', 60_000)] }, unreadCount: 0 };
+  const manager = { activeChannel: { id: 0, messages: [line('long ago', 60_000)] }, getChannel: () => undefined, unreadCount: 0 };
   const chat = createGlanceChatOverlay({ chatManager: manager as unknown as ChatManager, onOpenQuick: vi.fn() });
   const idle = () => chat.el.classList.contains('idle');
   chat.render();
@@ -49,7 +49,7 @@ it('shows server news whatever tab is open, and leaves old speech where it was',
   const server = (text: string, age: number) => ({ ...speech(text, age), senderName: '', system: true });
   const manager = {
     activeChannel: { id: 7, messages: [speech('minutes ago', 300_000), speech('just now', 2000)] },
-    getChannel: () => ({ id: 0, messages: [server('old news', 20_000), speech('said in Default', 500), server('You see a door.', 1000)] }),
+    getChannel: (id: number) => id === SERVER_LOG_CHANNEL_ID ? { id, messages: [server('old news', 20_000), server('You see a door.', 1000)] } : { id, messages: [speech('said in Default', 500)] },
     unreadCount: 0,
   };
   const chat = createGlanceChatOverlay({ chatManager: manager as unknown as ChatManager, onOpenQuick: vi.fn() });
@@ -65,7 +65,7 @@ it('keeps the latest lines on the big screen, old ones too, unless the setting i
   const line = (text: string, age: number, more = {}) => ({ senderName: 'Ann', text, timestamp: Date.now() - age, messageType: 'say', ...more });
   const messages = [line('first', 900_000), line('Welcome!', 600_000, { system: true }), ...['a', 'b', 'c', 'd'].map(text => line(text, 1000))];
   const chat = createGlanceChatOverlay({
-    chatManager: { activeChannel: { id: 0, messages }, unreadCount: 0 } as unknown as ChatManager, onOpenQuick: vi.fn(),
+    chatManager: { activeChannel: { id: 0, messages }, getChannel: () => undefined, unreadCount: 0 } as unknown as ChatManager, onOpenQuick: vi.fn(),
   });
   const lines = () => [...chat.el.querySelectorAll('.text')].map(el => el.textContent).reverse();
   chat.render();

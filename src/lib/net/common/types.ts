@@ -233,6 +233,12 @@ export interface ChatMessage {
   inPreview?: boolean;
   /** Client-side only. An NPC said it: words in {brackets} are its keywords. */
   fromNpc?: boolean;
+  /** Client-side only. The player's own words, come back from the server: news to nobody. */
+  own?: boolean;
+  /** Client-side only. Own words with an NPC close enough to hear them: the NPCs tab shows them too. */
+  toNpc?: boolean;
+  /** Client-side only. Counts up as the lines arrive, to put several tabs in one order: many share a timestamp. */
+  order?: number;
   /** A monster's own sounds: beside it on the map, in no chat tab (#899). */
   onMapOnly?: boolean;
   /** Said to this player alone, as an NPC answers where the server keeps such talk private. */

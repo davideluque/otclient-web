@@ -1,5 +1,5 @@
 import { debugConsole } from '../debugConsole';
-import { ChatManager, DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID } from '../chat/ChatManager';
+import { ChatManager, GUILD_CHANNEL_TAB_ID, SERVER_LOG_CHANNEL_ID } from '../chat/ChatManager';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import type { ChatChannelActions } from '../chat/channelPicker';
 import type { ChatDrafts } from '../chat/drafts';
@@ -56,6 +56,8 @@ export interface ChatBindingOptions {
   /** Is an NPC of this name in view? Its {keywords} are then highlighted. */
   isNpc?: (name: string) => boolean;
   isMonster?: (name: string) => boolean;
+  /** Is this the player's own character? */
+  isSelf?: (name: string) => boolean;
   /**
    * Shared channel-list reply queue (the host delivers each ChannelsDialog
    * to it). Without one, the channel picker's request still goes out but
@@ -175,7 +177,9 @@ export function bindChat(
   dispatcher.on(op.CreatureSpeak, (p) => {
     const msg = protocol.chat.parseSpeak(p);
     if (msg.channelId !== undefined) msg.channelId = toTab(msg.channelId);
-    if (msg.position && opts.isNpc?.(msg.senderName)) msg.fromNpc = true;
+    // An answer to this player alone comes from an NPC, also one that has just left the view.
+    if (msg.toPlayer || msg.position && opts.isNpc?.(msg.senderName)) msg.fromNpc = true;
+    if (msg.position && opts.isSelf?.(msg.senderName)) { msg.own = true; msg.toNpc = manager.npcNear(); }
     if ((msg.messageType === 'monsterSay' || msg.messageType === 'monsterYell') && opts.isMonster?.(msg.senderName)) msg.onMapOnly = true;
     manager.handleMessage(msg);
   });
@@ -220,7 +224,7 @@ export function bindChat(
     }
     if (!route.history) return;
     if (route.notice) {
-      const lines = manager.getChannel(DEFAULT_CHANNEL_ID)?.messages ?? [];
+      const lines = manager.getChannel(SERVER_LOG_CHANNEL_ID)?.messages ?? [];
       const last = lines[lines.length - 1];
       if (last?.system && last.text === text && Date.now() - last.timestamp < REPEATED_NOTICE_MS) return;
     }

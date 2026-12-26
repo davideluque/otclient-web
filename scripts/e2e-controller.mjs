@@ -513,9 +513,8 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   checkpoint('Dismiss the tester and navigate to calibration');
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  await tap(page,13); // To what helps when something is wrong.
-  await expect(page.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
-  await tap(page,0);
+  await select(page,'.pad-hotkeys','Fix a wrong button');
+  await select(page,'.pad-hotkeys','Calibrate controller');
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();
   const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
   const controls = [0,1,12,13,14,15,9];

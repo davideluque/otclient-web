@@ -39,6 +39,7 @@ import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '..
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
 import { CreatureSprites, GLIDE_PAD, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
+import { worldTextScale } from '../render/worldText';
 import { reportMetric } from './metrics';
 import { spanBegin, spanEnd } from '../frameSpans';
 import type { CreatureStep, ViewCell } from '../playtest/instruments';
@@ -673,7 +674,7 @@ export function bindRenderer(
 
     // ── Creature layers (cheap): poses + creature state ──
     // Refresh creatures on newly visible floors as well as on pose changes.
-    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}:${awayIds.join()}`;
+    const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}:${worldTextScale()}:${awayIds.join()}`;
     const target = getTargetId?.() ?? 0;
     if (ck !== creatureKey || target !== paintedTarget) {
       const creaturesSpan = spanBegin('creatures');
@@ -795,8 +796,10 @@ export function bindRenderer(
   const onResize = (): void => {
     if (root) recenter(root);
   };
+  // Names of another size can reach under a roof, or no longer.
+  const onViewport = (): void => { onResize(); if (root) update(); };
   window.addEventListener('resize', onResize);
-  window.addEventListener(VIEWPORT_EVENT, onResize);
+  window.addEventListener(VIEWPORT_EVENT, onViewport);
 
   const viewProbe = (): { cells: ViewCell[]; pendingMs: number } => {
     const drawn = [...drawnFloorsBelow(world.playerZ), ...drawnFloorsAbove(firstVisible, world.playerZ)];
@@ -857,7 +860,7 @@ export function bindRenderer(
     effectSprites.destroy();
     bubbles?.destroy();
     window.removeEventListener('resize', onResize);
-    window.removeEventListener(VIEWPORT_EVENT, onResize);
+    window.removeEventListener(VIEWPORT_EVENT, onViewport);
     if (world.onChange === update) world.onChange = null;
     if (root) {
       app.stage.removeChild(root);

@@ -48,6 +48,15 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-remember input::after { content:''; position:absolute; top:calc(3*var(--gp-u)); left:calc(4*var(--gp-u)); width:calc(16*var(--gp-u)); height:calc(16*var(--gp-u)); border-radius:50%; background:var(--gp-soft) }
 .login-remember input:checked { background:var(--gp-key-edge) }
 .login-remember input:checked::after { left:auto; right:calc(4*var(--gp-u)); background:#fff }
+.login-panel .login-row[data-role=to-signup] { justify-content:center; margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent }
+.login-panel .login-row[data-role=to-signup]:focus { border-bottom-color:var(--gp-selected) }
+.login-signup .login-note { margin-left:0; margin-right:0 }
+.login-signup:not([hidden]) ~ [data-role=back] { margin-top:calc(8*var(--gp-u)); border-bottom-color:transparent }
+.login-signup:not([hidden]) ~ [data-role=back]:focus { border-bottom-color:var(--gp-selected) }
+.login-signup .gp-field[aria-invalid] { border-color:var(--gp-danger) }
+.login-sex { display:flex; margin-top:calc(12*var(--gp-u)) }
+.login-sex .gp-button { flex:1 }
+.login-sex .gp-button + .gp-button { margin-left:calc(8*var(--gp-u)) }
 .login-note { margin:calc(4*var(--gp-u)) calc(8*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(18*var(--gp-u)) }
 
 .login-panel .login-row { display:flex; align-items:center; flex:none; box-sizing:border-box; width:100%; min-height:max(44*var(--px),54*var(--gp-u)); padding:calc(4*var(--gp-u)) calc(12*var(--gp-u));

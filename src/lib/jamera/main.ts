@@ -82,7 +82,7 @@ import { LOGIN_SCENE } from './loginSceneFile';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
 import { createFrameSpans, FRAME_PHASES, setFrameSpans, spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
-import { resolveProxyOverride, resolveServer } from './proxyUrl';
+import { onPageHost, resolveProxyOverride, resolveServer } from './proxyUrl';
 import { serverOptions, serverPageUrl, versionName } from './serverChoice';
 import { chosenSecondServer, secondServer, secondServerUrl } from '../secondServer';
 import { parseRsaModulus } from '../net/createProtocol';
@@ -377,6 +377,8 @@ const login = mountLoginScreen(root, {
     { label: 'How are you playing?', entry: playStyleSetting(() => !tvMode) },
   ],
   savedLoginFor: second?.name,
+  // Only where the game goes to the page's own server: the account is made there. A TV has no keyboard worth it: its player makes the account on a phone or computer.
+  signupUrl: second || !onPageHost(server.url) || tvMode || import.meta.env.MODE === 'tv' ? undefined : '/signup',
   proxyProbe,
   // The build for a TV is for a private page, also in a browser.
   remember: tvMode || import.meta.env.MODE === 'tv' ? { password: import.meta.env.MODE === 'tv', device: tvMode ? 'TV' : 'device' } : undefined,

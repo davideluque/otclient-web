@@ -1,0 +1,34 @@
+name: Hosting
+
+# Installs the package for real on a clean x86 machine, as docs/hosting.md says.
+on:
+  pull_request:
+    branches: [main]
+    paths: ['platforms/server/**', 'proxy/**', 'scripts/make-server-package.ts', 'scripts/check-asset-dir.ts', 'scripts/try-hosting.sh', '.github/workflows/hosting.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run server:package
+      - run: sudo apt-get install -y nginx
+      - name: Node where the script expects it
+        run: sudo ln -s "$(dirname "$(dirname "$(command -v node)")")" /opt/node-24
+      - run: scripts/try-hosting.sh dist-server/otclient-web-*.tar.gz
+      - if: failure()
+        run: sudo journalctl -u otclient-proxy -u nginx --no-pager | tail -60

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Tries docs/hosting.md for real: installs the package on this machine with its
+# own nginx and systemd, checks that everything private is closed, updates, goes
+# back and removes it. It changes the machine, so it runs only on a clean one
+# that is thrown away afterwards (.github/workflows/hosting.yml).
+#   scripts/try-hosting.sh PACKAGE.tar.gz
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || { echo 'Only for a clean machine of GitHub.' >&2; exit 1; }
+PACKAGE=$(realpath "$1") SUM=$(sha256sum <"$1" | cut -d' ' -f1) SITE=play.test PASSWORD=only-for-this-test
+WORK=$(mktemp -d)
+step() { printf '\n== %s\n' "$*"; }
+fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
+is() { [[ $2 == "$3" ]] || fail "$1: $2, expected $3"; printf 'ok  %s: %s\n' "$1" "$2"; }
+site() { curl --noproxy '*' -ks -m 10 --resolve "$SITE:443:127.0.0.1" "$@"; }
+code() { site -o /dev/null -w '%{http_code}' "$@"; }
+
+step 'What the owner brings: certificate, password, graphics'
+sudo mkdir -p "/etc/letsencrypt/live/$SITE" /srv/otclient/shared/assets/860
+sudo openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$SITE" -out "/etc/letsencrypt/live/$SITE/fullchain.pem" \
+  -keyout "/etc/letsencrypt/live/$SITE/privkey.pem" 2>/dev/null
+sudo install -d -g www-data -m 750 /etc/nginx/otclient
+echo "family:$(openssl passwd -6 "$PASSWORD")" | sudo install -g www-data -m 640 /dev/stdin /etc/nginx/otclient/htpasswd
+echo '{"format":"otc-web-1","things":"things-00000001.json","items":"items-00000001.json","sheets":{"files":["sheet-00000001.png"]}}' >"$WORK/manifest.json"
+for name in things-00000001.json items-00000001.json sheet-00000001.png; do echo private >"$WORK/$name"; done
+sudo cp "$WORK"/*.json "$WORK"/*.png /srv/otclient/shared/assets/860/
+
+step 'Install'
+tar -xzf "$PACKAGE" -C "$WORK" otclient-web/server/otclient.sh
+INSTALLER=$WORK/otclient-web/server/otclient.sh
+! sudo bash "$INSTALLER" install "$PACKAGE" "$SUM" || fail 'it must ask for the domain first'
+sudo sed -i "s|https://game.example|https://$SITE|" /etc/otclient/proxy.env
+sudo bash "$INSTALLER" install "$PACKAGE" "$SUM"
+
+step 'Without the password nothing opens'
+for path in / /jamera.html /assets/860/manifest.json /assets/860/sheet-00000001.png /login /game /ping /signup /playtest; do
+  is "$path" "$(code "https://$SITE$path")" 401
+done
+is '/icon-180.png' "$(code "https://$SITE/icon-180.png")" 200
+is '/enter/ with a wrong key' "$(code "https://$SITE/enter/0123456789abcdef0123456789abcdef")" 404
+is 'the page over http' "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1/)" 301
+is 'the proxy from outside' "$(ss -Hltn 'sport = :8091' | awk '{print $4}')" 127.0.0.1:8091
+
+step 'With the password'
+in=(-u "family:$PASSWORD")
+site "${in[@]}" -c "$WORK/cookies" "https://$SITE/" -o "$WORK/page"
+grep -q '<title>Ardora</title>' "$WORK/page" || fail 'the short address does not open the game'
+grep -q 'jamera-root' "$WORK/page" || fail 'the short address opens another page'
+is 'the cookie alone' "$(code -b "$WORK/cookies" "https://$SITE/assets/860/manifest.json")" 200
+is 'a game connection' "$(code "${in[@]}" --http1.1 -m 3 -H "Origin: https://$SITE" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://$SITE/ping" || true)" 101
+for path in / /assets/860/manifest.json /assets/860/sheet-00000001.png; do
+  site "${in[@]}" -D "$WORK/headers" -o /dev/null "https://$SITE$path"
+  grep -qi '^cloudflare-cdn-cache-control: no-store' "$WORK/headers" || fail "$path could get into Cloudflare's cache"
+  if [[ $path == /assets/* ]]; then grep -qi '^cache-control: private' "$WORK/headers" || fail "$path is not marked private"; fi
+done
+echo 'ok  private files stay out of shared caches'
+
+step 'New accounts, and the real address behind Cloudflare'
+# Stands in for the account service: it answers with what it was told.
+cat >"$WORK/signup.mjs" <<'JS'
+import { createServer } from 'node:http';
+createServer((req, res) => res.end([req.headers['x-real-ip'], req.headers.host, req.headers.authorization ?? 'none'].join(' '))).listen(7190, '127.0.0.1');
+JS
+node "$WORK/signup.mjs" &
+trap 'kill %1' EXIT
+is '/signup before it is switched on' "$(code "${in[@]}" "https://$SITE/signup")" 404
+sudo install -m 644 /srv/otclient/current/server/nginx-signup.conf.example /etc/nginx/otclient/local-signup.conf
+sudo install -m 644 /srv/otclient/current/server/nginx-cloudflare.conf.example /etc/nginx/otclient/local-cloudflare.conf
+sudo nginx -t -q
+sudo systemctl reload nginx
+sleep 1
+is '/signup without the password' "$(code "https://$SITE/signup")" 401
+player=203.0.113.9 cloudflare=173.245.48.5
+is 'a direct visitor who claims another address' "$(site "${in[@]}" -H "CF-Connecting-IP: $player" "https://$SITE/signup")" "127.0.0.1 $SITE none"
+sudo ip address add "$cloudflare/32" dev lo
+is 'a player who comes through Cloudflare' "$(site --interface "$cloudflare" "${in[@]}" -H "CF-Connecting-IP: $player" "https://$SITE/signup")" "$player $SITE none"
+
+step 'Update, go back, remove'
+FIRST=$(cat /srv/otclient/current/VERSION.txt)
+tar -xzf "$PACKAGE" -C "$WORK" && echo next-version >"$WORK/otclient-web/VERSION.txt"
+tar -czf "$WORK/next.tar.gz" -C "$WORK" otclient-web
+sudo /srv/otclient/current/server/otclient.sh update "$WORK/next.tar.gz" "$(sha256sum <"$WORK/next.tar.gz" | cut -d' ' -f1)"
+is 'the version after the update' "$(cat /srv/otclient/current/VERSION.txt)" next-version
+is '/signup after the update' "$(code "${in[@]}" "https://$SITE/signup")" 200
+sudo /srv/otclient/current/server/otclient.sh go-back
+is 'the version after going back' "$(cat /srv/otclient/current/VERSION.txt)" "$FIRST"
+sudo /srv/otclient/current/server/otclient.sh remove
+[[ ! -e /srv/otclient/current && ! -e /etc/nginx/conf.d/otclient.conf ]] || fail 'remove left the site'
+[[ -s /srv/otclient/shared/assets/860/manifest.json ]] || fail 'remove took the graphics'
+printf '\nAll of docs/hosting.md works on %s.\n' "$(uname -m)"

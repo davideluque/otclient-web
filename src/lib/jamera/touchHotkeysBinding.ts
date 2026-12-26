@@ -3,6 +3,7 @@ import { namedAction, type NamedAction } from '../gamepad/actions';
 import { loadVocation, whyNot } from '../gamepad/hotkeyOwner';
 import { parseHotkey, withName } from '../hotkey';
 import { createTouchHotkeys } from '../touchHotkeys';
+import { takesKeys } from '../typing';
 import { showPopup } from '../ui/popup';
 import type { CombatBindingHandle } from './combatBinding';
 
@@ -17,7 +18,7 @@ export interface TouchHotkeysHost {
   actions: Partial<Record<NamedAction, () => void>>;
 }
 
-/** The round hotkey buttons in the game, for a finger, the mouse and F1 to F6. The controller uses the same hotkeys. */
+/** The round hotkey buttons in the game, for a finger, the mouse and the keys 1 to 6. The controller uses the same hotkeys. */
 export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = document.body) {
   const { words, repeat, presets } = characterHotkeys;
   let page: { close(): void; el: HTMLElement } | null = null, gone = false;
@@ -68,7 +69,11 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
         && (!namedAction(binding) || !!actions[namedAction(binding)!.action]),
     },
   }, parent);
-  const timer = setInterval(buttons.update, UPDATE_MS);
+  const timer = setInterval(() => {
+    buttons.update();
+    // While somebody types, a number is only a number: the buttons show no keys then.
+    buttons.el.classList.toggle('typing', takesKeys(document.activeElement));
+  }, UPDATE_MS);
   const otherTab = (event: StorageEvent) => presets.savedElsewhere(event.key);
   window.addEventListener('storage', otherTab);
   return {

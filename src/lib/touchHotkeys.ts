@@ -3,7 +3,7 @@ import { slotButtons } from './gamepad/buttonNames';
 import { LAYER_COUNT } from './gamepad/bindings';
 import { hotkeyName } from './gamepad/hotkeyArt';
 import { createHotkeySlots, type HudState } from './gamepad/hotkeySlots';
-import { touchName, touchSlots } from './gamepad/touchNames';
+import { touchName, touchNumber, touchSlots } from './gamepad/touchNames';
 import type { Button } from './gamepad/mapping';
 import { createIcon } from './ui/icon';
 
@@ -35,7 +35,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   const pressed = new Set<Button>();
   const state: HudState = { ...options.state, get mana() { return options.state.mana; }, pressed };
   const slots = createHotkeySlots(el, ({ key, el: item }, layer, index) => {
-    key.textContent = touchName(index);
+    key.textContent = String(touchNumber(index));
     const binding = words[layer * SLOTS + index];
     item.setAttribute('role', 'button');
     item.setAttribute('aria-label', touchName(index) + ': ' + (binding ? hotkeyName(binding) : 'Empty'));
@@ -122,7 +122,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     el, update,
     /** Lets go of a held button: from here on only a new press counts. */
     release: () => release(),
-    /** F1 to F6: the buttons of the set on screen, counted from the top left. */
+    /** The keys 1 to 6: the buttons of the set on screen. */
     key(number: number): void {
       const index = set * SLOTS + touchSlots[number], binding = words[index];
       if (binding) options.press(binding, false); else options.choose(index);

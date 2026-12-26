@@ -9,6 +9,9 @@ describe('desktop shortcuts', () => {
     expect(['F1','F2','F6','F7','Enter','F10','KeyX'].map(code => shortcutFor(code,false,false,false)))
       .toEqual([0,1,5,null,'chat','help',null]);
     expect(shortcutFor('F1',true,false,false)).toBeNull();
+    expect(['Digit1','Digit2','Digit6','Digit7','Digit0','Numpad1'].map(code => shortcutFor(code,false,false,false)))
+      .toEqual([0,1,5,null,null,null]);
+    expect(shortcutFor('Digit1',true,false,false)).toBeNull(); // Ctrl or Cmd + 1 is the browser's.
     expect(shortcutFor('Enter',false,true,false)).toBeNull();
     expect(shortcutFor('F10',false,false,true)).toBeNull();
   });
@@ -18,6 +21,25 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('Escape',true,false,false)).toBeNull();
     expect(shortcutFor('Escape',false,true,false)).toBeNull();
     expect(shortcutFor('Escape',false,false,true)).toBeNull();
+  });
+});
+
+describe('the number keys', () => {
+  it('press the hotkeys by their place on the keyboard, and are only numbers while somebody types', () => {
+    const hotkey = vi.fn();
+    const off = bindDesktopShortcuts(hotkey, () => {});
+    const field = document.body.appendChild(document.createElement('input'));
+    const press = (el: HTMLElement, key: string) => {
+      const event = new KeyboardEvent('keydown',{code:'Digit1',key,bubbles:true,cancelable:true});
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press(document.body,'&')).toBe(true); // A French keyboard.
+    expect(hotkey).toHaveBeenCalledWith(0);
+    expect(press(field,'1')).toBe(false);
+    expect(hotkey).toHaveBeenCalledTimes(1);
+    field.remove();
+    off();
   });
 });
 

@@ -49,13 +49,13 @@ it('turns through the sets that have hotkeys, and the keys follow', () => {
   const { options, touch } = buttons(words);
   const turn = touch.el.querySelector<HTMLButtonElement>('.touch-set')!;
   expect(turn.textContent).toBe('Set1/4');
-  touch.key(5);
+  touch.key(0);
   expect(options.press).toHaveBeenLastCalledWith('exura', false);
   turn.click();
   expect(turn.textContent).toBe('Set4/4');
-  touch.key(5);
-  expect(options.press).toHaveBeenLastCalledWith('exori', false);
   touch.key(0);
+  expect(options.press).toHaveBeenLastCalledWith('exori', false);
+  touch.key(4);
   expect(options.press).toHaveBeenLastCalledWith('utevo lux', false);
   // Another preset, without this set: the first one shows again, alone.
   words.splice(0, 24, ...filled([0, 'exura']));
@@ -140,9 +140,21 @@ it('shows the Hotkeys page without a controller: six buttons, four sets, no name
   const words = filled([0, 'exura'], [6, 'exori']);
   const page = openBindings(words, vi.fn(), { touch: {} });
   const names = () => [...page.el.querySelectorAll('.pad-spot')].map(spot => spot.getAttribute('aria-label'));
-  expect(names()).toEqual(['F1: Empty', 'F2: Empty', 'F3: Empty', 'F4: Empty', 'F5: Empty', 'F6: Light Healing']);
+  expect(names()).toEqual(['Key 1: Light Healing', 'Key 2: Empty', 'Key 3: Empty', 'Key 4: Empty', 'Key 5: Empty', 'Key 6: Empty']);
   page.el.querySelector<HTMLButtonElement>('.pad-set[aria-label="Set 2"]')!.click();
-  expect(names()[5]).toMatch(/^F6 · set 2: /);
+  expect(names()[5]).toMatch(/^Key 6 · set 2: /);
   expect(page.el.textContent).not.toMatch(/L1|L2|R3|✕|Alone/);
   page.close();
+});
+
+it('shows no keys on the buttons while somebody types', () => {
+  const touch = bindTouchHotkeys({ combat: () => null, mana: () => null, say: vi.fn(), actions: {} });
+  const field = document.body.appendChild(document.createElement('input'));
+  field.focus();
+  vi.advanceTimersByTime(100);
+  expect(touch.el.classList.contains('typing')).toBe(true);
+  field.blur();
+  vi.advanceTimersByTime(100);
+  expect(touch.el.classList.contains('typing')).toBe(false);
+  touch.destroy();
 });

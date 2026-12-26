@@ -20,4 +20,5 @@ html:not(.tv-layout) .touch-hotkeys { --pad-u:max(.565px,min(.64px,(100vh - 172p
 /* A finger needs no name of a key. */
 @media (pointer:coarse) { .touch-hotkeys .pad-key { display:none } }
 .touch-hotkeys .pad-key { height:calc(27*var(--gp-u)); min-width:calc(40*var(--gp-u)); border-radius:calc(4*var(--px)); color:var(--gp-text) !important; line-height:calc(24*var(--gp-u)) }
+.touch-hotkeys.typing .pad-key { visibility:hidden }
 .pad-input .touch-hotkeys { display:none !important }

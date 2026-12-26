@@ -1,5 +1,5 @@
 import { resolveClientVersion } from './clientVersion';
-import { spellsOf } from './net/createProtocol';
+import { firstSpellsOf, spellsOf } from './net/createProtocol';
 
 /**
  * What the spell bar, the hotkeys and the HUD know about spells. Each server
@@ -13,6 +13,9 @@ import { spellsOf } from './net/createProtocol';
 export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
 /** `none`: a character that has not chosen yet. */
 export type Vocation = 'none' | 'knight' | 'paladin' | 'druid' | 'sorcerer' | 'monk';
+
+/** The words of the spells a new character has on its hotkeys. */
+export interface FirstSpells { healing: string; attack: string; light?: string }
 
 export interface SpellDef {
   /** The incantation — also the unique id. Cast by saying these words. */
@@ -77,6 +80,9 @@ export const spellSymbol = (def: SpellDef): string => def.icon ?? GROUP_SYMBOLS[
 
 /** The spells of this page's server. */
 export const SPELLS: readonly SpellDef[] = spellsOf(resolveClientVersion().profileVersion);
+
+/** The first hotkeys here for each vocation; null where a server has none. */
+export const FIRST_SPELLS = firstSpellsOf(resolveClientVersion().profileVersion);
 
 export function spellByWords(words: string): SpellDef | undefined {
   return SPELLS.find((s) => s.words === words);

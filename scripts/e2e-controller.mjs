@@ -59,8 +59,8 @@ test('flags off leave controller and TV modules unloaded', async ({page}) => {
   await expect(page.locator('.hud')).toBeVisible();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await page.evaluate(() => window.padPolls)).toBe(0);
-  expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p) || /\/assets\/(?:lazy-)?(?:runtime|setup|logs)-/.test(p))).toEqual([]);
-  await expect(page.locator('.pad-active,.tv-layout,.controller-hud,[data-pad-dialog]')).toHaveCount(0);
+  expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p) && !/\/tv\/(bigScreen\.ts|tv\.css)$/.test(p) || /\/assets\/(?:lazy-)?(?:runtime|setup|logs)-/.test(p))).toEqual([]);
+  await expect(page.locator('.pad-active,.controller-hud,[data-pad-dialog]')).toHaveCount(0);
 });
 
 if (production) test('diagnostics save the TV observations on the proxy host', async ({page}) => {
@@ -374,7 +374,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
     expect(battle.x + battle.width).toBeLessThan(minimap.x);
     const hotkeys = await page.locator('.controller-hud').boundingBox();
     expect(battle.y + battle.height).toBeLessThanOrEqual(hotkeys.y);
-    expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(21);
+    expect(await page.locator('.controller-hud').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
     await expect(page.locator('.controller-hud ul.on li')).toHaveText([
       '✕ exura','○ exura vita','□ utevo lux','△ exana pox','R1 utamo vita','R2 utani hur',
     ]);
@@ -612,7 +612,7 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   expect(await page.evaluate(() => window.mockReplies.messages.some(m => m.includes('action:next')))).toBe(false);
 });
 
-for (const [width, height, keyWidth, keyHeight] of [[1280,720,70,55],[1920,1080,105,83]]) {
+for (const [width, height, keyWidth, keyHeight] of [[1280,720,63,49],[1920,1080,94,74]]) {
   test('controller keyboard types mixed text and fits the TV at ' + width, async ({page}, info) => {
     test.setTimeout(120000);
     await page.setViewportSize({width,height});
@@ -652,10 +652,6 @@ for (const [width, height, keyWidth, keyHeight] of [[1280,720,70,55],[1920,1080,
     };
     await geometry();
     await page.screenshot({path:info.outputPath('password-'+width+'.png')});
-    await page.evaluate(() => document.documentElement.dataset.tvTextSize = '3');
-    await geometry();
-    await page.screenshot({path:info.outputPath('password-large-'+width+'.png')});
-    await page.evaluate(() => document.documentElement.dataset.tvTextSize = '2');
     await expect(key('1')).toBeFocused();
     await tap(page,14);
     await expect(key('1')).toBeFocused();

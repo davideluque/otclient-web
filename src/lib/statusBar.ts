@@ -72,33 +72,33 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .status-bar {
-      position: fixed; top: calc(86px + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-      max-width: calc(100vw - 16px - var(--game-inset-left, env(safe-area-inset-left, 0px)) - var(--game-inset-right, env(safe-area-inset-right, 0px)));
+      position: fixed; top: calc(86*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+      max-width: calc(100vw - 16*var(--px) - var(--game-inset-left, env(safe-area-inset-left, 0px)) - var(--game-inset-right, env(safe-area-inset-right, 0px)));
       display: flex; z-index: 30; pointer-events: none;
     }
     .status-bar .chip {
-      box-sizing: border-box; height: 28px; padding: 0 4px; border-radius: 3px;
+      box-sizing: border-box; height: calc(28*var(--px)); padding: 0 calc(4*var(--px)); border-radius: 3px;
       background: var(--gp-raised); border: 1px solid var(--gp-frame); color: var(--gp-text);
       display: none; align-items: center; white-space: nowrap;
       /* Where many begin at once the names give way, never the icons. */
-      flex: 0 1 auto; min-width: 28px;
+      flex: 0 1 auto; min-width: calc(28*var(--px));
       font: 700 0.85rem/1 var(--gp-font);
     }
     .status-bar .chip.on { display: flex; }
-    .status-bar .chip canvas { display: block; flex: none; width: 18px; height: 18px; }
-    .status-bar .chip b { display: none; min-width: 0; margin: 0 0 0 6px; overflow: hidden; text-overflow: ellipsis; }
+    .status-bar .chip canvas { display: block; flex: none; width: calc(18*var(--px)); height: calc(18*var(--px)); }
+    .status-bar .chip b { display: none; min-width: 0; margin: 0 0 0 calc(6*var(--px)); overflow: hidden; text-overflow: ellipsis; }
     .status-bar .chip.named b { display: block; animation: chip-name ${NAME_FADE_MS}ms ${NAME_MS}ms both; }
     @keyframes chip-name { from { opacity: 1 } to { opacity: 0 } }
     /* Sibling margins, not flex gap (the TV's Chromium 79 ignores flex gap).
        Only shown chips count, so a hidden chip never leaves a space. */
-    .status-bar .chip.on ~ .chip.on { margin-left: 4px; }
+    .status-bar .chip.on ~ .chip.on { margin-left: calc(4*var(--px)); }
     /* Big screen: under the bars of the HUD. */
     .tv-layout .status-bar {
       z-index: 31; /* Over the shade behind the bars. */
       top: calc(max(var(--game-inset-top, 0px), 20 * var(--gp-u)) + (83 + var(--hud-line, 0)) * var(--hud-u));
       left: calc(max(var(--game-inset-left, 0px), 20 * var(--gp-u)) + 76 * var(--hud-u));
       /* Up to the minimap and the menu button beside it. */
-      max-width: calc(100vw - 2 * max(var(--game-inset-left, 0px), 20 * var(--gp-u)) - 76 * var(--hud-u) - 190 * var(--gp-u) - 56px);
+      max-width: calc(100vw - 2 * max(var(--game-inset-left, 0px), 20 * var(--gp-u)) - 76 * var(--hud-u) - 190 * var(--gp-u) - 56*var(--px));
     }
     .tv-layout .status-bar .chip {
       height: calc(38 * var(--hud-u)); min-width: calc(24 * var(--hud-u) + 10 * var(--hud-u) + 4px); padding: 0 calc(5 * var(--hud-u)); border-width: 2px; font-size: calc(21 * var(--hud-u));

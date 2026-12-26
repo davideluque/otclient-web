@@ -36,7 +36,7 @@ function ensureStyles(): void {
     .game-message-overlay {
       position: fixed; left: 50%; bottom: calc(21vh + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       transform: translateX(-50%); z-index: ${zIndex.hud};
-      width: min(86vw, 560px); display: flex; flex-direction: column;
+      width: min(86vw, 560*var(--px)); display: flex; flex-direction: column;
       align-items: center; pointer-events: none;
       font-family: ${font.ui}; font-size: 0.76rem; text-align: center;
     }
@@ -49,13 +49,12 @@ function ensureStyles(): void {
     }
     /* Big screen: over the pad's own notes, between the chat and the spell buttons (hud.css). */
     .tv-layout .game-message-overlay:not(.reading) {
-      --large: calc(286 * (max(1, var(--hotkey-k, 1)) - 1) * var(--gp-u)); /* What large hotkeys take (Settings). */
-      left: auto; right: calc(max(var(--game-inset-right, 0px), 12 * var(--gp-u)) + 294 * var(--gp-u) + var(--large)); transform: none;
-      bottom: calc(max(var(--game-inset-bottom, 0px), 12 * var(--gp-u)) + 104 * var(--gp-u)); width: calc(440 * var(--gp-u) - var(--large));
+      left: auto; right: calc(max(var(--game-inset-right, 0px), 12 * var(--gp-u)) + 294 * var(--gp-u)); transform: none;
+      bottom: calc(max(var(--game-inset-bottom, 0px), 12 * var(--gp-u)) + 104 * var(--gp-u)); width: calc(440 * var(--gp-u));
       font: 700 calc(19 * var(--gp-u))/1.3 var(--gp-font);
     }
     @media (max-width: 700px) {
-      .tv-layout .game-message-overlay:not(.reading) { right: 7vw; width: 86vw; bottom: 45vh; font-size: 13px; }
+      .tv-layout .game-message-overlay:not(.reading) { right: 7vw; width: 86vw; bottom: 45vh; font-size: calc(13*var(--px)); }
     }
     .game-message-overlay .warning { color: #ff6961; }
     .game-message-overlay .advance { color: #f3f3f3; }
@@ -68,7 +67,7 @@ function ensureStyles(): void {
     /* The game's own longer notes stand nowhere else, so they are shown in full. */
     .game-message-overlay .message.long { white-space: normal; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .game-message-overlay .message.important { border: 1px solid var(--gp-gold); background: rgba(0,0,0,0.8); }
-    @keyframes game-message-in { from { opacity: 0; transform: translateY(4px); } }
+    @keyframes game-message-in { from { opacity: 0; transform: translateY(calc(4*var(--px))); } }
   `;
   document.head.appendChild(style);
 }

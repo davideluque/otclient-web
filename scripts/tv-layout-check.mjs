@@ -65,27 +65,18 @@ export async function checkLayout(page, info, width, height) {
     await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
   };
   const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
-  const closeSettings = async () => { await tap(page,1); await expect(page.locator('.settings-pane')).toBeHidden(); };
-  /** With a controller a choice shows only its current option: right steps to the next until it is `label`. */
-  async function choose(group, label) {
-    await group.locator('[aria-pressed=true]').focus();
-    for (let i=0; i<4 && await group.locator('[aria-pressed=true]').textContent() !== label; i++) await tap(page,15);
-    await expect(group.getByRole('button',{name:label})).toHaveAttribute('aria-pressed','true');
-  }
-  // HUD bars: size follows the HUD size setting; nothing overlaps; inside the safe area.
+  // HUD bars: large enough to read; nothing overlaps; inside the safe area.
   async function hudBox(selector) { return page.locator(selector).boundingBox(); }
-  async function measureHud(size) {
+  async function checkHud() {
     await menu('Battle');
     await expect(page.locator('.battle-list')).toBeVisible();
     const hud = await hudBox('.hud'), bar = await hudBox('.hud .hp'), level = await hudBox('.hud-level');
     const num = await page.locator('.hud .hp .num').evaluate(n => parseFloat(getComputedStyle(n).fontSize));
     const map = await hudBox('.minimap'), battle = await hudBox('.battle-list');
-    const unit = {1:1.125,2:1.5,3:2.1}[size] * width / 1280;
-    // Minimum bar/number heights at the medium text size of each screen.
-    expect(bar.height).toBeGreaterThanOrEqual(Math.round(12 * unit * 10) / 10 - 0.5);
-    expect(bar.height).toBeGreaterThanOrEqual({1:13,2:17,3:24}[size]);
-    expect(num).toBeGreaterThanOrEqual(9 * unit - 0.5);
-    expect(level.height).toBeGreaterThanOrEqual(34 * unit - 1);
+    const page720 = width / 1280;
+    expect(bar.height).toBeGreaterThanOrEqual(12 * page720);
+    expect(num).toBeGreaterThanOrEqual(17 * page720);
+    expect(level.height).toBeGreaterThanOrEqual(34 * page720);
     expect(hud.x).toBeGreaterThanOrEqual(width * .05 - 1);
     expect(hud.y).toBeGreaterThanOrEqual(height * .05 - 1);
     expect(hud.x + hud.width).toBeLessThanOrEqual(width * .95 + 1);
@@ -104,29 +95,6 @@ export async function checkLayout(page, info, width, height) {
     }
     for (const other of [hud,map,metrics,await hudBox('.controller-hud')]) expect(apart(battle,other)).toBe(true);
     await menu('Battle');
-    return bar.height;
-  }
-  async function checkHudSizes() {
-    await menu('Settings');
-    await page.getByRole('tab',{name:'Display',exact:true}).click();
-    const sizes = page.getByRole('group',{name:'Health and mana bars'});
-    await expect(sizes.getByRole('button',{name:'Medium'})).toHaveAttribute('aria-pressed','true');
-    await closeSettings();
-    const heights = {};
-    for (const [size,label] of [[2,'Medium'],[3,'Large'],[1,'Small']]) {
-      await menu('Settings');
-      await page.getByRole('tab',{name:'Display',exact:true}).click();
-      await choose(sizes,label);
-      await closeSettings();
-      heights[size] = await measureHud(size);
-    }
-    expect(heights[1]).toBeLessThan(heights[2]);
-    expect(heights[2]).toBeLessThan(heights[3]);
-    expect(await page.evaluate(() => localStorage.getItem('jamera.tv.hudSize'))).toBe('1');
-    await menu('Settings');
-    await page.getByRole('tab',{name:'Display',exact:true}).click();
-    await choose(sizes,'Medium');
-    await closeSettings();
   }
   await page.goto('/jamera.html?tv=1&metrics=1&autologin=0&proxy=ws://127.0.0.1:18090');
   await safe(page.locator('.login-panel'));
@@ -149,7 +117,7 @@ export async function checkLayout(page, info, width, height) {
   const map = await page.locator('.minimap').boundingBox();
   for (const other of ['.hud','.chat-glance-stack','.controller-hud']) expect(apart(map, await page.locator(other).boundingBox())).toBe(true);
   await shot('world');
-  await checkHudSizes();
+  await checkHud();
   await menu('Outfit');
   const outfit = page.getByRole('dialog', { name: 'Change outfit' });
   await safe(outfit);
@@ -188,23 +156,22 @@ export async function checkLayout(page, info, width, height) {
   await page.getByRole('tab',{name:'Display',exact:true}).click();
   await expect(page.locator('.game-metrics')).toBeHidden();
   await expect(page.getByText('Tap to walk',{exact:true})).toHaveCount(0);
-  const textSize = page.getByRole('group',{name:'Text',exact:true});
-  await textSize.getByRole('button',{name:'Medium'}).focus();
+  await expect(page.getByRole('group',{name:/^Text$|Health and mana bars|Hotkey buttons/})).toHaveCount(0); // One size for everything.
+  await expect(page.getByRole('group',{name:'Interface size'}).getByRole('button',{name:'Medium',includeHidden:true})).toHaveAttribute('aria-pressed','true');
+  const daylight = page.getByRole('group',{name:'Day and night',exact:true});
+  const follow = daylight.getByRole('button',{name:'Follow the game',includeHidden:true}), fixed = daylight.getByRole('button',{name:'Fixed',includeHidden:true});
+  await follow.focus();
   await page.keyboard.press('ArrowRight');
-  await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
-  // #626: a controller reset moves focus to the default option, so Space cannot re-select Large.
+  await expect(fixed).toHaveAttribute('aria-pressed','true');
+  // #626: a controller reset moves focus to the default option, so Space cannot select the other one again.
   await tap(page,3);
-  const small = textSize.getByRole('button',{name:'Small'});
-  await expect(small).toHaveAttribute('aria-pressed','true');
-  await expect(textSize.getByRole('button',{name:'Large',includeHidden:true})).toHaveAttribute('aria-pressed','false');
-  await expect(small).toBeFocused();
+  await expect(follow).toHaveAttribute('aria-pressed','true');
+  await expect(fixed).toHaveAttribute('aria-pressed','false');
+  await expect(follow).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(small).toHaveAttribute('aria-pressed','true');
-  await expect(small).toBeFocused();
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
-  await expect(textSize.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
+  await expect(follow).toHaveAttribute('aria-pressed','true');
+  await expect(follow).toBeFocused();
   await safe(page.locator('.settings-panel'));
-  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowDown');
   await safe(page.locator(':focus'));
   await shot('settings');
@@ -246,7 +213,7 @@ export async function checkLayout(page, info, width, height) {
     }
     if (passive) await menu(label);
     else await page.keyboard.press('Escape');
-    if (settingsTool) await closeSettings();
+    if (settingsTool) { await tap(page,1); await expect(page.locator('.settings-pane')).toBeHidden(); }
   }
   async function fixture(name) {
     await menu('Chat');
@@ -359,7 +326,7 @@ function cutOff(panel) {
   });
 }
 
-/** Every panel at every text size (#802): inside the margins of the screen, below the status, and nothing cut off. */
+/** Every panel at Medium and Large (#802): inside the margins of the screen, below the status, and nothing cut off. */
 export async function checkPanels(page, info, width, height) {
   await page.setViewportSize({width,height});
   await page.addInitScript(() => localStorage.setItem('jamera.pad.phrases',JSON.stringify(['Follow me, please']))); // Another row on the keyboard.
@@ -419,18 +386,14 @@ export async function checkPanels(page, info, width, height) {
   await menu('Chat');
   for (let i=0; i<12; i++) await say('Line ' + i + (i % 4 ? '' : ' that is long enough to need a second row, because people also tell whole stories in the chat'));
   await back();
-  // Text size and bar size, as the two settings store them. The largest of both leave the least room.
-  for (const [text,bars] of width === 1280 ? [[1,2],[2,2],[3,3]] : [[1,2],[3,3]]) {
-    await page.evaluate(([text,k]) => {
-      document.documentElement.dataset.tvTextSize = text;
-      document.documentElement.style.setProperty('--hud-k', k);
-    }, [text, bars === 3 ? 2.1 : 1.5]);
+  for (const size of ['medium','large']) {
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
     for (const [name, selector, open, backs = 1] of panels) {
-      const title = name + ' at text size ' + text;
+      const title = name + ' at ' + size;
       await open();
       const panel = page.locator(selector).first();
       await expect(panel, title).toBeVisible();
-      if (width === 1280) await page.screenshot({path:info.outputPath(name + '-' + text + '.png')});
+      if (width === 1280) await page.screenshot({path:info.outputPath(name + '-' + size + '.png')});
       const r = await panel.boundingBox(), hud = await page.locator('.hud').boundingBox();
       if (name === 'phrases') {
         const chat = page.locator('.chat-glance-stack');

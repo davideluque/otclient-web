@@ -63,24 +63,24 @@ function ensureStyles(): void {
     }
     .quick-chat.open { display: flex; }
     .quick-chat.portrait {
-      left: 0; right: 0;
-      border-radius: 14px 14px 0 0;
+      left: 0; right: 0; z-index: 31; /* Over the fighting style buttons, which would cover the close button. */
+      border-radius: calc(14*var(--px)) calc(14*var(--px)) 0 0;
       padding-bottom: var(--game-inset-bottom, env(safe-area-inset-bottom, 0px));
     }
     .quick-chat.landscape {
       top: 0; bottom: 0;
-      border-radius: 0 12px 12px 0;
+      border-radius: 0 calc(12*var(--px)) calc(12*var(--px)) 0;
       padding: var(--game-inset-top, env(safe-area-inset-top, 0px)) 0 var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)) var(--game-inset-left, env(safe-area-inset-left, 0px));
-      width: 38vw; max-width: 420px; min-width: 240px;
+      width: 38vw; max-width: calc(420*var(--px)); min-width: calc(240*var(--px));
     }
     .quick-chat-head {
       display: flex; align-items: center;
-      padding: 6px 8px; border-bottom: 1px solid #333; flex-shrink: 0;
+      padding: calc(6*var(--px)) calc(8*var(--px)); border-bottom: 1px solid #333; flex-shrink: 0;
       touch-action: none;
     }
     /* Flex gap needs Chromium 84; the TV runs 79. Margin-right on all but the
        last child keeps the spacing right when the drag hint is hidden. */
-    .quick-chat-head > :not(:last-child) { margin-right: 4px; }
+    .quick-chat-head > :not(:last-child) { margin-right: calc(4*var(--px)); }
     .quick-chat-drag { flex: 1; text-align: center; color: #666; font-size: 0.7rem; }
     .quick-chat-tabs {
       display: flex; overflow-x: auto; flex: 1; min-width: 0;
@@ -88,67 +88,67 @@ function ensureStyles(): void {
     .quick-chat-tabs > * + * { margin-left: 2px; }
     .quick-chat-tabs button {
       background: #222; color: #aaa; border: 1px solid #444;
-      border-radius: 6px; padding: 4px 10px; cursor: pointer;
-      font-size: 0.72rem; white-space: nowrap; min-height: 32px;
+      border-radius: calc(6*var(--px)); padding: calc(4*var(--px)) calc(10*var(--px)); cursor: pointer;
+      font-size: 0.72rem; white-space: nowrap; min-height: calc(32*var(--px));
     }
     .quick-chat-tabs button.active { background: #333; color: #fff; }
     .quick-chat-head-actions { display: flex; flex-shrink: 0; }
     .quick-chat-head-actions > * + * { margin-left: 2px; }
     .quick-chat-head-actions button {
-      width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+      width: calc(44*var(--px)); height: calc(44*var(--px)); min-width: calc(44*var(--px)); min-height: calc(44*var(--px));
       background: none; border: none; color: #aaa; font-size: 1rem;
-      cursor: pointer; border-radius: 8px;
+      cursor: pointer; border-radius: calc(8*var(--px));
     }
     .quick-chat-head-actions button:active { background: rgba(255,255,255,0.08); color: #fff; }
     .quick-chat-messages {
-      flex: 1; overflow-y: auto; padding: 6px 10px; min-height: 0;
+      flex: 1; overflow-y: auto; padding: calc(6*var(--px)) calc(10*var(--px)); min-height: 0;
     }
     .quick-chat-messages .msg { margin: 2px 0; line-height: 1.4; }
-    .quick-chat-messages .msg .timestamp { color: #555; font-size: 0.68rem; margin-right: 4px; }
+    .quick-chat-messages .msg .timestamp { color: #555; font-size: max(var(--readable), .68rem); margin-right: calc(4*var(--px)); }
     .quick-chat-npc {
       display: none; flex-wrap: wrap;
-      padding: 0 10px 6px 4px; border-top: 1px solid #333; flex-shrink: 0;
+      padding: 0 calc(10*var(--px)) calc(6*var(--px)) calc(4*var(--px)); border-top: 1px solid #333; flex-shrink: 0;
     }
     /* A 6px gap in both axes for wrapped chips: every chip carries the top and
        left spacing, and the padding above gives those 6px back, so the edges
        and the wrap points match a 6px gap with 6px 10px padding. */
-    .quick-chat-npc > * { margin: 6px 0 0 6px; }
+    .quick-chat-npc > * { margin: calc(6*var(--px)) 0 0 calc(6*var(--px)); }
     .quick-chat-npc.visible { display: flex; }
     .quick-chat-npc .npc-label {
-      width: 100%; color: #9a9a9a; font-size: 0.68rem;
+      width: 100%; color: #9a9a9a; font-size: max(var(--readable), .68rem);
     }
     .quick-chat-npc button {
       background: #2a2a2a; color: #e0e0e0; border: 1px solid #555;
-      border-radius: 16px; padding: 6px 12px; font-size: 0.78rem;
-      min-height: 32px; cursor: pointer;
+      border-radius: calc(16*var(--px)); padding: calc(6*var(--px)) calc(12*var(--px)); font-size: 0.78rem;
+      min-height: calc(32*var(--px)); cursor: pointer;
     }
     .quick-chat-input-row {
-      display: flex; padding: 6px 10px; flex-shrink: 0;
+      display: flex; padding: calc(6*var(--px)) calc(10*var(--px)); flex-shrink: 0;
       border-top: 1px solid #333;
     }
-    .quick-chat-input-row > * + * { margin-left: 6px; }
+    .quick-chat-input-row > * + * { margin-left: calc(6*var(--px)); }
     .quick-chat-input-row input {
       flex: 1; background: #111; color: #eee; border: 1px solid #444;
-      border-radius: 6px; padding: 8px 10px; font-size: 16px; outline: none;
+      border-radius: calc(6*var(--px)); padding: calc(8*var(--px)) calc(10*var(--px)); font-size: calc(16*var(--px)); outline: none;
     }
     .quick-chat-input-row input:focus { border-color: #9a9a9a; }
     .quick-chat-input-row button {
-      min-width: 44px; min-height: 44px;
-      background: #2e2e2e; color: #fff; border: 1px solid #777;
-      border-radius: 6px; padding: 0 14px; cursor: pointer;
+      min-width: calc(44*var(--px)); min-height: calc(44*var(--px));
+      background: #2e2e2e; color: #fff; border: 1px solid #777; font-size: 0.85rem;
+      border-radius: calc(6*var(--px)); padding: 0 calc(14*var(--px)); cursor: pointer;
     }
     .quick-chat-emergency {
       display: none; position: fixed; z-index: 26;
-      right: calc(8px + var(--game-inset-right, env(safe-area-inset-right, 0px)));
-      bottom: calc(8px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      right: calc(8*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px)));
+      bottom: calc(8*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       flex-direction: row;
     }
-    .quick-chat-emergency > * + * { margin-left: 6px; }
+    .quick-chat-emergency > * + * { margin-left: calc(6*var(--px)); }
     .quick-chat-emergency.visible { display: flex; }
     .quick-chat-emergency button {
-      width: 44px; height: 44px; border-radius: 50%;
+      width: calc(44*var(--px)); height: calc(44*var(--px)); border-radius: 50%;
       background: rgba(22,22,22,0.92); color: #e0e0e0;
-      border: 2px solid #9a9a9a; font-size: 0.62rem;
+      border: 2px solid #9a9a9a; font-size: max(var(--readable), .62rem);
       cursor: pointer; touch-action: manipulation;
     }
   `;
@@ -350,14 +350,14 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   });
 
   head.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    // A captured pointer would send the click to the head instead of the button.
+    if (e.button !== 0 || e.target instanceof Element && e.target.closest('button')) return;
     swipeStartY = e.clientY;
     head.setPointerCapture(e.pointerId);
   });
   head.addEventListener('pointerup', (e) => {
-    if (head.hasPointerCapture(e.pointerId)) {
-      head.releasePointerCapture(e.pointerId);
-    }
+    if (!head.hasPointerCapture(e.pointerId)) return; // A button was pressed: no swipe.
+    head.releasePointerCapture(e.pointerId);
     if (e.clientY - swipeStartY > 48 && !isLandscapeLayout()) {
       opts.onClose();
     }

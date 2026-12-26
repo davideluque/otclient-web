@@ -1,102 +1,48 @@
 /**
- * The big-screen layout (#707): the TV look, on a TV or on a computer.
- * Kept apart from what only a TV needs (5% margins, standby handling and
- * the LG remote's keys, in tv/). This file holds the saved choices only,
- * so the first load stays small: tv/bigScreen.ts brings the styles when
- * the layout is first wanted.
+ * How large the interface is on a computer and a TV: one choice for everything
+ * on the screen, on the login page and in the game. It sets one factor (--size,
+ * in ui/gamePanel.css), and every part is a multiple of it. The input in use
+ * never changes it. This file holds the saved choice only, so the first load
+ * stays small: tv/bigScreen.ts brings the styles.
  */
 import type { Explained, SettingsChoice } from './settingsPane';
-import { DEFAULT_SIZE, HOTKEY_SIZE_K, HOTKEY_SIZE_KEY, HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize } from './hudSize';
 
-export type LayoutChoice = 'auto' | 'big' | 'desktop';
-const LAYOUT_KEY = 'jamera.display.layout';
-const layoutValues: readonly LayoutChoice[] = ['auto', 'big', 'desktop'];
-/** The smallest computer window that switches to the big-screen layout on its own: a small laptop, with the browser's bars. */
-export const BIG_SCREEN_MIN = { width: 960, height: 540 } as const;
+export const INTERFACE_SIZES = ['small', 'medium', 'large'] as const;
+export type InterfaceSize = typeof INTERFACE_SIZES[number];
+export const DEFAULT_INTERFACE_SIZE: InterfaceSize = 'medium';
+const SIZE_KEY = 'jamera.display.size';
+/** From here on a window has room for the controller's own layout (the style sheets use the same numbers). */
+const roomy = window.matchMedia('(min-width:900px) and (min-height:500px)');
+const finger = window.matchMedia('(pointer:coarse)');
+/** Phones, tablets and very small windows have one view of their own, without a choice of size. */
+export const hasSizes = (): boolean => roomy.matches && !finger.matches;
+export function onRoomChange(changed: () => void): void {
+  for (const query of [roomy, finger]) query.addEventListener?.('change', changed);
+}
 
-export function loadLayoutChoice(): LayoutChoice {
+export function loadInterfaceSize(): InterfaceSize {
   try {
-    const saved = localStorage.getItem(LAYOUT_KEY);
-    if (saved === 'big' || saved === 'desktop') return saved;
+    return INTERFACE_SIZES.find(size => size === localStorage.getItem(SIZE_KEY)) ?? DEFAULT_INTERFACE_SIZE;
   } catch { /* Storage is optional. */ }
-  return 'auto';
+  return DEFAULT_INTERFACE_SIZE;
 }
-export function saveLayoutChoice(choice: LayoutChoice): void {
-  try { localStorage.setItem(LAYOUT_KEY, choice); } catch { /* Session only. */ }
-}
-
-/** Whether a computer window shows the big-screen layout. A TV always does. */
-export function wantsBigScreen(choice: LayoutChoice, padInput: boolean, width: number, height: number): boolean {
-  if (choice !== 'auto') return choice === 'big';
-  return padInput && width >= BIG_SCREEN_MIN.width && height >= BIG_SCREEN_MIN.height;
+export function saveInterfaceSize(size: InterfaceSize): void {
+  try { localStorage.setItem(SIZE_KEY, size); } catch { /* Session only. */ }
 }
 
 export const isBigScreen = (): boolean => document.documentElement.classList.contains('tv-layout');
-/** The big-screen layout with the controller in use hides the touch and combat bars (tv.css). */
-export const hidesTouchControls = (): boolean => isBigScreen() && document.documentElement.classList.contains('pad-input');
+/** A controller in use hides the touch and combat bars, except in a small window (controller.css, tv.css). */
+export const hidesTouchControls = (): boolean => document.documentElement.classList.contains('pad-input')
+  && (isBigScreen() || roomy.matches);
 
-/** The switch on the login page. Off stays off, also with a controller; Settings has Automatic. */
-export function toggleTvSize(): void {
-  saveLayoutChoice(isBigScreen() ? 'desktop' : 'big');
-}
-
-/** Settings → Display → TV size, on a computer (#858). */
-export function layoutSetting(changed: (choice: LayoutChoice) => void): Explained<SettingsChoice> {
+/** Settings → Display → Interface size. The login page offers the same choice. */
+export function interfaceSizeSetting(get: () => InterfaceSize, set: (size: InterfaceSize) => void, visible = hasSizes): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', group: 'UI size', label: 'TV size', defaultValue: 0,
-    hint: 'Large text and buttons for the sofa. Automatic: only while you use a controller.',
-    options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Always' }, { value: 2, label: 'Never' }],
-    get: () => layoutValues.indexOf(loadLayoutChoice()),
-    set(value) {
-      const choice = layoutValues[value] ?? 'auto';
-      saveLayoutChoice(choice);
-      changed(choice);
-    },
+    kind: 'choice', section: 'Display', group: 'UI size', label: 'Interface size', defaultValue: INTERFACE_SIZES.indexOf(DEFAULT_INTERFACE_SIZE),
+    hint: 'Everything on the screen together.',
+    visible,
+    options: ['Small', 'Medium', 'Large'].map((label, value) => ({ label, value })),
+    get: () => INTERFACE_SIZES.indexOf(get()),
+    set: value => set(INTERFACE_SIZES[value] ?? DEFAULT_INTERFACE_SIZE),
   };
-}
-
-/** Text and HUD size in the big-screen layout. Shown only while it is on. */
-export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Explained<SettingsChoice>[] {
-  const root = document.documentElement;
-  const key = 'jamera.tv.textSize';
-  let size = DEFAULT_SIZE, hudSize = DEFAULT_SIZE, hotkeySize = DEFAULT_SIZE;
-  try {
-    size = parseHudSize(localStorage.getItem(key));
-    hudSize = parseHudSize(localStorage.getItem(HUD_SIZE_KEY));
-    hotkeySize = parseHudSize(localStorage.getItem(HOTKEY_SIZE_KEY));
-  } catch { /* Storage is optional. */ }
-  root.dataset.tvTextSize = String(size);
-  // They only take effect under html.tv-layout (tv.css), so setting them is harmless on a desktop.
-  const applyHud = () => {
-    root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
-    root.style.setProperty('--hotkey-k', String(HOTKEY_SIZE_K[hotkeySize]));
-    root.dataset.tvHotkeySize = String(hotkeySize);
-  };
-  applyHud();
-  const options = ['Small', 'Medium', 'Large'].map((label, i) => ({ label, value: i + 1 }));
-  return [{
-    kind: 'choice', section: 'Display', label: 'Text', defaultValue: DEFAULT_SIZE, visible, obvious: true, group: 'UI size',
-    options, get: () => size,
-    set(value) {
-      size = parseHudSize(String(value));
-      root.dataset.tvTextSize = String(size);
-      try { localStorage.setItem(key, String(size)); } catch { /* Session only. */ }
-    },
-  }, {
-    kind: 'choice', section: 'Display', label: 'Health and mana bars', defaultValue: DEFAULT_SIZE, visible, obvious: true, group: 'UI size',
-    options, get: () => hudSize,
-    set(value) {
-      hudSize = parseHudSize(String(value));
-      applyHud();
-      try { localStorage.setItem(HUD_SIZE_KEY, String(hudSize)); } catch { /* Session only. */ }
-    },
-  }, {
-    kind: 'choice', section: 'Display', label: 'Hotkey buttons', defaultValue: DEFAULT_SIZE, visible, obvious: true, group: 'UI size',
-    options, get: () => hotkeySize,
-    set(value) {
-      hotkeySize = parseHudSize(String(value));
-      applyHud();
-      try { localStorage.setItem(HOTKEY_SIZE_KEY, String(hotkeySize)); } catch { /* Session only. */ }
-    },
-  }];
 }

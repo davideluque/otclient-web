@@ -52,15 +52,15 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .spell-bar {
-      position: fixed; right: calc(10px + var(--game-inset-right, env(safe-area-inset-right, 0px)));
-      bottom: calc(16px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
-      width: ${ANCHOR_SIZE / 2 + ARC_RADIUS + BUTTON_SIZE / 2 + 4}px;
-      height: ${ANCHOR_SIZE / 2 + ARC_RADIUS + BUTTON_SIZE / 2 + 4}px;
+      position: fixed; right: calc(10*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px)));
+      bottom: calc(16*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      width: calc(${ANCHOR_SIZE / 2 + ARC_RADIUS + BUTTON_SIZE / 2 + 4}*var(--px));
+      height: calc(${ANCHOR_SIZE / 2 + ARC_RADIUS + BUTTON_SIZE / 2 + 4}*var(--px));
       z-index: 30; user-select: none; pointer-events: none;
     }
     .spell-bar button {
       position: absolute; pointer-events: auto;
-      width: ${BUTTON_SIZE}px; height: ${BUTTON_SIZE}px; border-radius: 50%;
+      width: calc(${BUTTON_SIZE}*var(--px)); height: calc(${BUTTON_SIZE}*var(--px)); border-radius: 50%;
       background: rgba(22,22,22,0.9); color: #e0e0e0;
       border: 2px solid #9a9a9a; font-size: 0.7rem;
       font-family: system-ui, sans-serif;
@@ -69,7 +69,7 @@ function ensureStyles(): void {
     }
     .spell-bar button.anchor {
       right: 0; bottom: 0;
-      width: ${ANCHOR_SIZE}px; height: ${ANCHOR_SIZE}px;
+      width: calc(${ANCHOR_SIZE}*var(--px)); height: calc(${ANCHOR_SIZE}*var(--px));
       font-size: 1.3rem;
     }
     .spell-bar button:disabled { border-color: #444; color: #666; cursor: default; }
@@ -135,8 +135,8 @@ export function createSpellBar(opts: SpellBarOptions): SpellBarHandle {
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.style.right = `${Math.round(right)}px`;
-    btn.style.bottom = `${Math.round(bottom)}px`;
+    btn.style.right = `calc(${Math.round(right)}*var(--px))`;
+    btn.style.bottom = `calc(${Math.round(bottom)}*var(--px))`;
     btn.disabled = !!def.disabledReason;
     btn.title = def.disabledReason ? def.label + ' · ' + def.disabledReason : def.label;
     if (def.disabledReason) btn.setAttribute('aria-label', btn.title);

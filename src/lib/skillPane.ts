@@ -43,20 +43,20 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .skill-pane {
-      position: fixed; top: 50%; right: calc(12px + var(--game-inset-right, env(safe-area-inset-right, 0px))); transform: translateY(-50%);
-      width: 190px; padding: 10px 12px;
+      position: fixed; top: 50%; right: calc(12*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))); transform: translateY(-50%);
+      width: calc(190*var(--px)); padding: calc(10*var(--px)) calc(12*var(--px));
       background: var(--gp-surface); color: var(--gp-text);
-      border: 1px solid var(--gp-frame); border-radius: 4px;
+      border: 1px solid var(--gp-frame); border-radius: calc(4*var(--px));
       font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum"; font-size: 0.87rem;
       z-index: 30; user-select: none;
       /* Compact: about the character block + four skills; the rest
          scrolls inside .skill-scroll. */
-      max-height: min(48vh, 320px);
+      max-height: min(48vh, 320*var(--px));
       display: flex; flex-direction: column; overflow: hidden;
     }
     .skill-pane .head {
       display: flex; justify-content: space-between; align-items: center;
-      margin: 0 0 8px;
+      margin: 0 0 calc(8*var(--px));
     }
     .skill-pane h3 {
       margin: 0; font-family: var(--gp-title-font); font-size: 0.95rem; color: var(--gp-gold);
@@ -68,13 +68,13 @@ function ensureStyles(): void {
     .skill-pane .skill-scroll {
       overflow-y: auto; min-height: 0; overscroll-behavior: contain;
     }
-    .skill-pane .skill { margin: 6px 0; }
+    .skill-pane .skill { margin: calc(6*var(--px)) 0; }
     .skill-pane .skill .row {
       display: flex; justify-content: space-between; margin-bottom: 2px;
     }
     .skill-pane .skill .lvl { color: #fff; font-weight: bold; }
     .skill-pane .skill .bar {
-      height: 5px; border-radius: 3px; background: var(--gp-sunken);
+      height: calc(5*var(--px)); border-radius: 3px; background: var(--gp-sunken);
       overflow: hidden;
     }
     .skill-pane .skill .bar .fill {
@@ -89,7 +89,7 @@ function ensureStyles(): void {
     }
     .skill-pane .statline .val { color: #fff; font-weight: bold; }
     .skill-pane hr {
-      border: none; border-top: 1px solid var(--gp-divider); margin: 8px 0;
+      border: none; border-top: 1px solid var(--gp-divider); margin: calc(8*var(--px)) 0;
     }
     /* No pointer to scroll it on a TV: everything fits, above the spell buttons. */
     /* Under the bars, and above the chat (#896). */

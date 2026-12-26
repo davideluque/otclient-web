@@ -35,18 +35,18 @@ function ensureStyles(): void {
     .vip-list .empty { padding: calc(16*var(--gp-u)) 0; color: var(--gp-soft); text-align: center; }
     .vip-list .row { display: flex; align-items: center; min-height: calc(46*var(--gp-u)); border-bottom: 1px solid var(--gp-divider); }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .vip-list .row > * + * { margin-left: 8px; }
+    .vip-list .row > * + * { margin-left: calc(8*var(--px)); }
     .vip-list .row .dot {
-      width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+      width: calc(9*var(--px)); height: calc(9*var(--px)); border-radius: 50%; flex-shrink: 0;
       background: #555;
     }
     .vip-list .row.online .dot { background: #00bc00; }
     .vip-list .row .name { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .vip-list .row.online .name { color: #fff; }
-    .vip-list .row .remove { flex: none; padding: 2px 10px; background: none; border: none; color: var(--gp-soft); }
+    .vip-list .row .remove { flex: none; padding: 2px calc(10*var(--px)); background: none; border: none; color: var(--gp-soft); }
     .vip-list .row .remove:hover { color: #fff; }
     .vip-list .add-row { display: flex; flex: none; padding-top: calc(10*var(--gp-u)); }
-    .vip-list .add-row input { flex: 1; margin-right: 8px; }
+    .vip-list .add-row input { flex: 1; margin-right: calc(8*var(--px)); }
   `;
   document.head.appendChild(style);
 }

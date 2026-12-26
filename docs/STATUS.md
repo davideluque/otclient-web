@@ -11,7 +11,7 @@ This file is public. Private paths, addresses and accounts stay out of it.
 - Everything a player can see is in the changelog, one file for each change in `src/lib/changelog/entries/`.
 - **Looting** (#766): ✕ opens the kills around you in one row and takes one item with each press. A fight gives the button back to its hotkey at once. There is no "take all", on purpose.
 - **Speed** (#798): walking past roofs (#918), spell effects (#930) and the first opening of the map (#932). Measured on a computer. The TV has not confirmed it yet.
-- **In a browser:** `npm run play` on a computer, with full screen and a TV size on the login page. How to play: [play-with-a-controller.md](play-with-a-controller.md).
+- **In a browser:** `npm run play` on a computer, with full screen, and a cog for the interface size and music, on the login page. How to play: [play-with-a-controller.md](play-with-a-controller.md).
 - **Going online next to Canary:** a package and one script, `platforms/server/otclient.sh`, for install, update, going back and removing. Steps: [hosting.md](hosting.md). Rehearsed on a copy, nothing is online. The LG TV has its own part there, "The LG TV".
 
 ## What is next

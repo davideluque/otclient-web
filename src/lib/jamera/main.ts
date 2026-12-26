@@ -19,7 +19,7 @@ import { loadPlacePicture, recallPlacePicture, rememberPlacePicture, type PlaceO
 import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
-import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
+import { createSettingsPane, type ExplainedSettingsEntry, type SettingsPaneHandle } from '../settingsPane';
 import { stickTargetHint } from '../controllerHints';
 import { secureModeHint } from '../combat/strikeSafety';
 import { buildFact } from '../buildStamp';
@@ -95,11 +95,12 @@ import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
 import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
-import type { BigScreen } from '../tv/bigScreen';
 import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
-import { bigScreenSizeSettings, hidesTouchControls, isBigScreen, layoutSetting, loadLayoutChoice, toggleTvSize } from '../screenLayout';
+import {
+  hasSizes, hidesTouchControls, interfaceSizeSetting, isBigScreen, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
+} from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 
@@ -123,17 +124,28 @@ const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.user
 const padFlag = params.get('gamepad');
 const padMode = tvMode || padFlag === '1';
 let controller: Controller | null = null;
-let bigScreen: Promise<BigScreen> | null = null;
-/** The big-screen layout on a computer: styles load the first time it may be wanted. */
-function updateBigScreen() {
-  if (tvMode) return;
-  if (!bigScreen) {
-    if (!controller && loadLayoutChoice() !== 'big') return;
-    bigScreen = import('../tv/bigScreen').then(({ mountBigScreen }) => mountBigScreen(false, () => controller?.padInput ?? false));
-  }
-  void bigScreen.then(screen => { screen.update(); settingsPane?.refresh(); login.refresh(); });
+/** Settings and the login page change it; the input in use does not. A phone and a very small window have none. */
+let interfaceSize = loadInterfaceSize();
+const sized = () => tvMode || hasSizes();
+function showInterfaceSize() {
+  // A phone loads the styles of the large arrangement only when it is wanted.
+  if (!sized() && !isBigScreen()) return;
+  // Nobody should see the page jump from the arrangement of a phone to this one.
+  const root = document.documentElement;
+  if (!isBigScreen()) root.classList.add('arranging');
+  void import('../tv/bigScreen').then(({ showBigScreen }) => {
+    showBigScreen(sized() ? interfaceSize : null, tvMode);
+    settingsPane?.refresh();
+    login.refresh();
+  }).finally(() => root.classList.remove('arranging'));
 }
-updateBigScreen();
+function changeInterfaceSize(size: InterfaceSize) {
+  interfaceSize = size;
+  saveInterfaceSize(size);
+  showInterfaceSize();
+}
+showInterfaceSize();
+onRoomChange(showInterfaceSize);
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
   const protocol = client.getProtocol();
   return {
@@ -185,9 +197,8 @@ function loadController(firstPad?: number) {
       if (teardownChat?.manager.handleLocalCommand(text)) return;
       const { chat } = login.client.getProtocol();
       login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
-    }, firstPad, inputChanged: updateBigScreen, openMap, closeMap});
+    }, firstPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
-    updateBigScreen();
     settingsPane?.refresh();
     login.refresh();
   });
@@ -223,7 +234,6 @@ const second = chosenSecondServer;
 const server = { ...ownServer, ...second && { url: secondServerUrl(second, window.location), selected: 'second' as const } };
 const servers = serverOptions(ownServer, versionName(PROFILE_INFO[ownProfileVersion()].wireVersion),
   secondServer && { name: secondServer.name, chosen: second !== null });
-let tvSettings: Explained<SettingsChoice>[] = [];
 /** Where the music plays: the world the player is in, or null on the login screen. */
 let musicWorld: { world: GameWorld; name: string } | null = null;
 // One player from the first page to the last, so that a track can go on through the login.
@@ -233,7 +243,7 @@ const soundSettings = bindSoundSettings(
 );
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
-  void import('../tv/setup').then(({ configureTV }) => { tvSettings = configureTV(); });
+  void import('../tv/setup').then(({ configureTV }) => configureTV());
 }
 if (tvMode && params.get('tvlogs') === '1' && proxyUrl) {
   void import('../tv/logs').then(({ startTVLogs }) => startTVLogs(proxyUrl));
@@ -336,8 +346,11 @@ const login = mountLoginScreen(root, {
     change: () => window.location.replace(serverPageUrl(window.location.href, servers[1].key)),
   } : undefined,
   corner: tvMode ? undefined : [
-    { label: () => 'TV size: ' + (isBigScreen() ? 'On' : 'Off'), run: () => { toggleTvSize(); updateBigScreen(); } },
     ...fullScreen.supported ? [{ label: () => fullScreen.on ? 'Leave full screen' : 'Full screen', run: () => fullScreen.toggle() }] : [],
+  ],
+  settings: [
+    { label: 'Interface size', entry: interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized) },
+    { label: 'Music', entry: soundSettings.music },
   ],
   savedLoginFor: second?.name,
   proxyProbe,
@@ -687,7 +700,7 @@ const login = mountLoginScreen(root, {
         get: () => teardownCombatModes?.modes.state.secure ?? true,
         set: on => teardownCombatModes?.update({secure:on}),
       },
-      ...(tvMode ? tvSettings : [layoutSetting(updateBigScreen), ...bigScreenSizeSettings()]),
+      interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized),
       ...hudSkillSettings(() => teardownStats?.drawFacts()),
       ...soundSettings.entries,
       {

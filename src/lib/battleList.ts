@@ -64,16 +64,16 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .battle-list {
-      position: fixed; left: calc(8px + var(--minimap-clearance, 0px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); top: calc(122px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
-      width: 132px; max-height: 40vh; overflow: hidden;
+      position: fixed; left: calc(8*var(--px) + var(--minimap-clearance, 0px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); top: calc(122*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px)));
+      width: calc(132*var(--px)); max-height: 40vh; overflow: hidden;
       display: flex; flex-direction: column;
       background: var(--gp-surface); border: 1px solid var(--gp-frame);
-      border-radius: 4px; padding: 6px; z-index: 30;
+      border-radius: calc(4*var(--px)); padding: calc(6*var(--px)); z-index: 30;
       font-family: var(--gp-font); font-weight: 500; font-feature-settings: "lnum","tnum"; font-size: 0.78rem; color: var(--gp-text);
     }
     .battle-list .leave-party, .battle-list .shared-exp {
-      background: none; border: 1px solid var(--gp-frame); border-radius: 4px; color: var(--gp-text);
-      font-size: 0.76rem; padding: 3px 6px; margin-bottom: 3px; cursor: pointer;
+      background: none; border: 1px solid var(--gp-frame); border-radius: calc(4*var(--px)); color: var(--gp-text);
+      font-size: 0.76rem; padding: 3px calc(6*var(--px)); margin-bottom: 3px; cursor: pointer;
     }
     .battle-list .entries { position: relative; overflow-y: auto; min-height: 0; }
     .battle-list .more { margin-left: calc(2*var(--gp-u)); color: var(--gp-text); font-weight: 700; }
@@ -83,10 +83,10 @@ function ensureStyles(): void {
     .pad-input .battle-list .drag-handle .spacer { display: none; }
     .pad-input .battle-list .battle-title .gp-key { margin: 0 calc(4*var(--gp-u)); font-size: .7em; }
     .battle-list .more[hidden] { display: none; }
-    .battle-list .empty { color: var(--gp-soft); text-align: center; padding: 4px 0; }
+    .battle-list .empty { color: var(--gp-soft); text-align: center; padding: calc(4*var(--px)) 0; }
     .battle-list .drag-handle {
       display: flex; justify-content: space-between; align-items: center;
-      color: var(--gp-soft); padding: 1px 2px 5px;
+      color: var(--gp-soft); padding: 1px 2px calc(5*var(--px));
       border-bottom: 1px solid var(--gp-divider); margin-bottom: 3px;
     }
     .battle-list .drag-handle button {
@@ -96,13 +96,13 @@ function ensureStyles(): void {
     .pad-input .battle-list .drag-handle { justify-content: center; }
     .battle-list .battle-title { display: flex; align-items: center; justify-content: center; }
     .battle-list .battle-title .gp-key { margin: 0 calc(6*var(--gp-u)); font-size: .8em; }
-    .battle-list .drag-handle .spacer { width: 14px; }
+    .battle-list .drag-handle .spacer { width: calc(14*var(--px)); }
     .battle-list .entry, .battle-list .empty { font-size: inherit; }
     .tv-layout .battle-list { width: calc(170*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
     .battle-list .entry {
       display: block; width: 100%; text-align: left;
-      background: none; border: 1px solid transparent; border-radius: 4px;
-      color: inherit; padding: 4px 6px; cursor: pointer;
+      background: none; border: 1px solid transparent; border-radius: calc(4*var(--px));
+      color: inherit; padding: calc(4*var(--px)) calc(6*var(--px)); cursor: pointer;
     }
     .battle-list .entry.targeted { border-color: #d9534f; background: rgba(217,83,79,0.12); }
     .battle-list .entry .name {
@@ -111,7 +111,7 @@ function ensureStyles(): void {
     /* A skull or shield can disappear while a pointer is held on the row. */
     .battle-list .entry .markers { pointer-events: none; }
     .battle-list .entry .bar {
-      height: 4px; border-radius: 2px; background: var(--gp-sunken);
+      height: calc(4*var(--px)); border-radius: 2px; background: var(--gp-sunken);
       overflow: hidden; margin-top: 2px;
     }
     .battle-list .entry .bar .fill { height: 100%; }

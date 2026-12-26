@@ -404,11 +404,12 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
 
   // Screen catalogue fixtures run only in the production-layout smoke harness.
   // Layouts follow Protocol76::sendContainer, sendTextWindow and sendTradeItemRequest.
+  let shownWindow = false;
   function layoutFixture(text: string): boolean {
-    if (process.env.TV_LAYOUT_FIXTURES !== '1') return false;
+    if (process.env.TV_LAYOUT_FIXTURES !== '1' && process.env.MOCK_PACING_FIXTURE !== '1') return false;
     const w = new FrameWriter();
     switch (text) {
-      case 'fixture container': w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
+      case 'fixture container': shownWindow = true; w.u8(0x6e).u8(0).u16(GROUND_ID).str('Backpack').u8(8).u8(0).u8(1).u16(GROUND_ID); break;
       // Jamera shop extension, Protocol76::sendShopWindow at 95e873b.
       case 'fixture shop':
         w.u8(0x7a).str('Merchant').u16(1).u16(GROUND_ID).u16(GROUND_ID).u8(0).str('Herbs').u32(4).u32(1);
@@ -557,10 +558,10 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
       case 0x7c:
         // The server ends the shop session without an echo (Protocol76::parseShopClose).
         shopState.open = false;
-        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7c));
+        if (process.env.TV_LAYOUT_FIXTURES === '1' || process.env.MOCK_PACING_FIXTURE === '1') send(new FrameWriter().u8(0x7c));
         break;
       case 0x80:
-        if (process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x7f));
+        if (process.env.TV_LAYOUT_FIXTURES === '1' || process.env.MOCK_PACING_FIXTURE === '1') send(new FrameWriter().u8(0x7f));
         break;
       case 0x88:
         if (lootFixture && nested && payload[1] === corpseId) openLoot(corpseId,false);
@@ -571,7 +572,9 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           corpseId = null; send(new FrameWriter().u8(0x6f).u8(payload[1])); break;
         }
         if (carriedFixture && payload[1] === backpackWindow) backpackWindow = null;
-        if (carriedFixture || process.env.TV_LAYOUT_FIXTURES === '1') send(new FrameWriter().u8(0x6f).u8(payload[1]));
+        // The client also closes windows that are not open, at login: no answer to those.
+        if (carriedFixture || shownWindow) send(new FrameWriter().u8(0x6f).u8(payload[1]));
+        shownWindow = false;
         break;
       case 0x96: { // say → echo back as creature speech
         // Channel talk (0x05: U16 channel, text) echoes into that channel as

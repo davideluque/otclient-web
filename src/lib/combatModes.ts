@@ -48,13 +48,13 @@ function ensureStyles(): void {
   style.textContent = `
     .combat-modes {
       /* Clears the hotkey arc below (its corner box tops out ~200px). */
-      position: fixed; right: calc(8px + var(--game-inset-right, env(safe-area-inset-right, 0px))); bottom: calc(216px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      position: fixed; right: calc(8*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))); bottom: calc(216*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       display: flex; flex-direction: column; z-index: 30;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .combat-modes > * + * { margin-top: 6px; }
+    .combat-modes > * + * { margin-top: calc(6*var(--px)); }
     .combat-modes button {
-      width: 40px; height: 40px; border-radius: 50%;
+      width: calc(40*var(--px)); height: calc(40*var(--px)); border-radius: 50%;
       background: rgba(22,22,22,0.9); color: #e0e0e0;
       border: 2px solid #555; font-size: 1rem;
       cursor: pointer; touch-action: manipulation; padding: 0;

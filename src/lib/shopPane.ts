@@ -47,9 +47,9 @@ function ensureStyles(): void {
   style.textContent = `
     .shop-pane {
       z-index: 60; left: calc(50% + (var(--game-inset-left, 0px) - var(--game-inset-right, 0px)) / 2); transform: translateX(-50%);
-      top: calc(var(--game-inset-top, 0px) + 12px);
-      width: min(540px, calc(100vw - var(--game-inset-left, 0px) - var(--game-inset-right, 0px) - 16px));
-      max-height: calc(100% - var(--game-inset-top, 0px) - var(--game-inset-bottom, 0px) - 24px);
+      top: calc(var(--game-inset-top, 0px) + 12*var(--px));
+      width: min(540*var(--px), calc(100vw - var(--game-inset-left, 0px) - var(--game-inset-right, 0px) - 16*var(--px)));
+      max-height: calc(100% - var(--game-inset-top, 0px) - var(--game-inset-bottom, 0px) - 24*var(--px));
     }
     .tv-layout .shop-pane {
       left: 5vw; top: 5vh; transform: none; width: min(calc(540 * var(--gp-u)), 88vw); max-height: 90vh;

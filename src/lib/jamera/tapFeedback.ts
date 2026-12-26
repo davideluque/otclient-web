@@ -18,7 +18,7 @@ export function ensureDragStyles(): void {
   style.textContent = `
     .world-item-drag, .world-item-drop {
       position: fixed; pointer-events: none; z-index: ${zIndex.hud};
-      width: 32px; height: 32px; margin: -16px 0 0 -16px;
+      width: calc(32*var(--px)); height: calc(32*var(--px)); margin: calc(-16*var(--px)) 0 0 calc(-16*var(--px));
       border-radius: ${radius.sm}px;
     }
     .world-item-drag {
@@ -62,7 +62,7 @@ export function showTapFeedback(clientX: number, clientY: number, kind: TapFeedb
     style.id = TAP_FEEDBACK_STYLE_ID;
     style.textContent = `
       .world-tap-feedback {
-        position: fixed; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+        position: fixed; width: calc(30*var(--px)); height: calc(30*var(--px)); margin: calc(-15*var(--px)) 0 0 calc(-15*var(--px));
         z-index: ${zIndex.hud}; border: 2px solid #eee; border-radius: 50%;
         pointer-events: none; animation: world-tap-pop 360ms ease-out forwards;
       }

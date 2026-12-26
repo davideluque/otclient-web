@@ -21,7 +21,7 @@ function ensureStyles(): void {
       bottom: calc(1rem + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       max-width: min(90vw, 28rem); padding: 0.75rem 1rem;
       background: #161616; color: #e0e0e0;
-      border: 1px solid #9a9a9a; border-radius: 8px;
+      border: 1px solid #9a9a9a; border-radius: calc(8*var(--px));
       font-family: system-ui, sans-serif;
       font-size: 0.85rem; line-height: 1.4;
       z-index: 20; cursor: pointer;

@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followInput, MOUSE_TRAVEL_PX } from '../lib/gamepad/inputSource';
 import { createDevice } from '../lib/gamepad/device';
-import { BIG_SCREEN_MIN, layoutSetting, loadLayoutChoice, toggleTvSize, wantsBigScreen } from '../lib/screenLayout';
-import { mountBigScreen } from '../lib/tv/bigScreen';
+import { hidesTouchControls, interfaceSizeSetting, loadInterfaceSize, saveInterfaceSize, type InterfaceSize } from '../lib/screenLayout';
+import { showBigScreen } from '../lib/tv/bigScreen';
 import { bindFullScreen, FULL_SCREEN_ENDED, FULL_SCREEN_REFUSED } from '../lib/jamera/fullScreen';
 import { createGameMenu } from '../lib/gameMenu';
 
@@ -87,46 +87,53 @@ describe('controller support loads on the first press', () => {
   });
 });
 
-describe('big-screen layout on a computer', () => {
-  it('Automatic needs the controller in use and a large window', () => {
-    const { width, height } = BIG_SCREEN_MIN;
-    expect(wantsBigScreen('auto', true, width, height)).toBe(true);
-    expect(wantsBigScreen('auto', false, 1920, 1080)).toBe(false);
-    expect(wantsBigScreen('auto', true, 900, 1080)).toBe(false);
-    expect(wantsBigScreen('auto', true, 1366, 625)).toBe(true); // A small laptop, under the browser's bars.
-    expect(wantsBigScreen('big', false, 400, 300)).toBe(true);
-    expect(wantsBigScreen('desktop', true, 1920, 1080)).toBe(false);
+describe('interface size', () => {
+  const root = document.documentElement;
+
+  it('starts medium and is remembered', () => {
+    expect(loadInterfaceSize()).toBe('medium');
+    saveInterfaceSize('large');
+    expect(loadInterfaceSize()).toBe('large');
   });
 
-  it('follows the input, resizes and the Display choice, without TV margins', () => {
-    vi.stubGlobal('innerWidth', 1920);
-    vi.stubGlobal('innerHeight', 1080);
-    let pad = false;
-    const root = document.documentElement;
-    const screen = mountBigScreen(false, () => pad);
-    expect(root.classList.contains('tv-layout')).toBe(false);
-    pad = true; screen.update();
+  it('starts medium whatever was saved for the older settings', () => {
+    localStorage.setItem('jamera.display.layout', 'big');
+    for (const old of ['textSize', 'hudSize', 'hotkeySize']) localStorage.setItem('jamera.tv.' + old, '3');
+    expect(loadInterfaceSize()).toBe('medium');
+  });
+
+  it('takes the arrangement of the TV at every size, and only a TV has margins', () => {
+    for (const size of ['small', 'medium', 'large'] as const) {
+      showBigScreen(size);
+      expect(root.className).toContain('tv-layout computer');
+      expect(root.dataset.uiSize).toBe(size);
+    }
+    showBigScreen('medium', true);
     expect(root.classList.contains('tv-layout')).toBe(true);
-    expect(root.style.getPropertyValue('--game-inset-left')).toBe('0px');
-    vi.stubGlobal('innerWidth', 800);
-    window.dispatchEvent(new Event('resize'));
+    expect(root.classList.contains('computer')).toBe(false);
+    showBigScreen(null);
     expect(root.classList.contains('tv-layout')).toBe(false);
-    expect(root.style.getPropertyValue('--game-inset-left')).toBe('');
-    const setting = layoutSetting(() => screen.update());
-    setting.set(1);
-    expect(loadLayoutChoice()).toBe('big');
-    expect(root.classList.contains('tv-layout')).toBe(true);
+    expect(root.dataset.uiSize).toBeUndefined();
+  });
+
+  it('is one setting with three choices', () => {
+    let size: InterfaceSize = 'small';
+    const setting = interfaceSizeSetting(() => size, next => { size = next; });
+    expect(setting.options.map(option => option.label)).toEqual(['Small', 'Medium', 'Large']);
     setting.set(2);
+    expect(size).toBe('large');
     expect(setting.get()).toBe(2);
-    expect(root.classList.contains('tv-layout')).toBe(false);
-    screen.destroy();
-    vi.unstubAllGlobals();
   });
 
-  it('a TV keeps the layout whatever the choice', () => {
-    localStorage.setItem('jamera.display.layout', 'desktop');
-    mountBigScreen(true).update();
-    expect(document.documentElement.classList.contains('tv-layout')).toBe(true);
+  it('the controller takes the place of the touch buttons at every size, not in a small window', () => {
+    const view = (width: number, height: number) => (window as unknown as { happyDOM: { setViewport(size: object): void } }).happyDOM.setViewport({ width, height });
+    view(1280, 720);
+    expect(hidesTouchControls()).toBe(false);
+    root.classList.add('pad-input');
+    expect(hidesTouchControls()).toBe(true);
+    view(844, 390);
+    expect(hidesTouchControls()).toBe(false);
+    view(1024, 768);
   });
 });
 
@@ -176,14 +183,6 @@ describe('Full screen', () => {
     show(false);
     expect(host.ended).toHaveBeenCalledWith(FULL_SCREEN_ENDED);
   });
-});
-
-it('the TV size switch is remembered, and off means off', () => {
-  toggleTvSize();
-  expect(loadLayoutChoice()).toBe('big');
-  document.documentElement.classList.add('tv-layout');
-  toggleTvSize();
-  expect(loadLayoutChoice()).toBe('desktop');
 });
 
 it('game menu entries can appear once a controller is found', () => {

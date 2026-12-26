@@ -1,0 +1,187 @@
+// One interface size for everything: each text, button, field, picture and bar keeps its share of the whole
+// at Small, Medium and Large. A new part that has a size of its own fails here.
+import {expect, test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+import {fakeController, openMenu, tap} from './controller-flow.mjs';
+
+const OPTIONS = 9, CIRCLE = 1;
+/** Their room is what the window leaves: the map, the rows of the menu (closer together when all 13 have to fit) and the picture of the outfit. */
+const FILLS = ['.map-view canvas', '.game-menu-list', '.outfit-picture canvas'];
+const SIZES = ['small','medium','large'];
+/** The TV's own sizes and the old choices, saved long ago. None of them counts any more. */
+const OLD = {'jamera.display.layout':'big', 'jamera.tv.textSize':'3', 'jamera.tv.hudSize':'3', 'jamera.tv.hotkeySize':'3'};
+
+async function open(page, width, height, saved = {}) {
+  await page.setViewportSize({width,height});
+  await page.addInitScript(fakeController);
+  await page.addInitScript(values => {
+    localStorage.clear();
+    for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
+    localStorage.setItem('jamera.controller.spellSetsTip','seen');
+    localStorage.setItem('jamera.controller.attackTip','seen');
+  }, saved);
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await expect(page.locator('.login-panel')).toBeVisible();
+  await expect(page.locator('html.tv-layout')).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(700); // The page checks once whether the server answers.
+}
+async function enterGame(page) {
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await expect(page.locator('.login-backdrop')).toHaveCount(0,{timeout:15000});
+}
+const choose = (page, size) => page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
+
+/** Each visible part: the size of its text, and the box of what has one of its own. Lengths are in units of the interface. */
+const measure = page => page.evaluate(() => {
+  const probe = document.body.appendChild(document.createElement('div'));
+  probe.style.cssText = 'position:fixed;width:calc(1000*var(--gp-u))';
+  const unit = probe.getBoundingClientRect().width / 1000;
+  probe.remove();
+  const parts = {}, seen = {}, floor = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.closest('svg') && el.tagName !== 'svg' || !el.checkVisibility({visibilityProperty:true})) continue;
+    const box = el.getBoundingClientRect(), css = getComputedStyle(el);
+    if (!box.width || !box.height || el.matches('option')) continue;
+    // The game view fills the window; it is no part of the interface.
+    if (el.tagName === 'CANVAS' && box.width > innerWidth * .9) continue;
+    const path = [];
+    for (let at = el; at && at !== document.body && path.length < 4; at = at.parentElement) path.unshift(at.classList[0] ? '.' + at.classList[0] : at.tagName.toLowerCase());
+    let name = path.join(' ');
+    seen[name] = (seen[name] ?? 0) + 1;
+    name += ' ' + seen[name];
+    const text = [...el.childNodes].some(node => node.nodeType === 3 && node.data.trim()) || el.matches('input,textarea');
+    if (text) parts[name + ' text'] = parseFloat(css.fontSize) / unit;
+    if (text && parseFloat(css.fontSize) <= 11) floor.push(name + ' text');
+    if (text && parseFloat(css.fontSize) < 11) throw Error(name + ' cannot be read: ' + css.fontSize);
+    if (el.matches('button,input,canvas,svg,img,[role=button],.cell,.hud-bar,.gp-key,li[data-key]')) parts[name + ' height'] = box.height / unit;
+    if (el.matches('.minimap,.hud-bar,.hud-level,canvas,.battle-list,.skill-pane,.inventory-pane,.container-pane,.cell,li[data-key]')) parts[name + ' width'] = box.width / unit;
+  }
+  return {unit, parts, floor};
+});
+
+/** What has another share of the whole at another size. */
+async function compare(page, what, shot) {
+  const all = {};
+  for (const size of SIZES) {
+    await choose(page,size);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    all[size] = await measure(page);
+    await shot?.(what + '-' + size);
+  }
+  expect(all.small.unit / all.medium.unit, what).toBeCloseTo(.9,2);
+  expect(all.large.unit / all.medium.unit, what).toBeCloseTo(1.25,2);
+  const names = Object.keys(all.large.parts), off = [];
+  expect(names.length, what + ' has parts').toBeGreaterThan(3);
+  for (const name of names) {
+    // The smallest texts stop at 11 pixels in Small.
+    const sizes = SIZES.map(size => size === 'small' && all.small.floor.includes(name) ? all.medium.parts[name] : all[size].parts[name]);
+    if (!name.endsWith('text') && FILLS.some(part => name.includes(part))) continue;
+    // Lines of one or two pixels do not grow, so a small box may differ by that much.
+    if (sizes.some(size => size === undefined || Math.abs(size - sizes[2]) > Math.max(name.endsWith('text') ? .2 : 3.5, sizes[2] * .03))) {
+      off.push(name + ': ' + sizes.map(size => size?.toFixed(1) ?? 'not there').join(', '));
+    }
+  }
+  expect.soft(off, what).toEqual([]);
+}
+
+for (const [width, height] of [[1280,720], [1920,1080]]) {
+  test('one size for everything with mouse and keyboard at ' + width, async ({page}, info) => {
+    test.setTimeout(150_000);
+    const shot = name => process.env.PICTURES && page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
+    await open(page,width,height);
+    await compare(page,'login',shot);
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    await compare(page,'login-settings',shot);
+    await page.getByRole('button',{name:'Done',exact:true}).click();
+    await enterGame(page);
+    const menu = async (...names) => {
+      await openMenu(page);
+      for (const name of names) await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
+    };
+    const fixture = async name => {
+      await menu('Chat');
+      await page.evaluate(name => {
+        document.querySelector('.full-chat-input-row input').value = 'fixture ' + name;
+        document.querySelector('.full-chat-input-row button').click();
+        document.querySelector('.full-chat-close').click();
+      }, name);
+    };
+    await menu('Battle'); await menu('Character','Skills');
+    await compare(page,'game',shot);
+    await menu('Battle'); await menu('Character','Skills');
+    const panes = [
+      ['menu','.game-menu-pane',() => openMenu(page)],
+      ['chat','.full-chat-card',() => menu('Chat')],
+      ['quick-chat','.quick-chat',() => page.locator('.chat-open-btn').click()],
+      ['settings','.settings-panel',() => menu('Settings')],
+      ['map','.map-screen',() => menu('Map')],
+      ['vip','.vip-list .card',() => menu('VIP')],
+      ['changelog','.changelog-card',() => menu('Changelog')],
+      ['spells','.spell-customizer',() => menu('Touch spells')],
+      ['shop','.shop-pane',() => fixture('shop')],
+      ['trade','.trade-pane',() => fixture('trade')],
+      ['letter','.text-window .card',() => fixture('letter')],
+      ['container','.container-pane',() => fixture('container')],
+    ];
+    for (const [name, selector, show] of panes) {
+      await show();
+      await expect(page.locator(selector).first(), name).toBeVisible();
+      await compare(page,name,shot);
+      const close = page.locator(selector).first().getByRole('button',{name:/close|done|cancel/i});
+      if (name === 'menu') await page.mouse.click(40,Math.round(height * .6));
+      else if (await close.count()) await close.first().click();
+      else await page.keyboard.press('Escape');
+      await expect(page.locator(selector).first(), name).toBeHidden();
+    }
+    await menu('Inventory');
+    await expect(page.locator('.inventory-pane')).toBeVisible();
+    await compare(page,'inventory',shot);
+  });
+
+  test('one size for everything with the controller at ' + width, async ({page}, info) => {
+    test.setTimeout(150_000);
+    const shot = name => process.env.PICTURES && page.screenshot({path:info.outputPath('pad-' + name + '-' + width + '.png')});
+    await open(page,width,height);
+    await enterGame(page);
+    await tap(page,CIRCLE);
+    await expect(page.locator('html.pad-input')).toHaveCount(1);
+    await compare(page,'game',shot);
+    const menu = async name => {
+      await tap(page,OPTIONS);
+      // Not a click of the mouse, which would take over from the controller.
+      for (const label of name === 'Outfit' ? ['Character',name] : [name]) {
+        await page.locator('.game-menu-pane').getByRole('button',{name:label,exact:true}).evaluate(el => el.click());
+      }
+    };
+    for (const [name, selector, entry] of [['menu','.game-menu-pane'],['inventory','.inventory-screen','Inventory'],['hotkeys','[data-pad-dialog]','Hotkeys'],['settings','.settings-panel','Settings'],['chat','.full-chat-card','Chat'],['outfit','.outfit-dialog','Outfit']]) {
+      if (entry) await menu(entry); else await tap(page,OPTIONS);
+      await expect(page.locator(selector).first(), name).toBeVisible();
+      await compare(page,name,shot);
+      for (let i = 0; i < 3 && await page.locator(selector).first().isVisible(); i++) await tap(page,CIRCLE);
+      await expect(page.locator(selector).first(), name).toBeHidden();
+    }
+  });
+}
+
+test('what was saved for the old sizes changes nothing, on a computer and on a TV', async ({browser}) => {
+  const seen = [];
+  for (const query of ['','&tv=1']) for (const saved of [{}, OLD]) {
+    const page = await browser.newPage();
+    await open(page,1280,720,saved);
+    if (query) { await page.goto(page.url() + query); await expect(page.locator('html.tv-layout')).toHaveCount(1); }
+    // On a TV the hints of the controller come a moment later.
+    if (query) await expect(page.getByText('Press any button on your controller.')).toBeVisible();
+    await page.waitForTimeout(500);
+    seen.push(await measure(page));
+    expect(await page.evaluate(() => document.documentElement.dataset.uiSize)).toBe('medium');
+    await page.close();
+  }
+  expect(seen[1]).toEqual(seen[0]);
+  expect(seen[3]).toEqual(seen[2]);
+});

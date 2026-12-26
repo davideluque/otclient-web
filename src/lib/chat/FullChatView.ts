@@ -69,9 +69,9 @@ function ensureStyles(): void {
     .full-chat-messages .msg { margin: calc(4*var(--gp-u)) 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .full-chat-messages .msg .timestamp { margin-right: .4em; color: var(--gp-soft); font-size: .85em; }
     .full-chat-input-row, .full-chat-private { display: flex; flex: none; padding-top: calc(8*var(--gp-u)); border-top: 1px solid var(--gp-divider); }
-    .full-chat-input-row > * { min-height: max(44px, calc(44*var(--gp-u))); }
+    .full-chat-input-row > * { min-height: max(44*var(--px), 44*var(--gp-u)); }
     .full-chat-input-row .gp-key { margin-left: calc(8*var(--gp-u)); vertical-align: middle; }
-    .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: 8px; }
+    .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: calc(8*var(--px)); }
     /* The server's answer, for example that nobody has this name. */
     .full-chat.open ~ .game-message-overlay { z-index: 61; }
   `;

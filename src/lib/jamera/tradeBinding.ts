@@ -45,7 +45,7 @@ function ensureStyles(): void {
     .trade-pane .trade-empty { color: var(--gp-soft); padding: calc(12*var(--gp-u)) 0; }
     .trade-pane .trade-actions { display: flex; justify-content: flex-end; margin-top: calc(10*var(--gp-u)); }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .trade-pane .trade-actions > * + * { margin-left: 8px; }
+    .trade-pane .trade-actions > * + * { margin-left: calc(8*var(--px)); }
   `;
   document.head.appendChild(style);
 }

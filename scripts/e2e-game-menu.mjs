@@ -30,28 +30,25 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await enterGame(page,true);
     await expect(page.locator('.controller-hud')).toBeVisible();
     const menu = page.locator('.game-menu-pane'), focused = menu.locator('button:focus');
-    for (const size of ['3','1','2']) {
-      await page.evaluate(value => { document.documentElement.dataset.tvTextSize = value; }, size);
-      await tap(page,9);
-      await expect(menu).toBeVisible();
-      await expect(menu.locator('button:visible')).toHaveText(withPad);
-      await expect(menu).not.toContainText('01234567'); // The build is in Settings → Advanced (#908).
-      await expect(focused).toHaveText('Character');
-      await expect(menu.locator('.gp-hints')).toHaveText('○Back✕Select');
-      await expect(page.locator('.tv-button-guide')).toBeHidden();
-      const box = await menu.boundingBox();
-      expect(box.y).toBeGreaterThanOrEqual(height*.05-1);
-      expect(box.y+box.height).toBeLessThanOrEqual(height*.95+1);
-      expect(box.x+box.width).toBeLessThanOrEqual(width*.95+1);
-      expect(await menu.evaluate(pane => [...pane.querySelectorAll('*')].filter(el =>
-        el.scrollWidth > el.clientWidth+1 && el.clientWidth || el.matches('.gp-list') && el.scrollHeight > el.clientHeight+1)
-        .map(el => el.className + el.textContent))).toEqual([]);
-      // Room for the letters in every row.
-      expect(await menu.locator('button:visible').evaluateAll(rows => rows.every(row => row.clientHeight >= parseFloat(getComputedStyle(row).fontSize)*1.25))).toBe(true);
-      await page.screenshot({path:info.outputPath('menu-size-'+size+'-'+width+'.png')});
-      await tap(page,1);
-      await expect(menu).toBeHidden();
-    }
+    await tap(page,9);
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('button:visible')).toHaveText(withPad);
+    await expect(menu).not.toContainText('01234567'); // The build is in Settings → Advanced (#908).
+    await expect(focused).toHaveText('Character');
+    await expect(menu.locator('.gp-hints')).toHaveText('○Back✕Select');
+    await expect(page.locator('.tv-button-guide')).toBeHidden();
+    const box = await menu.boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(height*.05-1);
+    expect(box.y+box.height).toBeLessThanOrEqual(height*.95+1);
+    expect(box.x+box.width).toBeLessThanOrEqual(width*.95+1);
+    expect(await menu.evaluate(pane => [...pane.querySelectorAll('*')].filter(el =>
+      el.scrollWidth > el.clientWidth+1 && el.clientWidth || el.matches('.gp-list') && el.scrollHeight > el.clientHeight+1)
+      .map(el => el.className + el.textContent))).toEqual([]);
+    // Room for the letters in every row.
+    expect(await menu.locator('button:visible').evaluateAll(rows => rows.every(row => row.clientHeight >= parseFloat(getComputedStyle(row).fontSize)*1.25))).toBe(true);
+    await page.screenshot({path:info.outputPath('menu-size-'+width+'.png')});
+    await tap(page,1);
+    await expect(menu).toBeHidden();
     await tap(page,9);
     for (const name of withPad.slice(1)) { await tapStick(page,13); await expect(focused).toHaveText(name); }
     await tap(page,1);
@@ -85,7 +82,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
       ['Character','Inventory','Map','Battle','Chat','VIP','Touch spells','Settings','Full screen','Changelog','Log out']);
     await expect(menu.locator('.gp-hints')).toBeHidden();
     await expect(menu.locator('button:focus')).toHaveCount(0);
-    expect(await menu.evaluate(pane => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < 44).length)).toBe(0);
+    expect(await menu.evaluate((pane, low) => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < low).length, width === 1280 ? 34 : 44)).toBe(0); // A finger needs more than a mouse.
     await page.screenshot({path:info.outputPath('menu-'+width+'x'+height+'.png')});
     // A low screen scrolls, with a fade and no scrollbar.
     if (height < 500) await expect(menu.locator('.gp-list')).toHaveClass(/more-below/);
@@ -104,22 +101,3 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
   });
 }
 
-for (const [width, height] of [[390,844], [320,640], [844,390]]) {
-  test('Big screen on a phone keeps rows for a finger at ' + width, async ({page}, info) => {
-    await page.setViewportSize({width,height});
-    await enterGame(page,false);
-    await page.evaluate(() => document.documentElement.classList.add('tv-layout'));
-    const menu = page.locator('.game-menu-pane');
-    for (const size of ['1','2','3']) {
-      await page.evaluate(value => { document.documentElement.dataset.tvTextSize = value; }, size);
-      await page.locator('.game-menu-btn').click();
-      const rows = await menu.locator('button:visible').evaluateAll(all => all.map(b => [b.offsetHeight, parseFloat(getComputedStyle(b).fontSize)]));
-      expect(rows.length).toBeGreaterThan(9);
-      for (const [tall, text] of rows) { expect(tall).toBeGreaterThanOrEqual(44); expect(text).toBeGreaterThanOrEqual(16); }
-      await page.screenshot({path:info.outputPath('menu-big-screen-'+size+'-'+width+'x'+height+'.png')});
-      await menu.getByRole('button',{name:'Character'}).click();
-      await menu.getByRole('button',{name:'Skills'}).click();
-      await expect(menu).toBeHidden();
-    }
-  });
-}

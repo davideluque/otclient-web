@@ -12,15 +12,15 @@ dialog.outfit-dialog { top:50%; right:auto; bottom:auto; left:50%; transform:tra
 .outfit-body .gp-list { flex:1 }
 .outfit-body .gp-empty { padding-top:0; text-align:left }
 .outfit-body .gp-list.colours { display:grid; grid-template-columns:repeat(19,1fr); grid-template-rows:repeat(7,1fr); grid-gap:1px;
-  padding:5px; overflow:hidden; touch-action:none; cursor:pointer }
+  padding:calc(5*var(--px)); overflow:hidden; touch-action:none; cursor:pointer }
 .colours [aria-selected=true] { position:relative; z-index:1; box-shadow:0 0 0 2px var(--gp-outline),0 0 0 5px #fff }
 .outfit-actions { display:flex; flex:none; justify-content:flex-end; margin-top:calc(10*var(--gp-u)) }
 .outfit-actions .gp-button { margin-left:calc(10*var(--gp-u)) }
 
 @media (max-width:640px) {
-  dialog.outfit-dialog { padding:12px }
-  .outfit-dialog .gp-tabs { font-size:18px }
-  .outfit-body { flex-direction:column; height:480px }
-  .outfit-look { width:100%; height:200px; margin:0 0 12px }
+  dialog.outfit-dialog { padding:calc(12*var(--px)) }
+  .outfit-dialog .gp-tabs { font-size:calc(18*var(--px)) }
+  .outfit-body { flex-direction:column; height:calc(480*var(--px)) }
+  .outfit-look { width:100%; height:calc(200*var(--px)); margin:0 0 calc(12*var(--px)) }
 }
-@media (max-height:499px) { .outfit-dialog .gp-stepper button { height:28px } }
+@media (max-height:499px) { .outfit-dialog .gp-stepper button { height:calc(28*var(--px)) } }

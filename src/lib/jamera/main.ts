@@ -5,6 +5,7 @@ import { bindSoundSettings } from './soundSettings';
 import { showActionSheet } from '../actionSheet';
 import type { Controller } from '../gamepad/runtime';
 import { isBodyItem } from '../bodyItem';
+import { inUse } from '../firstTouch';
 import { recordFailure, enableDiagnosticsDownload, dismissDiagnostics, diagnosticsCount, saveDiagnostics } from '../diagnostics';
 import { debugConsole } from '../debugConsole';
 import { bindSelfRemoval } from './selfRemoval';
@@ -207,8 +208,7 @@ function loadController(firstPad?: number) {
 if (padMode) loadController();
 else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
   // Browsers announce a pad once it is touched, so players without one download nothing extra.
-  // The event can also come from stick drift: only a pad with a button down is the one in use.
-  const inUse = (pad: Gamepad | null) => !!pad?.buttons.some(b => b.value > .5 || b.pressed && !b.value);
+  // The event can also come from stick drift: only a pad with a button down or a stick well pushed is the one in use.
   const load = (pad: Gamepad | null) => {
     window.removeEventListener('gamepadconnected', first);
     loadController(pad && inUse(pad) ? pad.index : undefined);

@@ -1,3 +1,4 @@
+import { pushedSticks } from '../firstTouch';
 import { buttons, type Button, type Snapshot } from './mapping';
 
 export const controls = [...buttons, 'leftX+', 'leftX-', 'leftY+', 'leftY-', 'rightX+', 'rightX-', 'rightY+', 'rightY-'] as const;
@@ -127,7 +128,7 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
   read: () => (Gamepad | null)[] = () => navigator.getGamepads?.() ?? [],
   request = requestAnimationFrame, cancel = cancelAnimationFrame, firstPad?: number) {
   // Gamepad objects may be mutated in place. Remember button levels, never the snapshot.
-  const activity = new Map<number,{id:string; held:boolean[]; lastPress:number; frame:number}>();
+  const activity = new Map<number,{id:string; held:boolean[]; pushed:[boolean,boolean]; lastPress:number; frame:number}>();
   let frame = 0, sequence = 0;
   let previous: {id:string; index:number} | null = null;
   let raf = 0;
@@ -140,6 +141,7 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
     frame++;
     let selected: Gamepad | null = null;
     let latest = 0;
+    let pushedPad: Gamepad | null = null;
     for (const pad of pads) {
       if (!pad?.connected) continue;
       let entry = activity.get(pad.index);
@@ -147,7 +149,7 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
         // The press that loaded controller support happened before the first frame.
         const loadedBy = pad.index === firstPad;
         if (loadedBy) firstPad = undefined;
-        entry = {id:pad.id,held:[],lastPress:loadedBy ? ++sequence : 0,frame};
+        entry = {id:pad.id,held:[],pushed:[true,true],lastPress:loadedBy ? ++sequence : 0,frame};
         activity.set(pad.index,entry);
       }
       entry.frame = frame;
@@ -158,8 +160,14 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
         entry.held[i] = down;
       }
       entry.held.length = rawButtons.length;
+      const pushed = pushedSticks(pad);
+      if (pushed.some((on,i) => on && !entry.pushed[i])) pushedPad = pad;
+      entry.pushed = pushed;
       if (entry.lastPress > latest) { selected = pad; latest = entry.lastPress; }
     }
+    // While no button chose a controller, a stick can, once it was seen at rest.
+    const first = !selected && pushedPad && activity.get(pushedPad.index);
+    if (first) { selected = pushedPad; first.lastPress = ++sequence; }
     for (const [index,entry] of activity) if (entry.frame !== frame) activity.delete(index);
     // Clear held actions before emitting a different controller, including equal ids in different slots.
     const switching = !!(previous && selected && (selected.id !== previous.id || selected.index !== previous.index));

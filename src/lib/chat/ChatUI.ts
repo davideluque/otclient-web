@@ -76,7 +76,8 @@ export function createChatUI(
       font-size: 0.95rem; padding: calc(4*var(--px)) calc(12*var(--px)); cursor: pointer;
       flex-shrink: 0;
     }
-    .chat-close:hover, .chat-close:active { color: #fff; }
+    :where(html:not(.pad-input)) .chat-close:hover { color: #fff; }
+    .chat-close:active { color: #fff; }
     /* Fixed compact height — roughly four message lines. The panel must
        not grow/shrink with whichever channel happens to be active; on a
        phone a content-driven height makes the whole panel jump on every

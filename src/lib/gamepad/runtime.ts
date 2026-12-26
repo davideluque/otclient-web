@@ -522,6 +522,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     bodies?.update(now);
     // What happened in the fight counts before the buttons of this frame (#766).
     lootPad = looting?.update(now, lootButton) ?? null;
+    // At a ladder R3 leaves, also for who loots with it.
+    const climbs = !ui && gestures.r3.press === 'action:interact' && !!worldActions?.climbs();
+    if (climbs && lootPad?.button === 'r3') lootPad = { ...lootPad, press: 'none' };
     followChest(now);
     // A press made in a menu stays the menu's until it is let go, also after it closed the menu.
     for (const button of snapshot && ui ? snapshot.pressed : []) menuPresses.add(button);
@@ -539,7 +542,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : true;
     // The press that closed a panel is used up, for looting too.
     if (swallowed && lootPad && !state.pressed.has('circle')) lootPad = { ...lootPad, press: 'none' };
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds, climbs);
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     // Pressed as a hotkey: with a heal on it the next press may be one too.
     if (next.mode === 'game' && next.layer === 0 && next.pressed.has(lootButton) && !next.lootPresses?.has(lootButton)) looting?.buttonUsed(now);

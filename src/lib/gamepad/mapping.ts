@@ -220,7 +220,7 @@ function faceBeforeCast(actions: Action[], look: Direction): Action[] {
  * `holds`: whether cross or circle has a second job when held in the panel in
  * front (#832). Without one it acts on the press.
  */
-export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean): Mapping {
+export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindings: readonly string[], now: number, repeatSlots?: readonly boolean[], gestures: GestureBindings = defaults, loot: LootPad | null = null, holdMs = DEFAULT_HOLD_MS, holds?: (button: 'cross' | 'circle') => boolean, slowTap = false): Mapping {
   if (!pad) return idle();
   const { pressed } = pad;
   const layer = Number(pressed.has('l1')) + 2 * Number(pressed.has('l2'));
@@ -279,7 +279,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     else if (loot.press === 'take' && edge(closes)) { lootPresses.add(closes); lootActions.push('loot-close'); }
   }
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
-  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, lootPresses.has('r3'));
+  const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, lootPresses.has('r3'), slowTap);
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
   const uiPress: Mapping['uiPress'] = {};

@@ -125,12 +125,12 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function decide(): InteractionAim | null {
     const target = aim();
     if (!target) return null;
+    // Leaving wins over any fight. Who wants to stay on the ladder and fight has L3 for that.
+    if (target.verb === 'Climb') return target;
     // #713: before the faced tile arrives R3 waits; a nearby NPC must not pre-empt that.
     if (target.tile.loaded === false) return target;
     const held = heldMonster();
     if (held) return attackIt(held, target);
-    // Leaving wins over any fight. Who wants to stay on the ladder and fight has L3 for that.
-    if (target.verb === 'Climb') return target;
     const nothingBetter = !target.verb || target.rank > Rank.FarAttack || target.monsterId !== null && target.monsterId === combat.targetId;
     const next = combat.nextMonster();
     // One far away can be the next in turn. It never comes before a thing to use, but those near you still do.
@@ -217,8 +217,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       return 'Nothing to do here';
     }
     // The world changed since the press began or the prompt was drawn: send
-    // nothing; the next frame redraws the prompt.
-    if (expected !== null && expected !== target.key) return '';
+    // nothing; the next frame redraws the prompt. Not at a ladder: who arrives
+    // there with the button down, or has blood drip on it, still wants to leave.
+    if (target.verb !== 'Climb' && expected !== null && expected !== target.key) return '';
     const now = performance.now();
     // One action per quick double press: never open-then-close or eat twice,
     // even when the next press would land on a different item of food. And never
@@ -392,5 +393,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   const monsterInView = () => world.getAllCreatures().some(creature => isMonster(creature.id) && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature));
   /** What a press does now is an attack on a new target. */
   const offersAttack = () => { const next = decide(); return next?.method === 'attack' && next.monsterId !== combat.targetId; };
-  return {monsterInView,offersAttack,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  /** A press leads up or down now: nothing else may take it. */
+  const climbs = () => decide()?.verb === 'Climb';
+  return {monsterInView,offersAttack,climbs,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

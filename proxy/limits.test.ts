@@ -31,6 +31,14 @@ describe('ConnectionLimits', () => {
     expect(l.admit('a', false, 60_001)).toMatch(/wait a minute/);
   });
 
+  it('does not count a login that never reached the game server, but still counts the connection', () => {
+    const l = limits({ connectsPerIpPerMinute: 4, loginsPerIpPerMinute: 1 });
+    for (const t of [0, 1, 2]) { expect(l.admit('a', true, t)).toBeNull(); l.release('a', true); }
+    expect(l.admit('a', true, 3)).toBeNull();
+    l.release('a');
+    expect(l.admit('a', true, 4)).toMatch(/too many connections/);
+  });
+
   it('limits logins more strictly than game connections', () => {
     const l = limits({ connectsPerIpPerMinute: 5, loginsPerIpPerMinute: 1 });
     expect(l.admit('a', true, 0)).toBeNull();

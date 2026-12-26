@@ -234,7 +234,7 @@ export function createBridge(
 
     ws.on('close', (code: number) => {
       stop(`client closed (${code})`);
-      limits.release(key);
+      limits.release(key, path === '/login' && !connected);
       const seconds = ((performance.now() - openedAt) / 1000).toFixed(1);
       log(`[${id}] closed ip=${ip} path=${path} duration=${seconds}s reason="${endReason}"`);
     });

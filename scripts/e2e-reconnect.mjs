@@ -83,7 +83,7 @@ test('an unexpected loss shows only its own message, without a report', async ({
   await expect(lost(page)).toBeVisible();
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
   gate.mode = 'pass';
-  await expect(page.locator('.game-menu-btn')).toBeVisible();
+  await expect(page.locator('.game-menu-btn')).toBeVisible({timeout:15_000}); // Turned away once: the next try comes after 5 seconds.
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
   await openMenu(page);
   await page.getByRole('button',{name:'Log out',exact:true}).click();

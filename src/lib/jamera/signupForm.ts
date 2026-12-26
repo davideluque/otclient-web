@@ -1,7 +1,7 @@
 import { signUp, type NewAccount, type SignupField, type SignupRules } from './signup';
 
 /** The form for a new account. `made`: it is there, and its player can log in. */
-export function createSignupForm(url: string, rules: SignupRules, made: (account: string, password: string) => void) {
+export function createSignupForm(url: string, rules: SignupRules, made: (made: { account: string; character: string }, password: string) => void) {
   const form = document.createElement('form');
   form.className = 'login-signup';
   form.noValidate = true; // The page says it itself, next to the field, also for the controller.
@@ -63,12 +63,12 @@ export function createSignupForm(url: string, rules: SignupRules, made: (account
     error.textContent = message;
     (at ?? send).after(error);
     at?.setAttribute('aria-invalid', 'true');
-    (at ?? send).focus();
+    (at === sexes ? choices.find(one => one.value === sex)!.choice : at ?? send).focus();
     error.scrollIntoView?.({ block: 'nearest' });
   }
   function clearError(): void {
     error.remove();
-    for (const input of inputs) input.removeAttribute('aria-invalid');
+    for (const place of [...inputs, sexes]) place.removeAttribute('aria-invalid');
   }
   /** What the page can see itself, in the order of the form. */
   function problem(): [HTMLElement, string] | null {
@@ -97,7 +97,7 @@ export function createSignupForm(url: string, rules: SignupRules, made: (account
     void signUp(url, wanted).then(result => {
       if (gone) return;
       setBusy(false);
-      if (result.ok) made(result.account, wanted.password);
+      if (result.ok) made(result, wanted.password);
       else refuse(result.field ? places[result.field] : null, result.message);
     });
   });
@@ -106,5 +106,6 @@ export function createSignupForm(url: string, rules: SignupRules, made: (account
     if (inputs[i + 1]) inputs[i + 1].dispatchEvent(new CustomEvent('pad-write', { bubbles: true }));
     else choices.find(one => one.value === sex)?.choice.focus();
   }));
-  return { el: form, first: account, get busy() { return busy; }, clear() { form.reset(); clearError(); }, destroy() { gone = true; form.remove(); } };
+  return { el: form, first: account, get busy() { return busy; }, 
+    clear() { form.reset(); clearError(); }, forgetPasswords() { password.value = again.value = ''; }, destroy() { gone = true; form.remove(); } };
 }

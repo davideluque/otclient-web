@@ -2,6 +2,7 @@
 // #972: a friend makes an account and the first character on the login page.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountLoginScreen } from '../lib/jamera/loginScreen';
+import { onPageHost } from '../lib/jamera/proxyUrl';
 import { GameClient } from '../lib/net/common/GameClient';
 
 const RULES = { open: true, password_min: 10, password_max: 29 };
@@ -18,14 +19,14 @@ afterEach(() => { mounted?.unmount(); mounted = undefined; root.remove(); vi.res
 
 const settle = () => new Promise(done => setTimeout(done));
 const answer = (status: number, body: unknown) => ({ status, json: async () => { if (body === 'page') throw new SyntaxError('<!DOCTYPE'); return body; } });
-async function open(rules: [number, unknown] = [200, RULES], profileVersion = '860-canary') {
+async function open(rules: [number, unknown] = [200, RULES], profileVersion = '860-canary', server?: { label: string; change: () => void }) {
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     if (init.method !== 'POST') return answer(...rules);
     const got = asked(JSON.parse(String(init.body)));
     if (!got) throw new TypeError('network');
     return answer(...got);
   }));
-  mounted = mountLoginScreen(root, { signupUrl: '/signup', profileVersion });
+  mounted = mountLoginScreen(root, { signupUrl: '/signup', profileVersion, server });
   await settle();
 }
 const at = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -52,6 +53,11 @@ describe('making an account', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([['wss://game.example', true], ['ws://game.example:8090', true], ['wss://other.example', false], ['ws://localhost:8090', false]])(
+    'belongs to the page\'s own server: %s %s', (url, own) => {
+      expect(onPageHost(url, { hostname: 'game.example' })).toBe(own);
+    });
+
   it('makes it and logs in with it', async () => {
     await open();
     expect(form().hidden).toBe(true);
@@ -64,6 +70,25 @@ describe('making an account', () => {
     expect(asked).toHaveBeenCalledExactlyOnceWith({ account: 'Ben', password: 'a long password', character: 'Ben Friend', sex: 'female' });
     expect(login).toHaveBeenCalledExactlyOnceWith('ben', 'a long password');
     expect(at<HTMLInputElement>('#signup-password').value).toBe('');
+    // The password goes to this page's server and nowhere else.
+    expect(fetch).toHaveBeenLastCalledWith('/signup', expect.objectContaining({ mode: 'same-origin', redirect: 'error' }));
+  });
+
+  it.each([
+    [['First character', 'Ben Friend'], 'Ben Friend'],
+    [['Somebody else'], undefined],
+    [['Ben Friend', 'Ben Friend'], undefined],
+  ])('enters with the new character and no other: %j', async (names, entered) => {
+    const select = vi.spyOn(GameClient.prototype, 'selectCharacter').mockResolvedValue();
+    await open();
+    offer().click();
+    fill();
+    asked.mockReturnValue([201, { ok: true, account: 'ben', character: 'Ben Friend' }]);
+    await send();
+    const client = vi.mocked(GameClient.prototype.login).mock.contexts[0] as GameClient;
+    client['events'].onCharacterList?.(names.map((name, i) => ({ name, worldName: 'World ' + i, worldIp: '127.0.0.1', worldPort: 7172 })), 0, '');
+    await settle();
+    expect(select.mock.calls.map(([character]) => character.name)).toEqual(entered ? [entered] : []);
   });
 
   it.each([
@@ -122,5 +147,30 @@ describe('making an account', () => {
     expect(say()).toBe('Taken.');
     at('[data-role=back]').click();
     expect([at('form').hidden, form().hidden, offer().hidden]).toEqual([false, true, false]);
+    // Whoever opens the form next finds no password in it.
+    expect(['password', 'again', 'account'].map(name => at<HTMLInputElement>('#signup-' + name).value)).toEqual(['', '', 'ben']);
+  });
+
+  it('leads to the choice when the server does not take it, and forgets that afterwards', async () => {
+    await open();
+    offer().click();
+    fill();
+    asked.mockReturnValue([422, { ok: false, error: 'sex_invalid', field: 'sex', message: 'Please choose.' }]);
+    await send();
+    expect(document.activeElement).toBe(at('.login-sex button'));
+    expect(at('.login-sex').getAttribute('aria-invalid')).toBe('true');
+    asked.mockReturnValue([409, { ok: false, field: 'account', message: 'Taken.' }]);
+    await send();
+    expect(at('.login-sex').hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('offers no other server while an account is being made', async () => {
+    await open([200, RULES], '860-canary', { label: 'Live', change: () => {} });
+    const server = () => at<HTMLElement>('[data-role=server]').hidden;
+    expect(server()).toBe(false);
+    offer().click();
+    expect(server()).toBe(true);
+    at('[data-role=back]').click();
+    expect(server()).toBe(false);
   });
 });

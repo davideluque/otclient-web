@@ -46,6 +46,11 @@ const REFUSED_ACCOUNT = 'refused';
 const CANARY_REFUSED_ACCOUNT = 'canary-refused';
 /** Account name with too many failed logins (LoginAttemptLimiter). */
 const BLOCKED_ACCOUNT = 'blocked';
+/** Takes only its own password, and `CHARACTER` is not the first of its characters (e2e-signup.mjs). */
+const NEW_ACCOUNT = 'newfriend', NEW_PASSWORD = 'mock-session-only';
+
+const refused = (account: string, password: string): boolean =>
+  account === REFUSED_ACCOUNT || !password || account === NEW_ACCOUNT && password !== NEW_PASSWORD;
 
 export type Key = [number, number, number, number];
 
@@ -247,7 +252,7 @@ export function handleLogin(socket: net.Socket, frame: Buffer, gamePort: number)
   // The reply is encrypted even for refusals (enableXTEAEncryption :734).
   if (version !== CLIENT_VERSION) {
     w.u8(0x0a).str(`Only clients with protocol ${CLIENT_VERSION} allowed!`);
-  } else if (account === REFUSED_ACCOUNT || !password) {
+  } else if (refused(account, password)) {
     w.u8(0x0a).str('Account name or password is not correct.');
   } else if (account === CANARY_REFUSED_ACCOUNT) {
     w.u8(0x0b).str('Username or password is not correct.');
@@ -255,8 +260,9 @@ export function handleLogin(socket: net.Socket, frame: Buffer, gamePort: number)
     w.u8(0x0a).str('Too many failed login attempts. Please try again later.');
   } else {
     w.u8(0x14).str('1\nWelcome to the 8.60 mock server.');
-    w.u8(0x64).u8(1);
-    w.str(CHARACTER).str('Mock').u8(127).u8(0).u8(0).u8(1).u16(gamePort);
+    const names = account === NEW_ACCOUNT ? ['First character', CHARACTER] : [CHARACTER];
+    w.u8(0x64).u8(names.length);
+    for (const name of names) w.str(name).str('Mock').u8(127).u8(0).u8(0).u8(1).u16(gamePort);
     w.u16(0); // premium days
   }
   socket.end(encryptedFrame(w.payload(), block.key));
@@ -394,7 +400,7 @@ function gameSession(socket: net.Socket): void {
       socket.end();
       return;
     }
-    if (account === REFUSED_ACCOUNT || !password || character !== CHARACTER) {
+    if (refused(account, password) || character !== CHARACTER) {
       send(new FrameWriter().u8(0x14).str('Mock character refused.'));
       socket.end();
       return;

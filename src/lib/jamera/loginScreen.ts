@@ -293,6 +293,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     ui.form.hidden = next !== 'form';
     ui.toSignup.hidden = next !== 'form' || !signup;
     if (signup) signup.el.hidden = next !== 'signup';
+    ui.server.hidden = !server || next === 'signup'; // The answer to a new account would be lost.
     ui.characterListEl.hidden = ui.leave.hidden = next !== 'characters';
     ui.forget.hidden = savedFor === null;
     if (next === 'form' || next === 'signup') stand(null);
@@ -366,6 +367,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   const stopPad = onPadChange(() => { drawHints(); });
   function showSignup(open: boolean): void {
     signingUp = open;
+    if (!open) signup?.forgetPasswords(); // Someone else may sit down next.
     clearError(ui);
     draw();
   }
@@ -376,15 +378,15 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   const { signupUrl } = opts;
   if (signupUrl && profile.accountKind === 'name') void loadSignup(signupUrl).then(rules => {
     if (!rules || !ui.container.isConnected) return;
-    signup = createSignupForm(signupUrl, rules, (account, password) => {
+    signup = createSignupForm(signupUrl, rules, ({ account, character }, password) => {
       signup!.clear();
       setAside = null;
       ui.remember.checked = false;
       explainRemember();
       ui.accountInput.value = account;
       ui.passwordInput.value = password;
-      autoPickCharacter = true; // Its only character: straight into the game.
       showSignup(false);
+      newCharacter = character;
       logInAgain();
     });
     ui.form.after(signup.el);
@@ -410,8 +412,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   // failure path (login error, drop to disconnected, malformed config) so a
   // stale auto-pick can never hijack a later manual login.
   let autoPickCharacter = opts.autoLogin !== undefined;
+  /** The character just made with its account: straight into the game with it, and with no other. */
+  let newCharacter: string | null = null;
   const disarmAutoCharacterPick = (): void => {
     autoPickCharacter = false;
+    newCharacter = null;
   };
 
   let selectedCharacter: CharacterInfo | null = null;
@@ -629,10 +634,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     // Disarm on the FIRST list response either way — an empty list must not
     // leave the auto-pilot lurking for a later manual login. (clickFirst… is
     // a no-op when there's no button, i.e. an empty character list.)
-    if (autoPickCharacter) {
-      disarmAutoCharacterPick();
-      clickFirstCharacterButton(ui);
-    }
+    const made = newCharacter === null ? [] : characters.filter(c => c.name === newCharacter);
+    const first = autoPickCharacter;
+    disarmAutoCharacterPick();
+    if (made.length === 1) void enter(made[0]);
+    else if (first) clickFirstCharacterButton(ui);
   };
   // No onDisconnect handler needed: GameClient calls setState('disconnected')
   // immediately before onDisconnect, so onStateChange already surfaces it.

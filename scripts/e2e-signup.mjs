@@ -20,7 +20,7 @@ async function service(page, answers) {
   await page.goto('/jamera.html?autologin=0&telemetry=0&version=860&proxy=ws://127.0.0.1:28090');
   return asked;
 }
-const MADE = {status:201, json:{ok:true,account:'demo',character:'Trinity'}};
+const MADE = {status:201, json:{ok:true,account:'newfriend',character:'Trinity'}};
 const shot = (page, name) => process.env.SIGNUP_SHOTS ? page.screenshot({path:process.env.SIGNUP_SHOTS + '/' + name + '.png'}) : undefined;
 /** Everything of the form can be reached, and nothing is wider than the screen. */
 async function fits(page) {
@@ -44,7 +44,7 @@ for (const [name,options] of Object.entries({
     await shot(page,name + '-1-login');
     await press(page.getByRole('button',{name:'New here? Make an account'}));
     await fits(page);
-    await form.getByLabel('Account name',{exact:true}).fill('demo');
+    await form.getByLabel('Account name',{exact:true}).fill('newfriend');
     await form.getByLabel('Password',{exact:true}).fill('mock-session-only');
     await form.getByLabel('Password again').fill('mock-session-only');
     await form.getByLabel('Name of your character').fill('Gurz');
@@ -56,7 +56,7 @@ for (const [name,options] of Object.entries({
     await form.getByLabel('Name of your character').fill('Trinity');
     await press(page.getByRole('button',{name:'Make account and play'}));
     await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
-    expect(asked).toEqual(['Gurz','Trinity'].map(character => ({account:'demo',password:'mock-session-only',character,sex:'female'})));
+    expect(asked).toEqual(['Gurz','Trinity'].map(character => ({account:'newfriend',password:'mock-session-only',character,sex:'female'})));
     const x = await page.evaluate(() => window.jameraWorld.playerX);
     await page.locator('canvas').first().waitFor();
     if (!options.hasTouch) {

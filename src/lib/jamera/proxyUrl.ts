@@ -65,6 +65,11 @@ function warnRejected(raw: string, reason: string): void {
   debugConsole?.warn(`Ignoring ?proxy=${raw} (${reason}); using the default proxy.`);
 }
 
+/** The game's server is the one that the page came from. */
+export function onPageHost(serverUrl: string, pageLocation: Pick<Location, 'hostname'> = window.location): boolean {
+  return isSamePageHost(new URL(serverUrl).hostname, pageLocation.hostname);
+}
+
 function isSamePageHost(proxyHost: string, pageHost: string): boolean {
   return pageHost !== '' && proxyHost.toLowerCase() === pageHost.toLowerCase();
 }

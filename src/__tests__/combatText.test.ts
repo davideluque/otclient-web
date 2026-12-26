@@ -6,9 +6,9 @@ import { missilePattern, shotProgressAt } from '../lib/render/effects';
 import { ANIMATED_TEXT_TTL_MS, DISTANCE_SHOT_TTL_MS } from '../lib/GameWorld';
 
 // No canvas here to measure text with: every number is 20 by 16 pixels.
-vi.mock('../lib/render/worldText', async () => {
+vi.mock('../lib/render/worldText', async (original) => {
   const { Container, Graphics } = await import('pixi.js');
-  return { createWorldText: () => {
+  return { ...await original<typeof import('../lib/render/worldText')>(), createWorldText: () => {
     const text = Object.assign(new Container(), { text: '', style: null, anchor: { set: () => {} } });
     text.addChild(new Graphics().rect(0, 0, 20, 16).fill(0xffffff));
     return text;

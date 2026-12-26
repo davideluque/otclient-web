@@ -421,6 +421,15 @@ describe('inventory screen', () => {
       expect(t.screen.el.isConnected).toBe(true);
     });
 
+    it.each(['sudden death rune', null])('does not offer it in More for %s', name => {
+      const { t, useOnSelf } = with_(name);
+      t.press('triangle');
+      const labels = [...document.querySelectorAll('.action-sheet button')].map(b => b.textContent);
+      expect(labels).toContain('Use with…');
+      expect(labels).not.toContain('Use on yourself');
+      expect(useOnSelf).not.toHaveBeenCalled();
+    });
+
     it.each(['sudden death rune', 'interdimensional potion', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
       const { t, armUseWith, useOnSelf } = with_(name);
       expect(t.hints()).not.toContain('yourself');

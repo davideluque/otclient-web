@@ -188,11 +188,13 @@ async function fits(page, selector, shot) {
         const at = part.getBoundingClientRect();
         return at.left < box.left - 1 || at.right > box.right + 1 || at.top < box.top - 1 || at.bottom > box.bottom + 1;
       }).map(part => part.getAttribute('aria-label') || part.textContent);
-      return {outside, scrolls: el.scrollHeight > el.clientHeight + 1, width: el.querySelector('.pad-map').getBoundingClientRect().width, inView: box.top >= innerHeight * .05 - 1 && box.bottom <= innerHeight * .95 + 1 && box.left >= innerWidth * .05 - 1 && box.right <= innerWidth * .95 + 1,
+      // The names of what the sticks do are ours, so they have to fit; a spell's name may be longer.
+      const cut = [...el.querySelectorAll('[data-spot=l3] b,[data-spot=r3] b,[data-spot=l3] small,[data-spot=r3] small')].filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent);
+      return {outside, cut, scrolls: el.scrollHeight > el.clientHeight + 1, width: el.querySelector('.pad-map').getBoundingClientRect().width, inView: box.top >= innerHeight * .05 - 1 && box.bottom <= innerHeight * .95 + 1 && box.left >= innerWidth * .05 - 1 && box.right <= innerWidth * .95 + 1,
         text: Math.min(...[...el.querySelectorAll('.pad-spot-text > *')].map(part => parseFloat(getComputedStyle(part).fontSize)))};
     });
     await shot?.('hotkeys-' + size);
-    expect(got, size).toMatchObject({outside:[], scrolls:false, inView:true});
+    expect(got, size).toMatchObject({outside:[], cut:[], scrolls:false, inView:true});
     expect(got.text, size).toBeGreaterThanOrEqual(Math.max(11, before.text - .01));
     expect(got.width, size).toBeGreaterThanOrEqual(before.width - .5);
     before = got;

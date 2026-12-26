@@ -78,7 +78,7 @@ export function placeOf(spot: Button | 'stick' | 'walk'): Place {
     case 'touchpad': return { x: 370, y: 40, width: 205, side: 'top', line: [[430, 186], [430, 92]] };
     case 'l3': return above ? { x: 0, y: 200, width: 200, side: 'left', line: [[272, 230], [232, 226], [200, 226]] }
       : { x: 180, y: 436, width: 205, side: 'bottom', line: [[373, 304], [373, 436]] };
-    case 'r3': return { x: 400, y: 436, width: 205, side: 'bottom', line: [[487, 304], [487, 436]] };
+    case 'r3': return { x: 400, y: 436, width: 225, side: 'bottom', line: [[487, 304], [487, 436]] };
     case 'stick': return { x: 625, y: 446, width: 235, side: 'bottom', line: [[516, 312], [600, 440], [640, 452]] };
     default: return { x: 0, y: above ? 278 : 230, width: 200, side: 'left', line: above ? [[345, 304], [200, 304]] : [[277, 230], [232, 256], [200, 256]] };
   }

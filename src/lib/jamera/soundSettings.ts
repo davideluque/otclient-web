@@ -70,6 +70,7 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     }
     if (player) {
       player.refreshVolume();
+      if (gesture) player.resume(); // Settings keeps its keys to itself, so the player never saw this one.
       return;
     }
     try {

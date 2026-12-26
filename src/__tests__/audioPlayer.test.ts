@@ -203,8 +203,9 @@ function safari() {
     }
   }
   vi.stubGlobal('Audio',SafariAudio);
-  const press = (type:string) => { input.pressed = true; document.dispatchEvent(new Event(type)); input.pressed = false; };
-  return {press, playing:() => channels.some(ch => !ch.paused && ch.src.endsWith('.mp3'))};
+  const during = (what: () => void) => { input.pressed = true; what(); input.pressed = false; };
+  const press = (type:string) => during(() => document.dispatchEvent(new Event(type)));
+  return {press, during, playing:() => channels.some(ch => !ch.paused && ch.src.endsWith('.mp3'))};
 }
 const popup = () => document.querySelector('.gp-popup')?.textContent ?? '';
 
@@ -259,6 +260,19 @@ it.each(['a click before it was told','music off'])('says nothing after %s',asyn
     await vi.advanceTimersByTimeAsync(20_000);
     expect(popup()).toBe('');
     expect(settings.nowPlaying.text()).toBe(how === 'music off' ? 'No music' : 'Now playing: Missing');
+  } finally {settings.destroy();}
+});
+
+it('starts with a change of the volume by key, too',async () => {
+  const {playing,during} = safari();
+  const settings = bindSoundSettings(false,position,world);
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(3300);
+    during(() => { for (const entry of settings.entries) if (entry.kind === 'slider' && entry.label === 'Music volume') entry.set(50); });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(playing()).toBe(true);
+    expect(popup()).toBe('');
   } finally {settings.destroy();}
 });
 

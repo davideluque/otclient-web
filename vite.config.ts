@@ -4,8 +4,8 @@ import { gameNameHtml } from './scripts/game-name-html.mjs';
 import { assets860Serving } from './scripts/assets-860-serving.mjs';
 
 /**
- * Multi-page setup: `index.html` is the offline-OTBM demo; `jamera.html`
- * starts the online game client. Without explicit input entries
+ * Multi-page setup: `jamera.html` is the game, `index.html`
+ * leads to it, `map.html` is the offline map viewer. Without explicit input entries
  * Vite only bundles `index.html`, so the production build would 404 on
  * the jamera page even though it works under `npm run dev`.
  */

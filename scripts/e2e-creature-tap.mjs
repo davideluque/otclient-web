@@ -48,6 +48,13 @@ test('a tap attacks a creature where it is drawn while it walks late steps', asy
     frame.writeUInt16LE(to.x, 9); frame.writeUInt16LE(to.y, 11); frame[13] = to.z;
     game.send(frame);
   };
+  // So slow that the rat is still near its old tile however late a busy machine taps.
+  const slow = Buffer.alloc(9);
+  slow.writeUInt16LE(7, 0);
+  slow[2] = 0x8f;
+  slow.writeUInt32LE(rat, 3); slow.writeUInt16LE(10, 7);
+  game.send(slow);
+  await page.waitForFunction(id => window.jameraWorld.getCreature(id).speed === 10, rat);
   // Two steps away from the player arrive at once.
   const away = Math.sign(start.x - await page.evaluate(() => window.jameraWorld.playerX)) || 1;
   const one = {...start, x:start.x + away};

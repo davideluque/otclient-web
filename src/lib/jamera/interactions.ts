@@ -456,9 +456,16 @@ export function bindInteractions(
     return displacedCreature(clientX, clientY) ?? topCreatureAtTile(worldTileAtPointer(clientX, clientY));
   }
 
+  /** What the finger or the mouse button went down on. It may walk away before the release. */
+  let pressedCreature: number | null = null;
+  /** The creature a tap or click is meant for: the one it went down on, else the one there now. */
+  function creatureMeant(clientX: number, clientY: number): number | null {
+    return pressedCreature !== null && world.getCreature(pressedCreature) ? pressedCreature : creatureAtPointer(clientX, clientY);
+  }
+
   /** Only a monster: with a mouse, a click on a player or an NPC never starts an attack. */
   function monsterAtPointer(clientX: number, clientY: number): number | null {
-    const id = opts.onCreatureTap ? creatureAtPointer(clientX, clientY) : null;
+    const id = opts.onCreatureTap ? creatureMeant(clientX, clientY) : null;
     return id !== null && protocol.creature.isMonsterId(id) ? id : null;
   }
 
@@ -626,7 +633,7 @@ export function bindInteractions(
    */
   function smartTouchTap(clientX: number, clientY: number): void {
     const pointed = worldTileAtPointer(clientX, clientY);
-    const creatureId = creatureAtPointer(clientX, clientY);
+    const creatureId = creatureMeant(clientX, clientY);
     if (creatureId !== null && opts.onCreatureTap) {
       showTapFeedback(clientX, clientY, 'attack');
       opts.onCreatureTap(creatureId);
@@ -731,7 +738,7 @@ export function bindInteractions(
 
   function fireTrade(clientX: number, clientY: number): void {
     const from = armedTrade;
-    const playerId = creatureAtPointer(clientX, clientY);
+    const playerId = creatureMeant(clientX, clientY);
     cancelTrade();
     // Jamera allocates players from 0x1..., monsters from 0x4..., and
     // NPCs from 0x8.... Do not turn an accidental monster tap into a
@@ -761,7 +768,9 @@ export function bindInteractions(
   }
 
   function useWithAtPointer(clientX: number, clientY: number): void {
-    const creatureId = displacedCreature(clientX, clientY);
+    const meant = creatureMeant(clientX, clientY);
+    const walkedOff = meant !== creatureAtPointer(clientX, clientY);
+    const creatureId = walkedOff ? meant : displacedCreature(clientX, clientY);
     if (creatureId !== null) useWithCreature(creatureId);
     else useWithTile(worldTileAtPointer(clientX, clientY));
   }
@@ -917,6 +926,7 @@ export function bindInteractions(
   };
   const onPointerDown = (e: PointerEvent): void => {
     if (e.button !== 0 || !inPlayArea(e)) return;
+    if (activePointerId === null) pressedCreature = creatureAtPointer(e.clientX, e.clientY); // Not for a second finger.
     if (!armedUseWith && !armedTrade && dragPointerId === null) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
       if (dragItem) {

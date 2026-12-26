@@ -477,6 +477,52 @@ describe('long-press pointer tracking', () => {
       handle.destroy();
     });
 
+    describe('that walks away between press and release', () => {
+      const start = () => {
+        const onCreatureTap = vi.fn();
+        let drawn: number | null = rat.id;
+        const m = mountRat({ onCreatureTap, creatureDrawnAt: () => drawn });
+        const press = (pointerType: 'touch' | 'mouse', between = () => { drawn = null; }) => {
+          const at = { button: 0, clientX: 400, clientY: 300, bubbles: true };
+          const pointer = (type: string) => m.canvas.dispatchEvent(new PointerEvent(type, { ...at, pointerType, pointerId: 1 }));
+          pointer('pointerdown');
+          between();
+          pointer('pointerup');
+          if (pointerType === 'mouse') m.canvas.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
+        };
+        return { ...m, onCreatureTap, press, draw: (id: number | null) => { drawn = id; } };
+      };
+
+      it.each(['touch', 'mouse'] as const)('is still the one meant (%s)', pointerType => {
+        const { handle, sent, press, onCreatureTap } = start();
+        press(pointerType);
+        expect(onCreatureTap.mock.calls).toEqual([[rat.id]]);
+        expect(sent).toEqual([]); // No walk to the empty tile.
+        handle.destroy();
+      });
+
+      it.each(['touch', 'mouse'] as const)('is hit by a rune at the tile it has now (%s)', pointerType => {
+        const { handle, sent, press } = start();
+        handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: 2120, stackPos: 0 });
+        press(pointerType);
+        expect(sent).toHaveLength(1);
+        expect(sent[0][0]).toBe(0x83);
+        expect([...sent[0].slice(9, 14)]).toEqual([102, 0, 200, 0, 7]);
+        handle.destroy();
+      });
+
+      it('counts only for that press, and not when it is gone', () => {
+        const { handle, world, press, draw, onCreatureTap } = start();
+        press('touch');
+        press('touch'); // Nothing there any more.
+        expect(onCreatureTap).toHaveBeenCalledTimes(1);
+        draw(rat.id);
+        press('touch', () => { draw(null); Object.assign(world, { getCreature: () => undefined }); });
+        expect(onCreatureTap).toHaveBeenCalledTimes(1);
+        handle.destroy();
+      });
+    });
+
     it('is the target of a use-with click on its sprite, at its real tile', () => {
       const { handle, canvas, sent } = mountRat();
       handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: 2120, stackPos: 0 });

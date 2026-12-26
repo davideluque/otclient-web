@@ -157,7 +157,7 @@ export interface InteractionsOptions {
   onTapWalk?: () => void;
   /** Give a valid player-requested route priority over server chase. */
   onManualRoute?: () => void;
-  /** Select/attack a tapped non-player creature through the combat binding. */
+  /** Attacks a tapped or clicked monster through the combat binding. Never called for a player or an NPC. */
   onCreatureTap?: (creatureId: number) => void;
   /** Id of the creature drawn at a world point, which may be off its server tile. */
   creatureDrawnAt?: (x: number, y: number) => number | null;
@@ -474,7 +474,7 @@ export function bindInteractions(
     return kind === 'creature' ? creatureAtPointer(clientX, clientY) : useWithCreatureAt(clientX, clientY);
   }
 
-  /** Only a monster: with a mouse, a click on a player or an NPC never starts an attack. */
+  /** Only a monster: a tap or click on a player or an NPC attacks nothing, so the present target stays (#976). */
   function monsterAtPointer(clientX: number, clientY: number): number | null {
     const id = opts.onCreatureTap ? creatureMeant(clientX, clientY) : null;
     return id !== null && protocol.creature.isMonsterId(id) ? id : null;
@@ -644,10 +644,10 @@ export function bindInteractions(
    */
   function smartTouchTap(clientX: number, clientY: number): void {
     const pointed = worldTileAtPointer(clientX, clientY);
-    const creatureId = creatureMeant(clientX, clientY);
-    if (creatureId !== null && opts.onCreatureTap) {
+    const monsterId = monsterAtPointer(clientX, clientY);
+    if (monsterId !== null) {
       showTapFeedback(clientX, clientY, 'attack');
-      opts.onCreatureTap(creatureId);
+      opts.onCreatureTap?.(monsterId);
       return;
     }
     const floorTarget = datIndex

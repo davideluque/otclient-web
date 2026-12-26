@@ -35,6 +35,9 @@ export function asksYesOrNo(text: string): boolean {
 
 /** Is this how a banker greets? Many others mention a bank, for example to tell the way to it. */
 export const isBanker = (text: string): boolean => /\bbank business\b|\bwelcome to the .*\bbank\b/i.test(plainNpcText(text));
+/** Is this how a captain or another traveller for hire greets? They have no goods. */
+export const offersPassage = (text: string): boolean =>
+  /\b(sail|passage|on board|ferry|ferries|steamboat|voyage|fly|carpet|travel|destination)\b/i.test(plainNpcText(text));
 const ASKS_AMOUNT = /how much (gold|money)/i;
 
 /**

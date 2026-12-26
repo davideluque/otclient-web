@@ -1238,7 +1238,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
-            {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null, close: () => teardownShop?.close()},
+            {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null,
+              hasOpened: name => teardownShop?.hasOpened(name) === true, close: () => teardownShop?.close()},
             names => teardownChat?.manager.setQuietSpeakers(names));
           if (teardownInventory) {
             const attr = (id: number, name: DatAttr) => atlas.datIndex.get(id)?.attrs.get(name);

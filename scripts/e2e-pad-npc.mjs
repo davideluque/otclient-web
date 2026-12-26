@@ -158,6 +158,7 @@ test('controller talks to an NPC, buys and sells one item and leaves', async ({p
   await tap(page, 1);
   await expect(talk).toHaveCount(0);
   await page.waitForFunction(() => window.mockReplies.messages.some(m => m.endsWith('Good bye, Trinity.')));
+  await expect(page.locator('.chat-glance-stack')).toContainText('Good bye, Trinity.'); // its window is gone, so the chat says it
 
   // Talk again; this time the NPC walks off and the conversation closes by itself.
   await expect(page.locator(prompt)).toHaveText('R3 · Talk: Sam');
@@ -211,7 +212,7 @@ test('a controller without L1, R1, L2 and R2 buys and sells in the shop (#781)',
   await expect(shop.locator('.money')).toHaveText('Gold 48');
 });
 
-test('the Talk panel scrolls back with the right stick and never changes size (#774)', async ({page}, info) => {
+test('the Talk panel scrolls back with the right stick and only ever grows (#774, #953)', async ({page}, info) => {
   test.setTimeout(180_000); // Pictures at 1920 take a busy machine long.
   await enter(page, 1920, 1080);
   const x = await walkEastTo(page, 104);
@@ -223,7 +224,16 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
   await r3(page);
   const talk = page.locator('.npc-talk'), log = talk.locator('.npc-talk-log'), news = talk.locator('.npc-talk-new');
   await expect.poll(() => focused(page)).toBe('bags');
-  const size = await talk.boundingBox();
+  let size = await talk.boundingBox();
+  expect(size.width).toBeLessThan(await page.evaluate(() => innerWidth * .6));
+  /** It stands where it stood, and is as big as before or bigger. */
+  const grown = async () => {
+    const now = await talk.boundingBox();
+    expect(now.width).toBeGreaterThanOrEqual(size.width - 1);
+    expect(now.height).toBeGreaterThanOrEqual(size.height - 1);
+    expect(Math.abs(now.y + now.height - size.y - size.height)).toBeLessThanOrEqual(1);
+    size = now;
+  };
   await page.screenshot({path:info.outputPath('talk-first.png')});
   for (const [answer, reply] of [['bags', 'They carry'], ['bread', 'Baked this'], ['bags', 'They carry']]) {
     await choose(page, answer);
@@ -232,7 +242,7 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
     await tap(page, 0);
     await expect(log.locator('p')).toHaveCount(before + 2);
     await expect(log.locator('p').last()).toContainText(reply);
-    expect(await talk.boundingBox()).toEqual(size);
+    await grown();
   }
   await page.screenshot({path:info.outputPath('talk-many-answers.png')});
   const bottom = () => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
@@ -248,7 +258,7 @@ test('the Talk panel scrolls back with the right stick and never changes size (#
   await sayRaw(page, 'yes');
   await expect(news).toBeVisible();
   expect(await log.evaluate(el => el.scrollTop)).toBe(0);
-  expect(await talk.boundingBox()).toEqual(size);
+  await grown();
   await page.screenshot({path:info.outputPath('talk-new-message.png')});
   // A short server message stands on the panel, not on its text (#773).
   const above = await page.evaluate(() => {

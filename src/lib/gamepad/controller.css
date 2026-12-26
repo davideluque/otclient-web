@@ -118,19 +118,19 @@ html:not(.pad-input) .tv-button-guide { display:none }
 html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 
 /* NPC conversation (#694, #743): low and compact, so the NPC and your character stay in view above it. */
-.npc-talk { --gp-fade:1em; z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12*var(--px)); width:min(calc(680*var(--gp-u)),92vw) }
+.npc-talk { --gp-fade:1em; z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12*var(--px)); width:max-content; min-width:min(max(calc(360*var(--gp-u)),var(--talk-width,0px)),92vw); max-width:min(calc(680*var(--gp-u)),92vw) }
 .tv-layout .npc-talk { bottom:5vh }
 .pad-active .gp-panel.npc-talk:focus, .npc-talk:focus { outline:none !important }
-/* Both parts keep their size, so nothing jumps when lines or answers change (#774). */
+/* As big as what it shows, up to these heights. It never shrinks while you talk (keepSize), so nothing jumps back and forth (#774, #953). */
 .npc-talk-said { position:relative; flex:none; margin-bottom:calc(10*var(--gp-u)); padding-bottom:calc(10*var(--gp-u)); border-bottom:1px solid var(--gp-divider) }
-.npc-talk .npc-talk-log { height:5.2em }
+.npc-talk .npc-talk-log { min-height:min(var(--log-height,0px),5.2em); max-height:5.2em }
 .npc-talk-new { position:absolute; right:0; bottom:calc(10*var(--gp-u)); padding:0 calc(10*var(--gp-u)); background:var(--gp-selected-fill); border:1px solid var(--gp-selected); border-radius:3px;
   color:#fff; font-size:.85em; cursor:pointer }
 .npc-talk-new[hidden] { display:none }
 .npc-talk-log p { margin:.1em 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 .npc-talk-log .own, .npc-talk-log .own b { color:var(--gp-soft); font-weight:500 }
 .npc-talk-log .npc > b:first-child { color:var(--gp-gold) }
-.npc-talk .npc-talk-answers { display:flex; flex:none; flex-wrap:wrap; align-content:flex-start; height:calc(100*var(--gp-u)); margin-right:calc(-10*var(--gp-u)) }
+.npc-talk .npc-talk-answers { display:flex; flex:none; flex-wrap:wrap; align-content:flex-start; min-height:min(var(--answers-height,0px),calc(100*var(--gp-u))); max-height:calc(100*var(--gp-u)); margin-right:calc(-10*var(--gp-u)) }
 .npc-talk-answers button { max-width:100%; min-height:calc(42*var(--gp-u)); margin:0 calc(10*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 
 /* Aiming "Use with…" (#749): a small line at the bottom, the ring is in the world. */

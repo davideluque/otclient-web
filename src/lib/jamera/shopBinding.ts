@@ -5,6 +5,8 @@ import { createShopPane, type ShopPaneHandle, type ShopPaneOptions } from '../sh
 
 export interface ShopBindingHandle {
   readonly manager: ShopManager;
+  /** Has a shop of this name opened since the login? */
+  hasOpened(name: string): boolean;
   /** Close the window as ✕ would (sends the close request); nothing open, nothing sent. */
   close(): void;
   /** The free capacity changed. */
@@ -42,6 +44,7 @@ export function bindShop(
   if (!shop || ShopOpen === undefined || ShopGoods === undefined || ShopClose === undefined) return null;
   const dispatcher = client.getDispatcher();
   const manager = new ShopManager();
+  const opened = new Set<string>();
 
   let pane: ShopPaneHandle | null = null;
   let unsubscribe: (() => void) | null = null;
@@ -75,6 +78,7 @@ export function bindShop(
 
   dispatcher.on(ShopOpen, (p) => {
     manager.open(shop.parseOpen(p), opts.npcName?.() ?? undefined);
+    if (manager.current) opened.add(manager.current.npcName);
   });
   dispatcher.on(ShopGoods, (p) => {
     manager.setGoods(shop.parseGoods(p));
@@ -85,6 +89,7 @@ export function bindShop(
 
   return {
     manager,
+    hasOpened: name => opened.has(name),
     close: () => closeWindow(),
     refresh: () => pane?.refresh(),
     destroy: () => {

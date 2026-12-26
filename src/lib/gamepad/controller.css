@@ -51,7 +51,8 @@
 [data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
 
 /* Hotkeys (#966): the controller with a line from each button to what it does. --hk: one unit of the drawing (padPicture.ts). */
-[data-pad-dialog].pad-hotkeys { width:auto; --hk:min(var(--gp-u),(90vw - 46*var(--gp-u))/1222,(90vh - 118*var(--gp-u))/500) }
+[data-pad-dialog].pad-hotkeys { width:auto; --hk:min(var(--gp-u),(90vw - 46*var(--gp-u))/1222,(var(--panel-room,90vh) - 68*var(--gp-u))/500) }
+.pad-hotkeys .gp-title { position:absolute }
 .pad-page { display:flex; flex:none; font-size:max(19*var(--hk),var(--readable)); line-height:1.16 }
 .pad-map { position:relative; flex:none; width:calc(860*var(--hk)); height:calc(500*var(--hk)) }
 .pad-map > svg { position:absolute; top:0; left:0; width:100%; height:100%; font-family:var(--gp-font) }
@@ -89,6 +90,7 @@
 .pad-card .gp-button { background:var(--gp-surface) }
 .pad-side .gp-button .gp-key { margin-right:calc(8*var(--hk)) }
 html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
+.pad-editor .gp-tabs { flex-wrap:wrap }
 .pad-gestures { display:grid; grid-template-columns:auto 1fr 1fr; align-items:center }
 .pad-gestures strong { grid-column:1;  padding-right:calc(14*var(--gp-u)) }
 .pad-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:calc(8*var(--gp-u)) }
@@ -114,6 +116,7 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
   .pad-choices { grid-template-columns:minmax(0,1fr) }
   /* No room for the picture: the buttons as a list, the chosen one below. */
   [data-pad-dialog].pad-hotkeys { width:94vw; --hk:1px }
+  .pad-hotkeys .gp-title { position:static }
   .pad-page { display:block }
   .pad-map { display:flex; flex-wrap:wrap; width:auto; height:auto }
   .pad-map > svg, .pad-fixed { display:none }

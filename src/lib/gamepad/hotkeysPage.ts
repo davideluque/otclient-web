@@ -22,6 +22,7 @@ export interface PageOptions {
 }
 
 const SLOTS = slotButtons.length;
+export const stickDirections = ['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const;
 /** With L1 held these three do something of their own; the touchpad and the sticks do the same in every set. */
 const ofSet = (set: number): { button: Button; gesture: Gesture }[] => set === 0
   ? [{ button: 'create', gesture: 'create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'touchpad' as const }] : [], { button: 'l3', gesture: 'l3' }, { button: 'r3', gesture: 'r3' }]
@@ -71,7 +72,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     label.style.top = `calc(${place.y}*var(--hk))`;
     label.style.width = `calc(${place.width}*var(--hk))`;
     label.addEventListener('pointerdown', () => { before = isChosen(); });
-    label.addEventListener('focus', () => { if (!isChosen()) { choose(); show(); } });
+    label.addEventListener('focus', () => { if (isChosen()) hint(); else { choose(); show(); } });
     spots.push({ el: label, line: lineTo(place, false), lit: lineTo(place, true), button: id, chosen: isChosen });
     return label;
   }
@@ -83,12 +84,14 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   }
 
   function draw(focus: boolean) {
+    // Another controller may have no touchpad, and another set has other gestures.
+    if (chosen.gesture && !(gestures && (chosen.gesture === 'stick' ? chosen.set === 0 : ofSet(chosen.set).some(({ gesture }) => gesture === chosen.gesture)))) chosen.gesture = null;
     map.replaceChildren(picture);
     spots = [];
     const sets = make('div', 'pad-sets', map);
     make('span', '', sets, 'Set:');
     layerNames().forEach((layer, set) => {
-      const chip = button('pad-set', sets, () => { if (chosen.set !== set) turnTo(set); });
+      const chip = button('pad-set', sets, () => turnTo(set));
       if (set) chip.append(...layerButtons[set].map(held => keyBadge(buttonName(held)))); else chip.textContent = 'Alone';
       chip.setAttribute('aria-label', set ? layer : 'Alone');
       chip.setAttribute('aria-pressed', String(set === chosen.set));
@@ -114,7 +117,10 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
         label.setAttribute('aria-label', gestureLabel(gesture) + ': ' + (hotkeyName(press) || 'Empty') + (hold ? ' · hold: ' + hotkeyName(hold) : ''));
       }
       if (chosen.set === 0) {
-        const turns = turnBindings.every((turn, i) => gestures[(['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const)[i]].press === turn.id);
+        const turns = turnBindings.every((turn, i) => {
+          const { press, hold } = gestures[stickDirections[i]];
+          return press === turn.id && !hold;
+        });
         const label = spot(placeOf('stick'), 'stick', 'stick', () => chosen.gesture === 'stick', () => { chosen.gesture = 'stick'; }, options.directions);
         const text = make('span', 'pad-spot-text', label);
         make('b', '', text, 'Right stick');
@@ -140,16 +146,18 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     spots.push({ el: label, line: lineTo(place, false), lit: '', button: '', chosen: () => false });
   }
   function turnTo(set: number) {
-    const inMap = map.contains(document.activeElement) || side.contains(document.activeElement);
+    if (set === chosen.set) return;
     chosen.set = set;
-    chosen.gesture = null;
-    draw(inMap);
+    draw(page.contains(document.activeElement));
   }
 
   /** Marks the chosen button and shows it at the side. */
   function show() {
     const mine = spots.find(one => one.chosen());
-    for (const one of spots) one.el.classList.toggle('sel', one === mine);
+    for (const one of spots) {
+      one.el.classList.toggle('sel', one === mine);
+      if (one === mine) one.el.dataset.padStart = ''; else delete one.el.dataset.padStart;
+    }
     picture.innerHTML = padPicture(layerButtons[chosen.set], mine?.button ?? '')
       + spots.filter(one => one !== mine).map(one => one.line).join('') + (mine?.lit ?? '');
     card();
@@ -161,7 +169,6 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (gesture !== 'stick') drawHotkey(make('span', 'pad-art', make('span', 'pad-spot-art', who)), binding);
     const text = make('div', '', who);
     make('h3', '', text, gesture ? gesture === 'stick' ? 'Right stick' : gestureLabel(gesture) : hotkeyName(binding) || 'Empty');
-    const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back']];
     const act = (title: string, click: () => void, key?: 'square' | 'triangle') => {
       const part = panel.button('', click, box);
       if (key) part.append(keyBadge(buttonName(key)));
@@ -172,27 +179,35 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (gesture === 'stick') {
       make('p', '', box, 'Turns your character while you stand still. Each direction can do something else.');
       act('Change the directions…', options.directions);
-      hints.push([['cross'], 'Change']);
     } else if (gesture) {
       make('p', '', box, 'A press and a hold can do different things.');
       for (const edge of ['press', 'hold'] as const) {
         const title = (edge === 'press' ? 'Press: ' : 'Hold: ') + (hotkeyName(gestures![gesture][edge]) || 'Empty');
-        act(title, () => options.pick(edge)).dataset.edge = edge;
+        const part = act(title, () => options.pick(edge));
+        part.dataset.edge = edge;
+        part.addEventListener('focus', hint);
       }
-      hints.push([['cross'], 'Change'], [['square'], 'Clear']);
     } else {
       const line = make('span', 'pad-keys', text);
       line.append(...[...layerButtons[chosen.set], slotButtons[chosen.slot]].map(key => keyBadge(buttonName(key))));
       make('p', '', box, about(binding));
       act(binding ? 'Change…' : 'Choose…', () => options.pick());
-      hints.push([['cross'], binding ? 'Change' : 'Choose']);
-      if (binding) { act('Clear', clear, 'square'); hints.push([['square'], 'Clear']); }
+      if (binding) act('Clear', clear, 'square');
       if (repeatSlots && repeatable(binding)) {
         act('Repeat while held', repeat, 'triangle').setAttribute('aria-pressed', String(repeatSlots[index()]));
-        hints.push([['triangle'], 'Repeat while held']);
       }
     }
     if (options.loot) panel.button('Loot button: ' + options.loot.name(), options.loot.open, side);
+    hint();
+  }
+  const edgeInFocus = () => (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined;
+  /** Only what a press does now: a gesture is cleared at its press or its hold. */
+  function hint() {
+    const { gesture } = chosen, edge = edgeInFocus();
+    const binding = !gesture ? words[index()] : gesture !== 'stick' && edge ? gestures![gesture][edge] : '';
+    const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back'], [['cross'], gesture || binding ? 'Change' : 'Choose']];
+    if (binding) hints.push([['square'], 'Clear']);
+    if (!gesture && repeatSlots && repeatable(binding)) hints.push([['triangle'], 'Repeat while held']);
     panel.setHints(hints);
   }
   function about(binding: string): string {
@@ -204,7 +219,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   }
 
   function clear() {
-    const edge = (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined, { gesture } = chosen;
+    const edge = edgeInFocus(), { gesture } = chosen;
     if (gesture) {
       if (gesture === 'stick' || !edge || !gestures![gesture][edge]) return;
       gestures![gesture][edge] = '';
@@ -229,12 +244,15 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
     if (input === 'square') clear();
     else if (input === 'triangle') repeat();
+    // Only a pointer on the line of hints gets here with these: the shoulders are held, not pressed (runtime.ts).
+    else if (input === 'back') el.querySelector<HTMLElement>('[data-pad-back]')?.click();
+    else if (input === 'l1' || input === 'l2') turnTo(chosen.set ^ (input === 'l1' ? 1 : 2));
     else return;
     event.preventDefault();
   }
   const layer = (event: Event) => turnTo((event as CustomEvent<number>).detail);
   el.dataset.padInput = '';
-  el.dataset.padLayer = '';
+  el.dataset.padLayer = '0'; // What is held now comes with the next frame. With nothing held, the set in view stays.
   el.addEventListener('pad-input', input);
   el.addEventListener('pad-layer', layer);
   draw(true);

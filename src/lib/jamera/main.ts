@@ -372,6 +372,8 @@ const login = mountLoginScreen(root, {
     { label: 'How are you playing?', entry: playStyleSetting(() => !tvMode) },
   ],
   savedLoginFor: second?.name,
+  // On the page's own server only. A TV has no keyboard worth it: its player makes the account on a phone or computer.
+  signupUrl: second || tvMode || import.meta.env.MODE === 'tv' ? undefined : '/signup',
   proxyProbe,
   // The build for a TV is for a private page, also in a browser.
   remember: tvMode || import.meta.env.MODE === 'tv' ? { password: import.meta.env.MODE === 'tv', device: tvMode ? 'TV' : 'device' } : undefined,

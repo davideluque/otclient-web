@@ -14,6 +14,8 @@ import templateHtml from './loginScreen.html?raw';
 import { keepInView, onPadChange, padInput, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import type { PlayerOutfit } from '../net/common/types';
 import { createLoginSettings } from './loginSettings';
+import { loadSignup } from './signup';
+import { createSignupForm } from './signupForm';
 import { startLoginScene, type LoginScene } from './loginScene';
 import { forgetLogin, loadLogin, loadPlayed, rememberPlayed, saveLogin, type PlayedCharacter } from './loginMemory';
 import './loginScreen.css';
@@ -111,6 +113,9 @@ export interface MountOptions {
    */
   autoLogin?: { account: number; password: string };
 
+  /** Where the service for new accounts answers, if there is one (signup.ts). */
+  signupUrl?: string;
+
   /** Offer to remember the login. Only builds for a private page may save the password. */
   remember?: { password: boolean; device?: string };
 
@@ -169,7 +174,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   const settings = opts.settings ? createLoginSettings(opts.settings, ui.corner) : null;
   /** The quiet corner: the server and how the game is shown. Not while the page is busy with something. */
   const placeCorner = (): void => {
-    ui.corner.hidden = !server && !corner.length && !settings || shown !== 'form' && shown !== 'characters' || !ui.reconnectPanel.hidden;
+    ui.corner.hidden = !server && !corner.length && !settings || shown !== 'form' && shown !== 'signup' && shown !== 'characters' || !ui.reconnectPanel.hidden;
   };
 
   // Handlers close over `client`, but `client` takes `events` at
@@ -256,17 +261,18 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   let setAside: { account: string; password: string; remember: boolean } | null = null;
   /** The player stopped the running login, so its end is no failure. */
   let cancelled = false;
+  let signup: ReturnType<typeof createSignupForm> | null = null, signingUp = false;
   const view = (): LoginView => {
     const state = lastState;
     if (state === 'character_list') return 'characters';
     if (state !== 'disconnected') return state === 'queued' ? 'queue' : 'busy';
-    return 'form';
+    return signingUp ? 'signup' : 'form';
   };
   let shown: LoginView | null = null;
   function drawHints(): void {
     const back: Hint = [['circle'], shown === 'busy' ? 'Cancel' : 'Back'];
-    const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'form' && setAside !== null;
-    ui.back.hidden = shown !== 'form' || !canGoBack || !ui.reconnectPanel.hidden;
+    const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'signup' || shown === 'form' && setAside !== null;
+    ui.back.hidden = shown !== 'form' && shown !== 'signup' || !canGoBack || !ui.reconnectPanel.hidden;
     const onCharacter = shown === 'characters' && ui.reconnectPanel.hidden && ui.characterListEl.contains(document.activeElement);
     showHints(ui.hints, padInput() ? opts.buttonName?.() ?? null : null,
       [[['cross'], onCharacter ? 'Play' : 'Select'], ...canGoBack ? [back] : []]);
@@ -285,9 +291,11 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const changed = next !== shown;
     shown = next;
     ui.form.hidden = next !== 'form';
+    ui.toSignup.hidden = next !== 'form' || !signup;
+    if (signup) signup.el.hidden = next !== 'signup';
     ui.characterListEl.hidden = ui.leave.hidden = next !== 'characters';
     ui.forget.hidden = savedFor === null;
-    if (next === 'form') stand(null);
+    if (next === 'form' || next === 'signup') stand(null);
     ui.cancel.hidden = next !== 'busy';
     placeCorner();
     ui.container.classList.toggle('busy', next === 'busy');
@@ -299,7 +307,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     const start = shown === 'busy' ? ui.cancel
       : shown === 'queue' ? ui.cancelQueue
         : shown === 'characters' ? ui.characterListEl.querySelector<HTMLElement>('.last-played') ?? ui.characterListEl.querySelector('button') ?? ui.toLogin
-          : !ui.accountInput.value ? ui.accountInput : retypePassword || !ui.passwordInput.value ? ui.passwordInput : ui.loginButton;
+          : shown === 'signup' ? signup!.first : !ui.accountInput.value ? ui.accountInput : retypePassword || !ui.passwordInput.value ? ui.passwordInput : ui.loginButton;
     if (!start) return;
     // A focused text field opens the keyboard of a phone or TV. The controller finds it by its mark.
     start.dataset.padStart = '';
@@ -356,10 +364,37 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     goBack();
   });
   const stopPad = onPadChange(() => { drawHints(); });
+  function showSignup(open: boolean): void {
+    signingUp = open;
+    clearError(ui);
+    draw();
+  }
+  ui.toSignup.addEventListener('click', () => {
+    giveUp();
+    showSignup(true);
+  });
+  const { signupUrl } = opts;
+  if (signupUrl && profile.accountKind === 'name') void loadSignup(signupUrl).then(rules => {
+    if (!rules || !ui.container.isConnected) return;
+    signup = createSignupForm(signupUrl, rules, (account, password) => {
+      signup!.clear();
+      setAside = null;
+      ui.remember.checked = false;
+      explainRemember();
+      ui.accountInput.value = account;
+      ui.passwordInput.value = password;
+      autoPickCharacter = true; // Its only character: straight into the game.
+      showSignup(false);
+      logInAgain();
+    });
+    ui.form.after(signup.el);
+    draw();
+  });
   function goBack(): void {
     if (!ui.reconnectPanel.hidden) ui.giveUp.click();
     else if (shown === 'busy') cancelLogin();
     else if (shown === 'characters') backToLogin();
+    else if (shown === 'signup') { if (!signup!.busy) showSignup(false); }
     else if (shown === 'form' && setAside) {
       ui.accountInput.value = setAside.account;
       ui.passwordInput.value = setAside.password;
@@ -664,6 +699,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
       stopPad();
+      signup?.destroy();
       settings?.destroy();
       ui.stopFade();
       cancelLogin();
@@ -676,13 +712,14 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   };
 }
 
-type LoginView = 'form' | 'busy' | 'queue' | 'characters';
+type LoginView = 'form' | 'signup' | 'busy' | 'queue' | 'characters';
 
 interface UiHandles {
   container: HTMLElement;
   /** Below the characters: the ways out. */
   leave: HTMLElement;
   toLogin: HTMLButtonElement;
+  toSignup: HTMLButtonElement;
   back: HTMLButtonElement;
   forget: HTMLButtonElement;
   rememberRow: HTMLElement;
@@ -735,6 +772,7 @@ function createLoginScreenUi(accountKind: AccountKind): UiHandles {
     container,
     leave: container.querySelector('[data-role=leave]')!,
     toLogin: container.querySelector('[data-role=to-login]')!,
+    toSignup: container.querySelector('[data-role=to-signup]')!,
     back: container.querySelector('[data-role=back]')!,
     forget: container.querySelector('[data-role=forget]')!,
     rememberRow: container.querySelector('.login-remember')!,

@@ -95,10 +95,11 @@ export function createContainerPane(
   el.style.display = 'none';
   parent.appendChild(el);
 
-  const headerButton = (text: string, onTap: () => void): HTMLButtonElement => {
+  const headerButton = (text: string, name: string, onTap: () => void): HTMLButtonElement => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = text;
+    button.setAttribute('aria-label', name);
     button.addEventListener('click', onTap);
     return button;
   };
@@ -147,9 +148,9 @@ export function createContainerPane(
     name.textContent = container.name;
     head.appendChild(name);
     if (container.hasParent) {
-      head.appendChild(headerButton('⬆', () => opts.onUp?.(container.id)));
+      head.appendChild(headerButton('⬆', 'Up', () => opts.onUp?.(container.id)));
     }
-    const close = head.appendChild(headerButton('✕', () => opts.onClose?.(container.id)));
+    const close = head.appendChild(headerButton('✕', 'Close', () => opts.onClose?.(container.id)));
     close.classList.add('gp-touch'); // A controller in use hides it.
     stopWindowDrags.push(makeDraggable(el, head));
     const grid = document.createElement('div');

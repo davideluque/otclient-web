@@ -1,6 +1,7 @@
 import { Container, TextStyle, type Text } from 'pixi.js';
 import type { ChatManager, SpeechBubble } from './ChatManager';
 import { createWorldText, WORLD_TEXT, worldNameHeight } from '../render/worldText';
+import { floorLayerOffset } from '../render/floorStack';
 import { TILE_SIZE } from '../../constants';
 
 // Classic Tibia on-screen text colors (OTClient statictext.cpp):
@@ -50,7 +51,7 @@ interface BubbleSprite {
 }
 
 /**
- * Renders speech text above creatures on the map, classic Tibia style.
+ * Renders speech text on the map, classic Tibia style: above the tile where it was said, also after the speaker walked on.
  */
 export class SpeechBubbleRenderer {
   private container = new Container();
@@ -61,14 +62,12 @@ export class SpeechBubbleRenderer {
   }
 
   /**
-   * Update speech bubbles from ChatManager state.
+   * Update speech bubbles from ChatManager state, in world pixels seen from floor `playerZ`.
    * Call each frame.
    */
   update(
     chatManager: ChatManager,
-    originX: number,
-    originY: number,
-    zoom: number,
+    playerZ: number,
     now: number,
   ): void {
     chatManager.cleanupBubbles(now);
@@ -105,8 +104,9 @@ export class SpeechBubbleRenderer {
       if (sprite.text.style !== style) sprite.text.style = style;
       // Slightly right of tile center, bottom edge just above the
       // name, whose own bottom edge is at tileY − 16.
-      sprite.text.x = (bubble.x - originX + 0.5) * TILE_SIZE * zoom + 2;
-      sprite.text.y = (bubble.y - originY) * TILE_SIZE * zoom - 16 - worldNameHeight();
+      const offset = floorLayerOffset(bubble.z, playerZ);
+      sprite.text.x = (bubble.x + offset.x + 0.5) * TILE_SIZE + 2;
+      sprite.text.y = (bubble.y + offset.y) * TILE_SIZE - 16 - worldNameHeight();
     }
   }
 

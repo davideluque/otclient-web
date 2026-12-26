@@ -441,12 +441,11 @@ export class ChatManager {
 
   private addSpeechBubble(msg: ChatMessage, position: SpeechPosition): void {
     const duration = this.speechBubbleDurationMs(msg);
-    const existing = this.activeBubbleFor(msg);
+    const existing = this.activeBubbleFor(msg, position);
     const text = msg.fromNpc ? plainNpcText(msg.text) : msg.text;
 
     if (existing) {
       this.appendLineToBubble(existing, text);
-      this.moveBubbleTo(existing, position);
       this.extendBubbleLifetime(existing, msg.timestamp + duration);
       return;
     }
@@ -467,22 +466,18 @@ export class ChatManager {
     return this.isYellMessage(msg.messageType) ? baseDuration * 2 : baseDuration;
   }
 
-  private activeBubbleFor(msg: ChatMessage): SpeechBubble | undefined {
+  /** Words stay on the tile where they were said (OTClient Map::addThing): only there new ones join them. */
+  private activeBubbleFor(msg: ChatMessage, { x, y, z }: SpeechPosition): SpeechBubble | undefined {
     return this._speechBubbles.find(
       (bubble) => bubble.senderName === msg.senderName
         && bubble.messageType === msg.messageType
+        && bubble.x === x && bubble.y === y && bubble.z === z
         && bubble.expiresAt > msg.timestamp,
     );
   }
 
   private appendLineToBubble(bubble: SpeechBubble, line: string): void {
     bubble.text = `${bubble.text}\n${line}`.split('\n').slice(-MAX_SPEECH_LINES).join('\n');
-  }
-
-  private moveBubbleTo(bubble: SpeechBubble, position: SpeechPosition): void {
-    bubble.x = position.x;
-    bubble.y = position.y;
-    bubble.z = position.z;
   }
 
   private extendBubbleLifetime(bubble: SpeechBubble, expiresAt: number): void {

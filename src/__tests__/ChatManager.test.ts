@@ -122,7 +122,7 @@ describe('ChatManager', () => {
     expect(chat.speechBubbles).toHaveLength(0);
   });
 
-  it('stacks repeated speech from the same speaker into one bubble', () => {
+  it('stacks what a speaker says on one tile into one bubble', () => {
     const t = Date.now();
     chat.handleMessage(makeMsg({
       messageType: 'say',
@@ -132,14 +132,12 @@ describe('ChatManager', () => {
     }));
     chat.handleMessage(makeMsg({
       messageType: 'say',
-      position: { x: 100, y: 201, z: 7 },
+      position: { x: 100, y: 200, z: 7 },
       text: 'exura vita',
       timestamp: t + 500,
     }));
     expect(chat.speechBubbles).toHaveLength(1);
     expect(chat.speechBubbles[0].text).toBe('exura\nexura vita');
-    // Bubble follows the speaker's latest position.
-    expect(chat.speechBubbles[0].y).toBe(201);
 
     // A different speaker gets their own bubble.
     chat.handleMessage(makeMsg({
@@ -150,6 +148,23 @@ describe('ChatManager', () => {
       timestamp: t + 600,
     }));
     expect(chat.speechBubbles).toHaveLength(2);
+  });
+
+  it.each(['say', 'whisper', 'yell', 'monsterSay'] as const)('leaves the words on the tile where they were said when the speaker walks on: %s (#945)', messageType => {
+    const t = Date.now();
+    const at = (y: number, z: number, text: string, after: number) =>
+      chat.handleMessage(makeMsg({ messageType, position: { x: 100, y, z }, text, timestamp: t + after }));
+    const said = () => chat.speechBubbles.map(({ y, z, text }) => [y, z, text]);
+    at(200, 7, 'exura', 0);
+    at(201, 7, 'utani hur', 500);
+    at(201, 6, 'exiva', 900); // Up a ladder.
+    expect(said()).toEqual([[200, 7, 'exura'], [201, 7, 'utani hur'], [201, 6, 'exiva']]);
+    // Back on the first tile the next words join those that still stand there.
+    at(200, 7, 'exura gran', 1000);
+    expect(said()[0]).toEqual([200, 7, 'exura\nexura gran']);
+    expect(chat.speechBubbles).toHaveLength(3);
+    // Each goes in its own time: new words elsewhere do not keep the old ones.
+    expect(chat.speechBubbles[1].expiresAt).toBe(t + 500 + (messageType === 'yell' ? 6000 : 3000));
   });
 
   it('drops an immediate duplicate spell echo but keeps a later genuine cast', () => {

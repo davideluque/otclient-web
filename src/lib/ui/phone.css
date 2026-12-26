@@ -1,0 +1,46 @@
+/* Where everything stands on a phone (#969). It has the parts of the TV and the computer, with a size and places of its own:
+   the left thumb walks, the right one fights and reaches the three buttons without letting go of the joystick.
+   A TV and a computer with room have .tv-layout and their places in tv/tv.css. */
+html:not(.tv-layout) {
+  --button:44px; /* No button for a finger is smaller. */
+  --step:48px; /* From one button to the next. */
+  --corner-right:max(var(--game-inset-right),8px);
+  --under-bars:calc(var(--hud-top) + (83 + var(--hud-line,0))*var(--hud-u) + 32px); /* The conditions have their line there. */
+}
+html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { width:var(--button); height:var(--button) }
+html:not(.tv-layout) .game-menu-btn { right:var(--corner-right) }
+html:not(.tv-layout) .chat-open-btn { right:calc(var(--corner-right) + var(--step)) }
+html:not(.tv-layout) .menu-quick-btn { right:calc(var(--corner-right) + 2*var(--step)) }
+html:not(.tv-layout) .combat-modes { display:flex; flex-direction:row; bottom:auto }
+html:not(.tv-layout) .combat-modes > * + * { margin:0 0 0 calc(var(--step) - var(--button)) }
+html:not(.tv-layout) .combat-modes button { width:var(--button); height:var(--button) }
+html:not(.tv-layout) .battle-list { left:auto; width:min(124px,34vw); }
+@media (orientation:landscape) { html:not(.tv-layout) .battle-list { width:min(124px,17vw) } }
+html:not(.tv-layout) .battle-list .drag-handle { display:none }
+html:not(.tv-layout) .battle-list .entry { box-sizing:border-box; min-height:var(--button) }
+html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:none }
+.no-minimap:not(.tv-layout) { --map:0px }
+
+@media (orientation:landscape) {
+  /* The buttons have the corner. The map stands below them, the battle list beside it, both above the hotkeys. */
+  html:not(.tv-layout) { --map-top:calc(var(--hud-top) + var(--step)); --map-room:calc(var(--corner-right) + 3*var(--step) + 8px);
+    --glance-left:calc(max(var(--game-inset-left),8px) + 152px); --glance-width:min(340px,100vw - var(--glance-left) - var(--corner-right) - 200px); --glance-lines:3 }
+  html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:var(--hud-top) }
+  html:not(.tv-layout) .battle-list { top:var(--map-top); right:calc(var(--corner-right) + var(--map) + 8px); max-height:calc(100vh - var(--map-top) - max(var(--game-inset-bottom),8px) - 196px) }
+  html:not(.tv-layout) .combat-modes { top:var(--under-bars); right:auto; left:var(--hud-left) }
+  html:not(.tv-layout) .skill-pane { left:calc(var(--hud-left) + 3*var(--step) + 8px); max-height:calc(100vh - var(--under-bars) - 100px) }
+}
+@media (orientation:portrait) {
+  /* Everything for the right thumb stands above the attack button. */
+  html:not(.tv-layout) { --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px); --above-attack:calc(var(--game-inset-bottom) + 212px);
+    --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - 168px); --glance-bottom:calc(var(--game-inset-bottom) + 156px); --glance-lines:5 }
+  html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:auto; bottom:var(--above-attack) }
+  html:not(.tv-layout) .game-menu-btn { z-index:38 } /* Under its menu, which is as high as the page. */
+  html:not(.tv-layout) .battle-list { top:calc(var(--map-top) + max(var(--map),66px) + 12px); right:var(--corner-right); max-height:25vh }
+  html:not(.tv-layout) .combat-modes { bottom:calc(var(--above-attack) + var(--step)); right:var(--corner-right) }
+  html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:29vh }
+  html:not(.tv-layout) .game-metrics.simple { top:auto; bottom:calc(4px + var(--game-inset-bottom)) }
+}
+/* The controller's buttons have the right side: the battle list goes to the left, under the bars. */
+html.pad-active:not(.tv-layout) .battle-list { top:var(--under-bars); right:auto; left:var(--hud-left) }
+@media (orientation:landscape) { html.pad-active:not(.tv-layout) .battle-list { left:calc(var(--hud-left) + 3*var(--step) + 8px) } }

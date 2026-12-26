@@ -107,6 +107,8 @@ import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } f
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
+import { BAG } from '../gameMenu';
+import '../ui/phone.css';
 
 // Settings → Controller → Button names. The order matches buttonNames.familyChoices.
 const familyChoiceOrder = ['auto', 'playstation', 'xbox', 'nintendo'] as const;
@@ -787,7 +789,7 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownMinimap?.setVisible(on),
       },
       {
-        kind: 'toggle', section: 'Display', group: 'Map and chat', defaultValue: true, label: 'Keep chat in view', visible: isBigScreen,
+        kind: 'toggle', section: 'Display', group: 'Map and chat', defaultValue: true, label: 'Keep chat in view',
         hint: 'Off: the messages fade when nobody talks.',
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
@@ -825,7 +827,7 @@ const login = mountLoginScreen(root, {
     };
     world.onSelfOutfit = noticeOutfit;
     teardownStats = bindStats(client, document.body, [
-      { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle(); } },
+      { label: 'Inventory', group: 'character', icon: BAG, onSelect: () => { if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {

@@ -9,8 +9,12 @@
   --gp-key-edge:#8d7a5a; --gp-shadow:0 4px 14px rgba(0,0,0,.55);
   --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
   --gp-u:1px; --px:1px; --readable:0px; --gp-fade:3em;
-  --glance-left:20px; --glance-width:min(32vw,410px);
+  /* The bars, the map and the chat lines (hud.ts, minimap.ts, GlanceChatOverlay.ts) on a phone. Its places are in phone.css. */
+  --edge:8px; --hud-top:max(var(--game-inset-top,0px),var(--edge)); --hud-left:max(var(--game-inset-left,0px),var(--edge));
+  --hud-u:min(.6px,100vw / 680); --chip-u:.7px; --cross-u:.6px; --map:min(88px,20.5vw); --map-top:var(--hud-top);
+  --glance-left:20px; --glance-width:min(32vw,410px); --glance-bottom:max(var(--game-inset-bottom,0px),var(--edge)); --glance-font:14px; --glance-lines:7;
 }
+:root.hud-has-facts { --hud-line:27 }
 /* The arrangement of the TV, also on a computer. One factor (--size) for everything on the screen: Settings → Interface size.
    Medium is the base. Panels and their text also grow with the page (--gp-u); buttons for a finger or the mouse, lists and gaps
    do not (--px). No window has to hold more than Large does at 1280 by 720: in a smaller one all of it
@@ -20,7 +24,8 @@ html.tv-layout {
   --px:min(1px*var(--size),100vw / 1024,100vh / 576);
   --readable:11px; /* No text gets smaller than this: it is the smallest of Medium at 1280 by 720. */
   --gp-u:min(var(--size)*max(100vw / 1420,.89px),100vw / 1136,100vh / 620);
-  --glance-left:max(var(--game-inset-left,0px),20*var(--gp-u));
+  --edge:calc(20*var(--gp-u)); --chip-u:var(--hud-u); --cross-u:var(--gp-u); --map:calc(171*var(--gp-u)); --map-room:calc(var(--edge) + 190*var(--gp-u) + 56*var(--px));
+  --glance-left:max(var(--game-inset-left,0px),20*var(--gp-u)); --glance-font:calc(18*var(--gp-u));
   --glance-width:min(50vw,410*var(--gp-u));
 }
 html.tv-layout[data-ui-size=small] { --size:.9 }

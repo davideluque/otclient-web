@@ -44,6 +44,7 @@ it('does not bring back lines that came while the full chat was open, or old one
 });
 
 it('shows server news whatever tab is open, and leaves old speech where it was', () => {
+  keepChatInView(false);
   const now = Date.now();
   const speech = (text: string, age: number) => ({ senderName: 'Ann', text, timestamp: now - age, messageType: 'say' });
   const server = (text: string, age: number) => ({ ...speech(text, age), senderName: '', system: true });
@@ -61,7 +62,7 @@ it('shows server news whatever tab is open, and leaves old speech where it was',
 });
 
 it('keeps the latest lines on the big screen, old ones too, unless the setting is off (#808)', () => {
-  document.documentElement.classList.add('tv-layout');
+  keepChatInView(true);
   const line = (text: string, age: number, more = {}) => ({ senderName: 'Ann', text, timestamp: Date.now() - age, messageType: 'say', ...more });
   const messages = [line('first', 900_000), line('Welcome!', 600_000, { system: true }), ...['a', 'b', 'c', 'd'].map(text => line(text, 1000))];
   const chat = createGlanceChatOverlay({

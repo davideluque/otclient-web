@@ -61,18 +61,17 @@ function ensureStyles(): void {
     .spell-bar button {
       position: absolute; pointer-events: auto;
       width: calc(${BUTTON_SIZE}*var(--px)); height: calc(${BUTTON_SIZE}*var(--px)); border-radius: 50%;
-      background: rgba(22,22,22,0.9); color: #e0e0e0;
-      border: 2px solid #9a9a9a; font-size: 0.7rem;
-      font-family: system-ui, sans-serif;
+      background: var(--gp-surface); color: var(--gp-text);
+      border: 2px solid #d8cbb0; box-shadow: 0 0 0 2px var(--gp-outline); font: 700 0.8rem var(--gp-font);
       overflow: hidden;
       cursor: pointer; touch-action: manipulation;
     }
     .spell-bar button.anchor {
       right: 0; bottom: 0;
       width: calc(${ANCHOR_SIZE}*var(--px)); height: calc(${ANCHOR_SIZE}*var(--px));
-      font-size: 1.3rem;
+      font-size: 1.5rem; background: #a02c26; border-color: #f0a79c; color: #fff;
     }
-    .spell-bar button:disabled { border-color: #444; color: #666; cursor: default; }
+    .spell-bar button:disabled { border-color: #6f6555; color: #8d7a5a; cursor: default; }
     .spell-bar button img {
       /* Full-bleed: the artwork fills the whole round slot. */
       width: 100%; height: 100%; object-fit: cover; border-radius: 50%;

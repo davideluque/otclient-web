@@ -26,7 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run server:package
-      - run: sudo apt-get install -y nginx
+      # GitHub's machines have nginx already, but switched off.
+      - run: sudo apt-get install -y nginx && sudo systemctl start nginx
       - name: Node where the script expects it
         run: sudo ln -s "$(dirname "$(dirname "$(command -v node)")")" /opt/node-24
       - run: scripts/try-hosting.sh dist-server/otclient-web-*.tar.gz

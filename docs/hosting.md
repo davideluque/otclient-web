@@ -17,7 +17,7 @@ browser or TV ── https, password ──> nginx :443 ──> page and graphic
 
 - Linux with systemd, for example Ubuntu 24.04, with nginx, curl, openssl and certbot: `sudo apt install nginx curl openssl rsync certbot`.
 - Node 24 in `/opt/node-24`, so that `/opt/node-24/bin/node --version` answers `v24...`.
-- A domain that points to the machine. The ports 80 and 443 are open to the internet, no others except your SSH.
+- A domain that points to the machine. The ports 80 and 443 are open to the internet, no others except your SSH. No other program on the machine uses these two: `sudo ss -ltnp 'sport = :80 or sport = :443'` shows only nginx.
 - The Canary server on the same machine: login on 127.0.0.1:7171, the **8.60 world** on 127.0.0.1:7172. Its own guide explains that part.
 - The converted graphics, one folder with `manifest.json` ([assets-860.md](assets-860.md)).
 
@@ -119,6 +119,53 @@ deny all;
 ```
 
 Then run `sudo nginx -t && sudo systemctl reload nginx`.
+
+### New accounts
+
+New players can make an account and their first character on the login page, if the account service of the game server runs on this machine (127.0.0.1:7190). Its own guide explains it, with the switch that opens and closes it. This makes the way to it:
+
+```sh
+sudo install -m 644 /srv/otclient/current/server/nginx-signup.conf.example /etc/nginx/otclient/local-signup.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The button "New here? Make an account" shows only while the service says that it is open. It is behind the site's password, like everything else. To close the way again, delete the file and reload nginx.
+
+### Behind Cloudflare
+
+Not needed: the site works the same without it. With Cloudflare's proxy in front, on the free plan, the address of the machine is not shown in the domain, and Cloudflare stops floods of requests.
+
+First install the site and see that it works. Then, **in this order**:
+
+1. **On the server**, so that the limits keep counting for each player and not for Cloudflare:
+
+   ```sh
+   sudo install -m 644 /srv/otclient/current/server/nginx-cloudflare.conf.example /etc/nginx/otclient/local-cloudflare.conf
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+2. **In Cloudflare**, for this domain:
+   - SSL/TLS: **Full (strict)**. With "Flexible" the page only goes round in circles.
+   - Network: WebSockets **on**. The game needs them.
+   - No cache rule that says "Cache everything" or "Eligible for cache" for this site. The graphics are private, and Cloudflare's cache does not ask for the password.
+   - "Always Use HTTPS" **off**: nginx does that itself, except for the renewal of the certificate, which needs plain http.
+   - Rocket Loader and the automatic setup of Web Analytics **off**: they write into the page. Bot Fight Mode **off**: it can take the TV for a robot.
+3. **Switch the proxy on** for the domain: the orange cloud in the DNS list.
+4. **Check that nothing private is in the shared cache.** Run this twice, with your password. The answer must be `BYPASS` or `DYNAMIC`, never `HIT`:
+
+   ```sh
+   curl -s -u family -o /dev/null -D - https://game.example/assets/860/manifest.json | grep -i cf-cache-status
+   ```
+
+5. **Check that the addresses are right.** Log in to the game, then look: `journalctl -u otclient-proxy -n 20` must show the address of your home, as on a page like "what is my IP".
+
+6. **Check that the certificate can still be renewed:** `sudo certbot renew --dry-run`.
+
+**If one of these checks fails,** switch the cloud to grey at once. Players then come in directly, as before. If the graphics were in the cache (`HIT`), also press "Purge everything" in Cloudflare under Caching. Then look for the cause in peace.
+
+**Ports:** with the cloud on, only Cloudflare has to reach the ports 80 and 443. You may close them for everybody else in the firewall of your provider, with the list of networks below; open them again before you switch the cloud to grey. Never open the ports 8091 (the proxy) and 7190 (the account service), with or without Cloudflare: nginx reaches them inside the machine.
+
+To go back, switch the cloud to grey. The file on the server may stay: it believes the header only from Cloudflare's own networks. The list of these networks is in the file, from <https://www.cloudflare.com/ips/>.
 
 ### New graphics
 

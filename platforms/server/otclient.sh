@@ -161,6 +161,19 @@ try_proxy() {
   TRIAL=''
 }
 
+# nginx -t says nothing about a port that another program has, and a reload fails only in nginx's own log.
+ports_free() {
+  local port pid program unit
+  [[ -z $ROOT ]] || return 0
+  for port in 80 443; do
+    pid=$(ss -Hltnp "sport = :$port" | sed -n '/"nginx"/d; s/.*users:(("[^"]*",pid=\([0-9]*\).*/\1/p' | sed -n 1p)
+    [[ -n $pid ]] || continue
+    program=$(readlink "/proc/$pid/exe") || program="process $pid"
+    unit=$(ps -o unit= -p "$pid") || unit=
+    die "Port $port belongs to another program: $program, service ${unit:--}. nginx needs that port. The site was not changed. If you know that program and do not need it, stop it (sudo systemctl disable --now SERVICE) and run this again. If you do not know it, leave it and ask first."
+  done
+}
+
 # page PATH CODE [cookie]: does nginx on this machine answer with this code?
 # The cookie goes through stdin, so it never shows in the list of processes.
 page() {
@@ -174,7 +187,7 @@ page() {
     [[ $code != "$2" ]] || return 0
     sleep 0.25
   done
-  die "https://$DOMAIN$1 $how answers $code, not $2."
+  die "https://$DOMAIN$1 $how answers $code, not $2. The reason may be in /var/log/nginx/error.log."
 }
 
 # --- switching -------------------------------------------------------------
@@ -220,6 +233,7 @@ activate() { # the name of a release
   fi
   systemctl is-active --quiet nginx || die 'nginx is not running. Start it first.'
   nginx -t -q || die 'The settings of nginx have a fault already, not from this script. Repair that first.'
+  ports_free
   try_proxy "$release"
 
   BEFORE=$(readlink "$SITE/current" || true)

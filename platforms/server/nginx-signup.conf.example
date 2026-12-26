@@ -1,0 +1,17 @@
+# Only for a server where new players may make an account themselves
+# (docs/hosting.md, "New accounts"). Install it as
+# /etc/nginx/otclient/local-signup.conf. The site includes it, and an update
+# leaves it alone. Like everything else it is behind the site's password.
+#
+# The service listens on this machine only. It refuses a request whose Host is
+# not the one of the page, and counts its limits by X-Real-IP.
+location = /signup {
+    client_max_body_size 2k;
+    proxy_pass http://127.0.0.1:7190;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    # The service has no use for the site's credentials.
+    proxy_set_header Authorization "";
+    proxy_set_header Cookie "";
+    proxy_connect_timeout 5s;
+}

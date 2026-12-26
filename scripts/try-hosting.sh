@@ -35,18 +35,18 @@ taken() { ss -Hltn 'sport = :443' | grep -q .; }
 refuses() {
   local said
   ! said=$(sudo bash "$INSTALLER" install "$PACKAGE" "$SUM" 2>&1) || fail 'it installs although another program has port 443'
-  grep -q 'Port 443 belongs to another program: [a-z]' <<<"$said" || fail "it does not say who has port 443: $said"
+  grep -q "Port 443 belongs to another program: $1" <<<"$said" || fail "it does not say who has port 443: $said"
   [[ ! -e /srv/otclient/current && ! -e /etc/nginx/conf.d/otclient.conf ]] || fail 'it changed the site before it looked'
   echo 'ok  port 443 taken: it says so and changes nothing'
 }
 if taken; then
-  refuses
+  refuses /
   echo '::warning::Another program of this GitHub machine has port 443. The rest was not tried: run it again.'
   exit 0
 fi
 sudo systemd-run --quiet --unit=has-443 "$(command -v node)" -e 'require("net").createServer().listen(443, "127.0.0.2")'
 until taken; do sleep 0.1; done
-refuses
+refuses '/.*/node, service has-443.service'
 sudo systemctl stop has-443
 while taken; do sleep 0.1; done
 sudo bash "$INSTALLER" install "$PACKAGE" "$SUM"

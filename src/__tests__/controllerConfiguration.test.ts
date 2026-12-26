@@ -76,7 +76,7 @@ it('lets another button loot, remembered for each character (#766)', () => {
   expect(document.activeElement).toBe(spot(0));
   expect([loadLootButton('knight'), loadLootButton('druid')]).toEqual(['r2', 'cross']);
   const loot = document.querySelector<HTMLElement>('.pad-more button')!;
-  expect(loot.textContent).toBe('Loot buttonR2');
+  expect(loot.textContent).toBe('Loot button beside a bodyR2');
   loot.click();
   expect(document.querySelector('.pad-actions [aria-pressed=true]')?.textContent).toBe('R2');
   editor.close();
@@ -360,7 +360,7 @@ it('has what belongs to the controller itself below the chosen button (#966)', (
   row('Test the buttons').click();
   expect(controller.test.mock.calls[0][0]).toBe(row('Test the buttons'));
   expect(row('Hold duration').textContent).toBe('Hold duration1 s'); // Changed there.
-  row('A button is wrong').click();
+  row('Fix a wrong button').click();
   expect(document.activeElement?.textContent).toBe('Automatic');
   choose2('Xbox');
   expect(names).toBe('xbox');

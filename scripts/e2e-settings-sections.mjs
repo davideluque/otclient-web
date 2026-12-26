@@ -188,10 +188,10 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       return panel;
     };
     await openHotkeys(page);
-    const HINTS = 'L1L2Hold: other sets△Repeat while held□Clear○Back✕Change';
+    const HINTS = 'L1L2Hold: other sets○Back✕Change';
     const editor = await inFront('Hotkeys',HINTS);
     await shot('spells');
-    await select(page,'.pad-hotkeys','A button is wrong');
+    await select(page,'.pad-hotkeys','Fix a wrong button');
     await inFront('Hotkeys','○Back✕Select');
     await expect(editor.getByRole('heading')).toHaveText('Controller');
     await shot('trouble');

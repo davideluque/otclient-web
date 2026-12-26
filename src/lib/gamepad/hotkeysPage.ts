@@ -93,12 +93,12 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   /** Below the chosen button: what goes for the whole controller. */
   function drawController() {
     const { loot, controller } = options, rows = make('div', 'pad-more', column);
-    const row = (title: string, value: string, click: (row: HTMLButtonElement) => void) => {
+    const row = (title: string, value: string | HTMLElement, click: (row: HTMLButtonElement) => void) => {
       const part = panel.button(title, () => click(part), rows);
-      if (value) make('span', 'pad-value', part, value);
+      if (value) make('span', 'pad-value', part).append(value);
       return part;
     };
-    if (loot) row('Loot button', loot.name(), loot.open);
+    if (loot) row('Loot button beside a body', keyBadge(loot.name()), loot.open);
     if (!controller) return;
     const seconds = () => controller.holdMs() / 1000 + ' s';
     const hold = row('Hold duration', seconds(), () => {
@@ -109,7 +109,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     const showHold = () => { hold.querySelector('.pad-value')!.textContent = seconds(); };
     row('Show the tips again', '', part => { controller.tips(); part.textContent = 'You see the tips while you play'; });
     row('Test the buttons', '', part => controller.test(part, showHold)); // It can change the duration too.
-    row('A button is wrong', '', controller.trouble);
+    row('Fix a wrong button', '', controller.trouble);
   }
   function drawTabs() {
     if (!presets || !tabs) return;
@@ -275,8 +275,8 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     const { gesture } = chosen, edge = edgeInFocus();
     const binding = !gesture ? words[index()] : gesture !== 'stick' && edge ? gestures![gesture][edge] : '';
     const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back'], [['cross'], gesture || binding ? 'Change' : 'Choose']];
-    if (binding) hints.push([['square'], 'Clear']);
-    if (!gesture && repeatSlots && repeatable(binding)) hints.push([['triangle'], 'Repeat while held']);
+    // For a slot, Square and Triangle stand on the buttons of the card.
+    if (gesture && binding) hints.push([['square'], 'Clear']);
     if (presets && presets.names().length > 1) hints.push([['r1'], 'Next preset']);
     panel.setHints(hints);
   }

@@ -176,9 +176,9 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
   });
 }
 
-/** The picture of the controller needs the whole screen, so Large cannot make all of it larger: it has to fit, with no text smaller than in Medium. */
+/** The picture of the controller needs the whole screen, so Large cannot make all of it larger: it has to fit, and no part of it may be smaller than in Medium. */
 async function fits(page, selector, shot) {
-  let before = 0;
+  let before = {text:0, width:0};
   for (const size of SIZES) {
     await choose(page,size);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -188,13 +188,14 @@ async function fits(page, selector, shot) {
         const at = part.getBoundingClientRect();
         return at.left < box.left - 1 || at.right > box.right + 1 || at.top < box.top - 1 || at.bottom > box.bottom + 1;
       }).map(part => part.getAttribute('aria-label') || part.textContent);
-      return {outside, scrolls: el.scrollHeight > el.clientHeight + 1, inView: box.top >= innerHeight * .05 - 1 && box.bottom <= innerHeight * .95 + 1 && box.left >= innerWidth * .05 - 1 && box.right <= innerWidth * .95 + 1,
+      return {outside, scrolls: el.scrollHeight > el.clientHeight + 1, width: el.querySelector('.pad-map').getBoundingClientRect().width, inView: box.top >= innerHeight * .05 - 1 && box.bottom <= innerHeight * .95 + 1 && box.left >= innerWidth * .05 - 1 && box.right <= innerWidth * .95 + 1,
         text: Math.min(...[...el.querySelectorAll('.pad-spot-text > *')].map(part => parseFloat(getComputedStyle(part).fontSize)))};
     });
     await shot?.('hotkeys-' + size);
     expect(got, size).toMatchObject({outside:[], scrolls:false, inView:true});
-    expect(got.text, size).toBeGreaterThanOrEqual(Math.max(11, before - .5));
-    before = got.text;
+    expect(got.text, size).toBeGreaterThanOrEqual(Math.max(11, before.text - .01));
+    expect(got.width, size).toBeGreaterThanOrEqual(before.width - .5);
+    before = got;
   }
 }
 

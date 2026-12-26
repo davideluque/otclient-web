@@ -35,7 +35,7 @@ During play ✕, ○, □, △, R1 and R2 are your hotkeys. Choose them in the m
 
 - **The game does not react:** click once in the game, then press a button on the controller. Close other programs that use the controller, for example Steam.
 - **The controller disconnects:** connect it again and press a button. Until then you can go on with mouse and keyboard.
-- **The button names are wrong:** choose them in the menu, in **Hotkeys → A button is wrong**.
+- **The button names are wrong:** choose them in the menu, in **Hotkeys → Fix a wrong button**.
 - **The controller buttons disappear from the screen:** that happens when you use the mouse or the keyboard. Press a button on the controller to get them back.
 - **Everything is too small or too large:** choose Small, Medium or Large under **Interface size**, behind the cog on the login page or in **Settings → Display**. The controller never changes the size.
 - **On a TV:** connect the computer with an HDMI cable, then choose **Interface size → Large** behind the cog on the login page, and **Full screen** next to it.
@@ -77,7 +77,7 @@ Mientras juegas, ✕, ○, □, △, R1 y R2 son tus teclas rápidas. Elígelas 
 
 - **El juego no reacciona:** haz clic una vez en el juego y después pulsa un botón del mando. Cierra otros programas que usen el mando, por ejemplo Steam.
 - **El mando se desconecta:** conéctalo otra vez y pulsa un botón. Mientras tanto puedes seguir con el ratón y el teclado.
-- **Los nombres de los botones no son correctos:** elígelos en el menú, en **Hotkeys → A button is wrong**.
+- **Los nombres de los botones no son correctos:** elígelos en el menú, en **Hotkeys → Fix a wrong button**.
 - **Los botones del mando desaparecen de la pantalla:** pasa cuando usas el ratón o el teclado. Pulsa un botón del mando para verlos otra vez.
 - **Todo se ve demasiado pequeño o demasiado grande:** elige Small, Medium o Large en **Interface size**, en la rueda dentada de la página de inicio o en **Settings → Display**. El mando nunca cambia el tamaño.
 - **En una tele:** conecta el ordenador con un cable HDMI y elige **Interface size → Large** en la rueda dentada de la página de inicio, y **Full screen** al lado.

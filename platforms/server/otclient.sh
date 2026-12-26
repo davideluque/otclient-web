@@ -240,6 +240,7 @@ activate() { # the name of a release
   page /assets/860/manifest.json 401
   page /game 401
   page /jamera.html 200 cookie
+  page / 200 cookie
   page /assets/860/manifest.json 200 cookie
 
   ADDED='' SAVED='' # live: from here on, a stop changes nothing back

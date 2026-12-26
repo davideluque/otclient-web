@@ -35,7 +35,7 @@ export interface ControllerSettings {
   setHoldMs(ms: number): void;
   /** Shows the tips for new players once more. */
   tips(): void;
-  test(returnTo: HTMLElement): void;
+  test(returnTo: HTMLElement, holdChanged: () => void): void;
   names(): FamilyChoice;
   setNames(choice: FamilyChoice): void;
   calibrate(returnTo: HTMLElement): void;

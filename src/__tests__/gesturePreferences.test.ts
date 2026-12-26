@@ -2,6 +2,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { loadGestures, saveGestures } from '../lib/gamepad/gesturePreferences';
 import { defaultGestures } from '../lib/gamepad/gestures';
+import { whileFull } from './fullStorage';
 afterEach(() => localStorage.clear());
 
 it('only saves what a player changed', () => {
@@ -24,6 +25,18 @@ it('keeps the buttons of a player who had "R3 picks the target" on, now that the
   expect(localStorage.getItem('jamera.classicSticks')).toBeNull();
   expect(JSON.parse(localStorage.getItem('jamera.controllerGestures.default.before')!)).toEqual({ create: {press: 'exori'} }); // Not in use, not deleted.
   expect(loadGestures()).toEqual(old); // From now on they are choices like any other.
+});
+
+it('takes them over at the next start when the storage was full, and keeps the first copy of the others', () => {
+  localStorage.setItem('jamera.classicSticks', '1');
+  localStorage.setItem('jamera.controllerGestures.classic', JSON.stringify({ create: {press: 'exura'} }));
+  localStorage.setItem('jamera.controllerGestures.default', JSON.stringify({ create: {press: 'exori'} }));
+  whileFull(() => true, () => expect(loadGestures().create.press).toBe('exura'));
+  expect(localStorage.getItem('jamera.classicSticks')).toBe('1');
+  expect(loadGestures().create.press).toBe('exura');
+  localStorage.setItem('jamera.classicSticks', '1'); // The page was closed before this one went.
+  expect(loadGestures().create.press).toBe('exura');
+  expect(JSON.parse(localStorage.getItem('jamera.controllerGestures.default.before')!)).toEqual({ create: {press: 'exori'} });
 });
 
 it('changes nothing for a player who had it off', () => {

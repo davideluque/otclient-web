@@ -2,7 +2,7 @@ import { createDevice, normalize, rawButtons, consumeProfileReset, forgetProfile
 import type { Direction } from '../player';
 import type { MapTileItem, WalkDirection } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { loadGestures, saveGestures } from './gesturePreferences';
+import { gesturesSavedElsewhere, loadGestures, saveGestures } from './gesturePreferences';
 import { createLooting, type Looting } from './looting';
 import { createLootRow } from './lootRow';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
@@ -107,7 +107,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     document.dispatchEvent(new Event('pad-input-changed'));
     options.inputChanged?.(pad);
   }, tv, window, escapeOfPad, { fixed: fixedPad, used: pad => { tookOver = pad; markPlaying(); if (!pad) reset(); } });
-  const otherTab = (event: StorageEvent) => presets.savedElsewhere(event.key);
+  const otherTab = (event: StorageEvent) => {
+    presets.savedElsewhere(event.key);
+    if (gesturesSavedElsewhere(event.key)) Object.assign(gestures, loadGestures());
+  };
   window.addEventListener('storage', otherTab);
   const stopPlayStyle = onPlayStyle(() => { markPlaying(); input.refresh(); });
   // The press that loaded controller support is pad use, even if it was released before the first frame.
@@ -459,7 +462,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     editor?.close();
     editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
-      controller: { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
+      // Without a controller there is nothing to test or to forget.
+      controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
         names: familyChoice, setNames: setFamilyChoice, calibrate: startCalibration, standard: useStandard, forget: forgetCurrent } });
     editor.onClose(() => { vocation = loadVocation(owner); });
   }

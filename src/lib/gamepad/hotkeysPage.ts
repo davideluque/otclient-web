@@ -21,7 +21,7 @@ export interface PageOptions {
   directions(): void;
   loot?: { name(): string; open(): void };
   presets?: { names(): string[]; active(): number; use(index: number): void; next(): void; add(): boolean; edit(): void };
-  controller?: { holdMs(): number; setHoldMs(ms: number): void; tips(): void; test(returnTo: HTMLElement): void; trouble(): void };
+  controller?: { holdMs(): number; setHoldMs(ms: number): void; tips(): void; test(returnTo: HTMLElement, holdChanged: () => void): void; trouble(): void };
   change(): void;
 }
 
@@ -101,13 +101,14 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (loot) row('Loot button', loot.name(), loot.open);
     if (!controller) return;
     const seconds = () => controller.holdMs() / 1000 + ' s';
-    row('Hold duration', seconds(), part => {
+    const hold = row('Hold duration', seconds(), () => {
       const now = HOLD_CHOICES.findIndex(ms => ms === controller.holdMs());
       controller.setHoldMs(HOLD_CHOICES[(now + 1) % HOLD_CHOICES.length]);
-      part.querySelector('.pad-value')!.textContent = seconds();
+      showHold();
     });
+    const showHold = () => { hold.querySelector('.pad-value')!.textContent = seconds(); };
     row('Show the tips again', '', part => { controller.tips(); part.textContent = 'You see the tips while you play'; });
-    row('Test the buttons', '', part => controller.test(part));
+    row('Test the buttons', '', part => controller.test(part, showHold)); // It can change the duration too.
     row('A button is wrong', '', controller.trouble);
   }
   function drawTabs() {

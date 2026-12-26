@@ -346,7 +346,7 @@ it('renames a preset, and deletes it only after a second press', () => {
 
 it('has what belongs to the controller itself below the chosen button (#966)', () => {
   let holdMs = 500, names = 'auto' as FamilyChoice;
-  const controller = { holdMs: () => holdMs, setHoldMs: (ms: number) => { holdMs = ms; }, tips: vi.fn(), test: vi.fn(), names: () => names,
+  const controller = { holdMs: () => holdMs, setHoldMs: (ms: number) => { holdMs = ms; }, tips: vi.fn(), test: vi.fn((_from: HTMLElement, changed: () => void) => { holdMs = 1000; changed(); }), names: () => names,
     setNames: (choice: FamilyChoice) => { names = choice; }, calibrate: vi.fn(), standard: vi.fn(), forget: vi.fn() };
   const editor = openBindings(loadBindings(), () => {}, { controller });
   const row = (title: string) => Array.from(document.querySelectorAll<HTMLElement>('.pad-more button')).find(b => b.textContent!.startsWith(title))!;
@@ -358,7 +358,8 @@ it('has what belongs to the controller itself below the chosen button (#966)', (
   row('Show the tips again').click();
   expect(controller.tips).toHaveBeenCalledOnce();
   row('Test the buttons').click();
-  expect(controller.test).toHaveBeenCalledWith(row('Test the buttons'));
+  expect(controller.test.mock.calls[0][0]).toBe(row('Test the buttons'));
+  expect(row('Hold duration').textContent).toBe('Hold duration1 s'); // Changed there.
   row('A button is wrong').click();
   expect(document.activeElement?.textContent).toBe('Automatic');
   choose2('Xbox');

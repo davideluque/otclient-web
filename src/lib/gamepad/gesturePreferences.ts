@@ -7,16 +7,20 @@ function valid(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   return value === '' || turnBindings.some(turn => turn.id === value) || validBinding(value) !== '';
 }
-const key = 'jamera.controllerGestures.default', oldKey = 'jamera.controllerGestures.classic';
+const key = 'jamera.controllerGestures.default', oldKey = 'jamera.controllerGestures.classic', beforeKey = key + '.before';
+/** Another tab saved the buttons. */
+export const gesturesSavedElsewhere = (changed: string | null): boolean => changed === key;
 export function loadGestures(): GestureBindings {
   let classic = false;
   try { classic = localStorage.getItem(classicKey) === '1'; } catch { /* Then nothing was saved. */ }
   const bindings = read(classic);
   if (classic) {
-    // The buttons of the other way were not in use, but a player made them: they stay beside it.
-    try { localStorage.setItem(key + '.before', localStorage.getItem(key) ?? '{}'); } catch { /* Then only the ones in use. */ }
-    saveGestures(bindings);
-    try { localStorage.removeItem(classicKey); } catch { /* Asked again next time, with the same answer. */ }
+    // The buttons of the other way were not in use, but a player made them: they stay beside it, as they were the first
+    // time. Only when all of it is saved is the setting gone; otherwise the next start does it again.
+    try {
+      if (localStorage.getItem(beforeKey) === null) localStorage.setItem(beforeKey, localStorage.getItem(key) ?? '{}');
+      if (saveGestures(bindings)) localStorage.removeItem(classicKey);
+    } catch { /* Nothing was changed. */ }
   }
   return bindings;
 }
@@ -40,7 +44,8 @@ function unknownSaved(text: string | null): Record<string, unknown> {
     return Object.fromEntries(Object.entries(saved).filter(([name]) => !(gestureNames as readonly string[]).includes(name)));
   } catch { return {}; }
 }
-export function saveGestures(bindings: GestureBindings): void {
+/** False when they could not be saved: they stay for this session. */
+export function saveGestures(bindings: GestureBindings): boolean {
   const defaults = defaultGestures(false);
   const edits: Partial<Record<Gesture,Partial<GestureBindings[Gesture]>>> = {};
   for (const name of gestureNames) {
@@ -49,5 +54,8 @@ export function saveGestures(bindings: GestureBindings): void {
       (edits[name] ??= {})[edge] = bindings[name][edge];
     }
   }
-  try { localStorage.setItem(key, JSON.stringify({ ...unknownSaved(localStorage.getItem(key)), ...edits })); } catch { /* Keep edits in this session. */ }
+  try {
+    localStorage.setItem(key, JSON.stringify({ ...unknownSaved(localStorage.getItem(key)), ...edits }));
+    return true;
+  } catch { return false; }
 }

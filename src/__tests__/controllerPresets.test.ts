@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { hasOwnBindings } from '../lib/gamepad/bindings';
 import { createPresets, MAX_PRESETS } from '../lib/gamepad/presets';
+import { whileFull } from './fullStorage';
 
 beforeEach(() => localStorage.clear());
 const start = (who = 'main:me') => {
@@ -82,18 +83,16 @@ it('loses only the preset that cannot be read', () => {
 });
 
 it('never puts the hotkeys of one preset under the name of another when the storage is full', () => {
-  const t = start();
-  t.put(0, 'exori'); t.presets.add(); t.put(0, 'exura');
   for (const full of [PRESETS, OLD_WORDS]) {
-    const before = localStorage.getItem(PRESETS)!;
-    const kept: Record<string, string> = Object.fromEntries(Object.keys(localStorage).map(name => [name, localStorage.getItem(name)!]));
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((name, value) => { if (name === full) throw new Error('full'); kept[name] = value; });
-    t.presets.next();
-    set.mockRestore();
-    for (const [name, value] of Object.entries(kept)) localStorage.setItem(name, value);
+    localStorage.clear();
+    const t = start();
+    t.put(0, 'exori'); t.presets.add(); t.put(0, 'exura');
+    whileFull(name => name === full, () => t.presets.next());
     const again = start();
+    expect(again.presets.active).toBe(full === PRESETS ? 1 : 0); // The change itself could not be saved, or it was.
     expect(again.words[0]).toBe(again.presets.active === 0 ? 'exori' : 'exura');
-    localStorage.setItem(PRESETS, before);
+    again.presets.next();
+    expect(again.words[0]).toBe(again.presets.active === 0 ? 'exori' : 'exura');
   }
 });
 

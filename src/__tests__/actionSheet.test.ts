@@ -52,3 +52,43 @@ describe('showActionSheet', () => {
     expect(document.querySelector('.action-sheet-backdrop')).toBeNull();
   });
 });
+
+describe('a sheet opened by a finger that is still down', () => {
+  const box = (top: number) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue({ left: 0, right: innerWidth, top, bottom: innerHeight } as DOMRect);
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  const lift = () => new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+
+  it('takes no choice from lifting it, on an entry or beside the sheet, but does from the next press', () => {
+    const onSelect = vi.fn();
+    const sheet = showActionSheet({ actions: [{ label: 'Pick up', onSelect }], finger: { x: 5, y: 5 } });
+    sheetButton('Pick up').dispatchEvent(lift());
+    sheet.el.dispatchEvent(lift());
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(sheet.el.isConnected).toBe(true);
+    window.dispatchEvent(new Event('pointerdown'));
+    sheetButton('Pick up').dispatchEvent(lift());
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['upright, low', 390, 844, { x: 200, y: 600 }, { bottom: '272px', maxHeight: '572px' }],
+    ['upright, high', 390, 844, { x: 200, y: 400 }, { bottom: '0px', maxHeight: '416px' }],
+    ['sideways, right', 844, 390, { x: 700, y: 200 }, { left: '0px', right: '172px' }],
+    ['sideways, left', 844, 390, { x: 200, y: 200 }, { left: '228px', right: '0px' }],
+  ])('stays clear of the finger %s, and goes back to the bottom when the phone turns', (_, width, height, finger, at) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    box(100);
+    const { style } = showActionSheet({ actions: [], finger }).el.querySelector<HTMLElement>('.action-sheet')!;
+    expect(style).toMatchObject(at);
+    window.dispatchEvent(new Event('resize'));
+    expect([style.left, style.right, style.bottom, style.maxHeight]).toEqual(['', '', '', '']);
+  });
+
+  it('stays at the bottom where the finger is far from it', () => {
+    vi.stubGlobal('innerHeight', 844);
+    box(500);
+    expect(showActionSheet({ actions: [], finger: { x: 100, y: 300 } }).el.querySelector<HTMLElement>('.action-sheet')!.style.bottom).toBe('');
+  });
+});

@@ -20,6 +20,8 @@ export interface ActionSheetOptions {
   parent?: HTMLElement;
   /** Runs once when the sheet goes away, however it closed (before a selected action runs). */
   onClose?(): void;
+  /** The finger that opened it and is still down: the sheet stays clear of it, and lifting it chooses nothing. */
+  finger?: { x: number; y: number };
 }
 
 export interface ActionSheetHandle {
@@ -29,6 +31,8 @@ export interface ActionSheetHandle {
 }
 
 const STYLE_ID = 'action-sheet-style';
+/** Room between the sheet and the finger that opened it. */
+const FINGER_PX = 28;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -55,6 +59,22 @@ function ensureStyles(): void {
   document.head.appendChild(style);
 }
 
+/** A sheet at the bottom that would lie under the finger goes beside it on a wide screen, else above or below it. */
+function keepClear(sheet: HTMLElement, { x, y }: { x: number; y: number }): void {
+  const box = sheet.getBoundingClientRect(), width = window.innerWidth, height = window.innerHeight;
+  if (x < box.left - FINGER_PX || x > box.right + FINGER_PX || y < box.top - FINGER_PX || y > box.bottom + FINGER_PX) return;
+  const at = { top: 'auto', right: '0', bottom: '0', left: '0', width: 'auto', transform: 'none', maxHeight: '' };
+  if (width > height) {
+    if (x > width / 2) at.right = `${width - x + FINGER_PX}px`; else at.left = `${x + FINGER_PX}px`;
+  } else if (y > height / 2) {
+    at.bottom = `${height - y + FINGER_PX}px`;
+    at.maxHeight = `${y - FINGER_PX}px`;
+  } else at.maxHeight = `${height - y - FINGER_PX}px`;
+  Object.assign(sheet.style, at);
+  // Turned, the screen has other sides: back to the bottom.
+  window.addEventListener('resize', () => { for (const side of Object.keys(at)) sheet.style[side as keyof typeof at] = ''; }, { once: true });
+}
+
 export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   ensureStyles();
 
@@ -63,6 +83,18 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   const sheet = document.createElement('div');
   sheet.className = 'action-sheet gp-panel';
   backdrop.appendChild(sheet);
+  // Lifting the finger can count as a click on what is there now. Everything after a new press is meant.
+  // A button pressed with a key or a controller has no detail.
+  const lift = (e: MouseEvent): void => {
+    if (!e.detail) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const pressedAgain = (): void => backdrop.removeEventListener('click', lift, true);
+  if (opts.finger) {
+    backdrop.addEventListener('click', lift, true);
+    window.addEventListener('pointerdown', pressedAgain, { capture: true, once: true });
+  }
 
   // Escape closes too — matching the other overlays. The sheet is
   // one-shot, so the listener only lives while it is on screen.
@@ -74,6 +106,7 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   let open = true;
   const close = (): void => {
     document.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('pointerdown', pressedAgain, true);
     backdrop.remove();
     if (!open) return;
     open = false;
@@ -115,5 +148,6 @@ export function showActionSheet(opts: ActionSheetOptions): ActionSheetHandle {
   });
 
   (opts.parent ?? document.body).appendChild(backdrop);
+  if (opts.finger) keepClear(sheet, opts.finger);
   return { el: backdrop, close };
 }

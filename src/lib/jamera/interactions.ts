@@ -1,4 +1,3 @@
-import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { getPlayArea } from './viewport';
 import { debugConsole } from '../debugConsole';
 import type { Application } from 'pixi.js';
@@ -13,14 +12,18 @@ import { screenToWorldPoint, screenToWorldTile, toCanvasSpace, floorChangeTileAt
 import { ensureDragStyles, ensureHintStyles, showTapFeedback } from './tapFeedback';
 import { loadTapToWalk } from './interactionPreferences';
 import type { ObjectRoles } from './objectRoles';
+import type { ActionSheetHandle } from '../actionSheet';
+import type { TileMenuPress } from './tileMenu';
 
 /**
  * World-interaction input on the game canvas:
  *
- *  - LOOK (0x8C): right-click on desktop, long-press (~500ms without
- *    moving) on touch. The server's "You see ..." answer arrives as a
- *    0xB4 text message, which the chat binding already routes into the
- *    default channel — signs read themselves.
+ *  - MENU: right-click on desktop, long-press (~500ms without moving) on
+ *    touch: everything the tile offers (tileMenu.ts), through `onMenu`.
+ *  - LOOK (0x8C): Shift + click on desktop, else from the menu. The
+ *    server's "You see ..." answer arrives as a 0xB4 text message, which
+ *    the chat binding already routes into the default channel — signs read
+ *    themselves.
  *  - USE (0x82): double-click / double-tap. Rope spots, sewer grates,
  *    doors, levers. (Stairs and holes don't need this — walking onto
  *    them floor-changes server-side already.) Ladders and other .dat
@@ -34,7 +37,8 @@ import type { ObjectRoles } from './objectRoles';
  * USE WITH (0x83): armed from an action sheet (armUseWith). While armed
  * the next tap/click resolves the tapped tile's top thing as the target
  * and sends UseItemEx instead of walking/looking/using; a long-press,
- * the hint's ✕, or cancelUseWith disarms without sending.
+ * a right-click, the hint's ✕, or cancelUseWith disarms without sending.
+ * A trade offer and Move wait for their target in the same way.
  */
 export type FloorItem = ThingRef & { count: number; item: Readonly<MapTileItem> };
 
@@ -58,7 +62,6 @@ export interface InteractionsHandle {
   lookAtSelf(): boolean;
   /** Hands a whole route to the server, which walks it. */
   walkRoute(route: WalkDirection[]): void;
-  pickUpTile(position: WirePosition): boolean;
   /** The top item of a tile in reach, when it can be moved. */
   floorItem(position: WirePosition): FloorItem | null;
   /** Moves what floorItem gave, if it is still the top item there. */
@@ -86,6 +89,8 @@ export interface InteractionsHandle {
   /** Arm trade mode: the next creature tap offers `from` to that player. */
   armTrade(from: ThingRef): void;
   cancelTrade(): void;
+  /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
+  armMove(item: FloorItem): void;
   destroy(): void;
 }
 
@@ -159,6 +164,8 @@ export interface InteractionsOptions {
   onManualRoute?: () => void;
   /** Attacks a tapped or clicked monster through the combat binding. Never called for a player or an NPC. */
   onCreatureTap?: (creatureId: number) => void;
+  /** Opens the menu of a tile: a finger was held on it, or the right mouse button pressed. */
+  onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** Id of the creature drawn at a world point, which may be off its server tile. */
   creatureDrawnAt?: (x: number, y: number) => number | null;
   /**
@@ -464,6 +471,19 @@ export function bindInteractions(
     return displacedCreature(clientX, clientY) ?? (top?.kind === 'creature' ? top.creature.id : null);
   }
 
+  /** The tile that is meant here: that of the creature the press is for, else the one under the pointer. */
+  function tileMeant(clientX: number, clientY: number): WirePosition {
+    const id = creatureMeant(clientX, clientY);
+    const creature = id === null ? undefined : world.getCreature(id);
+    return creature ? { x: creature.x, y: creature.y, z: creature.z } : worldTileAtPointer(clientX, clientY);
+  }
+
+  let menu: ActionSheetHandle | null = null;
+  function openMenu(press: TileMenuPress): void {
+    menu?.close();
+    menu = opts.onMenu?.(tileMeant(press.x, press.y), press) ?? null;
+  }
+
   /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
   let pressed: { x: number; y: number; creature: number | null; useWith: number | null } | null = null;
   /** The creature this release is meant for: the one it went down on, else the one there now. */
@@ -606,11 +626,6 @@ export function bindInteractions(
     return now?.item === item.item && moveItem(now, destination);
   }
 
-  function pickUpTile(position: WirePosition): boolean {
-    const item = pickupItem(position);
-    return !!item && moveItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT));
-  }
-
   // Tap/click-to-walk: A* over the known window, sent as one 0x64
   // autowalk — the server walks the route and confirms each step like
   // manual moves. A tap that starts a double-tap still walks first
@@ -690,79 +705,74 @@ export function bindInteractions(
   // Crosshair (use-with) mode: armed from an action sheet, consumed by
   // the next tap/click. A miss (empty tile) still disarms — the tap was
   // the player's one answer to "on what?".
-  let armedUseWith: ThingRef | null = null;
-  let armedTrade: ThingRef | null = null;
+  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem };
+  let armed: Armed | null = null;
   let lastTouchTapAt = 0;
   let hint: HTMLElement | null = null;
 
-  function cancelUseWith(): void {
-    armedUseWith = null;
+  function disarm(): void {
+    armed = null;
     canvas.style.cursor = '';
     hint?.remove();
     hint = null;
   }
 
-  function cancelTrade(): void {
-    armedTrade = null;
-    canvas.style.cursor = '';
-    hint?.remove();
-    hint = null;
-  }
-
-  function armUseWith(from: ThingRef): void {
-    cancelTrade();
-    cancelUseWith();
-    armedUseWith = from;
+  function arm(next: Armed, text: string, cancelLabel: string): void {
+    disarm();
+    armed = next;
     canvas.style.cursor = 'crosshair';
     ensureHintStyles();
     hint = document.createElement('div');
     hint.className = 'use-with-hint';
     const label = document.createElement('span');
-    label.textContent = 'Tap a target…';
+    label.textContent = text;
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.setAttribute('aria-label', 'Cancel use with');
+    cancel.setAttribute('aria-label', cancelLabel);
     cancel.textContent = '✕';
-    cancel.addEventListener('click', cancelUseWith);
+    cancel.addEventListener('click', disarm);
     hint.append(label, cancel);
     document.body.appendChild(hint);
   }
 
-  function armTrade(from: ThingRef): void {
-    cancelTrade();
-    cancelUseWith();
-    armedTrade = from;
-    canvas.style.cursor = 'crosshair';
-    ensureHintStyles();
-    hint = document.createElement('div');
-    hint.className = 'use-with-hint';
-    const label = document.createElement('span');
-    label.textContent = 'Tap a player to trade…';
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.setAttribute('aria-label', 'Cancel trade');
-    cancel.textContent = '✕';
-    cancel.addEventListener('click', cancelTrade);
-    hint.append(label, cancel);
-    document.body.appendChild(hint);
+  const cancelUseWith = (): void => { if (armed?.kind === 'use') disarm(); };
+  const cancelTrade = (): void => { if (armed?.kind === 'trade') disarm(); };
+  const armUseWith = (from: ThingRef): void => arm({ kind: 'use', from }, 'Tap a target…', 'Cancel use with');
+  const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from }, 'Tap a player to trade…', 'Cancel trade');
+  const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
+
+  /** The tap or click that says what the armed item is for. */
+  function fireArmed(clientX: number, clientY: number): void {
+    if (armed?.kind === 'use') useWithAtPointer(clientX, clientY);
+    else if (armed?.kind === 'trade') fireTrade(armed.from, clientX, clientY);
+    else if (armed?.kind === 'move') {
+      const { from } = armed, to = worldTileAtPointer(clientX, clientY);
+      disarm();
+      if (to.x !== from.position.x || to.y !== from.position.y) moveFloorItem(from, to);
+    }
   }
 
-  function fireTrade(clientX: number, clientY: number): void {
-    const from = armedTrade;
+  function fireTrade(from: ThingRef, clientX: number, clientY: number): void {
     const playerId = creatureMeant(clientX, clientY);
-    cancelTrade();
+    disarm();
     // Jamera allocates players from 0x1..., monsters from 0x4..., and
     // NPCs from 0x8.... Do not turn an accidental monster tap into a
     // doomed trade request (or an attack while this mode is armed).
-    if (!from || playerId === null || (playerId & 0xf0000000) !== 0x10000000) return;
+    if (playerId === null || (playerId & 0xf0000000) !== 0x10000000) return;
     send(protocol.actions.buildRequestTrade(
       from.position, from.thingId, from.stackPos, playerId,
     ));
   }
 
-  function consumeUseWith(target: ThingRef | null): boolean {
-    const from = armedUseWith;
+  /** The item that waited for a target; it waits no longer. */
+  function takeUseWith(): ThingRef | null {
+    const from = armed?.kind === 'use' ? armed.from : null;
     cancelUseWith();
+    return from;
+  }
+
+  function consumeUseWith(target: ThingRef | null): boolean {
+    const from = takeUseWith();
     if (!from || !target) return false;
     if (from.position.x !== 0xffff) {
       const current = tileUseWithSource(from.position);
@@ -788,8 +798,7 @@ export function bindInteractions(
     // The battle-window use (0x84) is for monsters; the server refuses it on
     // players, so other creatures take the tile path.
     if (!protocol.creature.isMonsterId(creatureId)) return useWithCreature(creatureId);
-    const from = armedUseWith;
-    cancelUseWith();
+    const from = takeUseWith();
     if (!from || !world.getCreature(creatureId)) return false;
     if (from.position.x !== 0xffff) {
       const current = tileUseWithSource(from.position);
@@ -810,7 +819,7 @@ export function bindInteractions(
     });
   }
 
-  // Desktop: left-click attacks a monster and walks elsewhere, right-click looks, double-click uses.
+  // Desktop: left-click attacks a monster and walks elsewhere, right-click opens the menu, double-click uses.
   // Touch taps walk via pointerup below; browsers also synthesize a
   // click after a tap, so non-mouse clicks are ignored here (browsers
   // old enough to omit pointerType on clicks just send a benign
@@ -833,10 +842,14 @@ export function bindInteractions(
     if (Date.now() - lastTouchTapAt < SYNTHESIZED_CLICK_MS) return;
     const pointerType = (e as PointerEvent).pointerType;
     if (pointerType && pointerType !== 'mouse') return;
-    if (armedUseWith || armedTrade) {
+    if (armed) {
       if (firstClick) firstClick.done = true;
-      if (armedUseWith) useWithAtPointer(e.clientX, e.clientY);
-      else fireTrade(e.clientX, e.clientY);
+      fireArmed(e.clientX, e.clientY);
+      return;
+    }
+    if (e.shiftKey) {
+      if (firstClick) firstClick.done = true;
+      if (!again) lookAtTile(tileMeant(e.clientX, e.clientY));
       return;
     }
     // A second walk would lead past the body or the door that the double-click uses.
@@ -870,7 +883,12 @@ export function bindInteractions(
   };
   const onContextMenu = (e: MouseEvent): void => {
     e.preventDefault();
-    if (inPlayArea(e)) lookAtTile(worldTileAtPointer(e.clientX, e.clientY));
+    // Browsers send this for a held finger too: that one has its own timer.
+    if (activePointerId !== null || held !== null || (e as PointerEvent).pointerType === 'touch') return;
+    if (!inPlayArea(e)) return;
+    clearDrag(); // On a Mac it can be Ctrl and the left button, whose release goes to the menu.
+    if (armed) disarm();
+    else openMenu({ by: 'mouse', x: e.clientX, y: e.clientY });
   };
   const onDblClick = (e: MouseEvent): void => {
     if (!inPlayArea(e)) return;
@@ -883,13 +901,15 @@ export function bindInteractions(
     else useItemAtTile(pointed);
   };
 
-  // Touch: a press held LONG_PRESS_MS without wandering looks. The press
+  // Touch: a press held LONG_PRESS_MS without wandering opens the menu. The press
   // is bound to one pointerId — a second finger (e.g. on the joystick)
   // must neither cancel the timer nor hijack the press position.
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   let pressX = 0;
   let pressY = 0;
   let activePointerId: number | null = null;
+  /** The finger that was held until the menu opened, until it is lifted: that does nothing any more. */
+  let held: number | null = null;
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartY = 0;
@@ -936,13 +956,14 @@ export function bindInteractions(
     pressed = null;
   };
   const onPointerDown = (e: PointerEvent): void => {
+    if (e.isPrimary) held = null; // Whatever became of the last one, this is a new first finger.
     if (activePointerId === null) pressed = null; // A second finger leaves the first one alone.
     if (e.button !== 0 || !inPlayArea(e)) return;
     if (activePointerId === null) {
       const { clientX: x, clientY: y } = e;
       pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y) };
     }
-    if (!armedUseWith && !armedTrade && dragPointerId === null) {
+    if (!armed && dragPointerId === null) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
       if (dragItem) {
         dragPointerId = e.pointerId;
@@ -958,17 +979,12 @@ export function bindInteractions(
     pressTimer = setTimeout(() => {
       pressTimer = null;
       activePointerId = null;
+      clearDrag();
+      held = e.pointerId;
+      // While armed, holding is the touch "never mind" — no menu.
+      if (armed) disarm();
+      else openMenu({ by: 'finger', x: pressX, y: pressY });
       pressed = null;
-      // While armed, holding is the touch "never mind" — no look.
-      if (armedUseWith) {
-        cancelUseWith();
-        return;
-      }
-      if (armedTrade) {
-        cancelTrade();
-        return;
-      }
-      lookAtTile(worldTileAtPointer(pressX, pressY));
     }, LONG_PRESS_MS);
   };
   const onPointerMove = (e: PointerEvent): void => {
@@ -1004,6 +1020,11 @@ export function bindInteractions(
   // walks via the click handler, which ignores synthesized post-touch
   // clicks by pointerType.)
   const onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerId === held) {
+      held = null;
+      lastTouchTapAt = Date.now();
+      return;
+    }
     if (!inPlayArea(e)) {
       if (e.pointerId === dragPointerId) clearDrag();
       cancelPress(e);
@@ -1031,13 +1052,13 @@ export function bindInteractions(
       Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX;
     if (wasTap) {
       lastTouchTapAt = Date.now();
-      if (armedUseWith) useWithAtPointer(e.clientX, e.clientY);
-      else if (armedTrade) fireTrade(e.clientX, e.clientY);
+      if (armed) fireArmed(e.clientX, e.clientY);
       else smartTouchTap(e.clientX, e.clientY);
     }
     cancelPress(e); // Last: the tap still asks what it went down on.
   };
   const onPointerCancel = (e: PointerEvent): void => {
+    if (e.pointerId === held) held = null;
     cancelPress(e);
     if (activePointerId === null) pressed = null;
     if (e.pointerId === dragPointerId) clearDrag();
@@ -1052,16 +1073,17 @@ export function bindInteractions(
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   return {
-    describeTile, useVerbOf, useTile, openTile, containersOn, openThing, lookAtTile, lookAtSelf, walkRoute, pickUpTile, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
-    get useWithArmed() { return armedUseWith !== null; },
-    get useWithItem() { return armedUseWith?.thingId ?? null; },
+    describeTile, useVerbOf, useTile, openTile, containersOn, openThing, lookAtTile, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
+    get useWithArmed() { return armed?.kind === 'use'; },
+    get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,
     cancelUseWith,
     armTrade,
     cancelTrade,
+    armMove,
     destroy: () => {
-      cancelUseWith();
-      cancelTrade();
+      disarm();
+      menu?.close();
       cancelPress();
       clearDrag();
       canvas.removeEventListener('click', onClick);

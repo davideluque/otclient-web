@@ -63,6 +63,7 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
+import { openTileMenu } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
@@ -1200,6 +1201,10 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         moveableIds: assetPipeline.moveableIds ?? undefined,
         objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.attackTarget(id),
+        onMenu: (position, press) => teardownInteractions && teardownCombat && openTileMenu({
+          world, interactions: teardownInteractions, combat: teardownCombat,
+          isMonster: client.getProtocol().creature.isMonsterId, party: makePartyHost(client, world),
+        }, position, press, itemKinds.nameOf),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of

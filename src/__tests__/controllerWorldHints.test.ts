@@ -17,7 +17,7 @@ function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = 
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const root = new Container();
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0,
-    getCreature: () => ({direction}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
+    getCreature: () => ({direction, z:7}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
     {nextMonster: () => null, attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);

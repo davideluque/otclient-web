@@ -1,6 +1,6 @@
 import { askEachTime, parseHotkey, sayHotkey, withName } from '../hotkey';
 import { SPELLS, spellIconUrl, spellSymbol, type SpellDef, type SpellGroup } from '../spells';
-import { padInput, type PadInputDetail } from '../ui/gamePanel';
+import { padUsed, type PadInputDetail } from '../ui/gamePanel';
 import { namedActions } from './actions';
 import { focusStart, type dialog } from './focus';
 import { turnBindings } from './gestures';
@@ -129,7 +129,7 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     } else customForm();
     if (focusTab) tabButtons[groups.findIndex(({ id }) => id === group)].focus();
     // The controller starts at a text field without giving it the focus, which would open the TV's own keyboard.
-    else if (group === 'custom') { if (padInput()) focusStart(el); }
+    else if (group === 'custom') { if (padUsed()) focusStart(el); }
     else (list.querySelector<HTMLElement>('[data-current]') ?? list.querySelector('button'))?.focus();
   }
   function show(next: Group, focusTab = false): void {

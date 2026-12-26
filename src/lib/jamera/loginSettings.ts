@@ -33,6 +33,7 @@ export function createLoginSettings(entries: readonly { entry: Entry; label: str
     row.setAttribute('aria-label', label);
     row.appendChild(document.createElement('span')).textContent = label;
     const options = entry.kind === 'toggle' ? [{ value: 1, label: 'On' }, { value: 0, label: 'Off' }] : entry.options;
+    row.classList.toggle('many', options.length > 3);
     const buttons = options.map(option => {
       const item = row.appendChild(document.createElement('button'));
       item.type = 'button';

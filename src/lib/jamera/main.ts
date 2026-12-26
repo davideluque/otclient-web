@@ -102,6 +102,7 @@ import { hudSkillSettings } from '../hudSkills';
 import {
   hasSizes, hidesTouchControls, interfaceSizeSetting, isBigScreen, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
+import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } from '../playStyle';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
@@ -184,7 +185,13 @@ function tellLevel(): void {
   const level = teardownStats?.level, text = level ? controller?.level(level) : null;
   if (text) teardownChat?.showGameMessage('statusSmall', text);
 }
+let controllerLoading = false;
+/** The pad whose press loads controller support, or came while it was on its way. */
+let pressedPad: number | undefined;
 function loadController(firstPad?: number) {
+  pressedPad = firstPad ?? pressedPad;
+  if (controllerLoading) return;
+  controllerLoading = true;
   void import('../gamepad/runtime').then(({ mountController }) => {
     controller = mountController(tvMode, () => login.back(), text => {
       // Controller phrases can carry a typed /pt verdict; keep it local.
@@ -199,12 +206,19 @@ function loadController(firstPad?: number) {
       if (teardownChat?.manager.handleLocalCommand(text)) return;
       const { chat } = login.client.getProtocol();
       login.client.send(chat.buildSayToNpc?.(text) ?? chat.buildSay(text));
-    }, firstPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap});
+    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();
   });
 }
+// Who chose the look with a controller gets it without touching one.
+onPlayStyle(() => {
+  if (fixedPad() && padFlag !== '0') loadController();
+  settingsPane?.refresh();
+  login.refresh();
+});
+if (!padMode && fixedPad() && padFlag !== '0') loadController();
 if (padMode) loadController();
 else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
   // Browsers announce a pad once it is touched, so players without one download nothing extra.
@@ -352,13 +366,15 @@ const login = mountLoginScreen(root, {
   settings: [
     { label: 'Interface size', entry: interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized) },
     { label: 'Music', entry: soundSettings.music },
+    { label: 'How are you playing?', entry: playStyleSetting(() => !tvMode) },
   ],
   savedLoginFor: second?.name,
   proxyProbe,
   // The build for a TV is for a private page, also in a browser.
   remember: tvMode || import.meta.env.MODE === 'tv' ? { password: import.meta.env.MODE === 'tv', device: tvMode ? 'TV' : 'device' } : undefined,
   // A browser reports a controller only after its first button press: no button is named before (#852).
-  buttonName: () => controller?.hasDevice ? controller.buttonName : null,
+  // Who fixed the look with a controller sees its hints all the same.
+  buttonName: () => controller && (controller.hasDevice || fixedPad()) ? controller.buttonName : null,
   clientVersion,
   profileVersion,
   rsaModulus,
@@ -513,7 +529,7 @@ const login = mountLoginScreen(root, {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
     }, () => readManualDirection() !== null);
-    teardownCombat = bindCombat(client, world, () => controller?.padInput ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
+    teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
     hotkeyOwner = character ? {
       id: hotkeyOwnerId(server.selected, activeVersion.profileVersion, character),
@@ -727,6 +743,7 @@ const login = mountLoginScreen(root, {
         get: () => loadTapToWalk(),
         set: (on: boolean) => saveTapToWalk(on),
       }]),
+      playStyleSetting(() => !tvMode),
       {
         kind: 'choice', section: 'Display', group: 'Lighting', defaultValue:1, label:'Day and night',
         options:[{value:1,label:'Follow the game'},{value:0,label:'Fixed'}],
@@ -808,7 +825,7 @@ const login = mountLoginScreen(root, {
     };
     world.onSelfOutfit = noticeOutfit;
     teardownStats = bindStats(client, document.body, [
-      { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padInput) controller.showInventory(); else teardownInventory?.toggle(); } },
+      { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
@@ -822,8 +839,8 @@ const login = mountLoginScreen(root, {
       {
         label: 'Touch spells',
         group: 'setup',
-        // The three spells of the touch combat bar, which a controller in use hides.
-        visible: () => !padInput(),
+        // The three spells of the touch combat bar, while it shows.
+        visible: () => !hidesTouchControls(),
         onSelect: () => {
           spellCustomizer ??= createSpellCustomizer({
             initial: loadSpellSlots(),
@@ -1404,9 +1421,13 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   let joystickDir: Direction | null = null;
   const joystick = createJoystick({ onChange: (dir) => { joystickDir = dir; } });
   const joystickQuery = window.matchMedia('(pointer: coarse)');
-  const applyJoystickVisibility = (): void => joystick.setVisible(joystickQuery.matches);
+  const applyJoystickVisibility = (): void => {
+    document.documentElement.classList.toggle('own-joystick', !tvMode && ownJoystick());
+    joystick.setVisible(showsJoystick());
+  };
   applyJoystickVisibility();
   joystickQuery.addEventListener('change', applyJoystickVisibility);
+  const stopPlayStyle = onPlayStyle(applyJoystickVisibility);
 
   const keyboard = createKeyboard({
     onTurn: dir => client.send(client.getProtocol().movement.buildTurn(dir)),
@@ -1497,6 +1518,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     flushPrewalk(selfPrewalk);
     walker.destroy();
     joystickQuery.removeEventListener('change', applyJoystickVisibility);
+    stopPlayStyle();
     joystick.destroy();
     keyboard.destroy();
     stopShortcuts();

@@ -4,7 +4,7 @@
  * screen; on a small phone the list fades out where it goes on.
  * Self-contained component (joystick.ts pattern).
  */
-import { onPadChange, padInput, showHints, updateFade, watchFade, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
+import { onPadChange, padInput, padUsed, showHints, updateFade, watchFade, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
 
 export interface GameMenuItem {
   label: string;
@@ -163,7 +163,7 @@ export function createGameMenu(
     pane.classList.add('open'); backdrop.classList.add('open');
     list.scrollTop = 0;
     updateFade(list);
-    if (padInput()) selectFirst(); // A finger or mouse needs no selected entry.
+    if (padUsed()) selectFirst(); // A finger or mouse needs no selected entry.
   };
   const close = (): void => { pane.classList.remove('open'); backdrop.classList.remove('open'); };
 
@@ -182,7 +182,7 @@ export function createGameMenu(
     if (!isOpen()) return;
     drawHints();
     // A mouse button may be down on an entry, which must stay where it is until the next opening.
-    if (!padInput()) return;
+    if (!padUsed()) return;
     const selected = document.activeElement;
     arrange(); // An entry can belong to the controller or to touch only.
     if (selected instanceof HTMLElement && selected.hidden) selectFirst();
@@ -193,7 +193,7 @@ export function createGameMenu(
   function leave(): void {
     const at = inside ? main.indexOf(inside) : -1;
     show(null);
-    if (padInput()) (list.children[at] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    if (padUsed()) (list.children[at] as HTMLElement | undefined)?.focus({ preventScroll: true });
   }
   function show(entry: GameMenuItem | null): void {
     inside = entry;
@@ -217,7 +217,7 @@ export function createGameMenu(
       b.addEventListener('click', () => {
         if (item.items) {
           show(item);
-          if (padInput()) selectFirst();
+          if (padUsed()) selectFirst();
           return;
         }
         close();

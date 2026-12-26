@@ -168,3 +168,34 @@ test('calibrating an unknown controller asks first, and a held button gets out o
   await expect(wizard).toContainText('Press any button to start');
   expect(await page.evaluate(() => localStorage.getItem('jamera.pad.Unknown pad'))).toBeNull();
 });
+
+test('How are you playing: a fixed choice wins, with and without a controller', async ({page}) => {
+  await page.addInitScript(fakeController);
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  const look = page.locator('html.pad-input');
+  const choose = async name => {
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    const row = page.getByRole('group',{name:'How are you playing?'});
+    await row.getByRole('button',{name,exact:true}).click();
+    await expect(row.getByRole('button',{name,exact:true})).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'Done',exact:true}).click();
+  };
+  await expect(look).toHaveCount(0);
+  // No controller was touched yet: its look comes anyway, and the mouse does not end it.
+  await choose('Controller');
+  await expect(look).toHaveCount(1);
+  await expect(page.locator('.jamera-login .gp-hints')).toContainText('Select');
+  await page.mouse.click(5,5);
+  await expect(look).toHaveCount(1);
+  await page.reload();
+  await expect(look).toHaveCount(1);
+  await choose('Keyboard and mouse');
+  await expect(look).toHaveCount(0);
+  await tap(page,3);
+  await page.waitForTimeout(200);
+  await expect(look).toHaveCount(0);
+  await choose('Automatic');
+  await tap(page,3);
+  await expect(look).toHaveCount(1);
+});

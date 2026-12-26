@@ -203,11 +203,32 @@ describe('R3 with a monster and something to use', () => {
     t.end();
   });
 
-  it('climbs with a press when the only monster is already the target', () => {
-    const t = play({ [A]: [-1, 0] }, { '0,0': climb });
-    t.r3();
+  it.each([
+    ['ladder underfoot', { '0,0': climb }, 'Climb'],
+    ['closed door in front', { '1,0': door }, 'Open'],
+  ] as const)('never takes a second quick press as the way out: %s', (_, tiles, verb) => {
+    const t = play({ [A]: [-1, 0], [B]: [0, 6] }, tiles as Record<string, Partial<TileActions>>);
     t.wait(400);
-    expect(t.prompt(true)).toBe('R3 · Climb\nHold: more');
+    t.prompt();
+    expect([t.r3(), t.r3()]).toEqual([A, A]);
+    t.wait(1000);
+    expect(t.prompt(true)).toBe('R3 · Attack: Rat\nHold: ' + verb);
+    expect(t.controls.offersAttack()).toBe(false); // Nothing new to attack: no tip about it.
+    expect(t.r3()).toBe(A); // Also later, and it does not stop the attack.
+    expect(t.useTile).not.toHaveBeenCalled();
+    t.kill(A);
+    t.wait(1000);
+    expect(t.prompt()).toBe('R3 · ' + verb);
+    t.r3();
+    expect(t.useTile).toHaveBeenCalledTimes(1);
+    t.end();
+  });
+
+  it('still opens a body beside you with a press when the only monster near is the target', () => {
+    const t = play({ [A]: [-1, 0] }, { '1,0': body });
+    t.r3();
+    t.wait(1000);
+    expect(t.prompt()).toBe('R3 · Open');
     t.end();
   });
 

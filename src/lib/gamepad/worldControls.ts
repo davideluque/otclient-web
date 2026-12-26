@@ -109,7 +109,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     return attackChoice = { position, tile:interactions.describeTile(position), verb:'Attack', method:'attack', rank:Rank.Attack,
       monsterId:id, npcId:null, hint:{binding:'action:interact',label:'Attack'}, other, key:ATTACK_KEY + id };
   }
-  /** A ladder, a hole or a closed door here. With a monster near R3 attacks; holding it offers the way out first. */
+  /** A ladder, a hole or a closed door here. With a monster near only holding R3 leads there, never a short press. */
   function wayOut(target: InteractionAim): TileChoice | null {
     if (target.verb === 'Climb' || target.verb === 'Open' && target.tile.use !== 'open') return target;
     // The ladder you stand on, also when you look at a monster, an NPC or a sign.
@@ -138,6 +138,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     // One far away can be the next in turn. It never comes before a thing to use, but those near you still do.
     const near = next && next.distance > COMBAT_MONSTER_RANGE && !nothingBetter ? combat.nextMonster(COMBAT_MONSTER_RANGE) : next;
     if (near && near.distance <= COMBAT_MONSTER_RANGE) return attackIt(near, target);
+    // A second, nervous press must not lead out of the fight: with only your target near, a press just keeps the attack.
+    const enemy = wayOut(target) === target ? world.getCreature(combat.targetId) : undefined;
+    if (enemy && isMonster(enemy.id) && enemy.health > 0 && enemy.z === world.playerZ &&
+      Math.max(Math.abs(enemy.x - world.playerX), Math.abs(enemy.y - world.playerY)) <= COMBAT_MONSTER_RANGE) return attackIt(enemy, target);
     const npc = fighting ? null : nearby;
     if (npc?.canHear && target.npcId !== npc.id && !(target.verb && target.rank < Rank.NearbyTalk)) return talkNearby(npc, target);
     // Beside an NPC that does not hear you yet, the line asks you to come closer instead.
@@ -387,7 +391,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     world.onChange?.();
   }
   const monsterInView = () => world.getAllCreatures().some(creature => isMonster(creature.id) && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature));
-  /** What a press does now is an attack. */
-  const offersAttack = () => decide()?.method === 'attack';
+  /** What a press does now is an attack on a new target. */
+  const offersAttack = () => { const next = decide(); return next?.method === 'attack' && next.monsterId !== combat.targetId; };
   return {monsterInView,offersAttack,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

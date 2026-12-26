@@ -584,7 +584,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
       const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key) && !(layered && layerButtons[3].includes(key)));
       if (button) heldPanelButton = {button, repeatAt: now + 400};
-      else if (heldPanelButton && !next.pressed.has(heldPanelButton.button)) heldPanelButton = null;
+      // Held since the page before, L2 only shows its set here.
+      else if (heldPanelButton && (!next.pressed.has(heldPanelButton.button) || layered && layerButtons[3].includes(heldPanelButton.button))) heldPanelButton = null;
       const repeat = !button && heldPanelButton !== null && now >= heldPanelButton.repeatAt
         && (heldPanelButton.button === 'l2' || heldPanelButton.button === 'r2');
       if (heldPanelButton && (button || repeat)) {

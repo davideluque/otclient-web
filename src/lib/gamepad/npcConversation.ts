@@ -1,5 +1,6 @@
 import { isBanker, npcAnswers, npcTextNodes } from '../chat/npcKeywords';
 import { keepInView, showHints, watchFade, type PadInputDetail } from '../ui/gamePanel';
+import { newMessageNote } from '../ui/newMessage';
 import { buttonName, onFamilyChange } from './buttonNames';
 import { closeDialog, dialog } from './focus';
 import { textEntry } from './textKeyboard';
@@ -73,11 +74,8 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   log.dataset.padScroll = 'stick';
   log.setAttribute('role','log');
   log.setAttribute('aria-live','polite');
-  const news = document.createElement('div');
-  news.className = 'npc-talk-new';
-  news.textContent = 'New message';
-  news.hidden = true;
-  said.append(log, news);
+  const news = newMessageNote(log);
+  said.append(log, news.el);
   const answers = document.createElement('div');
   answers.className = 'npc-talk-answers gp-list';
   const hints = document.createElement('p');
@@ -99,8 +97,6 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   let picked: string | null = null;
   let moved = false;
   let selecting = false;
-  /** The newest line is in view, so the next one may move the log. */
-  let following = true;
   /** The player's lines the NPC has not answered yet, oldest first. */
   let waiting: { row: HTMLElement; at: number }[] = [];
 
@@ -115,19 +111,9 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   function show(row: HTMLElement, after?: HTMLElement) {
     if (after?.parentElement === log) after.after(row); else log.appendChild(row);
     while (log.childElementCount > MAX_LINES) log.firstElementChild?.remove();
-    if (following) toNewest();
-    else if (row.className === 'npc') news.hidden = false;
+    if (news.following) news.toNewest();
+    else if (row.className === 'npc') news.el.hidden = false;
   }
-  function toNewest() {
-    log.scrollTop = log.scrollHeight;
-  }
-  log.addEventListener('scroll', () => {
-    if (panel.el.hidden) return;
-    following = log.scrollTop + log.clientHeight >= log.scrollHeight - 2;
-    if (following) news.hidden = true;
-  }, { passive: true });
-  news.addEventListener('mousedown', event => event.preventDefault()); // The selected answer keeps the focus.
-  news.addEventListener('click', toNewest);
   function say(text: string) {
     if (closed) return;
     host.say(text);
@@ -264,7 +250,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
         panel.el.hidden = shop;
         if (shop) trades = true;
         else {
-          if (following) toNewest();
+          if (news.following) news.toNewest();
           offer();
         }
       }

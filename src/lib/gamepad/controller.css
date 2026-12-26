@@ -124,9 +124,6 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 /* Both parts keep their size, so nothing jumps when lines or answers change (#774). */
 .npc-talk-said { position:relative; flex:none; margin-bottom:calc(10*var(--gp-u)); padding-bottom:calc(10*var(--gp-u)); border-bottom:1px solid var(--gp-divider) }
 .npc-talk .npc-talk-log { height:5.2em }
-.npc-talk-new { position:absolute; right:0; bottom:calc(10*var(--gp-u)); padding:0 calc(10*var(--gp-u)); background:var(--gp-selected-fill); border:1px solid var(--gp-selected); border-radius:3px;
-  color:#fff; font-size:.85em; cursor:pointer }
-.npc-talk-new[hidden] { display:none }
 .npc-talk-log p { margin:.1em 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 .npc-talk-log .own, .npc-talk-log .own b { color:var(--gp-soft); font-weight:500 }
 .npc-talk-log .npc > b:first-child { color:var(--gp-gold) }

@@ -736,8 +736,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         remoteKeys.set(e.key, performance.now());
       }
       // Keep native horizontal caret movement. Vertical remote keys can leave a login field
-      // even when every enumerated gamepad is still idle or unconfigured.
-      if (e.target instanceof HTMLTextAreaElement || (direction === 1 || direction === 3)
+      // even when every enumerated gamepad is still idle or unconfigured. A remote has no Shift: that is a keyboard.
+      if (e.target instanceof HTMLTextAreaElement || (e.shiftKey || direction === 1 || direction === 3)
         && e.target instanceof HTMLInputElement && ['text','password','search','number'].includes(e.target.type)) return;
       const rangeOK = e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'range';
       const surface = direction >= 0 || rangeOK ? currentScope() : null;

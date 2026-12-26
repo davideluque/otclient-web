@@ -171,6 +171,11 @@ describe('createChatPresentation', () => {
     });
     expect(messagesEl.textContent).toContain('new while reading');
     expect(scrollTop).toBe(200);
+    const news = document.querySelector<HTMLElement>('.quick-chat .gp-new')!;
+    expect(news.hidden).toBe(false);
+    news.click();
+    messagesEl.dispatchEvent(new Event('scroll'));
+    expect([scrollTop, news.hidden]).toEqual([1000, true]);
     presentation.destroy();
   });
 

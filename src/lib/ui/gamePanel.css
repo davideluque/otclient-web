@@ -118,8 +118,20 @@ html.computer:not(.pad-input) .gp-hints { visibility:hidden !important }
 .pad-input:not(.computer) .gp-touch { display:none }
 .pad-input.computer .gp-touch { visibility:hidden }
 
+/* "New message" while reading further up (ui/newMessage.ts), in a line without height where the panel has no place for it. */
+.gp-new { position:absolute; right:0; bottom:calc(10*var(--gp-u)); padding:0 calc(10*var(--gp-u)); background:var(--gp-selected-fill); border:1px solid var(--gp-selected); border-radius:3px;
+  color:#fff; font-size:.85em; cursor:pointer }
+.gp-new[hidden] { display:none }
+.gp-new-place { position:relative; flex:none; height:0 }
+
 /* Buttons and fields do not take over the font of the pane they are in. */
 .battle-list button, .spell-customizer button { font-family:inherit; font-weight:inherit }
+
+/* For a finger or mouse, at the end of the text field: the message sent before. The field keeps room for it. */
+.chat-earlier { --earlier:max(44*var(--px),44*var(--gp-u)); display:flex; flex:none; align-items:center; justify-content:center; width:var(--earlier); margin-left:calc(-1*var(--earlier));
+  color:var(--gp-soft); font-size:1.2em; font-weight:700; cursor:pointer; user-select:none; -webkit-user-select:none; touch-action:manipulation }
+.chat-earlier[hidden] { display:none }
+.chat-earlier:active { color:var(--gp-text) }
 
 /* Who is talking stands out, what the server tells you steps back. */
 .msg .sender, .chat-glance-msg .sender { color:var(--gp-gold); font-weight:700 }

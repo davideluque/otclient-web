@@ -172,4 +172,37 @@ describe('createFullChatView', () => {
     expect(manager.activeChannelId).toBe(5);
     view.destroy();
   });
+
+  it('says "New message" while the player reads further up, and how to scroll (#1004)', () => {
+    document.documentElement.classList.add('pad-input');
+    const manager = new ChatManager([{ id: 5, name: 'Trade' }]);
+    const view = createFullChatView(manager, new GameProtocol(), vi.fn(), document.body, { buttonName: () => button => button });
+    const list = document.querySelector<HTMLElement>('.full-chat-messages')!, news = document.querySelector<HTMLElement>('.full-chat .gp-new')!;
+    Object.defineProperty(list, 'clientHeight', { value: 100 });
+    Object.defineProperty(list, 'scrollHeight', { get: () => Math.max(100, list.childElementCount * 50) });
+    const say = (more: object = {}) => manager.handleMessage({ senderName: 'Ann', messageType: 'say', text: 'x', timestamp: 1, ...more });
+    const to = (top: number) => { list.scrollTop = top; list.dispatchEvent(new Event('scroll')); };
+    const hints = () => document.querySelector('.full-chat .gp-hints')!.textContent;
+    view.open();
+    say(); say();
+    expect(hints()).not.toContain('Scroll');
+    say(); say(); say(); say();
+    expect(hints()).toContain('rstickScroll');
+    expect(news.hidden).toBe(true);
+    to(0);
+    say({ messageType: 'channel', channelId: 5 }); // Somewhere else.
+    expect(news.hidden).toBe(true);
+    say();
+    expect([news.hidden, news.textContent]).toEqual([false, 'New message']);
+    to(50);
+    expect(news.hidden).toBe(false);
+    news.click();
+    list.dispatchEvent(new Event('scroll'));
+    expect([news.hidden, list.scrollTop + list.clientHeight >= list.scrollHeight]).toEqual([true, true]);
+    to(0); say();
+    document.querySelector<HTMLElement>('[data-channel-id="5"]')!.click();
+    expect(news.hidden).toBe(true);
+    view.destroy();
+    document.documentElement.classList.remove('pad-input');
+  });
 });

@@ -1,7 +1,8 @@
 import type { ChatManager } from './ChatManager';
-import type { GameProtocol } from '../net/common/types';
+import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { sayAloud, submitChatInput, type SendPacketFn } from './ChatUI';
 import { buildMessageRow } from './chatDom';
+import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
 import {
@@ -46,6 +47,8 @@ export interface QuickChatViewHandle {
 }
 
 const STYLE_ID = 'quick-chat-style';
+/** Further from the newest message than this, the player reads the older ones. */
+const READING_PX = 24;
 /** The bars and the minimap end here. They lie over the chat. */
 const BELOW_HUD_PX = 208;
 
@@ -127,9 +130,10 @@ function ensureStyles(): void {
       border-top: 1px solid #333;
     }
     .quick-chat-input-row > * + * { margin-left: calc(6*var(--px)); }
+    .quick-chat-input-row .chat-earlier { width: calc(44*var(--px)); margin-left: calc(-44*var(--px)); }
     .quick-chat-input-row input {
-      flex: 1; background: #111; color: #eee; border: 1px solid #444;
-      border-radius: calc(6*var(--px)); padding: calc(8*var(--px)) calc(10*var(--px)); font-size: calc(16*var(--px)); outline: none;
+      flex: 1; min-width: 0; background: #111; color: #eee; border: 1px solid #444;
+      border-radius: calc(6*var(--px)); padding: calc(8*var(--px)) calc(44*var(--px)) calc(8*var(--px)) calc(10*var(--px)); font-size: calc(16*var(--px)); outline: none;
     }
     .quick-chat-input-row input:focus { border-color: #9a9a9a; }
     .quick-chat-input-row button {
@@ -218,7 +222,12 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   sendBtn.setAttribute('aria-label', 'Send message');
   inputRow.append(inputEl, sendBtn);
 
-  el.append(head, messagesEl, npcEl, inputRow);
+  const news = newMessageNote(messagesEl, READING_PX);
+  const newsPlace = document.createElement('div');
+  newsPlace.className = 'gp-new-place';
+  newsPlace.append(news.el);
+
+  el.append(head, messagesEl, newsPlace, npcEl, inputRow);
   parent.appendChild(el);
 
   const emergencyEl = document.createElement('div');
@@ -251,15 +260,20 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
 
   const quickScrollKey = (channelId: number): string => `quick-${channelId}`;
 
+  let newest: ChatMessage | undefined;
   const renderMessages = (restoreChannelScroll = false): void => {
     const channel = opts.chatManager.activeChannel;
     if (!channel) return;
     const prevScroll = messagesEl.scrollTop;
-    const atBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 24;
+    const atBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < READING_PX;
     messagesEl.replaceChildren();
     for (const msg of channel.messages) {
       messagesEl.appendChild(buildMessageRow(msg));
     }
+    const before = newest;
+    newest = channel.messages[channel.messages.length - 1];
+    if (restoreChannelScroll || atBottom) news.el.hidden = true;
+    else if (newest !== before && !newest?.own) news.el.hidden = false;
     const key = quickScrollKey(opts.chatManager.activeChannelId);
     if (restoreChannelScroll) {
       const saved = opts.chatManager.getScrollPosition(key);

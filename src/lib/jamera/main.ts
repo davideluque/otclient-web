@@ -31,7 +31,7 @@ import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
 import { createWalkController } from './walkController';
 import { looksSolid } from '../movement/solidAhead';
-import { draftsFor } from '../chat/drafts';
+import { draftsFor, forgetSent } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import { leaveDeadGame, showDeathDialog } from '../deathDialog';
@@ -436,6 +436,7 @@ const login = mountLoginScreen(root, {
     teardownMovement?.();
     teardownChat?.destroy();
     teardownChat = null;
+    if (!reconnecting) forgetSent(); // Private messages are among them.
     teardownStats?.destroy();
     teardownStats = null;
     teardownInventory?.destroy();

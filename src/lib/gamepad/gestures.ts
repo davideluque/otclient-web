@@ -22,10 +22,10 @@ export function gestureLabel(gesture: Gesture): string {
     case 'l1L3': return combo('l1','l3');
     case 'l1R3': return combo('l1','r3');
     case 'l1Create': return combo('l1','create');
-    case 'stickNorth': return 'Right stick ' + arrows.up;
-    case 'stickEast': return 'Right stick ' + arrows.right;
-    case 'stickSouth': return 'Right stick ' + arrows.down;
-    case 'stickWest': return 'Right stick ' + arrows.left;
+    case 'stickNorth': return buttonName('rstick') + ' ' + arrows.up;
+    case 'stickEast': return buttonName('rstick') + ' ' + arrows.right;
+    case 'stickSouth': return buttonName('rstick') + ' ' + arrows.down;
+    case 'stickWest': return buttonName('rstick') + ' ' + arrows.left;
     default: return buttonName(gesture);
   }
 }

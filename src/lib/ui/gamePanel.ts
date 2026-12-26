@@ -8,7 +8,7 @@ import './gamePanel.css';
  */
 export type PanelButton = 'cross' | 'circle' | 'square' | 'triangle' | 'l1' | 'r1' | 'l2' | 'r2' | 'l3' | 'r3' | 'options' | 'create';
 /** Names a button on the pad in use. It comes from the controller, which loads later. */
-export type PanelButtonName = (button: PanelButton) => string;
+export type PanelButtonName = (button: PanelButton | 'rstick') => string;
 
 /** What the controller sends to a `[data-pad-input]` surface as a cancelable `pad-input` event. */
 export type PadInput = 'up' | 'right' | 'down' | 'left' | 'activate' | 'back' | 'l1' | 'r1' | 'l2' | 'r2' | 'square' | 'triangle' | 'options'
@@ -42,11 +42,11 @@ export function keyBadge(name: string): HTMLElement {
   return key;
 }
 
-const PRESSED: Partial<Record<PanelButton, PadInput>> = {
+const PRESSED: Partial<Record<Hint[0][number], PadInput>> = {
   cross: 'activate', circle: 'back', square: 'square', triangle: 'triangle', l1: 'l1', r1: 'r1', l2: 'l2', r2: 'r2', options: 'options',
 };
 /** A TV remote's pointer has no buttons to press: clicking a hint does what its button does. */
-function pressOnClick(el: HTMLElement, button: PanelButton, holds = false): void {
+function pressOnClick(el: HTMLElement, button: Hint[0][number], holds = false): void {
   // A pointer cannot hold a button: where only a hold does something, the click is that hold.
   const input = holds && button === 'cross' ? 'hold-cross' : PRESSED[button];
   if (!input) return;
@@ -76,13 +76,13 @@ export function setMissingButtons(buttons: readonly string[]): void {
   document.documentElement.dataset.padMissing = buttons.join(' '); // For onPadChange.
 }
 /** False for a button that a partly calibrated pad does not have. */
-export function padHas(button: PanelButton): boolean { return !missing.has(button); }
+export function padHas(button: Hint[0][number]): boolean { return !missing.has(button); }
 
 /** `hold`: what holding the button does; an empty label means that a tap does nothing. */
-export type Hint = readonly [buttons: readonly PanelButton[], label: string, hold?: string];
+export type Hint = readonly [buttons: readonly (PanelButton | 'rstick')[], label: string, hold?: string];
 /** From the right edge: a button has the same place in every window, whatever else the window offers (#898). */
 const RIGHT: readonly PanelButton[] = ['triangle', 'square', 'circle', 'cross'];
-const rank = ([buttons]: Hint): number => RIGHT.indexOf(buttons[buttons.length - 1]);
+const rank = ([buttons]: Hint): number => (RIGHT as readonly string[]).indexOf(buttons[buttons.length - 1]);
 /** The panel's single line of button hints, at the bottom right; empty without a controller. */
 export function showHints(line: HTMLElement, name: PanelButtonName | null, hints: readonly Hint[]): void {
   line.replaceChildren();

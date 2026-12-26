@@ -115,7 +115,10 @@ export function familyListenerCount(): number { return listeners.size; }
 /** Test hook: forget the saved choice and the detected pad. */
 export function resetButtonNames(): void { choice = null; detected = 'unknown'; listeners.clear(); }
 
-export function buttonName(button: Button, family: PadFamily = activeFamily()): string {
+const RIGHT_STICK = 'Right stick';
+/** The right stick itself: pushed, not pressed (that is r3). */
+export function buttonName(button: Button | 'rstick', family: PadFamily = activeFamily()): string {
+  if (button === 'rstick') return RIGHT_STICK;
   return button === 'up' || button === 'right' || button === 'down' || button === 'left'
     ? dpad[button] : names[family][button];
 }

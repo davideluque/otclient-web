@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFullChatView, type FullChatViewHandle } from '../lib/chat/FullChatView';
 import { ChatManager } from '../lib/chat/ChatManager';
-import { createDrafts, draftsFor } from '../lib/chat/drafts';
-import { focusAction } from '../lib/gamepad/focus';
+import { createDrafts, draftsFor, forgetSent } from '../lib/chat/drafts';
+import { focusAction, focusFromPad } from '../lib/gamepad/focus';
 import { keyboardFrame, releaseKeyboard } from '../lib/gamepad/textKeyboard';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 
@@ -153,5 +153,103 @@ describe('a draft for each tab (#901)', () => {
     expect(draftsFor('Trinity').get(channel)).toBe('');
     draftsFor(null).set(channel, 'x');
     expect(draftsFor(null).get(channel)).toBe('');
+  });
+});
+
+describe('sending an earlier message again (#1004)', () => {
+  const button = () => document.querySelector<HTMLElement>('.full-chat .chat-earlier')!;
+  const send = (text: string) => { type(text); pad('r2'); };
+  /** Shift + Up or Down; true when the browser is kept from moving the cursor with it. */
+  const arrow = (key: 'ArrowUp' | 'ArrowDown', shiftKey = true) =>
+    !field().dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, cancelable: true, bubbles: true }));
+
+  it('goes up and down with Shift and the arrows, and half-written text comes back', () => {
+    expect(arrow('ArrowUp')).toBe(true);
+    expect(field().value).toBe('');
+    send('first'); send('second'); send('second');
+    type('half a sen');
+    const seen = ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown'].map(key => { arrow(key as 'ArrowUp'); return field().value; });
+    expect(seen).toEqual(['second', 'first', 'first', 'second', 'half a sen', 'half a sen']);
+    expect(arrow('ArrowUp', false)).toBe(false);
+    expect(field().value).toBe('half a sen');
+    expect(said).toHaveLength(3); // Nothing is sent by itself.
+  });
+
+  it('sends the earlier one, also changed, and then shows the half-written text again', () => {
+    send('selling a sword');
+    type('half a sen');
+    arrow('ArrowUp');
+    type('selling a sword, 90 gold');
+    arrow('ArrowDown'); arrow('ArrowUp');
+    expect(field().value).toBe('selling a sword, 90 gold'); // The change stays for as long as the player looks around.
+    pad('r2');
+    expect(said.slice(-1)).toEqual(['aloud: selling a sword, 90 gold']);
+    expect(field().value).toBe('half a sen');
+    arrow('ArrowUp'); arrow('ArrowUp');
+    expect(field().value).toBe('selling a sword');
+  });
+
+  it('has one button for a finger: after the oldest one comes the own text again', () => {
+    expect(button().hidden).toBe(true);
+    send('first'); send('second');
+    expect(button().hidden).toBe(false);
+    type('half');
+    expect([1, 2, 3, 4].map(() => { button().click(); return field().value; })).toEqual(['second', 'first', 'half', 'second']);
+    // The keyboard of a phone stays open.
+    expect(button().dispatchEvent(new MouseEvent('mousedown', { cancelable: true }))).toBe(false);
+  });
+
+  it('L2 does the same while the message field is selected, and the hint says so', () => {
+    view.destroy();
+    document.documentElement.classList.add('pad-input');
+    view = createFullChatView(manager, new GameProtocol(), packet => { said.push(String(packet)); }, document.body, { buttonName: () => name => name });
+    view.open();
+    const hints = () => document.querySelector('.full-chat .gp-hints')!.textContent;
+    focusFromPad(view.el, field());
+    expect(hints()).not.toContain('Earlier message');
+    send('first'); send('second');
+    expect(hints()).toContain('l2Earlier message');
+    type('half');
+    pad('l2'); pad('l2', true);
+    expect(field().value).toBe('second');
+    pad('l2'); pad('l2');
+    expect(field().value).toBe('half');
+    document.querySelector<HTMLElement>('[data-channel-id="0"]')!.focus();
+    expect(hints()).not.toContain('Earlier message');
+    pad('l2');
+    expect(field().value).toBe('half');
+    document.documentElement.classList.remove('pad-input');
+  });
+
+  it('keeps the messages of each tab apart: what was private does not turn up where everybody reads', () => {
+    const id = manager.openPrivateChannel('Bob');
+    document.querySelector<HTMLElement>(`[data-channel-id="${id}"]`)!.click();
+    send('psst');
+    document.querySelector<HTMLElement>('[data-channel-id="0"]')!.click();
+    expect(button().hidden).toBe(true);
+    arrow('ArrowUp');
+    expect(field().value).toBe('');
+    document.querySelector<HTMLElement>(`[data-channel-id="${id}"]`)!.click();
+    arrow('ArrowUp');
+    expect(field().value).toBe('psst');
+  });
+
+  it('forgets them after a logout and for another character, keeps the draft, and saves nothing', () => {
+    const channel = manager.getChannel(0), drafts = draftsFor('Trinity');
+    drafts.sent(channel, 'secret'); drafts.set(channel, 'half');
+    expect(draftsFor('Trinity').hasSent(channel)).toBe(true); // A reconnect.
+    drafts.move(channel, -1);
+    forgetSent();
+    expect([drafts.hasSent(channel), drafts.move(channel, -1), drafts.get(channel)]).toEqual([false, false, 'half']);
+    drafts.sent(channel, 'secret');
+    expect(draftsFor('Neo').hasSent(channel)).toBe(false);
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('secret');
+  });
+
+  it('remembers the last 50', () => {
+    const channel = manager.getChannel(0), drafts = createDrafts();
+    for (let i = 0; i < 60; i++) drafts.sent(channel, 'line ' + i);
+    while (drafts.move(channel, -1));
+    expect(drafts.get(channel)).toBe('line 10');
   });
 });

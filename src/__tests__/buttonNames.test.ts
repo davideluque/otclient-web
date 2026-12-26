@@ -59,6 +59,7 @@ describe('button names by position', () => {
     expect(combo('options', 'circle')).toBe('Menu + B');
     expect(gestureLabel('l1R3')).toBe('LB + RS');
     expect(gestureLabel('stickNorth')).toBe('Right stick ↑');
+    expect(buttonName('rstick')).toBe('Right stick');
     expect(hasTouchpad()).toBe(false);
   });
 

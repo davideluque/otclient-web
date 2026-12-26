@@ -3,6 +3,11 @@ type Failure = 'Packet send failed' | 'Malformed packet dropped' | 'Corrupt fram
   | 'Game renderer failed to start' | 'Map expansion failed' | 'Asset loading failed'
   | 'Sprite atlas build failed' | 'Sprite sheet failed to load'
   | 'Game login refused' | 'Account login refused' | 'Connection unavailable';
+/** No report is offered for these: the login page says itself what went wrong, and the rest can be recovered in play. */
+const QUIET: ReadonlySet<Failure> = new Set([
+  'Connection unavailable', 'Account login refused', 'Game login refused', 'Packet send failed',
+  'Malformed packet dropped', 'Map expansion failed', 'Sprite sheet failed to load',
+]);
 type Entry = { level: 'warn' | 'error'; message: string; time: string };
 const entries: Entry[] = [];
 let enabled = false;
@@ -18,9 +23,7 @@ function append(level: Entry['level'], message: string): void {
 
 export function recordFailure(message: Failure): void {
   append('error', message);
-  // One dropped packet, failed map expansion or missing picture can be recovered in play.
-  if (message === 'Malformed packet dropped' || message === 'Map expansion failed'
-    || message === 'Sprite sheet failed to load') return;
+  if (QUIET.has(message)) return;
   pendingFailure = true;
   if (enabled) showFailure();
 }

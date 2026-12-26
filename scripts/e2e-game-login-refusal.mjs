@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
@@ -22,15 +21,10 @@ test('a game-server refusal returns to the login form with its reason', async ({
   await expect(page.getByRole('button', { name: 'Log in' })).toBeEnabled();
   expect(await page.evaluate(() => window.jameraWorld === undefined)).toBe(true);
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('link', { name: 'Save diagnostics' }).click(),
-  ]);
-  const text = await readFile(await download.path(), 'utf8');
+  const text = await page.evaluate(async () => (await import('/src/lib/diagnostics.ts')).diagnosticsText());
   expect(JSON.parse(text)).toContainEqual({ level: 'error', message: 'Game login refused', time: expect.any(String) });
   expect(text).not.toContain('maintenance');
 
-  await page.getByRole('button',{name:'Dismiss diagnostics'}).click();
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
 
   // A fresh login with an admitted account enters the world.

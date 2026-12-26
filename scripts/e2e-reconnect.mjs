@@ -73,15 +73,13 @@ test('login field lifetime across visibility changes, an actual drop, logout and
   expect(await existingPassword()).toBe(false);
 });
 
-test('an unexpected loss offers a report on the recovery screen and reconnect clears it', async ({page}) => {
+test('an unexpected loss shows only its own message, without a report', async ({page}) => {
   const gate = await gateLogins(page);
   await enter(page);
   gate.mode = LIMIT;
   await drop(page);
-  const link = page.locator('.jamera-login').getByRole('link', {name:'Save diagnostics'});
-  await expect(link).toBeVisible();
-  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
-  expect(download.suggestedFilename()).toMatch(/diagnostic/);
+  await expect(lost(page)).toBeVisible();
+  await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
   gate.mode = 'pass';
   await expect(page.locator('.game-menu-btn')).toBeVisible();
   await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);

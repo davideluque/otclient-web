@@ -59,7 +59,7 @@ import {
 } from '../7.6/chatProtocol';
 import { parseAnimatedText, parseCreatureSquare } from '../7.6/effectsProtocol';
 // 8.60-specific.
-import { buildLoginPacket, buildGameLoginPacket, classifyRefusal, readGameChallenge, readQueue } from './loginProtocol';
+import { buildLoginPacket, buildGameLoginPacket, classifyRefusal, LOGIN_BLOCK_MINUTES, readGameChallenge, readQueue } from './loginProtocol';
 import { buildSetSharedExperiencePacket } from './partyProtocol';
 import { parseCreature, parseCreatureOutfit, parseSkull, parseShield } from './creatureParser';
 import {
@@ -145,6 +145,7 @@ export class GameProtocol implements GameProtocolSpec {
       isLoginError,
       readGameLoginRefusal,
       classifyRefusal,
+      blockMinutes: LOGIN_BLOCK_MINUTES,
     };
 
     this.map = {

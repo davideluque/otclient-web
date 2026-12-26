@@ -10,5 +10,7 @@ const TEMPORARY_REFUSALS = [
 ];
 /** The server's per-address limit: more attempts keep it closed (protocol76.cpp:461). */
 const LOGIN_BLOCK = 'Too many connections attempts from this IP. Try again later.';
+/** LoginTimeout in the server's config.lua. */
+export const LOGIN_BLOCK_MINUTES = 1;
 
 export const classifyRefusal = refusalClassifier(TEMPORARY_REFUSALS, LOGIN_BLOCK);

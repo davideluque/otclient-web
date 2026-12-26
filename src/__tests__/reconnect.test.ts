@@ -9,6 +9,7 @@ it('tries at once, then backs off to 15 seconds', () => {
 
 it('puts the proxy close codes in plain words', () => {
   expect(describeClose(1013)).toMatchObject({ refusal: 'later', text: expect.stringContaining('Too many') });
+  expect(describeClose(1013, 'server full, try again soon')?.text).toBe('Server full, try again soon.');
   expect(describeClose(1011)).toMatchObject({ refusal: 'later', text: expect.stringContaining('not available') });
   expect(describeClose(1012)).toMatchObject({ refusal: 'later', text: expect.stringContaining('restarting') });
   expect(describeClose(1008)).toMatchObject({ refusal: 'final' });

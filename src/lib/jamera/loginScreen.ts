@@ -772,7 +772,7 @@ function reconnectText(status: ReconnectStatus, reason: string, character: strin
   const back = `Choose Reconnect to go back to ${character}, or Return to login.`;
   if (status.phase === 'stopped') {
     const progress = status.stopped === 'away' ? 'You were away for a while, so the game did not reconnect by itself.'
-      : status.stopped === 'blocked' ? 'Wait a few minutes before you try again.' : 'Could not reconnect.';
+      : status.stopped === 'blocked' ? 'The game does not try again by itself.' : 'Could not reconnect.';
     return { title, reason: offline ? OFFLINE : reason, progress, hint: back, button: 'Reconnect' };
   }
   const progress = status.phase === 'waiting' && status.seconds > 0

@@ -356,6 +356,8 @@ export interface LoginProtocol {
   readGameLoginRefusal(packet: InputPacket): string | null;
   /** Whether an automatic reconnect may try again after this refusal text. Absent: every refusal is 'final'. */
   classifyRefusal?(message: string): RefusalKind;
+  /** How long a 'blocked' refusal lasts, for a server whose text does not say it. */
+  readonly blockMinutes?: number;
 }
 
 export interface MapProtocol {

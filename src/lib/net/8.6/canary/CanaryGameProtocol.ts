@@ -1,6 +1,6 @@
 import type { PacketDispatcher } from '../../common/PacketDispatcher';
 import type {
-  ActionsProtocol, ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, EffectsProtocol, GameProtocol as GameProtocolSpec, MapProtocol,
+  ActionsProtocol, ChatChannelInfo, ChatProtocol, ChoiceWindowProtocol, CreatureProtocol, EffectsProtocol, GameProtocol as GameProtocolSpec, LoginProtocol, MapProtocol,
   PlayerProtocol, ProtocolConfig, QuestProtocol, ShopProtocol, TextWindowProtocol,
 } from '../../common/types';
 import { GameProtocol } from '../GameProtocol';
@@ -9,6 +9,7 @@ import { createMapReaders } from '../mapParser';
 import { buildChoiceAnswer, parseChoiceWindow } from './choiceWindowProtocol';
 import { useCoins } from './coins';
 import { parseCreature, parseCreatureOutfit } from './creatureParser';
+import { parseLoginResponse } from './loginProtocol';
 import { CanaryClientOp, CanaryServerOp } from './opcodes';
 import { parseOutfitWindow } from './outfitProtocol';
 import { parsePlayerStats } from './playerProtocol';
@@ -32,6 +33,7 @@ const FIRST_PLAYER = 0x10000000, FIRST_MONSTER = 0x50000001, FIRST_NPC = 0x80000
 export class CanaryGameProtocol extends GameProtocol {
   override readonly serverOpcodes = CanaryServerOp;
   override readonly clientOpcodes = CanaryClientOp;
+  declare readonly login: LoginProtocol;
   declare readonly actions: ActionsProtocol;
   declare readonly map: MapProtocol;
   declare readonly creature: CreatureProtocol;
@@ -52,6 +54,7 @@ export class CanaryGameProtocol extends GameProtocol {
   constructor(config: Partial<ProtocolConfig> = {}) {
     super({ pingRequest: CanaryClientOp.AskPing, ...config });
     // `declare` makes no field, so what the 8.60 protocol made is still here.
+    this.login = { ...this.login, parseLoginResponse };
     this.map = { ...this.map, ...mapReaders, parseDescription: parseMapDescription };
     this.creature = {
       ...this.creature,

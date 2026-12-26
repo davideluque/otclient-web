@@ -163,12 +163,12 @@ export class GameClient {
       this.handleLoginResponse(packet);
     });
 
-    this.loginConn.setCloseHandler((code) => {
+    this.loginConn.setCloseHandler((code, reason) => {
       // Login sockets normally close after delivering the list. Only an
       // earlier close strands the form waiting for a reply that cannot arrive.
       if (this.state !== 'logging_in') return;
       recordFailure('Connection unavailable');
-      this.fail(describeClose(code) ?? { text: 'Login connection closed. Please retry.' });
+      this.fail(describeClose(code, reason) ?? { text: 'Login connection closed. Please retry.' });
     });
     this.loginConn.setErrorHandler(() => {
       if (this.state === 'logging_in') recordFailure('Connection unavailable');
@@ -256,10 +256,10 @@ export class GameClient {
       }
     });
 
-    this.gameConn.setCloseHandler((code) => {
+    this.gameConn.setCloseHandler((code, reason) => {
       const admissionFailed = this.state === 'entering_game';
       // A kick message explains more than the close that follows it.
-      this.lastFailure ??= describeClose(code) ?? LOST;
+      this.lastFailure ??= describeClose(code, reason) ?? LOST;
       if (admissionFailed) this.events.onLoginError?.(this.lastFailure.text);
       this.setState('disconnected');
       if (admissionFailed) recordFailure('Connection unavailable');
@@ -439,7 +439,10 @@ export class GameClient {
   }
 
   private refuse(text: string): void {
-    this.fail({ text, refusal: this.protocol.login.classifyRefusal?.(text) ?? 'final' });
+    const { classifyRefusal, blockMinutes } = this.protocol.login;
+    const refusal = classifyRefusal?.(text) ?? 'final';
+    const wait = refusal === 'blocked' && blockMinutes ? ` Wait ${blockMinutes} minute${blockMinutes === 1 ? '' : 's'}.` : '';
+    this.fail({ text: text + wait, refusal });
   }
 
   /**

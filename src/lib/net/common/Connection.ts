@@ -19,7 +19,7 @@ export class Connection {
   private readonly frameMode: FrameMode;
   private codec: FrameCodec;
   private onPacket: PacketHandler | null = null;
-  private onClose: ((code: number) => void) | null = null;
+  private onClose: ((code: number, reason: string) => void) | null = null;
   private onError: ((err: string) => void) | null = null;
   private onControl: ((text: string) => void) | null = null;
   private receiveBuffer = new Uint8Array(0);
@@ -40,8 +40,8 @@ export class Connection {
     this.onPacket = handler;
   }
 
-  /** `handler` gets the WebSocket close code (1006 when the link just broke). */
-  setCloseHandler(handler: (code: number) => void): void {
+  /** `handler` gets the WebSocket close code (1006 when the link just broke) and reason. */
+  setCloseHandler(handler: (code: number, reason: string) => void): void {
     this.onClose = handler;
   }
 
@@ -116,7 +116,7 @@ export class Connection {
         this.ws = null;
         this.receiveBuffer = new Uint8Array(0);
         if (event.code) debugConsole?.info(`[net] closed: ${event.code} ${event.reason}`);
-        this.onClose?.(event.code);
+        this.onClose?.(event.code, event.reason);
       };
 
       ws.onmessage = (event: MessageEvent) => {

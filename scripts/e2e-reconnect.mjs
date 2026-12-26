@@ -30,7 +30,7 @@ async function gateLogins(page) {
   });
   return gate;
 }
-const LIMIT = { code: 1013, reason: 'limit reached' };
+const LIMIT = { code: 1013, reason: 'too many logins, wait a minute' };
 const lost = page => page.getByRole('group', { name: 'Connection lost' });
 const inGame = page => expect(page.locator('.jamera-login')).toBeHidden();
 /** The controller cannot leave the message for its first moment. */
@@ -108,7 +108,7 @@ test('a busy proxy is retried with a countdown and plain words, without storing 
   await enter(page);
   gate.mode = LIMIT;
   await drop(page);
-  await expect(lost(page)).toContainText('Too many connections to the server');
+  await expect(lost(page)).toContainText('Too many logins, wait a minute.');
   await expect(lost(page)).toContainText(/Reconnecting in \d+ s \(attempt [3-9]\)/, {timeout:8000});
   expect(await page.evaluate(() => [localStorage,sessionStorage].every(storage =>
     Object.values(storage).every(value => !value.includes('mock-session-only'))))).toBe(true);

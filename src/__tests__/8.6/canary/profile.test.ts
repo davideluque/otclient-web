@@ -33,6 +33,16 @@ describe('the Canary profile', () => {
     expect(serverStepMs(518, 150, true, plain.creature.diagonalStepCost(0x10000000), plain.creature.stepBeatMs)).toBe(578);
   });
 
+  it('reads a refused account login, which has its own opcode here (ProtocolLogin::disconnectClient)', () => {
+    const text = 'Username or password is not correct.';
+    const reply = protocol.login.parseLoginResponse(read(0x0b, text.length, 0, ...new TextEncoder().encode(text)));
+    expect(reply).toEqual({ message: text });
+    expect(protocol.login.classifyRefusal!(text)).toBe('final');
+    // Everything else is as in 8.60: here one character, 'A' on world 'W'.
+    const list = [0x64, 1, 1, 0, 65, 1, 0, 87, 127, 0, 0, 1, 1, 0, 0, 0];
+    expect(protocol.login.parseLoginResponse(read(...list))).toEqual(plain.login.parseLoginResponse(read(...list)));
+  });
+
   it('reads the quest log and the missions of one quest', () => {
     expect(protocol.quests!.parseLog(read(2, 0, 7, 0, 1, 0, 65, 1, 8, 0, 1, 0, 66, 0)))
       .toEqual([{ id: 7, name: 'A', completed: true }, { id: 8, name: 'B', completed: false }]);

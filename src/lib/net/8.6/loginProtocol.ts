@@ -164,7 +164,9 @@ const TEMPORARY_REFUSALS = [
   // The dropped session is still online.
   'You may only login with one character',
 ];
-/** The brute-force limiter's five-minute block (LoginAttemptLimiter). */
+/** The brute-force limiter's block (LoginAttemptLimiter). */
 const LOGIN_BLOCK = 'Too many failed login attempts. Please try again later.';
+/** bruteForceBlockSeconds, 300 unless the server sets another. */
+export const LOGIN_BLOCK_MINUTES = 5;
 
 export const classifyRefusal = refusalClassifier(TEMPORARY_REFUSALS, LOGIN_BLOCK);

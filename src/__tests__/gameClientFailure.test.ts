@@ -4,7 +4,7 @@ import { GameClient } from '../lib/net/common/GameClient';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { JameraGameProtocol } from '../lib/net/7.6/jamera/JameraGameProtocol';
 import { classifyRefusal } from '../lib/net/8.6/loginProtocol';
-import { DEFAULT_86_CONFIG } from '../lib/net/8.6/GameProtocol';
+import { DEFAULT_86_CONFIG, GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
 
 class FakeSocket {
   static readonly OPEN = 1;
@@ -75,6 +75,38 @@ describe('why the connection ended', () => {
     const plain = await enter(new GameProtocol());
     plain.socket.frame(0x14, ...text('You are already logged in.'));
     expect(plain.client.failure?.refusal).toBe('final');
+  });
+});
+
+describe('too many tries', () => {
+  async function refusedLogin(protocol: GameProtocol) {
+    const events = { onLoginError: vi.fn() }, client = new GameClient('ws://proxy', events, protocol);
+    const attempt = client.login('1', 'mock'), socket = FakeSocket.last;
+    socket.onopen?.();
+    await attempt;
+    return { client, socket, events };
+  }
+
+  it('adds how long the block of the server lasts, which its message leaves out', async () => {
+    const { client, socket, events } = await refusedLogin(new JameraGameProtocol());
+    socket.frame(0x0a, ...text('Too many connections attempts from this IP. Try again later.'));
+    expect(client.failure).toEqual({
+      text: 'Too many connections attempts from this IP. Try again later. Wait 1 minute.', refusal: 'blocked',
+    });
+    expect(events.onLoginError).toHaveBeenCalledWith(client.failure!.text);
+    expect(new Protocol86().login.blockMinutes).toBe(5);
+  });
+
+  it('leaves every other refusal in the words of the server', async () => {
+    const { client, socket } = await refusedLogin(new JameraGameProtocol());
+    socket.frame(0x0a, ...text('Your IP is banished!'));
+    expect(client.failure).toEqual({ text: 'Your IP is banished!', refusal: 'final' });
+  });
+
+  it('shows the wait the proxy names when it turns a login away', async () => {
+    const { client, socket } = await refusedLogin(new GameProtocol());
+    socket.onclose?.({ code: 1013, reason: 'too many logins, wait a minute' });
+    expect(client.failure).toEqual({ text: 'Too many logins, wait a minute.', refusal: 'later' });
   });
 });
 

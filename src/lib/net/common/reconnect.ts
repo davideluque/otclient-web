@@ -25,13 +25,19 @@ export interface ConnectionFailure {
   readonly refusal?: RefusalKind;
 }
 
-/** WebSocket close codes the proxy uses, in plain words; null when the code says nothing useful. */
-export function describeClose(code: number): ConnectionFailure | null {
+/**
+ * WebSocket close codes the proxy uses, in plain words; null when the code says nothing useful.
+ * At a connection limit (1013) the proxy's `reason` is a sentence for the player: it says how long to wait.
+ */
+export function describeClose(code: number, reason = ''): ConnectionFailure | null {
   switch (code) {
     case 1008: return { text: 'The server does not accept connections from this page.', refusal: 'final' };
     case 1011: return { text: 'The game server is not available right now.', refusal: 'later' };
     case 1012: return { text: 'The server is restarting.', refusal: 'later' };
-    case 1013: return { text: 'Too many connections to the server right now.', refusal: 'later' };
+    case 1013: return {
+      text: reason ? `${reason[0].toUpperCase()}${reason.slice(1)}.` : 'Too many connections to the server right now.',
+      refusal: 'later',
+    };
     default: return null;
   }
 }

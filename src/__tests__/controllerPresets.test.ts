@@ -97,6 +97,17 @@ it('never puts the hotkeys of one preset under the name of another when the stor
   }
 });
 
+it('keeps what another tab saved for the same character', () => {
+  const here = start(), there = start();
+  there.put(0, 'exori'); there.presets.add();
+  here.presets.savedElsewhere('jamera.controllerPresets:main:other');
+  expect(here.presets.names()).toEqual(['Hunting']);
+  here.presets.savedElsewhere(PRESETS);
+  here.put(1, 'exura');
+  const after = start();
+  expect([after.presets.names(), after.words[0], after.words[1]]).toEqual([['Hunting', 'Boss'], 'exori', 'exura']);
+});
+
 it('does not need the place where hotkeys were saved before', () => {
   const t = start();
   t.put(0, 'exori', true); t.put(1, 'action:next-preset');

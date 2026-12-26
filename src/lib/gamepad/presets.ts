@@ -72,6 +72,8 @@ export function createPresets(words: string[], repeat: boolean[]) {
   load();
   return {
     load, save, names,
+    /** Another tab saved these presets: what it wrote is newer, and saving the ones from here would undo it. */
+    savedElsewhere(changed: string | null): void { if (changed === keyOf(key, who)) load(who); },
     get active() { return active; },
     use(index: number): void { if (index !== active && list[index]) { list[active] = { name: list[active].name, ...now() }; use(index); } },
     next(): void { this.use((active + 1) % list.length); },

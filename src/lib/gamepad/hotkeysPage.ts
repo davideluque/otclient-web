@@ -237,7 +237,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   /** The mark is on something else on the page: Square and Triangle must not change the chosen button from there. */
   const elsewhere = () => {
     const at = document.activeElement;
-    return !!at && el.contains(at) && !side.contains(at) && !at.classList.contains('pad-spot');
+    return !!at && el.contains(at) && !at.closest('.pad-card, .pad-spot');
   };
   const edgeInFocus = () => (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined;
   const onSet = () => !!document.activeElement?.classList.contains('pad-set');

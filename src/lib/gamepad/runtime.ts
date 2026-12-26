@@ -108,6 +108,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     document.dispatchEvent(new Event('pad-input-changed'));
     options.inputChanged?.(pad);
   }, tv, window, escapeOfPad, { fixed: fixedPad, used: pad => { tookOver = pad; markPlaying(); if (!pad) reset(); } });
+  const otherTab = (event: StorageEvent) => presets.savedElsewhere(event.key);
+  window.addEventListener('storage', otherTab);
   const stopPlayStyle = onPlayStyle(() => { markPlaying(); input.refresh(); });
   // The press that loaded controller support is pad use, even if it was released before the first frame.
   if (options.firstPad !== undefined) input.padUsed();
@@ -978,6 +980,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('storage', otherTab);
       window.removeEventListener('focus', focus);
       clearTimeout(backTimer);
       document.removeEventListener('webOSRelaunch', relaunch);

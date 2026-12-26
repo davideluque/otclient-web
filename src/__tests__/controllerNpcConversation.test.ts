@@ -74,7 +74,7 @@ describe('createNpcSettle', () => {
 });
 
 describe('the NPC conversation panel', () => {
-  function open(distance: { value: number | null } = {value:1}, shop: {owner: string | null; unnamed?: boolean} = {owner:null}) {
+  function open(distance: { value: number | null } = {value:1}, shop: {owner: string | null; unnamed?: boolean} = {owner:null}, withoutShop = new Set<string>(), opened = new Set<string>()) {
     const said: string[] = [];
     let heard: ((line: HeardLine) => void) | null = null;
     const ended = vi.fn();
@@ -85,7 +85,7 @@ describe('the NPC conversation panel', () => {
       listen: listener => { heard = listener; return unlisten; },
       distance: () => distance.value,
       shopOpen: () => shop.owner !== null || shop.unnamed === true, shopOwner: () => shop.owner,
-      ended, closed,
+      ended, closed: () => { said.push('(closed)'); closed(); }, withoutShop, hasOpenedShop: name => opened.has(name),
     });
     const button = (label: string) => [...talk.el.querySelectorAll('button')].find(b => b.textContent === label);
     const hear = (line: HeardLine) => heard?.(line);
@@ -102,7 +102,7 @@ describe('the NPC conversation panel', () => {
     t.button('trade')!.focus();
     hint('Say').click();
     hint('Bye').click();
-    expect(t.said).toEqual(['hi', 'trade', 'bye']);
+    expect(t.said).toEqual(['hi', 'trade', '(closed)', 'bye']); // The chat shows the goodbye, so it comes after the window.
     expect(t.closed).toHaveBeenCalled();
   });
 
@@ -124,10 +124,10 @@ describe('the NPC conversation panel', () => {
     t.hear({senderName:'Sam', text:'Hello, I can {travel} you to wherever you want, just tell me your {destination}'});
     t.button('destination')?.click();
     t.hear({senderName:'Sam', text:'Here are the destinations: {classiccity}, {ice}, {sandstone}, {timberport}'});
-    expect(t.labels()).toEqual(['classiccity', 'ice', 'sandstone', 'timberport', 'trade']);
+    expect(t.labels()).toEqual(['classiccity', 'ice', 'sandstone', 'timberport']);
     t.button('ice')?.click();
     t.hear({senderName:'Sam', text:'Do you want to travel to {ice} for {150} gold?'});
-    expect(t.labels()).toEqual(['yes', 'no', 'trade']);
+    expect(t.labels()).toEqual(['yes', 'no']);
     expect(document.activeElement?.textContent).toBe('yes');
     (document.activeElement as HTMLElement).click();
     expect(t.said).toEqual(['hi', 'destination', 'ice', 'yes']);
@@ -159,6 +159,76 @@ describe('the NPC conversation panel', () => {
     expect(t.labels()).toEqual(['sewers']);
   });
 
+  it.each(['Welcome on board, Bob. Where can I {sail} you today?', 'Greetings, traveller Bob. Where do you want me to {fly} you?',
+    'If you need a {passage}, let me know.'])('offers no trade to someone who takes you places: %s', text => {
+    const t = open();
+    t.hear({senderName:'Sam', text});
+    expect(t.labels()).not.toContain('trade');
+  });
+
+  it('drops it when the NPC says nothing to it, and remembers that the next time', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000), known = new Set<string>();
+    const t = open(undefined, undefined, known);
+    t.hear({senderName:'Sam', text:'Greetings, Bob.'});
+    t.button('trade')!.click();
+    clock.mockReturnValue(3900);
+    t.talk.update();
+    expect(t.labels()).toEqual(['trade']);
+    clock.mockReturnValue(4000);
+    t.talk.update();
+    expect(t.labels()).toEqual([]);
+    t.press('back');
+    expect(open(undefined, undefined, known).labels()).toEqual([]);
+    clock.mockRestore();
+  });
+
+  it('keeps it once this NPC has opened a shop, whatever it says or does not say', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000), known = new Set<string>(), opened = new Set<string>();
+    const shop: {owner: string | null} = {owner:null};
+    const t = open(undefined, shop, known, opened);
+    t.button('trade')!.click();
+    shop.owner = 'Sam'; opened.add('Sam'); t.talk.update();
+    shop.owner = null; t.talk.update();
+    t.hear({senderName:'Sam', text:'Thank you, come back whenever you need something else.'});
+    clock.mockReturnValue(9000); t.talk.update();
+    expect(t.labels()).toEqual(['trade']);
+    t.press('back');
+    const again = open(undefined, shop, known, opened);
+    again.hear({senderName:'Sam', text:'Looking for a passage or some fish, Bob?'});
+    expect(again.labels()).toContain('trade');
+    clock.mockRestore();
+  });
+
+  it('learns it from a shop that opened and closed between two frames', () => {
+    const opened = new Set<string>(), t = open(undefined, undefined, undefined, opened);
+    t.hear({senderName:'Sam', text:'Hello!'});
+    t.button('trade')!.click();
+    opened.add('Sam');
+    t.hear({senderName:'Sam', text:'Just browse through my wares.'});
+    expect(t.labels()).toEqual(['trade']);
+  });
+
+  it('waits for an answer to trade also when the greeting comes late, or another question follows', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const t = open();
+    t.button('trade')!.click();
+    t.hear({senderName:'Sam', text:'Hello! Ask me about {rats}.'});
+    clock.mockReturnValue(4100); t.talk.update();
+    expect(t.labels()).toEqual([]);
+    clock.mockRestore();
+  });
+
+  it('puts the answer to the next question under that question after a shop opened without a word', () => {
+    const shop: {owner: string | null} = {owner:null}, t = open(undefined, shop, undefined, new Set(['Sam']));
+    t.hear({senderName:'Sam', text:'Hello! Ask me about {bags}.'});
+    t.button('trade')!.click();
+    shop.owner = 'Sam'; t.talk.update(); shop.owner = null; t.talk.update();
+    t.button('bags')!.click();
+    t.hear({senderName:'Sam', text:'They carry {bread}.'});
+    expect(t.log().slice(-2)).toEqual(['You: bags', 'Sam: They carry bread.']);
+    expect(t.labels()).toEqual(['bread', 'trade']);
+  });
+
   it('a late greeting does not put its words over the answer to the next phrase', () => {
     const t = open();
     t.button('trade')?.click();
@@ -187,6 +257,19 @@ describe('the NPC conversation panel', () => {
     expect(t.said).toEqual(['hi', 'oi']);
     expect(t.selected()).toBeUndefined(); // the NPC has not answered yet
     expect(t.talk.el.isConnected).toBe(true);
+  });
+
+  it('knows a trade typed in capital letters', () => {
+    const t = open();
+    t.hear({senderName:'Sam', text:'Ask me about {rats}.'});
+    t.press('triangle');
+    const keyboard = document.querySelector<HTMLElement>('.pad-keyboard')!;
+    const key = (label: string) => [...keyboard.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === label)!.click();
+    key('Shift'); for (const letter of 'TRADE') key(letter);
+    key('Done');
+    expect(t.said).toEqual(['hi', 'TRADE']);
+    t.hear({senderName:'Sam', text:'I know nothing of that.'});
+    expect(t.labels()).toEqual(['rats']);
   });
 
   it('a press right after new answers appear picks nothing unseen', () => {
@@ -304,7 +387,7 @@ describe('the NPC conversation panel', () => {
     t.talk.update();
     expect(t.talk.el.isConnected).toBe(false);
     expect(t.ended).toHaveBeenCalledWith('Sam is too far away to talk.');
-    expect(t.said).toEqual(['hi']);
+    expect(t.said).toEqual(['hi', '(closed)']);
     const gone = open({value:null});
     gone.talk.update();
     expect(gone.talk.el.isConnected).toBe(false);

@@ -162,7 +162,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     return { channel, isDefault: channel.id === DEFAULT_CHANNEL_ID };
   };
   const asHeard = (a: ChatMessage, b: ChatMessage) => (a.order ?? 0) - (b.order ?? 0) || a.timestamp - b.timestamp;
-  /** The newest `max` lines for this place, with the server's own whatever tab is open. NPCs are heard with Default. */
+  /** The newest `max` lines for this place, with the server's own whatever tab is open. The talk with NPCs is heard with Default, which has a copy of what the player said aloud. */
   const newest = (open: Channel, max: number, newsAge = Infinity): ChatMessage[] => {
     const { channel, isDefault } = talk(open), found: ChatMessage[] = [];
     const add = (messages: readonly ChatMessage[] = [], wanted: (msg: ChatMessage) => boolean = () => true) => {
@@ -172,7 +172,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
     };
     add(channel.messages);
     add(opts.chatManager.getChannel(SERVER_LOG_CHANNEL_ID)?.messages, msg => isDefault || age(msg) < newsAge);
-    if (isDefault) add(opts.chatManager.getChannel(NPC_CHANNEL_ID)?.messages, msg => msg.fromNpc === true);
+    if (isDefault) add(opts.chatManager.getChannel(NPC_CHANNEL_ID)?.messages, msg => !msg.toNpc);
     return found.reverse().sort(asHeard);
   };
   const latest = (channel: Channel): ChatMessage[] => newest(channel, STAY_MAX).slice(-STAY_MAX);

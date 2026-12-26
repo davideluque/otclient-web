@@ -1,4 +1,4 @@
-import { isBanker, npcAnswers, npcTextNodes } from '../chat/npcKeywords';
+import { isBanker, npcAnswers, npcTextNodes, offersPassage } from '../chat/npcKeywords';
 import { keepInView, showHints, watchFade, type PadInputDetail } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
 import { closeDialog, dialog } from './focus';
@@ -24,6 +24,10 @@ export interface ConversationHost {
    * server shows the last one.
    */
   shopOwner?(): string | null;
+  /** NPCs that opened no shop when asked, by name: kept from one conversation to the next. */
+  withoutShop?: Set<string>;
+  /** Has this NPC's shop been open? Then it trades, whatever it says or does not say. */
+  hasOpenedShop?(name: string): boolean;
   /** The conversation ended without ○ (the NPC walked away). */
   ended?(reason: string): void;
   /** Runs once when the conversation is over, however it ended. */
@@ -51,7 +55,7 @@ const SETTLE_MS = 250;
  * the bottom. Opening it says `hi`. The words the NPC marks become the
  * answers. Once it has replied the first one is selected, never "trade"
  * (#774). The right stick scrolls what was said, ○ says `bye` and closes, △
- * types; the NPC walking away closes it. While the NPC's shop is open the panel hides,
+ * types; walking away closes it without a word. While the NPC's shop is open the panel hides,
  * and it comes back when the shop closes.
  */
 export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Conversation {
@@ -87,7 +91,10 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
   panel.onClose(watchFade(answers));
   let closed = false;
   let hiddenForShop = false;
-  let trades = true;
+  const withoutShop = host.withoutShop ?? new Set<string>();
+  const trades = () => !withoutShop.has(npc.name) || host.hasOpenedShop?.(npc.name) === true;
+  /** When the player asked to trade, until the NPC answers: one without a shop may stay silent. */
+  let askedTrade: number | null = null;
   let banks = false;
   /** The player's last phrase, and what the NPC has said since. */
   let phrase = '';
@@ -117,9 +124,16 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     while (log.childElementCount > MAX_LINES) log.firstElementChild?.remove();
     if (following) toNewest();
     else if (row.className === 'npc') news.hidden = false;
+    keepSize();
   }
   function toNewest() {
     log.scrollTop = log.scrollHeight;
+  }
+  /** The window grows with what it shows and stays that big, so nothing jumps back and forth (#774). */
+  function keepSize() {
+    if (panel.el.hidden) return;
+    const sizes = [panel.el.offsetWidth, log.offsetHeight, answers.offsetHeight]; // All read before the first change.
+    ['--talk-width', '--log-height', '--answers-height'].forEach((name, i) => panel.el.style.setProperty(name, sizes[i] + 'px'));
   }
   log.addEventListener('scroll', () => {
     if (panel.el.hidden) return;
@@ -132,6 +146,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     if (closed) return;
     host.say(text);
     phrase = text;
+    if (asksTrade()) askedTrade = performance.now();
     heardSince = [];
     replied = moved = false;
     picked = null;
@@ -146,24 +161,30 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     const now = performance.now();
     waiting = waiting.filter(own => now - own.at < REPLY_MS);
     banks ||= isBanker(text);
+    if (phrase === 'hi' && offersPassage(text)) withoutShop.add(npc.name);
     const row = line(name, text, false);
     const forLast = waiting.length <= 1;
     show(row, waiting.length > 1 ? waiting[0].row : undefined);
     waiting.shift();
     // It answered "trade" with words only.
-    if (phrase === 'trade' && !waiting.length && !host.shopOpen?.()) trades = false;
+    if (asksTrade() && !waiting.length && !host.shopOpen?.()) noShop();
     // The late answer to an earlier phrase: the player has moved on from its words.
     if (!forLast) return;
     heardSince.push(text);
     replied = true;
     offer();
   }
+  const asksTrade = () => phrase.toLowerCase() === 'trade';
+  function noShop() {
+    askedTrade = null;
+    withoutShop.add(npc.name);
+  }
   const unlisten = host.listen?.(heard => { if (heard.senderName === npc.name) hear(heard.text); });
 
   function offer() {
-    let words = npcAnswers(heardSince, phrase, trades, banks);
+    let words = npcAnswers(heardSince, phrase, trades(), banks);
     // No new words to answer with: the last ones still work, but for a trade it refused.
-    if (!words.length) words = offered.filter(word => trades || word.toLowerCase() !== 'trade');
+    if (!words.length || !heardSince.length && offered.length) words = offered.filter(word => trades() || word.toLowerCase() !== 'trade');
     if (words.join('\n') !== offered.join('\n')) {
       offered = words;
       answers.replaceChildren();
@@ -177,6 +198,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
       moved = false;
     }
     select();
+    keepSize();
   }
   answers.addEventListener('focusin', event => {
     if (selecting) return;
@@ -194,8 +216,8 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     if (button) keepInView(answers, button);
   }
   function bye() {
-    say('bye');
-    close();
+    close(); // First, so the chat shows both goodbyes: this window no longer does.
+    host.say('bye');
   }
   function type() {
     const field = document.createElement('input');
@@ -262,12 +284,17 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
       if (shop !== hiddenForShop) {
         hiddenForShop = shop;
         panel.el.hidden = shop;
-        if (shop) trades = true;
+        if (shop) {
+          askedTrade = null;
+          withoutShop.delete(npc.name);
+          waiting = []; // The shop is the answer, also without a word.
+        }
         else {
           if (following) toNewest();
           offer();
         }
       }
+      if (askedTrade !== null && performance.now() - askedTrade >= REPLY_MS) { noShop(); offer(); }
     },
     close,
   };

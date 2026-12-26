@@ -19,6 +19,8 @@ export interface NpcShopHost {
   isOpen(): boolean;
   /** Whose shop is open, or null when none is or the server does not say (8.60). */
   owner(): string | null;
+  /** Has a shop of this name opened since the login? */
+  hasOpened(name: string): boolean;
   close(): void;
 }
 import { gestureLabel, gestureNames } from './gestures';
@@ -141,6 +143,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
     shop?: NpcShopHost; quiet?: (names: string[] | null) => void} | null = null;
   let conversation: Conversation | null = null;
+  /** NPCs that opened no shop when asked, by name: they stay in mind until the page is loaded again. */
+  const withoutShop = new Set<string>();
   let inventoryHost: InventoryHost | null = null;
   let inventory: InventoryScreen | null = null;
   /** Aims an item that "Use with…" armed, from whichever pane. */
@@ -228,6 +232,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     conversation = openNpcConversation(npc, {
       say: options.sayToNpc ?? say,
       listen: chatWorld?.listen,
+      withoutShop,
+      hasOpenedShop: name => chatWorld?.shop?.hasOpened(name) === true,
       shopOpen: () => chatWorld?.shop?.isOpen() === true,
       shopOwner: () => chatWorld?.shop?.owner() ?? null,
       distance: id => {

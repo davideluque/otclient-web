@@ -101,9 +101,16 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
     expect(t.binding.manager.getChannel(DEFAULT_CHANNEL_ID)?.unread).toBe(0);
     t.says('Ann', 'hey');
     expect(t.binding.manager.getChannel(DEFAULT_CHANNEL_ID)?.unread).toBe(1);
+    t.binding.manager.setQuietSpeakers(['Sam', 'Trinity']); // Their window shows it.
+    t.binding.manager.recordOwnToNpc('balance');
+    expect(glanceText()).not.toContain('balance');
+    t.binding.manager.setQuietSpeakers(null);
     t.binding.manager.recordOwnToNpc('bye');
-    expect(t.lines(NPC_CHANNEL_ID)).toEqual(['Hello!', 'trade', 'bye']);
-    expect(glanceText()).not.toContain('bye');
+    t.says('Sam', 'Good bye.');
+    expect(t.lines(NPC_CHANNEL_ID)).toEqual(['Hello!', 'trade', 'balance', 'bye', 'Good bye.']);
+    t.binding.manager.setActiveChannel(DEFAULT_CHANNEL_ID);
+    const rows = [...document.querySelectorAll('.chat-glance-stack .text')].map(el => el.textContent).reverse();
+    expect(rows).toEqual(['hey', 'bye', 'Good bye.']); // Each goodbye once.
     t.binding.destroy();
   });
 

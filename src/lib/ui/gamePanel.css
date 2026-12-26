@@ -9,6 +9,7 @@
   --gp-key-edge:#8d7a5a; --gp-shadow:0 4px 14px rgba(0,0,0,.55);
   --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
   --gp-u:1px; --gp-fade:3em;
+  --glance-left:20px; --glance-width:min(32vw,410px);
 }
 html.tv-layout {
   --gp-u:calc(100vw / 1280);
@@ -17,6 +18,14 @@ html.tv-layout {
 }
 html.tv-layout[data-tv-text-size="1"] { --gp-u:calc(100vw / 1420) }
 html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
+/* Interface size on a computer: Large is the TV's size, Medium between that and Small. Each is larger than the one before in every window. */
+@media (min-width:900px) and (min-height:500px) {
+  html.tv-layout[data-ui-size] { --text-k:1 }
+  html.tv-layout[data-ui-size][data-tv-text-size="2"] { --text-k:1.11 }
+  html.tv-layout[data-ui-size][data-tv-text-size="3"] { --text-k:1.22 }
+  html.tv-layout[data-ui-size=medium][data-ui-size] { --gp-u:calc(max(1.07px,100vw / 1560) * var(--text-k)) }
+  html.tv-layout[data-ui-size=large][data-ui-size] { --gp-u:calc(max(1.15px,100vw / 1420) * var(--text-k)) }
+}
 /* Big screen chosen on a phone: in a panel, a share of so small a page would be unreadable. */
 @media (max-width:899px), (max-height:499px) {
   .tv-layout .gp-panel, .tv-layout .skill-pane, .tv-layout .battle-list, .tv-layout .tv-button-guide { --gp-u:1px }
@@ -40,6 +49,7 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 .gp-close { align-self:center; margin-left:calc(16*var(--gp-u)); width:36px; height:36px; padding:0;
   background:var(--gp-raised); border:1px solid var(--gp-frame); border-radius:3px }
 .pad-input .gp-close { display:none }
+html[data-ui-size].pad-input .gp-close { display:block; visibility:hidden }
 
 .gp-tabs { display:flex; align-items:center; flex:none; margin-top:calc(6*var(--gp-u)); border-bottom:1px solid var(--gp-divider) }
 .gp-tabs button { flex:1; min-height:calc(42*var(--gp-u)); padding:0; background:none; border:0;
@@ -81,6 +91,9 @@ html.tv-layout[data-tv-text-size="3"] { --gp-u:calc(100vw / 1160) }
 .gp-hints span:not(.gp-key) { margin-right:calc(22*var(--gp-u)) }
 .gp-hints span:not(.gp-key):last-child { margin-right:0 }
 html:not(.pad-input) .gp-hints { display:none }
+/* Where the player can change between controller and mouse, a panel keeps the room of what only one of them needs: nothing jumps. */
+html[data-ui-size].pad-active .gp-hints, html[data-ui-size] .login-panel .gp-hints { display:flex; min-height:calc(28*var(--gp-u)) }
+html[data-ui-size]:not(.pad-input) .gp-hints { visibility:hidden !important }
 /* One line of hints on the screen: that of the panel in front. */
 .tv-modal-open .gp-hints { visibility:hidden }
 .tv-modal-open [data-pad-top] .gp-hints { visibility:visible }
@@ -105,7 +118,8 @@ html:not(.pad-input) .gp-hints { display:none }
 /* A pressed button keeps showing it while it is also the selected one. */
 .gp-panel .gp-button[aria-pressed=true]:focus, .pad-active .gp-panel .gp-button[aria-pressed=true]:focus { background:var(--gp-key-edge) }
 .gp-field { box-sizing:border-box; min-height:44px; padding:0 calc(12*var(--gp-u)); background:var(--gp-sunken); border:2px solid var(--gp-frame); border-radius:3px; color:var(--gp-text); font:inherit }
-.pad-input .gp-touch { display:none }
+.pad-input:not([data-ui-size]) .gp-touch { display:none }
+.pad-input[data-ui-size] .gp-touch { visibility:hidden }
 
 /* Buttons and fields do not take over the font of the pane they are in. */
 .battle-list button, .spell-customizer button { font-family:inherit; font-weight:inherit }

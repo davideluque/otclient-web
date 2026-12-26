@@ -12,6 +12,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   const paths = [];
   page.on('request', r => paths.push(new URL(r.url()).pathname));
   await page.setViewportSize({width:1920,height:1080});
+  await page.addInitScript(() => localStorage.setItem('jamera.display.size','small'));
   await page.addInitScript(fakeController);
   await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, xbox);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
@@ -42,8 +43,8 @@ test('a pad pressed on a computer loads controller support with its own button n
   await expect(page.locator('.controller-hud')).toBeVisible();
   await expect(page.locator('.controller-hud li').first()).toHaveText(/^A /);
   await expect(page.locator('.controller-hud li').nth(4)).toHaveText(/^RB /);
-  // A large window with the controller in use takes the big-screen layout, without TV margins.
-  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  // The controller changes who plays, never the size, and adds no TV margins.
+  await expect(page.locator('html.pad-input:not(.tv-layout)')).toHaveCount(1);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--game-inset-left').trim())).toBe('0px');
 
   // Menu opens the game menu, whose button guide uses Xbox names.
@@ -55,27 +56,27 @@ test('a pad pressed on a computer loads controller support with its own button n
   await tap(page,9);
   await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
 
-  // A slight touch of the mouse keeps the layout; clear movement returns to the desktop.
+  // A slight touch of the mouse leaves the controller in use; clear movement takes over.
   await page.mouse.move(600,500);
   await page.mouse.move(610,505);
-  await expect(page.locator('html.tv-layout')).toHaveCount(1);
+  await expect(page.locator('html.pad-input')).toHaveCount(1);
   await page.mouse.move(900,700,{steps:4});
-  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await expect(page.locator('html.pad-input')).toHaveCount(0);
   await expect(page.locator('.controller-hud')).toBeHidden();
   // The pad brings it back, and the world was not lost on the way.
   await tap(page,1);
-  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await expect(page.locator('html.pad-input:not(.tv-layout)')).toHaveCount(1);
   await expect(page.locator('.hud')).toBeVisible();
-  // Holding a shoulder while using the mouse does not pull the layout back.
+  // Holding a shoulder while using the mouse does not take it back.
   await page.evaluate(() => { window.testPad.buttons[4].pressed = true; window.testPad.buttons[4].value = 1; });
   await page.mouse.move(300,300,{steps:4});
-  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await expect(page.locator('html.pad-input')).toHaveCount(0);
   await page.waitForTimeout(300);
-  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await expect(page.locator('html.pad-input')).toHaveCount(0);
   await page.evaluate(() => { window.testPad.buttons[4].pressed = false; window.testPad.buttons[4].value = 0; });
   // Unplugging on a computer: keyboard and mouse, no blocking dialog.
   await tap(page,1);
-  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await expect(page.locator('html.pad-input:not(.tv-layout)')).toHaveCount(1);
   await page.evaluate(() => { window.testPad.connected = false; });
   await expect(page.locator('html.pad-input')).toHaveCount(0);
   await expect(page.locator('html.tv-layout')).toHaveCount(0);
@@ -87,7 +88,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   await page.evaluate(() => { window.testPad.connected = true; });
   await tap(page,1);
   await expect(gone).toHaveCount(0);
-  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await expect(page.locator('html.pad-input:not(.tv-layout)')).toHaveCount(1);
   await page.evaluate(() => { window.testPad.connected = false; });
   await expect(gone).toBeVisible();
   // Escape closes the panel in front, and the note goes with that key as well.
@@ -109,6 +110,7 @@ test('a pad pressed on a computer loads controller support with its own button n
 
 test('a pad that connects without a press (stick drift) loads support but leaves the desktop look', async ({page}) => {
   await page.setViewportSize({width:1920,height:1080});
+  await page.addInitScript(() => localStorage.setItem('jamera.display.size','small'));
   await page.addInitScript(fakeController);
   await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, xbox);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
@@ -131,13 +133,14 @@ test('a pad that connects without a press (stick drift) loads support but leaves
   await expect(page.locator('.controller-hud')).toBeHidden();
   // A real press from the pad switches to it.
   await tap(page,0);
-  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
+  await expect(page.locator('html.pad-input:not(.tv-layout)')).toHaveCount(1);
   await expect(page.locator('.controller-hud li').first()).toHaveText(/^A /);
 });
 
 // #852: a browser reports a controller only after its first button press.
 test('the TV login asks for a button press, then names the buttons of the controller it found', async ({page}) => {
   await page.setViewportSize({width:1920,height:1080});
+  await page.addInitScript(() => localStorage.setItem('jamera.display.size','small'));
   await page.addInitScript(fakeController);
   await page.addInitScript(() => { window.testPad.connected = false; });
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));

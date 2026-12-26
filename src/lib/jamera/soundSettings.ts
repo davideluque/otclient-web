@@ -1,5 +1,5 @@
 import type { WirePosition } from '../net/common/types';
-import type { Explained, ExplainedSettingsEntry, SettingsFact, SettingsSlider } from '../settingsPane';
+import type { Explained, ExplainedSettingsEntry, SettingsFact, SettingsSlider, SettingsToggle } from '../settingsPane';
 import { createSoundOutput, volumeKnown } from './soundOutput';
 import { showStorageNotice } from '../storageNotice';
 import type { startMusic } from '../audio/player';
@@ -9,7 +9,7 @@ const defaultVolume = 12;
 
 export function bindSoundSettings(tv: boolean, position: () => WirePosition | null, world: () => string, refresh = () => {},
   controller: boolean | (() => boolean) = tv) {
-  const values = {music: defaultVolume, effects: 0, mute: !tv};
+  const values = {music: defaultVolume, effects: 0, mute: false};
   const validVolume = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
   try {
@@ -75,15 +75,18 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
   const volume: Explained<SettingsSlider> = {
     kind: 'slider', section: 'Sound', group: 'Music', label: 'Music volume', min: 0, max: 100, unit: '%', defaultValue: defaultVolume, obvious: true,
     get: () => values.music,
-    set(value) { values.music = value; save(); },
+    // Who moves it wants to hear it, so it also switches the music on.
+    set(value) { values.music = value; if (value) values.mute = false; save(); },
+  };
+  /** The login page offers it too. */
+  const music: Explained<SettingsToggle> = {
+    kind: 'toggle', section: 'Sound', group: 'Music', label: 'Play music', defaultValue: true,
+    hint: 'It changes with the place you are in.',
+    get: () => !values.mute,
+    set(enabled) { values.mute = !enabled; save(); },
   };
   const entries: ExplainedSettingsEntry[] = [
-    {
-      kind: 'toggle', section: 'Sound', group: 'Music', label: 'Play music', defaultValue: tv,
-      hint: 'It changes with the place you are in.',
-      get: () => !values.mute,
-      set(enabled) { values.mute = !enabled; save(); },
-    },
+    music,
     volume,
     {
       kind: 'slider', section: 'Sound', group: 'Sound effects', label: 'Effects volume', min: 0, max: 100, unit: '%', defaultValue: 0,
@@ -94,5 +97,5 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     },
   ];
   void update();
-  return {entries, nowPlaying, destroy() { disposed = true; generation++; stop(); }};
+  return {entries, music, nowPlaying, destroy() { disposed = true; generation++; stop(); }};
 }

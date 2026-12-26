@@ -43,7 +43,7 @@ This does steps 1 to 3 below and is safe to run again at any time:
 The same command for this computer's browser, for example with the computer on the TV by cable. It uses the same `.env.tv.local` and SSH tunnel, needs neither the TV nor `HOST_IP`, and leaves the firewall alone, because only this computer can reach the page.
 
 - It opens **http://localhost:8180**. With a second server (`OT2_HOST`, below) that is the one you play on.
-- On the login page, switch on **TV size** if you sit far away, and **Full screen**. TV size is remembered.
+- On the login page, open the cog and choose **Interface size → Large** if you sit far away. **Full screen** is next to it. The size is remembered.
 - Use Chrome or Edge: there, one press of Escape does not end full screen.
 - While `tv:play` runs you can open the same address as well.
 - `npm run play -- --no-launch` only prints the address.

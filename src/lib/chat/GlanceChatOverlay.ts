@@ -107,7 +107,7 @@ function ensureStyles(): void {
       flex-wrap: wrap; max-height: calc(9.1em + 32 * var(--gp-u)); overflow: hidden; contain: layout paint;
     }
     /* Room for the line that says what R3 does (gamepad/hud.css), also while it is empty: the chat never jumps. */
-    .tv-layout.pad-input .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + max(26px, 34 * var(--gp-u)) + 10 * var(--gp-u)); }
+    .tv-layout.pad-input .chat-glance-stack, .tv-layout[data-ui-size] .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + max(26px, 34 * var(--gp-u)) + 10 * var(--gp-u)); }
     .tv-layout .chat-glance-stack:empty { display: none; }
     /* Play goes on under a panel, but its lines would stick out from behind it. */
     .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }

@@ -18,22 +18,26 @@ const isFull = page => page.evaluate(() => !!document.fullscreenElement);
 
 // A computer on the TV by cable, with a controller: the choice of size stays, and no button of the pad leaves full screen.
 for (const [width, height] of [[1280,720], [1920,1080]]) {
-  test('TV size and full screen from the login page stay on through a game with the controller at ' + width, async ({page}, info) => {
+  test('the size and full screen from the login page stay on through a game with the controller at ' + width, async ({page}, info) => {
     await page.setViewportSize({width,height});
     await page.addInitScript(fakeController);
     await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, dualSense);
     for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
     const address = '/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
     await page.goto(address);
-    const size = on => page.getByRole('button',{name:'TV size: ' + on,exact:true}), big = page.locator('html.tv-layout');
-    await size('Off').click();
+    const big = page.locator('html.tv-layout'), settings = page.getByRole('dialog',{name:'Settings',exact:true});
+    const size = async name => {
+      await page.getByRole('button',{name:'Settings',exact:true}).click();
+      await settings.getByRole('button',{name,exact:true}).click();
+      await settings.getByRole('button',{name:'Done',exact:true}).click();
+      await expect(settings).toBeHidden();
+    };
+    await size('Small');
+    await expect(big).toHaveCount(0);
+    await size('Large');
     await expect(big).toHaveCount(1);
     await page.reload();
-    await expect(size('On')).toBeVisible();
     await expect(big).toHaveCount(1);
-    await size('On').click();
-    await expect(big).toHaveCount(0);
-    await size('Off').click();
     // The corner stays clear of the login panel and inside the window.
     const panel = await page.locator('.login-panel').boundingBox(), corner = await page.locator('.login-corner').boundingBox();
     expect(corner.x).toBeGreaterThan(panel.x + panel.width);
@@ -72,7 +76,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.evaluate(() => { const b = window.testPad.buttons[1]; b.pressed = false; b.value = 0; });
     await expect(menu).toHaveCount(0);
     expect(await isFull(page)).toBe(true);
-    // Nothing of the mouse view comes back while a key is used: TV size is on.
+    // Nothing of the mouse view comes back while a key is used: the size is chosen.
     await page.keyboard.press('ArrowLeft');
     await expect(big).toHaveCount(1);
 

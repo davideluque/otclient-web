@@ -69,6 +69,10 @@ html.arranging .jamera-login { opacity:0 }
 .gp-panel.login-settings { position:absolute; z-index:20; right:0; bottom:calc(100% + 10*var(--gp-u)); width:max-content; max-width:calc(100vw - 24*var(--px)) }
 .login-setting:not([hidden]) { display:flex; align-items:center; margin-bottom:calc(8*var(--gp-u)) }
 .login-setting > span { flex:1; margin-right:calc(20*var(--gp-u)); white-space:nowrap }
+/* A long choice stands below its name, in as many lines as it needs. */
+.login-setting.many { flex-wrap:wrap; max-width:calc(620*var(--gp-u)) }
+.login-setting.many > span { flex:0 0 100%; margin:0 0 calc(6*var(--gp-u)) }
+.login-setting.many .gp-button { flex:0 1 auto; margin:0 calc(6*var(--gp-u)) calc(6*var(--gp-u)) 0 }
 /* The choice in use looks the same here and in the game's Settings. */
 .login-corner .login-setting .gp-button[aria-pressed=true], .pad-active .login-corner .login-setting .gp-button[aria-pressed=true] { border-color:var(--gp-key-edge); background:var(--gp-key-edge); color:#fff }
 .login-corner .login-setting .gp-button[aria-pressed=true]:focus, .pad-active .login-corner .login-setting .gp-button[aria-pressed=true]:focus { border-color:var(--gp-selected) }
@@ -85,6 +89,7 @@ html.arranging .jamera-login { opacity:0 }
   .login-setting { flex-wrap:wrap }
   .login-setting > span { flex:0 0 100%; margin:0 0 calc(6*var(--gp-u)) }
   .login-setting .gp-button { flex:1 1 0; min-width:0; padding:0 calc(4*var(--px)) }
+  .login-setting.many .gp-button { flex:1 1 auto; padding:0 calc(8*var(--px)) }
 }
 .login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 .login-row:focus small { color:#cfd9e6 }

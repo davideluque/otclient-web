@@ -112,7 +112,7 @@ html:not(.pad-input) .tv-button-guide { display:none }
 .tv-modal-open .controller-hud { visibility:hidden }
 /* The controller's buttons take the place of the touch buttons, at every size. A small window keeps them: that may be a phone. */
 @media (min-width:900px) and (min-height:500px) {
-  .pad-input .joystick, .pad-input .spell-bar, .pad-input .chat-open-btn, .pad-input .combat-modes { display:none !important }
+  .pad-input:not(.own-joystick) .joystick, .pad-input .spell-bar, .pad-input .chat-open-btn, .pad-input .combat-modes { display:none !important }
 }
 /* Not display:none, which would start a running cooldown sweep from its beginning on the way back. */
 html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }

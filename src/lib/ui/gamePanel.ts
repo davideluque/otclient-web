@@ -26,6 +26,15 @@ export function padInput(): boolean {
   return document.documentElement.classList.contains('pad-input');
 }
 
+/**
+ * The controller is the input really used last. It differs from padInput() only while the player
+ * fixed the look (playStyle.ts): what a press or click does asks this, what is drawn asks padInput().
+ */
+export function padUsed(): boolean {
+  const used = document.documentElement.dataset.padUsed;
+  return used === undefined ? padInput() : used === '1';
+}
+
 export function keyBadge(name: string): HTMLElement {
   const key = document.createElement('span');
   key.className = name.length === 1 ? 'gp-key round' : 'gp-key';

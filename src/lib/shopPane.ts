@@ -10,7 +10,7 @@ import type { ShopItem } from './net/common/types';
 import type { OpenShop } from './shop';
 import { makeDraggable } from './draggable';
 import {
-  keepInView, keyBadge, onPadChange, padHas, padInput, showHints, stepAmount, updateFade, type PadInputDetail, type PanelButtonName,
+  keepInView, keyBadge, onPadChange, padHas, padInput, padUsed, showHints, stepAmount, updateFade, type PadInputDetail, type PanelButtonName,
 } from './ui/gamePanel';
 
 export type ShopSide = 'buy' | 'sell';
@@ -359,7 +359,7 @@ export function createShopPane(
     draw();
     reveal();
     // The server's news may come while the player stands on Buy or Sell: they stay there.
-    if (standing) tabOf(side).focus(); else if (padInput()) list.focus();
+    if (standing) tabOf(side).focus(); else if (padUsed()) list.focus();
   }
 
   const stopPad = onPadChange(() => { if (shop) draw(); });

@@ -26,7 +26,7 @@ import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad,
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
-import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
+import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { hasOwnBindings, loadBindings, loadLootButton, loadRepeatSlots, saveBindings, saveLootButton, saveRepeatSlots, starterBindings, VOCATION_LEVEL } from './bindings';
 import { createControllerHUD, type HudState } from './hud';
 import { followInput, padUseEdges } from './inputSource';
@@ -43,6 +43,7 @@ import { parseHotkey, withName } from '../hotkey';
 import type { Vocation } from '../spells';
 import { gestureBinding, openPadLayout } from './padLayout';
 import { createHoldRing, type HoldHint } from './holdRing';
+import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
 import { createSpellSetsTip } from './spellSetsTip';
 import { createAttackTip } from './attackTip';
@@ -86,24 +87,29 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let id: string | null = null;
   let profile: Profile | null = null;
   let controllerPaused = false;
-  /** A pad is there, works and is the input in use. `pad-input` alone also covers a TV with only its remote. */
+  /**
+   * A pad is there, works and is the input in use. `pad-input` alone also covers a TV with only its remote,
+   * and a look the player fixed: without a press on the pad the buttons for a mouse or finger stay.
+   */
   function markPlaying() {
-    document.documentElement.classList.toggle('pad-playing', input.pad && id !== null && profile !== null && !controllerPaused);
+    const root = document.documentElement;
+    if (tv || fixedPad() === null) delete root.dataset.padUsed; else root.dataset.padUsed = input.used ? '1' : '0';
+    root.classList.toggle('pad-playing', input.used && id !== null && profile !== null && !controllerPaused);
   }
   /** The controller just took over from the mouse or keyboard. */
   let tookOver = false;
   const input = followInput(pad => {
-    tookOver = pad;
     document.documentElement.classList.toggle('pad-input', pad);
     markPlaying();
     // Open panels follow now: this same press may already move or select in them.
     document.dispatchEvent(new Event('pad-input-changed'));
-    if (!pad) reset();
     options.inputChanged?.(pad);
-  }, tv, window, escapeOfPad);
+  }, tv, window, escapeOfPad, { fixed: fixedPad, used: pad => { tookOver = pad; markPlaying(); if (!pad) reset(); } });
+  const stopPlayStyle = onPlayStyle(() => { markPlaying(); input.refresh(); });
   // The press that loaded controller support is pad use, even if it was released before the first frame.
   if (options.firstPad !== undefined) input.padUsed();
   document.documentElement.classList.toggle('pad-input', input.pad);
+  markPlaying();
   const hint = document.createElement('p');
   hint.textContent = typeof navigator.getGamepads === 'function'
     ? 'Press any button on your controller.'
@@ -145,7 +151,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     aim?.update();
     moving?.update();
     if (aimDone && !aim && !aimAt?.interactions.useWithArmed) { const done = aimDone; aimDone = null; done(); }
-    if (aim || !aimAt?.interactions.useWithArmed || !input.pad || currentScope()) return;
+    if (aim || !aimAt?.interactions.useWithArmed || !input.used || currentScope()) return;
     const { root, world, interactions } = aimAt;
     const item = interactions.useWithItem;
     aim = openUseWithAim(root, world, interactions, {
@@ -335,7 +341,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (scope?.contains(guideLine) || !own) drawGuide();
       guide.hidden = own || !!card;
       document.documentElement.classList.toggle('tv-modal-open', !!scope);
-      if (scope && padInput()) focusStart(scope);
+      if (scope && padUsed()) focusStart(scope);
     }
     return scope;
   }
@@ -475,7 +481,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (rescue) showRescue();
     }
     // On a computer, no active pad means keyboard and mouse, even if it vanished before its first frame.
-    if (!pad && !switching && !tv && input.pad) input.padLeft();
+    if (!pad && !switching && !tv) input.padLeft();
     // Only a new press asks again, not the one that was held to cancel.
     const down = pad ? rawButtons(pad) : [];
     if (retryOnPress && down.some(button => !wasDown.includes(button))) startCalibration();
@@ -934,18 +940,19 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     get buttonNames(): FamilyChoice { return familyChoice(); },
     setButtonNames(choice: FamilyChoice) { setFamilyChoice(choice); },
     buttonName,
-    /** The controller is the input used last (always on a TV). */
-    get padInput() { return input.pad; },
+    /** The controller is the input used last (always on a TV), whatever look the player chose. */
+    get padUsed() { return input.used; },
     /** A pane was opened (with its close) or closed from the menu. */
-    paneToggled(close: (() => void) | null) { closeNewPane = input.pad ? close : null; paneMenu = currentScope(); },
+    paneToggled(close: (() => void) | null) { closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
     /** The buttons that step through the targets, while the pad is in use. */
     targetKeys() { return input.pad ? { previous: buttonFor('action:previous', words, gestures), next: buttonFor('action:next', words, gestures) } : null; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
     showSpellTip() { spellTip.showAgain(); attackTip.showAgain(); },
     useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester,
     destroy() {
-      leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
+      leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); stopPlayStyle(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
+      delete document.documentElement.dataset.padUsed;
       document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);

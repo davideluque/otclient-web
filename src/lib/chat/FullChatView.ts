@@ -1,4 +1,4 @@
-import { keyBadge, onPadChange, padHas, padInput, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
+import { keyBadge, onPadChange, padHas, padInput, padUsed, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import { buildMessageRow, makeSpan } from './chatDom';
 import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
@@ -166,7 +166,7 @@ export function createFullChatView(
     nameEl.value = '';
     card.classList.add('naming');
     draw();
-    if (padInput()) nameEl.dispatchEvent(new CustomEvent('pad-write', { bubbles: true, detail: stopNaming }));
+    if (padUsed()) nameEl.dispatchEvent(new CustomEvent('pad-write', { bubbles: true, detail: stopNaming }));
     else nameEl.focus();
   };
   const startPrivate = (): void => {

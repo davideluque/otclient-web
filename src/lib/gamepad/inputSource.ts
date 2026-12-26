@@ -8,24 +8,42 @@ export const MOUSE_TRAVEL_PX = 48;
 export const MOUSE_WINDOW_MS = 400;
 
 export interface InputFollower {
+  /** The screen shows the controller's buttons and hints. */
   readonly pad: boolean;
+  /** The controller is the input really used last, whatever the screen shows. */
+  readonly used: boolean;
   /** A new pad press or stick push: the controller is in use. */
   padUsed(): void;
   /** The pad was unplugged: back to keyboard and mouse (a TV keeps the controller look). */
   padLeft(): void;
+  /** The player chose how the screen looks (playStyle.ts). */
+  refresh(): void;
   destroy(): void;
 }
 
-/** `fromPad`: a key that another program sends for a controller's button. */
+/**
+ * `fromPad`: a key that another program sends for a controller's button.
+ * `fixed`: the look the player chose, or null to follow the input.
+ * `used`: the input really in use changed, whatever the screen shows.
+ */
 export function followInput(onChange: (pad: boolean) => void, tv: boolean, target: Window = window,
-  fromPad: (e: KeyboardEvent) => boolean = () => false): InputFollower {
+  fromPad: (e: KeyboardEvent) => boolean = () => false,
+  { fixed = () => null, used }: { fixed?: () => boolean | null; used?: (pad: boolean) => void } = {}): InputFollower {
   let pad = tv;
+  let shown = tv || (fixed() ?? pad);
   let travel = 0, since = 0, lastX = NaN, lastY = NaN;
   function set(next: boolean) {
     if (tv || next === pad) return;
     pad = next;
     travel = 0;
-    onChange(pad);
+    used?.(pad);
+    refresh();
+  }
+  function refresh() {
+    const next = tv || (fixed() ?? pad);
+    if (next === shown) return;
+    shown = next;
+    onChange(shown);
   }
   function pointer(e: PointerEvent) {
     if (e.type === 'pointerdown') { set(false); return; }
@@ -46,9 +64,11 @@ export function followInput(onChange: (pad: boolean) => void, tv: boolean, targe
     target.addEventListener('wheel', wheel, {capture: true, passive: true});
   }
   return {
-    get pad() { return pad; },
+    get pad() { return shown; },
+    get used() { return pad; },
     padUsed() { lastX = NaN; set(true); },
     padLeft() { set(false); },
+    refresh,
     destroy() {
       target.removeEventListener('pointerdown', pointer, true);
       target.removeEventListener('pointermove', pointer, true);

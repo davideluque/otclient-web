@@ -1,6 +1,6 @@
 html.tv-layout {font-size:min(var(--size)*(12px + .5vw),1.8vw,3.2vh);--hud-u:var(--gp-u)}
 /* Touch controls give way only to a controller in use (#707). */
-.tv-layout.pad-input .joystick,.tv-layout.pad-input .spell-bar,.tv-layout.pad-input .chat-open-btn {display:none!important}
+.tv-layout.pad-input:not(.own-joystick) .joystick,.tv-layout.pad-input .spell-bar,.tv-layout.pad-input .chat-open-btn {display:none!important}
 /* Level, life, mana and experience stay in view (#775): over every dimmed screen, and each large panel starts
    below them. --below-status is their lower edge, --panel-room what is left above the bottom margin. */
 html.tv-layout {

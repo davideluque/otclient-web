@@ -1,5 +1,5 @@
 import { validBinding } from './bindings';
-import { turnBindings, defaultGestures, gestureNames, type Gesture, type GestureBindings } from './gestures';
+import { turnBindings, defaultGestures, gestureNames, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
 
 /** Pressing the right stick for the next target was a setting, with buttons of its own. Who had it on keeps those buttons, as own choices in Hotkeys. */
 const classicKey = 'jamera.classicSticks';
@@ -23,6 +23,24 @@ export function loadGestures(): GestureBindings {
     } catch { /* Nothing was changed. */ }
   }
   return bindings;
+}
+/**
+ * Hotkeys on buttons that cannot have one of their own any more: a tap on L1 or L2, and L1 + a stick press (#966), from
+ * the standard sticks and from the classic ones. They stay in storage: each character moves them to a free button at
+ * its own first login (presets.ts, `settle`).
+ */
+export function goneButtons(): string[] {
+  const found = new Set<string>();
+  for (const from of [key, oldKey, beforeKey]) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(from) ?? 'null') as Record<string, Partial<GestureBinding> | undefined> | null;
+      for (const name of ['l1L3', 'l1R3', 'l1', 'l2']) for (const one of [saved?.[name]?.press, saved?.[name]?.hold]) {
+        // A turn works on a stick or a click only, and the right stick has it already.
+        if (validBinding(one) && !turnBindings.some(turn => turn.id === one)) found.add(one!);
+      }
+    } catch { /* The other one may be readable. */ }
+  }
+  return [...found];
 }
 function read(classic: boolean): GestureBindings {
   const bindings = defaultGestures(classic);

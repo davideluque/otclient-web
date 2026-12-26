@@ -2,7 +2,9 @@ import { createDevice, normalize, rawButtons, consumeProfileReset, forgetProfile
 import type { Direction } from '../player';
 import type { MapTileItem, WalkDirection } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { gesturesSavedElsewhere, loadGestures, saveGestures } from './gesturePreferences';
+import { gesturesSavedElsewhere, goneButtons, loadGestures, saveGestures } from './gesturePreferences';
+import { hotkeyName } from './hotkeyArt';
+import { showPopup } from '../ui/popup';
 import { createLooting, type Looting } from './looting';
 import { createLootRow } from './lootRow';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
@@ -24,7 +26,7 @@ export interface NpcShopHost {
   close(): void;
 }
 import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere } from './gestures';
-import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames } from './buttonNames';
+import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotCombo, slotNames } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
@@ -129,7 +131,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let owner: HotkeyOwner | null = null;
   let vocation: Vocation | null = null;
   /** In this session: a beginner was seen, and the player was told about the vocation. */
-  let levelSeen = false, toldVocation = false;
+  let levelSeen = false, toldVocation = false, levelKnown = false;
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
@@ -451,6 +453,35 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
+  function beginner(level: number): string | null {
+    const starter = owner && starterBindings();
+    if (!starter) return null;
+    if (level < VOCATION_LEVEL) {
+      if (levelSeen || hasOwnBindings(owner!.id)) return null;
+      levelSeen = true;
+      words.splice(0, words.length, ...starter);
+      presets.begin();
+      return null;
+    }
+    if (toldVocation) return null;
+    toldVocation = true;
+    return words.every((word, i) => word === starter[i])
+      ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
+  }
+  /**
+   * Hotkeys on buttons that are gone move to free ones, and the player hears it once (#966). It waits for the level,
+   * and for the controller: a browser shows it only after a press, and without it the buttons have no names.
+   */
+  function settleHotkeys(): void {
+    if (!combat || !levelKnown) return;
+    const news = presets.settle(goneButtons(), binding => gestureNames.some(name => gestureThere(name, name.startsWith('l1'), name.startsWith('l2')) && (gestures[name].press === binding || gestures[name].hold === binding)));
+    if (!news) return;
+    const name = (binding: string) => hotkeyName(binding) || binding;
+    const lines = news.moved.map(({ binding, slot }) => name(binding) + ' is now on ' + slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length) + '.');
+    if (news.without.length) lines.push(news.without.map(name).join(', ') + (news.without.length > 1 ? ' have' : ' has') + ' no button now. Put it on one in Hotkeys.');
+    if (news.others) lines.push('Your other presets changed too: see Hotkeys.');
+    showPopup(lines.join(' '), { title: 'Some hotkeys have a new button', ms: 12000 });
+  }
   function nextPreset(now: number) {
     const several = presets.names().length > 1;
     presets.next();
@@ -460,6 +491,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
+    settleHotkeys();
     editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
       // Without a controller there is nothing to test or to forget.
@@ -484,6 +516,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const hadPad = id !== null;
       id = pad?.id ?? null;
       setDetectedPad(id);
+      if (pad) settleHotkeys();
       deviceChanged();
       hint.hidden = id !== null;
       stopWizard();
@@ -881,24 +914,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      * can cast. Hotkeys never change by themselves after that: the text says when there are better ones (#909).
      */
     level(level: number): string | null {
-      const starter = owner && starterBindings();
-      if (!starter) return null;
-      if (level < VOCATION_LEVEL) {
-        if (levelSeen || hasOwnBindings(owner!.id)) return null;
-        levelSeen = true;
-        words.splice(0, words.length, ...starter);
-        presets.save();
-        return null;
-      }
-      if (toldVocation) return null;
-      toldVocation = true;
-      return words.every((word, i) => word === starter[i])
-        ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
+      const text = beginner(level);
+      levelKnown = true;
+      if (id !== null) settleHotkeys();
+      return text;
     },
     /** `who`: whose hotkeys to use. */
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
       owner = who;
-      levelSeen = toldVocation = false;
+      levelSeen = toldVocation = levelKnown = false;
       vocation = loadVocation(who);
       presets.load(who?.id);
       lootButton = loadLootButton(who?.id);

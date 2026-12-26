@@ -36,8 +36,8 @@ it('cancels an armed hold across a menu change, modifier change or disconnect', 
   frame(150,['l3'],[0,0],false);
   expect(frame(800,['l3'])).toEqual([]);
   expect(frame(820)).toEqual([]);
-  frame(1000,['l3']);
-  expect(frame(1100,['l1','l3'])).toEqual([]);
+  frame(1000,['create']);
+  expect(frame(1100,['l2','create'])).toEqual([]); // L2 + Create is another hotkey than Create.
   expect(frame(2000)).toEqual([]);
   // First snapshot of the next controller is gated by mapFrame's transition.
   const reconnected = driver().frame;

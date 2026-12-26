@@ -61,10 +61,10 @@ it('retries an opted-in cast until release and disarms on layer, mode or device 
   frame(null); expect(frame(['cross'],'game',1200).actions).toEqual([]);
 });
 
-it('opens the list of controls on L1 + Create once and releases movement', () => {
+it('opens the inventory on L1 + Create once and releases movement', () => {
   const frame = driver();
   frame([]);
-  expect(frame(['l1','create','up']).actions).toEqual(['sheet']);
+  expect(frame(['l1','create','up']).actions).toEqual(['inventory']);
   expect(frame(['l1','create']).actions).toEqual([]);
 });
 

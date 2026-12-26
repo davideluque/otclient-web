@@ -100,6 +100,11 @@ html.computer [data-pad-dialog].pad-hotkeys > .gp-hints { display:flex; min-heig
 .pad-card .gp-button { background:var(--gp-surface) }
 .pad-side .gp-button .gp-key { margin-right:calc(8*var(--hk)) }
 html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
+/* A hotkey whose button is gone, to be put on the chosen one. */
+.gp-panel .pad-without { position:absolute; left:0; top:calc(350*var(--hk)); width:calc(205*var(--hk)); padding:calc(4*var(--hk)) calc(10*var(--hk)); background:var(--gp-raised); border:2px dashed var(--gp-key-edge); border-radius:3px; text-align:left }
+.pad-without small, .pad-without b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pad-without small { color:var(--gp-soft) }
+.gp-panel .pad-without:focus { border:2px solid var(--gp-selected); background:var(--gp-selected-fill) }
 .pad-more { margin-top:calc(8*var(--hk)) }
 .gp-panel .pad-more .gp-button { min-height:calc(34*var(--hk)); margin-top:0; background:none; border-color:transparent; border-bottom-color:var(--gp-divider); border-radius:0 }
 .gp-panel .pad-more .gp-button:focus { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
@@ -139,6 +144,7 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
   .pad-spot { position:static; flex:0 0 50%; flex-direction:row !important; width:50% !important; text-align:left }
   .pad-spot .pad-spot-art { margin:0 8px 0 0 !important }
   .pad-column { width:auto; margin:8px 0 0 }
+  .gp-panel .pad-without { position:static; flex:1 0 100%; width:100%; margin-top:8px }
   .pad-card { min-height:0 }
 }
 

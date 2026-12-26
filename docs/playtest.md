@@ -52,7 +52,7 @@ npm run playtest:report -- path/to/results.jsonl
 | `fastwalk` | Each step of another creature whose next move arrived before 70% of the computed step time: computed step time, time between the two arrivals, creature speed, ground speed of the tile left and entered, diagonal, early moves in a row and moves queued. At most one every 2 s, with a count of the ones skipped. |
 | `follow` | Each run of steps the server walked you without a move from the client (following or chasing): steps, glide time, and the longest and mean standing time between glides. |
 | `items` | Your verdict only: Use on food, Open on a bag in the backpack, tapping the equipped backpack slot. |
-| `hud` (TV) | Your verdict only. Add the best HUD size to the reply, for example `/pt hud ok 2`. |
+| `hud` (TV) | Your verdict only. Add the best interface size to the reply, for example `/pt hud ok medium`. |
 | `diaglink` (TV) | Play five minutes with chat and minimap open. Count unexpected diagnostics links, then save a report in Settings → Advanced. |
 | `flee` (TV) | With chase on, target a monster and walk away at least two tiles. Report successful escapes out of three and whether selecting another target restores chase. |
 | `music` (TV) | With an audible licensed test track, try a pad button, then remote OK. Record which unlocks music, memory at 0 and 30 minutes, and FPS before and during a mood change. |

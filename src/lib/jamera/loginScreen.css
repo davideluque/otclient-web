@@ -31,13 +31,13 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-panel p, .login-panel .status, .login-panel .error { font-weight:500; line-height:1.3; white-space:pre-line }
 .login-label { margin:calc(6*var(--gp-u)) 0 calc(3*var(--gp-u)); color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 /* Under 16px, iOS Safari zooms the page into the field and stays there. */
-.login-panel .gp-field { width:100%; min-height:max(44px,calc(46*var(--gp-u))); font-size:max(16px,calc(22*var(--gp-u))) }
+.login-panel .gp-field { width:100%; min-height:max(44*var(--px),46*var(--gp-u)); font-size:max(16*var(--px),22*var(--gp-u)) }
 .login-panel .gp-field:focus, .login-panel .gp-field.pad-field-ring { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
 .login-panel .gp-field[type=number] { -moz-appearance:textfield; appearance:textfield }
 .login-panel .gp-field::-webkit-inner-spin-button { display:none }
 .login-panel .gp-field::placeholder { color:transparent }
 .login-panel form > .gp-button { margin-top:calc(12*var(--gp-u)) }
-.login-panel .gp-button { min-height:max(44px,calc(46*var(--gp-u))) }
+.login-panel .gp-button { min-height:max(44*var(--px),46*var(--gp-u)) }
 .login-panel .gp-button:disabled { opacity:1; color:var(--gp-soft) }
 
 .login-remember { display:flex; align-items:center; margin-top:calc(10*var(--gp-u)); padding:calc(5*var(--gp-u)) calc(8*var(--gp-u)); border:2px solid transparent; border-radius:3px; cursor:pointer }
@@ -50,26 +50,27 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-remember input:checked::after { left:auto; right:calc(4*var(--gp-u)); background:#fff }
 .login-note { margin:calc(4*var(--gp-u)) calc(8*var(--gp-u)) 0; color:var(--gp-soft); font-size:calc(18*var(--gp-u)) }
 
-.login-panel .login-row { display:flex; align-items:center; flex:none; box-sizing:border-box; width:100%; min-height:max(44px,calc(54*var(--gp-u))); padding:calc(4*var(--gp-u)) calc(12*var(--gp-u));
+.login-panel .login-row { display:flex; align-items:center; flex:none; box-sizing:border-box; width:100%; min-height:max(44*var(--px),54*var(--gp-u)); padding:calc(4*var(--gp-u)) calc(12*var(--gp-u));
   background:none; border:2px solid transparent; border-bottom:1px solid var(--gp-divider); border-radius:0; text-align:left }
 .login-panel .login-row:hover { background:var(--gp-raised) }
 .login-panel .login-row:focus { outline:none !important; background:var(--gp-selected-fill); border:2px solid var(--gp-selected); border-radius:3px; color:#fff }
 /* How the game is shown: a quiet corner, away from the login. */
-.login-corner { position:absolute; right:calc(24*var(--gp-u)); bottom:calc(24*var(--gp-u)); display:flex }
-.login-corner .gp-button { margin-left:calc(8*var(--gp-u)); min-height:max(40px,calc(42*var(--gp-u))); padding:0 calc(14*var(--gp-u)); color:var(--gp-text); font:500 calc(18*var(--gp-u))/1.2 var(--gp-font); cursor:pointer }
+.login-corner { position:absolute; right:max(24*var(--gp-u),var(--game-inset-right,0px)); bottom:max(24*var(--gp-u),var(--game-inset-bottom,0px)); display:flex }
+.login-corner .gp-button { margin-left:calc(8*var(--gp-u)); min-height:max(40*var(--px),42*var(--gp-u)); padding:0 calc(14*var(--gp-u)); color:var(--gp-text); font:500 calc(18*var(--gp-u))/1.2 var(--gp-font); cursor:pointer }
 .login-corner .gp-button:hover { background:var(--gp-key-edge) }
 .login-corner .gp-button:focus, .pad-active .login-corner .gp-button:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
 .login-corner .gp-button[data-role=server] { color:var(--gp-soft); background:rgba(10,16,28,.6) }
 /* The cog and its few settings, which open above it. */
-.login-corner .login-cog { width:max(40px,calc(42*var(--gp-u))); padding:0 }
+.login-corner .login-cog { width:max(40*var(--px),42*var(--gp-u)); padding:0 }
 .login-cog svg { display:block; width:60%; margin:auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-.gp-panel.login-settings { position:absolute; z-index:20; right:0; bottom:calc(100% + 10*var(--gp-u)); width:max-content; max-width:calc(100vw - 24px) }
-.login-setting { display:flex; align-items:center; margin-bottom:calc(8*var(--gp-u)) }
+.gp-panel.login-settings { position:absolute; z-index:20; right:0; bottom:calc(100% + 10*var(--gp-u)); width:max-content; max-width:calc(100vw - 24*var(--px)) }
+.login-setting:not([hidden]) { display:flex; align-items:center; margin-bottom:calc(8*var(--gp-u)) }
 .login-setting > span { flex:1; margin-right:calc(20*var(--gp-u)); white-space:nowrap }
 /* The choice in use looks the same here and in the game's Settings. */
 .login-corner .login-setting .gp-button[aria-pressed=true], .pad-active .login-corner .login-setting .gp-button[aria-pressed=true] { border-color:var(--gp-key-edge); background:var(--gp-key-edge); color:#fff }
 .login-corner .login-setting .gp-button[aria-pressed=true]:focus, .pad-active .login-corner .login-setting .gp-button[aria-pressed=true]:focus { border-color:var(--gp-selected) }
-.login-settings > .gp-button { margin-top:calc(4*var(--gp-u)) }
+.login-corner .login-settings > .gp-button { margin:calc(4*var(--gp-u)) 0 0 }
+.login-corner .login-setting > span + .gp-button { margin-left:0 }
 /* A small window has no quiet corner: the server and the cog stay, below the panel. */
 @media (max-width:959px), (max-height:539px) {
   .login-corner { position:static; margin-top:calc(10*var(--gp-u)) }
@@ -80,13 +81,13 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 @media (max-width:479px) {
   .login-setting { flex-wrap:wrap }
   .login-setting > span { flex:0 0 100%; margin:0 0 calc(6*var(--gp-u)) }
-  .login-setting .gp-button { flex:1 1 0; min-width:0; padding:0 4px }
+  .login-setting .gp-button { flex:1 1 0; min-width:0; padding:0 calc(4*var(--px)) }
 }
 .login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 .login-row:focus small { color:#cfd9e6 }
 /* Below the characters, side by side: a long list leaves no room for two rows. */
 .login-leave { display:flex; margin-top:calc(8*var(--gp-u)) }
-.login-panel .login-leave .login-row { flex:1; width:auto; min-height:max(44px,calc(46*var(--gp-u))); border-bottom-color:transparent; color:var(--gp-soft); font-weight:500 }
+.login-panel .login-leave .login-row { flex:1; width:auto; min-height:max(44*var(--px),46*var(--gp-u)); border-bottom-color:transparent; color:var(--gp-soft); font-weight:500 }
 .login-panel .login-leave .login-row:focus { border-bottom-color:var(--gp-selected); color:#fff }
 
 /* A plain shape of our own; the outfit from the game files covers it. */
@@ -101,7 +102,7 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .characters .motd { margin:0 0 calc(8*var(--gp-u)); overflow:hidden; max-height:3.9em; color:var(--gp-soft); font-weight:500; white-space:pre-line }
 
 .login-panel .status:empty, .login-panel .error:empty { display:none }
-.login-panel .status { padding:calc(6*var(--gp-u)) 0; font-size:calc(22*var(--gp-u)) }
+.login-panel .status { padding:calc(6*var(--gp-u)) 0; font-size:max(16*var(--px),22*var(--gp-u)) }
 .login-panel .error { margin-top:calc(8*var(--gp-u)); color:var(--gp-danger) }
 .jamera-login.busy .status::before { content:''; display:inline-block; box-sizing:border-box; width:calc(22*var(--gp-u)); height:calc(22*var(--gp-u)); margin-right:calc(12*var(--gp-u)); vertical-align:middle;
   border:calc(3*var(--gp-u)) solid var(--gp-divider); border-top-color:var(--gp-selected); border-radius:50%; animation:login-turn 1s linear infinite }
@@ -117,10 +118,10 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .jamera-login > [data-diagnostic-report] { margin-top:calc(10*var(--gp-u)) }
 
 @media (max-width:899px) {
-  .jamera-login { align-items:center; padding:max(16px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom)) }
-  .jamera-login > h1 { font-size:56px }
+  .jamera-login { align-items:center; padding:max(16*var(--px),env(safe-area-inset-top)) calc(12*var(--px)) max(16*var(--px),env(safe-area-inset-bottom)) }
+  .jamera-login > h1 { font-size:calc(56*var(--px)) }
 }
 @media (max-height:499px) {
-  .jamera-login { padding-top:8px }
-  .jamera-login > h1 { margin-bottom:4px; font-size:34px }
+  .jamera-login { padding-top:calc(8*var(--px)) }
+  .jamera-login > h1 { margin-bottom:calc(4*var(--px)); font-size:calc(34*var(--px)) }
 }

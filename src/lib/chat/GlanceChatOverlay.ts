@@ -37,7 +37,7 @@ function ensureStyles(): void {
     .chat-glance-stack {
       position: fixed; z-index: 19; pointer-events: auto;
       display: flex; flex-direction: column-reverse; /* The newest line comes first. */
-      max-width: min(58vw, 280px);
+      max-width: min(58vw, 280*var(--px));
       font-family: system-ui, sans-serif; font-size: 0.72rem;
       user-select: none;
     }
@@ -45,55 +45,55 @@ function ensureStyles(): void {
     .chat-glance-stack > * + * { margin-bottom: 3px; }
     @media (orientation: portrait) {
       .chat-glance-stack {
-        left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-        bottom: calc(148px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
+        left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+        bottom: calc(148*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       }
     }
     @media (orientation: landscape) {
       .chat-glance-stack {
-        left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-        top: calc(52px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
+        left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+        top: calc(52*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px)));
         bottom: auto;
       }
       /* Below the condition icons, beside the minimap. */
       .hud-has-facts .chat-glance-stack {
-        left: calc(104px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-        top: calc(118px + var(--game-inset-top, env(safe-area-inset-top, 0px)));
+        left: calc(104*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+        top: calc(118*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px)));
       }
     }
     .chat-glance-msg {
       background: rgba(0,0,0,0.55); color: #e8e8e8;
-      border-radius: 8px; padding: 4px 8px; line-height: 1.35;
+      border-radius: calc(8*var(--px)); padding: calc(4*var(--px)) calc(8*var(--px)); line-height: 1.35;
       pointer-events: auto; cursor: pointer;
       backdrop-filter: blur(4px);
     }
-    .chat-glance-msg .timestamp { color: #666; font-size: 0.65rem; margin-right: 4px; }
+    .chat-glance-msg .timestamp { color: #666; font-size: max(var(--readable), .65rem); margin-right: calc(4*var(--px)); }
     .chat-glance-msg.faded { opacity: 0.45; }
     .chat-glance-msg.persistent { opacity: 0.92; }
     .chat-open-btn {
       position: fixed; z-index: 19;
-      width: 44px; height: 44px; min-width: 44px; min-height: 44px;
-      border-radius: 10px; border: 1px solid #777;
+      width: calc(44*var(--px)); height: calc(44*var(--px)); min-width: calc(44*var(--px)); min-height: calc(44*var(--px));
+      border-radius: calc(10*var(--px)); border: 1px solid #777;
       background: rgba(22,22,22,0.88); color: #e0e0e0;
       font-size: 1.1rem; cursor: pointer; touch-action: manipulation;
     }
     @media (orientation: portrait) {
       .chat-open-btn {
-        left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-        bottom: calc(96px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
+        left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+        bottom: calc(96*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       }
     }
     @media (orientation: landscape) {
       .chat-open-btn {
-        left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-        bottom: calc(8px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
+        left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+        bottom: calc(8*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
       }
     }
     .chat-open-btn .badge {
-      position: absolute; top: -4px; right: -4px;
-      min-width: 18px; height: 18px; padding: 0 4px;
-      border-radius: 9px; background: #d9534f; color: #fff;
-      font-size: 0.65rem; font-weight: 700; line-height: 18px;
+      position: absolute; top: calc(-4*var(--px)); right: calc(-4*var(--px));
+      min-width: calc(18*var(--px)); height: calc(18*var(--px)); padding: 0 calc(4*var(--px));
+      border-radius: calc(9*var(--px)); background: #d9534f; color: #fff;
+      font-size: max(var(--readable), .65rem); font-weight: 700; line-height: calc(18*var(--px));
       text-align: center; display: none;
     }
     .chat-open-btn.has-unread .badge { display: block; }
@@ -103,11 +103,11 @@ function ensureStyles(): void {
       left: var(--glance-left); bottom: max(var(--game-inset-bottom, 0px), calc(20 * var(--gp-u))); top: auto;
       box-sizing: border-box; width: var(--glance-width); max-width: none; padding: calc(8 * var(--gp-u)) 0 calc(8 * var(--gp-u)) calc(14 * var(--gp-u));
       background: linear-gradient(90deg, rgba(18,12,8,.8), rgba(18,12,8,0)); border-left: 3px solid var(--gp-frame);
-      font: 600 max(13px, 18 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
+      font: 600 calc(18 * var(--gp-u))/1.3 var(--gp-font); text-shadow: 0 1px 2px #000; transition: opacity .2s;
       flex-wrap: wrap; max-height: calc(9.1em + 32 * var(--gp-u)); overflow: hidden; contain: layout paint;
     }
     /* Room for the line that says what R3 does (gamepad/hud.css), also while it is empty: the chat never jumps. */
-    .tv-layout.pad-input .chat-glance-stack, .tv-layout[data-ui-size] .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + max(26px, 34 * var(--gp-u)) + 10 * var(--gp-u)); }
+    .tv-layout.pad-input .chat-glance-stack, .tv-layout.computer .chat-glance-stack { bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + calc(34 * var(--gp-u)) + 10 * var(--gp-u)); }
     .tv-layout .chat-glance-stack:empty { display: none; }
     /* Play goes on under a panel, but its lines would stick out from behind it. */
     .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }

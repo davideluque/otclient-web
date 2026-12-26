@@ -41,15 +41,15 @@ function ensureStyles(): void {
     }
     /* The look is ui/gamePanel.css: a sheet at the bottom of a phone, a box in the middle of a TV. */
     .action-sheet.gp-panel {
-      left: 0; right: 0; bottom: 0; max-height: 90vh; border-width: 2px 0 0; border-radius: 4px 4px 0 0;
-      padding: 10px calc(10px + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(10px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(10px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+      left: 0; right: 0; bottom: 0; max-height: 90vh; border-width: 2px 0 0; border-radius: calc(4*var(--px)) calc(4*var(--px)) 0 0;
+      padding: calc(10*var(--px)) calc(10*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(10*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(10*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
     }
     .tv-layout .action-sheet.gp-panel {
       right: auto; bottom: auto; left: 50%; top: 47%; transform: translate(-50%,-50%); width: min(94vw, calc(560*var(--gp-u))); max-height: 76vh;
-      border-width: 2px; border-radius: 4px; padding: calc(12*var(--gp-u)) calc(20*var(--gp-u));
+      border-width: 2px; border-radius: calc(4*var(--px)); padding: calc(12*var(--gp-u)) calc(20*var(--gp-u));
     }
-    .action-sheet .gp-title { flex: none; margin-bottom: 8px; white-space: normal; }
-    .action-sheet button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 6px; }
+    .action-sheet .gp-title { flex: none; margin-bottom: calc(8*var(--px)); white-space: normal; }
+    .action-sheet button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 calc(6*var(--px)); }
     .action-sheet .cancel { margin: 0; color: var(--gp-soft); }
   `;
   document.head.appendChild(style);

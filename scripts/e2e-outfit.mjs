@@ -43,11 +43,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
 
     await open();
     await expect(option).toHaveText('Citizen');
-    for (const size of ['1','3','2']) {
-      await page.evaluate(value => { document.documentElement.dataset.tvTextSize = value; }, size);
-      expect(await fits(page)).toBe(true);
-      await shot('names-size' + size);
-    }
+    expect(await fits(page)).toBe(true);
+    await shot('names');
     await tap(page,12); // Up to the Mage, who has one addon.
     await expect(option).toHaveText('Mage');
     await tap(page,5);
@@ -60,11 +57,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(tab).toHaveText('Head');
     await tap(page,15); await tap(page,13);
     await expect(option).toHaveAttribute('aria-label','Colour 99');
-    for (const size of ['1','3','2']) {
-      await page.evaluate(value => { document.documentElement.dataset.tvTextSize = value; }, size);
-      expect(await fits(page)).toBe(true);
-      await shot('colours-size' + size);
-    }
+    expect(await fits(page)).toBe(true);
+    await shot('colours');
     await tap(page,0); // ✕ wears it, from any part.
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => worn(page)).toMatchObject({lookType:127, head:98, body:69, legs:58, feet:95, addons:1});

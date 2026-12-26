@@ -37,14 +37,14 @@
 .pad-key-row.pad-words button { flex:1 0 auto; width:auto; max-width:60%; min-height:calc(48*var(--gp-u)); padding:0 calc(12*var(--gp-u)); text-overflow:ellipsis }
 @media (max-width:899px) {
   .pad-key-row { --gap:2px }
-  .pad-key-row .pad-named { font-size:13px }
-  .pad-named .gp-key { min-width:18px; height:18px; margin-left:3px; padding:0 2px; font-size:11px; line-height:15px }
-  .pad-named .gp-key.round { width:18px }
+  .pad-key-row .pad-named { font-size:calc(13*var(--px)) }
+  .pad-named .gp-key { min-width:calc(18*var(--px)); height:calc(18*var(--px)); margin-left:3px; padding:0 2px; font-size:calc(11*var(--px)); line-height:calc(15*var(--px)) }
+  .pad-named .gp-key.round { width:calc(18*var(--px)) }
 }
 /* A phone held upright has no room for the buttons' names. */
 @media (max-width:599px) {
-  .pad-key-row .pad-char { font-size:17px }
-  .pad-key-row .pad-named { font-size:11px }
+  .pad-key-row .pad-char { font-size:calc(17*var(--px)) }
+  .pad-key-row .pad-named { font-size:calc(11*var(--px)) }
   .pad-named .gp-key { display:none }
 }
 
@@ -79,7 +79,7 @@
 /* Touch: names do not fit beside each other. */
 @media (max-width:899px) {
   .pad-choices { grid-template-columns:minmax(0,1fr) }
-  .pad-slots { flex:none; grid-template-columns:auto repeat(6,minmax(88px,1fr)); overflow-x:auto; scrollbar-width:none }
+  .pad-slots { flex:none; grid-template-columns:auto repeat(6,minmax(calc(88*var(--px)),1fr)); overflow-x:auto; scrollbar-width:none }
   .pad-slots::-webkit-scrollbar { display:none }
 }
 
@@ -104,7 +104,7 @@
 /* #707: on a computer the screen follows the input used last. The button
    guide belongs to the big-screen layout; the pad HUD to pad play. */
 .tv-button-guide {position:fixed;bottom:5vh;left:50%;transform:translateX(-50%);z-index:142;padding:calc(6*var(--gp-u)) calc(16*var(--gp-u));
-  background:var(--gp-surface);border:2px solid var(--gp-frame);border-radius:4px;font-family:var(--gp-font);font-weight:700;pointer-events:none}
+  background:var(--gp-surface);border:2px solid var(--gp-frame);border-radius:calc(4*var(--px));font-family:var(--gp-font);font-weight:700;pointer-events:none}
 .tv-button-guide .gp-hints {margin:0;visibility:visible}
 .tv-button-guide .gp-hints span {pointer-events:auto}
 html:not(.pad-input) .tv-button-guide { display:none }
@@ -118,7 +118,7 @@ html:not(.pad-input) .tv-button-guide { display:none }
 html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 
 /* NPC conversation (#694, #743): low and compact, so the NPC and your character stay in view above it. */
-.npc-talk { --gp-fade:1em; z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12px); width:min(calc(680*var(--gp-u)),92vw) }
+.npc-talk { --gp-fade:1em; z-index:60; left:50%; transform:translateX(-50%); bottom:calc(var(--game-inset-bottom,0px) + 12*var(--px)); width:min(calc(680*var(--gp-u)),92vw) }
 .tv-layout .npc-talk { bottom:5vh }
 .pad-active .gp-panel.npc-talk:focus, .npc-talk:focus { outline:none !important }
 /* Both parts keep their size, so nothing jumps when lines or answers change (#774). */
@@ -166,7 +166,7 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .inv-up .inv-item { left:auto; width:var(--inv-cell) }
 .inv-cell.here { border-color:var(--gp-key-edge) }
 .inv-cell.selected { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
-.inv-item { position:absolute; top:0; right:0; bottom:0; left:0; display:flex; align-items:center; justify-content:center; font-size:12px }
+.inv-item { position:absolute; top:0; right:0; bottom:0; left:0; display:flex; align-items:center; justify-content:center; font-size:calc(12*var(--px)) }
 .inv-item canvas { width:100%; height:100%; object-fit:contain; image-rendering:pixelated }
 .inv-item b { position:absolute; right:2px; bottom:-2px; color:#fff; font-size:calc(18*var(--gp-u)); text-shadow:0 0 2px #000,0 0 3px #000,0 0 3px #000 }
 .inv-item.lifted { opacity:.3 }
@@ -181,13 +181,12 @@ html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 .phrase-buttons { display:flex; flex-wrap:wrap }
 .phrase-buttons .gp-button { max-width:100%; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0; overflow-wrap:break-word; overflow-wrap:anywhere }
 /* Quick phrases: between the chat and the spell buttons on a big screen, so the world and the chat stay in view. */
-[data-pad-dialog].phrase-bar { top:auto; transform:translateX(-50%); bottom:calc(max(var(--game-inset-bottom,0px),12px)); min-width:0; width:min(calc(660*var(--gp-u)),94vw);
+[data-pad-dialog].phrase-bar { top:auto; transform:translateX(-50%); bottom:calc(max(var(--game-inset-bottom,0px),12*var(--px))); min-width:0; width:min(calc(660*var(--gp-u)),94vw);
   box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow) } /* The world behind it is not dimmed. */
 .tv-layout [data-pad-dialog].phrase-bar {
-  --large:calc(286*(max(1,var(--hotkey-k,1)) - 1)*var(--gp-u)); /* What large hotkeys take (Settings). */
-  --bar-width:calc(440*var(--gp-u) - var(--large));
+  --bar-width:calc(440*var(--gp-u));
   --chat-end:calc(var(--glance-left) + var(--glance-width) + 8*var(--gp-u));
-  right:min(max(var(--game-inset-right,0px),12*var(--gp-u)) + 294*var(--gp-u) + var(--large),100vw - var(--chat-end) - var(--bar-width));
+  right:min(max(var(--game-inset-right,0px),12*var(--gp-u)) + 294*var(--gp-u),100vw - var(--chat-end) - var(--bar-width));
   top:auto; left:auto; transform:none; bottom:5vh; width:var(--bar-width); padding:calc(12*var(--gp-u)) calc(14*var(--gp-u)) }
 @media (max-width:899px) { .tv-layout [data-pad-dialog].phrase-bar { right:3vw; width:94vw } }
 .phrase-row { display:flex; flex:none; overflow-x:auto; scrollbar-width:none; position:relative }

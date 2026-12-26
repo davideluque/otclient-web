@@ -35,25 +35,25 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .game-menu-btn {
-      position: fixed; top: calc(8px + var(--game-inset-top, env(safe-area-inset-top, 0px))); right: calc(8px + var(--game-inset-right, env(safe-area-inset-right, 0px)));
-      width: 40px; height: 40px; border-radius: 4px;
+      position: fixed; top: calc(8*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); right: calc(8*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px)));
+      width: calc(40*var(--px)); height: calc(40*var(--px)); border-radius: calc(4*var(--px));
       background: var(--gp-raised); color: var(--gp-text);
       border: 2px solid var(--gp-frame); font-size: 1.1rem;
       z-index: 41; cursor: pointer; touch-action: manipulation;
     }
     /* The look is ui/gamePanel.css. */
     .game-menu-pane.gp-panel {
-      display: none; top: 0; right: 0; bottom: 0; width: min(75vw, 280px); z-index: 40;
+      display: none; top: 0; right: 0; bottom: 0; width: min(75vw, 280*var(--px)); z-index: 40;
       border-width: 0 0 0 2px; border-radius: 0;
-      padding: calc(8px + var(--game-inset-top, env(safe-area-inset-top, 0px))) calc(12px + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(12px + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) 12px;
+      padding: calc(8*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))) calc(12*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))) calc(12*var(--px) + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(12*var(--px));
     }
     .game-menu-pane.gp-panel.open { display: flex; }
-    .game-menu-pane .gp-head { min-height: 40px; align-items: center; }
+    .game-menu-pane .gp-head { min-height: calc(40*var(--px)); align-items: center; }
     /* On its own line: beside the title it would cut that off. */
-    .game-menu-pane .gp-head [data-pad-back] { margin-right: 10px; }
-    .game-menu-list { display: flex; flex-direction: column; margin-top: 6px; }
+    .game-menu-pane .gp-head [data-pad-back] { margin-right: calc(10*var(--px)); }
+    .game-menu-list { display: flex; flex-direction: column; margin-top: calc(6*var(--px)); }
     .game-menu-list button {
-      flex: 0 0 auto; box-sizing: border-box; min-height: 44px; padding: 0 12px; overflow: hidden;
+      flex: 0 0 auto; box-sizing: border-box; min-height: calc(44*var(--px)); padding: 0 calc(12*var(--px)); overflow: hidden;
       background: none; border: 2px solid transparent; border-radius: 3px; text-align: left; white-space: nowrap; text-overflow: ellipsis;
     }
     .game-menu-list button[hidden] { display: none; }
@@ -65,8 +65,8 @@ function ensureStyles(): void {
       background: radial-gradient(circle at .5em 50%, var(--gp-soft) .3em, transparent .34em) var(--gp-sunken);
     }
     .game-menu-list button[aria-pressed=true]::after { border-color: var(--gp-gold); background: radial-gradient(circle at 1.35em 50%, var(--gp-gold) .3em, transparent .34em) var(--gp-sunken); }
-    .game-menu-list .starts-group { margin-top: 13px; position: relative; overflow: visible; }
-    .game-menu-list .starts-group::before { content: ''; position: absolute; left: 10px; right: 10px; top: -9px; border-top: 1px solid var(--gp-divider); }
+    .game-menu-list .starts-group { margin-top: calc(13*var(--px)); position: relative; overflow: visible; }
+    .game-menu-list .starts-group::before { content: ''; position: absolute; left: calc(10*var(--px)); right: calc(10*var(--px)); top: calc(-9*var(--px)); border-top: 1px solid var(--gp-divider); }
     .game-menu-list button:active { background: var(--gp-raised); }
     .pad-active .game-menu-pane .game-menu-list button:focus, .game-menu-pane .game-menu-list button:focus {
       outline: none !important; background: var(--gp-selected-fill); border-color: var(--gp-selected); color: #fff;
@@ -77,11 +77,11 @@ function ensureStyles(): void {
     }
     .game-menu-backdrop.open { opacity: 1; pointer-events: auto; }
 
-    /* TV: inside the 5% margins, and low enough rows for every entry at each text size. */
+    /* TV: inside the 5% margins, and low enough rows for every entry at each interface size. */
     .tv-layout .game-menu-btn { z-index: 39; }
     .tv-layout .game-menu-pane.gp-panel {
       top: 5vh; right: 5vw; bottom: auto; max-height: 90vh; width: min(90vw, calc(330*var(--gp-u)));
-      border-width: 2px; border-radius: 4px; padding: calc(10*var(--gp-u)) calc(14*var(--gp-u));
+      border-width: 2px; border-radius: calc(4*var(--px)); padding: calc(10*var(--gp-u)) calc(14*var(--gp-u));
     }
     .tv-layout .game-menu-pane .gp-head { min-height: 0; padding: 0 calc(8*var(--gp-u)); }
     .tv-layout .game-menu-list { margin-top: calc(4*var(--gp-u)); }
@@ -90,7 +90,7 @@ function ensureStyles(): void {
     .tv-layout .game-menu-list .starts-group::before { top: calc(-6*var(--gp-u)); }
     /* Big screen chosen on a phone keeps rows for a finger. */
     @media (max-width: 899px), (max-height: 499px) {
-      .tv-layout .game-menu-list button { flex: 0 0 auto; min-height: 44px; }
+      .tv-layout .game-menu-list button { flex: 0 0 auto; min-height: calc(44*var(--px)); }
     }
     .game-menu-pane .gp-hints { padding: 0 calc(8*var(--gp-u)); }
   `;

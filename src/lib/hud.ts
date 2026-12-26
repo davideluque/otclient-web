@@ -40,21 +40,21 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .hud {
-      position: fixed; top: calc(8px + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+      position: fixed; top: calc(8*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
       display: flex; align-items: center; color: var(--gp-text);
       font-family: var(--gp-font); font-feature-settings: "lnum","tnum"; z-index: 30;
       user-select: none; pointer-events: none;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .hud .hud-level {
-      box-sizing: border-box; width: 38px; height: 38px; margin-right: 8px; border-radius: 50%;
+      box-sizing: border-box; width: calc(38*var(--px)); height: calc(38*var(--px)); margin-right: calc(8*var(--px)); border-radius: 50%;
       background: var(--gp-surface); border: 2px solid var(--gp-frame);
       font-size: 1rem; font-weight: 700;
       display: flex; align-items: center; justify-content: center;
     }
-    .hud .hud-bars > * + * { margin-top: 4px; }
-    .hud .hud-bar { position: relative; width: 142px; height: 14px; }
-    .hud .hud-bar.xp { height: 5px; }
+    .hud .hud-bars > * + * { margin-top: calc(4*var(--px)); }
+    .hud .hud-bar { position: relative; width: calc(142*var(--px)); height: calc(14*var(--px)); }
+    .hud .hud-bar.xp { height: calc(5*var(--px)); }
     .hud .track {
       position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden;
       background: rgba(18,12,8,0.8); border: 1px solid var(--gp-frame); border-radius: 2px;
@@ -66,12 +66,12 @@ function ensureStyles(): void {
     .hud .xp .fill { background: #83a846; }
     .hud .num {
       position: absolute; top: 0; right: 0; bottom: 0; left: 0; text-align: center; white-space: pre;
-      font-size: 11px; line-height: 14px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px #000;
+      font-size: calc(11*var(--px)); line-height: calc(14*var(--px)); font-weight: 700; color: #fff; text-shadow: 0 1px 1px #000;
     }
     .hud .num small { font-size: inherit; }
     .hud .xp .num, .hud .hud-heart, .hud .hud-danger { display: none; }
 
-    .hud .hud-facts { position: absolute; top: calc(100% + 3px); left: 46px; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+    .hud .hud-facts { position: absolute; top: calc(100% + 3px); left: calc(46*var(--px)); white-space: nowrap; font-size: calc(12*var(--px)); line-height: calc(16*var(--px)); font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
     .hud .hud-facts b { font-weight: 800; color: #fff; }
     .hud .hud-facts span + span { margin-left: 1em; }
 

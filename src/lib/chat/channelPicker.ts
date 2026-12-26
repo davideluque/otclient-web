@@ -32,7 +32,7 @@ function ensureStyles(): void {
       flex: 1; min-height: 0; display: flex; flex-direction: column;
       color: var(--gp-text);
     }
-    .chat-channel-picker > * + * { margin-top: 8px; }
+    .chat-channel-picker > * + * { margin-top: calc(8*var(--px)); }
     .chat-channel-picker h2 { flex: none; }
     .chat-channel-picker .chat-channel-list { display: flex; flex-direction: column; }
     .chat-channel-picker .chat-channel-list .gp-button { margin-bottom: calc(6*var(--gp-u)); text-align: left; }

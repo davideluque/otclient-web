@@ -209,9 +209,6 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     // The receiver answers while another tab is open. Quick words write the message, but never offered a name (#810).
     await select(page, '.full-chat', 'Message');
     await shot('words');
-    await page.evaluate(() => { document.documentElement.dataset.tvTextSize = '3'; });
-    await shot('words-large');
-    await page.evaluate(() => { document.documentElement.dataset.tvTextSize = '2'; });
     await select(page, '.pad-keyboard', 'thanks');
     await select(page, '.pad-keyboard', 'Follow me, please');
     // Circle closes the keyboard and keeps the text, each tab has its own, and R2 sends (#901).

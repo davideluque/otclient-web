@@ -19,7 +19,7 @@ import { loadPlacePicture, recallPlacePicture, rememberPlacePicture, type PlaceO
 import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
-import { createSettingsPane, type ExplainedSettingsEntry, type Explained, type SettingsPaneHandle, type SettingsChoice } from '../settingsPane';
+import { createSettingsPane, type ExplainedSettingsEntry, type SettingsPaneHandle } from '../settingsPane';
 import { stickTargetHint } from '../controllerHints';
 import { secureModeHint } from '../combat/strikeSafety';
 import { buildFact } from '../buildStamp';
@@ -99,7 +99,7 @@ import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import {
-  bigScreenSizeSettings, hasFinerSizes, hidesTouchControls, interfaceSizeSetting, isBigScreen, loadInterfaceSize, saveInterfaceSize, type InterfaceSize,
+  hasSizes, hidesTouchControls, interfaceSizeSetting, isBigScreen, loadInterfaceSize, onRoomChange, saveInterfaceSize, type InterfaceSize,
 } from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
@@ -124,16 +124,16 @@ const tvMode = tvFlag === '1' || (tvFlag !== '0' && /web0s/i.test(navigator.user
 const padFlag = params.get('gamepad');
 const padMode = tvMode || padFlag === '1';
 let controller: Controller | null = null;
-/** Settings and the login page change it; the input in use does not. A TV has its own. */
+/** Settings and the login page change it; the input in use does not. A phone and a very small window have none. */
 let interfaceSize = loadInterfaceSize();
+const sized = () => tvMode || hasSizes();
 function showInterfaceSize() {
-  if (tvMode) return;
-  document.documentElement.dataset.uiSize = interfaceSize;
-  // The styles of the larger sizes load when they are first wanted.
-  if (interfaceSize === 'small' && !isBigScreen()) return;
+  // A phone loads the styles of the large arrangement only when it is wanted.
+  if (!sized() && !isBigScreen()) return;
   void import('../tv/bigScreen').then(({ showBigScreen }) => {
-    showBigScreen(interfaceSize);
-    settingsPane?.refresh(); login.refresh();
+    showBigScreen(sized() ? interfaceSize : null, tvMode);
+    settingsPane?.refresh();
+    login.refresh();
   });
 }
 function changeInterfaceSize(size: InterfaceSize) {
@@ -142,7 +142,7 @@ function changeInterfaceSize(size: InterfaceSize) {
   showInterfaceSize();
 }
 showInterfaceSize();
-const finerSizes = hasFinerSizes();
+onRoomChange(showInterfaceSize);
 function makePartyHost(client: GameClient, world: GameWorld): PartyHost {
   const protocol = client.getProtocol();
   return {
@@ -231,7 +231,6 @@ const second = chosenSecondServer;
 const server = { ...ownServer, ...second && { url: secondServerUrl(second, window.location), selected: 'second' as const } };
 const servers = serverOptions(ownServer, versionName(PROFILE_INFO[ownProfileVersion()].wireVersion),
   secondServer && { name: secondServer.name, chosen: second !== null });
-let tvSettings: Explained<SettingsChoice>[] = [];
 /** Where the music plays: the world the player is in, or null on the login screen. */
 let musicWorld: { world: GameWorld; name: string } | null = null;
 // One player from the first page to the last, so that a track can go on through the login.
@@ -241,7 +240,7 @@ const soundSettings = bindSoundSettings(
 );
 if (tvMode) {
   void import('../tv/resume').then(({watchTVResume}) => watchTVResume(() => login.client));
-  void import('../tv/setup').then(({ configureTV }) => { tvSettings = configureTV(); });
+  void import('../tv/setup').then(({ configureTV }) => configureTV());
 }
 if (tvMode && params.get('tvlogs') === '1' && proxyUrl) {
   void import('../tv/logs').then(({ startTVLogs }) => startTVLogs(proxyUrl));
@@ -346,8 +345,8 @@ const login = mountLoginScreen(root, {
   corner: tvMode ? undefined : [
     ...fullScreen.supported ? [{ label: () => fullScreen.on ? 'Leave full screen' : 'Full screen', run: () => fullScreen.toggle() }] : [],
   ],
-  settings: tvMode ? undefined : [
-    { label: 'Interface size', entry: interfaceSizeSetting(() => interfaceSize, changeInterfaceSize) },
+  settings: [
+    { label: 'Interface size', entry: interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized) },
     { label: 'Music', entry: soundSettings.music },
   ],
   savedLoginFor: second?.name,
@@ -698,10 +697,7 @@ const login = mountLoginScreen(root, {
         get: () => teardownCombatModes?.modes.state.secure ?? true,
         set: on => teardownCombatModes?.update({secure:on}),
       },
-      ...(tvMode ? tvSettings : [
-        interfaceSizeSetting(() => interfaceSize, changeInterfaceSize),
-        ...bigScreenSizeSettings(() => finerSizes && isBigScreen()),
-      ]),
+      interfaceSizeSetting(() => interfaceSize, changeInterfaceSize, sized),
       ...hudSkillSettings(() => teardownStats?.drawFacts()),
       ...soundSettings.entries,
       {

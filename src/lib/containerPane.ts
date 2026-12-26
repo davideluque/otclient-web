@@ -39,46 +39,46 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .container-pane {
-      position: fixed; top: 35%; left: calc(12px + var(--game-inset-left, env(safe-area-inset-left, 0px))); z-index: 30;
+      position: fixed; top: 35%; left: calc(12*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); z-index: 30;
       display: flex; flex-direction: column;
       max-height: 55vh; overflow-y: auto;
       font-family: system-ui, sans-serif; user-select: none;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .container-pane > * + * { margin-top: 8px; }
+    .container-pane > * + * { margin-top: calc(8*var(--px)); }
     .container-pane .window {
       background: rgba(22,22,22,0.95); border: 1px solid #9a9a9a;
-      border-radius: 10px; padding: 8px;
+      border-radius: calc(10*var(--px)); padding: calc(8*var(--px));
     }
     .container-pane .head {
       display: flex; align-items: center;
-      color: #e0e0e0; font-size: 0.75rem; padding-bottom: 6px;
+      color: #e0e0e0; font-size: 0.75rem; padding-bottom: calc(6*var(--px));
     }
-    .container-pane .head > * + * { margin-left: 6px; }
+    .container-pane .head > * + * { margin-left: calc(6*var(--px)); }
     .container-pane .head .name {
       flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .container-pane .head button {
       background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
-      border-radius: 6px; color: #e0e0e0; font-size: 0.75rem;
-      width: 26px; height: 26px; padding: 0; cursor: pointer;
+      border-radius: calc(6*var(--px)); color: #e0e0e0; font-size: 0.75rem;
+      width: calc(26*var(--px)); height: calc(26*var(--px)); padding: 0; cursor: pointer;
     }
     .container-pane .grid {
       display: grid; grid-template-columns: repeat(${GRID_COLUMNS}, 46px);
-      grid-auto-rows: 46px; gap: 4px;
+      grid-auto-rows: calc(46*var(--px)); gap: calc(4*var(--px));
     }
     .container-pane .cell {
       background: rgba(0,0,0,0.45); border: 1px solid #3a3a55;
-      border-radius: 6px; position: relative; opacity: 0.5; padding: 0;
+      border-radius: calc(6*var(--px)); position: relative; opacity: 0.5; padding: 0;
       display: flex; align-items: center; justify-content: center;
-      color: #e0e0e0; font-size: 0.6rem; text-align: center;
+      color: #e0e0e0; font-size: max(var(--readable), .6rem); text-align: center;
     }
     .container-pane .cell.filled {
       border-color: #9a9a9a; opacity: 1; cursor: pointer;
     }
     .container-pane .cell .count {
       position: absolute; right: 2px; bottom: 1px;
-      font-size: 0.6rem; color: #fff; text-shadow: 0 1px 1px #000;
+      font-size: max(var(--readable), .6rem); color: #fff; text-shadow: 0 1px 1px #000;
     }
   `;
   document.head.appendChild(style);

@@ -7,8 +7,8 @@
   /* A wide, low window has to fit this under the minimap (188 units with its margin).
      Never smaller than .6px, for a phone that chose the big-screen layout. */
   --pad-room:calc((100vh - max(var(--game-inset-top,0px),20*var(--gp-u)) - max(var(--game-inset-bottom,0px),12*var(--gp-u)) - 188*var(--gp-u)) / 282);
-  --pad-u:max(.6px,min(var(--gp-u) * var(--hotkey-k,1),var(--pad-room)));
-  --note-u:max(.6px,min(var(--gp-u),var(--pad-room)));
+  --pad-u:min(.8*var(--gp-u),var(--pad-room));
+  --note-u:min(var(--gp-u),var(--pad-room));
   width:calc(286*var(--pad-u)); height:calc(282*var(--pad-u)); pointer-events:none; user-select:none; color:var(--gp-text);
   font:800 calc(21*var(--pad-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum" }
 .controller-hud [hidden] { display:none !important }
@@ -19,7 +19,7 @@
 .controller-hud > .controller-hud-notes, .controller-hud > .controller-r3 { --gp-u:var(--note-u) }
 /* On a phone the touch buttons keep the corner and the combat modes the edge.
    The cluster fits the height that is left, less a line for the notes, and stays off the character on a narrow screen. */
-@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud { --pad-u:min(1px,(100vh - 230px) / 282,100vw / 640); --note-u:var(--pad-u); right:calc(58px + var(--game-inset-right,0px)); bottom:calc(170px + var(--game-inset-bottom,0px)) } }
+@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud { --pad-u:min(1px,(100vh - 230px) / 282,100vw / 640); --note-u:var(--pad-u); right:calc(58*var(--px) + var(--game-inset-right,0px)); bottom:calc(170*var(--px) + var(--game-inset-bottom,0px)) } }
 
 /* The four sets lie on top of each other; the held one shows. */
 .controller-hud ul { position:absolute; top:0; left:0; width:100%; height:100%; margin:0; padding:0; list-style:none;
@@ -109,7 +109,7 @@
 [data-key=triangle] .pad-key { left:50%; top:calc(-17*var(--gp-u)); transform:translateX(-50%); color:#6fe0b4 }
 [data-key=square] .pad-key { left:0; top:50%; transform:translate(-50%,-50%); color:#f4a6d4 }
 [data-key=circle] .pad-key { right:0; top:50%; transform:translate(50%,-50%); color:#ff9086 }
-[data-key=r1] .pad-key, [data-key=r2] .pad-key, .controller-hud-set { height:calc(27*var(--gp-u)); min-width:calc(44*var(--gp-u)); border-radius:4px;
+[data-key=r1] .pad-key, [data-key=r2] .pad-key, .controller-hud-set { height:calc(27*var(--gp-u)); min-width:calc(44*var(--gp-u)); border-radius:calc(4*var(--px));
   font-size:calc(21*var(--gp-u)); line-height:calc(24*var(--gp-u)); color:var(--gp-text) }
 [data-key=r1] .pad-key, [data-key=r2] .pad-key { left:50%; top:calc(-16*var(--gp-u)); transform:translateX(-50%) }
 .controller-hud li[data-pressed=true] .pad-key { background:#fff; border-color:#fff; color:#10131f }
@@ -129,10 +129,10 @@
 
 /* One place for what the pad has to say, between the chat and the buttons. */
 .controller-hud-notes { position:fixed; right:calc(var(--game-inset-right,0px) + 20*var(--gp-u) + 286*var(--pad-u)); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
-  width:calc(400*var(--gp-u) - max(0px,286*(var(--pad-u) - var(--gp-u)))); display:flex; flex-direction:column; align-items:center; font-weight:700; font-size:max(13px,19*var(--gp-u)) }
+  width:calc(400*var(--gp-u) - max(0px,286*(var(--pad-u) - var(--gp-u)))); display:flex; flex-direction:column; align-items:center; font-weight:700; font-size:calc(19*var(--gp-u)) }
 /* No room beside the buttons: above them, as wide as the page. */
-@media (max-width:700px) { .tv-layout .controller-hud-notes { right:max(var(--game-inset-right,0px),8px); bottom:calc(max(var(--game-inset-bottom,0px),8px) + 290*var(--pad-u)); width:min(400px,100vw - 2*max(var(--game-inset-right,0px),8px)); align-items:flex-end } }
-@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud-notes { right:58px; bottom:calc(180px + 282*var(--gp-u) + var(--game-inset-bottom,0px)); width:min(400px,80vw); align-items:flex-end; font-size:max(14px,19*var(--gp-u)) } }
+@media (max-width:700px) { .tv-layout .controller-hud-notes { right:max(var(--game-inset-right,0px),8*var(--px)); bottom:calc(max(var(--game-inset-bottom,0px),8px) + 290*var(--pad-u)); width:min(400*var(--px),100vw - 2*max(var(--game-inset-right,0px),8*var(--px))); align-items:flex-end } }
+@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud-notes { right:calc(58*var(--px)); bottom:calc(180px + 282*var(--gp-u) + var(--game-inset-bottom,0px)); width:min(400*var(--px),80vw); align-items:flex-end; font-size:calc(19*var(--gp-u)) } }
 /* Wide enough to stay on one line. */
 @media (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud-notes { width:70vw } }
 .controller-hud-notes > * { box-sizing:border-box; max-width:100%; margin:calc(6*var(--gp-u)) 0 0; padding:calc(5*var(--gp-u)) calc(12*var(--gp-u)); text-align:center;
@@ -146,12 +146,12 @@
 @keyframes hold-ring { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
 /* What R3 does: one line that never moves. The chat ends above it (GlanceChatOverlay). */
 .controller-r3 { position:fixed; left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(20*var(--gp-u)));
-  display:flex; align-items:center; box-sizing:border-box; max-width:max(200px,calc(410*var(--gp-u))); height:calc(34*var(--gp-u)); min-height:26px; margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u));
-  background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow); font-weight:700; font-size:max(13px,19*var(--gp-u)); white-space:nowrap }
+  display:flex; align-items:center; box-sizing:border-box; max-width:calc(410*var(--gp-u)); height:calc(34*var(--gp-u)); min-height:calc(26*var(--px)); margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u));
+  background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow); font-weight:700; font-size:calc(19*var(--gp-u)); white-space:nowrap }
 .controller-r3[hidden] { display:none }
 .controller-r3 .action { overflow:hidden; text-overflow:ellipsis }
 .controller-r3 .action + .action { flex:none; margin-left:calc(16*var(--gp-u)); color:var(--gp-soft) }
 /* Beside the button that opens the chat. */
-@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-r3 { left:calc(60px + var(--game-inset-left,0px)); bottom:calc(14px + var(--game-inset-bottom,0px)); max-width:60vw } }
-@media (orientation:portrait) and (max-width:899px) { .pad-active:not(.tv-layout) .controller-r3 { bottom:calc(102px + var(--game-inset-bottom,0px)) } }
+@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-r3 { left:calc(60*var(--px) + var(--game-inset-left,0px)); bottom:calc(14*var(--px) + var(--game-inset-bottom,0px)); max-width:60vw } }
+@media (orientation:portrait) and (max-width:899px) { .pad-active:not(.tv-layout) .controller-r3 { bottom:calc(102*var(--px) + var(--game-inset-bottom,0px)) } }
 @media (prefers-reduced-motion:reduce) { .controller-hud ul, .controller-hud strong { transition:none } }

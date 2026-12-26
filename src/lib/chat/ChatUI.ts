@@ -59,21 +59,21 @@ export function createChatUI(
       border-bottom: 1px solid #333; flex-shrink: 0;
     }
     .chat-tabs {
-      display: flex; padding: 4px 8px; overflow-x: auto;
+      display: flex; padding: calc(4*var(--px)) calc(8*var(--px)); overflow-x: auto;
       flex: 1; min-width: 0;
     }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
     .chat-tabs > * + * { margin-left: 2px; }
     .chat-tabs button {
       background: #222; color: #aaa; border: 1px solid #444;
-      border-radius: 4px 4px 0 0; padding: 4px 12px; cursor: pointer;
+      border-radius: calc(4*var(--px)) calc(4*var(--px)) 0 0; padding: calc(4*var(--px)) calc(12*var(--px)); cursor: pointer;
       font-size: 0.75rem; white-space: nowrap;
     }
     .chat-tabs button.active { background: #333; color: #fff; border-bottom-color: #333; }
     .chat-tabs button.unread { color: #9a9a9a; }
     .chat-close {
       background: none; border: none; color: #888;
-      font-size: 0.95rem; padding: 4px 12px; cursor: pointer;
+      font-size: 0.95rem; padding: calc(4*var(--px)) calc(12*var(--px)); cursor: pointer;
       flex-shrink: 0;
     }
     .chat-close:hover, .chat-close:active { color: #fff; }
@@ -82,27 +82,27 @@ export function createChatUI(
        phone a content-driven height makes the whole panel jump on every
        tab switch and bury the joystick when a channel is busy. */
     .chat-messages {
-      height: 6.5em; flex: none; overflow-y: auto; padding: 6px 8px;
+      height: 6.5em; flex: none; overflow-y: auto; padding: calc(6*var(--px)) calc(8*var(--px));
     }
     .chat-messages .msg { margin: 2px 0; line-height: 1.4; }
     .chat-messages .msg .text { color: #ddd; }
-    .chat-messages .msg .timestamp { color: #555; font-size: 0.7rem; margin-right: 4px; }
+    .chat-messages .msg .timestamp { color: #555; font-size: 0.7rem; margin-right: calc(4*var(--px)); }
     .chat-input-row {
-      display: flex; padding: 4px 8px; flex-shrink: 0;
+      display: flex; padding: calc(4*var(--px)) calc(8*var(--px)); flex-shrink: 0;
     }
-    .chat-input-row > * + * { margin-left: 4px; }
+    .chat-input-row > * + * { margin-left: calc(4*var(--px)); }
     #chat-input {
       flex: 1; background: #111; color: #eee; border: 1px solid #444;
-      border-radius: 4px; padding: 6px 8px;
+      border-radius: calc(4*var(--px)); padding: calc(6*var(--px)) calc(8*var(--px));
       /* 16px minimum: iOS pinch-zooms the page on focusing any smaller
          input and stays zoomed — same bug as the login form. */
-      font-size: 16px;
+      font-size: calc(16*var(--px));
       outline: none;
     }
     #chat-input:focus { border-color: #9a9a9a; }
     #chat-send {
       background: #2e2e2e; color: #fff; border: 1px solid #777;
-      border-radius: 4px; padding: 6px 12px; cursor: pointer;
+      border-radius: calc(4*var(--px)); padding: calc(6*var(--px)) calc(12*var(--px)); cursor: pointer;
       font-size: 0.85rem;
     }
   `;

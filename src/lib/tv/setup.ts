@@ -1,11 +1,5 @@
-import type { Explained, SettingsChoice } from '../settingsPane';
-import { bigScreenSizeSettings } from '../screenLayout';
-import { showBigScreen } from './bigScreen';
-
-/** Running on a TV: the big-screen layout plus what only a TV needs, the 5% overscan margins. */
-export function configureTV(): Explained<SettingsChoice>[] {
-  const settings = bigScreenSizeSettings(() => true);
-  showBigScreen('tv');
+/** What only a TV needs: the 5% overscan margins. */
+export function configureTV(): void {
   const resize = () => {
     const style = document.documentElement.style;
     for (const side of ['top','bottom']) style.setProperty('--game-inset-' + side, Math.round(innerHeight * .05) + 'px');
@@ -13,5 +7,4 @@ export function configureTV(): Explained<SettingsChoice>[] {
   };
   resize();
   window.addEventListener('resize', resize);
-  return settings;
 }

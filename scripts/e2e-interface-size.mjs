@@ -15,8 +15,6 @@ async function open(page, saved = {}) {
   await page.addInitScript(fakeController);
   await page.addInitScript(values => {
     window.testPad.connected = false;
-    // The simulated controller saves finer sizes for other tests.
-    for (const name of ['textSize','hudSize','hotkeySize']) localStorage.removeItem('jamera.tv.' + name);
     if (sessionStorage.opened) return;
     sessionStorage.opened = '1';
     localStorage.clear();
@@ -61,7 +59,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await page.setViewportSize({width,height});
     await open(page,{'jamera.display.size':size});
     expect(await uiSize(page)).toBe(size);
-    await expect(page.locator('html.tv-layout')).toHaveCount(size === 'small' ? 0 : 1);
+    await expect(page.locator('html.tv-layout')).toHaveCount(1);
     const login = await places(page,onLogin);
     await shot('login-mouse');
     await takeController(page);
@@ -111,7 +109,7 @@ test('interface size: each step is larger than the one before', async ({page}) =
     let before = 0;
     for (const name of ['Small','Medium','Large']) {
       await choice(page,name).click();
-      await expect(page.locator('html.tv-layout')).toHaveCount(name === 'Small' ? 0 : 1);
+      await expect.poll(() => uiSize(page)).toBe(name.toLowerCase());
       const text = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.login-label')).fontSize));
       expect(text).toBeGreaterThan(before);
       before = text;
@@ -119,25 +117,23 @@ test('interface size: each step is larger than the one before', async ({page}) =
   }
 });
 
-for (const [width, height] of [[375,667], [844,390]]) test('interface size on a small window of ' + width + ': every choice is in reach and makes a difference', async ({page}, info) => {
+for (const [width, height] of [[375,667], [844,390]]) test('a small window of ' + width + ' has its own view, without a choice of size', async ({page}) => {
   await page.setViewportSize({width,height});
-  await open(page);
+  await open(page,{'jamera.display.size':'large'});
+  expect(await uiSize(page)).toBe(undefined);
+  await expect(page.locator('html.tv-layout')).toHaveCount(0);
   await cog(page).click();
-  let before = 0;
-  for (const name of ['Medium','Large']) {
-    await choice(page,name).click();
-    await expect.poll(() => uiSize(page)).toBe(name.toLowerCase());
-    await expect(page.locator('html.tv-layout')).toHaveCount(1);
-    for (const button of await panel(page).getByRole('button').all()) {
-      const b = await button.boundingBox();
-      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width);
-      expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(height);
-    }
-    const text = await panel(page).locator('.login-setting > span').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-    expect(text).toBeGreaterThan(before);
-    before = text;
+  await expect(panel(page).getByRole('group',{name:'Interface size'})).toBeHidden();
+  await expect(panel(page).getByRole('group',{name:'Music'})).toBeVisible();
+  for (const button of await panel(page).locator('button:visible').all()) {
+    const b = await button.boundingBox();
+    expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width);
+    expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(height);
   }
-  await page.screenshot({path:info.outputPath('cog-phone-' + width + '.png')});
+  // Made larger, the window gets the choice that was saved.
+  await page.setViewportSize({width:1280,height:720});
+  await expect.poll(() => uiSize(page)).toBe('large');
+  await expect(panel(page).getByRole('group',{name:'Interface size'})).toBeVisible();
 });
 
 for (const [width, height] of [[960,540], [1100,700], [1280,720], [1920,1080]]) test('a full battle list leaves the hotkeys free at Large and ' + width, async ({page}, info) => {
@@ -171,8 +167,8 @@ test('the cog on the login page works with the controller, and the game keeps wh
   for (let i = 0; i < 3 && !await cog(page).evaluate(el => el === document.activeElement); i++) await tap(page,RIGHT);
   await tap(page,CROSS);
   await expect(panel(page)).toBeVisible();
-  await selected(page,'Small');
-  await tap(page,RIGHT); await tap(page,RIGHT); await selected(page,'Large');
+  await selected(page,'Medium');
+  await tap(page,RIGHT); await selected(page,'Large');
   await tap(page,CROSS);
   await expect.poll(() => uiSize(page)).toBe('large');
   await selected(page,'Large');
@@ -198,19 +194,29 @@ test('the cog on the login page works with the controller, and the game keeps wh
   await settings.getByRole('tab',{name:'Display'}).click();
   const size = settings.getByRole('group',{name:'Interface size'});
   await expect(size.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
-  // One choice of size for a new player: the finer ones belong to who chose them before.
-  await expect(settings.getByRole('group',{name:'Hotkey buttons'})).toBeHidden();
+  // One choice of size, no finer ones.
+  await expect(settings.getByRole('group',{name:/Hotkey buttons|^Text$|Health and mana bars/})).toHaveCount(0);
   await size.getByRole('button',{name:'Small'}).click();
-  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await expect.poll(() => uiSize(page)).toBe('small');
   await settings.getByRole('tab',{name:'Sound'}).click();
   await expect(settings.getByRole('switch',{name:'Play music'})).toHaveText('Off');
 });
 
-test('the old choice "TV size: Always" is Large now', async ({page}) => {
-  await open(page,{'jamera.display.layout':'big'});
-  expect(await uiSize(page)).toBe('large');
+test('a TV has the same setting, on its login page too, and keeps its margins', async ({page}) => {
+  await page.setViewportSize({width:1920,height:1080});
+  await page.addInitScript(fakeController);
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto(address + '&tv=1');
+  await expect.poll(() => uiSize(page)).toBe('medium');
+  const corner = await cog(page).boundingBox();
+  expect(corner.x + corner.width).toBeLessThanOrEqual(1920 * .95 + 1);
+  expect(corner.y + corner.height).toBeLessThanOrEqual(1080 * .95 + 1);
   await cog(page).click();
-  await expect(choice(page,'Large')).toHaveAttribute('aria-pressed','true');
+  await choice(page,'Large').click();
+  await expect.poll(() => uiSize(page)).toBe('large');
+  await expect(page.locator('html.tv-layout:not(.computer)')).toHaveCount(1);
+  await page.reload();
+  await expect.poll(() => uiSize(page)).toBe('large');
 });
 
 test('music plays from the first press on, and its volume can be heard to change', async ({page}) => {

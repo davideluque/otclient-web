@@ -99,11 +99,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await start(page,width,height,false,checkpoint);
     checkpoint('Open the corpse and check where it is drawn');
     await open(page);
-    for (const size of ['1','2','3']) {
-      await page.evaluate(size => { document.documentElement.dataset.tvTextSize = size; },size);
-      await neutral(page);
-      await rowClear(page,width,height);
-    }
+    await neutral(page);
+    await rowClear(page,width,height);
     await page.screenshot({path:info.outputPath('loot-row-'+width+'.png')});
     checkpoint('Move with the D-pad and take from the last to the first');
     await short(page,15); await short(page,15);

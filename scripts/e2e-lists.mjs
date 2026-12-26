@@ -45,15 +45,12 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     };
     await open('Skills'); await open('Battle');
     await expect(page.locator('.battle-list .entry').first()).toBeVisible();
-    for (const size of ['1','3','2']) {
-      await page.evaluate(value => { document.documentElement.dataset.tvTextSize = value; }, size);
-      await inside('.skill-pane');
-      const skills = await page.locator('.skill-pane').boundingBox(), spells = await page.locator('.controller-hud').boundingBox();
-      expect(skills.x+skills.width).toBeLessThan(spells.x);
-      expect(skills.x + skills.width).toBeLessThan(width/2 - 45*width/1280); // At the left, clear of the character's own tile.
-      // Nothing scrolls this pane on a TV, so all of it must fit.
-      expect(await page.locator('.skill-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-    }
+    await inside('.skill-pane');
+    const skills = await page.locator('.skill-pane').boundingBox(), spells = await page.locator('.controller-hud').boundingBox();
+    expect(skills.x+skills.width).toBeLessThan(spells.x);
+    expect(skills.x + skills.width).toBeLessThan(width/2 - 45*width/1280); // At the left, clear of the character's own tile.
+    // Nothing scrolls this pane on a TV, so all of it must fit.
+    expect(await page.locator('.skill-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await shot('skills-battle');
     await open('Skills'); await open('Battle');
 
@@ -119,6 +116,7 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await enterGame(page,false);
     const open = async name => { const menu = page.locator('.game-menu-pane'); await page.locator('.game-menu-btn').click(); if (['Skills','Outfit','Look at yourself'].includes(name)) await menu.getByRole('button',{name:'Character'}).click(); await menu.getByRole('button',{name,exact:true}).click(); };
     await open('Skills');
+    if (width === 1280) await page.locator('.skill-scroll').evaluate(el => { el.style.maxHeight = '120px'; }); // All of it fits there.
     await page.locator('.skill-scroll').hover();
     await page.mouse.wheel(0,80);
     await expect.poll(() => page.locator('.skill-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0);

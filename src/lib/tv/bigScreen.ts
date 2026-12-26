@@ -2,17 +2,13 @@ import './tv.css';
 import type { InterfaceSize } from '../screenLayout';
 
 /**
- * Switches the big-screen layout (html.tv-layout) on for a TV, which keeps it,
- * and for the sizes Medium and Large of a computer. A computer monitor gets no
- * TV margins.
+ * Shows the arrangement of the TV (html.tv-layout) at the chosen size, on a TV
+ * and on a computer; null brings back the view of a phone. A computer gets no
+ * TV margins (html.computer).
  */
-export function showBigScreen(size: InterfaceSize | 'tv'): void {
-  const root = document.documentElement, on = size !== 'small';
-  root.classList.toggle('tv-layout', on);
-  if (size === 'tv') return;
-  // tv.css adds the insets to positions; a computer screen has none.
-  for (const side of ['top', 'right', 'bottom', 'left']) {
-    if (on) root.style.setProperty('--game-inset-' + side, '0px');
-    else root.style.removeProperty('--game-inset-' + side);
-  }
+export function showBigScreen(size: InterfaceSize | null, tv = false): void {
+  const root = document.documentElement;
+  root.classList.toggle('tv-layout', size !== null);
+  root.classList.toggle('computer', size !== null && !tv);
+  if (size) root.dataset.uiSize = size; else delete root.dataset.uiSize;
 }

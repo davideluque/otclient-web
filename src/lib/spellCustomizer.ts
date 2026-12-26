@@ -33,20 +33,20 @@ function ensureStyles(): void {
     .spell-customizer .hint { padding-top: calc(8*var(--gp-u)); color: var(--gp-soft); font-size: .9em; }
     .spell-customizer .rows { padding: calc(8*var(--gp-u)) 0; display: flex; flex-direction: column; }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .spell-customizer .rows > * + * { margin-top: 8px; }
+    .spell-customizer .rows > * + * { margin-top: calc(8*var(--px)); }
     .spell-customizer .slot, .spell-customizer .pick {
       display: flex; align-items: center; width: 100%;
-      background: var(--gp-raised); border: 1px solid var(--gp-frame); border-radius: 4px;
-      color: var(--gp-text); padding: 10px 12px; cursor: pointer; text-align: left;
+      background: var(--gp-raised); border: 1px solid var(--gp-frame); border-radius: calc(4*var(--px));
+      color: var(--gp-text); padding: calc(10*var(--px)) calc(12*var(--px)); cursor: pointer; text-align: left;
     }
-    .spell-customizer .slot > * + *, .spell-customizer .pick > * + * { margin-left: 10px; }
+    .spell-customizer .slot > * + *, .spell-customizer .pick > * + * { margin-left: calc(10*var(--px)); }
     .spell-customizer .icon {
-      width: 28px; height: 28px; flex: none;
+      width: calc(28*var(--px)); height: calc(28*var(--px)); flex: none;
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 1.3rem;
     }
     .spell-customizer .icon img {
-      width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated;
+      width: calc(28*var(--px)); height: calc(28*var(--px)); object-fit: contain; image-rendering: pixelated;
     }
     .spell-customizer .name { flex: 1; }
     .spell-customizer .words { color: var(--gp-soft); font-size: .85em; }
@@ -54,10 +54,10 @@ function ensureStyles(): void {
       display: none; flex-direction: column;
       padding: calc(8*var(--gp-u)) 0;
     }
-    .spell-customizer .picker > * + * { margin-top: 6px; }
+    .spell-customizer .picker > * + * { margin-top: calc(6*var(--px)); }
     .spell-customizer .group {
       color: var(--gp-soft); font-size: .85em; text-transform: uppercase;
-      letter-spacing: 0.08em; padding: 6px 4px 0;
+      letter-spacing: 0.08em; padding: calc(6*var(--px)) calc(4*var(--px)) 0;
     }
     .spell-customizer .pick:disabled { cursor: default; opacity: 0.65; }
     .spell-customizer .pick.assigned { border-color: #9a9a9a; }

@@ -51,17 +51,17 @@ function ensureStyles(): void {
     .minimap {
       /* Left column, under the HUD (top 8, ~50px tall) and the
          status-bar condition row (top 86) — keeps top-right free. */
-      position: fixed; top: calc(112px + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8px + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-      border: 1px solid #555; border-radius: 8px;
+      position: fixed; top: calc(112*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
+      border: 1px solid #555; border-radius: calc(8*var(--px));
       background: #000; z-index: 35; overflow: hidden;
       opacity: 0.92;
     }
     .minimap canvas { display: block; image-rendering: pixelated; }
     .minimap .close-btn {
       position: absolute; top: 2px; right: 2px;
-      background: rgba(22,22,22,0.7); border: none; border-radius: 4px;
+      background: rgba(22,22,22,0.7); border: none; border-radius: calc(4*var(--px));
       color: #ccc; font-size: 0.75rem; line-height: 1;
-      padding: 2px 4px; cursor: pointer;
+      padding: 2px calc(4*var(--px)); cursor: pointer;
     }
     /* Big screen (#693): larger, framed, at the right, and under every open panel. */
     .tv-layout .minimap {
@@ -69,10 +69,10 @@ function ensureStyles(): void {
       z-index: 18; overflow: visible; opacity: 1; border: 2px solid var(--gp-frame); border-radius: 3px; box-shadow: 0 0 0 1px var(--gp-outline), var(--gp-shadow);
     }
     /* Without a controller the menu button has the corner. Where that can change, the map stays put. */
-    html.tv-layout:not(.pad-playing) .minimap, html.tv-layout[data-ui-size] .minimap { right: calc(56px + max(var(--game-inset-right, 0px), 20 * var(--gp-u))); }
+    html.tv-layout:not(.pad-playing) .minimap, html.tv-layout.computer .minimap { right: calc(56*var(--px) + max(var(--game-inset-right, 0px), 20 * var(--gp-u))); }
     /* On a narrow page the bars need the whole width: the map goes under the menu button. */
     @media (max-width: 600px) {
-      html.tv-layout .minimap, html.tv-layout:not(.pad-playing) .minimap, html.tv-layout[data-ui-size] .minimap { top: calc(56px + var(--game-inset-top, 0px)); right: max(var(--game-inset-right, 0px), 8px); }
+      html.tv-layout .minimap, html.tv-layout:not(.pad-playing) .minimap, html.tv-layout.computer .minimap { top: calc(56*var(--px) + var(--game-inset-top, 0px)); right: max(var(--game-inset-right, 0px), 8*var(--px)); }
     }
     /* Three pixels a tile on a 1280 wide page. */
     .tv-layout .minimap canvas { width: calc(171 * var(--gp-u)) !important; height: calc(171 * var(--gp-u)) !important; }
@@ -100,8 +100,7 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   // Render 1px per tile, upscale via CSS (pixelated) — the ImageData
   // stays tiny regardless of the on-screen size.
   const size = side * scale / 2;
-  canvas.style.width = `${size}px`;
-  canvas.style.height = `${size}px`;
+  canvas.style.width = canvas.style.height = `calc(${size}*var(--px))`;
   el.appendChild(canvas);
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -142,7 +141,7 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   function setVisible(visible: boolean) {
     el.style.display = visible ? 'block' : 'none';
     // Reserve the canvas, its two border pixels, and an 8px gap for the adjacent HUD pane.
-    if (visible) parent.style.setProperty('--minimap-clearance', (size + 2 + 8) + 'px');
+    if (visible) parent.style.setProperty('--minimap-clearance', `calc(${size + 8}*var(--px) + 2px)`);
     else parent.style.removeProperty('--minimap-clearance');
     document.documentElement.classList.toggle('no-minimap', !visible);
   }

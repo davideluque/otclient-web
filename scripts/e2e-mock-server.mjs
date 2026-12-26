@@ -222,6 +222,7 @@ test('tile and creature occlusion in the rendered mock world', async ({ page }, 
       return [Math.round(point.x), Math.round(point.y)];
     });
   });
+  await page.addStyleTag({content:'.game-metrics{visibility:hidden}'}); // It lies over the east of the map.
   const colours = await samplePixels(page, testInfo, 'stationary.png', locations);
   // World lighting can darken flat colours by a few RGB levels.
   const expected = [[180, 40, 60], [30, 100, 210], [160, 65, 160]];

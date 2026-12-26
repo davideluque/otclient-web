@@ -25,7 +25,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
     const address = '/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
     await page.goto(address);
-    const big = page.locator('html.tv-layout'), settings = page.getByRole('dialog',{name:'Settings',exact:true});
+    const shown = name => page.locator('html.tv-layout[data-ui-size=' + name + ']'), settings = page.getByRole('dialog',{name:'Settings',exact:true});
     const size = async name => {
       await page.getByRole('button',{name:'Settings',exact:true}).click();
       await settings.getByRole('button',{name,exact:true}).click();
@@ -33,11 +33,11 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await expect(settings).toBeHidden();
     };
     await size('Small');
-    await expect(big).toHaveCount(0);
+    await expect(shown('small')).toHaveCount(1);
     await size('Large');
-    await expect(big).toHaveCount(1);
+    await expect(shown('large')).toHaveCount(1);
     await page.reload();
-    await expect(big).toHaveCount(1);
+    await expect(shown('large')).toHaveCount(1);
     // The corner stays clear of the login panel and inside the window.
     const panel = await page.locator('.login-panel').boundingBox(), corner = await page.locator('.login-corner').boundingBox();
     expect(corner.x).toBeGreaterThan(panel.x + panel.width);
@@ -78,7 +78,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     expect(await isFull(page)).toBe(true);
     // Nothing of the mouse view comes back while a key is used: the size is chosen.
     await page.keyboard.press('ArrowLeft');
-    await expect(big).toHaveCount(1);
+    await expect(shown('large')).toHaveCount(1);
 
     await tap(page,9);
     await menu.getByRole('button',{name:'Leave full screen'}).click();

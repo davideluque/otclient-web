@@ -31,7 +31,7 @@ function ensureStyles(): void {
     .text-window .writer { flex: none; color: var(--gp-soft); font-size: .9em; text-align: right; }
     .text-window .actions { display: none; flex: none; justify-content: flex-end; padding-top: calc(10*var(--gp-u)); }
     /* Sibling margins stand in for flex gap, which the TV's Chromium 79 ignores. */
-    .text-window .actions > * + * { margin-left: 8px; }
+    .text-window .actions > * + * { margin-left: calc(8*var(--px)); }
     .text-window.editable .actions { display: flex; }
   `;
   document.head.appendChild(style);

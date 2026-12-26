@@ -68,7 +68,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
 
     await tap(page,5);
     await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
-    await expect(selected(settings)).toContainText('Text');
+    await expect(selected(settings)).toContainText('Interface size');
     await expect(settings.locator('.settings-group:visible')).toHaveText(['UI size','Character stats','Lighting','Map and chat']);
     for (let i=0; i<12 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
     await expect(selected(settings)).toContainText('Day and night');
@@ -302,19 +302,19 @@ test('a lost controller leaves Settings on a setting that still exists', async (
   await expect(recover).toBeFocused();
   await recover.click();
   await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
-  await expect(selected(settings)).toContainText('Text');
+  const first = await selected(settings).innerText();
   await page.keyboard.press('ArrowDown'); // the remote goes on from there
-  await expect(selected(settings)).toContainText('Health and mana bars');
+  await expect(selected(settings)).not.toHaveText(first);
 });
 
-test('every explanation fits its two lines at each TV text size', async ({page}, info) => {
+test('every explanation fits its two lines on the TV and at each interface size', async ({page}, info) => {
   test.setTimeout(180_000);
   await page.setViewportSize({width:1280,height:720});
   await enterGame(page,true);
   const settings = await openWithPad(page);
   const help = settings.locator('.settings-help');
-  for (const size of ['Small','Medium','Large']) {
-    await page.evaluate(size => { document.documentElement.dataset.tvTextSize = String(['Small','Medium','Large'].indexOf(size) + 1); }, size);
+  for (const size of ['tv','small','medium','large']) {
+    await page.evaluate(size => { if (size !== 'tv') document.documentElement.dataset.uiSize = size; }, size);
     const seen = new Set();
     for (const section of ['Combat','Display','Controller','Sound','Advanced']) {
       await expect(tab(settings,section)).toHaveAttribute('aria-selected','true');

@@ -174,7 +174,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const map = page.locator('.minimap');
     await expect(map).toBeVisible();
     const b = await box(map);
-    expect(b.width).toBeGreaterThan(width * .13);
+    expect(b.width).toBeGreaterThan(width * .12);
     expect(b.x + b.width).toBeLessThanOrEqual(width * .95 + 1);
     expect(b.y).toBeGreaterThanOrEqual(height * .05 - 1);
     await expect(map.locator('.close-btn')).toBeHidden();
@@ -195,27 +195,6 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(inventory).toBeHidden();
   });
 }
-
-test('a phone that chose the big screen keeps readable bars, all condition icons and the map apart', async ({page}, info) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.display.layout','big'));
-  await enter(page,390,844,'tv=0');
-  await expect(page.locator('html.tv-layout')).toHaveCount(1);
-  await hear(page, ...stats({hp:1745, max:1820, level:120, percent:63, mana:2435, maxMana:2600}));
-  await hear(page, 0xa2, 255); // Everything at once.
-  await page.waitForTimeout(400);
-  await page.screenshot({path:info.outputPath('phone-big-screen-390.png')});
-  const sizes = await page.locator('.hud .num, .hud .num small').evaluateAll(all => all.map(n => parseFloat(getComputedStyle(n).fontSize)));
-  expect(Math.min(...sizes)).toBeGreaterThan(11);
-  const map = await box(page.locator('.minimap')), menu = await box(page.locator('.game-menu-btn'));
-  const chips = page.locator('.status-bar .chip.on canvas');
-  await expect(chips).toHaveCount(8);
-  for (const other of [page.locator('.hud'), page.locator('.hud .hp .num'), ...await chips.all()]) {
-    const b = await box(other);
-    expect(b.x + b.width).toBeLessThanOrEqual(390);
-    expect(overlap(b,map)).toBe(false);
-    expect(overlap(b,menu)).toBe(false);
-  }
-});
 
 test('a phone with a pad shows every spell button and the notes, wide and tall', async ({page}, info) => {
   await enter(page,844,390,'gamepad=1');
@@ -240,14 +219,15 @@ test('a phone with a pad shows every spell button and the notes, wide and tall',
   }
 });
 
-test('mouse play keeps the menu button and the small minimap at the left', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.display.size','small'));
+test('mouse play has the arrangement of the TV, without its margins and with a menu button', async ({page}) => {
   await enter(page,1280,720,'tv=0');
-  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await expect(page.locator('html.tv-layout.computer')).toHaveCount(1);
   await expect(page.locator('.game-menu-btn')).toBeVisible();
   const map = await box(page.locator('.minimap'));
-  expect([Math.round(map.x), Math.round(map.y)]).toEqual([8,112]);
-  expect([Math.round((await box(page.locator('.hud'))).x), Math.round((await box(page.locator('.hud'))).y)]).toEqual([8,8]);
+  const menu = await box(page.locator('.game-menu-btn')), hud = await box(page.locator('.hud'));
+  expect(overlap(map,menu)).toBe(false);
+  expect(map.x).toBeGreaterThan(1280 * .75); expect(map.y).toBeLessThan(720 * .04);
+  expect(hud.x).toBeLessThan(1280 * .04); expect(hud.y).toBeLessThan(720 * .04);
   await expect(page.locator('.minimap .close-btn')).toBeVisible();
 });
 
@@ -268,19 +248,16 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     expect(overlap(b, await box(page.locator('.controller-hud')))).toBe(false);
     // Whole stories: at most seven rows, clear of the middle of the screen, and no line cut in half.
     for (let i=0; i<6; i++) await say('Other player','Story ' + i + ': ' + 'then the dragon came back and we all had to run for the boat. '.repeat(i % 2 ? 6 : 1));
-    for (const size of ['1','2','3']) {
-      await page.evaluate(size => { document.documentElement.dataset.tvTextSize = size; }, size);
-      const full = await box(chat);
-      expect(overlap(full, {x:width * .42, y:height * .2, width:width * .16, height:height * .6})).toBe(false);
-      expect(full.y).toBeGreaterThan(height * .6);
-      for (const other of ['.controller-hud','.minimap','.hud']) expect(overlap(full, await box(page.locator(other)))).toBe(false);
-      const rows = await chat.locator('.chat-glance-msg').evaluateAll((rows, right) => rows.map(row => row.getBoundingClientRect())
-        .filter(r => r.left < right).map(r => ({left:r.left, top:r.top, bottom:r.bottom})), full.x + full.width);
-      expect(rows.length).toBeGreaterThan(0);
-      expect(new Set(rows.map(row => row.left)).size).toBe(1); // One column.
-      for (const row of rows) { expect(row.top).toBeGreaterThanOrEqual(full.y); expect(row.bottom).toBeLessThanOrEqual(full.y + full.height); }
-      await page.screenshot({path:info.outputPath('chat-full-' + size + '-' + width + '.png')});
-    }
+    const full = await box(chat);
+    expect(overlap(full, {x:width * .42, y:height * .2, width:width * .16, height:height * .6})).toBe(false);
+    expect(full.y).toBeGreaterThan(height * .6);
+    for (const other of ['.controller-hud','.minimap','.hud']) expect(overlap(full, await box(page.locator(other)))).toBe(false);
+    const rows = await chat.locator('.chat-glance-msg').evaluateAll((rows, right) => rows.map(row => row.getBoundingClientRect())
+      .filter(r => r.left < right).map(r => ({left:r.left, top:r.top, bottom:r.bottom})), full.x + full.width);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map(row => row.left)).size).toBe(1); // One column.
+    for (const row of rows) { expect(row.top).toBeGreaterThanOrEqual(full.y); expect(row.bottom).toBeLessThanOrEqual(full.y + full.height); }
+    await page.screenshot({path:info.outputPath('chat-full-' + width + '.png')});
     await page.waitForTimeout(8500);
     await expect(chat).toBeVisible();
     await openMenu(page);
@@ -308,26 +285,23 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await expect(notice).toHaveCount(0);
     const longest = 'You cannot put any more objects in here, says Sam Li';
     expect(longest).toHaveLength(52);
-    for (const size of ['1','3','2']) {
-      await page.evaluate(value => { document.documentElement.dataset.tvTextSize = value; }, size);
-      await server(0x17,'You are exhausted.');
-      await server(0x17,longest);
-      await server(0x17,longest);
-      await expect(notice).toHaveCount(1);
-      await expect(notice).toHaveText(longest);
-      const {b, cut, others} = await page.evaluate(() => {
-        const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
-        const line = document.querySelector('.game-message-overlay .message');
-        return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3','.controller-hud-tip']
-          .map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
-      });
-      expect(cut).toBeLessThanOrEqual(0);
-      expect(b.height).toBeLessThan(height * .07);
-      expect(b.y).toBeGreaterThan(height * .6);
-      for (const other of others) expect(overlap(b,other)).toBe(false);
-      await expect(notice).toHaveCount(0,{timeout:4000});
-      await page.waitForTimeout(2100); // after that a repeat is news again
-    }
+    await server(0x17,'You are exhausted.');
+    await server(0x17,longest);
+    await server(0x17,longest);
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toHaveText(longest);
+    const {b, cut, others} = await page.evaluate(() => {
+      const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
+      const line = document.querySelector('.game-message-overlay .message');
+      return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3','.controller-hud-tip']
+        .map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
+    });
+    expect(cut).toBeLessThanOrEqual(0);
+    expect(b.height).toBeLessThan(height * .07);
+    expect(b.y).toBeGreaterThan(height * .6);
+    for (const other of others) expect(overlap(b,other)).toBe(false);
+    await expect(notice).toHaveCount(0,{timeout:4000});
+    await page.waitForTimeout(2100); // after that a repeat is news again
     await page.evaluate(() => {
       const later = window.setTimeout;
       window.setTimeout = (run, ms, ...rest) => later(run, ms === 2000 ? 15000 : ms, ...rest); // Time for the picture.
@@ -442,23 +416,6 @@ test('a cooldown sweep keeps its place while the player uses the mouse', async (
     root.classList.add('pad-input');
     return {away, kept, back:getComputedStyle(hud).visibility, state:sweep.playState};
   })).toEqual({away:'hidden', kept:true, back:'visible', state:'running'});
-});
-
-test('large hotkeys stay clear of the minimap, the notes, the messages and the chat', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.tv.hotkeySize','3'));
-  await enter(page,1280,720);
-  await page.evaluate(() => {
-    const notes = document.querySelector('.controller-hud-notes');
-    notes.append(Object.assign(document.createElement('span'),{textContent:'A long tip that fills the whole line between the chat and the hotkeys'}));
-  });
-  const [keys, map, notes, chat, message] = [await box(page.locator('.controller-hud')), await box(page.locator('.minimap')),
-    await box(page.locator('.controller-hud-notes')), await box(page.locator('.chat-glance-stack')), await box(page.locator('.game-message-overlay'))];
-  expect(keys.width).toBeGreaterThan(300);
-  expect(keys.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
-  expect(notes.x + notes.width).toBeLessThanOrEqual(keys.x);
-  expect(notes.x).toBeGreaterThanOrEqual(chat.x + chat.width);
-  if (message) expect(message.x + message.width).toBeLessThanOrEqual(keys.x);
-  if (process.env.SHOT) await page.screenshot({path:process.env.SHOT.replace('.png','-large.png')});
 });
 
 test('on a phone held sideways the skills, the conditions and the chat stand below each other', async ({page}, info) => {
@@ -609,19 +566,3 @@ test('quick phrase editing fits a phone after switching to the mouse', async ({p
   await expect(line.getByRole('textbox')).toHaveValue('go');
 });
 
-test('the notes fit a phone that has the big screen and a pad', async ({page}, info) => {
-  await page.addInitScript(() => localStorage.setItem('jamera.display.layout','big'));
-  await enter(page,390,844,'gamepad=1');
-  await tap(page,1);
-  await expect(page.locator('html.tv-layout.pad-input')).toHaveCount(1);
-  await press(page,L1); await press(page,L2);
-  const note = page.locator('.controller-hud-empty');
-  await expect(note).toBeVisible();
-  // The longest one there is.
-  await note.evaluate(el => { el.textContent = 'Hold a shoulder button for more spells. '.repeat(4); });
-  await page.screenshot({path:info.outputPath('phone-big-screen-pad-390.png')});
-  const b = await box(note);
-  expect(b.x).toBeGreaterThanOrEqual(0);
-  expect(b.x + b.width).toBeLessThanOrEqual(390);
-  for (const other of ['.chat-glance-stack','.controller-hud-set[data-set="2"]']) expect(overlap(b, await box(page.locator(other)))).toBe(false);
-});

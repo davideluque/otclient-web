@@ -44,7 +44,10 @@ export function createLoginSettings(entries: readonly { entry: Entry; label: str
       });
       return item;
     });
-    return () => options.forEach((option, i) => buttons[i].setAttribute('aria-pressed', String(option.value === Number(entry.get()))));
+    return () => {
+      row.hidden = entry.visible?.() === false;
+      options.forEach((option, i) => buttons[i].setAttribute('aria-pressed', String(option.value === Number(entry.get()))));
+    };
   });
   const done = panel.appendChild(document.createElement('button'));
   done.type = 'button';
@@ -58,7 +61,7 @@ export function createLoginSettings(entries: readonly { entry: Entry; label: str
     button.setAttribute('aria-expanded', String(open));
     if (open) {
       draw();
-      panel.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+      panel.querySelector<HTMLElement>('.login-setting:not([hidden]) [aria-pressed=true]')?.focus();
     } else button.focus();
   }
   button.addEventListener('click', () => show(panel.hidden === true));

@@ -124,12 +124,12 @@ export const PLAYTEST_CHECKS: readonly PlaytestCheck[] = [
   {
     id: 'hud',
     issue: '#512',
-    title: 'HUD size',
+    title: 'Interface size',
     steps: [
-      'Settings → HUD size: try 1, 2 and 3 from where you sit',
+      'Settings → Display → Interface size: try Small, Medium and Large from where you sit',
       "Check the bars don't overlap the minimap or Battle list",
     ],
-    verdictHint: 'bars are readable; add the best size to your reply, e.g. /pt hud ok 2',
+    verdictHint: 'bars are readable; add the best size to your reply, e.g. /pt hud ok medium',
     tvOnly: true,
   },
   {

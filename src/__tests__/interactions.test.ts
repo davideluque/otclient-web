@@ -122,9 +122,9 @@ describe('long-press pointer tracking', () => {
     // that need a non-container target pass id 200 explicitly.
     const datIndex = new Map([
       [1987, { id: 1987, attrs: new Map([[DatAttr.Container, true]]) }],
-      [200, { id: 200, attrs: new Map() }],
+      [200, { id: 200, attrs: new Map([[DatAttr.Ground, 150]]) }],
       // The 7.6 ladder: ForceUse in the .dat, but NOT Useable in the OTB.
-      [1948, { id: 1948, attrs: new Map([[DatAttr.ForceUse, true]]) }],
+      [1948, { id: 1948, attrs: new Map([[DatAttr.OnBottom, true], [DatAttr.ForceUse, true]]) }],
       // Jamera's base lever and blueberry bush are also missing OTB Useable.
       [2772, { id: 2772, attrs: new Map<number, boolean | number>([
         [DatAttr.NotMoveable, true], [DatAttr.LensHelp, 1103],
@@ -723,8 +723,8 @@ describe('long-press pointer tracking', () => {
       x: 100,
       y: 200,
       z: 7,
-      things: [{ kind: 'item', item: { id: 200 } }],
-      items: [{ id: 200 }],
+      things: [{ kind: 'item', item: { id: 2772 } }],
+      items: [{ id: 2772 }],
       creatures: [],
     };
     const { canvas, handle, sent } = mount(tile, { nextContainerId });
@@ -732,7 +732,7 @@ describe('long-press pointer tracking', () => {
 
     expect(nextContainerId).not.toHaveBeenCalled();
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toEqual([0x82, 100, 0, 200, 0, 7, 200, 0, 0, 0]);
+    expect(sent[0]).toEqual([0x82, 100, 0, 200, 0, 7, 0xd4, 0x0a, 0, 0]);
     handle.destroy();
   });
 

@@ -226,6 +226,14 @@ export function bindInteractions(
     };
   }
 
+  /** What an item is used on: the newest loose item, else a creature, else the last of what is fixed there. Servers go by the place. */
+  function useWithTarget(position: WirePosition): ThingRef | null {
+    const tile = world.getTile(position.x, position.y, position.z);
+    const stackPos = tile ? world.topDownItemStackPos(tile) : null;
+    const thing = stackPos === null ? undefined : tile!.things[stackPos];
+    return thing?.kind === 'item' ? { position, thingId: thing.item.id, stackPos: stackPos! } : topStackThingAtTile(position);
+  }
+
   /**
    * The item that lies on top: the newest of those lying loose, which the server lists first,
    * else the last of what is fixed there.
@@ -292,13 +300,17 @@ export function bindInteractions(
 
   function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean): boolean {
     const tile = world.getTile(position.x, position.y, position.z);
-    // Here the server picks the item itself, and refuses the use when another one is named.
-    const picked = tile && !protocol.actions.usesSentStack ? world.groundUseStackPos(tile, hasServerAction) : null;
-    const thing = picked === null || picked === undefined ? undefined : tile!.things[picked];
-    if (thing?.kind === 'item' && (!accept || accept(thing.item.id))) {
-      return sendUseItem({ position, thingId: thing.item.id, stackPos: picked! });
+    if (!tile) return false;
+    if (protocol.actions.usesSentStack) {
+      // Leaving wins on every input. A body on the way up or down is in the menu of the tile.
+      const climb = climbStackPos(tile), way = tile.things[climb];
+      return sendUseItem(way?.kind === 'item' ? { position, thingId: way.item.id, stackPos: climb } : topStackItemAtTile(position, accept));
     }
-    return sendUseItem(topStackItemAtTile(position, accept));
+    // Here the server picks the item itself, and refuses the use when another one is named.
+    const picked = world.groundUseStackPos(tile, hasServerAction);
+    const thing = picked === null ? undefined : tile.things[picked];
+    if (thing?.kind !== 'item' || accept && !accept(thing.item.id)) return false;
+    return sendUseItem({ position, thingId: thing.item.id, stackPos: picked! });
   }
 
   function sendUseItem(target: ThingRef | null, onContainer?: (id:number,itemId:number) => void): boolean {
@@ -664,10 +676,11 @@ export function bindInteractions(
       // OTB useables (doors, corpses, levers) keep use-in-place; a
       // ForceUse travel item out of reach walks toward it first — the
       // next tap on it climbs.
-      if (tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
+      const tile = world.getTile(pointed.x, pointed.y, pointed.z);
+      const climbs = !!tile && climbStackPos(tile) >= 0;
+      if (!climbs && tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
         || isWithinReach(pointed)) {
-        showTapFeedback(clientX, clientY, 'use');
-        useItemAtTile(pointed, isTapUseable);
+        if (useItemAtTile(pointed, isTapUseable)) showTapFeedback(clientX, clientY, 'use');
         return;
       }
       showTapFeedback(clientX, clientY, 'walk');
@@ -768,7 +781,7 @@ export function bindInteractions(
   }
 
   function useWithTile(position: WirePosition): boolean {
-    return consumeUseWith(topStackThingAtTile(position));
+    return consumeUseWith(useWithTarget(position));
   }
 
   function useWithAtPointer(clientX: number, clientY: number): void {

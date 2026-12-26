@@ -147,7 +147,9 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('one size for everything with the controller at ' + width, async ({page}, info) => {
     test.setTimeout(150_000);
     const shot = name => process.env.PICTURES && page.screenshot({path:info.outputPath('pad-' + name + '-' + width + '.png')});
-    await open(page,width,height);
+    // As many presets as there can be, with the longest names.
+    const list = [1,2,3,4,5].map(i => ({name:'WWWWWWWWWWWW ' + i, words:Array(24).fill(''), repeat:Array(24).fill(false)}));
+    await open(page,width,height,{'jamera.controllerPresets':JSON.stringify({active:4,list})});
     await enterGame(page);
     await tap(page,CIRCLE);
     await expect(page.locator('html.pad-input')).toHaveCount(1);
@@ -182,7 +184,7 @@ async function fits(page, selector, shot) {
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     const got = await page.locator(selector).evaluate(el => {
       const box = el.getBoundingClientRect();
-      const outside = [...el.querySelectorAll('.pad-spot,.pad-set,.pad-side button,.gp-hints .gp-key')].filter(part => {
+      const outside = [...el.querySelectorAll('.pad-spot,.pad-set,.pad-side button,.pad-presets button,.pad-presets small,.gp-hints .gp-key')].filter(part => {
         const at = part.getBoundingClientRect();
         return at.left < box.left - 1 || at.right > box.right + 1 || at.top < box.top - 1 || at.bottom > box.bottom + 1;
       }).map(part => part.getAttribute('aria-label') || part.textContent);

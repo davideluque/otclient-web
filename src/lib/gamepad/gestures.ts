@@ -1,6 +1,6 @@
 import { Direction } from '../player';
 import type { Snapshot } from './mapping';
-import { arrows, buttonName, combo } from './buttonNames';
+import { arrows, buttonName, combo, hasTouchpad } from './buttonNames';
 import { DEFAULT_HOLD_MS, RING_MS } from '../holdTime';
 
 const stick = ['stickNorth','stickEast','stickSouth','stickWest'] as const;
@@ -69,6 +69,11 @@ interface GestureFrame {
 
 const idleGestures: GestureFrame = {rightDirection:null, down:{}, bindings:[]};
 
+/** Whether this pad can do it now: with L1 held some buttons do something else, and not every pad has a touchpad. */
+export function gestureThere(name: Gesture, l1: boolean): boolean {
+  if (!hasTouchpad() && (name === 'touchpad' || name === 'l1Touchpad')) return false;
+  return gestureNames.some(input => gestureKey(input as Physical, l1) === name && !input.startsWith('l1'));
+}
 function gestureKey(input: Physical, l1: boolean): Gesture {
   if (input === 'r3' && l1) return 'l1R3';
   if (input === 'l3' && l1) return 'l1L3';

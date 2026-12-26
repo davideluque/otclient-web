@@ -93,3 +93,17 @@ it('standing still: a turn, then the strike on a later frame, before the world s
   t.button(X,true); t.tick(); t.button(X,false); t.tick();
   expect(t.combat.cast).toHaveBeenLastCalledWith('exori flam');
 });
+
+it('a button held while the preset changes casts nothing of the new one until it is pressed again (#966)', () => {
+  const [, ...none] = Array<string>(24).fill(''), on = Array(24).fill(true);
+  localStorage.setItem('jamera.controllerPresets', JSON.stringify({ active: 0, list: [
+    { name: 'Hunting', words: ['exori flam', ...none], repeat: on }, { name: 'Boss', words: ['exori vis', ...none], repeat: on },
+  ].map(one => ({ ...one, words: one.words.map((word, i) => i === 6 ? one.words[0] : word) })) }));
+  const t = setup();
+  t.button(L1,true); t.tick(); t.button(X,true); t.tick(); t.tick(200);
+  expect(t.combat.cast.mock.calls).toEqual([['exori flam'], ['exori flam']]);
+  t.button(17,true); t.tick(); t.button(17,false); t.tick(200); t.tick(200); t.tick(200);
+  expect(t.combat.cast).toHaveBeenCalledTimes(2);
+  t.button(X,false); t.tick(); t.button(X,true); t.tick();
+  expect(t.combat.cast).toHaveBeenLastCalledWith('exori vis');
+});

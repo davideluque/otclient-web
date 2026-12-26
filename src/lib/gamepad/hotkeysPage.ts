@@ -127,6 +127,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       if (set) chip.append(...layerButtons[set].map(held => keyBadge(buttonName(held)))); else chip.textContent = 'Alone';
       chip.setAttribute('aria-label', set ? layer : 'Alone');
       chip.setAttribute('aria-pressed', String(set === chosen.set));
+      chip.addEventListener('focus', hint);
     });
     slotButtons.forEach((key, slot) => {
       const at = chosen.set * SLOTS + slot, binding = words[at], wrong = problem(binding);
@@ -238,11 +239,13 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     return !!at && el.contains(at) && !side.contains(at) && !at.classList.contains('pad-spot');
   };
   const edgeInFocus = () => (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined;
+  const onSet = () => !!document.activeElement?.classList.contains('pad-set');
   /** Only what a press does now: a gesture is cleared at its press or its hold. */
   function hint() {
+    if (onSet()) { panel.setHints([[['circle'], 'Back'], [['cross'], 'Show this set']]); return; }
     if (tabs?.contains(document.activeElement)) {
       const at = [...tabs.children].indexOf(document.activeElement!);
-      panel.setHints([[['circle'], 'Back'], [['cross'], at === presets!.active() ? 'Rename or delete' : at < presets!.names().length ? 'Use' : 'Copy this preset']]);
+      panel.setHints([[['circle'], 'Back'], [['cross'], at === presets!.active() ? presets!.names().length > 1 ? 'Rename or delete' : 'Rename' : at < presets!.names().length ? 'Use' : 'Copy this preset']]);
       return;
     }
     if (elsewhere()) { panel.setHints([[['circle'], 'Back'], [['cross'], 'Choose']]); return; }

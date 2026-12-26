@@ -308,7 +308,16 @@ it('does not clear a hotkey while a preset is selected', () => {
   t.tabs()[0].focus();
   t.press('square');
   expect(t.words[0]).toBe('exori');
-  expect(t.editor.el.querySelector('.gp-hints')!.textContent).toContain('Rename or delete');
+  const hints = () => t.editor.el.querySelector('.gp-hints')!.textContent;
+  expect(hints()).toMatch(/Rename$/); // The last one cannot be deleted.
+  document.querySelector<HTMLElement>('.pad-set')!.focus();
+  expect(hints()).toMatch(/Show this set$/);
+  t.press('square');
+  expect(t.words[0]).toBe('exori');
+  t.presets.add();
+  t.press('r1');
+  t.tabs()[0].focus();
+  expect(hints()).toMatch(/Rename or delete$/);
   t.editor.close();
 });
 

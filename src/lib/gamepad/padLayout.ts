@@ -137,7 +137,7 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
     }
     const what = (name: Gesture, usual: string) => gestureLabel(name) + ' · ' + (gestures ? describe(gestures, name) || '—' : usual);
     const centre = [what('create', 'Chat, hold Quick phrases'), what('l1Create', 'List of controls'), buttonName('options') + ' · Menu'];
-    if (gestures && hasTouchpad()) centre.push(gestureLabel('touchpad') + ' · ' + (describe(gestures, 'touchpad') || '—'));
+    if (gestures && hasTouchpad()) centre.push(gestureLabel('touchpad') + ' · ' + (describe(gestures, 'touchpad') || '—'), what('l1Touchpad', ''));
     body.appendChild(card('centre', 'Menus', centre));
     map.replaceChildren(legend, body);
   }

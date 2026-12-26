@@ -1,10 +1,9 @@
-import { LAYER_COUNT, keyOf, loadBindings, loadRepeatSlots, saveBindings, saveRepeatSlots, saved, validBinding } from './bindings';
+import { LAYER_COUNT, hasOwnBindings, hasPresets, keyOf, loadBindings, loadRepeatSlots, presetsKey as key, saveBindings, saveRepeatSlots, saved, validBinding } from './bindings';
 import { slots } from './mapping';
 
 /** Tabs on one line, also on a phone held sideways. */
 export const MAX_PRESETS = 5;
 export const MAX_PRESET_NAME = 14;
-const key = 'jamera.controllerPresets';
 const SUGGESTED = ['Hunting', 'Boss', 'Town'];
 const COUNT = LAYER_COUNT * slots.length;
 
@@ -20,8 +19,9 @@ function preset(value: Partial<Preset> | null): Preset | null {
 
 /**
  * Several sets of hotkeys for one character, one of them in use (#966). `words` and `repeat` are the ones in use:
- * the game and the editor work with these two arrays, and they are saved where they always were. Here are the
- * names, and what the other presets hold.
+ * the game and the editor work with these two arrays. All presets are saved in one piece, so what is read back
+ * always belongs together. The ones in use are also written where they were before there were presets: only an older
+ * version of the page reads them there.
  */
 export function createPresets(words: string[], repeat: boolean[]) {
   let who: string | undefined, list: Preset[] = [], active = 0;
@@ -32,10 +32,19 @@ export function createPresets(words: string[], repeat: boolean[]) {
     saveBindings(words, who);
     saveRepeatSlots(repeat, who);
   }
+  function fill(from: Preset): void {
+    words.splice(0, words.length, ...from.words);
+    repeat.splice(0, repeat.length, ...from.repeat);
+  }
+  function freeName(): string {
+    const taken = names();
+    let name = SUGGESTED.find(one => !taken.includes(one));
+    for (let i = list.length + 1; !name; i++) if (!taken.includes('Preset ' + i)) name = 'Preset ' + i;
+    return name;
+  }
   function use(index: number): void {
     active = index;
-    words.splice(0, words.length, ...list[index].words);
-    repeat.splice(0, repeat.length, ...list[index].repeat);
+    fill(list[index]);
     save();
   }
   function load(owner?: string): void {
@@ -45,15 +54,19 @@ export function createPresets(words: string[], repeat: boolean[]) {
     list = [];
     active = 0;
     try {
-      const value = saved(key, who) as { active?: unknown; list?: unknown } | null;
-      const found = Array.isArray(value?.list) ? value.list.slice(0, MAX_PRESETS).map(preset) : [];
-      // One that cannot be read would move the others to a wrong place: then only the one in use is left.
-      if (found.length && found.every((one): one is Preset => one !== null) && Number.isInteger(value?.active) && found[value!.active as number]) {
-        list = found;
-        active = value!.active as number;
-      }
+      // A character with hotkeys from before there were presets keeps those, whatever this device has for a new one.
+      const value = (who && !hasPresets(who) && hasOwnBindings(who) ? null : saved(key, who)) as { active?: unknown; list?: unknown } | null;
+      const all: unknown[] = Array.isArray(value?.list) ? value.list.slice(0, MAX_PRESETS) : [];
+      all.forEach((one, i) => {
+        // The one in use has a second copy, in `words` now. Another one that cannot be read is gone, but only that one.
+        const found = preset(one as Partial<Preset> | null) ?? (i === value!.active ? { name: freeName(), ...now() } : null);
+        if (!found) return;
+        if (i === value!.active) active = list.length;
+        list.push(found);
+      });
     } catch { /* The hotkeys in use are there without this. */ }
     if (!list.length) list = [{ name: SUGGESTED[0], ...now() }];
+    fill(list[active]);
   }
   const names = () => list.map(({ name }) => name);
   load();
@@ -65,9 +78,7 @@ export function createPresets(words: string[], repeat: boolean[]) {
     /** A copy of the one in use: two presets often differ in a few buttons only. */
     add(): boolean {
       if (list.length >= MAX_PRESETS) return false;
-      const taken = names();
-      let name = SUGGESTED.find(one => !taken.includes(one));
-      for (let i = list.length + 1; !name; i++) if (!taken.includes('Preset ' + i)) name = 'Preset ' + i;
+      const name = freeName();
       list[active] = { name: list[active].name, ...now() };
       list.push({ name, ...now() });
       use(list.length - 1);

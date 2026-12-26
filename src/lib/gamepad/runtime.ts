@@ -23,7 +23,7 @@ export interface NpcShopHost {
   hasOpened(name: string): boolean;
   close(): void;
 }
-import { gestureLabel, gestureNames } from './gestures';
+import { gestureLabel, gestureNames, gestureThere } from './gestures';
 import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
@@ -250,8 +250,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   };
   function interactionLabel(layer: number, binding: string) {
     for (const name of gestureNames) {
-      const l1 = (layer & 1) !== 0;
-      if (l1 && (name === 'r3' || name === 'l3' || name === 'create') || !l1 && (name === 'l1R3' || name === 'l1L3' || name === 'l1Create')) continue;
+      if (!gestureThere(name, (layer & 1) !== 0)) continue;
       if (gestures[name].press === binding) return gestureLabel(name);
       if (gestures[name].hold === binding) return 'Hold ' + gestureLabel(name);
     }
@@ -454,6 +453,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function nextPreset(now: number) {
     const several = presets.names().length > 1;
     presets.next();
+    state = { ...state, repeatingSlots: 0 }; // A button still held was pressed for the other spell.
     worldHint = several ? 'Hotkeys: ' + presets.names()[presets.active] : 'You have one preset. Make more in Hotkeys.';
     hintUntil = now + 2000;
   }

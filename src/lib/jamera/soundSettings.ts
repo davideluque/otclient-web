@@ -28,22 +28,29 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
   let disposed = false;
   /** The browser wants a click or a key first. */
   let waits = false;
-  let toldToPress = false;
+  /** What the player was told to do about it, once per visit. */
+  let told = '';
   let telling: ReturnType<typeof setTimeout> | undefined;
 
   // A press on a controller does not count for every browser, so it is not named here.
   const howToStart = () => tv ? 'Press OK on the remote to start the music.'
     : matchMedia('(pointer: coarse)').matches ? 'Tap once to start the music.' : 'Click once or press a key to start the music.';
-  function askForPress() {
+  /** Each try calls it with false, and a refusal with true right after. */
+  function asked(blocked: boolean) {
+    clearTimeout(telling);
+    if (!blocked) return;
     if (!waits) { waits = true; refresh(); }
-    if (toldToPress || telling) return;
-    telling = setTimeout(() => { toldToPress = true; showPopup(howToStart(), {ms: 8000}); }, position() ? 0 : TIME_TO_SIGN_IN_MS);
+    if (told) return;
+    telling = setTimeout(() => {
+      if (document.hidden) return; // The player tries again when the page comes back.
+      told = howToStart();
+      showPopup(told, {ms: 8000});
+    }, position() ? 0 : TIME_TO_SIGN_IN_MS);
   }
   function waitsNoMore() {
     waits = false;
     clearTimeout(telling);
-    telling = undefined;
-    if (document.querySelector('.gp-popup')?.textContent === howToStart()) hidePopup();
+    if (told && document.querySelector('.gp-popup')?.textContent === told) hidePopup();
   }
 
   /** The track being heard, or nothing. */
@@ -70,14 +77,13 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     }
     if (player) {
       player.refreshVolume();
-      if (gesture) player.resume(); // Settings keeps its keys to itself, so the player never saw this one.
       return;
     }
     try {
       if (gesture && !pending) pending = createSoundOutput(true);
       const [{startMusic}] = await Promise.all([import('../audio/player'), volumeKnown]);
       if (!disposed && epoch === generation) {
-        player = startMusic(position, () => values.music, world, showCredit, controller, pending, askForPress);
+        player = startMusic(position, () => values.music, world, showCredit, controller, pending, asked);
         pending = undefined;
       }
     } catch {

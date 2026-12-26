@@ -128,7 +128,7 @@ it('retries a refused start on the next press and reports each refusal',async ()
   }
   vi.stubGlobal('Audio',GuardedAudio);
   const blocked = vi.fn();
-  const music = startMusic(position,()=>12,world,vi.fn(),true,undefined,blocked);
+  const music = startMusic(position,()=>12,world,vi.fn(),true,undefined,refused => { if (refused) blocked(); });
   try {
     await vi.advanceTimersByTimeAsync(3200);
     const track = channels.find(ch => ch.src.endsWith('.mp3'))!;
@@ -204,10 +204,20 @@ function safari() {
   }
   vi.stubGlobal('Audio',SafariAudio);
   const during = (what: () => void) => { input.pressed = true; what(); input.pressed = false; };
-  const press = (type:string) => during(() => document.dispatchEvent(new Event(type)));
-  return {press, during, playing:() => channels.some(ch => !ch.paused && ch.src.endsWith('.mp3'))};
+  const press = (type:string, on:Element = document.body) => during(() => on.dispatchEvent(new Event(type,{bubbles:true})));
+  return {press, playing:() => channels.some(ch => !ch.paused && ch.src.endsWith('.mp3'))};
 }
 const popup = () => document.querySelector('.gp-popup')?.textContent ?? '';
+/** How often a popup came up in this time. */
+async function popupsWithin(ms:number) {
+  let seen = 0, was = popup();
+  for (let at = 0; at < ms; at += 250) {
+    await vi.advanceTimersByTimeAsync(250);
+    if (popup() && popup() !== was) seen++;
+    was = popup();
+  }
+  return seen;
+}
 
 it('tells once that the browser waits for a click, in Settings for as long as it waits, and then plays (#1014)',async () => {
   const {press,playing} = safari();
@@ -218,9 +228,9 @@ it('tells once that the browser waits for a click, in Settings for as long as it
     expect(playing()).toBe(false);
     expect(popup()).toBe('Click once or press a key to start the music.');
     expect(settings.nowPlaying.text()).toBe('Click once or press a key to start the music.');
-    await vi.advanceTimersByTimeAsync(20_000);
-    document.dispatchEvent(new Event('keydown')); // Not an input that the browser accepts.
-    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await popupsWithin(20_000)).toBe(0);
+    document.dispatchEvent(new Event('keydown',{bubbles:true})); // Not an input that the browser accepts.
+    expect(await popupsWithin(20_000)).toBe(0);
     expect(popup()).toBe('');
     expect(settings.nowPlaying.text()).toBe('Click once or press a key to start the music.');
     press('click');
@@ -257,23 +267,54 @@ it.each(['a click before it was told','music off'])('says nothing after %s',asyn
     await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(2000);
     if (how !== 'music off') press('click');
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(popup()).toBe('');
+    expect(await popupsWithin(20_000)).toBe(0);
     expect(settings.nowPlaying.text()).toBe(how === 'music off' ? 'No music' : 'Now playing: Missing');
   } finally {settings.destroy();}
 });
 
-it('starts with a change of the volume by key, too',async () => {
-  const {playing,during} = safari();
+it('starts with a press that a screen keeps to itself',async () => {
+  const {playing,press} = safari();
+  const screen = document.body.appendChild(document.createElement('div'));
+  screen.addEventListener('keydown',event => event.stopPropagation()); // As Settings does.
   const settings = bindSoundSettings(false,position,world);
   try {
     await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(3300);
-    during(() => { for (const entry of settings.entries) if (entry.kind === 'slider' && entry.label === 'Music volume') entry.set(50); });
+    press('keydown',screen);
     await vi.advanceTimersByTimeAsync(3000);
     expect(playing()).toBe(true);
     expect(popup()).toBe('');
-  } finally {settings.destroy();}
+  } finally {settings.destroy(); screen.remove();}
+});
+
+it('waits with telling until somebody looks at the page',async () => {
+  safari();
+  const hidden = vi.spyOn(document,'hidden','get').mockReturnValue(false);
+  vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => ({tracks:{login:manifest.tracks.wilderness}})})));
+  const settings = bindSoundSettings(false,() => null,world);
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(3500);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await popupsWithin(20_000)).toBe(0);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await popupsWithin(20_000)).toBe(1);
+  } finally {settings.destroy(); hidden.mockRestore();}
+});
+
+it('says nothing while a track that the browser allowed still loads',async () => {
+  vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => ({tracks:{login:manifest.tracks.wilderness}})})));
+  const {press} = safari();
+  const settings = bindSoundSettings(false,() => null,world);
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(3500);
+    vi.spyOn(Audio.prototype,'play').mockReturnValue(new Promise(() => {})); // Allowed, but nothing to hear yet.
+    press('click');
+    expect(await popupsWithin(20_000)).toBe(0);
+  } finally {settings.destroy(); vi.restoreAllMocks();}
 });
 
 it('names the button of the remote on a TV',async () => {

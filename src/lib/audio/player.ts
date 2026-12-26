@@ -12,7 +12,9 @@ const QUIET = .001;
 interface Track {file:string; credit:string}
 type Playlists = Record<Mood,Track[]>;
 export function startMusic(position:() => WirePosition | null, volume:() => number, world:() => string, credit:(text:string)=>void,
-  controller: boolean | (() => boolean) = false, output = createSoundOutput(false), blocked = () => {}) {
+  controller: boolean | (() => boolean) = false, output = createSoundOutput(false),
+  /** Playback was asked for: is the browser waiting for a click or a key? */
+  asked: (blocked: boolean) => void = () => {}) {
   const base = new URL('audio/',document.baseURI);
   const abort = new AbortController();
   const {channels,context,primer} = output;
@@ -42,6 +44,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
   }
   function resume() {
     if (document.hidden || disposed) return;
+    asked(false); // A refusal follows at once.
     if (context?.state === 'suspended') void context.resume().catch(() => {});
     for (const c of channels) if (c.el.paused && (c === active || c === incoming || c.el.src === primer)) {
       const source = c.el.src;
@@ -50,7 +53,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
           c.el.dispatchEvent(new Event('error'));
         }
         // The browser wants a gesture first: retry on the next press and say so once.
-        if (error instanceof DOMException && error.name === 'NotAllowedError' && c.el.src !== primer && !disposed) blocked();
+        if (error instanceof DOMException && error.name === 'NotAllowedError' && c.el.src !== primer && !disposed) asked(true);
       });
     }
   }
@@ -190,11 +193,12 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
     padDown = down;
   },250);
   const events = ['click','keydown','touchend'] as const;
-  for (const event of events) document.addEventListener(event,resume);
+  // Before the page: Settings and the shop keep their clicks and keys to themselves.
+  for (const event of events) window.addEventListener(event,resume,true);
   document.addEventListener('visibilitychange',visibility);
-  return {refreshVolume,resume,destroy() {
+  return {refreshVolume,destroy() {
     disposed = true; abort.abort(); clearInterval(timer); clearTimeout(gap); watcher.destroy(); cancelFade?.();
-    for (const event of events) document.removeEventListener(event,resume);
+    for (const event of events) window.removeEventListener(event,resume,true);
     document.removeEventListener('visibilitychange',visibility);
     output.destroy();
   }};

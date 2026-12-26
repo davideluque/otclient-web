@@ -125,6 +125,7 @@ test('a browser that waits for a click says so on the login page, and one click 
   await page.addInitScript(() => {
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function() {
+      if (!this.src.startsWith('data:')) window.music = this;
       return navigator.userActivation.hasBeenActive ? play.call(this) : Promise.reject(new DOMException('Needs a click','NotAllowedError'));
     };
   });
@@ -133,6 +134,7 @@ test('a browser that waits for a click says so on the login page, and one click 
   await expect(popup).toHaveText('Click once or press a key to start the music.',{timeout:20_000});
   await page.mouse.click(5,5);
   await expect(popup).toHaveCount(0,{timeout:4000}); // It goes when the music starts. By itself it would stay twice as long.
+  expect(await page.evaluate(() => !window.music.paused)).toBe(true);
 });
 
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {

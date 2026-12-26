@@ -101,9 +101,10 @@ export function pollGesture<K extends string>(old: GestureDown<K> | undefined, k
 /** A gesture is armed by its physical edge. Suspension or a modifier
  * change consumes it through release, including when the game reopens.
  * `stickTaken` drops what the right stick was doing without firing it.
- * `r3Taken`: this press of R3 did its work already. */
+ * `r3Taken`: this press of R3 did its work already.
+ * `slowTap`: R3 let go before the hold is complete is still a press, not a hold called off. */
 export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, enabled: boolean,
-  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS, r3Taken = false): GestureFrame {
+  layout: GestureBindings, now: number, stickTaken = false, holdMs = DEFAULT_HOLD_MS, r3Taken = false, slowTap = false): GestureFrame {
   const rightDirection = stickTaken ? null : stickDirection(pad.right, previous?.rightDirection ?? null);
   if ((!previous || previous === idleGestures) && rightDirection === null &&
     !clicks.some(button => pad.pressed.has(button))) return idleGestures;
@@ -137,7 +138,7 @@ export function gestureFrame(previous: GestureFrame | undefined, pad: Snapshot, 
       } else {
         down[input] = now - old.since >= RING_MS ? {...old, ring:true} : old;
       }
-    } else if (enabled && old && !old.finished && !old.ring) {
+    } else if (enabled && old && !old.finished && (!old.ring || slowTap && old.key === 'r3')) {
       // A release observed after a delayed frame does not establish that the
       // button was still down at the hold deadline. Only a held sample can.
       const press = layout[old.key].press;

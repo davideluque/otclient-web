@@ -247,28 +247,23 @@ it('talks to a faced NPC by name and never to a player', () => {
   player.controls.destroy();
 });
 
-it('climbs instead of attacking when the faced monster is already the target', () => {
-  const tiles = {'101,100': {creatureId:42}, '100,100': {use:'use' as const, useVerb:'Climb' as const, useTarget:{thingId:9, stackPos:1}}};
-  const fresh = live(tiles);
-  expect(fresh.frame(400)).toBe('R3 · Attack');
-  fresh.controls.destroy();
-  vi.restoreAllMocks();
-  const fighting = live(tiles, 42);
-  expect(fighting.frame(400)).toBe('R3 · Climb');
-  fighting.controls.use();
-  expect(fighting.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
-  expect(fighting.attackTarget).not.toHaveBeenCalled();
-  fighting.controls.destroy();
+it.each([0, 42])('climbs instead of attacking the faced monster, target %d', target => {
+  const t = live({'101,100': {creatureId:42}, '100,100': {use:'use', useVerb:'Climb', useTarget:{thingId:9, stackPos:1}}}, target);
+  expect(t.frame(400)).toBe('R3 · Climb');
+  t.controls.use();
+  expect(t.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
+  expect(t.attackTarget).not.toHaveBeenCalled();
+  t.controls.destroy();
 });
 
-it('offers the other tile’s action on hold: a door in front keeps Climb underfoot reachable', () => {
+it('offers the other tile’s action on hold: a ladder underfoot keeps the door in front reachable', () => {
   const t = live({'101,100': {use:'use', useVerb:'Open', useTarget:{thingId:8, stackPos:1}},
     '100,100': {use:'use', useVerb:'Climb', useTarget:{thingId:9, stackPos:1}}});
-  expect(t.frame(400)).toBe('R3 · Open');
+  expect(t.frame(400)).toContain('R3 · Climb');
   t.controls.options();
-  expect(sheetLabels()).toEqual(expect.arrayContaining(['Open', 'Look', 'Climb underfoot']));
-  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Climb underfoot')!.click();
-  expect(t.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
+  expect(sheetLabels()).toEqual(expect.arrayContaining(['Climb', 'Look', 'Open ahead']));
+  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Open ahead')!.click();
+  expect(t.useTile).toHaveBeenCalledWith({x:101,y:100,z:7}, expect.any(Function));
   t.controls.destroy();
 });
 
@@ -285,7 +280,7 @@ it('climbs from a ladder with a body on it or in front, and lists both on hold',
   t.controls.destroy();
   vi.restoreAllMocks();
   const npc = live({...ladderUnder, '101,100': {creatureId:77, use:'open', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}});
-  expect(npc.frame(400)).toBe('R3 · Talk: Sam');
+  expect(npc.frame(400)).toContain('R3 · Climb');
   npc.controls.destroy();
 });
 
@@ -293,10 +288,11 @@ it('climbs from a ladder with a body on it or in front, and lists both on hold',
 const ladderUnder = {'100,100': {use:'use' as const, useVerb:'Climb' as const, useTarget:{thingId:9, stackPos:1}}};
 
 it('acts on the decision captured when R3 went down, not one that appeared before release', () => {
-  const t = live({'101,100': {creatureId:42}, ...ladderUnder}, 42);
-  expect(t.frame(400)).toBe('R3 · Climb');
+  const t = live({'101,100': {use:'use', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}});
+  expect(t.frame(400)).toBe('R3 · Open');
   t.controls.press();
-  t.combat.targetId = 0;              // the target died between press and release
+  t.tiles['101,100'] = {creatureId:42}; // a monster comes through the door between press and release
+  t.world.tileRevision++;
   expect(t.frame(450)).toBe('R3 · Attack');
   t.at(460);
   t.controls.use();

@@ -16,7 +16,8 @@ export type Method = 'attack' | 'talk' | 'use' | 'look';
 /**
  * The R3 rule (#703). Lower rank wins; front ranks 1–5, underfoot 6, and a
  * guess (fixed scenery with no known server action) ranks 7 and only Looks.
- * A monster near you comes before all of these (#946), one further away only before a guess: see `decide` in worldControls.
+ * A way up or down comes before everything, fight or not: leaving may save a life, and L3 attacks at a ladder too (#1025).
+ * Then a monster near you (#946), then these ranks; one further away only before a guess: see `decide` in worldControls.
  * An NPC close enough to hear but not in front (#694) talks at 6.5: it never
  * takes R3 from a door, ladder, sign or food, only from a guess or nothing.
  */
@@ -44,8 +45,6 @@ export interface AimRules {
   isMonster: (id: number) => boolean;
   /** NPCs are creatures that are neither monsters nor players. */
   isNpc?: (id: number) => boolean;
-  /** The current attack target; with a ladder underfoot it lets R3 escape. */
-  targetId?: number;
 }
 
 function inspectTile(position: WirePosition, tile: TileActions, rules: AimRules, underfoot: boolean): TileChoice {
@@ -87,8 +86,7 @@ export function choiceKey(choice: TileChoice): string {
  * 1 monster in front (Attack), 2 NPC in front (Talk), 3 a certain Use in
  * front (Open, Close, Climb, Use, Read by Use), 4 a sign in front (Read by
  * Look), 5 food in front (Eat), 6 the same three underfoot, 7 a guess (Look).
- * A monster that is already the target yields to a ladder underfoot, and so
- * does a body or chest in front.
+ * A ladder underfoot comes before all of them, except another one in front.
  */
 export function chooseInteractionTile(self: WirePosition, direction: number,
   describe: (position: WirePosition) => TileActions, rules: AimRules | ((id: number) => boolean)): InteractionAim {
@@ -103,14 +101,11 @@ export function chooseInteractionTile(self: WirePosition, direction: number,
   }
   const frontPosition = facingTile(self, direction);
   const front = inspectTile(frontPosition, describe(frontPosition), aimRules, false);
-  // Before the faced tile arrives, R3 waits rather than guessing from underfoot.
-  if (front.tile.loaded === false) return finish({...front, verb:null, method:null, rank:Rank.None}, null);
   const underfoot = inspectTile(self, describe(self), aimRules, true);
-  if (front.verb === 'Attack') {
-    const escape = underfoot.verb === 'Climb' && front.monsterId === aimRules.targetId;
-    return escape ? finish(underfoot, front) : finish(front, underfoot);
-  }
-  if (underfoot.rank < front.rank || underfoot.verb === 'Climb' && front.method === 'use' && front.tile.use === 'open') return finish(underfoot, front);
+  const leave = underfoot.verb === 'Climb' && front.verb !== 'Climb';
+  // Before the faced tile arrives, R3 waits rather than guessing from underfoot. A ladder there is no guess.
+  if (front.tile.loaded === false) return leave ? finish(underfoot, null) : finish({...front, verb:null, method:null, rank:Rank.None}, null);
+  if (leave || underfoot.rank < front.rank) return finish(underfoot, front);
   if (front.verb) return finish(front, underfoot);
   // Neither tile has a tap action: keep the old hold hints, front first.
   return holdHint(front) || !holdHint(underfoot) ? finish(front, null) : finish(underfoot, null);

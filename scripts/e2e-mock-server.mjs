@@ -58,9 +58,9 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     });
     await attack.click();
     await expect.poll(() => page.evaluate(() => [...window.targetsSeen])).toEqual(['Target 1073741825','Target 1073741826']);
-    await expect(attack).toHaveText('✋');
+    await expect(attack).toHaveAttribute('aria-pressed','true');
     await attack.click();
-    await expect(attack).toHaveText('⚔');
+    await expect(attack).toHaveAttribute('aria-pressed','false');
 
     await openMenu(page);
     await page.getByRole('button',{name:'Character',exact:true}).click();

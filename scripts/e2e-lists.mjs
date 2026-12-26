@@ -130,6 +130,7 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await page.keyboard.press('Escape');
     await open('Hotkeys');
     await page.locator('.pad-hotkeys .pad-card').getByRole('button',{name:/^(Change|Choose)…$/}).click();
+    if (width === 1280) await page.locator('.pad-choices').evaluate(el => { el.style.maxHeight = '120px'; }); // All of it fits there.
     await expect(page.locator('.pad-choices')).toHaveClass(/more-below/);
     expect(await bars(page)).toEqual([]);
     await page.screenshot({path:info.outputPath('hotkeys-'+width+'x'+height+'.png')});

@@ -51,7 +51,7 @@ const places = (page, selectors) => page.evaluate(list => Object.fromEntries(lis
     return [selector + ' ' + i,[x,y,width,height].map(Math.round).join(' ')];
   }))), selectors);
 const onLogin = ['.jamera-login > h1','.login-panel','.login-panel input','.login-panel form > .gp-button','.login-corner > .gp-button'];
-const inGame = ['canvas:not(.controller-hud canvas):not(.button-icon)','.hud','.hud .hp','.hud .num','.minimap','.minimap canvas','.chat-glance-stack','.battle-list','.battle-list .entry','.status-bar'];
+const inGame = ['canvas:not(.controller-hud canvas):not(.touch-hotkeys canvas):not(.button-icon)','.hud','.hud .hp','.hud .num','.minimap','.minimap canvas','.chat-glance-stack','.battle-list','.battle-list .entry','.status-bar'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['small','medium','large']) {
   test('interface size ' + size + ' at ' + width + ': the controller and the mouse move nothing', async ({page}, info) => {

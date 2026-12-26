@@ -63,7 +63,7 @@ function ensureStyles(): void {
     }
     .quick-chat.open { display: flex; }
     .quick-chat.portrait {
-      left: 0; right: 0;
+      left: 0; right: 0; z-index: 31; /* Over the fighting style buttons, which would cover the close button. */
       border-radius: calc(14*var(--px)) calc(14*var(--px)) 0 0;
       padding-bottom: var(--game-inset-bottom, env(safe-area-inset-bottom, 0px));
     }

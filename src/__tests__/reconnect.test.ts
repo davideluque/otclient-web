@@ -8,7 +8,7 @@ it('tries at once, then backs off to 15 seconds', () => {
 });
 
 it('puts the proxy close codes in plain words', () => {
-  expect(describeClose(1013)).toMatchObject({ refusal: 'later', text: expect.stringContaining('Too many') });
+  expect(describeClose(1013)).toMatchObject({ refusal: 'turnedAway', text: expect.stringContaining('Too many') });
   expect(describeClose(1013, 'server full, try again soon')?.text).toBe('Server full, try again soon.');
   expect(describeClose(1011)).toMatchObject({ refusal: 'later', text: expect.stringContaining('not available') });
   expect(describeClose(1012)).toMatchObject({ refusal: 'later', text: expect.stringContaining('restarting') });
@@ -92,6 +92,41 @@ describe('createReconnector', () => {
     r.wake();
     vi.advanceTimersByTime(300_000);
     expect(attempt).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits at least 5 seconds after it was turned away at a limit, and keeps trying', () => {
+    const reconnector = make();
+    reconnector.lost();
+    vi.advanceTimersByTime(0);
+    for (const seconds of [5, 5, 5, 8, 15]) {
+      const tries = attempt.mock.calls.length;
+      reconnector.failed('turnedAway');
+      expect(status).toMatchObject({ phase: 'waiting', seconds });
+      vi.advanceTimersByTime(seconds * 1000 - 1);
+      expect(attempt).toHaveBeenCalledTimes(tries);
+      vi.advanceTimersByTime(1);
+      expect(attempt).toHaveBeenCalledTimes(tries + 1);
+    }
+  });
+
+  it('keeps those 5 seconds when the network or the page comes back, but not when the player asks', () => {
+    const reconnector = make();
+    reconnector.lost();
+    vi.advanceTimersByTime(0);
+    for (let i = 0; i < 4; i++) { reconnector.failed('later'); vi.advanceTimersByTime(8000); }
+    expect(status.phase).toBe('trying');
+    reconnector.failed('turnedAway'); // The next try would be in 15 seconds.
+    const tries = attempt.mock.calls.length;
+    vi.advanceTimersByTime(1000);
+    reconnector.wake(); reconnector.wake();
+    expect(status).toMatchObject({ phase: 'waiting', seconds: 4 });
+    vi.advanceTimersByTime(3999);
+    expect(attempt).toHaveBeenCalledTimes(tries);
+    vi.advanceTimersByTime(1);
+    expect(attempt).toHaveBeenCalledTimes(tries + 1);
+    reconnector.failed('turnedAway');
+    reconnector.tryNow();
+    expect(attempt).toHaveBeenCalledTimes(tries + 2);
   });
 
   it('tries at once when the network returns, never on top of a running attempt', () => {

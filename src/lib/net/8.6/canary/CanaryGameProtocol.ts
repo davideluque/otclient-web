@@ -14,6 +14,7 @@ import { CanaryClientOp, CanaryServerOp } from './opcodes';
 import { parseOutfitWindow } from './outfitProtocol';
 import { parsePlayerStats } from './playerProtocol';
 import { buildRequestQuest, buildRequestQuestLog, parseQuestLog, parseQuestMissions } from './questProtocol';
+import { classifyRefusal } from './refusals';
 import { parseShopGoods } from './shopProtocol';
 import { manaOf } from '../../common/spellMana';
 import { spells } from './spells';
@@ -54,7 +55,7 @@ export class CanaryGameProtocol extends GameProtocol {
   constructor(config: Partial<ProtocolConfig> = {}) {
     super({ pingRequest: CanaryClientOp.AskPing, ...config });
     // `declare` makes no field, so what the 8.60 protocol made is still here.
-    this.login = { ...this.login, parseLoginResponse };
+    this.login = { ...this.login, parseLoginResponse, classifyRefusal };
     this.map = { ...this.map, ...mapReaders, parseDescription: parseMapDescription };
     this.creature = {
       ...this.creature,

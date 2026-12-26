@@ -528,7 +528,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         forgetSelection();
         retypePassword = true;
       }
-      else if (failure?.turnedAway && !hadGame) forgetSelection();
+      else if (failure?.refusal === 'turnedAway' && !hadGame) forgetSelection();
       else {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         reconnector.failed(failure?.refusal);
@@ -536,12 +536,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     } else if (state === 'disconnected' && (lastState === 'logging_in' || lastState === 'entering_game' && selectedCharacter) && !cancelled) {
       // The server is off or restarting: it is tried again until it answers. A refusal needs the player.
       const failure = client.failure;
-      if (failure?.refusal === undefined || failure.refusal === 'later' && !failure.turnedAway) {
+      if (failure?.refusal === undefined || failure.refusal === 'later') {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         clearError(ui);
         hadGame = false;
         reconnector.lost();
-      } else if (lastState === 'logging_in' && !failure.turnedAway) retypePassword = true;
+      } else if (lastState === 'logging_in' && failure.refusal !== 'turnedAway') retypePassword = true;
     }
     lastState = state;
     draw();

@@ -54,6 +54,13 @@ describe('the number keys', () => {
     }
     press(document.body,'1');
     expect(hotkey).toHaveBeenCalledTimes(2);
+    // Battle stands beside the game: after a click on a monster the hotkeys work at once.
+    const battle = document.body.appendChild(document.createElement('div'));
+    battle.className = 'battle-list';
+    battle.dataset.padInput = '';
+    press(battle.appendChild(document.createElement('button')),'1');
+    expect(hotkey).toHaveBeenCalledTimes(3);
+    battle.remove();
     off();
   });
 });

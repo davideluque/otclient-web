@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SERVER_LOG_CHANNEL_ID, type ChatManager } from '../lib/chat/ChatManager';
-import { createGlanceChatOverlay, GLANCE_IDLE_MS, keepChatInView } from '../lib/chat/GlanceChatOverlay';
+import { chatStaysInView, createGlanceChatOverlay, GLANCE_IDLE_MS, keepChatInView } from '../lib/chat/GlanceChatOverlay';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); document.documentElement.className = ''; localStorage.clear(); });
@@ -81,4 +81,15 @@ it('keeps the latest lines on the big screen, old ones too, unless the setting i
   expect(lines()).toEqual(['b', 'c', 'd']);
   expect(localStorage.getItem('jamera.chat.fades')).toBe('on');
   chat.destroy();
+});
+
+it('until the player chooses, the lines stay on a big screen and go on a phone (#969)', () => {
+  expect(chatStaysInView()).toBe(false);
+  document.documentElement.classList.add('tv-layout');
+  expect(chatStaysInView()).toBe(true);
+  keepChatInView(false);
+  expect(chatStaysInView()).toBe(false);
+  document.documentElement.classList.remove('tv-layout');
+  keepChatInView(true);
+  expect(chatStaysInView()).toBe(true);
 });

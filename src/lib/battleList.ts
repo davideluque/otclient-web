@@ -7,6 +7,7 @@ import { keepInView, padInput, watchFade } from './ui/gamePanel';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
 import { makeDraggable } from './draggable';
+import { pointerKey, watchRelease } from './pressHold';
 
 export interface BattleEntry extends CreatureMarkers {
   id: number;
@@ -17,6 +18,8 @@ export interface BattleEntry extends CreatureMarkers {
   targeted: boolean;
   /** The character follows it. */
   followed?: boolean;
+  /** Dead or out of sight while the list is held: an empty row that cannot be pressed. */
+  gone?: boolean;
 }
 
 
@@ -99,15 +102,17 @@ function ensureStyles(): void {
     .battle-list .entry {
       display: block; width: 100%; text-align: left;
       background: none; border: 1px solid transparent; border-radius: calc(4*var(--px));
-      color: inherit; padding: calc(4*var(--px)) calc(6*var(--px)); cursor: pointer;
+      color: inherit; padding: calc(4*var(--px)) calc(6*var(--px)); cursor: pointer; line-height: 1.2;
     }
+    .battle-list .entry.gone { visibility: hidden; }
     .battle-list .entry.targeted { border-color: #d9534f; background: rgba(217,83,79,0.12); }
     .battle-list .entry.followed { border-color: #3ddc4a; background: rgba(61,220,74,0.12); }
-    .battle-list .entry .name {
-      display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
+    /* One line for the name and its skull or shield: a row never changes its height. */
+    .battle-list .entry .line { display: flex; }
+    .battle-list .entry .name, .battle-list .entry .markers { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .battle-list .entry .name { flex: 1 1 auto; min-width: 45%; }
     /* A skull or shield can disappear while a pointer is held on the row. */
-    .battle-list .entry .markers { pointer-events: none; }
+    .battle-list .entry .markers { flex: 0 1 auto; min-width: 0; margin-left: calc(4*var(--px)); pointer-events: none; }
     .battle-list .entry .bar {
       height: calc(4*var(--px)); border-radius: 2px; background: var(--gp-sunken);
       overflow: hidden; margin-top: 2px;
@@ -169,13 +174,16 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     name.className = 'name';
     const markers = document.createElement('span');
     markers.className = 'markers';
+    const line = document.createElement('span');
+    line.className = 'line';
+    line.append(name);
     const bar = document.createElement('div');
     bar.className = 'bar';
     const fill = document.createElement('div');
     fill.className = 'fill';
     bar.appendChild(fill);
-    button.append(name, bar);
-    return {button, name, markers, bar, fill};
+    button.append(line, bar);
+    return {button, line, name, markers, fill};
   }
 
   // A refresh can move another row under a held pointer. Remember which
@@ -189,12 +197,40 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     const entry = target instanceof Element ? target.closest<HTMLElement>('.entry') : null;
     return entry && entry.parentElement === entriesEl ? Number(entry.dataset['id']) : null;
   };
+  /** Who can still be chosen: not a creature whose row is only kept free. */
+  const isThere = (id: number | null): id is number => id !== null && rows.get(id)?.button.classList.contains('gone') === false;
+  // Only the first finger or button counts. What others do on the list meanwhile selects nothing.
+  let first: number | null = null, othersClick = false;
+  const others = new Set<number>();
+  const forgetPress = (): void => {
+    first = pressedId = null;
+    others.clear();
+    othersClick = false;
+    cancelLongPress();
+  };
+  const stopReleases = watchRelease((pointer) => {
+    if (pointer === first) {
+      first = null;
+      othersClick = false; // Its click comes next.
+    } else if (others.delete(pointer)) othersClick = true;
+  }, forgetPress);
+  /** False for a second pointer while the first is down. */
+  const isFirst = (e: PointerEvent): boolean => first === null || first === pointerKey(e);
   entriesEl.addEventListener('pointerdown', (e) => {
+    const pointer = pointerKey(e);
+    if (!isFirst(e)) {
+      others.add(pointer);
+      e.stopImmediatePropagation(); // Nor does it start a long press.
+      return;
+    }
+    first = pointer;
+    others.delete(pointer);
+    othersClick = false;
     pressedId = entryId(e.target);
     pressX = e.clientX;
     pressY = e.clientY;
   });
-  entriesEl.addEventListener('pointercancel', () => { pressedId = null; });
+  entriesEl.addEventListener('pointercancel', (e) => { if (isFirst(e)) pressedId = null; });
 
   // Context actions: right-click, or a touch long-press, on a row.
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
@@ -206,7 +242,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   if (opts.onContext) {
     entriesEl.addEventListener('contextmenu', (e) => {
       const id = entryId(e.target);
-      if (id === null) return;
+      if (!isThere(id)) return;
       e.preventDefault();
       cancelLongPress();
       opts.onContext?.(id);
@@ -220,13 +256,16 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       pressTimer = setTimeout(() => {
         pressTimer = null;
         // Only a long-press that opened actions replaces the tap.
-        longPressed = opts.onContext?.(id) === true;
+        longPressed = isThere(id) && opts.onContext?.(id) === true;
       }, LONG_PRESS_MS);
     });
-    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) entriesEl.addEventListener(type, cancelLongPress);
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
+      entriesEl.addEventListener(type, (e) => { if (isFirst(e)) cancelLongPress(); });
+    }
   }
 
   entriesEl.addEventListener('click', (e) => {
+    if (othersClick && e.detail > 0) { othersClick = false; return; }
     // A long-press already opened the context actions; do not also target.
     if (longPressed) { longPressed = false; pressedId = null; return; }
     // Keyboard and scripted clicks (detail 0) have no preceding press.
@@ -234,7 +273,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     const dragged = pressed && Math.hypot(e.clientX - pressX, e.clientY - pressY) > DRAG_CANCEL_PX;
     const id = dragged ? null : pressed ? pressedId : entryId(e.target);
     pressedId = null;
-    if (id !== null && rows.has(id)) opts.onSelect(id);
+    if (isThere(id)) opts.onSelect(id);
   });
 
   const outOfView = (row: HTMLElement): boolean => {
@@ -270,22 +309,24 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
         row = createRow(entry.id);
         rows.set(entry.id, row);
       }
-      const {button, name, markers, bar, fill} = row;
+      const {button, line, name, markers, fill} = row;
+      const current = entriesEl.children.item(index);
+      if (current !== button) entriesEl.insertBefore(button, current);
+      button.classList.toggle('gone', !!entry.gone);
+      if (entry.gone) return; // It stays as large as it was.
       const label = entry.name || '???';
       if (name.textContent !== label) name.textContent = label;
       button.classList.toggle('targeted', entry.targeted);
       button.classList.toggle('followed', !!entry.followed);
       const markerLabel = creatureMarkerLabel(entry);
       if (markerLabel) {
-        if (markers.textContent !== markerLabel) markers.textContent = markerLabel;
-        if (!markers.parentElement) button.insertBefore(markers, bar);
+        if (markers.textContent !== markerLabel) markers.textContent = markers.title = markerLabel;
+        if (!markers.parentElement) line.append(markers);
       } else {
         markers.remove();
       }
       fill.style.width = `${Math.max(0, Math.min(100, entry.healthPercent))}%`;
       fill.style.background = healthColor(entry.healthPercent);
-      const current = entriesEl.children.item(index);
-      if (current !== button) entriesEl.insertBefore(button, current);
     });
     // A new target brings its row into view. A controller cannot scroll this list, so there the
     // row also comes back when the creatures around change places.
@@ -302,7 +343,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   function countMore(all: number): void {
     const { scrollTop, clientHeight } = entriesEl;
     // Half a row is no row.
-    const seen = [...rows.values()].filter(({ button }) => button.offsetTop >= scrollTop - 1
+    const seen = [...rows.values()].filter(({ button }) => !button.classList.contains('gone') && button.offsetTop >= scrollTop - 1
       && button.offsetTop + button.offsetHeight <= scrollTop + clientHeight + 1).length;
     moreEl.hidden = !padInput() || seen >= all;
     const line = '+' + (all - seen);
@@ -325,9 +366,12 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       // '' (not 'block') so the stylesheet's display:flex keeps clipping
       // the entries scroller — same pitfall as the skill pane.
       el.style.display = v ? '' : 'none';
+      if (!v) forgetPress();
     },
     destroy: () => {
       stopFade();
+      stopReleases();
+      cancelLongPress();
       stopDragging();
       el.remove();
     },

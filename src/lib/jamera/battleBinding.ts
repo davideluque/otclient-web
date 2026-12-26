@@ -1,4 +1,4 @@
-import { createBattleList, type BattleListHandle } from '../battleList';
+import { createBattleList, type BattleEntry, type BattleListHandle } from '../battleList';
 import type { GameWorld } from '../GameWorld';
 import type { CombatBindingHandle } from './combatBinding';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
@@ -18,7 +18,7 @@ export interface BattleBindingHandle {
   readonly list: BattleListHandle;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
-  /** While a controller's mark is in the list, nobody changes places. New creatures join at the end. */
+  /** While a controller's mark is in the list, nobody changes places. New creatures join at the end. Hiding the list ends it. */
   holdOrder(hold: boolean): void;
   destroy(): void;
 }
@@ -77,28 +77,34 @@ export function bindBattleList(
       else combat()?.attackTarget(id);
     },
     // The menu toggle reads `visible` back, so ✕ stays in sync for free.
-    onClose: () => list.setVisible(false),
+    onClose: () => setVisible(false),
   }, parent);
 
   const press = watchPress(list.el);
   let marked = false;
-  let shown: number[] = [];
+  let shown: BattleEntry[] = [];
 
   const refresh = (): void => {
     // Nobody changes places under a finger, the mouse or the controller's mark.
-    const still = marked || press.held;
+    const { held } = press, still = marked || held;
     const targetId = combat()?.targetId ?? 0, followId = combat()?.followId ?? 0;
-    const near = battleCandidates(world);
+    const near = battleCandidates(world), places = new Map(shown.map(({ id }, place) => [id, place]));
     // The target and whoever is followed always have their row, also in a crowd.
     // The nearest of all kinds are in the list, so that a crowd of monsters pushes no player out of it.
-    const entries = battleOrder(near, targetId, id => world.creatureKind(id))
-      .filter((entry) => near.indexOf(entry) < 25 || entry.id === targetId || entry.id === followId || still && shown.includes(entry.id))
+    const listed = near.filter(({ id }, nearer) => nearer < 25 || id === targetId || id === followId || still && places.has(id));
+    const entries: BattleEntry[] = battleOrder(listed, targetId, id => world.creatureKind(id))
       .map((entry) => ({ ...entry, targeted: entry.id === targetId, followed: entry.id === followId }));
+    if (held) {
+      // Who is gone keeps an empty place, or the others would move up under the finger. The controller's mark goes
+      // by the creature and not by the place, so it needs none.
+      const there = new Set(entries.map(({ id }) => id));
+      for (const entry of shown) if (!there.has(entry.id)) entries.push({ ...entry, gone: true, targeted: false, followed: false });
+    }
     if (still) {
-      const place = ({ id }: { id: number }): number => shown.includes(id) ? shown.indexOf(id) : shown.length;
+      const place = ({ id }: BattleEntry): number => places.get(id) ?? places.size;
       entries.sort((a, b) => place(a) - place(b));
     }
-    shown = entries.map(({ id }) => id);
+    shown = entries;
     list.setEntries(entries, near.length, still);
     // The party's buttons stand above the rows and would push them down.
     if (party && !still) {
@@ -107,6 +113,15 @@ export function bindBattleList(
       list.setSharedExpLabel(sharedExpAction(party.party, selfShield, party.selfSharedExp?.())[0]?.label ?? null);
     }
   };
+
+  function setVisible(visible: boolean): void {
+    if (visible === list.visible) return;
+    list.setVisible(visible);
+    // Nothing is held on a list that is not there, and the release may go elsewhere.
+    press.reset();
+    marked = false;
+    if (visible) refresh(); // It stood still while it was hidden.
+  }
 
   refresh();
   combat()?.onTarget?.(() => { if (list.visible) refresh(); });
@@ -117,7 +132,7 @@ export function bindBattleList(
   return {
     list,
     get visible() { return list.visible; },
-    setVisible: (v) => list.setVisible(v),
+    setVisible,
     holdOrder: (hold) => {
       marked = hold;
       if (!hold && list.visible) refresh();

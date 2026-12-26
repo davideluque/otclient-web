@@ -79,12 +79,14 @@ test('a changing skull marker keeps the press on the same Battle creature', asyn
   });
   const marker = page.locator('.battle-list .markers');
   await expect(marker).toContainText('Red');
-  const box = await marker.boundingBox();
+  const height = () => page.locator('.battle-list .entry').evaluate(row => row.getBoundingClientRect().height);
+  const box = await marker.boundingBox(), before = await height();
   const point = {x:Math.round(box.x + box.width / 2), y:Math.round(box.y + box.height / 2)};
   await page.mouse.move(point.x, point.y);
   await page.mouse.down();
   await page.evaluate(() => window.clearBattleSkull());
   await expect(marker).toHaveCount(0);
+  expect(await height()).toBe(before);
   // Only test a release that still lands on the original creature.
   expect(await page.evaluate(({x,y}) =>
     document.elementFromPoint(x,y)?.closest('.entry')?.getAttribute('data-id'), point)).toBe('7');

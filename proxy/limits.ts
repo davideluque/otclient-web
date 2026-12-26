@@ -61,7 +61,7 @@ export class ConnectionLimits {
 
   /**
    * Call once for every admitted connection that ended. A login that never reached the game server guessed no
-   * password: it does not count, so everybody in one home gets back in after a restart.
+   * password: it does not count, so players in one home do not lock each other out during a restart. As a connection it counts.
    */
   release(key: string, unreachedLogin = false): void {
     this.total--;

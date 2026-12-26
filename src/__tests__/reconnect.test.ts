@@ -3,8 +3,14 @@ import {
   ATTEMPT_TIMEOUT_MS, AWAY_MS, createReconnector, describeClose, reconnectDelay, type ReconnectStatus,
 } from '../lib/net/common/reconnect';
 
-it('tries at once, then backs off to 8 seconds', () => {
-  expect([0, 1, 2, 3, 4, 5, 9].map(reconnectDelay)).toEqual([0, 1000, 2000, 4000, 8000, 8000, 8000]);
+it('tries at once, every 8 seconds during a restart, and then every 15', () => {
+  expect([0, 1, 2, 3, 4, 5, 6, 7, 9].map(reconnectDelay)).toEqual([0, 1000, 2000, 4000, 8000, 8000, 8000, 15_000, 15_000]);
+});
+
+it('leaves three players in one home below the proxy\'s 30 connections a minute, with room to get back in', () => {
+  let at = 0, tries = 0;
+  while ((at += reconnectDelay(tries)) < 60_000) tries++;
+  expect(3 * (tries + 1)).toBeLessThanOrEqual(30); // Getting in takes a login and a game connection.
 });
 
 it('puts the proxy close codes in plain words', () => {
@@ -115,7 +121,7 @@ describe('createReconnector', () => {
     vi.advanceTimersByTime(0);
     for (let i = 0; i < 4; i++) { reconnector.failed('later'); vi.advanceTimersByTime(8000); }
     expect(status.phase).toBe('trying');
-    reconnector.failed('turnedAway'); // The next try would be in 15 seconds.
+    reconnector.failed('turnedAway'); // The next try would be in 8 seconds.
     const tries = attempt.mock.calls.length;
     vi.advanceTimersByTime(1000);
     reconnector.wake(); reconnector.wake();

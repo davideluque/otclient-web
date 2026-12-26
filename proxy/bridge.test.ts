@@ -189,6 +189,23 @@ describe('limits and addresses', () => {
     expect(log[1]).toBe('refused ip=203.0.113.5 path=/login code=1013 reason="too many logins, wait a minute"');
   });
 
+  it('counts every connection while the game server is off, so nobody can flood the proxy then', async () => {
+    const { port } = await gameServer();
+    await cleanup.pop()!();
+    const { url } = await start({ ...ports(port), WS_LOGINS_PER_IP_PER_MINUTE: '1', WS_CONNECTS_PER_IP_PER_MINUTE: '3' });
+    for (let i = 0; i < 3; i++) expect((await connect(`${url}/login`).closed).code).toBe(1011);
+    expect(await connect(`${url}/login`).closed).toEqual({ code: 1013, reason: 'too many connections, wait a minute' });
+  });
+
+  it('counts a login as soon as the game server has seen it, whatever it answers', async () => {
+    // Closes without a word, as at a limit of its own.
+    const { port, sockets } = await gameServer((s) => s.end());
+    const { url } = await start({ ...ports(port), WS_LOGINS_PER_IP_PER_MINUTE: '1' });
+    expect((await connect(`${url}/login`).closed).code).toBe(1000);
+    expect(sockets).toHaveLength(1);
+    expect(await connect(`${url}/login`).closed).toEqual({ code: 1013, reason: 'too many logins, wait a minute' });
+  });
+
   it('refuses a missing or foreign origin when an allowlist is set', async () => {
     const { port, sockets } = await gameServer();
     const { url } = await start({ ...ports(port), WS_ALLOWED_ORIGINS: 'https://game.example' });

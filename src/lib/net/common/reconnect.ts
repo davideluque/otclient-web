@@ -43,9 +43,12 @@ export function describeClose(code: number, reason = ''): ConnectionFailure | nu
   }
 }
 
-const DELAYS_MS = [0, 1000, 2000, 4000, 8000];
-/** A restart of the game server takes about 20 seconds: its players should not wait much longer than that. */
-const MAX_DELAY_MS = 8000;
+/**
+ * A restart of the game server takes about 20 seconds: its players should not wait much longer than that.
+ * After the first half minute the tries get rarer, or several players in one home use up the proxy's connections.
+ */
+const DELAYS_MS = [0, 1000, 2000, 4000, 8000, 8000, 8000];
+const MAX_DELAY_MS = 15_000;
 /** At a limit, a quick try is only refused again. */
 const TURNED_AWAY_DELAY_MS = 5000;
 /** Wait before the next attempt, after `failed` attempts of the same interruption. */

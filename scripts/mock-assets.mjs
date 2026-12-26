@@ -13,16 +13,16 @@ function thing(sprite, attrs = [], animated = false) {
   return [...attrs, 0xff, 1, 1, 1, 1, 1, 1, animated ? 2 : 1, ...u16(sprite), ...(animated ? u16(2) : [])];
 }
 
-function dat(stress = false, lamp = false, automap = false) {
+function dat(stress = false, lamp = false, automap = false, carried = false) {
   const bytes = [...u32(0), ...u16(118), ...u16(128), ...u16(stress ? 1 : 0), ...u16(0)];
   for (let item = 100; item <= 102; item++) bytes.push(...thing(1, [0, ...u16(item === 102 ? 150 : 100), ...(automap ? [28,...u16(51)] : [])], stress && item === 102));
   // 64×64 item (four sprite pieces), an always-on-top item and a roof.
   bytes.push(0xff, 2, 2, 64, 1, 1, 1, 1, 1, ...[3, 3, 3, 3].flatMap(u16));
   bytes.push(...thing(4, lamp ? [3, 21, ...u16(7), ...u16(206)] : [3]), ...thing(5, [0, ...u16(100)]));
-  bytes.push(...thing(2, [4]), ...thing(1)); // 106: bag (DAT Container), 107: food.
+  bytes.push(...thing(2, [4]), ...thing(1, carried ? [7] : [])); // 106: bag (DAT Container), 107: food.
   // Closed/open door, force-use ladder, lever before/after, and a loose item.
   bytes.push(...thing(3,[3,6]), ...thing(1), ...thing(5,[2,6,29,...u16(1100)]),
-    ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3));
+    ...thing(4,[29,...u16(1103)]), ...thing(2), ...thing(3, carried ? [32,...u16(6)] : []));
   bytes.push(...thing(1,[5])); // 114: stackable loot.
   // 115: standing sign (LensHelp 1111), 116: empty blueberry bush, 117: blueberries.
   bytes.push(...thing(4,[2,12,13,29,...u16(1111)]), ...thing(1,[2,12,13]), ...thing(5,[5,16]));
@@ -73,5 +73,12 @@ export const stressAssets = { ...mockAssets, 'Tibia.dat': dat(true) };
 
 // The always-on-top object in the occlusion scene doubles as a warm lamp.
 export const nightAssets = { ...mockAssets, 'Tibia.dat': dat(false, true) };
+
+// For the menu of a carried item: 113 is worn in the left hand (Cloth), 107 needs a target (MultiUse) like a potion.
+// The roles file gives 107 its name: that is how the client knows that it is good for whoever drinks it.
+const roles = { format: 'otc-web-items-1', names: { 107: 'health potion' } };
+for (const field of ['floorChange', 'stairs', 'ladders', 'doors', 'closedDoors', 'food', 'scripted', 'distRead', 'useRead', 'useable', 'moveable']) roles[field] = [];
+export const carriedAssets = { ...mockAssets, 'Tibia.dat': dat(false, false, false, true), 'roles.json': JSON.stringify(roles),
+  'manifest.json': JSON.stringify({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb', roles: 'roles.json' } }) };
 
 export const automapAssets = { ...mockAssets, 'Tibia.dat': dat(false,false,true) };

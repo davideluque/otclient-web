@@ -20,7 +20,7 @@ function setup(tile: Partial<TileActions>, moving = () => false, attackTarget = 
     getCreature: () => ({direction}), getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
   const interactions = { describeTile: () => ({inReach:true, ...tile}), useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(root, world, interactions, id => id === 42,
-    {attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
+    {nextMonster: () => null, attackTarget, followTarget} as unknown as CombatBindingHandle, undefined, moving);
   function frame(now: number, held = false) {
     clock.mockReturnValue(now);
     return controls.update(true, r3, held, now);
@@ -47,7 +47,7 @@ it('counts an attack only while the named attacker is in view on this floor', ()
   const world = { playerX:100, playerY:100, playerZ:7, playerCreatureId:1, getCreature: () => ({direction:1}),
     getAllCreatures: () => creatures, canSee: () => inView, onChange: vi.fn() } as unknown as GameWorld;
   const controls = bindControllerWorld(new Container(), world, {describeTile: () => ({})} as unknown as InteractionsHandle, id => id === 42,
-    {} as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id < 10);
+    {nextMonster: () => null} as unknown as CombatBindingHandle, undefined, undefined, undefined, id => id < 10);
   // A bystander in town does not turn the poison of a snake far away into an attack.
   expect(controls.enemyInView('a snake')).toBeNull();
   expect(controls.enemyInView('Trinity')).toBe(2);
@@ -178,7 +178,7 @@ function live(tiles: Record<string, Partial<TileActions>>, targetId = 0, creatur
   const containersOn = (position: {x:number; y:number; z:number}) => { const {use, useTarget, body} = describe(position);
     return [use === 'open' ? useTarget : null, body].flatMap(thing => thing ? [{...thing, position, item:{id:thing.thingId}}] : []); };
   const interactions = { describeTile: describe, useTile, lookAtTile, containersOn, openThing } as unknown as InteractionsHandle;
-  const combat = {attackTarget, targetId};
+  const combat = {attackTarget, targetId, nextMonster: () => null};
   const controls = bindControllerWorld(new Container(), world, interactions, id => id === 42,
     combat as unknown as CombatBindingHandle, containerOpened, undefined, undefined, id => id === 5);
   const frame = (now: number) => { clock.mockReturnValue(now); return controls.update(true, r3, false, now); };
@@ -247,28 +247,23 @@ it('talks to a faced NPC by name and never to a player', () => {
   player.controls.destroy();
 });
 
-it('climbs instead of attacking when the faced monster is already the target', () => {
-  const tiles = {'101,100': {creatureId:42}, '100,100': {use:'use' as const, useVerb:'Climb' as const, useTarget:{thingId:9, stackPos:1}}};
-  const fresh = live(tiles);
-  expect(fresh.frame(400)).toBe('R3 · Attack');
-  fresh.controls.destroy();
-  vi.restoreAllMocks();
-  const fighting = live(tiles, 42);
-  expect(fighting.frame(400)).toBe('R3 · Climb');
-  fighting.controls.use();
-  expect(fighting.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
-  expect(fighting.attackTarget).not.toHaveBeenCalled();
-  fighting.controls.destroy();
+it.each([0, 42])('climbs instead of attacking the faced monster, target %d', target => {
+  const t = live({'101,100': {creatureId:42}, '100,100': {use:'use', useVerb:'Climb', useTarget:{thingId:9, stackPos:1}}}, target);
+  expect(t.frame(400)).toBe('R3 · Climb');
+  t.controls.use();
+  expect(t.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
+  expect(t.attackTarget).not.toHaveBeenCalled();
+  t.controls.destroy();
 });
 
-it('offers the other tile’s action on hold: a door in front keeps Climb underfoot reachable', () => {
+it('offers the other tile’s action on hold: a ladder underfoot keeps the door in front reachable', () => {
   const t = live({'101,100': {use:'use', useVerb:'Open', useTarget:{thingId:8, stackPos:1}},
     '100,100': {use:'use', useVerb:'Climb', useTarget:{thingId:9, stackPos:1}}});
-  expect(t.frame(400)).toBe('R3 · Open');
+  expect(t.frame(400)).toContain('R3 · Climb');
   t.controls.options();
-  expect(sheetLabels()).toEqual(expect.arrayContaining(['Open', 'Look', 'Climb underfoot']));
-  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Climb underfoot')!.click();
-  expect(t.useTile).toHaveBeenCalledWith({x:100,y:100,z:7}, expect.any(Function));
+  expect(sheetLabels()).toEqual(expect.arrayContaining(['Climb', 'Look', 'Open ahead']));
+  [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Open ahead')!.click();
+  expect(t.useTile).toHaveBeenCalledWith({x:101,y:100,z:7}, expect.any(Function));
   t.controls.destroy();
 });
 
@@ -285,7 +280,7 @@ it('climbs from a ladder with a body on it or in front, and lists both on hold',
   t.controls.destroy();
   vi.restoreAllMocks();
   const npc = live({...ladderUnder, '101,100': {creatureId:77, use:'open', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}});
-  expect(npc.frame(400)).toBe('R3 · Talk: Sam');
+  expect(npc.frame(400)).toContain('R3 · Climb');
   npc.controls.destroy();
 });
 
@@ -293,10 +288,11 @@ it('climbs from a ladder with a body on it or in front, and lists both on hold',
 const ladderUnder = {'100,100': {use:'use' as const, useVerb:'Climb' as const, useTarget:{thingId:9, stackPos:1}}};
 
 it('acts on the decision captured when R3 went down, not one that appeared before release', () => {
-  const t = live({'101,100': {creatureId:42}, ...ladderUnder}, 42);
-  expect(t.frame(400)).toBe('R3 · Climb');
+  const t = live({'101,100': {use:'use', useVerb:'Open', useTarget:{thingId:8, stackPos:1}}});
+  expect(t.frame(400)).toBe('R3 · Open');
   t.controls.press();
-  t.combat.targetId = 0;              // the target died between press and release
+  t.tiles['101,100'] = {creatureId:42}; // a monster comes through the door between press and release
+  t.world.tileRevision++;
   expect(t.frame(450)).toBe('R3 · Attack');
   t.at(460);
   t.controls.use();
@@ -466,7 +462,7 @@ it('names Open on a reachable corpse, and the hold only with a hold binding (#69
   const interactions = { describeTile: () => ({inReach:true, sceneryPrompt:true, use:'open', useVerb:'Open', creatureId:null}),
     useTile: () => true } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(new Container(), world, interactions, () => false,
-    {attackTarget: vi.fn(), followTarget: vi.fn()} as unknown as CombatBindingHandle, vi.fn(), () => false);
+    {nextMonster: () => null, attackTarget: vi.fn(), followTarget: vi.fn()} as unknown as CombatBindingHandle, vi.fn(), () => false);
   expect(controls.update(true, withHold, false, 1000)).toBe('R3 · Open\nHold: more');
   expect(controls.update(true, r3, false, 1100)).toBe('R3 · Open');
   controls.destroy();
@@ -494,7 +490,7 @@ it('names the thing or creature a press is about when it is known', () => {
     getCreature: (id: number) => id === 42 ? {name: 'Rat'} : {direction: 1}, getAllCreatures: () => [], onChange: vi.fn() } as unknown as GameWorld;
   const line = (tile: Partial<TileActions>) => {
     const controls = bindControllerWorld(new Container(), world, {describeTile: () => ({inReach:true, creatureId:null, ...tile})} as unknown as InteractionsHandle,
-      id => id === 42, {} as unknown as CombatBindingHandle, undefined, undefined, undefined, undefined, id => id === 9 ? 'wooden door' : null);
+      id => id === 42, {nextMonster: () => null} as unknown as CombatBindingHandle, undefined, undefined, undefined, undefined, id => id === 9 ? 'wooden door' : null);
     const text = controls.update(true, r3, false, 1000);
     controls.destroy();
     return text;

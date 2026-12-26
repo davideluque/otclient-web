@@ -19,6 +19,8 @@ export interface NpcShopHost {
   isOpen(): boolean;
   /** Whose shop is open, or null when none is or the server does not say (8.60). */
   owner(): string | null;
+  /** Has a shop of this name opened since the login? */
+  hasOpened(name: string): boolean;
   close(): void;
 }
 import { gestureLabel, gestureNames } from './gestures';
@@ -141,6 +143,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let chatWorld: {world: GameWorld; isNpc: (id: number) => boolean; listen?: (listener: (line: HeardLine) => void) => () => void;
     shop?: NpcShopHost; quiet?: (names: string[] | null) => void} | null = null;
   let conversation: Conversation | null = null;
+  /** NPCs that opened no shop when asked, by name: they stay in mind until the page is loaded again. */
+  const withoutShop = new Set<string>();
   let inventoryHost: InventoryHost | null = null;
   let inventory: InventoryScreen | null = null;
   /** Aims an item that "Use with…" armed, from whichever pane. */
@@ -228,6 +232,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     conversation = openNpcConversation(npc, {
       say: options.sayToNpc ?? say,
       listen: chatWorld?.listen,
+      withoutShop,
+      hasOpenedShop: name => chatWorld?.shop?.hasOpened(name) === true,
       shopOpen: () => chatWorld?.shop?.isOpen() === true,
       shopOwner: () => chatWorld?.shop?.owner() ?? null,
       distance: id => {
@@ -516,6 +522,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     bodies?.update(now);
     // What happened in the fight counts before the buttons of this frame (#766).
     lootPad = looting?.update(now, lootButton) ?? null;
+    // At a ladder R3 leaves, also for who loots with it.
+    const climbs = !ui && gestures.r3.press === 'action:interact' && !!worldActions?.climbs();
+    if (climbs && lootPad?.button === 'r3') lootPad = { ...lootPad, press: 'none' };
     followChest(now);
     // A press made in a menu stays the menu's until it is let go, also after it closed the menu.
     for (const button of snapshot && ui ? snapshot.pressed : []) menuPresses.add(button);
@@ -533,7 +542,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const holds = (button: 'cross' | 'circle') => ui ? ui.dataset.padHolds?.split(' ').includes(button) ?? false : true;
     // The press that closed a panel is used up, for looting too.
     if (swallowed && lootPad && !state.pressed.has('circle')) lootPad = { ...lootPad, press: 'none' };
-    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds);
+    const next = mapFrame(state, snapshot, ui || !combat ? 'ui' : 'game', swallowed ? words.map((word, i) => i % slotNames().length === 1 ? '' : word) : words, now, repeatSlots, gestures, lootPad, holdMs, holds, climbs);
     holdRing.update((next.holding ?? []).map(holdHint), holdMs, now);
     // Pressed as a hotkey: with a heal on it the next press may be one too.
     if (next.mode === 'game' && next.layer === 0 && next.pressed.has(lootButton) && !next.lootPresses?.has(lootButton)) looting?.buttonUsed(now);
@@ -581,7 +590,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     } else heldPanelButton = null;
     if (keyboardFrame(ui, next.pressed, now)) { state = next; return; }
     // A tap fires on release; the decision it carries out is the one shown when R3 went down.
-    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui) worldActions?.press();
+    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && gestures.r3.press === 'action:interact') worldActions?.press();
     // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
     const confirms = ui?.dataset.padR3 !== undefined && next.pressed.has('r3') && !state.pressed.has('r3')
       && state.connected && snapshot !== null && Math.hypot(...snapshot.right) < STICK_REST;
@@ -647,6 +656,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
     }
     if (combat && hud) {
+      if (!next.pressed.has('r3')) worldActions?.release();
       const prompt = worldActions?.update(!!snapshot && !ui, binding => interactionLabel(next.layer, binding), next.held !== null, now);
       showPrompt(ui, now);
       // The buttons show what a press does now, also after what this frame's press did.
@@ -659,7 +669,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Taught once, never in a fight or over a menu, pane or the input of another device.
       const calm = input.pad && !!snapshot && !ui && !looting?.open;
       // L1 and L2 change what the button does: no advice while one is held.
-      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!worldActions?.monsterInView(), target: !!combat.targetId, now});
+      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!(gestures.r3.press === 'action:interact' ? worldActions?.offersAttack() : worldActions?.monsterInView()), target: !!combat.targetId, now});
       const sets = spellTip.update({calm: calm && !attack && !worldActions?.inFight(), layer: next.layer, now});
       hud.tip(attack ? 'attack' : sets);
     }
@@ -878,8 +888,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       combat = binding;
       hud?.destroy();
       hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 
-        // L2 does it too, but holding L2 means something else: L3 is the clearer answer.
-        () => gestures.l3.press === 'action:next' ? buttonName('l3') : buttonFor('action:next', words, gestures));
+        () => gestures.r3.press === 'action:interact' ? buttonName('r3') : buttonFor('action:next', words, gestures));
       reset();
     },
     /**

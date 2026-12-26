@@ -126,7 +126,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   await page.locator('.full-chat-input-row input').fill('fixture target loss');
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');
-  await tap(page,11);
+  await tap(page,4); // L1 alone does nothing: it only wakes the pad.
   await tapStick(page,10);
   await page.waitForFunction(()=>window.jameraWorld.getCreature(0x40000001)?.health===0);
   await page.waitForTimeout(1100);

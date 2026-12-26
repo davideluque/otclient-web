@@ -75,7 +75,7 @@ describe('the chat', () => {
     expect(said.map(msg => msg.inPreview !== false)).toEqual([false, false, true, true]);
     expect(chat.activeChannel?.messages).toHaveLength(4);
     expect(chat.speechBubbles.map(bubble => bubble.senderName)).toEqual(['Ann']);
-    chat.setQuietSpeakers(null, Date.now() - 60_000);
+    chat.setQuietSpeakers(null);
     const later = line({ text: 'Next!' });
     chat.handleMessage(later);
     expect(later.inPreview).toBeUndefined();

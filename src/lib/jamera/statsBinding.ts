@@ -109,18 +109,19 @@ export function bindStats(
     drawFacts();
   });
 
-  const menu: GameMenuHandle = createGameMenu([
-    { label: 'Character', group: 'character', items: [...characterItems, {
-      label: 'Skills',
-      on: () => paneOpen,
-      onSelect: () => {
-        paneOpen = !paneOpen;
-        pane?.setVisible(paneOpen);
-        skillsToggled(paneOpen ? () => { paneOpen = false; pane?.setVisible(false); } : null);
-      },
-    }] },
-    ...extraMenuItems,
-  ], parent, buttonName);
+  const character: GameMenuItem = { label: 'Character', group: 'character', items: [...characterItems, {
+    label: 'Skills',
+    on: () => paneOpen,
+    onSelect: () => {
+      paneOpen = !paneOpen;
+      pane?.setVisible(paneOpen);
+      skillsToggled(paneOpen ? () => { paneOpen = false; pane?.setVisible(false); } : null);
+    },
+  }] };
+  // What is opened most comes first: Inventory, Map, then Character.
+  const after = extraMenuItems.findIndex(item => item.label === 'Map') + 1;
+  const menu: GameMenuHandle = createGameMenu(
+    [...extraMenuItems.slice(0, after), character, ...extraMenuItems.slice(after)], parent, buttonName);
 
   return {
     get health() { return health; },

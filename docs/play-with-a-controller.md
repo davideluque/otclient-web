@@ -22,7 +22,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | L3 (press the left stick) | LS | Attack the next monster. Hold it to stop |
 | ✕ | A | Take the loot after a fight, select in a menu |
 | ○ | B | Back, close |
-| R3 (press the right stick) | RS | Use, talk or open what is in front of you |
+| R3 (press the right stick) | RS | Attack the nearest monster, again for the next one. With no monster near: use, talk or open what is in front of you |
 | Touchpad, or L1 + L3 | LB + LS | Inventory |
 | Create | View | Chat. Hold it for quick phrases |
 | Options | Menu | Game menu |
@@ -63,7 +63,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | L3 (pulsar el stick izquierdo) | LS | Atacar al siguiente monstruo. Mantenlo pulsado para parar |
 | ✕ | A | Recoger el botín después de una pelea, elegir en un menú |
 | ○ | B | Volver, cerrar |
-| R3 (pulsar el stick derecho) | RS | Usar, hablar o abrir lo que tienes delante |
+| R3 (pulsar el stick derecho) | RS | Atacar al monstruo más cercano; otra vez, al siguiente. Sin monstruos cerca: usar, hablar o abrir lo que tienes delante |
 | Panel táctil, o L1 + L3 | LB + LS | Inventario |
 | Create | View | Chat. Mantenlo pulsado para las frases rápidas |
 | Options | Menu | Menú del juego |

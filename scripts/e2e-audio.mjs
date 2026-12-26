@@ -120,6 +120,26 @@ test('the music volume in Settings is the volume of the audio element',async({pa
   await expect(playing).toHaveText('No music');
 });
 
+test('a browser that waits for a click says so on the login page, and one click starts the music',async({page}) => {
+  // The browser of the tests plays without a click. Safari does not, and Chromium only on some computers.
+  await page.addInitScript(() => {
+    // Not navigator.userActivation: each look of the test at the page counts as a gesture there.
+    let pressed = false;
+    for (const event of ['pointerup','keydown']) window.addEventListener(event,e => { pressed ||= e.isTrusted; },true);
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function() {
+      if (!this.src.startsWith('data:')) window.music = this;
+      return pressed ? play.call(this) : Promise.reject(new DOMException('Needs a click','NotAllowedError'));
+    };
+  });
+  await page.goto('/jamera.html?autologin=0&telemetry=0');
+  const popup = page.locator('.gp-popup');
+  await expect(popup).toHaveText('Click once or press a key to start the music.',{timeout:20_000});
+  await page.mouse.click(5,5);
+  await expect(popup).toHaveCount(0,{timeout:4000}); // It goes when the music starts. By itself it would stay twice as long.
+  expect(await page.evaluate(() => !window.music.paused)).toBe(true);
+});
+
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {
   const timeline = await traceMusic(page);
   // Each wait below ends on the page event it names; the test timeout bounds them.

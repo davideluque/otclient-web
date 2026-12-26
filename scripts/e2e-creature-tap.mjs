@@ -66,3 +66,48 @@ test('a tap attacks a creature where it is drawn while it walks late steps', asy
   await page.touchscreen.tap(start.tapX, start.tapY);
   await expect.poll(() => attacks).toContain(rat);
 });
+
+test('a tap on an NPC attacks nothing and keeps the target', async ({page}) => {
+  const attacks = [], walks = [];
+  await page.routeWebSocket(/\/game(\?|$)/, route => {
+    const server = route.connectToServer();
+    route.onMessage(message => {
+      if (Buffer.isBuffer(message) && message.length === 7 && message[2] === 0xa1) attacks.push(message.readUInt32LE(3));
+      if (Buffer.isBuffer(message) && message[2] === 0x64) walks.push(message);
+      server.send(message);
+    });
+  });
+  for (const [file, body] of Object.entries(mockAssets))
+    await page.route('**/assets/760/' + file, route => route.fulfill({body}));
+  await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password', {exact:true}).fill('mock');
+  await page.getByRole('button', {name:'Log in'}).click();
+  await page.getByRole('button', {name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await page.locator('.chat-open-btn').tap();
+  const chat = page.locator('.quick-chat');
+  await chat.getByRole('textbox', {name:'Chat message'}).fill('fixture npc');
+  await chat.getByRole('button', {name:'Send message'}).tap();
+  await chat.getByRole('button', {name:'Close chat'}).tap();
+  await expect(chat).toBeHidden();
+  /** Taps the middle of the tile below this name. */
+  const tapOn = async name => {
+    const at = await page.waitForFunction(name => {
+      const app = window.jameraPixi;
+      let plate = null;
+      const find = node => { if (node.text === name) plate = node; node.children?.forEach(find); };
+      if (app) find(app.stage);
+      if (!plate) return null;
+      const box = app.canvas.getBoundingClientRect(), bounds = plate.getBounds();
+      return {x:box.x + bounds.x + bounds.width / 2, y:box.y + bounds.y + bounds.height + 32 * app.stage.scale.x * .6};
+    }, name).then(handle => handle.jsonValue());
+    await page.touchscreen.tap(at.x, at.y);
+  };
+  await tapOn('Rat');
+  await expect.poll(() => attacks).toEqual([0x40000001]);
+  await tapOn('Sam');
+  await expect.poll(() => walks.length).toBeGreaterThan(0); // The tap did arrive: it walks to Sam, as a mouse click does.
+  await page.waitForTimeout(500);
+  expect(attacks).toEqual([0x40000001]);
+});

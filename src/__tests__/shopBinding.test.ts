@@ -89,6 +89,7 @@ describe('bindShop', () => {
     close.addU8(0x7c);
     dispatcher.dispatch(new InputPacket(close.toArrayBuffer()));
     expect(binding.manager.current).toBeNull();
+    expect([binding.hasOpened('Bashira'), binding.hasOpened('Sam')]).toEqual([true, false]);
     binding.destroy();
   });
 

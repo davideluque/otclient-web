@@ -35,8 +35,6 @@ const SPEECH_MS_PER_CHAR = 60;
 const SPEECH_MIN_DURATION_MS = 3000;
 /** Stacked-lines cap per speaker (OTClient's deque holds 10). */
 const MAX_SPEECH_LINES = 10;
-/** NPCs say goodbye about a second after the player does. */
-const QUIET_TAIL_MS = 2500;
 const MAX_MESSAGES_PER_CHANNEL = 200;
 /** Immediate duplicate 0xAA speech echoes are transport noise, not a second cast. */
 const DUPLICATE_SPEECH_MS = 250;
@@ -95,7 +93,7 @@ export class ChatManager {
   private _unreadCount = 0;
   private _presentationMode: ChatPresentationMode = 'glance';
   private _npcContext: NpcChatContext | null = null;
-  private quiet: { names: string[]; until: number } | null = null;
+  private quiet: string[] | null = null;
   private scrollPositions = new Map<string, number>();
   private localCommand: ((text: string) => boolean) | null = null;
   private lastOrder = 0;
@@ -266,13 +264,10 @@ export class ChatManager {
     this.recordOwn(channel, { messageType: 'privateTo', text });
   }
 
-  /**
-   * The player's words to an NPC alone, which no server sends back. The conversation
-   * they belong to is on the screen already.
-   */
+  /** The player's words to an NPC alone, which no server sends back. */
   recordOwnToNpc(text: string): void {
     this.addChannel(NPC_CHANNEL_ID, 'NPCs');
-    this.recordOwn(this.channels.get(NPC_CHANNEL_ID)!, { messageType: 'say', text, inPreview: false });
+    this.recordOwn(this.channels.get(NPC_CHANNEL_ID)!, { messageType: 'say', text, ...this.quiet ? { inPreview: false } : null });
   }
 
   private recordOwn(channel: Channel, line: Pick<ChatMessage, 'messageType' | 'text' | 'inPreview'>): void {
@@ -324,17 +319,16 @@ export class ChatManager {
 
   /**
    * Leave what these people say here out of the preview and off the map: the
-   * conversation panel shows it. `null` ends it, a moment later so the goodbyes stay out too.
+   * conversation panel shows it. `null` ends it: with the panel gone, the goodbyes are chat again.
    */
-  setQuietSpeakers(names: string[] | null, now = Date.now()): void {
-    if (names) this.quiet = { names, until: Infinity };
-    else if (this.quiet) this.quiet.until = now + QUIET_TAIL_MS;
+  setQuietSpeakers(names: string[] | null): void {
+    this.quiet = names;
   }
 
   handleMessage(msg: ChatMessage): void {
     if (this.isDuplicateSpeech(msg)) return;
     msg.order = ++this.lastOrder;
-    const quiet = !!msg.position && !!this.quiet && Date.now() < this.quiet.until && this.quiet.names.includes(msg.senderName);
+    const quiet = !!msg.position && !!this.quiet?.includes(msg.senderName);
     if (quiet || msg.onMapOnly) msg.inPreview = false;
     const channelId = this.channelIdForMessage(msg);
     this.ensureChannelForMessage(msg, channelId);

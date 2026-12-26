@@ -1,10 +1,9 @@
 {
   "name": "Ardora",
   "short_name": "Ardora",
-  "description": "Mobile Tibia 7.6 client in the browser",
+  "description": "Ardora in the browser",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#101a30",
   "theme_color": "#000000",
   "icons": [

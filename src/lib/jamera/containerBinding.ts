@@ -1,13 +1,12 @@
-import { carriedItemUse } from './carriedItemUse';
+import { carriedItemMenu, type CarriedItemOptions } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { WirePosition } from '../net/common/types';
-import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import { containerSlotPosition } from '../net/common/virtualPosition';
 import { ContainerManager } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
-import { showActionSheet, type ActionSheetHandle, type ActionSheetAction } from '../actionSheet';
-import type { ThingRef } from './interactions';
+import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
@@ -19,8 +18,7 @@ export interface ContainerBindingHandle {
   destroy(): void;
 }
 
-export interface ContainerBindingOptions {
-  isContainer?: (itemId: number) => boolean;
+export interface ContainerBindingOptions extends CarriedItemOptions {
   renderThumb?: ContainerPaneOptions['renderThumb'];
   /**
    * Live player position, read when Drop is selected (the drop target
@@ -28,16 +26,8 @@ export interface ContainerBindingOptions {
    * the sheet simply omits Drop.
    */
   playerPosition?: () => WirePosition;
-  /**
-   * Arms the canvas crosshair mode (InteractionsHandle.armUseWith) with
-   * the tapped item as the 0x83 `from`. Absent (tests) the sheet omits
-   * Use with… — same convention as playerPosition/Drop above.
-   */
-  armUseWith?: (from: ThingRef) => void;
-  /** Arms a trade offer; the next world creature tap chooses the partner. */
-  armTrade?: (from: ThingRef) => void;
-  /** Whether the .dat marks an item id Rotatable; absent (tests) hides Rotate. */
-  isRotatable?: (itemId: number) => boolean;
+  /** Whether something is worn in a wire slot: Wear leaves a worn backpack where it is. */
+  isWorn?: (slot: number) => boolean;
 }
 
 /**
@@ -86,59 +76,12 @@ export function bindContainers(
       onClose: requestClose,
       onUp: (cid) => { send(protocol.containers.buildUp(cid)); },
       onItemTap: (cid, slot, item) => {
-        const from = containerSlotPosition(cid, slot);
-        const count = item.count ?? 1;
-        const use = carriedItemUse(client, { position: from, thingId: item.id, stackPos: slot },
-          opts.isContainer?.(item.id) === true, () => cid, count);
-        const actions: ActionSheetAction[] = [
-          ...(use ? [use] : []),
-          {
-            // The move target is the backpack *equipment slot*: with a
-            // backpack equipped the server's queryDestination forwards
-            // the item into that backpack, which is what looting means.
-            label: 'Loot',
-            onSelect: () => send(protocol.actions.buildMoveThing(
-              from, item.id, slot, inventorySlotPosition(PLAYER_BACKPACK_SLOT), count,
-            )),
-          },
-          {
-            // The 0xB4 "You see …" answer already lands in the chat channel.
-            label: 'Look',
-            onSelect: () => send(protocol.actions.buildLookAt(from, item.id, slot)),
-          },
-        ];
-        const armUseWith = opts.armUseWith;
-        if (armUseWith) {
-          actions.push({
-            // Rope, shovel, rune: arm the crosshair — the next canvas
-            // tap picks the 0x83 target.
-            label: 'Use with…',
-            onSelect: () => armUseWith({ position: from, thingId: item.id, stackPos: slot }),
-          });
-        }
-        if (opts.armTrade) {
-          actions.push({
-            label: 'Trade with…',
-            onSelect: () => opts.armTrade?.({ position: from, thingId: item.id, stackPos: slot }),
-          });
-        }
-        if (opts.isRotatable?.(item.id)) {
-          actions.push({
-            label: 'Rotate',
-            onSelect: () => send(protocol.actions.buildRotateItem(from, item.id, slot)),
-          });
-        }
-        const playerPosition = opts.playerPosition;
-        if (playerPosition) {
-          actions.push({
-            label: 'Drop',
-            onSelect: () => send(protocol.actions.buildMoveThing(
-              from, item.id, slot, playerPosition(), count,
-            )),
-          });
-        }
+        const from = { position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot };
+        const menu = carriedItemMenu(client, opts, from, item.count ?? 1, {
+          toBackpack: 'Loot', windowId: () => cid, isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
+        });
         closeSheet();
-        sheet = showActionSheet({ title: `#${item.id}`, actions, parent });
+        sheet = showActionSheet({ ...menu, parent });
       },
     });
     unsubscribe = manager.subscribe(() => {

@@ -12,7 +12,7 @@ PlayStation names; other controllers use the button in the same place. Details a
 | L1, L2, or both + one of these | Hotkey of that set, at once | – |
 | L1 / L2 alone | – | Choose the set |
 | L3 | Next target | Stop attacking |
-| R3 | Use, talk to or attack what is in front of you | Everything you can do on that tile |
+| R3 | On a ladder, or in front of one: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. Without a monster near: use, open or talk to what is in front of you, or attack one further away when there is nothing | Everything you can do on that tile. Next to a monster only this opens a closed door, and that comes first there |
 | Touchpad | Inventory | Large map |
 | L1 + L3 / L1 + R3 | Inventory / give a window the controls | – |
 | Create | Chat | Quick phrases |

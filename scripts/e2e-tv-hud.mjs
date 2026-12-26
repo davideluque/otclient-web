@@ -457,7 +457,7 @@ test('buttons pressed in a menu never light the hotkeys, also not the press that
   await openMenu(page);
   const menu = page.locator('.game-menu-pane.open');
   await expect(menu).toBeVisible();
-  await tap(page,CROSS);
+  await select(page,'.game-menu-pane.open','Character'); // The only entry whose press keeps the menu open.
   for (let i = 0; i < 4 && await menu.count(); i++) {
     await press(page,1);
     await page.waitForFunction(from => window.padPolls > from + 6, await page.evaluate(() => window.padPolls));

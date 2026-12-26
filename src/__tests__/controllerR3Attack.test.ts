@@ -31,7 +31,7 @@ function play(places: Record<number, [x: number, y: number]>, tiles: Record<stri
   const interactions = { describeTile, useTile, containersOn: () => [] } as unknown as InteractionsHandle;
   const controls = bindControllerWorld(new Container(), world, interactions, protocol.creature.isMonsterId, combat,
     undefined, undefined, undefined, protocol.creature.isPlayerId);
-  const prompt = () => controls.update(true, binding => binding === 'action:interact' ? 'R3' : '', false, performance.now());
+  const prompt = (holds = false) => controls.update(true, binding => binding === 'action:interact' ? 'R3' : holds ? 'Hold R3' : '', false, performance.now());
   const move = (id: number, x: number, y: number) => { Object.assign(creatures.find(c => c.id === id)!, { x: 100 + x, y: 100 + y }); world.creatureRevision++; };
   return {
     combat, useTile, prompt, move, creatures, controls,
@@ -182,30 +182,33 @@ describe('R3 with a monster and something to use', () => {
     t.end();
   });
 
-  it.each([['a ladder underfoot', '0,0', climb, 'Climb'], ['a closed door in front', '1,0', door, 'Open']] as const)(
-    'leaves by %s in a fight, however many monsters follow', (_, where, tile, verb) => {
-      const t = play({ [A]: [-1, 0], [B]: [0, 1], [C]: [-1, 1] }, { [where]: tile });
-      t.wait(400);
-      expect(t.prompt()).toBe('R3 · Attack: Rat');
-      t.r3();
-      expect(t.prompt()).toBe('R3 · ' + verb);
-      t.r3();
-      expect(t.useTile).toHaveBeenCalledTimes(1);
-      expect(t.combat.targetId).toBe(A);
-      t.end();
-    });
+  // The owner's rule: with a monster near, R3 attacks. Holding it is the way out, first in the menu.
+  it.each([
+    ['a ladder underfoot', { '0,0': climb }, 'Climb', [100, 100]],
+    ['a ladder underfoot and an NPC in front', { '0,0': climb, '1,0': { creatureId: NPC } }, 'Climb', [100, 100]],
+    ['a closed door in front', { '1,0': door }, 'Open', [101, 100]],
+  ] as const)('attacks beside %s, and holding offers that first', (_, tiles, verb, [x, y]) => {
+    const t = play({ [A]: [-1, 0], [B]: [0, 1] }, tiles as Record<string, Partial<TileActions>>);
+    t.wait(400);
+    expect(t.prompt(true)).toBe('R3 · Attack: Rat\nHold: ' + verb);
+    const press = () => { t.prompt(); return t.r3(); }; // The line is drawn anew in every frame.
+    expect([press(), press(), press()]).toEqual([A, B, A]);
+    expect(t.useTile).not.toHaveBeenCalled();
+    t.controls.options();
+    const first = document.activeElement as HTMLElement;
+    expect(first.textContent).toContain(verb);
+    first.click();
+    expect(t.useTile).toHaveBeenCalledWith(expect.objectContaining({ x, y }), expect.anything());
+    expect(t.combat.targetId).toBe(A);
+    t.end();
+  });
 
-  it('climbs the ladder underfoot in a fight, whatever stands in front', () => {
-    for (const front of [{ [B]: [1, 0] }, { [B]: [0, 1], [NPC]: [1, 0] }] as Record<number, [number, number]>[]) {
-      const t = play({ [A]: [-1, 0], ...front }, { '0,0': climb });
-      t.combat.attackTarget(A);
-      t.wait(400);
-      expect(t.prompt()).toBe('R3 · Climb');
-      t.r3();
-      expect(t.useTile).toHaveBeenCalledWith(expect.objectContaining({ x: 100, y: 100 }), expect.anything());
-      expect(t.combat.targetId).toBe(A);
-      t.end();
-    }
+  it('climbs with a press when the only monster is already the target', () => {
+    const t = play({ [A]: [-1, 0] }, { '0,0': climb });
+    t.r3();
+    t.wait(400);
+    expect(t.prompt(true)).toBe('R3 · Climb\nHold: more');
+    t.end();
   });
 
   it('goes on among the monsters near you while there is something to use, and to all of them otherwise', () => {

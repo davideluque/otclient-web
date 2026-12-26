@@ -109,13 +109,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     return attackChoice = { position, tile:interactions.describeTile(position), verb:'Attack', method:'attack', rank:Rank.Attack,
       monsterId:id, npcId:null, hint:{binding:'action:interact',label:'Attack'}, other, key:ATTACK_KEY + id };
   }
-  /** With a target already, a way out comes before the next monster: a ladder, a hole or a closed door. */
-  function wayOut(target: InteractionAim): InteractionAim | null {
-    if (!combat.targetId) return null;
+  /** A ladder, a hole or a closed door here. With a monster near R3 attacks; holding it offers the way out first. */
+  function wayOut(target: InteractionAim): TileChoice | null {
     if (target.verb === 'Climb' || target.verb === 'Open' && target.tile.use !== 'open') return target;
-    const {other} = target;
     // The ladder you stand on, also when you look at a monster, an NPC or a sign.
-    return other?.verb === 'Climb' ? {...other, hint:{binding:'action:interact',label:'Climb'}, other:target, key:choiceKey(other)} : null;
+    return target.other?.verb === 'Climb' ? target.other : null;
   }
   /** While R3 is down the line and the press stay with the monster it named, also when another comes nearer. */
   function heldMonster() {
@@ -139,11 +137,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const next = combat.nextMonster();
     // One far away can be the next in turn. It never comes before a thing to use, but those near you still do.
     const near = next && next.distance > COMBAT_MONSTER_RANGE && !nothingBetter ? combat.nextMonster(COMBAT_MONSTER_RANGE) : next;
-    if (near && near.distance <= COMBAT_MONSTER_RANGE) return wayOut(target) ?? attackIt(near, target);
+    if (near && near.distance <= COMBAT_MONSTER_RANGE) return attackIt(near, target);
     const npc = fighting ? null : nearby;
     if (npc?.canHear && target.npcId !== npc.id && !(target.verb && target.rank < Rank.NearbyTalk)) return talkNearby(npc, target);
     // Beside an NPC that does not hear you yet, the line asks you to come closer instead.
-    return next && nothingBetter && !npc ? wayOut(target) ?? attackIt(next, target) : target;
+    return next && nothingBetter && !npc ? attackIt(next, target) : target;
   }
   /** Follow the NPCs and the fight once per frame. */
   function track(now: number): void {
@@ -304,6 +302,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         if (current) act(current, talk);
       }});
     }
+    // Next to a monster this menu is the way to a ladder or door: it comes first, and is selected.
+    const out = decide()?.method === 'attack' ? wayOut(target) : null;
+    const at = out ? entries.findIndex(({label}) => label === out.verb || label === out.verb + ' underfoot') : -1;
+    if (at > 0) entries.unshift(...entries.splice(at, 1));
     if (!entries.length) return;
     sheet?.close();
     sheet = showActionSheet({title:'Tile actions',actions:entries});
@@ -334,8 +336,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         lines.push(press + ' · ' + target.verb + (name && ': ' + name));
       }
       if (hold) {
-        const what = !target.verb ? target.hint.label
-          : 'more';
+        const here = target.method === 'attack' ? aim() : null;
+        const what = !target.verb ? target.hint.label : here && wayOut(here)?.verb || 'more';
         // Short only below the press, which names the button.
         lines.push(lines.length && hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
       }

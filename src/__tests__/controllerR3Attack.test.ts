@@ -5,16 +5,17 @@ import { bindControllerWorld } from '../lib/gamepad/worldControls';
 import { bindCombat } from '../lib/jamera/combatBinding';
 import { GameWorld } from '../lib/GameWorld';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
+import { InputPacket } from '../lib/net/common/InputPacket';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
 
 /** The real choice of targets and the real R3 rule, on a stand-in for the map (#946). */
-const A = 0x40000001, B = 0x40000002, C = 0x40000003, NPC = 0x80000001, SELF = 0x10000001;
+const A = 0x40000001, B = 0x40000002, C = 0x40000003, D = 0x40000004, NPC = 0x80000001, SELF = 0x10000001;
 beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', 'Date'] }));
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
 
-const names: Record<number, string> = { [A]: 'Rat', [B]: 'Wolf', [C]: 'Cyclops', [NPC]: 'Sam' };
+const names: Record<number, string> = { [A]: 'Rat', [B]: 'Wolf', [C]: 'Cyclops', [D]: 'Dragon', [NPC]: 'Sam' };
 function play(places: Record<number, [x: number, y: number]>, tiles: Record<string, Partial<TileActions>> = {}) {
   const creatures = Object.entries(places).map(([id, [x, y]]) => ({ id: Number(id), name: names[Number(id)], x: 100 + x, y: 100 + y, z: 7, health: 100 }));
   const world = Object.assign(new GameWorld(new GameProtocol()), {
@@ -34,6 +35,9 @@ function play(places: Record<number, [x: number, y: number]>, tiles: Record<stri
   const move = (id: number, x: number, y: number) => { Object.assign(creatures.find(c => c.id === id)!, { x: 100 + x, y: 100 + y }); world.creatureRevision++; };
   return {
     combat, useTile, prompt, move, creatures, controls,
+    /** The server refuses the attack, or the target died: the same packet. */
+    refuse: () => dispatcher.dispatch(new InputPacket(new Uint8Array([protocol.serverOpcodes.CancelTarget]).buffer)),
+    kill(id: number) { creatures.find(c => c.id === id)!.health = 0; world.creatureRevision++; },
     r3() { controls.press(); controls.use(); vi.advanceTimersByTime(200); return combat.targetId; },
     wait: (ms: number) => vi.advanceTimersByTime(ms),
     end() { controls.destroy(); combat.destroy(); },
@@ -95,6 +99,66 @@ describe('R3 with monsters around', () => {
     t.end();
   });
 
+  it('says so as long as the button is down, and attacks nothing when that monster dies', () => {
+    const t = play({ [A]: [-1, 0], [B]: [0, 2] });
+    t.wait(400);
+    t.prompt();
+    t.controls.press();
+    t.move(A, -3, 0); t.move(B, 0, 1);
+    expect(t.prompt()).toBe('R3 · Attack: Rat');
+    t.kill(A);
+    expect(t.prompt()).toBe('R3 · Attack: Wolf');
+    t.controls.use();
+    expect(t.combat.targetId).toBe(0);
+    expect(t.r3()).toBe(B);
+    t.end();
+  });
+
+  it('forgets a press that something else took', () => {
+    const t = play({ [A]: [-1, 0], [B]: [0, 2] });
+    t.controls.press();
+    t.controls.release();
+    t.move(A, -3, 0); t.move(B, 0, 1);
+    t.wait(400);
+    expect(t.prompt()).toBe('R3 · Attack: Wolf');
+    t.controls.use();
+    expect(t.combat.targetId).toBe(B);
+    t.end();
+  });
+
+  it('goes on to the next when the server refuses the nearest', () => {
+    const t = play({ [A]: [-1, 0], [B]: [0, 2] });
+    expect(t.r3()).toBe(A);
+    t.refuse();
+    expect(t.combat.targetId).toBe(0);
+    expect(t.r3()).toBe(B);
+    t.end();
+    const alone = play({ [A]: [-1, 0] });
+    alone.r3(); alone.refuse(); alone.wait(600);
+    expect(alone.r3()).toBe(A); // Nothing else to attack: it can be tried again.
+    alone.end();
+  });
+
+  it('starts with the nearest after a kill, also when auto-attack chose the next target itself', () => {
+    const t = play({ [A]: [-1, 0], [B]: [0, 2], [C]: [3, 0], [D]: [0, 6] });
+    t.combat.setAttacking(true);
+    t.r3(); t.r3();
+    expect(t.combat.targetId).toBe(C);
+    t.kill(C);
+    t.wait(600);
+    expect(t.combat.targetId).toBe(A);
+    expect(t.r3()).toBe(B); // Not the one far away, which had no turn yet.
+    t.end();
+  });
+
+  it('goes back through the same order with Previous target', () => {
+    const t = play({ [A]: [-1, 0], [B]: [0, 2], [C]: [3, 0] });
+    const step = (by: 1 | -1) => { t.combat.attackNextMonster(by); return t.combat.targetId; };
+    expect([step(1), step(-1), step(-1), step(-1)]).toEqual([A, C, B, A]);
+    expect([step(1), step(-1), step(1), step(1)]).toEqual([B, A, B, C]);
+    t.end();
+  });
+
   it('never stops the attack', () => {
     const t = play({ [A]: [1, 0] });
     expect([t.r3(), t.r3(), t.r3()]).toEqual([A, A, A]);
@@ -130,6 +194,40 @@ describe('R3 with a monster and something to use', () => {
       expect(t.combat.targetId).toBe(A);
       t.end();
     });
+
+  it('climbs the ladder underfoot in a fight, whatever stands in front', () => {
+    for (const front of [{ [B]: [1, 0] }, { [B]: [0, 1], [NPC]: [1, 0] }] as Record<number, [number, number]>[]) {
+      const t = play({ [A]: [-1, 0], ...front }, { '0,0': climb });
+      t.combat.attackTarget(A);
+      t.wait(400);
+      expect(t.prompt()).toBe('R3 · Climb');
+      t.r3();
+      expect(t.useTile).toHaveBeenCalledWith(expect.objectContaining({ x: 100, y: 100 }), expect.anything());
+      expect(t.combat.targetId).toBe(A);
+      t.end();
+    }
+  });
+
+  it('goes on among the monsters near you while there is something to use, and to all of them otherwise', () => {
+    const places: Record<number, [number, number]> = { [A]: [-1, 0], [B]: [0, 2], [C]: [0, 6] };
+    const beside = play(places, { '1,0': body });
+    expect([beside.r3(), beside.r3(), beside.r3()]).toEqual([A, B, A]);
+    expect(beside.useTile).not.toHaveBeenCalled();
+    beside.end();
+    const open = play(places);
+    expect([open.r3(), open.r3(), open.r3()]).toEqual([A, B, C]);
+    open.end();
+  });
+
+  it('opens a body where a monster died, before the server takes it from the tile', () => {
+    const t = play({ [A]: [1, 0] }, { '1,0': { ...body, creatureId: A } });
+    t.wait(400);
+    expect(t.prompt()).toBe('R3 · Attack: Rat');
+    t.kill(A);
+    expect(t.prompt()).toBe('R3 · Open');
+    expect(t.controls.offersAttack()).toBe(false);
+    t.end();
+  });
 
   it('uses what is in front while a monster is only far away, and attacks that when there is nothing', () => {
     const t = play({ [A]: [6, 0] }, { '1,0': body });

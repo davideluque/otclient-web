@@ -283,7 +283,7 @@ describe('Settings explanations', () => {
 
   it('describes "R3 picks the target" the way defaultGestures binds both states', () => {
     const words: Record<string,string> = {
-      'action:next':'targets', 'action:stop':'stops attacking', 'action:interact':'uses what is in front of you',
+      'action:next':'targets', 'action:stop':'stops attacking', 'action:interact':'attacks the nearest monster or uses what is in front of you',
     };
     for (const classic of [true, false]) {
       const gestures = defaultGestures(classic), text = namedText(stickTargetHint(classic), PS);

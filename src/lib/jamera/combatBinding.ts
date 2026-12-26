@@ -6,7 +6,8 @@ import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
 import type { GameClient } from '../net/common/GameClient';
 import type { ChatMessage } from '../net/common/types';
-import type { GameWorld, WorldCreature } from '../GameWorld';
+import type { GameWorld } from '../GameWorld';
+import { Direction } from '../player';
 import type { ChannelListRequests } from '../chat/channelListRequests';
 
 /**
@@ -52,8 +53,8 @@ export interface CombatBindingHandle {
   attackTarget(id: number): boolean;
   /** The next (1) or previous (-1) monster in the Battle list's order; the nearest when none is chosen. */
   attackNextMonster(step?: 1 | -1): void;
-  /** The monster the next press would attack, `faced` before others just as due; null when there is none but the target. */
-  nextMonster(faced?: number): NextMonster | null;
+  /** The monster the next press would attack, of those at most `within` tiles away; null when there is none but the target. */
+  nextMonster(within?: number): NextMonster | null;
   /** Told at once when another creature, or none, becomes the target. */
   onTarget?(changed: () => void): void;
   /**
@@ -186,24 +187,28 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
    * then the one whose turn is longest ago. By distance alone, two monsters that move would swap places and take turns.
    */
   let turns: number[] = [], turnsAt = -Infinity;
-  const recentTurns = (): number[] => currentTarget && performance.now() - turnsAt < TURNS_MS ? turns : []; // After a kill the nearest comes first again.
+  // After a kill, or when the target went away, the nearest comes first again.
+  const recentTurns = (): number[] => performance.now() - turnsAt < TURNS_MS && (world.getCreature(currentTarget)?.health ?? 0) > 0 ? turns : [];
   function tookTurn(id: number): void {
+    if (id === currentTarget) return; // Only now sent to the server: its turn began when it was chosen.
     const recent = recentTurns();
     turns = [...recent.length ? recent : [currentTarget], id].filter((turn, i, all) => all.lastIndexOf(turn) === i);
     turnsAt = performance.now();
   }
-  function nextMonster(faced = 0): NextMonster | null {
-    const recent = recentTurns();
-    let best: WorldCreature | null = null;
-    let bestTurn = 0, bestDistance = 0;
-    for (const creature of world.getAllCreatures()) {
-      if (creature.id === currentTarget || !protocol.creature.isMonsterId(creature.id) || creature.z !== world.playerZ
-        || creature.health <= 0 || !world.canSee(creature)) continue;
-      const turn = recent.indexOf(creature.id);
-      const distance = creature.id === faced ? 0 : Math.max(Math.abs(creature.x - world.playerX), Math.abs(creature.y - world.playerY));
-      if (!best || turn < bestTurn || turn === bestTurn && distance < bestDistance) { best = creature; bestTurn = turn; bestDistance = distance; }
-    }
-    return best && { id: best.id, name: best.name, x: best.x, y: best.y, distance: bestDistance };
+  /** The server just refused an attack on it, or stopped one: the others come first. */
+  const refused = (id: number): boolean => (retryAfter.get(id) ?? 0) > performance.now();
+  /** Every monster but the target, in the order of their turns. Of two just as near, the one in front comes first. */
+  function due(within = Infinity): NextMonster[] {
+    const recent = recentTurns(), facing = world.getCreature(world.playerCreatureId)?.direction;
+    const frontX = world.playerX + (facing === Direction.East ? 1 : facing === Direction.West ? -1 : 0);
+    const frontY = world.playerY + (facing === Direction.South ? 1 : facing === Direction.North ? -1 : 0);
+    return world.getAllCreatures()
+      .filter(({ id, z, health }) => id !== currentTarget && z === world.playerZ && health > 0 && protocol.creature.isMonsterId(id))
+      .filter(creature => world.canSee(creature))
+      .map(({ id, name, x, y }) => ({ id, name, x, y, distance: Math.max(Math.abs(x - world.playerX), Math.abs(y - world.playerY)),
+        turn: refused(id) ? recent.length : recent.indexOf(id), front: x === frontX && y === frontY }))
+      .filter(({ distance }) => distance <= within)
+      .sort((a, b) => a.turn - b.turn || a.distance - b.distance || Number(b.front) - Number(a.front));
   }
 
   // Attack refusals and successful stops have the same untagged reply.
@@ -352,7 +357,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     get targetId() { return currentTarget; },
     setAttacking,
     attackTarget,
-    nextMonster,
+    nextMonster: within => due(within)[0] ?? null,
     followTarget,
     stopAll,
     onTarget: (changed) => { targetListeners.push(changed); },
@@ -362,13 +367,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
         setAttacking(false, false);
         return;
       }
-      const others = candidates.filter(candidate => candidate.id !== currentTarget);
-      let next = nextMonster()?.id ?? currentTarget;
-      if (step < 0 && currentTarget && others.length) {
-        // Back to the one before; this one is then the next to come.
-        const recent = recentTurns().filter(id => id !== currentTarget);
-        next = [...recent].reverse().find(id => others.some(other => other.id === id)) ?? others[others.length - 1].id;
-        turns = [currentTarget, ...recent];
+      const order = due().map(({ id }) => id);
+      let next = order[0] ?? currentTarget;
+      if (step < 0 && currentTarget && order.length) {
+        // Back through the same order: this one is then the next to come.
+        next = [...order].reverse().find(id => !refused(id)) ?? next;
+        turns = [currentTarget, ...order.filter(id => id !== next)];
         turnsAt = performance.now();
       }
       if (next !== currentTarget) attackTarget(next);

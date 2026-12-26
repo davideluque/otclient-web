@@ -75,7 +75,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       lastX = world.playerX; lastY = world.playerY; lastZ = world.playerZ; lastFacing = self.direction;
       lastTileRevision = world.tileRevision; lastCreatureRevision = world.creatureRevision; lastTarget = combat.targetId;
       cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, interactions.describeTile,
-        {isMonster, isNpc, targetId:combat.targetId});
+        // On 7.6 the dead stay on their tile for a moment.
+        {isMonster: id => isMonster(id) && (world.getCreature(id)?.health ?? 1) > 0, isNpc, targetId:combat.targetId});
     }
     return cached;
   }
@@ -100,7 +101,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     return nearbyChoice;
   }
   /** Attack this monster, wherever it stands, as one R3 decision; the key follows the monster, not its tile. */
-  function attackIt(monster: NextMonster, base: InteractionAim): InteractionAim {
+  function attackIt(monster: Pick<NextMonster,'id' | 'x' | 'y'>, base: InteractionAim): InteractionAim {
     const {id, x, y} = monster, other = base.verb && base.method !== 'attack' ? base : null;
     const before = attackChoice;
     if (before?.monsterId === id && before.other === other && before.position.x === x && before.position.y === y) return before;
@@ -109,8 +110,19 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       monsterId:id, npcId:null, hint:{binding:'action:interact',label:'Attack'}, other, key:ATTACK_KEY + id };
   }
   /** With a target already, a way out comes before the next monster: a ladder, a hole or a closed door. */
-  const waysOut = (target: InteractionAim) => !!combat.targetId
-    && (target.verb === 'Climb' || target.verb === 'Open' && target.tile.use !== 'open');
+  function wayOut(target: InteractionAim): InteractionAim | null {
+    if (!combat.targetId) return null;
+    if (target.verb === 'Climb' || target.verb === 'Open' && target.tile.use !== 'open') return target;
+    const {other} = target;
+    // The ladder you stand on, also when you look at a monster, an NPC or a sign.
+    return other?.verb === 'Climb' ? {...other, hint:{binding:'action:interact',label:'Climb'}, other:target, key:choiceKey(other)} : null;
+  }
+  /** While R3 is down the line and the press stay with the monster it named, also when another comes nearer. */
+  function heldMonster() {
+    if (!armedKey?.startsWith(ATTACK_KEY)) return null;
+    const monster = world.getCreature(Number(armedKey.slice(ATTACK_KEY.length)));
+    return monster && monster.id !== combat.targetId && monster.z === world.playerZ && monster.health > 0 && world.canSee(monster) ? monster : null;
+  }
   /**
    * The R3 decision, prompt and press alike. A monster near you that is not
    * the target yet comes first, then the tile rule, then an NPC that hears you
@@ -121,13 +133,17 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (!target) return null;
     // #713: before the faced tile arrives R3 waits; a nearby NPC must not pre-empt that.
     if (target.tile.loaded === false) return target;
-    const monster = combat.nextMonster(target.monsterId ?? 0);
-    if (monster && monster.distance <= COMBAT_MONSTER_RANGE && !waysOut(target)) return attackIt(monster, target);
+    const held = heldMonster();
+    if (held) return attackIt(held, target);
+    const nothingBetter = !target.verb || target.rank > Rank.FarAttack || target.monsterId !== null && target.monsterId === combat.targetId;
+    const next = combat.nextMonster();
+    // One far away can be the next in turn. It never comes before a thing to use, but those near you still do.
+    const near = next && next.distance > COMBAT_MONSTER_RANGE && !nothingBetter ? combat.nextMonster(COMBAT_MONSTER_RANGE) : next;
+    if (near && near.distance <= COMBAT_MONSTER_RANGE) return wayOut(target) ?? attackIt(near, target);
     const npc = fighting ? null : nearby;
     if (npc?.canHear && target.npcId !== npc.id && !(target.verb && target.rank < Rank.NearbyTalk)) return talkNearby(npc, target);
-    const nothingBetter = !target.verb || target.rank > Rank.FarAttack || target.monsterId === combat.targetId;
     // Beside an NPC that does not hear you yet, the line asks you to come closer instead.
-    return monster && nothingBetter && !npc && !waysOut(target) ? attackIt(monster, target) : target;
+    return next && nothingBetter && !npc ? wayOut(target) ?? attackIt(next, target) : target;
   }
   /** Follow the NPCs and the fight once per frame. */
   function track(now: number): void {
@@ -187,21 +203,18 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function press() {
     armedKey = shownKey ?? decide()?.key ?? null;
   }
+  /** R3 is up and did its work, or something else took the press. */
+  function release() { armedKey = undefined; }
   function use(talk?: Talk): string {
     const expected = armedKey === undefined ? shownKey : armedKey;
-    armedKey = undefined;
     const target = decide();
+    armedKey = undefined;
     // The faced tile has not arrived: R3 waits silently (#713), whatever NPC is about.
     if (target?.tile.loaded === false) return '';
     if (!target?.verb) {
       if (nearby && !fighting) return 'Move closer to talk to ' + nearby.name;
       if (target) mark(target.position, .4);
       return 'Nothing to do here';
-    }
-    // Monsters move all the time: the one the button named is attacked, also when another is nearer by now.
-    if (expected?.startsWith(ATTACK_KEY) && expected !== target.key) {
-      const id = Number(expected.slice(ATTACK_KEY.length));
-      return combat.targetId !== id && combat.attackTarget(id) ? done(expected, 'Attack', world.getCreature(id)) : '';
     }
     // The world changed since the press began or the prompt was drawn: send
     // nothing; the next frame redraws the prompt.
@@ -212,11 +225,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (now - lastAct.at < DOUBLE_PRESS_MS &&
       (lastAct.key === target.key || lastAct.verb === 'Eat' && target.verb === 'Eat')) return '';
     if (!act(target, talk)) return '';
-    return done(target.key, target.verb, target.verb === 'Talk' ? undefined : target.position); // The conversation itself shows who was meant.
-  }
-  function done(key: string, verb: string, at?: WirePosition): string {
-    lastAct = { key, verb, at:performance.now() };
-    if (at) mark({x:at.x, y:at.y, z:at.z}, 1);
+    lastAct = {key:target.key, verb:target.verb, at:now};
+    if (target.verb !== 'Talk') mark(target.position, 1); // The conversation itself shows who was meant.
     return '';
   }
   function options(talk?: Talk) {
@@ -304,7 +314,6 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
     lastSteps = world.selfSteps;
     track(now);
-    const target = playing ? decide() : null;
     if (flash) {
       // Fade only during explicit use. A second press restarts the pulse.
       const remaining = world.playerZ === flash.z ? Math.max(0, flashUntil - now) : 0;
@@ -314,6 +323,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       world.onChange?.();
     }
     const still = now - lastMovement >= 300;
+    const target = playing && still ? decide() : null; // Nothing is said while walking.
     shownKey = null;
     if (still && target?.hint) {
       const press = bindingLabel('action:interact'), hold = bindingLabel('action:tile-options');
@@ -375,5 +385,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     world.onChange?.();
   }
   const monsterInView = () => world.getAllCreatures().some(creature => isMonster(creature.id) && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature));
-  return {monsterInView,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  /** What a press does now is an attack. */
+  const offersAttack = () => decide()?.method === 'attack';
+  return {monsterInView,offersAttack,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

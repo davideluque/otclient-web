@@ -14,7 +14,7 @@ function makeWorld(creatures: Array<{ id: number; x: number; y: number; z: numbe
   return Object.assign(new GameWorld(new GameProtocol()), {
     playerCreatureId: 1,
     playerX: 100, playerY: 100, playerZ: 7,
-    getAllCreatures: () => creatures,
+    getAllCreatures: () => creatures, getCreature: (id: number) => creatures.find(c => c.id === id),
   });
 }
 

@@ -581,7 +581,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     } else heldPanelButton = null;
     if (keyboardFrame(ui, next.pressed, now)) { state = next; return; }
     // A tap fires on release; the decision it carries out is the one shown when R3 went down.
-    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui) worldActions?.press();
+    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && gestures.r3.press === 'action:interact') worldActions?.press();
     // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
     const confirms = ui?.dataset.padR3 !== undefined && next.pressed.has('r3') && !state.pressed.has('r3')
       && state.connected && snapshot !== null && Math.hypot(...snapshot.right) < STICK_REST;
@@ -647,6 +647,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
     }
     if (combat && hud) {
+      if (!next.pressed.has('r3')) worldActions?.release();
       const prompt = worldActions?.update(!!snapshot && !ui, binding => interactionLabel(next.layer, binding), next.held !== null, now);
       showPrompt(ui, now);
       // The buttons show what a press does now, also after what this frame's press did.
@@ -659,7 +660,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Taught once, never in a fight or over a menu, pane or the input of another device.
       const calm = input.pad && !!snapshot && !ui && !looting?.open;
       // L1 and L2 change what the button does: no advice while one is held.
-      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!worldActions?.monsterInView(), target: !!combat.targetId, now});
+      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!(gestures.r3.press === 'action:interact' ? worldActions?.offersAttack() : worldActions?.monsterInView()), target: !!combat.targetId, now});
       const sets = spellTip.update({calm: calm && !attack && !worldActions?.inFight(), layer: next.layer, now});
       hud.tip(attack ? 'attack' : sets);
     }

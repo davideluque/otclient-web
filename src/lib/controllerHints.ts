@@ -11,7 +11,7 @@ type ButtonName = (button: 'l1' | 'l2' | 'r1' | 'l3' | 'r3' | 'cross' | 'circle'
  */
 export const stickTargetHint = (on: boolean): string => on
   ? '{r3} targets the next monster, {l3} stops attacking.'
-  : '{r3} uses what is in front of you, {l3} targets the next monster.';
+  : '{r3} attacks the nearest monster or uses what is in front of you, {l3} targets the next monster.';
 
 /** A spell set with nothing assigned (#695): where to fill it. */
 export function emptySetHint(name: ButtonName): string {

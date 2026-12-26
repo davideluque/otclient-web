@@ -9,6 +9,7 @@
   --gp-key-edge:#8d7a5a; --gp-shadow:0 4px 14px rgba(0,0,0,.55);
   --gp-title-font:'Alegreya',Georgia,serif; --gp-font:'Alegreya Sans',system-ui,sans-serif;
   --gp-u:1px; --px:1px; --readable:0px; --gp-fade:3em;
+  --world-u:.72px; /* Text in the game world (render/worldText.ts): on a phone a name has the size of a row in the battle list. */
   --glance-left:20px; --glance-width:min(32vw,410px);
 }
 /* The arrangement of the TV, also on a computer. One factor (--size) for everything on the screen: Settings → Interface size.
@@ -18,6 +19,7 @@
 html.tv-layout {
   --size:1;
   --px:min(1px*var(--size),100vw / 1024,100vh / 576);
+  --world-u:var(--gp-u);
   --readable:11px; /* No text gets smaller than this: it is the smallest of Medium at 1280 by 720. */
   --gp-u:min(var(--size)*max(100vw / 1420,.89px),100vw / 1136,100vh / 620);
   --glance-left:max(var(--game-inset-left,0px),20*var(--gp-u));
@@ -25,6 +27,7 @@ html.tv-layout {
 }
 html.tv-layout[data-ui-size=small] { --size:.9 }
 html.tv-layout[data-ui-size=large] { --size:1.25 }
+.world-unit { position:fixed; top:0; left:0; width:calc(100*var(--world-u)); height:1px; visibility:hidden; pointer-events:none }
 /* A computer has no TV margins. */
 html.computer { --game-inset-top:0px; --game-inset-right:0px; --game-inset-bottom:0px; --game-inset-left:0px }
 

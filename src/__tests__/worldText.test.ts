@@ -1,44 +1,82 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest';
-import { createNameplate } from '../lib/render/nameplate';
-import { createWorldText, setWorldTextScale } from '../lib/render/worldText';
-import type { Text } from 'pixi.js';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { CanvasTextMetrics, type Text } from 'pixi.js';
+import type { ChatManager } from '../lib/chat/ChatManager';
+import type { GameWorld } from '../lib/GameWorld';
 
-it('draws text at its size on screen and follows the zoom', () => {
-  setWorldTextScale(3.5);
-  const plate = createNameplate('Rat', 100);
-  const name = plate.container.children[0] as Text;
-  expect(name.text).toBe('Rat');
-  expect(name.resolution).toBe(3.5);
-  // The name keeps its size in the world; only its texture gets finer.
-  expect(name.style.fontSize).toBe(9);
-  setWorldTextScale(2.5);
-  expect(name.resolution).toBe(2.5);
-  plate.destroy();
-  setWorldTextScale(3);
-  expect(createWorldText({ text: 'exura' }).resolution).toBe(3);
+let world: typeof import('../lib/render/worldText'), plates: typeof import('../lib/render/nameplate');
+beforeEach(async () => {
+  // No canvas here to measure text with.
+  vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation((text) => ({ width: text.length * 6, height: 13 }) as CanvasTextMetrics);
+  vi.resetModules();
+  world = await import('../lib/render/worldText');
+  plates = await import('../lib/render/nameplate');
+});
+const nameOf = () => plates.createNameplate('Rat', 100).container.children[0] as Text;
+/** Height of the letters on the screen, in pixels of the page. */
+const onScreen = (text: Text, zoom: number) => Number(text.style.fontSize) * text.scale.y * zoom;
+
+it('gives names the size of the text of the bars, at any zoom, and follows the chosen size', () => {
+  const name = nameOf();
+  // 1920 by 1080, then 1280 by 720: the units of Medium, Small and Large (gamePanel.css).
+  for (const [zoom, units] of [[4, [1.352, 1.217, 1.69]], [2.667, [0.901, 0.811, 1.127]]] as const) {
+    world.setWorldTextZoom(zoom);
+    for (const unit of units) {
+      world.setWorldTextUnit(unit);
+      expect(onScreen(name, zoom)).toBeCloseTo(18 * unit, 5);
+    }
+  }
 });
 
-it('builds names on a large screen from square blocks of whole screen pixels', () => {
-  const plate = createNameplate('Rat', 100);
-  const name = plate.container.children[0] as Text;
-  // [zoom, screen pixels per dot]: a 1080p TV has 4, a 4K TV 8; a rounding error must not change the look.
-  for (const [zoom, dot] of [[4, 2], [3.9999999, 2], [5.5, 2], [8, 4]]) {
-    setWorldTextScale(zoom);
-    expect(zoom / name.resolution).toBeCloseTo(dot, 5);
+it('orders names, speech and damage by size, all well below the size before, and keeps speech off the name', async () => {
+  const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
+  const { CombatTextRenderer } = await import('../lib/jamera/combatText');
+  world.setWorldTextZoom(4);
+  world.setWorldTextUnit(1.352);
+  const speech = new SpeechBubbleRenderer(), damage = new CombatTextRenderer();
+  const bubble = { x: 0, y: 3, senderName: 'Rat', text: 'Meep!', messageType: 'monsterSay' };
+  const chat = { speechBubbles: [bubble], cleanupBubbles: () => {} };
+  const now = 1000, hits = [{ x: 0, y: 3, z: 7, text: '10', color: 180, startedAt: now }];
+  speech.update(chat as unknown as ChatManager, 0, 0, 1, now);
+  damage.update({ animatedTexts: hits, playerZ: 7 } as unknown as GameWorld, now);
+  const said = speech.getContainer().children[0] as Text;
+  expect([nameOf(), said, damage.getContainer().children[0] as Text].map(text => Math.round(onScreen(text, 4)))).toEqual([24, 27, 32]); // They were 36, 44 and 48.
+  // The name ends 16 above the tile, and its letters are 6 world pixels high here.
+  expect(said.y).toBeLessThan(3 * 32 - 16 - 6);
+});
+
+it('stays readable on a small phone, and else no larger than its creature allows', () => {
+  const name = nameOf();
+  world.setWorldTextUnit(0.72);
+  world.setWorldTextZoom(412 / 352);
+  expect(onScreen(name, 412 / 352)).toBeCloseTo(11, 5);
+  world.setWorldTextZoom(915 / 480);
+  expect(onScreen(name, 915 / 480)).toBeCloseTo(12.96, 5);
+  world.setWorldTextUnit(5);
+  expect(Number(name.style.fontSize) * name.scale.y).toBeCloseTo(9, 5);
+});
+
+it('draws text pixel for pixel, on a very fine display in blocks of whole pixels', () => {
+  const name = nameOf(), speech = world.createWorldText({ text: 'exura', style: { fontSize: 20 } });
+  // [pixels of the display per pixel of the page, its pixels per dot of a name]
+  for (const [ratio, dot] of [[1, 1], [1.5, 2], [2, 2], [3, 4]]) {
+    world.setWorldTextZoom(4, ratio);
+    world.setWorldTextUnit(1.352);
+    expect(speech.scale.x * 4 * ratio / speech.resolution).toBeCloseTo(1, 5);
+    expect(name.scale.x * 4 * ratio / name.resolution).toBeCloseTo(dot, 5);
   }
   // Without smoothing between the dots, or they would blur.
   expect(name.textureStyle?.scaleMode).toBe('nearest');
-  expect(createWorldText({ text: 'exura' }).resolution).toBe(8);
-  plate.destroy();
 });
 
-it('ignores a zoom that is not ready and limits the texture size', () => {
-  const text = createWorldText({ text: '10' });
-  setWorldTextScale(2);
-  setWorldTextScale(0);
-  setWorldTextScale(Number.NaN);
-  expect(text.resolution).toBe(2);
-  setWorldTextScale(40);
-  expect(text.resolution).toBe(8);
+it('ignores a size that is not ready and limits the texture', () => {
+  const text = world.createWorldText({ text: '10' });
+  world.setWorldTextZoom(4);
+  world.setWorldTextUnit(1.5);
+  for (const wrong of [0, Number.NaN, -1]) { world.setWorldTextZoom(wrong); world.setWorldTextUnit(wrong); }
+  expect(text.resolution).toBe(1.5);
+  world.setWorldTextZoom(4, 40);
+  // Every pixel of the texture covers a whole number of the display's pixels.
+  expect(text.resolution).toBeLessThanOrEqual(8);
+  expect(60 / text.resolution % 1).toBeCloseTo(0, 5);
 });

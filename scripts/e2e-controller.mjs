@@ -514,7 +514,7 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await select(page,'.pad-hotkeys','Fix a wrong button');
-  await select(page,'.pad-hotkeys','Calibrate controller');
+  await select(page,'.pad-editor','Calibrate controller');
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();
   const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
   const controls = [0,1,12,13,14,15,9];

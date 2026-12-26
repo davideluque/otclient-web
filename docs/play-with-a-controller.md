@@ -22,7 +22,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | L3 (press the left stick) | LS | Attack the next monster. Hold it to stop |
 | ✕ | A | Take the loot after a fight, select in a menu |
 | ○ | B | Back, close |
-| R3 (press the right stick) | RS | Attack the nearest monster, again for the next one. With no monster near: use, talk or open what is in front of you |
+| R3 (press the right stick) | RS | On a ladder: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. With no monster near: use, talk or open what is in front of you |
 | Touchpad, or L1 + Create | LB + View | Inventory |
 | L2 + Create, or L1 + touchpad | LT + View | Next preset of hotkeys |
 | Create | View | Chat. Hold it for quick phrases |
@@ -63,7 +63,7 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | L3 (pulsar el stick izquierdo) | LS | Atacar al siguiente monstruo. Mantenlo pulsado para parar |
 | ✕ | A | Recoger el botín después de una pelea, elegir en un menú |
 | ○ | B | Volver, cerrar |
-| R3 (pulsar el stick derecho) | RS | Atacar al monstruo más cercano; otra vez, al siguiente. Sin monstruos cerca: usar, hablar o abrir lo que tienes delante |
+| R3 (pulsar el stick derecho) | RS | En una escalera de mano: subir o bajar, también en plena pelea. En otro sitio: atacar al monstruo más cercano; otra vez, al siguiente. Sin monstruos cerca: usar, hablar o abrir lo que tienes delante |
 | Panel táctil, o L1 + Create | LB + View | Inventario |
 | L2 + Create, o L1 + panel táctil | LT + View | Siguiente grupo de teclas rápidas |
 | Create | View | Chat. Mantenlo pulsado para las frases rápidas |

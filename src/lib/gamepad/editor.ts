@@ -4,7 +4,7 @@ import { dialog, selectAndBack } from './focus';
 import { hotkeyName } from './hotkeyArt';
 import { drawHotkeyPicker } from './hotkeyPicker';
 import type { HotkeyOwner } from './hotkeyOwner';
-import { drawHotkeysPage, repeatable, type Edge, type PageChoice } from './hotkeysPage';
+import { drawHotkeysPage, repeatable, stickDirections, type Edge, type PageChoice } from './hotkeysPage';
 import { lootButtons, type LootButton } from './mapping';
 
 /** Prefer a tap or press, then a hotkey, then a hold. */
@@ -41,7 +41,6 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
   const chosen: PageChoice = { set: 0, slot: 0, gesture: null };
   let view: () => void = () => {};
   let selectedGesture: {name: Gesture; edge: Edge} | null = null;
-  const directions = ['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const;
   function gestureGrid() {
     if (!gestures) return;
     view = gestureGrid;
@@ -49,7 +48,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     panel.heading.textContent = 'Right stick';
     panel.touchButton('Back', grid).dataset.padBack = '';
     const rows = panel.list('pad-gestures');
-    for (const name of directions) {
+    for (const name of stickDirections) {
       rows.appendChild(document.createElement('strong')).textContent = gestureLabel(name);
       for (const edge of ['press','hold'] as const) {
         const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (hotkeyName(gestures[name][edge]) || 'Empty');
@@ -108,9 +107,10 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     };
     view = title;
     title();
-    const back = target && directions.some(name => name === target.name) ? gestureGrid : grid;
+    const back = target && stickDirections.some(name => name === target.name) ? gestureGrid : grid;
     panel.touchButton('Back', back).dataset.padBack = '';
-    leave = drawHotkeyPicker(panel, { owner, current: target ? gestures![target.name][target.edge] : words[slot], turns: !!target, assign(word) {
+    const current = target ? gestures![target.name][target.edge] : words[slot];
+    const assign = (word: string) => {
       if (target) gestures![target.name][target.edge] = word;
       else {
         words[slot] = word;
@@ -118,7 +118,9 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
       }
       change();
       back();
-    } });
+    };
+    if (current) panel.button('Clear', () => assign(''));
+    leave = drawHotkeyPicker(panel, { owner, current, turns: !!target, assign });
   }
   grid();
   // Another pad family redraws the slot or stick view with its names at once.

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
+import { resetButtonNames, setDetectedPad } from '../lib/gamepad/buttonNames';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { loadBindings, loadLootButton, saveBindings, saveLootButton, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
 beforeEach(() => localStorage.clear());
@@ -23,6 +24,7 @@ it('assigns and clears one later-layer slot without changing the others', () => 
   choose('Light Healing');
   expect(words[23]).toBe('exura');
   expect(document.activeElement).toBe(spot(23)); // Back at the button, in its set.
+  expect(editor.el.querySelector('[aria-label="Repeat while held"]')).toBeNull();
   pick('Clear');
   expect(words[23]).toBe('');
   expect(change).toHaveBeenCalledTimes(2);
@@ -217,4 +219,53 @@ it('lists the four directions of the right stick, and comes back to them (#966)'
   expect(document.activeElement).toBe(spot('stick'));
   expect(spot('stick').textContent).toContain('Your own hotkeys');
   t.editor.close();
+});
+
+it('takes a hotkey away from the right stick again, and says that it no longer looks around (#966)', () => {
+  const t = page();
+  t.gestures.stickNorth.hold = 'action:next';
+  t.hold(1); t.hold(0);
+  expect(spot('stick').textContent).toContain('Your own hotkeys');
+  spot('stick').click();
+  document.querySelector<HTMLElement>('[aria-label="Right stick ↑ Hold · Next target"]')!.click();
+  choose2('Clear');
+  expect(t.gestures.stickNorth.hold).toBe('');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Right stick ↑ Hold · Empty');
+  t.editor.el.querySelector<HTMLElement>('[data-pad-back]')!.click();
+  expect(spot('stick').textContent).toContain('Look around');
+  t.editor.close();
+});
+
+it('keeps the set it changed, until another one is held (#966)', () => {
+  const t = page();
+  t.hold(1);
+  spot(6).click();
+  tab('Healing');
+  choose('Light Healing');
+  expect(document.activeElement).toBe(spot(6)); // L1 was let go meanwhile; what was chosen stays in view.
+  expect(t.editor.el.dataset.padLayer).toBe('0'); // The next frame says what is held now.
+  t.hold(2);
+  expect(document.activeElement).toBe(spot(12));
+  t.editor.close();
+});
+
+it('answers clicks on its line of hints (#966)', () => {
+  const t = page();
+  t.press('l1');
+  expect(spot(6)).not.toBeNull();
+  t.press('l2');
+  expect(spot(18)).not.toBeNull();
+  t.press('back');
+  expect(t.editor.el.isConnected).toBe(false);
+});
+
+it('chooses another button when the new controller does not have it (#966)', () => {
+  setDetectedPad('054c-0ce6-DualSense Wireless Controller');
+  const t = page();
+  spot('touchpad').focus();
+  setDetectedPad('Xbox Wireless Controller Extended Gamepad');
+  expect(document.activeElement).toBe(spot(0));
+  expect(t.card()).toContain('Light Healing');
+  t.editor.close();
+  resetButtonNames();
 });

@@ -431,7 +431,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function padNotice() {
     closePadNotice();
-    noticeReturn = document.activeElement instanceof HTMLElement && document.activeElement.closest('.settings-pane.open')
+    noticeReturn = document.activeElement instanceof HTMLElement && document.activeElement.closest('.settings-pane.open,[data-pad-dialog]')
       ? document.activeElement : null;
     disconnectedPad = dialog('Controller disconnected. Reconnect and press a button.', null);
     const button = disconnectedPad.button('Continue without controller', closePadNotice);
@@ -576,7 +576,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     // Hotkeys shows the set of the shoulder and trigger that are held. They do nothing else there.
     const layered = ui?.dataset.padLayer !== undefined;
-    if (layered && state.connected && next.layer !== state.layer) ui!.dispatchEvent(new CustomEvent('pad-layer', { detail: next.layer }));
+    if (layered && ui!.dataset.padLayer !== String(next.layer)) {
+      ui!.dataset.padLayer = String(next.layer);
+      ui!.dispatchEvent(new CustomEvent('pad-layer', { detail: next.layer }));
+    }
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
       const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key) && !(layered && layerButtons[3].includes(key)));

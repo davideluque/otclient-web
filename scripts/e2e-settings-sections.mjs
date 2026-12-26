@@ -264,7 +264,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Hotkeys','L1R1Group○Back✕Select');
     await shot('spell-picker');
     await tap(page,1);
-    await press(page,4); await press(page,4,false); // Letting go shows the first set again.
+    await press(page,4); await press(page,4,false); // The changed set stays until another one was held.
     await select(page,'[data-pad-dialog]','Right stick: Look around');
     await inFront('Hotkeys','○Back✕Select');
     await shot('stick-bindings');

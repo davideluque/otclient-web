@@ -213,9 +213,10 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   function about(binding: string): string {
     if (!binding) return 'Nothing on this button yet.';
     const { spell, text, tag } = parseHotkey(binding), wrong = problem(binding);
-    const facts = spell ? [spell.words + (tag ? ' "' + tag + '"' : ''), spell.level ? 'level ' + spell.level : '', spell.mana ? spell.mana + ' mana' : '']
+    const tooLow = !!spell?.level && wrong === 'Level ' + spell.level;
+    const facts = spell ? [spell.words + (tag ? ' "' + tag + '"' : ''), spell.level ? (tooLow ? 'needs level ' : 'level ') + spell.level : '', spell.mana ? spell.mana + ' mana' : '']
       : [text !== undefined ? 'You say: ' + text : ''];
-    return [...facts, wrong ? wrong + '.' : ''].filter(Boolean).join(' · ');
+    return [...facts, wrong && !tooLow ? wrong + '.' : ''].filter(Boolean).join(' · ');
   }
 
   function clear() {

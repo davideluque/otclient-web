@@ -207,7 +207,9 @@ test('a phone with a pad shows every spell button and the notes, wide and tall',
     await expect(note).toBeVisible();
     await page.waitForTimeout(300);
     await page.screenshot({path:info.outputPath('phone-pad-' + width + '.png')});
-    const ours = await Promise.all((await page.locator('.game-menu-btn:visible,.chat-open-btn:visible,.menu-quick-btn:visible').all()).map(box));
+    // Only the controller's buttons show; what a finger needs comes back with the first touch.
+    await expect(page.locator('.touch-hotkeys:visible,.game-menu-btn:visible,.chat-open-btn:visible,.menu-quick-btn:visible')).toHaveCount(0);
+    const ours = await Promise.all((await page.locator('.minimap:visible,.hud:visible,.battle-list:visible').all()).map(box));
     for (const part of [note, ...await hud.locator('ul.on li').all()]) {
       const b = await box(part);
       expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0);

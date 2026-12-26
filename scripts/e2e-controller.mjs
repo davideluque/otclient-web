@@ -384,7 +384,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
     await page.screenshot({path:info.outputPath('battle-' + width + '.png')});
   }
   await page.setViewportSize({width:1280,height:720});
-  await expect(page.locator('.combat-modes')).toBeHidden();
+  await expect(page.locator('.touch-hotkeys')).toBeHidden();
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   // Settings opens on the first setting of Combat.

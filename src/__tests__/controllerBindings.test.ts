@@ -4,7 +4,7 @@ import { loadBindings, saveBindings } from '../lib/gamepad/bindings';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { loadGestures, saveGestures } from '../lib/gamepad/gesturePreferences';
 import { createControllerHUD } from '../lib/gamepad/hud';
-import { saveSpellSlots } from '../lib/spells';
+const saveSpellSlots = (slots: string[]) => localStorage.setItem('jamera.spellSlots', JSON.stringify(slots));
 afterEach(() => localStorage.clear());
 it('seeds 24 independent slots from the current touch layout', () => {
   saveSpellSlots(['utani hur','exura','exura gran']);

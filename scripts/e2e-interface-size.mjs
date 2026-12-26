@@ -92,12 +92,12 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     expect(hotkeys.x + hotkeys.width).toBeGreaterThan(width - 40);
     expect(hotkeys.y + hotkeys.height).toBeGreaterThan(height - 40);
     await expect(page.locator('.controller-hud li').first()).toHaveText(/^✕ /);
-    for (const touch of ['.spell-bar','.combat-modes','.chat-open-btn']) await expect(page.locator(touch).first()).toBeHidden();
+    for (const touch of ['.touch-hotkeys','.chat-open-btn']) await expect(page.locator(touch).first()).toBeHidden();
     await shot('game-controller');
     await takeMouse(page);
     expect(await places(page,inGame)).toEqual(game);
     await expect(page.locator('.controller-hud')).toBeHidden();
-    await expect(page.locator('.combat-modes').first()).toBeVisible();
+    await expect(page.locator('.touch-hotkeys')).toBeVisible();
   });
 }
 

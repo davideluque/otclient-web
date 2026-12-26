@@ -3,9 +3,7 @@ import { isSyntheticBack } from '../syntheticBack';
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean) {
   if (modified || repeat || editing) return null;
   switch (code) {
-    case 'F1': return 0;
-    case 'F2': return 1;
-    case 'F3': return 2;
+    case 'F1': case 'F2': case 'F3': case 'F4': case 'F5': case 'F6': return Number(code[1]) - 1;
     case 'Enter': return 'chat';
     case 'F10': return 'help';
     case 'Escape': return 'stop';
@@ -13,7 +11,7 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
   }
 }
 
-export function bindDesktopShortcuts(cast: (slot: number) => void, chat: () => void, stop: () => void = () => {}) {
+export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}) {
   let help: HTMLDialogElement | null = null;
   function close() { help?.remove(); help = null; }
   function keydown(e: KeyboardEvent) {
@@ -29,7 +27,7 @@ export function bindDesktopShortcuts(cast: (slot: number) => void, chat: () => v
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
     if (action === null || help || e.defaultPrevented || (action === 'chat' && el?.closest('button,a'))) return;
     e.preventDefault();
-    if (typeof action === 'number') cast(action);
+    if (typeof action === 'number') hotkey(action);
     else if (action === 'stop') stop();
     else if (action === 'chat') chat();
     else {
@@ -42,7 +40,7 @@ export function bindDesktopShortcuts(cast: (slot: number) => void, chat: () => v
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nF1–F3   Cast spell slots 1–3\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nF1–F6   Your hotkeys, as on the round buttons\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

@@ -6,7 +6,7 @@ import type { GameClient } from '../net/common/GameClient';
 /**
  * Live combat modes: every change sends 0xA0 (fight/chase/secure) and
  * persists to localStorage; the saved state is restored and re-sent on
- * every login so the server matches what the buttons show.
+ * every login so the server matches what Settings shows.
  */
 export interface CombatModesBindingHandle {
   update(next: Partial<CombatModesState>): void;
@@ -19,7 +19,6 @@ export interface CombatModesBindingHandle {
   manualRoute(): void;
   deliberateTarget(): void;
   stopChase(): void;
-  destroy(): void;
 }
 
 const STORAGE_KEY = 'jamera.combatModes';
@@ -32,7 +31,7 @@ function load(): Partial<CombatModesState> {
   }
 }
 
-export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void, readHeld?: () => boolean): CombatModesBindingHandle {
+export function bindCombatModes(client: GameClient, onManualOverride?: () => void, readHeld?: () => boolean): CombatModesBindingHandle {
   const send = (state: CombatModesState, fromPlayer = true): void => {
     try {
       client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure), fromPlayer);
@@ -68,10 +67,7 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
     } catch { /* Session settings remain usable. */ }
     send(modes.state);
   }
-  const modes = createCombatModes({
-    initial: load(),
-    onChange: (state, changed) => commit(state, changed === 'chase'),
-  }, parent);
+  const modes = createCombatModes(load());
   send(modes.state, false);
 
   function suppressChase(): boolean {
@@ -125,6 +121,5 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
       } else restoreChase();
     },
     stopChase: suppressChase,
-    destroy: () => modes.destroy(),
   };
 }

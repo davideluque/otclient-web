@@ -48,7 +48,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await page.locator('.full-chat-input-row input').fill('fixture target loss');
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
-    const attack = page.locator('.spell-bar button.anchor');
+    const attack = page.locator('.touch-attack');
     // Each message shows for a moment only, and the second takes the place of the first: note them as they come.
     await page.evaluate(() => {
       const seen = window.targetsSeen = new Set();

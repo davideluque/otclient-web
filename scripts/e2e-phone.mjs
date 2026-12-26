@@ -18,6 +18,8 @@ const openSettings = async page => {
 };
 
 test('on a phone everything has its own place, and every button is big enough for a finger',async({page}) => {
+  // A hotkey in another set: the button that turns the sets is there.
+  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','exori','utevo lux','','','',...Array(17).fill(''),'exura vita'])));
   await play(page);
   if (!await page.locator('.battle-list').isVisible()) {
     await page.locator('.game-menu-btn').tap();
@@ -36,15 +38,15 @@ test('on a phone everything has its own place, and every button is big enough fo
       // The longest numbers a player gets to see for a long time.
       document.querySelector('.hud .hp .num').firstChild.textContent = '4850';
       document.querySelector('.hud .hp .num small').textContent = '/ 4850';
-      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.spell-bar .anchor'};
-      const spells = [...document.querySelectorAll('.spell-bar button:not(.anchor)')];
+      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set'};
+      const spells = [...document.querySelectorAll('.touch-hotkeys ul.on li')];
       const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
-        .map(([name,el]) => ({name,box:el?.getBoundingClientRect(),round:/spell|attack/.test(name)}));
+        .map(([name,el]) => ({name,box:el?.getBoundingClientRect(),round:/spell|attack|set/.test(name)}));
       const problems = [];
       for (const {name,box} of boxes) {
         if (!box?.width) { problems.push(name + ' is missing'); continue; }
         if (box.left < free.left || box.top < free.top || box.right > innerWidth - free.right || box.bottom > innerHeight - free.bottom) problems.push(name + ' sticks out');
-        if (/menu|chat|bag|joystick|attack|spell/.test(name) && Math.min(box.width,box.height) < 44) problems.push(name + ' is too small');
+        if (/menu|chat|bag|joystick|attack|set|spell/.test(name) && Math.min(box.width,box.height) < 44) problems.push(name + ' is too small');
       }
       for (const [i,a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
         if (!a.box?.width || !b.box?.width || a.name === 'bars' && b.name === 'numbers') continue;
@@ -62,7 +64,6 @@ test('on a phone everything has its own place, and every button is big enough fo
 
 test('on a phone the fighting style, chasing and secure mode are in Settings, as on the TV',async({page}) => {
   await play(page);
-  await expect(page.locator('.combat-modes')).toBeHidden();
   await openSettings(page);
   await page.getByRole('tab',{name:'Combat'}).tap();
   const secure = page.getByRole('switch',{name:'Secure mode',exact:true});
@@ -72,4 +73,21 @@ test('on a phone the fighting style, chasing and secure mode are in Settings, as
   await page.getByRole('switch',{name:'Chase opponent',exact:true}).tap();
   await expect(page.getByText('Fighting style',{exact:true})).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true});
+});
+
+test('a finger casts the hotkeys of the character, and turns to the next set',async({page}) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','','','','','',...Array(17).fill(''),'utevo lux'])));
+  await play(page);
+  await page.evaluate(() => { window.__said = []; window.jameraChat.manager.subscribe(m => window.__said.push(m.text)); });
+  const button = name => page.locator('.touch-hotkeys ul.on').getByRole('button',{name});
+  await button(/Light Healing/).tap();
+  await expect.poll(() => page.evaluate(() => window.__said)).toContain('exura');
+  await expect(button(/Light Healing/)).toHaveAttribute('data-cooling','true');
+  await page.getByRole('button',{name:/^Set 1 of 4/}).tap();
+  await button(/: Light$/).tap();
+  await expect.poll(() => page.evaluate(() => window.__said)).toContain('utevo lux');
+  await page.getByRole('button',{name:/^Set 4 of 4/}).tap();
+  // An empty one asks what it should do.
+  await button('Button 1: Empty').tap();
+  await expect(page.getByRole('heading',{name:'Hotkey for Button 1'})).toBeVisible();
 });

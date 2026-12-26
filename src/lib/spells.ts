@@ -82,23 +82,20 @@ export function spellByWords(words: string): SpellDef | undefined {
   return SPELLS.find((s) => s.words === words);
 }
 
-/** The right-side slot configuration, persisted per browser. */
+/** The three touch spells from before touch had the same hotkeys as the controller (#969). They are only read. */
 export const SPELL_SLOT_COUNT = 3;
 export const DEFAULT_SLOTS: readonly string[] = ['exura', 'exura vita', 'utevo lux'];
 const STORAGE_KEY = 'jamera.spellSlots';
 
-export function loadSpellSlots(): string[] {
+export const loadSpellSlots = (): string[] => savedSpellSlots() ?? [...DEFAULT_SLOTS];
+/** The ones a player chose on this device; null when nobody did. */
+export function savedSpellSlots(): string[] | null {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as unknown;
     if (Array.isArray(raw) && raw.length === SPELL_SLOT_COUNT && raw.every((w) => spellByWords(String(w)))) {
       return raw.map(String);
     }
-  } catch { /* fall through to defaults */ }
-  return [...DEFAULT_SLOTS];
+  } catch { /* Nothing that can be used. */ }
+  return null;
 }
 
-export function saveSpellSlots(slots: string[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(slots.slice(0, SPELL_SLOT_COUNT)));
-  } catch { /* storage blocked — session-only config */ }
-}

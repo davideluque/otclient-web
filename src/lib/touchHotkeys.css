@@ -1,0 +1,23 @@
+/* The hotkeys for a finger and the mouse (#969): the round buttons of the controller's display (gamepad/hud.css), with the
+   button that attacks and the one that turns to the next set in its two lower corners. */
+.touch-hotkeys { position:fixed; z-index:29; right:max(var(--game-inset-right,0px),calc(12*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(12*var(--gp-u)));
+  --pad-u:min(.8*var(--gp-u),(100vh - max(var(--game-inset-top,0px),20*var(--gp-u)) - max(var(--game-inset-bottom,0px),12*var(--gp-u)) - 188*var(--gp-u)) / 282);
+  width:calc(286*var(--pad-u)); height:calc(282*var(--pad-u)); pointer-events:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; color:var(--gp-text);
+  font:800 calc(21*var(--pad-u))/1.25 var(--gp-font); font-feature-settings:"lnum","tnum" }
+.touch-hotkeys .said { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:pre }
+/* The smallest button is 44 px for a finger: 78 units. */
+html:not(.tv-layout) .touch-hotkeys { --pad-u:max(.565px,min(.64px,(100vh - 172px) / 282)); right:max(var(--game-inset-right,0px),8px); bottom:calc(var(--game-inset-bottom,0px) + 12px) }
+.touch-hotkeys ul.on li { pointer-events:auto; cursor:pointer; touch-action:manipulation }
+.touch-hotkeys li img { pointer-events:none }
+.touch-hotkeys > button { position:absolute; top:calc(198*var(--gp-u)); width:calc(78*var(--gp-u)); height:calc(78*var(--gp-u)); box-sizing:border-box; padding:0; pointer-events:auto; cursor:pointer; touch-action:manipulation;
+  border-radius:50%; background:var(--gp-surface); color:var(--gp-text); border:calc(2.2*var(--gp-u)) solid #d8cbb0; box-shadow:0 0 0 calc(2.3*var(--gp-u)) var(--gp-outline),var(--gp-shadow); font:inherit }
+.touch-hotkeys > button[hidden] { display:none }
+.touch-set { left:calc(7*var(--gp-u)); line-height:1.05 !important }
+.touch-set b { display:block; font-size:calc(31*var(--gp-u)) }
+.touch-hotkeys > .touch-attack { left:calc(195*var(--gp-u)); background:#a02c26; border-color:#f0a79c; color:#fff }
+.touch-attack canvas { display:block; width:56%; height:56%; margin:auto }
+.touch-attack[aria-pressed=true] { box-shadow:0 0 0 calc(4*var(--gp-u)) var(--gp-selected),var(--gp-shadow) !important }
+/* A finger needs no name of a key. */
+@media (pointer:coarse) { .touch-hotkeys .pad-key { display:none } }
+.touch-hotkeys .pad-key { height:calc(27*var(--gp-u)); min-width:calc(40*var(--gp-u)); border-radius:calc(4*var(--px)); color:var(--gp-text) !important; line-height:calc(24*var(--gp-u)) }
+.pad-input .touch-hotkeys { display:none !important }

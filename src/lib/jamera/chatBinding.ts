@@ -9,7 +9,8 @@ import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
 import { routeServerText } from '../chat/serverTextRouting';
 import { createGameMessageOverlay } from './gameMessageOverlay';
-import { loadSpellSlots, spellByWords } from '../spells';
+import { characterHotkeys } from '../gamepad/characterHotkeys';
+import { spellByWords } from '../spells';
 import type { PanelButtonName } from '../ui/gamePanel';
 
 /**
@@ -157,7 +158,8 @@ export function bindChat(
     channelActions,
     buttonName: opts.buttonName,
     drafts: opts.drafts,
-    getEmergencySpells: () => loadSpellSlots()
+    // The first spells among the hotkeys that need no name.
+    getEmergencySpells: () => characterHotkeys.words.filter(words => { const spell = spellByWords(words); return !!spell && !spell.parameter; })
       .slice(0, EMERGENCY_SPELL_LIMIT)
       .map((words) => {
         const def = spellByWords(words);

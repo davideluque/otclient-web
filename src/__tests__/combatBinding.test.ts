@@ -92,14 +92,7 @@ describe('bindCombat', () => {
 
   it('casts spells by saying the words', () => {
     const { client, sent } = makeClient();
-    bindCombat(client, makeWorld([]));
-
-    // Slots resolve through the registry: the button face is the
-    // library image, the label lives in the tooltip.
-    const exura = [...document.querySelectorAll<HTMLButtonElement>('.spell-bar button')]
-      .find((b) => b.title.includes('Light')) as HTMLButtonElement;
-    exura.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-
+    expect(bindCombat(client, makeWorld([])).cast('exura')).toBe(true);
     expect(sent).toHaveLength(1);
     expect(sent[0][0]).toBe(0x96); // Say
   });
@@ -218,20 +211,6 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
-  it('shares a cooldown between a desktop slot and a controller cast across a bar reload', () => {
-    const { client, sent } = makeClient();
-    const binding = bindCombat(client, makeWorld([]));
-    binding.castSlot(0);
-    binding.reloadSpells();
-    expect(binding.cast('exura')).toBe(false);
-    expect(sent).toHaveLength(1);
-    vi.advanceTimersByTime(10000);
-    expect(binding.cast('exura')).toBe(true);
-    binding.castSlot(0);
-    expect(sent).toHaveLength(2);
-    binding.destroy();
-  });
-
   it('attacks the nearest living creature when toggled, stops when toggled off', () => {
     const { client, sent } = makeClient();
     const world = makeWorld([
@@ -242,9 +221,7 @@ describe('bindCombat', () => {
     ]);
     const binding = bindCombat(client, world);
 
-    const toggle = [...document.querySelectorAll('.spell-bar button')]
-      .find((b) => b.textContent === '⚔') as HTMLButtonElement;
-    toggle.click();
+    binding.setAttacking(true);
     expect(binding.attacking).toBe(true);
     expect(sent).toHaveLength(1);
     expect(sent[0][0]).toBe(0xa1);
@@ -254,7 +231,7 @@ describe('bindCombat', () => {
     vi.advanceTimersByTime(1600);
     expect(sent).toHaveLength(1);
 
-    toggle.click(); // off → stop packet
+    binding.setAttacking(false); // The stop packet.
     expect(binding.attacking).toBe(false);
     expect(sent).toHaveLength(2);
     expect(sent[1].slice(1)).toEqual([0, 0, 0, 0]);
@@ -271,9 +248,7 @@ describe('bindCombat', () => {
     const world = makeWorld(creatures);
     const binding = bindCombat(client, world);
 
-    const toggle = [...document.querySelectorAll('.spell-bar button')]
-      .find((b) => b.textContent === '⚔') as HTMLButtonElement;
-    toggle.click();
+    binding.setAttacking(true);
     expect(sent).toHaveLength(1);
     expect(sent[0][1]).toBe(7);
 
@@ -394,19 +369,6 @@ describe('bindCombat', () => {
     vi.advanceTimersByTime(500);
     expect(sent).toHaveLength(0);
     binding.destroy();
-  });
-  it('shares spell readiness between touch and other inputs across slot reloads', () => {
-    const { client, sent } = makeClient();
-    const combat = bindCombat(client, makeWorld([]));
-    expect(combat.cast('missing spell')).toBe(false);
-    expect(combat.cast('exura')).toBe(true);
-    combat.reloadSpells();
-    document.querySelector('.spell-bar button[title*="Light"]')!
-      .dispatchEvent(new PointerEvent('pointerdown'));
-    expect(sent).toHaveLength(1);
-    vi.advanceTimersByTime(1001);
-    expect(combat.cast('exura')).toBe(true);
-    combat.destroy();
   });
   it('also restricts Battle and Settings attacks in a controller session', () => {
     const { client, sent } = makeClient();

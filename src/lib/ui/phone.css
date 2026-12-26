@@ -11,8 +11,6 @@ html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:n
 html:not(.tv-layout) .game-menu-btn { right:var(--corner-right) }
 html:not(.tv-layout) .chat-open-btn { right:calc(var(--corner-right) + var(--step)) }
 html:not(.tv-layout) .menu-quick-btn { right:calc(var(--corner-right) + 2*var(--step)) }
-/* As on the TV: the fighting style, chasing and secure mode are in Settings. */
-html:not(.tv-layout) .combat-modes { display:none !important }
 html:not(.tv-layout) .battle-list { left:auto; width:min(124px,34vw); }
 @media (orientation:landscape) { html:not(.tv-layout) .battle-list { width:min(124px,17vw) } }
 html:not(.tv-layout) .battle-list .drag-handle { display:none }
@@ -36,7 +34,7 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
 @media (orientation:portrait) {
   /* Everything for the right thumb stands above the attack button. */
   html:not(.tv-layout) { --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px); --above-attack:calc(var(--game-inset-bottom) + 212px);
-    --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - 168px); --glance-bottom:calc(var(--game-inset-bottom) + 156px); --glance-lines:5; --rows:4 }
+    --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - 168px); --glance-bottom:calc(var(--game-inset-bottom) + 196px); --glance-lines:5; --rows:4 }
   html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:auto; bottom:var(--above-attack) }
   html:not(.tv-layout) .game-menu-btn { z-index:38 } /* Under its menu, which is as high as the page. */
   html:not(.tv-layout) .battle-list { top:calc(var(--map-top) + max(var(--map),66px) + 12px); right:var(--corner-right) }

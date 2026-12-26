@@ -147,6 +147,19 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
   .gp-panel .pad-without { position:static; flex:1 0 100%; width:100%; margin-top:8px }
   .pad-card { min-height:0 }
 }
+/* Without a controller there is no picture of one: the same list, at every size (#969). */
+[data-pad-dialog].pad-hotkeys.no-pad { width:min(94vw,640*var(--px)); --hk:var(--gp-u) }
+.pad-hotkeys.no-pad .gp-title { position:static }
+.no-pad .pad-presets { margin-left:0; flex-wrap:wrap !important }
+.no-pad .pad-page { display:block }
+.no-pad .pad-map { display:flex; flex-wrap:wrap; width:auto; height:auto }
+.no-pad .pad-sets { position:static; flex:1 0 100%; margin-bottom:6px }
+.no-pad .pad-spot { position:static; flex:0 0 50%; flex-direction:row !important; width:50% !important; text-align:left }
+.no-pad .pad-spot .pad-spot-art { margin:0 8px 0 0 !important }
+.no-pad .pad-column { width:auto; margin:8px 0 0 }
+.no-pad .pad-without { position:static; flex:1 0 100%; width:100%; margin-top:8px }
+.no-pad .pad-card { min-height:0 }
+@media (pointer:coarse) { .no-pad .pad-set { min-width:44px; min-height:44px } .no-pad .pad-spot { min-height:48px } .no-pad .pad-column .gp-button { min-height:44px } }
 
 .pad-tester-keys { display:flex; flex-wrap:wrap; max-width:calc(700*var(--gp-u)) }
 .pad-tester-keys .gp-key { position:relative; margin:0 calc(8*var(--gp-u)) calc(8*var(--gp-u)) 0 }
@@ -175,10 +188,8 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 html:not(.pad-input) .tv-button-guide { display:none }
 @media (max-width:899px), (max-height:499px) { html:not(.tv-layout) .tv-button-guide { display:none } }
 .tv-modal-open .controller-hud { visibility:hidden }
-/* The controller's buttons take the place of the touch buttons, at every size. A small window keeps them: that may be a phone. */
-@media (min-width:900px) and (min-height:500px) {
-  .pad-input:not(.own-joystick) .joystick, .pad-input .spell-bar, .pad-input .chat-open-btn, .pad-input .combat-modes { display:none !important }
-}
+/* The controller's buttons take the place of the touch buttons, at every size. On a phone the first touch brings them back. */
+.pad-input:not(.own-joystick) .joystick, .pad-input .chat-open-btn, .pad-input .menu-quick-btn { display:none !important }
 /* Not display:none, which would start a running cooldown sweep from its beginning on the way back. */
 html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 

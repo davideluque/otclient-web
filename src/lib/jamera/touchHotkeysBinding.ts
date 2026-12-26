@@ -1,0 +1,84 @@
+import { characterHotkeys } from '../gamepad/characterHotkeys';
+import { namedAction, type NamedAction } from '../gamepad/actions';
+import { loadVocation, whyNot } from '../gamepad/hotkeyOwner';
+import { parseHotkey, withName } from '../hotkey';
+import { createTouchHotkeys } from '../touchHotkeys';
+import { showPopup } from '../ui/popup';
+import type { CombatBindingHandle } from './combatBinding';
+
+/** How often the buttons follow cooldown, mana and target, and how soon a held one can repeat. */
+const UPDATE_MS = 100;
+
+export interface TouchHotkeysHost {
+  combat(): CombatBindingHandle | null;
+  mana(): number | null;
+  say(text: string): void;
+  /** What the actions do that are not about fighting. */
+  actions: Partial<Record<NamedAction, () => void>>;
+}
+
+/** The round hotkey buttons in the game, for a finger, the mouse and F1 to F6. The controller uses the same hotkeys. */
+export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = document.body) {
+  const { words, repeat, presets } = characterHotkeys;
+  let page: { close(): void; el: HTMLElement } | null = null, gone = false;
+  const pages = () => import('../gamepad/pages');
+  async function edit(index?: number): Promise<void> {
+    const { openBindings } = await pages();
+    if (gone || page?.el.isConnected) return;
+    page = openBindings(words, () => { presets.save(); buttons.update(); }, { repeatSlots: repeat, owner: characterHotkeys.owner, presets, touch: { index } });
+  }
+  const actions: Partial<Record<NamedAction, () => void>> = {
+    next: () => host.combat()?.attackNextMonster(),
+    previous: () => host.combat()?.attackNextMonster(-1),
+    stop: () => host.combat()?.stopAll(),
+    sheet: () => void edit(),
+    'next-preset': () => {
+      presets.next();
+      showPopup(presets.names().length > 1 ? 'Hotkeys: ' + presets.names()[presets.active] : 'You have one preset. Make more in Hotkeys.');
+    },
+    ...host.actions,
+  };
+  function press(binding: string, held: boolean): void {
+    const action = namedAction(binding)?.action;
+    if (action) {
+      const run = actions[action];
+      if (run) run(); else showPopup('This hotkey needs a controller. Without one, tap or click the thing itself.');
+      return;
+    }
+    const { text, ask, spell } = parseHotkey(binding);
+    if (text !== undefined && !spell) { if (!held) host.say(text); return; }
+    if (ask && spell) {
+      if (!held) void pages().then(({ openNamePicker }) => {
+        if (!gone) openNamePicker(spell, { people: characterHotkeys.owner?.people() ?? null, choose: name => host.combat()?.cast(withName(spell.words, name)) });
+      });
+      return;
+    }
+    host.combat()?.cast(text ?? binding);
+  }
+  const buttons = createTouchHotkeys({
+    words, press, choose: index => void edit(index), repeats: index => repeat[index],
+    attack: () => { const combat = host.combat(); combat?.setAttacking(!combat.attacking); },
+    attacking: () => host.combat()?.attacking ?? false,
+    cooldown: binding => host.combat()?.cooldownUntil(binding) ?? 0,
+    state: {
+      get mana() { return host.mana(); },
+      manaCost: binding => host.combat()?.manaCost(binding) ?? 0,
+      usable: binding => whyNot(binding, loadVocation(characterHotkeys.owner), characterHotkeys.owner?.level() ?? null) === null
+        && (!namedAction(binding) || !!actions[namedAction(binding)!.action]),
+    },
+  }, parent);
+  const timer = setInterval(buttons.update, UPDATE_MS);
+  const otherTab = (event: StorageEvent) => presets.savedElsewhere(event.key);
+  window.addEventListener('storage', otherTab);
+  return {
+    el: buttons.el, edit, key: buttons.key,
+    destroy(): void {
+      gone = true;
+      clearInterval(timer);
+      window.removeEventListener('storage', otherTab);
+      page?.close();
+      buttons.destroy();
+    },
+  };
+}
+export type TouchHotkeysBinding = ReturnType<typeof bindTouchHotkeys>;

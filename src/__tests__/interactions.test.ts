@@ -379,9 +379,9 @@ describe('long-press pointer tracking', () => {
     handle.destroy();
   });
 
-  it('a single touch tap attacks a creature and shows red action feedback', () => {
+  it('a single touch tap attacks a monster and shows red action feedback', () => {
     const creature = {
-      id: 77, name: 'Rat', x: 100, y: 200, z: 7, direction: 2, health: 100,
+      id: 0x40000077, name: 'Rat', x: 100, y: 200, z: 7, direction: 2, health: 100,
       outfit: { lookType: 21, head: 0, body: 0, legs: 0, feet: 0 },
       lightLevel: 0, lightColor: 0, speed: 220,
     };
@@ -398,7 +398,7 @@ describe('long-press pointer tracking', () => {
     touch('pointerdown', 1, 400, 300);
     touch('pointerup', 1, 400, 300);
 
-    expect(onCreatureTap).toHaveBeenCalledWith(77);
+    expect(onCreatureTap).toHaveBeenCalledWith(0x40000077);
     expect(sent).toHaveLength(0);
     expect(document.querySelector('.world-tap-feedback.attack')).not.toBeNull();
     vi.advanceTimersByTime(600);
@@ -468,12 +468,21 @@ describe('long-press pointer tracking', () => {
       handle.destroy();
     });
 
-    it('a mouse click on a player walks and never attacks', () => {
+    it.each([['a player', 0x10000077], ['an NPC', 0x80000077]])('a tap or a click on %s walks there and never attacks (#976)', (_, id) => {
       const onCreatureTap = vi.fn();
-      const player = 0x10000077;
-      const { handle, canvas } = mountRat({ onCreatureTap, creatureDrawnAt: () => player });
-      canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400, clientY: 300, bubbles: true }));
+      const { handle, world, canvas, touch, sent } = mountRat({ onCreatureTap, creatureDrawnAt: () => null });
+      const ratTile = world.getTile(102, 200, 7)!, person = { ...rat, id };
+      const tile = { ...ratTile, things: [ratTile.things[0], { kind: 'creature' as const, creature: person }], creatures: [person] };
+      const { getTile } = world;
+      Object.assign(world, { getTile: (x: number, y: number, z: number) => x === 102 && y === 200 ? tile : getTile(x, y, z), getCreature: () => person });
+      for (const old of document.querySelectorAll('.world-tap-feedback')) old.remove(); // Of the tests before.
+      touch('pointerdown', 1, 400 + 64, 300);
+      touch('pointerup', 1, 400 + 64, 300);
+      expect(document.querySelector('.world-tap-feedback')?.className).toBe('world-tap-feedback walk');
+      vi.advanceTimersByTime(1000); // Past the click a browser adds after a touch.
+      canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400 + 64, clientY: 300, bubbles: true }));
       expect(onCreatureTap).not.toHaveBeenCalled();
+      expect(sent.map(packet => packet[0])).toEqual([0x64, 0x64]);
       handle.destroy();
     });
 

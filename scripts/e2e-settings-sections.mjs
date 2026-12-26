@@ -226,6 +226,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(selected(settings)).toContainText('View controls');
     await openRow('Calibrate controller');
     await inFront('Calibrate controller',null);
+    await expect(dialog('Calibrate controller')).toContainText('Press any button to start');
+    await press(page,3); await press(page,3,false);
     await page.waitForTimeout(500); // it waits for a pad at rest first
     await expect(dialog('Calibrate controller')).toContainText('Press or fully move ✕');
     await shot('calibrate');

@@ -521,6 +521,7 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();
   const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
   const controls = [0,1,12,13,14,15,9];
+  await tap(page,3); // It asks first.
   checkpoint('Calibrate the controller profile and return focus');
   for (const [index, button] of controls.entries()) {
     await expect(wizard.locator('p').first()).toContainText((index+1) + ' of ');

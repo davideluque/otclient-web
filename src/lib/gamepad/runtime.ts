@@ -1,4 +1,4 @@
-import { createDevice, normalize, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
+import { createDevice, normalize, rawButtons, consumeProfileReset, forgetProfile, standardProfile, loadProfile, saveProfile, type Profile } from './device';
 import type { Direction } from '../player';
 import type { MapTileItem, WalkDirection } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
@@ -300,6 +300,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const blur = () => { suspended = true; reset(); };
   const focus = () => { suspended = false; reset(); };
   let retryOnPress = false;
+  let wasDown: readonly number[] = [], padDownAt = -Infinity;
   let rescue: ReturnType<typeof dialog> | null = null;
 
   // Drawn in the big-screen layout only (controller.css hides it elsewhere).
@@ -359,7 +360,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function stopWizard() { wizard?.close(); wizard = null; reset(); }
   function startCalibration(returnTo?: HTMLElement) {
     if (!id) { showRescue(); return; }
-    controllerPaused = false;
+    controllerPaused = retryOnPress = false;
     stopWizard();
     wizard = calibrate((learned) => {
       if (id !== null) saveProfile(id, learned);
@@ -450,11 +451,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let lastSample = 0;
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
   // Without a profile (or while calibrating), any raw button with real travel is a press.
-  const rawPressed = (pad: Gamepad) => pad.buttons.flatMap((b, i) => b.value > .5 || b.pressed && !b.value ? ['raw' + i] : []);
+  const rawPressed = (pad: Gamepad) => rawButtons(pad).map(i => 'raw' + i);
   const device = createDevice((pad, now, switching, pads) => {
     // Some browsers do not say that the focus came back, for example after going to full screen.
     if (suspended && document.hasFocus()) suspended = false;
-    if (document.hidden || suspended) { if (state.connected) reset(); return; }
+    if (document.hidden || suspended) { if (state.connected) reset(); wizard?.pause(); return; }
     padNews(pads, pad);
     if ((pad?.id ?? null) !== id) {
       const hadPad = id !== null;
@@ -468,12 +469,18 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // A TV asks the player to reconnect. A computer says it (padNews) and goes back to keyboard and mouse (below).
       if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
       padUse.reset();
+      // The one that was not calibrated is gone: the next one starts fresh.
+      if (retryOnPress) retryOnPress = controllerPaused = false;
       if (!rescue && !closedGame && !controllerPaused && pad && !profile) startCalibration();
       if (rescue) showRescue();
     }
     // On a computer, no active pad means keyboard and mouse, even if it vanished before its first frame.
     if (!pad && !switching && !tv && input.pad) input.padLeft();
-    if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
+    // Only a new press asks again, not the one that was held to cancel.
+    const down = pad ? rawButtons(pad) : [];
+    if (retryOnPress && down.some(button => !wasDown.includes(button))) startCalibration();
+    wasDown = down;
+    if (down.length) padDownAt = performance.now();
     const ui = currentScope();
     const seen = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
     const snapshot = seen && owed ? {...seen, pressed: new Set([...seen.pressed, owed])} : seen;
@@ -660,6 +667,20 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     const { pressed } = normalize(pad, profile!);
     return pressed.has('circle') || pressed.has('options');
   }
+  /**
+   * OK or Back while a TV calibrates. Some TVs send these for a button of the pad too, before or after the pad
+   * reports it: then the button is the answer to the question, and the key does nothing.
+   */
+  function wizardKey(asked: NonNullable<typeof wizard>, ok: boolean) {
+    const target = document.activeElement, sent = performance.now();
+    clearTimeout(backTimer);
+    backTimer = setTimeout(() => {
+      const pad = device.readSelected();
+      if (wizard !== asked || padDownAt > sent - 200 || pad && rawButtons(pad).length) return;
+      if (!ok) goBack(asked.el);
+      else if (target instanceof HTMLElement && asked.el.contains(target)) target.click();
+    }, 100);
+  }
   function keydown(e: KeyboardEvent) {
     if (escapeOfPad(e)) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -674,6 +695,9 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) showRescue();
+    } else if (tv && wizard && (e.key === 'Enter' || e.keyCode === 461)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat) wizardKey(wizard, e.key === 'Enter');
     } else if (tv && e.keyCode === 461) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat && performance.now()-lastCircle > 200) {

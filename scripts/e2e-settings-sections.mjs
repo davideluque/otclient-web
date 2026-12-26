@@ -195,7 +195,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Hotkeys','○Back✕Select');
     await expect(editor.getByRole('heading')).toHaveText('Controller');
     await shot('trouble');
-    await select(page,'.pad-hotkeys','Calibrate controller');
+    await select(page,'.pad-editor','Calibrate controller');
     await inFront('Calibrate controller',null);
     await expect(dialog('Calibrate controller')).toContainText('Press any button to start');
     await press(page,3); await press(page,3,false);
@@ -211,7 +211,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await press(page,0); await press(page,0,false);
     await expect(dialog('Calibrate controller')).toHaveCount(0);
     await expect(editor.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
-    await select(page,'.pad-hotkeys','Restore standard controls');
+    await select(page,'.pad-editor','Restore standard controls');
     await tap(page,1);
     await select(page,'.pad-hotkeys','Test the buttons');
     await press(page,4); await press(page,15);

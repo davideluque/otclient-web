@@ -75,6 +75,10 @@ export const stressAssets = { ...mockAssets, 'Tibia.dat': dat(true) };
 export const nightAssets = { ...mockAssets, 'Tibia.dat': dat(false, true) };
 
 // For the menu of a carried item: 113 is worn in the left hand (Cloth), 107 needs a target (MultiUse) like a potion.
-export const carriedAssets = { ...mockAssets, 'Tibia.dat': dat(false, false, false, true) };
+// The roles file gives 107 its name: that is how the client knows that it is good for whoever drinks it.
+const roles = { format: 'otc-web-items-1', names: { 107: 'health potion' } };
+for (const field of ['floorChange', 'stairs', 'ladders', 'doors', 'closedDoors', 'food', 'scripted', 'distRead', 'useRead', 'useable', 'moveable']) roles[field] = [];
+export const carriedAssets = { ...mockAssets, 'Tibia.dat': dat(false, false, false, true), 'roles.json': JSON.stringify(roles),
+  'manifest.json': JSON.stringify({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb', roles: 'roles.json' } }) };
 
 export const automapAssets = { ...mockAssets, 'Tibia.dat': dat(false,false,true) };

@@ -71,8 +71,12 @@ export function carriedItemMenu(
   }
 
   const list = uses;
-  const slot = isWorn ? wearSlot(kinds, id, isWorn) : null;
-  if (slot !== null) list.push({ label: 'Wear', onSelect: () => moveTo(inventorySlotPosition(slot)) });
+  // Asked again when chosen: a quiver taken off meanwhile takes no arrows.
+  const wornNow = () => isWorn ? wearSlot(kinds, id, isWorn) : null;
+  if (wornNow() !== null) list.push({ label: 'Wear', onSelect: () => {
+    const slot = wornNow();
+    if (slot !== null) moveTo(inventorySlotPosition(slot));
+  } });
   // The move goes to the backpack's slot: the server puts the item inside the worn backpack.
   list.push({ label: place.toBackpack, onSelect: () => moveTo(inventorySlotPosition(PLAYER_BACKPACK_SLOT)) }, ...rare);
   if (playerPosition) list.push({ label: 'Drop', onSelect: () => moveTo(playerPosition()) });

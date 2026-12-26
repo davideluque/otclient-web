@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { carriedAssets } from './mock-assets.mjs';
 
-// #976: with a finger or the mouse alone, wear an item from a bag, take it off, and use one on yourself.
+// #976: with a finger or the mouse alone, wear an item from a bag and take it off. A potion has "Use on yourself" where the client knows its name.
 
-const LOOSE = 113, POTION = 107;
+const LOOSE = 113;
 
 for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () => {
   test.use(touch ? {viewport:{width:390,height:844},hasTouch:true,isMobile:true} : {viewport:{width:1280,height:720}});
@@ -53,9 +53,9 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await press(worn);
     await expect(cells).toHaveCount(3);
 
-    // On yourself in one step: no crosshair stays, and the server hears of it once.
+    // The 7.6 files have no names, so the menu never offers to use an unknown thing on you.
     await press(cells.nth(1));
-    await offers('Item',['Use with…','Use on yourself','Loot','Drop','Trade with…','Look']);
+    await offers('Item',['Use with…','Loot','Drop','Trade with…','Look']);
     if (touch) {
       // At the bottom, where the thumb is. Turning the phone does nothing by itself, and the menu still fits.
       const bottom = async () => { const box = await sheet.boundingBox(); return box.y + box.height; };
@@ -68,13 +68,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await expect.poll(bottom).toBeCloseTo(844,0);
       expect(sent.filter(message => [0x78,0x82,0x83,0x8c].includes(message[2])).length).toBe(before);
     }
-    await choose('Use on yourself');
-    await expect.poll(() => packets(0x83).length).toBe(1);
-    await expect(page.locator('.use-with-hint')).toHaveCount(0);
-    const [use] = packets(0x83);
-    const me = await page.evaluate(() => ({x:window.jameraWorld.playerX, y:window.jameraWorld.playerY, z:window.jameraWorld.playerZ, id:window.jameraWorld.playerCreatureId}));
-    expect([use.readUInt16LE(3), use[7], use.readUInt16LE(8)]).toEqual([0xffff, 1, POTION]);
-    expect([use.readUInt16LE(11), use.readUInt16LE(13), use[15], use.readUInt16LE(16)]).toEqual([me.x, me.y, me.z, me.id & 0xffff]);
+    await choose('Cancel');
 
     // Into the bag, which the server refuses to use within 200 ms of the backpack.
     await page.waitForTimeout(250);
@@ -96,5 +90,40 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await offers('Item',['Unequip → backpack','Use with…','Trade with…','Look']);
     await choose('Unequip → backpack');
     await expect(worn).toHaveCount(1);
+  });
+
+  // The 8.60 mock behind its own proxy, as in e2e-login-860.mjs: its asset set has a file with names.
+  test('a potion known by name, on yourself in one step', async ({page}) => {
+    const errors = [];
+    page.on('console', message => { if (/Unhandled opcode|dropped (corrupt frame|malformed packet)/i.test(message.text())) errors.push(message.text()); });
+    await page.route('**/assets/860/*', route => {
+      const body = carriedAssets[new URL(route.request().url()).pathname.split('/').pop()];
+      return body ? route.fulfill({body}) : route.fulfill({status:404});
+    });
+    await page.goto('/jamera.html?version=860&tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:28090');
+    await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
+    await page.getByLabel('Password',{exact:true}).fill('secret');
+    await page.getByRole('button',{name:'Log in'}).click();
+    await page.getByRole('button',{name:/Trinity/}).click();
+    await page.waitForFunction(() => window.jameraWorld?.tileRevision > 0 && window.jameraPixi?.stage.children.length > 0);
+    await page.keyboard.press('Enter');
+    const chat = page.getByRole('dialog',{name:'Quick chat'});
+    await chat.getByRole('textbox',{name:'Chat message'}).fill('fixture inventory');
+    await chat.getByRole('button',{name:'Send message'}).click();
+    await page.keyboard.press('Escape');
+
+    const press = locator => touch ? locator.tap() : locator.click();
+    await press(page.locator('.game-menu-btn'));
+    await press(page.locator('.game-menu-pane').getByRole('button',{name:'Inventory',exact:true}));
+    await press(page.locator('.inventory-pane .slot.filled'));
+    await press(page.locator('.container-pane .cell.filled').nth(1));
+    const sheet = page.locator('.action-sheet');
+    await expect(sheet.locator('.title')).toHaveText('Health potion');
+    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Loot','Drop','Trade with…','Look','Cancel']);
+    await press(sheet.getByRole('button',{name:'Use on yourself',exact:true}));
+    // The server heard of the potion, on the player's own tile, and no crosshair stays.
+    await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(bubble => bubble.text.includes('Used 107 at 100, 100, 7.')));
+    expect(errors).toEqual([]);
+    await expect(page.locator('.use-with-hint')).toHaveCount(0);
   });
 });

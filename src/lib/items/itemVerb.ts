@@ -48,7 +48,5 @@ export function itemUses(kinds: ItemKinds, id: number, itself: UseOnItself | nul
   const uses: ItemUse[] = [];
   if (verb && verb !== 'Use with…') uses.push({ label: verb, how: target && !container ? 'self' : 'use' });
   if (target || carried && !container) uses.push({ label: 'Use with…', how: 'with' });
-  // Without a name it can be a potion: a tap never guesses that, the menu lets the player say it.
-  if (target && !container && kinds.nameOf(id) === null) uses.push({ label: 'Use on yourself', how: 'self' });
   return uses;
 }

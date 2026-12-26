@@ -20,6 +20,7 @@
 import * as crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as net from 'node:net';
+import { mockBags } from './mockBags';
 import { createMockWalker, type MockDirection } from './mockWalkPacing';
 import {
   FrameWriter, PLAYER_ID, PLAYER_SPEED, SPAWN, directions, groundAt, moveOpcodes, writeMapArea, writeStepSlices,
@@ -269,6 +270,7 @@ function gameSession(socket: net.Socket): void {
   let key: Key | null = null;
   let statementId = 0;
   const party: MockParty = { self: 'none', other: 'none', shared: false };
+  let bags: ReturnType<typeof mockBags> | null = null;
 
   const send = (w: FrameWriter): void => {
     if (key) socket.write(encryptedFrame(w.payload(), key));
@@ -443,11 +445,30 @@ function gameSession(socket: net.Socket): void {
         if (speakClass !== 1) break; // only plain say is echoed
         const text = reader.str();
         if (partyFixture(text)) break;
+        // An item's bytes are the same as in 7.6, so the bags are too; a new thing on a tile also has its place.
+        if (text === 'fixture inventory') {
+          bags = mockBags(send, () => new FrameWriter(), () => player, true);
+          break;
+        }
         // sendCreatureSay :4317 — plain clients get statement id 0 there; a
         // non-zero id here proves the reader skips the field rather than
         // misreading it.
         send(new FrameWriter().u8(0xaa).u32(++statementId).str(CHARACTER).u16(8).u8(1)
           .pos(player.x, player.y, player.z).str(text));
+        break;
+      }
+      case 0x78: bags?.move(payload); break;
+      case 0x82: bags?.use(payload); break;
+      case 0x87: bags?.close(payload[1]); break;
+      // parseUseItemEx: names what was used and where, for a test that cannot read the encrypted packet.
+      case 0x83: {
+        reader.bytes(5); // from
+        const item = reader.u16();
+        reader.u8(); // its stack position
+        const x = reader.u16(), y = reader.u16(), z = reader.u8();
+        // Said by the player, as the "Aaaah..." of a potion is (sendCreatureSay :4317).
+        send(new FrameWriter().u8(0xaa).u32(++statementId).str(CHARACTER).u16(8).u8(1)
+          .pos(player.x, player.y, player.z).str(`Used ${item} at ${x}, ${y}, ${z}.`));
         break;
       }
       case 0xa3: case 0xa4: case 0xa5: case 0xa6: case 0xa7: case 0xa8:

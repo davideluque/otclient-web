@@ -44,6 +44,16 @@ it('wears the whole pile in the slot the game files name', () => {
   expect(t.sent).toEqual([['move', position, SWORD, 2, slot(6), 38]]);
 });
 
+it('decides where to wear it when Wear is chosen, and sends nothing when it can no longer be worn', () => {
+  const wornIn = vi.fn((): number | null => 5), t = setup(ROPE, 7, { wornIn });
+  wornIn.mockReturnValue(10); // The quiver came off while the menu was open.
+  t.choose('Wear');
+  expect(t.sent).toEqual([['move', position, ROPE, 2, slot(10), 7]]);
+  wornIn.mockReturnValue(null);
+  t.choose('Wear');
+  expect(t.sent).toHaveLength(1);
+});
+
 it('offers no Wear for what is not worn, is worn already, or would go into the worn backpack', () => {
   expect(setup(ROPE).labels).not.toContain('Wear');
   expect(setup(SWORD, 1, {}, { isWorn: undefined }).labels).not.toContain('Wear');
@@ -61,9 +71,14 @@ it('uses a potion on the player in one step, and still aims it with "Use with…
   expect(t.armUseWith).toHaveBeenCalledExactlyOnceWith({ position, thingId: POTION, stackPos: 2 });
 });
 
-it('never offers an attack rune or a tool on the player, and lets the player decide where names are missing', () => {
-  for (const id of [RUNE, ROPE]) expect(setup(id).labels.slice(0, 2)).toEqual(['Use with…', 'Loot']);
-  expect(setup(UNNAMED).labels.slice(0, 3)).toEqual(['Use with…', 'Use on yourself', 'Loot']);
+it('never offers an attack rune, a tool or an item without a name on the player, wherever it lies', () => {
+  for (const id of [RUNE, ROPE, UNNAMED]) {
+    for (const place of [{}, { isWorn: undefined, playerPosition: undefined }]) {
+      const { labels } = setup(id, 1, {}, place);
+      expect(labels.slice(0, 2)).toEqual(['Use with…', 'Loot']);
+      expect(labels).not.toContain('Use on yourself');
+    }
+  }
 });
 
 it('asks for a window only when the player opens the bag, and sends nothing without one', () => {

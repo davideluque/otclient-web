@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { walkthrough } from './controller-walkthrough.mjs';
-import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
+import { boxesInHold, fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 async function enter(page,width,height,fixture,checkpoint) {
@@ -264,7 +264,7 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   expect(await door()).toBe(closed);
   // L3 has no hint on the screen: one shows while it is held.
   expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
-  await expect(page.locator('.controller-hud-notes')).not.toContainText('Stop attacking');
+  await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
   // The ring lies on the frame of the button at the other sizes too (#950).
   for (const size of ['small','large']) {
     await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
@@ -280,3 +280,33 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   await expect(actions).toBeVisible();
   await page.screenshot({path:info.outputPath('after-hold.png')});
 });
+
+for (const [width,height,size] of [[1280,720,'small'],[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium']]) {
+  test('the touchpad says what holding it does beside the line of R3, which stays where it is, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
+    await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000'));
+    await enter(page,width,height,'fixture world use');
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
+    await face(page,1);
+    await expect(line(page)).toHaveText('R3 · Open');
+    await page.screenshot({path:info.outputPath('no-hold-' + width + '-' + size + '.png')});
+    const {before,during,hint,text} = await boxesInHold(page,17,['.controller-r3','.chat-glance-stack']), [r3,chat] = during;
+    expect(text).toMatch(/^Touchpad./);
+    expect(r3).toEqual(before[0]);
+    if (width === 390) expect(hint.y + hint.height).toBeLessThanOrEqual(r3.y);
+    else {
+      expect(hint.x).toBeGreaterThan(r3.x + r3.width);
+      expect(Math.abs(hint.y - r3.y)).toBeLessThan(1);
+    }
+    if (chat) expect(hint.y).toBeGreaterThanOrEqual(chat.y + chat.height - 1);
+    await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
+    expect(await page.locator('.controller-r3').boundingBox()).toEqual(before[0]);
+    // While L1 is down R3 has nothing to say: the held button stands in its place.
+    await press(page,4);
+    await expect(line(page)).toBeHidden();
+    const alone = await boxesInHold(page,17,['.controller-r3']);
+    expect(alone.during).toEqual([null]);
+    expect(Math.abs(alone.hint.x - r3.x)).toBeLessThan(1);
+    expect(Math.abs(alone.hint.y - r3.y)).toBeLessThan(1);
+    await press(page,4,false);
+  });
+}

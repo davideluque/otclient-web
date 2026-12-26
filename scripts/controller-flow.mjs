@@ -325,3 +325,24 @@ export async function verifyHatRoll(page) {
     await until(() => page.evaluate(n => (window.sentNorthEast || 0) > n, before), 'diagonal step from calibrated hat');
   } finally { await roll(1.29); }
 }
+
+/**
+ * Holds a button that has no picture on the screen until its ring shows, and lets go in that same frame.
+ * Gives the boxes of `others` before and during the hold, and of the words for this button (null: not on the screen).
+ */
+export const boxesInHold = (page, button, others) => page.evaluate(([button, others]) => new Promise((done, failed) => {
+  const box = selector => {
+    const r = [...document.querySelectorAll(selector)].find(el => el.getClientRects().length)?.getBoundingClientRect();
+    return r ? {x:r.x, y:r.y, width:r.width, height:r.height} : null;
+  };
+  const b = window.testPad.buttons[button], since = performance.now(), before = others.map(box);
+  b.value = 1; b.pressed = true;
+  requestAnimationFrame(function look() {
+    const ring = document.querySelector('.controller-hud-hold .hold-ring');
+    if (!ring && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
+    const seen = {before, during:others.map(box), hint:box('.controller-hud-hold'), text:document.querySelector('.controller-hud-hold')?.textContent};
+    b.value = 0; b.pressed = false;
+    if (ring) requestAnimationFrame(() => requestAnimationFrame(() => done(seen)));
+    else failed(Error('no ring'));
+  });
+}), [button, others]);

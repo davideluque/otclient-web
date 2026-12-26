@@ -39,7 +39,7 @@ After an unexpected connection loss the game goes back to the same character by 
 - After the last attempt, after a login block, or when you had not played for 10 minutes, it waits for you to choose **Reconnect**.
 - A wrong password, a ban or a similar refusal stops at the login form with the server's text. While the server is off, the login keeps trying by itself in the same way. Logging out and dying never reconnect.
 
-**Tap and hold.** A tap does the main thing, a hold the bigger version of it. A hold takes half a second everywhere (**Settings → Controller → Hold duration**: 0.3, 0.5, 0.7 or 1 second). After 0.2 seconds a ring fills around the button's hint; a button without a hint on the screen shows one for that moment. From then on letting go early cancels: neither the hold nor the tap happens. A button with only one job acts at once on the press and never shows a ring. That includes every hotkey.
+**Tap and hold.** A tap does the main thing, a hold the bigger version of it. A hold takes half a second everywhere (**Settings → Controller → Hold duration**: 0.3, 0.5, 0.7 or 1 second). After 0.2 seconds a ring fills around the button's hint; a button without a hint on the screen shows one for that moment, at the bottom left beside the line of R3 (above it on an upright phone). From then on letting go early cancels: neither the hold nor the tap happens. A button with only one job acts at once on the press and never shows a ring. That includes every hotkey.
 
 | During play | What happens |
 |---|---|

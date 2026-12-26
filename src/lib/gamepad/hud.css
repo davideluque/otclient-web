@@ -16,7 +16,7 @@
 /* Everything inside counts in the button cluster's own unit. */
 .controller-hud > * { --gp-u:var(--pad-u) }
 /* But the words beside it keep their size, and make room when the buttons are large (Settings). */
-.controller-hud > .controller-hud-notes, .controller-hud > .controller-r3 { --gp-u:var(--note-u) }
+.controller-hud > .controller-hud-notes, .controller-hud > .controller-corner { --gp-u:var(--note-u) }
 /* On a phone the touch buttons keep the corner and the combat modes the edge.
    The cluster fits the height that is left, less a line for the notes, and stays off the character on a narrow screen. */
 @media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud { --pad-u:min(1px,(100vh - 230px) / 282,100vw / 640); --note-u:var(--pad-u); right:calc(58*var(--px) + var(--game-inset-right,0px)); bottom:calc(170*var(--px) + var(--game-inset-bottom,0px)) } }
@@ -144,14 +144,23 @@
 .hold-ring { position:absolute; overflow:visible; pointer-events:none } /* Its place and size: holdRing.ts. */
 .hold-ring path { fill:none; stroke:var(--gp-selected); stroke-linecap:round; stroke-dasharray:1 1; stroke-dashoffset:1; animation:hold-ring linear both }
 @keyframes hold-ring { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
-/* What R3 does: one line that never moves. The chat ends above it (GlanceChatOverlay). */
-.controller-r3 { position:fixed; left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(20*var(--gp-u)));
-  display:flex; align-items:center; box-sizing:border-box; max-width:calc(410*var(--gp-u)); height:calc(34*var(--gp-u)); min-height:calc(26*var(--px)); margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u));
+/* The corner under the chat, which ends above it (GlanceChatOverlay): what R3 does, and after it every held button that has no
+   picture on the screen (#950). The line of R3 never moves. Never wider than the chat, so it ends before the loot row; when that
+   is too little, the words of R3 are cut off and not those of the held button. */
+.controller-corner { position:fixed; left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); bottom:max(var(--game-inset-bottom,0px),calc(20*var(--gp-u))); max-width:calc(410*var(--gp-u)); display:flex }
+.controller-r3, .controller-hud-hold { display:flex; flex:0 1000 auto; min-width:0; align-items:center; box-sizing:border-box; height:calc(34*var(--gp-u)); min-height:calc(26*var(--px)); margin:0; padding:0 calc(10*var(--gp-u)) 0 calc(5*var(--gp-u)); overflow:hidden;
   background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow); font-weight:700; font-size:calc(19*var(--gp-u)); white-space:nowrap }
-.controller-r3[hidden] { display:none }
-.controller-r3 .action { overflow:hidden; text-overflow:ellipsis }
+.controller-hud-hold { flex-shrink:1 }
+.controller-hud-hold .gp-key { flex:none }
+.controller-r3:not([hidden]) ~ .controller-hud-hold, .controller-hud-hold ~ .controller-hud-hold { margin-left:calc(8*var(--gp-u)) }
+.controller-corner .action { overflow:hidden; text-overflow:ellipsis }
 .controller-r3 .action + .action { flex:none; margin-left:calc(16*var(--gp-u)); color:var(--gp-soft) }
-/* Beside the button that opens the chat. */
-@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-r3 { left:calc(60*var(--px) + var(--game-inset-left,0px)); bottom:calc(14*var(--px) + var(--game-inset-bottom,0px)); max-width:60vw; font-size:max(13px,19*var(--gp-u)) } }
-@media (orientation:portrait) and (max-width:899px) { .pad-active:not(.tv-layout) .controller-r3 { bottom:calc(102*var(--px) + var(--game-inset-bottom,0px)) } }
+/* On a phone beside the button that opens the chat. */
+@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-corner { left:calc(60*var(--px) + var(--game-inset-left,0px)); bottom:calc(14*var(--px) + var(--game-inset-bottom,0px)); max-width:60vw; font-size:max(13px,19*var(--gp-u)) }
+  .pad-active:not(.tv-layout) .controller-corner > * { font-size:inherit } }
+@media (orientation:portrait) and (max-width:899px) { .pad-active:not(.tv-layout) .controller-corner { bottom:calc(102*var(--px) + var(--game-inset-bottom,0px)) } }
+/* Upright there is no room side by side: the held button stands above the line of R3. Both together end under the chat. */
+@media (orientation:portrait) and (max-width:599px) { .pad-active:not(.tv-layout) .controller-corner { bottom:calc(92*var(--px) + var(--game-inset-bottom,0px)); flex-direction:column-reverse; align-items:flex-start }
+  .pad-active:not(.tv-layout) .controller-corner > * { flex:none; max-width:100%; height:calc(26*var(--px)) }
+  .pad-active:not(.tv-layout) .controller-corner > .controller-hud-hold { margin:0 0 calc(2*var(--px)) } }
 @media (prefers-reduced-motion:reduce) { .controller-hud ul, .controller-hud strong { transition:none } }

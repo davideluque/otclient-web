@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {walkthrough} from './controller-walkthrough.mjs';
-import {fakeController, openMenu, press, select, tap} from './controller-flow.mjs';
+import {boxesInHold, fakeController, openMenu, press, select, tap} from './controller-flow.mjs';
 import {mockAssets} from './mock-assets.mjs';
 
 const row = '.loot-row', picked = row + ' [aria-current=true]', items = row + ' .loot-item';
@@ -117,6 +117,19 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     expect(await page.evaluate(()=>[window.jameraWorld.playerX,window.jameraWorld.playerY])).toEqual([100,100]);
     checkpoint('Check server acknowledgements in chat');
     await ackCount(page,'Backpack received',3);
+  });
+}
+
+for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
+  test('what a held button does stays off the bodies and the chat, at '+width+' '+size+' (#950)',async({page},info)=>{
+    await page.addInitScript(()=>localStorage.setItem('jamera.pad.holdMs','1000'));
+    await start(page,width,height);
+    await page.evaluate(size=>{document.documentElement.dataset.uiSize=size;},size);
+    await open(page);
+    await page.screenshot({path:info.outputPath('bodies-'+width+'-'+size+'.png')});
+    const {before,during,hint} = await boxesInHold(page,17,[row+' .loot-bodies','.chat-glance-stack','.controller-hud ul']);
+    expect(during[0]).toEqual(before[0]);
+    for (const other of during) if (other) expect(overlaps(hint,other)).toBe(false);
   });
 }
 

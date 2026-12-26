@@ -103,8 +103,8 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
   const tip = part(notes, 'controller-hud-tip', 'p');
   tip.setAttribute('role', 'status');
   const prompt = part(notes, 'controller-world-action', 'div');
-  // Always in the same corner, away from the chat: what R3 does here.
-  const r3 = part(el, 'controller-r3', 'p');
+  // Always in the same corner, away from the chat: what R3 does here, and after it the held buttons without a picture (#950).
+  const corner = part(el, 'controller-corner', 'div'), r3 = part(corner, 'controller-r3', 'p');
   empty.hidden = tip.hidden = prompt.hidden = r3.hidden = true;
   parent.appendChild(el);
 
@@ -253,11 +253,11 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
       slot.el.querySelector('.pad-does')!.textContent = text;
     });
   },
-  /** Says what a hold on its way will do, for a button without a hint on screen. */
+  /** Says what a hold on its way will do, for a button without a hint on screen: after the line of R3, which stays where it is. */
   holdHint({ name, label }: { name: string; label: string }) {
-    const note = part(notes, 'controller-hud-hold', 'div'), badge = note.appendChild(keyBadge(name));
+    const note = part(corner, 'controller-hud-hold', 'div'), badge = note.appendChild(keyBadge(name));
     badge.dataset.hold = name;
-    note.append(label);
+    part(note, 'action').textContent = label;
     return { badge, remove: () => note.remove() };
   },
   /** The one-time tips: true for the spell sets (#695), 'attack' for the first fight; false hides them. */

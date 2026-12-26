@@ -149,6 +149,8 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
   let owed: WalkDirection[] = [];
   let lastSentDir: WalkDirection | null = null;
   let suppressUntil = 0;
+  // Canary lets the step after a refused one wait. A second one sent meanwhile would push it out unanswered (#942).
+  let refused = false;
   let suppressedDirs: ReadonlySet<WalkDirection | null> = new Set();
   // The tile self stands on was entered diagonally, so it is held longer.
   let occupiedDiagonal = false;
@@ -278,7 +280,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       debugConsole?.warn('[jamera] walk send failed:', e instanceof Error ? e.message : e);
       return;
     }
-    const queued = sent.length > 0 || now - lastConfirmAt < (occupiedDuration ?? Infinity);
+    const queued = refused || sent.length > 0 || now - lastConfirmAt < (occupiedDuration ?? Infinity);
     sent.push({
       dir,
       sentAt: now,
@@ -290,6 +292,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       queued,
       solid,
     });
+    refused = false;
     if (owed.length > 0) owed.shift();
     else if (firstMove) press!.sentAt = now;
     lastSentAt = now;
@@ -306,6 +309,7 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
       telemetry('walk-cancel', { outstanding: sent.length });
       sent = [];
       owed = [];
+      refused = true;
       // 0xB5 carries the player's facing, always cardinal, so a rejected
       // diagonal would never match it: suppress the last diagonal too.
       suppressedDirs = new Set([dir ?? lastSentDir, ...(lastSentDir !== null && isDiagonal(lastSentDir) ? [lastSentDir] : [])]);

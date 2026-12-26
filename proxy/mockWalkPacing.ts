@@ -127,3 +127,68 @@ export function createMockWalker(execute: (direction: MockDirection, at: number)
     destroy: () => { clearTimeout(timer); clearTimeout(routeTimer); },
   };
 }
+
+export interface CanaryWalkerOptions extends Pick<MockWalkerOptions, 'blocked' | 'onCancel' | 'onCharged'> {
+  /** A refused step makes the next one wait a whole step, as the server did in December 2026. */
+  waitAfterRefusal?: boolean;
+}
+
+// Canary's walk pacing for one player, from creature.cpp and Game::playerMove:
+// - There is one walk event and one list of directions. A manual move replaces
+//   the list. While an event waits, the move waits for it; else it runs at once.
+// - A step's end is lastStep + duration × lastStepCost: 3 after a diagonal,
+//   2 after a floor change. Nothing else makes a diagonal wait longer.
+// - A refused step sends 0xB5 and plans the next event (addEventWalk with
+//   RespectDelay): a whole step × lastStepCost, although the player stands.
+export function createCanaryWalker(execute: (direction: MockDirection, at: number) => void, occupiedTileDuration: () => number,
+  { waitAfterRefusal = true, ...options }: CanaryWalkerOptions = {},
+) {
+  let lastStepAt = -Infinity, lastCost = 1;
+  let list: MockDirection[] = [];
+  let event: ReturnType<typeof setTimeout> | undefined;
+
+  const duration = (): number => occupiedTileDuration() * lastCost;
+  const delay = (): number => lastStepAt + duration() - performance.now();
+
+  function plan(immediate: boolean): void {
+    if (event !== undefined) return;
+    const wait = delay();
+    if (wait <= 0 && immediate) {
+      event = setTimeout(onWalk, 1);
+      onWalk();
+      return;
+    }
+    event = setTimeout(onWalk, Math.ceil(wait > 0 ? wait : duration()));
+  }
+
+  function onWalk(): void {
+    let refused = false;
+    if (delay() <= 0) {
+      const direction = list.shift();
+      if (direction === undefined) {
+        clearTimeout(event);
+        event = undefined;
+      } else if (options.blocked?.(direction)) {
+        refused = true;
+        options.onCancel?.();
+      } else {
+        lastStepAt = performance.now();
+        lastCost = isDiagonal(direction) ? 3 : 1;
+        execute(direction, lastStepAt);
+        options.onCharged?.(duration());
+      }
+    }
+    if (event === undefined) return;
+    clearTimeout(event);
+    event = undefined;
+    if (!refused || waitAfterRefusal) plan(false);
+  }
+
+  return {
+    request(direction: MockDirection): void {
+      list = [direction];
+      plan(true);
+    },
+    destroy: () => clearTimeout(event),
+  };
+}

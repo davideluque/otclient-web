@@ -161,6 +161,16 @@ try_proxy() {
   TRIAL=''
 }
 
+# nginx -t says nothing about a port that another program has, and a reload fails only in nginx's own log.
+ports_free() {
+  local port other
+  [[ -z $ROOT ]] || return 0
+  for port in 80 443; do
+    other=$(ss -Hltnp "sport = :$port" | sed -n '/"nginx"/d; s/.*users:(("\([^"]*\)".*/\1/p' | sort -u | paste -sd ' ')
+    [[ -z $other ]] || die "Port $port belongs to another program: $other. nginx needs it. Stop that program, then run this again. The site was not changed."
+  done
+}
+
 # page PATH CODE [cookie]: does nginx on this machine answer with this code?
 # The cookie goes through stdin, so it never shows in the list of processes.
 page() {
@@ -174,7 +184,7 @@ page() {
     [[ $code != "$2" ]] || return 0
     sleep 0.25
   done
-  die "https://$DOMAIN$1 $how answers $code, not $2."
+  die "https://$DOMAIN$1 $how answers $code, not $2. The reason may be in /var/log/nginx/error.log."
 }
 
 # --- switching -------------------------------------------------------------
@@ -220,6 +230,7 @@ activate() { # the name of a release
   fi
   systemctl is-active --quiet nginx || die 'nginx is not running. Start it first.'
   nginx -t -q || die 'The settings of nginx have a fault already, not from this script. Repair that first.'
+  ports_free
   try_proxy "$release"
 
   BEFORE=$(readlink "$SITE/current" || true)

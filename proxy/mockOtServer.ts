@@ -257,7 +257,11 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   /** Takes the rat (two tiles south) or the wolf (four) away: with a monster in view, R3 is for fighting. */
   const gone = new Set<number>();
   function takeAway(w: FrameWriter, ...south: number[]): FrameWriter {
-    for (const dy of south) if (!gone.has(dy)) { gone.add(dy); w.u8(0x6c).pos(SPAWN.x, SPAWN.y + dy, SPAWN.z).u8(1); }
+    for (const dy of south) if (!gone.has(dy)) {
+      gone.add(dy);
+      const under = dy === 4 && process.env.MOCK_OCCLUSION_FIXTURE === '1' ? 2 : 1; // The wolf has a tall object on its tile.
+      w.u8(0x6c).pos(SPAWN.x, SPAWN.y + dy, SPAWN.z).u8(under);
+    }
     return w;
   }
   function placeWorldFixture(loose: boolean): void {

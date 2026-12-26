@@ -63,6 +63,10 @@ export interface CombatBindingHandle {
    * locally without sending a separate Attack(0).
    */
   followTarget(id: number): boolean;
+  /** Whom the character follows, 0 for nobody: the green mark. */
+  readonly followId: number;
+  /** Before the player walks: a server goes on following after each step, so it is told to stop, as the original client does. */
+  stopFollowing(): void;
   /** The server echoed a message from this character. */
   said(message: ChatMessage): void;
   /** 0xBE — cancel attack, follow and walking; also releases auto-attack. */
@@ -100,7 +104,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   // A controller that loads mid-session starts restricting targets to monsters then.
   const restrictTargets = () => typeof restrict === 'function' ? restrict() : restrict;
   let attacking = false;
-  let currentTarget = 0;
+  let currentTarget = 0, followed = 0;
   let stopBeforeSelection = false;
   let awaitingChannelList = false;
   let queuedTarget: { id: number; deliberate: boolean; movementRevision?: number } | null = null;
@@ -108,6 +112,12 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   const setTarget = (id: number): void => {
     if (id === currentTarget) return;
     currentTarget = id;
+    world.onChange?.();
+    for (const changed of targetListeners) changed();
+  };
+  const setFollowed = (id: number): void => {
+    if (id === followed) return;
+    followed = id;
     world.onChange?.();
     for (const changed of targetListeners) changed();
   };
@@ -221,6 +231,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   function submitTarget(id: number, deliberate: boolean): void {
     if (currentTarget && currentTarget !== id && !awaitingChannelList && !stopBeforeSelection) sendStop();
     tookTurn(id);
+    setFollowed(0); // The server drops it with the attack.
     setTarget(id);
     if (awaitingChannelList || stopBeforeSelection) {
       queuedTarget = { id, deliberate, movementRevision: chase?.movementRevision };
@@ -294,6 +305,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   dispatcher.on(protocol.serverOpcodes.CancelTarget, (p) => {
     protocol.player.parseCancelTarget?.(p);
     if (awaitingChannelList || stopBeforeSelection) return;
+    setFollowed(0);
     // The same packet reports a refusal, death, or loss of sight and carries no ID.
     // Keep the player's auto-attack preference and let the next poll reacquire.
     if (currentTarget) retryAfter.set(currentTarget, performance.now() + CANCEL_RETRY_MS);
@@ -320,12 +332,25 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     attackBtn.style.borderColor = '#555';
     queuedTarget = null;
     setTarget(0);
+    setFollowed(0);
   };
   const followTarget = (id: number): boolean => {
     if (client.getState() !== 'in_game' || id === world.playerCreatureId || !world.getAllCreatures().some((c) => c.id === id)) return false;
     movesOtherwise?.();
     releaseAttack();
-    return send(protocol.actions.buildFollow(id));
+    // The answer to an earlier stop looks like a refusal of this: tell them apart, as for a new target.
+    if (stopBeforeSelection && !awaitingChannelList && requestBarrier()) {
+      awaitingChannelList = true;
+      stopBeforeSelection = false;
+    }
+    if (!send(protocol.actions.buildFollow(id))) return false;
+    setFollowed(id);
+    return true;
+  };
+  const stopFollowing = (): void => {
+    if (!followed) return;
+    setFollowed(0);
+    send(protocol.actions.buildFollow(0));
   };
   const stopAll = (): void => {
     movesOtherwise?.();
@@ -359,6 +384,8 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     attackTarget,
     nextMonster: within => due(within)[0] ?? null,
     followTarget,
+    get followId() { return followed; },
+    stopFollowing,
     stopAll,
     onTarget: (changed) => { targetListeners.push(changed); },
     attackNextMonster(step = 1) {

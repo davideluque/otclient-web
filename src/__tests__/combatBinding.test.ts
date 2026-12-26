@@ -67,6 +67,50 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
+  it('says whom it follows until the server, an attack, a stop or a step ends it', () => {
+    const {client, sent, dispatcher} = makeClient();
+    const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};
+    const combat = bindCombat(client, makeWorld([wolf]), true), changed = vi.fn();
+    combat.onTarget!(changed);
+    const cancel = () => dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+    combat.followTarget(wolf.id);
+    expect(combat.followId).toBe(wolf.id);
+    expect(changed).toHaveBeenCalledTimes(1);
+    cancel();
+    expect(combat.followId).toBe(0);
+    combat.followTarget(wolf.id);
+    combat.attackTarget(wolf.id);
+    expect([combat.followId, combat.targetId]).toEqual([0, wolf.id]);
+    combat.followTarget(wolf.id);
+    combat.stopAll();
+    expect(combat.followId).toBe(0);
+    combat.followTarget(wolf.id);
+    sent.length = 0;
+    combat.stopFollowing();
+    combat.stopFollowing(); // Each step asks for it.
+    expect(combat.followId).toBe(0);
+    expect(sent).toEqual([[0xa2, 0, 0, 0, 0]]);
+    combat.destroy();
+  });
+
+  it('does not take the answer to an earlier stop for the end of following', () => {
+    const {client, sent, dispatcher} = makeClient();
+    const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};
+    const combat = bindCombat(client, makeWorld([wolf]), true);
+    const cancel = () => dispatcher.dispatch(new InputPacket(Uint8Array.of(0xa3).buffer));
+    combat.attackTarget(wolf.id);
+    combat.attackTarget(wolf.id); // Again: stop.
+    sent.length = 0;
+    combat.followTarget(wolf.id);
+    expect(sent.map(([opcode]) => opcode)).toEqual([0x97, 0xa2]);
+    cancel();
+    expect(combat.followId).toBe(wolf.id);
+    combat.confirmStop();
+    cancel(); // This one is about the following.
+    expect(combat.followId).toBe(0);
+    combat.destroy();
+  });
+
   it('stopAll sends 0xBE and releases auto-attack', () => {
     const {client, sent} = makeClient();
     const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};

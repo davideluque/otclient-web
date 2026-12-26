@@ -15,6 +15,8 @@ export interface BattleEntry extends CreatureMarkers {
   healthPercent: number;
   /** Highlighted as the engaged target. */
   targeted: boolean;
+  /** The character follows it. */
+  followed?: boolean;
 }
 
 
@@ -99,6 +101,7 @@ function ensureStyles(): void {
       color: inherit; padding: calc(4*var(--px)) calc(6*var(--px)); cursor: pointer;
     }
     .battle-list .entry.targeted { border-color: #d9534f; background: rgba(217,83,79,0.12); }
+    .battle-list .entry.followed { border-color: #3ddc4a; background: rgba(61,220,74,0.12); }
     .battle-list .entry .name {
       display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
@@ -270,6 +273,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       const label = entry.name || '???';
       if (name.textContent !== label) name.textContent = label;
       button.classList.toggle('targeted', entry.targeted);
+      button.classList.toggle('followed', !!entry.followed);
       const markerLabel = creatureMarkerLabel(entry);
       if (markerLabel) {
         if (markers.textContent !== markerLabel) markers.textContent = markerLabel;

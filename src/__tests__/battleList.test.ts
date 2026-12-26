@@ -14,12 +14,13 @@ describe('createBattleList', () => {
     const onSelect = vi.fn();
     const list = createBattleList({ onSelect });
     list.setEntries([
-      { id: 7, name: 'Rat', healthPercent: 100, targeted: false },
+      { id: 7, name: 'Rat', healthPercent: 100, targeted: false, followed: true },
       { id: 9, name: 'Rotworm', healthPercent: 15, targeted: true },
     ]);
     const entries = [...document.querySelectorAll('.battle-list .entry')];
     expect(entries).toHaveLength(2);
     expect(entries[1].classList.contains('targeted')).toBe(true);
+    expect([...entries].map(entry => entry.classList.contains('followed'))).toEqual([true, false]);
     (entries[0] as HTMLButtonElement).click();
     expect(onSelect).toHaveBeenCalledWith(7);
     list.destroy();

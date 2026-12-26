@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import {
   playerSpritePieces, readPixelDisplacement, refreshSprites, renderTile, tileTextureLookup,
-  type AnimatedSprite, type SpritePiece, type TintedTextureCache,
+  type AnimatedSprite, type PixelDisplacement, type SpritePiece, type TintedTextureCache,
 } from '../tileRenderer';
 import { partitionByFloor } from './floorStack';
 import { tileCorners } from './tileCorners';
@@ -175,6 +175,7 @@ export function drawCreatures(
   sprites = new CreatureSprites(),
   facingOf: (creature: WorldCreature) => number = (c) => c.direction,
   drawnAt: (creature: WorldCreature) => { x: number; y: number } = (c) => c,
+  followId = 0,
 ): CreatureDisplay[] {
   const movables: CreatureDisplay[] = [];
   const x1 = world.playerX - HALF_W_LEFT - GLIDE_PAD;
@@ -231,7 +232,7 @@ export function drawCreatures(
       const { x, y } = drawnAt(c), order = creatureDrawOrder(y, x);
       const sprite = updateCreatureNode(
         slot, facing === c.direction ? c : { ...c, direction: facing }, atlas, tintedCache, animationPhaseOf(c, atlas, isMoving(c), now),
-        showsAttackMarker(world, c, targetId),
+        showsMarker(world, c, targetId) ? ATTACK_MARKER_COLOR : showsMarker(world, c, followId) ? FOLLOW_MARKER_COLOR : null,
         c.id === world.playerCreatureId, z === world.playerZ, topLayer,
       );
       if (sprite) {
@@ -284,15 +285,11 @@ function inDrawOrder(parent: Container, nodes: readonly Container[]): boolean {
 }
 
 /**
- * Plate x: the tile centre, shifted by the outfit's dat displacement just
- * like its sprite (renderPlayer draws at tile − displacement). 7.6 player
- * outfits declare (8, 8) while others declare none, so a plate fixed on
- * the tile centre sat 8 px right of the body for those outfits only.
- * Item looks follow the item's displacement the same way.
+ * How far up and to the left of its tile a creature is drawn: the dat displacement of its outfit, or of the item it
+ * looks like. 7.6 player outfits declare (8, 8), others none. The name and the squares around a creature follow it,
+ * as in the original client.
  */
-export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
-  // An item-look creature (lookType 0 + lookTypeEx, e.g. a mimic chest) is
-  // drawn by renderTile, which also subtracts the item's dat displacement.
+export function creatureDisplacement(c: WorldCreature, atlas: SpriteAtlas): PixelDisplacement {
   const thing = !c.outfit
     ? undefined
     : c.outfit.lookType !== 0
@@ -300,7 +297,12 @@ export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
       : c.outfit.lookTypeEx
         ? atlas.datIndex?.get(c.outfit.lookTypeEx)
         : undefined;
-  return (c.x + 0.5) * TILE_SIZE - (thing ? readPixelDisplacement(thing).x : 0);
+  return thing ? readPixelDisplacement(thing) : { x: 0, y: 0 };
+}
+
+/** Plate x: the middle of the drawn creature. */
+export function plateCenterX(c: WorldCreature, atlas: SpriteAtlas): number {
+  return (c.x + 0.5) * TILE_SIZE - creatureDisplacement(c, atlas).x;
 }
 
 interface TileRect { x1: number; y1: number; x2: number; y2: number }
@@ -342,23 +344,24 @@ function floorCovers(world: GameWorld, atlas: SpriteAtlas, z: number, shift: num
   return false;
 }
 
-const ATTACK_MARKER_COLOR = 0xff5144;
+const ATTACK_MARKER_COLOR = 0xff5144, FOLLOW_MARKER_COLOR = 0x3ddc4a;
 
 /**
  * The classic client outlines the player's own attack target in red for as
- * long as it is attacked. Servers only send 0x86 squares briefly, so this
+ * long as it is attacked, and the creature the player follows in green.
+ * Servers only send 0x86 squares briefly, so this
  * marker comes from client combat state. A dead target or one that left the
  * player's floor or view loses it before combat polling retargets.
  */
-export function showsAttackMarker(world: GameWorld, c: WorldCreature, targetId: number): boolean {
-  return targetId !== 0 && c.id === targetId && c.health > 0
+export function showsMarker(world: GameWorld, c: WorldCreature, id: number): boolean {
+  return id !== 0 && c.id === id && c.health > 0
     && c.z === world.playerZ && world.canSee(c);
 }
 
 /** Inset so a server 0x86 square on the same creature stays visible around it. */
-function attackMarker(c: WorldCreature): Graphics {
-  const marker = tileCorners(ATTACK_MARKER_COLOR, { x: c.x * TILE_SIZE, y: c.y * TILE_SIZE, inset: 3.5, width: 1.25, alpha: 1 });
-  marker.label = 'attack-target';
+function creatureMarker(c: WorldCreature, color: number, { x, y }: PixelDisplacement): Graphics {
+  const marker = tileCorners(color, { x: c.x * TILE_SIZE - x, y: c.y * TILE_SIZE - y, inset: 3.5, width: 1.25, alpha: 1 });
+  marker.label = color === ATTACK_MARKER_COLOR ? 'attack-target' : 'followed';
   return marker;
 }
 
@@ -374,7 +377,7 @@ function updateCreatureNode(
   atlas: SpriteAtlas,
   tintedCache: TintedTextureCache,
   animationPhase: number,
-  marked: boolean,
+  marked: number | null,
   isSelf: boolean,
   onPlayerFloor: boolean,
   topLayer: Container | null,
@@ -416,10 +419,11 @@ function updateCreatureNode(
     slot.bodyKey = bodyKey;
   }
 
-  const markerKey = marked ? `${c.x}:${c.y}` : '';
+  const aside = marked !== null ? creatureDisplacement(c, atlas) : null;
+  const markerKey = aside ? `${marked}:${c.x}:${c.y}:${aside.x}:${aside.y}` : '';
   if (markerKey !== slot.markerKey) {
     slot.marker?.destroy();
-    slot.marker = marked ? attackMarker(c) : null;
+    slot.marker = aside ? creatureMarker(c, marked!, aside) : null;
     slot.markerKey = markerKey;
   }
   // As a child of the body it shares the body's position and roof occlusion.

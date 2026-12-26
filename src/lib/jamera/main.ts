@@ -1211,7 +1211,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // it without per-step sends, so this is the only place the
         // prediction chain can learn it.
         onTapWalk: () => mapWalk?.stop(),
-        onManualRoute: () => { if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
+        onManualRoute: () => { teardownCombat?.stopFollowing(); if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,
@@ -1270,6 +1270,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         };
         bindPadWorld();
       } : undefined,
+      () => teardownCombat?.followId ?? 0,
     );
     const hideProgress = atlas.stream && mountPictureProgress(atlas.stream);
     teardownRenderer = () => {
@@ -1466,7 +1467,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world,
     getHeldDirection: () => {
       const dir = readManualDirection();
-      if (dir !== null) mapWalk?.stop();
+      if (dir !== null) { mapWalk?.stop(); teardownCombat?.stopFollowing(); }
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
@@ -1477,6 +1478,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       if (settingsPane?.el.classList.contains('open')) return [];
       const walked = (dir: WalkDirection, from: 'key' | 'pad') => {
         mapWalk?.stop();
+        teardownCombat?.stopFollowing();
         teardownCombatModes?.manualDirection(true, !!teardownCombat?.targetId);
         playtest?.sampleHeld(dir, from);
       };

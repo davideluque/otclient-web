@@ -2,9 +2,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
-import { drawCreatures, showsAttackMarker } from '../lib/render/creatures';
+import { drawCreatures, showsMarker } from '../lib/render/creatures';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { DatAttr } from '../lib/dat';
 import type { SpriteAtlas } from '../lib/spriteAtlas';
 import { PicturePages } from '../lib/render/picturePages';
 
@@ -32,11 +33,12 @@ function worldWith(creatures: WorldCreature[]): GameWorld {
 const markers = (layer: Container) =>
   layer.children.flatMap(child => child.children.filter(g => g.label === 'attack-target'));
 
-function draw(world: GameWorld, targetId: number): Container[] {
+function draw(world: GameWorld, targetId: number, followId = 0, atlas = {} as SpriteAtlas): Container[] {
   const floors = [new Container(), new Container()];
   drawCreatures(
-    world, {} as SpriteAtlas, new Map([[7, floors[0]], [6, floors[1]]]),
+    world, atlas, new Map([[7, floors[0]], [6, floors[1]]]),
     new PicturePages(), new Map(), () => false, 1000, null, targetId,
+    undefined, undefined, undefined, followId,
   );
   return floors;
 }
@@ -53,6 +55,24 @@ describe('attack target marker', () => {
     expect(found[0].getLocalBounds().x).toBeLessThan(102 * 32);
   });
 
+  it('stands around the drawn creature, which an outfit moves up and to the left', () => {
+    const mage = { ...creature(0x40000001, 101, 100), outfit: { lookType: 130, head: 0, body: 0, legs: 0, feet: 0 } } as WorldCreature;
+    const rat = creature(0x40000002, 101, 100);
+    const thing = { attrs: new Map([[DatAttr.Displacement, { x: 8, y: 8 }]]), frameGroup: { width: 1, height: 1, spriteIds: [] } };
+    const atlas = { creatureIndex: new Map([[130, thing]]), get: () => undefined } as unknown as SpriteAtlas;
+    const at = (c: WorldCreature) => markers(draw(worldWith([c]), c.id, 0, atlas)[0])[0].getLocalBounds();
+    expect([at(mage).x - at(rat).x, at(mage).y - at(rat).y]).toEqual([-8, -8]);
+  });
+
+  it('marks the followed creature in green, and never one creature twice', () => {
+    const rat = creature(0x40000001, 101, 100), wolf = creature(0x40000002, 102, 100);
+    const marks = (target: number, follow: number) => draw(worldWith([rat, wolf]), target, follow)[0].children
+      .flatMap(child => child.children.map(({ label }) => label)).filter(label => label === 'followed' || label === 'attack-target');
+    expect(marks(0, wolf.id)).toEqual(['followed']);
+    expect(marks(rat.id, wolf.id).sort()).toEqual(['attack-target', 'followed']);
+    expect(marks(rat.id, rat.id)).toEqual(['attack-target']);
+  });
+
   it('draws nothing without a target', () => {
     const [floor] = draw(worldWith([creature(0x40000001, 101, 100)]), 0);
     expect(markers(floor)).toHaveLength(0);
@@ -64,9 +84,9 @@ describe('attack target marker', () => {
     const outside = creature(0x40000003, 110, 100);
     const world = worldWith([dead, above, outside]);
     for (const c of [dead, above, outside]) {
-      expect(showsAttackMarker(world, c, c.id)).toBe(false);
+      expect(showsMarker(world, c, c.id)).toBe(false);
       expect(draw(world, c.id).flatMap(markers)).toHaveLength(0);
     }
-    expect(showsAttackMarker(world, creature(0x40000004, 108, 106), 0x40000004)).toBe(true);
+    expect(showsMarker(world, creature(0x40000004, 108, 106), 0x40000004)).toBe(true);
   });
 });

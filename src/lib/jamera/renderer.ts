@@ -37,7 +37,7 @@ import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/
 import { EffectSprites } from '../render/effectSprites';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
-import { CreatureSprites, GLIDE_PAD, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
+import { CreatureSprites, GLIDE_PAD, creatureDisplacement, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
 import { reportMetric } from './metrics';
 import { spanBegin, spanEnd } from '../frameSpans';
@@ -103,6 +103,7 @@ export function bindRenderer(
   prewalk?: PrewalkState,
   getTargetId?: () => number,
   onWorldRoot?: (root: Container, selfMoving: (now: number) => boolean) => void,
+  getFollowId?: () => number,
 ): () => void {
   let root: Container | null = null;
   /** After a texture was let go: Pixi binds every one its old list names, also those no sprite shows any more. */
@@ -168,7 +169,7 @@ export function bindRenderer(
   let lastTileRebuildAt = 0;
   let deferredRepaint: number | undefined;
   let creatureKey = '';
-  let paintedTarget = 0;
+  let paintedTarget = 0, paintedFollow = 0;
   // Nameplates persist across rebuilds (PIXI Text layout is costly);
   // keyed by creature id, evicted when the creature leaves view.
   const nameplates = new Map<number, NameplateHandle>();
@@ -416,8 +417,8 @@ export function bindRenderer(
       if (!target || target.z !== world.playerZ) continue;
       // Follow the creature through its glide, not its logical tile —
       // renderPosFor is the same interpolation the creature sprite uses.
-      const p = renderPosFor(target, now);
-      effectSprites.square(tibiaColorToHex(square.color), p.x * TILE_SIZE, p.y * TILE_SIZE);
+      const p = renderPosFor(target, now), aside = creatureDisplacement(target, atlas);
+      effectSprites.square(tibiaColorToHex(square.color), p.x * TILE_SIZE - aside.x, p.y * TILE_SIZE - aside.y);
     }
     effectSprites.end();
   };
@@ -674,20 +675,20 @@ export function bindRenderer(
     // ── Creature layers (cheap): poses + creature state ──
     // Refresh creatures on newly visible floors as well as on pose changes.
     const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}:${awayIds.join()}`;
-    const target = getTargetId?.() ?? 0;
-    if (ck !== creatureKey || target !== paintedTarget) {
+    const target = getTargetId?.() ?? 0, follow = getFollowId?.() ?? 0;
+    if (ck !== creatureKey || target !== paintedTarget || follow !== paintedFollow) {
       const creaturesSpan = spanBegin('creatures');
       const layers = new Map([...floors].map(([z, floor]) => [z, floor.container]));
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
         now, plateLayer, target, creatureSprites, (c) => motionStates.get(c.id)?.facing ?? c.direction,
-        (c) => motionStates.get(c.id) ?? c,
+        (c) => motionStates.get(c.id) ?? c, follow,
       );
       tintedCache.upload();
       spanEnd(creaturesSpan);
       creatureKey = ck;
-      paintedTarget = target;
+      paintedTarget = target; paintedFollow = follow;
       // Every tile repaint changes the key as well.
       stream?.sceneDrawn();
     }

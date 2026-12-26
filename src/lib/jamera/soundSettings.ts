@@ -1,11 +1,13 @@
 import type { WirePosition } from '../net/common/types';
 import type { Explained, ExplainedSettingsEntry, SettingsFact, SettingsSlider, SettingsToggle } from '../settingsPane';
 import { createSoundOutput, volumeKnown } from './soundOutput';
-import { showStorageNotice } from '../storageNotice';
+import { hidePopup, showPopup } from '../ui/popup';
 import type { startMusic } from '../audio/player';
 
 const key = 'jamera.audio.v1';
 const defaultVolume = 12;
+/** On the login page most people click or type by themselves in this time. */
+const TIME_TO_SIGN_IN_MS = 4000;
 
 export function bindSoundSettings(tv: boolean, position: () => WirePosition | null, world: () => string, refresh = () => {},
   controller: boolean | (() => boolean) = tv) {
@@ -24,20 +26,32 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
   let pending: ReturnType<typeof createSoundOutput> | undefined;
   let generation = 0;
   let disposed = false;
+  /** The browser wants a click or a key first. */
+  let waits = false;
   let toldToPress = false;
+  let telling: ReturnType<typeof setTimeout> | undefined;
 
+  // A press on a controller does not count for every browser, so it is not named here.
+  const howToStart = () => tv ? 'Press OK on the remote to start the music.'
+    : matchMedia('(pointer: coarse)').matches ? 'Tap once to start the music.' : 'Click once or press a key to start the music.';
   function askForPress() {
-    // The login screen asks for a press anyway, and that one starts the music.
-    if (toldToPress || !position()) return;
-    toldToPress = true;
-    showStorageNotice(tv ? 'Press OK on the remote to start the music.' : 'Tap or press a key to start the music.');
+    if (!waits) { waits = true; refresh(); }
+    if (toldToPress || telling) return;
+    telling = setTimeout(() => { toldToPress = true; showPopup(howToStart(), {ms: 8000}); }, position() ? 0 : TIME_TO_SIGN_IN_MS);
+  }
+  function waitsNoMore() {
+    waits = false;
+    clearTimeout(telling);
+    telling = undefined;
+    if (document.querySelector('.gp-popup')?.textContent === howToStart()) hidePopup();
   }
 
   /** The track being heard, or nothing. */
   let credit = '';
-  const nowPlaying: SettingsFact = {section: 'Sound', text: () => credit ? 'Now playing: ' + credit : 'No music'};
+  const nowPlaying: SettingsFact = {section: 'Sound', text: () => credit ? 'Now playing: ' + credit : waits ? howToStart() : 'No music'};
   function showCredit(text: string) {
     credit = text;
+    if (text) waitsNoMore();
     refresh();
   }
   function stop() {
@@ -46,6 +60,7 @@ export function bindSoundSettings(tv: boolean, position: () => WirePosition | nu
     pending?.destroy();
     pending = undefined;
     credit = '';
+    waitsNoMore();
   }
   async function update(gesture = false) {
     const epoch = ++generation;

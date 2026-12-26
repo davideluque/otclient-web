@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startMusic } from '../lib/audio/player';
 import { bindSoundSettings } from '../lib/jamera/soundSettings';
 import { createSettingsPane } from '../lib/settingsPane';
+import { hidePopup } from '../lib/ui/popup';
 
 const position = () => ({x:100,y:100,z:7});
 const world = () => 'Mock';
@@ -32,7 +33,7 @@ beforeEach(() => {
   channels.length = 0;
   localStorage.clear();
 });
-afterEach(() => {vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers();});
+afterEach(() => {hidePopup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers();});
 
 it('advances past an unreadable track without a mood change',async () => {
   const music = startMusic(position,()=>12,world,vi.fn());
@@ -183,29 +184,92 @@ it('leaves nothing playing after the session ends, so a new session plays one tr
   } finally {second.destroy();}
 });
 
-it('tells the player once to press OK when the TV refuses to start music',async () => {
-  class RefusingAudio extends FakeAudio {
+/** As Safari does it: silence may start by itself, but it is paused, without an error, once the page makes it audible. */
+function safari() {
+  const input = {pressed:false};
+  class SafariAudio extends FakeAudio {
+    private unlocked = false;
+    private loudness = 1;
+    get volume() { return this.loudness; }
+    set volume(value:number) {
+      this.loudness = value;
+      if (value && !this.unlocked) this.paused = true;
+    }
     override play() {
-      return this.src.startsWith('data:') ? super.play() : Promise.reject(new DOMException('Needs a gesture','NotAllowedError'));
+      this.unlocked ||= input.pressed;
+      if (this.loudness && !this.unlocked) return Promise.reject(new DOMException('Needs a gesture','NotAllowedError'));
+      if (this.src.endsWith('.mp3')) queueMicrotask(() => this.onplaying?.());
+      return super.play();
     }
   }
-  vi.stubGlobal('Audio',RefusingAudio);
-  const shown: string[] = [];
-  const watcher = new MutationObserver(records => {
-    for (const record of records) for (const node of record.addedNodes) {
-      if (node instanceof HTMLElement && node.classList.contains('storage-notice')) shown.push(node.textContent ?? '');
-    }
-  });
-  watcher.observe(document.body,{childList:true});
+  vi.stubGlobal('Audio',SafariAudio);
+  const press = (type:string) => { input.pressed = true; document.dispatchEvent(new Event(type)); input.pressed = false; };
+  return {press, playing:() => channels.some(ch => !ch.paused && ch.src.endsWith('.mp3'))};
+}
+const popup = () => document.querySelector('.gp-popup')?.textContent ?? '';
+
+it('tells once that the browser waits for a click, in Settings for as long as it waits, and then plays (#1014)',async () => {
+  const {press,playing} = safari();
+  const settings = bindSoundSettings(false,position,world);
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(3300);
+    expect(playing()).toBe(false);
+    expect(popup()).toBe('Click once or press a key to start the music.');
+    expect(settings.nowPlaying.text()).toBe('Click once or press a key to start the music.');
+    await vi.advanceTimersByTimeAsync(20_000);
+    document.dispatchEvent(new Event('keydown')); // Not an input that the browser accepts.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(popup()).toBe('');
+    expect(settings.nowPlaying.text()).toBe('Click once or press a key to start the music.');
+    press('click');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(playing()).toBe(true);
+    expect(channels.at(-1)).toHaveProperty('volume',.12);
+    expect(settings.nowPlaying.text()).toBe('Now playing: Missing');
+  } finally {settings.destroy();}
+});
+
+it('leaves time to sign in before it tells it on the login page, and takes it back with the click',async () => {
+  vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => ({tracks:{login:manifest.tracks.wilderness}})})));
+  const {press,playing} = safari();
+  const settings = bindSoundSettings(false,() => null,world);
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(popup()).toBe('');
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(popup()).toBe('Click once or press a key to start the music.');
+    press('click');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(playing()).toBe(true);
+    expect(popup()).toBe('');
+  } finally {settings.destroy();}
+});
+
+it.each(['a click before it was told','music off'])('says nothing after %s',async how => {
+  vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => ({tracks:{login:manifest.tracks.wilderness}})})));
+  if (how === 'music off') localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:0,mute:true}));
+  const {press} = safari();
+  const settings = bindSoundSettings(false,() => null,world);
+  try {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(2000);
+    if (how !== 'music off') press('click');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(popup()).toBe('');
+    expect(settings.nowPlaying.text()).toBe(how === 'music off' ? 'No music' : 'Now playing: Missing');
+  } finally {settings.destroy();}
+});
+
+it('names the button of the remote on a TV',async () => {
+  safari();
   const settings = bindSoundSettings(true,position,world);
   try {
     await vi.dynamicImportSettled();
-    await vi.advanceTimersByTimeAsync(3200);
-    document.dispatchEvent(new KeyboardEvent('keydown'));
-    await vi.advanceTimersByTimeAsync(0);
-    await Promise.resolve();
-    expect(shown).toEqual(['Press OK on the remote to start the music.']);
-  } finally {watcher.disconnect();settings.destroy();document.querySelector('.storage-notice')?.remove();}
+    await vi.advanceTimersByTimeAsync(3300);
+    expect(popup()).toBe('Press OK on the remote to start the music.');
+  } finally {settings.destroy();}
 });
 
 it('fades out, changes the track and fades in, with one track at a time (#819)',async () => {
@@ -233,7 +297,7 @@ it('fades out, changes the track and fades in, with one track at a time (#819)',
     await vi.advanceTimersByTimeAsync(1500);
     expect(playing()).toHaveLength(1);
     expect(playing()[0].src).toContain('cave.mp3');
-    expect(playing()[0].volume).toBe(0);
+    expect(playing()[0].volume).toBeCloseTo(0,2);
     playing()[0].onplaying?.();
     await vi.advanceTimersByTimeAsync(2100);
     expect(playing()[0].volume).toBeCloseTo(.5);
@@ -298,7 +362,7 @@ it('loops on the login screen with a fade instead of a cut',async () => {
     expect(play).not.toHaveBeenCalled();
     track.currentTime = 0; await vi.advanceTimersByTimeAsync(1200);
     expect(play).toHaveBeenCalledOnce();
-    expect(track.volume).toBe(0);
+    expect(track.volume).toBeCloseTo(0,2);
     track.onplaying?.(); await vi.advanceTimersByTimeAsync(2100);
     expect(track.volume).toBeCloseTo(.5);
   } finally {music.destroy();}
@@ -315,7 +379,7 @@ it('still changes to the next track when a loop was starting while the player en
     expect(track.volume).toBeCloseTo(.5);
     track.onended?.();
     await vi.advanceTimersByTimeAsync(31000);
-    expect(track.volume).toBe(0); // The next one is starting.
+    expect(track.volume).toBeCloseTo(0,2); // The next one is starting.
   } finally {music.destroy();}
 });
 

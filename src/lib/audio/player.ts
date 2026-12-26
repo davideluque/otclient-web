@@ -4,6 +4,11 @@ import { fade, moodAt, watchMood, type Mood, type Zone } from './music';
 
 /** The fade takes two seconds, and the timer that starts it looks four times a second. */
 const LOOP_SECONDS = 2.5;
+/**
+ * A track starts here and is faded in. Not at 0: Safari lets silence start without a click, and pauses it without an
+ * error once the fade makes it audible. This little it refuses at once, so the player can be told (#1014).
+ */
+const QUIET = .001;
 interface Track {file:string; credit:string}
 type Playlists = Record<Mood,Track[]>;
 export function startMusic(position:() => WirePosition | null, volume:() => number, world:() => string, credit:(text:string)=>void,
@@ -109,7 +114,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
     if (!track) {incoming = null; return;}
     const url = new URL(track.file,base);
     if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {incoming = null; return;}
-    c.level = 0; refreshVolume();
+    c.level = QUIET; refreshVolume();
     c.el.onerror = () => {
       if (disposed || (c !== active && c !== incoming)) return;
       c.el.onerror = null; c.el.onplaying = null; c.el.onended = null;

@@ -120,6 +120,14 @@ test('the music volume in Settings is the volume of the audio element',async({pa
   await expect(playing).toHaveText('No music');
 });
 
+test('a browser that waits for a click says so on the login page, and one click starts the music',async({page}) => {
+  await page.goto('/jamera.html?autologin=0&telemetry=0');
+  const popup = page.locator('.gp-popup');
+  await expect(popup).toHaveText('Click once or press a key to start the music.',{timeout:20_000});
+  await page.mouse.click(5,5);
+  await expect(popup).toHaveCount(0,{timeout:4000}); // It goes when the music starts. By itself it would stay twice as long.
+});
+
 test('walking from the mock town into the cave changes the requested streamed track',async({page}) => {
   const timeline = await traceMusic(page);
   // Each wait below ends on the page event it names; the test timeout bounds them.

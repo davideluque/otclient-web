@@ -73,9 +73,9 @@ export function placeOf(spot: Button | 'stick' | 'walk'): Place {
     case 'circle': return right(296, [602, 235], [622, 252], [640, 296]);
     case 'cross': return right(354, [568, 271], [640, 354]);
     case 'square': return right(412, [524, 243], [540, 300], [640, 412]);
-    case 'create': return { x: 206, y: 40, width: 160, side: 'top', line: [...(touch ? [[345, 191], [345, 183]] : [[402, 222]]) as Point[], [363, 166], [363, 106], [330, 92]] };
-    case 'options': return { x: 494, y: 40, width: 160, side: 'top', line: [...(touch ? [[515, 191], [515, 183]] : [[458, 222]]) as Point[], [497, 166], [497, 106], [530, 92]] };
-    case 'touchpad': return { x: 370, y: 40, width: 120, side: 'top', line: [[430, 186], [430, 92]] };
+    case 'create': return { x: 150, y: 40, width: 216, side: 'top', line: [...(touch ? [[345, 191], [345, 183]] : [[402, 222]]) as Point[], [363, 166], [363, 106], [330, 92]] };
+    case 'options': return { x: 580, y: 40, width: 120, side: 'top', line: [...(touch ? [[515, 191], [515, 183]] : [[458, 222]]) as Point[], [497, 166], [497, 95], [584, 90]] };
+    case 'touchpad': return { x: 370, y: 40, width: 205, side: 'top', line: [[430, 186], [430, 92]] };
     case 'l3': return above ? { x: 0, y: 200, width: 200, side: 'left', line: [[272, 230], [232, 226], [200, 226]] }
       : { x: 180, y: 436, width: 205, side: 'bottom', line: [[373, 304], [373, 436]] };
     case 'r3': return { x: 400, y: 436, width: 205, side: 'bottom', line: [[487, 304], [487, 436]] };

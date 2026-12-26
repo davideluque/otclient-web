@@ -10,8 +10,8 @@ const key = 'jamera.controllerSpells';
 const repeatKey = 'jamera.controllerRepeat';
 const lootKey = 'jamera.controllerLoot';
 /** Each character has its own; what this device saved before that is where a new one starts. */
-const keyOf = (base: string, who?: string): string => who ? base + ':' + who : base;
-function saved(base: string, who?: string): unknown {
+export const keyOf = (base: string, who?: string): string => who ? base + ':' + who : base;
+export function saved(base: string, who?: string): unknown {
   return JSON.parse(who && readHotkeySetting(base, who) || (localStorage.getItem(base) ?? 'null'));
 }
 

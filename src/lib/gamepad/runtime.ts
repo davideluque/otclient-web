@@ -29,7 +29,8 @@ import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
-import { hasOwnBindings, loadBindings, loadLootButton, loadRepeatSlots, saveBindings, saveLootButton, saveRepeatSlots, starterBindings, VOCATION_LEVEL } from './bindings';
+import { hasOwnBindings, loadLootButton, saveLootButton, starterBindings, VOCATION_LEVEL } from './bindings';
+import { createPresets } from './presets';
 import { createControllerHUD, type HudState } from './hud';
 import { followInput, padUseEdges } from './inputSource';
 import { DEAD_ZONE_FRACTION } from '../joystick';
@@ -118,12 +119,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     : 'Gamepad API unavailable. Open device diagnostics to check controller inputs.';
   // A computer has mouse and keyboard, and a popup when a controller connects: there nothing is added to the page.
   if (tv) document.querySelector('.jamera-login')?.appendChild(hint);
-  const words = loadBindings();
+  /** The hotkeys in use, and with which of them the game repeats. */
+  const words: string[] = [], repeatSlots: boolean[] = [];
+  const presets = createPresets(words, repeatSlots);
   let owner: HotkeyOwner | null = null;
   let vocation: Vocation | null = null;
   /** In this session: a beginner was seen, and the player was told about the vocation. */
   let levelSeen = false, toldVocation = false;
-  const repeatSlots = loadRepeatSlots();
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
@@ -178,7 +180,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function inventoryPressed(now: ReadonlySet<string>, before: ReadonlySet<string>): boolean {
     const l1 = now.has('l1');
     return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
-      && gestures[button === 'touchpad' ? button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
+      && gestures[button === 'touchpad' ? l1 ? 'l1Touchpad' : button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
   }
   function showInventory(start?: StartAt) {
     if (inventory) { inventory.close(); return; }
@@ -449,9 +451,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
+  function nextPreset(now: number) {
+    const several = presets.names().length > 1;
+    presets.next();
+    worldHint = several ? 'Hotkeys: ' + presets.names()[presets.active] : 'You have one preset. Make more in Hotkeys.';
+    hintUntil = now + 2000;
+  }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { saveBindings(words, owner?.id); saveRepeatSlots(repeatSlots, owner?.id); saveGestures(classic,gestures); }, { repeatSlots, gestures, returnTo, owner,
+    editor = openBindings(words, () => { presets.save(); saveGestures(classic,gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } } });
     editor.onClose(() => { vocation = loadVocation(owner); });
   }
@@ -653,6 +661,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'loot-take') looting?.take(now);
       else if (action === 'loot-close') looting?.closeAll();
       else if (action === 'tile-options') { if (!ui) worldActions?.options(talk); }
+      else if (action === 'next-preset') { if (!ui) nextPreset(now); }
       else if (action === 'next') combat?.attackNextMonster();
       else if (action === 'previous') combat?.attackNextMonster(-1);
       else if (action === 'stop') combat?.stopAll();
@@ -876,7 +885,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         if (levelSeen || hasOwnBindings(owner!.id)) return null;
         levelSeen = true;
         words.splice(0, words.length, ...starter);
-        saveBindings(words, owner!.id);
+        presets.save();
         return null;
       }
       if (toldVocation) return null;
@@ -889,8 +898,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       owner = who;
       levelSeen = toldVocation = false;
       vocation = loadVocation(who);
-      words.splice(0, words.length, ...loadBindings(who?.id));
-      repeatSlots.splice(0, repeatSlots.length, ...loadRepeatSlots(who?.id));
+      presets.load(who?.id);
       lootButton = loadLootButton(who?.id);
       combat = binding;
       hud?.destroy();

@@ -5,6 +5,7 @@ import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCom
 import type { dialog } from './focus';
 import { gestureLabel, turnBindings, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
 import { drawHotkey, hotkeyName } from './hotkeyArt';
+import { MAX_PRESETS } from './presets';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { lineTo, padPicture, PICTURE, placeOf } from './padPicture';
 import type { Button } from './mapping';
@@ -18,15 +19,17 @@ export interface PageOptions {
   pick(edge?: Edge): void;
   directions(): void;
   loot?: { name(): string; open(): void };
+  presets?: { names(): string[]; active(): number; use(index: number): void; next(): void; add(): boolean; edit(): void };
   change(): void;
 }
 
 const SLOTS = slotButtons.length;
 export const stickDirections = ['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const;
-/** With L1 held these three do something of their own; the touchpad and the sticks do the same in every set. */
+/** With L1 held these do something of their own. The sticks do the same in every set. */
 const ofSet = (set: number): { button: Button; gesture: Gesture }[] => set === 0
   ? [{ button: 'create', gesture: 'create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'touchpad' as const }] : [], { button: 'l3', gesture: 'l3' }, { button: 'r3', gesture: 'r3' }]
-  : set === 1 ? [{ button: 'create', gesture: 'l1Create' }, { button: 'l3', gesture: 'l1L3' }, { button: 'r3', gesture: 'l1R3' }] : [];
+  : set === 1 ? [{ button: 'create', gesture: 'l1Create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'l1Touchpad' as const }] : [],
+    { button: 'l3', gesture: 'l1L3' }, { button: 'r3', gesture: 'l1R3' }] : [];
 
 /** Can repeat while the button is held. */
 export const repeatable = (binding: string) => !!binding && !namedAction(binding) && !oncePerPress(parseHotkey(binding));
@@ -50,6 +53,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     part.addEventListener('click', click);
     return part;
   };
+  const { presets } = options, tabs = presets && make('div', 'gp-tabs pad-presets', el);
   const page = make('div', 'pad-page', el), map = make('div', 'pad-map', page), side = make('div', 'pad-side', page);
   const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   picture.setAttribute('viewBox', `0 0 ${PICTURE.width} ${PICTURE.height}`);
@@ -83,6 +87,34 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (detail) make('small', '', text, detail);
   }
 
+  function drawTabs() {
+    if (!presets || !tabs) return;
+    const names = presets.names(), active = presets.active();
+    tabs.replaceChildren();
+    names.forEach((name, i) => {
+      const tab = button('', tabs, () => {
+        if (i === presets.active()) presets.edit();
+        else turnPreset(() => presets.use(i), true);
+      });
+      tab.textContent = name;
+      tab.setAttribute('aria-pressed', String(i === active));
+      if (i !== active) return;
+      make('small', '', tab, 'Edit');
+      tab.setAttribute('aria-label', name + ' · edit');
+    });
+    if (names.length < MAX_PRESETS) {
+      const add = button('', tabs, () => turnPreset(() => { presets.add(); }, true));
+      add.textContent = '+ New';
+      add.setAttribute('aria-label', 'New preset, a copy of this one');
+    }
+    for (const tab of tabs.children) tab.addEventListener('focus', hint);
+  }
+  function turnPreset(turn: () => void, inTabs = false) {
+    turn();
+    drawTabs();
+    draw(!inTabs);
+    if (inTabs) tabs?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+  }
   function draw(focus: boolean) {
     // Another controller may have no touchpad, and another set has other gestures.
     if (chosen.gesture && !(gestures && (chosen.gesture === 'stick' ? chosen.set === 0 : ofSet(chosen.set).some(({ gesture }) => gesture === chosen.gesture)))) chosen.gesture = null;
@@ -208,12 +240,18 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   const edgeInFocus = () => (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined;
   /** Only what a press does now: a gesture is cleared at its press or its hold. */
   function hint() {
+    if (tabs?.contains(document.activeElement)) {
+      const at = [...tabs.children].indexOf(document.activeElement!);
+      panel.setHints([[['circle'], 'Back'], [['cross'], at === presets!.active() ? 'Rename or delete' : at < presets!.names().length ? 'Use' : 'Copy this preset']]);
+      return;
+    }
     if (elsewhere()) { panel.setHints([[['circle'], 'Back'], [['cross'], 'Choose']]); return; }
     const { gesture } = chosen, edge = edgeInFocus();
     const binding = !gesture ? words[index()] : gesture !== 'stick' && edge ? gestures![gesture][edge] : '';
     const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back'], [['cross'], gesture || binding ? 'Change' : 'Choose']];
     if (binding) hints.push([['square'], 'Clear']);
     if (!gesture && repeatSlots && repeatable(binding)) hints.push([['triangle'], 'Repeat while held']);
+    if (presets && presets.names().length > 1) hints.push([['r1'], 'Next preset']);
     panel.setHints(hints);
   }
   function about(binding: string): string {
@@ -249,7 +287,9 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   }
   function input(event: Event) {
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
-    if (input === 'square' || input === 'triangle') { if (!elsewhere()) (input === 'square' ? clear : repeat)(); }
+    const inTabs = !!tabs?.contains(document.activeElement);
+    if (input === 'r1' && presets) { if (presets.names().length > 1) turnPreset(() => presets.next(), inTabs); }
+    else if (input === 'square' || input === 'triangle') { if (!elsewhere()) (input === 'square' ? clear : repeat)(); }
     // Only a pointer on the line of hints gets here with these: the shoulders are held, not pressed (runtime.ts).
     else if (input === 'back') el.querySelector<HTMLElement>('[data-pad-back]')?.click();
     else if (input === 'l1' || input === 'l2') turnTo(chosen.set ^ (input === 'l1' ? 1 : 2));
@@ -262,6 +302,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   el.addEventListener('pad-input', input);
   el.addEventListener('pad-layer', layer);
   el.addEventListener('focusin', hint);
+  drawTabs();
   draw(true);
   return () => {
     delete el.dataset.padInput;
@@ -270,5 +311,6 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     el.removeEventListener('pad-layer', layer);
     el.removeEventListener('focusin', hint);
     page.remove();
+    tabs?.remove();
   };
 }

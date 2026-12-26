@@ -6,10 +6,11 @@ import { drawHotkeyPicker } from './hotkeyPicker';
 import type { HotkeyOwner } from './hotkeyOwner';
 import { drawHotkeysPage, repeatable, stickDirections, type Edge, type PageChoice } from './hotkeysPage';
 import { lootButtons, type LootButton } from './mapping';
+import { MAX_PRESET_NAME, type Presets } from './presets';
 
 /** Prefer a tap or press, then a hotkey, then a hold. */
 export function buttonFor(binding: string, words: readonly string[], gestures: GestureBindings): string | undefined {
-  const available = (name: Gesture) => name !== 'touchpad' || hasTouchpad();
+  const available = (name: Gesture) => name !== 'touchpad' && name !== 'l1Touchpad' || hasTouchpad();
   const gesture = gestureNames.find(name => gestures[name].press === binding && available(name));
   if (gesture) return gestureLabel(gesture);
   const slot = words.indexOf(binding);
@@ -25,9 +26,10 @@ export interface BindingsOptions {
   returnTo?: HTMLElement;
   owner?: HotkeyOwner | null;
   loot?: { get(): LootButton; set(button: LootButton): void };
+  presets?: Presets;
 }
 /** The Hotkeys page, and behind it the choice of what a button does. */
-export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot }: BindingsOptions = {}) {
+export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets }: BindingsOptions = {}) {
   const panel = dialog('Hotkeys');
   panel.el.classList.add('pad-editor');
   let leave: (() => void) | null = null;
@@ -36,7 +38,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     leave = null;
     panel.el.classList.remove('pad-hotkeys');
     panel.setHints(selectAndBack);
-    panel.el.querySelectorAll('div,button').forEach(el => el.remove());
+    panel.el.querySelectorAll('div,button,p[role=status]').forEach(el => el.remove());
   };
   const chosen: PageChoice = { set: 0, slot: 0, gesture: null };
   let view: () => void = () => {};
@@ -75,12 +77,51 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
         picker();
       },
       loot: loot && { name: () => buttonName(loot.get()), open: lootGrid },
+      presets: presets && { ...presetTabs(presets), edit: presetView },
     });
     const close = panel.touchButton('Close', () => {
       panel.close();
       if (returnTo?.isConnected) returnTo.focus();
     });
     close.dataset.padBack = '';
+  }
+  const presetTabs = (all: Presets) => ({ names: all.names, active: () => all.active, use: (index: number) => all.use(index), next: () => all.next(), add: () => all.add() });
+  /** The name of the preset in use, and taking it away. */
+  function presetView() {
+    if (!presets) return;
+    view = presetView;
+    clear();
+    panel.heading.textContent = 'Preset: ' + presets.names()[presets.active];
+    panel.touchButton('Back', grid).dataset.padBack = '';
+    const form = panel.el.appendChild(document.createElement('div'));
+    form.className = 'pad-actions';
+    const field = form.appendChild(document.createElement('input'));
+    field.type = 'text';
+    field.className = 'gp-field';
+    field.maxLength = MAX_PRESET_NAME;
+    field.value = presets.names()[presets.active];
+    field.setAttribute('aria-label', 'Name');
+    field.dataset.padNext = 'Use this name';
+    const note = document.createElement('p');
+    const rename = () => {
+      if (presets.rename(field.value)) grid();
+      else note.textContent = field.value.trim() ? 'Another preset has this name.' : 'A preset needs a name.';
+    };
+    field.addEventListener('pad-next', rename);
+    field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); rename(); } });
+    const use = panel.button('Use this name', rename, form);
+    if (presets.names().length > 1) {
+      let sure = false;
+      const remove = panel.button('Delete this preset', () => {
+        if (sure) { presets.remove(); grid(); return; }
+        sure = true;
+        remove.textContent = 'Delete it for good';
+        note.textContent = 'Its 24 hotkeys go with it.';
+      }, form);
+    }
+    note.setAttribute('role', 'status');
+    form.after(note);
+    use.focus();
   }
   /** Which button opens the bodies around the player and takes from them (#766). */
   function lootGrid() {

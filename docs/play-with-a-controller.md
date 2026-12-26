@@ -24,6 +24,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | ○ | B | Back, close |
 | R3 (press the right stick) | RS | Attack the nearest monster, again for the next one. With no monster near: use, talk or open what is in front of you |
 | Touchpad, or L1 + L3 | LB + LS | Inventory |
+| L1 + touchpad | – | Next preset of hotkeys |
 | Create | View | Chat. Hold it for quick phrases |
 | Options | Menu | Game menu |
 | L1 + Create | LB + View | A picture of all buttons |

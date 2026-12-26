@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
 import { resetButtonNames, setDetectedPad } from '../lib/gamepad/buttonNames';
 import { defaultGestures } from '../lib/gamepad/gestures';
+import { createPresets } from '../lib/gamepad/presets';
 import { loadBindings, loadLootButton, saveBindings, saveLootButton, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
 beforeEach(() => localStorage.clear());
 afterEach(() => document.body.replaceChildren());
@@ -272,4 +273,61 @@ it('chooses another button when the new controller does not have it (#966)', () 
   expect(t.card()).toContain('Light Healing');
   t.editor.close();
   resetButtonNames();
+});
+
+/** The page with presets, as the game opens it. */
+function withPresets() {
+  const words: string[] = [], repeatSlots: boolean[] = [], presets = createPresets(words, repeatSlots);
+  const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(false), presets });
+  const tabs = () => Array.from(document.querySelectorAll<HTMLElement>('.pad-presets button'));
+  return { words, presets, editor, tabs, names: () => tabs().map(tab => tab.firstChild!.textContent),
+    press: (input: string) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input, repeat: false } })) };
+}
+
+it('has the presets as tabs, and a new one is a copy (#966)', () => {
+  const t = withPresets();
+  expect(t.names()).toEqual(['Hunting', '+ New']);
+  t.words[0] = 'exori';
+  t.presets.save();
+  t.tabs()[1].click();
+  expect(t.names()).toEqual(['Hunting', 'Boss', '+ New']);
+  expect(document.activeElement).toBe(t.tabs()[1]);
+  spot(0).focus();
+  t.press('square');
+  expect(t.words[0]).toBe('');
+  t.press('r1');
+  expect(t.tabs()[0].getAttribute('aria-pressed')).toBe('true');
+  expect(t.words[0]).toBe('exori');
+  expect(document.activeElement).toBe(spot(0)); // The same button, in the other preset.
+  t.editor.close();
+});
+
+it('does not clear a hotkey while a preset is selected', () => {
+  const t = withPresets();
+  t.words[0] = 'exori';
+  t.tabs()[0].focus();
+  t.press('square');
+  expect(t.words[0]).toBe('exori');
+  expect(t.editor.el.querySelector('.gp-hints')!.textContent).toContain('Rename or delete');
+  t.editor.close();
+});
+
+it('renames a preset, and deletes it only after a second press', () => {
+  const t = withPresets();
+  t.tabs()[1].click();
+  t.tabs()[1].click(); // The one in use opens.
+  document.querySelector('input')!.value = 'Hunting';
+  choose2('Use this name');
+  expect(document.querySelector('.pad-editor [role=status]')!.textContent).toBe('Another preset has this name.');
+  document.querySelector('input')!.value = 'Rats';
+  choose2('Use this name');
+  expect(t.names()).toEqual(['Hunting', 'Rats', '+ New']);
+  t.tabs()[1].click();
+  choose2('Delete this preset');
+  expect(t.presets.names()).toHaveLength(2);
+  choose2('Delete it for good');
+  expect(t.names()).toEqual(['Hunting', '+ New']);
+  t.tabs()[0].click();
+  expect(Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Delete this preset')).toBe(false);
+  t.editor.close();
 });

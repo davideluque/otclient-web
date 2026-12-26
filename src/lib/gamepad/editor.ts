@@ -40,18 +40,17 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     if (!gestures) return;
     view = gestureGrid;
     clear();
-    panel.heading.textContent = 'Taps, sticks and touchpad';
-    if (!hasTouchpad()) panel.heading.textContent = 'Taps and sticks';
+    panel.heading.textContent = 'Sticks and touchpad';
+    if (!hasTouchpad()) panel.heading.textContent = 'Sticks';
     panel.touchButton('Back to slots', grid).dataset.padBack = '';
     const rows = panel.list('pad-gestures');
     // A pad without a touchpad (Xbox, Nintendo) hides that row.
     for (const name of gestureNames.filter(name => name !== 'touchpad' || hasTouchpad())) {
-      const tap = name === 'l1' || name === 'l2';
       rows.appendChild(document.createElement('strong')).textContent = gestureLabel(name);
-      for (const edge of tap ? ['press'] as const : ['press','hold'] as const) {
+      for (const edge of ['press','hold'] as const) {
         const binding = gestures[name][edge];
         const value = turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
-        const text = (tap ? 'Short tap' : edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
+        const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
         const button = panel.button(text, () => {
           if (readOnly) return;
           selectedGesture = {name,edge};
@@ -88,7 +87,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
         if (selected === index && !readOnly) b.focus();
       });
     });
-    if (gestures) panel.button(hasTouchpad() ? 'Taps, sticks and touchpad' : 'Taps and sticks', gestureGrid);
+    if (gestures) panel.button(hasTouchpad() ? 'Sticks and touchpad' : 'Sticks', gestureGrid);
     if (loot && !readOnly) panel.button('Loot button: ' + buttonName(loot.get()), lootGrid);
     const close = panel.touchButton('Close', () => {
       panel.close();
@@ -118,12 +117,12 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     clear();
     const target = selectedGesture;
     const title = () => {
-      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + (target.name === 'l1' || target.name === 'l2' ? 'short tap' : target.edge)
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge
         : 'Hotkey for ' + slotCombo(Math.floor(selected / slotButtons.length), selected % slotButtons.length);
     };
     view = title;
     title();
-    panel.touchButton(target ? 'Back to taps and sticks' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
+    panel.touchButton(target ? 'Back to sticks' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
     const actions = panel.el.appendChild(document.createElement('div'));
     actions.className = 'pad-actions';
     const current = target ? gestures![target.name][target.edge] : words[selected];

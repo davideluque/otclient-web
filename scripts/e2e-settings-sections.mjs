@@ -262,7 +262,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Hotkeys','L1R1Group○Back✕Select');
     await shot('spell-picker');
     await tap(page,1);
-    await select(page,'[data-pad-dialog]','Taps, sticks and touchpad');
+    await select(page,'[data-pad-dialog]','Sticks and touchpad');
     await inFront('Hotkeys','○Back✕Select');
     await shot('stick-bindings');
     await tap(page,1); await tap(page,1);

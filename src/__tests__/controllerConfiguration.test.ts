@@ -131,7 +131,7 @@ it('offers the quick phrases in the slot and stick pickers', () => {
   choose('Quick phrases');
   expect(words[4]).toBe('action:quick-chat');
   expect(editor.el.querySelectorAll('button')[4].textContent).toBe('Quick phrases');
-  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Taps, sticks and touchpad')!.click();
+  Array.from(editor.el.querySelectorAll('button')).find(b => b.textContent === 'Sticks and touchpad')!.click();
   Array.from(editor.el.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Touchpad Press · Inventory')!.click();
   tab('Actions');
   choose('Quick phrases');

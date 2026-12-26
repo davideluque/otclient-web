@@ -3,7 +3,7 @@
  * target. Pure component: the host supplies entries and receives tap
  * callbacks; the live binding owns world polling and the combat wire.
  */
-import { keyBadge, keepInView, padInput, watchFade } from './ui/gamePanel';
+import { keepInView, padInput, watchFade } from './ui/gamePanel';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
 import { makeDraggable } from './draggable';
@@ -17,8 +17,6 @@ export interface BattleEntry extends CreatureMarkers {
   targeted: boolean;
 }
 
-/** Controller buttons that step through the targets, by name. */
-export interface TargetKeys { previous?: string; next?: string }
 
 export interface BattleListOptions {
   onSelect(id: number): void;
@@ -36,8 +34,6 @@ export interface BattleListOptions {
 export interface BattleListHandle {
   readonly el: HTMLElement;
   setEntries(entries: BattleEntry[], all?: number): void;
-  /** Shows these buttons around the title; null for none. */
-  setKeys(keys: TargetKeys | null): void;
   setInParty(inParty: boolean): void;
   /** Label for the shared-experience switch; null hides it. */
   setSharedExpLabel(label: string | null): void;
@@ -81,7 +77,6 @@ function ensureStyles(): void {
     .pad-input .battle-list .entry { padding: calc(1*var(--gp-u)) calc(6*var(--gp-u)) calc(2*var(--gp-u)); line-height: 1.15; }
     .pad-input .battle-list .drag-handle { padding-bottom: calc(3*var(--gp-u)); }
     .pad-input .battle-list .drag-handle .spacer { display: none; }
-    .pad-input .battle-list .battle-title .gp-key { margin: 0 calc(4*var(--gp-u)); font-size: .7em; }
     .battle-list .more[hidden] { display: none; }
     .battle-list .empty { color: var(--gp-soft); text-align: center; padding: calc(4*var(--px)) 0; }
     .battle-list .drag-handle {
@@ -95,7 +90,6 @@ function ensureStyles(): void {
     }
     .pad-input .battle-list .drag-handle { justify-content: center; }
     .battle-list .battle-title { display: flex; align-items: center; justify-content: center; }
-    .battle-list .battle-title .gp-key { margin: 0 calc(6*var(--gp-u)); font-size: .8em; }
     .battle-list .drag-handle .spacer { width: calc(14*var(--px)); }
     .battle-list .entry, .battle-list .empty { font-size: inherit; }
     .tv-layout .battle-list { width: calc(170*var(--gp-u)); font-size: calc(18*var(--gp-u)); }
@@ -130,16 +124,6 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   const title = document.createElement('span');
   title.className = 'battle-title';
   title.textContent = 'Battle';
-  let shownKeys = '';
-  function setKeys(keys: TargetKeys | null): void {
-    // The narrow header has room for "L1" or "✕", not for "Right stick →" or a combination.
-    const wanted = [keys?.previous, keys?.next].map(name => name && name.length <= 3 ? name : '');
-    if (wanted.join('|') === shownKeys) return;
-    shownKeys = wanted.join('|');
-    title.replaceChildren('Battle');
-    if (wanted[0]) title.prepend(keyBadge(wanted[0]));
-    if (wanted[1]) title.append(keyBadge(wanted[1]));
-  }
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'gp-touch'; // A controller in use hides it.
@@ -325,7 +309,6 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   return {
     el,
     setEntries,
-    setKeys,
     setInParty: (inParty) => { leaveBtn.style.display = inParty ? '' : 'none'; },
     setSharedExpLabel: (label) => {
       if (label !== null && sharedExpBtn.textContent !== label) sharedExpBtn.textContent = label;

@@ -342,7 +342,7 @@ test('pad navigation keeps editable fields unfocused and pointer entry stays nat
 });
 
 // Alone, after the parallel tests: beside other browsers a frame can take longer than a tap may (0.2 s).
-test('a tap on L2 and L1 steps through the targets, and the Battle pane shows it @controller-walkthrough', async ({page}) => {
+test('L3 picks the next target; L1 and L2 alone change nothing @controller-walkthrough', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await fallbackSession(page);
   await openMenu(page);
@@ -350,12 +350,15 @@ test('a tap on L2 and L1 steps through the targets, and the Battle pane shows it
   const battle = page.locator('.battle-list');
   await expect(battle).toBeVisible();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  // A press longer than 0.2 s is no tap, and on a busy machine one frame can take that long.
+  await tap(page,6); await tap(page,4);
+  await page.waitForTimeout(300);
+  await expect(battle.locator('.entry.targeted')).toHaveCount(0);
+  // A press that lasts too long is a hold, and on a busy machine one frame can take that long.
   await expect(async () => {
-    await tap(page,6);
+    await tap(page,10);
     await expect(battle.locator('.entry.targeted')).toHaveCount(1,{timeout:1000});
   }).toPass({timeout:15_000});
-  await expect(battle.locator('.battle-title .gp-key')).toHaveText(['L1','L2']);
+  await expect(battle.locator('.battle-title .gp-key')).toHaveCount(0);
   if (process.env.SHOT) await page.screenshot({path:process.env.SHOT});
 });
 
@@ -709,11 +712,11 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   await fallbackSession(page);
   await openMenu(page);
   await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
-  await page.getByRole('button',{name:'Taps, sticks and touchpad'}).click();
+  await page.getByRole('button',{name:'Sticks and touchpad'}).click();
   await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
   await page.getByRole('tab',{name:'Actions'}).click();
   await page.getByRole('button',{name:'Next target',exact:true}).click();
-  await tap(page,1); await tap(page,1); // Taps and sticks → slots → game.
+  await tap(page,1); await tap(page,1); // Sticks and touchpad → slots → game.
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   // Release any UI-mode input and sample one neutral gameplay frame first.
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

@@ -8,6 +8,15 @@ import type { SendPacketFn } from './ChatUI';
 import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
 import type { PanelButtonName } from '../ui/gamePanel';
+import { isBigScreen } from '../screenLayout';
+import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
+
+/** An upright phone has a place of its own for the chat, so it is open there until the player hides it. Sideways it would cover the game. */
+const UPRIGHT_KEY = 'jamera.chat.upright';
+const openUpright = (): boolean => { try { return localStorage.getItem(UPRIGHT_KEY) !== 'hidden'; } catch { return true; } };
+function rememberUpright(open: boolean): void {
+  try { localStorage.setItem(UPRIGHT_KEY, open ? 'open' : 'hidden'); } catch { /* Session only. */ }
+}
 
 export interface ChatPresentationOptions {
   chatManager: ChatManager;
@@ -45,14 +54,32 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     const mode = chatManager.presentationMode;
     glance.render();
     glance.el.style.display = mode === 'glance' ? '' : 'none';
-    glance.buttonEl.style.display = mode === 'glance' ? '' : 'none';
+    // On a phone the button stays where it is and hides the chat again.
+    glance.buttonEl.style.display = mode === 'glance' || mode === 'quick' && !isBigScreen() ? '' : 'none';
+    glance.buttonEl.setAttribute('aria-label', mode === 'quick' ? 'Close chat' : 'Open chat');
+    glance.buttonEl.setAttribute('aria-pressed', String(mode === 'quick'));
+    if (mode !== 'full') setPhoneChatOpen(mode === 'quick'); // Behind the full chat nothing moves.
     quick.el.classList.toggle('open', mode === 'quick');
     if (mode === 'quick') quick.render();
   };
 
   const setMode = (mode: ChatPresentationMode): void => {
+    if (chatManager.presentationMode === 'quick') quick.saveScroll();
     chatManager.setPresentationMode(mode);
     applyVisibility();
+  };
+
+  /** The player shows or hides it. */
+  const choose = (mode: 'glance' | 'quick'): void => {
+    if (isUprightPhone()) rememberUpright(mode === 'quick');
+    setMode(mode);
+  };
+  /** At the start and after the phone was turned: as this direction had it. */
+  const settle = (): void => {
+    if (isBigScreen() || chatManager.presentationMode === 'full') return;
+    if (quick.el.contains(document.activeElement)) return; // Somebody writes: turning takes nothing away.
+    // A controller has its own ways into the chat, and none out of this one.
+    setMode(isUprightPhone() && openUpright() && !document.documentElement.classList.contains('pad-input') ? 'quick' : 'glance');
   };
 
   const openQuick = (focusInput = false): void => {
@@ -76,7 +103,8 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
 
   const glance = createGlanceChatOverlay({
     chatManager,
-    onOpenQuick: openQuick,
+    onOpenQuick: () => choose('quick'),
+    onToggle: () => choose(chatManager.presentationMode === 'quick' ? 'glance' : 'quick'),
     parent: opts.parent,
   });
 
@@ -87,7 +115,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     drafts,
     getEmergencySpells: opts.getEmergencySpells,
     parent: opts.parent,
-    onClose: () => setMode('glance'),
+    onClose: () => choose('glance'),
     onExpand: openFull,
     onChannels: opts.channelActions ? openChannels : undefined,
   });
@@ -118,7 +146,19 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     applyVisibility();
   });
 
+  let upright = isUprightPhone();
+  const turned = (): void => {
+    if (upright === isUprightPhone()) return;
+    upright = !upright;
+    settle();
+  };
+  window.addEventListener('resize', turned);
+  /** Upright a controller hides the chat, which has no button for it there, and a finger brings it back. */
+  const inputChanged = (): void => { if (upright) settle(); };
+  document.addEventListener('pad-input-changed', inputChanged);
+
   applyVisibility();
+  if (upright) settle();
 
   return {
     manager: chatManager,
@@ -130,6 +170,9 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     openChannels,
     setNpcContext: (ctx) => chatManager.setNpcContext(ctx),
     destroy: () => {
+      window.removeEventListener('resize', turned);
+      document.removeEventListener('pad-input-changed', inputChanged);
+      setPhoneChatOpen(false);
       unsubMessages();
       unsubChannels();
       unsubState();

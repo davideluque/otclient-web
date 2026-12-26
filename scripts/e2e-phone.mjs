@@ -32,17 +32,34 @@ test('on a phone everything has its own place, and every button is big enough fo
     [844,390,iPhone],[812,375,iPhone],[780,360,[32,0,0,0]],[390,844,upright],[375,812,upright],[360,780,[0,0,32,0]]];
   for (const [width,height,kept] of looks) {
     await page.setViewportSize({width,height});
-    const found = await page.evaluate(([left,right,top,bottom]) => {
+    for (const talk of height > width ? [true,false] : [false]) {
+    await page.evaluate(([left,right,top,bottom]) => {
       const free = {left,right,top,bottom};
       for (const side in free) document.documentElement.style.setProperty('--game-inset-' + side,free[side] + 'px','important');
+      window.dispatchEvent(new Event('resize'));
+    },kept);
+    const chat = page.locator('.quick-chat');
+    if (await chat.isVisible() !== talk) await page.locator('.chat-open-btn').tap();
+    await expect(chat).toBeVisible({visible:talk});
+    await page.waitForTimeout(100); // Two frames after a resize the world has its new place.
+    const found = await page.evaluate(([[left,right,top,bottom],talk]) => {
+      const free = {left,right,top,bottom};
       // The longest numbers a player gets to see for a long time.
       document.querySelector('.hud .hp .num').firstChild.textContent = '4850';
       document.querySelector('.hud .hp .num small').textContent = '/ 4850';
-      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set'};
+      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',...talk && {talk:'.quick-chat'}};
       const spells = [...document.querySelectorAll('.touch-hotkeys ul.on li')];
       const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
         .map(([name,el]) => ({name,el,box:el?.getBoundingClientRect(),round:/spell|attack|set/.test(name)}));
       const problems = [];
+      if (innerHeight > innerWidth) {
+        // From top to bottom without a black strip: the world, the chat or its last lines, the controls.
+        const world = document.querySelector('canvas').getBoundingClientRect(), lines = document.querySelector('.chat-glance-stack'), strip = document.documentElement.classList.contains('phone-strip');
+        const controls = innerHeight - bottom - 212, next = talk ? document.querySelector('.quick-chat').getBoundingClientRect().top : strip ? controls - lines.offsetHeight : controls;
+        if (world.top !== 0 || Math.abs(world.bottom - next) > 3) problems.push('between the world (' + world.bottom + ') and what follows (' + next + ') is a gap');
+        if (window.jameraPixi.stage.scale.x * 32 * 11 < innerWidth - 1) problems.push('the world is too small');
+        if (document.querySelector('.battle-list').getBoundingClientRect().bottom > world.bottom) problems.push('the battle list leaves the world');
+      }
       for (const {name,el,box} of boxes) {
         if (!box?.width) { problems.push(name + ' is missing'); continue; }
         if (box.left < free.left || box.top < free.top || box.right > innerWidth - free.right || box.bottom > innerHeight - free.bottom) problems.push(name + ' sticks out');
@@ -58,8 +75,9 @@ test('on a phone everything has its own place, and every button is big enough fo
       const list = document.querySelector('.battle-list .entries'), row = list.querySelector('.entry').getBoundingClientRect().height;
       if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
       return problems;
-    },kept);
-    expect(found,`${width}x${height}, kept free: ${kept}`).toEqual([]);
+    },[kept,talk]);
+    expect(found,`${width}x${height}, kept free: ${kept}, chat ${talk ? 'open' : 'hidden'}`).toEqual([]);
+    }
   }
 });
 
@@ -102,4 +120,32 @@ test('a finger casts the hotkeys of the character, and turns to the next set',as
   expect(back.y).toBeLessThan(title.y + title.height);
   expect(back.height).toBeGreaterThanOrEqual(44);
   expect(back.x + back.width).toBeLessThanOrEqual(360);
+});
+
+test('upright the chat has its place below the game: write, hide it with one tap, turn the phone',async({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await play(page);
+  const chat = page.locator('.quick-chat'), field = chat.getByRole('textbox',{name:'Chat message'}), button = page.locator('.chat-open-btn');
+  await expect(chat).toBeVisible();
+  const place = await button.boundingBox();
+  await field.fill('fixture npc');
+  await chat.getByRole('button',{name:'Send message'}).tap();
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused(); // The keyboard of the phone stays open.
+  await field.fill('half a sentence');
+  await page.setViewportSize({width:844,height:390});
+  await expect(chat).toBeVisible();
+  await expect(field).toHaveValue('half a sentence');
+  await page.setViewportSize({width:390,height:844});
+  await expect(field).toHaveValue('half a sentence');
+  await button.tap();
+  await expect(chat).toBeHidden();
+  expect(await button.boundingBox()).toEqual(place);
+  // Hidden it counts what is new, and the last lines stay below the world.
+  await page.evaluate(() => window.jameraChat.manager.handleMessage({senderName:'Eldrin',messageType:'say',text:'Where are you?',timestamp:Date.now()}));
+  await expect(button.locator('.badge')).toHaveText('1');
+  await expect(page.locator('.chat-glance-stack')).toContainText('Where are you?');
+  await button.tap();
+  await expect(chat).toContainText('Where are you?');
+  await expect(field).toHaveValue('half a sentence');
 });

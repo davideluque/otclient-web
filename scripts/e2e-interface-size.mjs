@@ -238,17 +238,20 @@ test('quick chat: its buttons work with a mouse, wide and upright', async ({page
   const quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');
   for (const size of [{width:1280,height:720},{width:390,height:844}]) {
     await page.setViewportSize(size);
-    await page.locator('.chat-open-btn').click();
-    await quick.getByRole('button',{name:'Close chat'}).click();
+    const upright = size.height > size.width, hide = page.getByRole('button',{name:'Close chat',exact:true});
+    // Upright the chat has its own place and is open from the start.
+    if (upright) await expect(quick).toBeVisible(); else await page.locator('.chat-open-btn').click();
+    await hide.click();
     await expect(quick).toBeHidden();
     await page.locator('.chat-open-btn').click();
     await quick.getByRole('button',{name:'Trade',exact:true}).click();
     await expect(quick).toBeVisible();
-    await quick.getByRole('button',{name:'Expand to full chat'}).click();
+    await quick.getByRole('button',{name:upright ? 'Channels' : 'Expand to full chat',exact:true}).click();
+    if (upright) await page.keyboard.press('Escape'); // Out of the list of channels.
     await expect(full).toBeVisible();
     await full.locator('.full-chat-close').click();
     await expect(full).toBeHidden();
-    if (await quick.isVisible()) await quick.getByRole('button',{name:'Close chat'}).click();
+    if (await quick.isVisible()) await hide.click();
   }
 });
 

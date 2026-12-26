@@ -85,11 +85,10 @@ test('a tap on an NPC attacks nothing and keeps the target', async ({page}) => {
   await page.getByRole('button', {name:'Log in'}).click();
   await page.getByRole('button', {name:/Trinity/}).click();
   await expect(page.locator('.hud')).toBeVisible();
-  await page.locator('.chat-open-btn').tap();
   const chat = page.locator('.quick-chat');
   await chat.getByRole('textbox', {name:'Chat message'}).fill('fixture npc');
   await chat.getByRole('button', {name:'Send message'}).tap();
-  await chat.getByRole('button', {name:'Close chat'}).tap();
+  await page.getByRole('button', {name:'Close chat', exact:true}).tap();
   await expect(chat).toBeHidden();
   /** Taps the middle of the tile below this name. */
   const tapOn = async name => {

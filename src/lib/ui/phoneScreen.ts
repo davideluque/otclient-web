@@ -7,6 +7,7 @@
  * A tile has the same size whether the chat is open, hidden or being written
  * in, so nothing on the map jumps to another size.
  */
+import { isLandscapeLayout } from '../chat/viewportChat';
 import { HALF_H_BOTTOM, HALF_H_TOP } from '../render/region';
 
 /** The joystick and the hotkeys, with the three buttons beside them (ui/phone.css). */
@@ -63,4 +64,38 @@ export function sharePhoneScreen({ width, height, visible, insetTop, insetBottom
   // In the middle of what can be seen, as far as there are rows to show above and below.
   const playerY = clamp((insetTop + worldBottom) / 2, worldBottom - ROWS_BELOW * tile, ROWS_ABOVE * tile);
   return { tile, worldBottom, playerY, chatBottom, strip: !chatOpen && chatBottom - worldBottom >= SMALLEST_STRIP_PX, keyboard };
+}
+
+/** Fired on window when the chat below the world opens or closes, so that the world makes room in the same frame. */
+export const PHONE_CHAT_EVENT = 'jamera:phone-chat';
+let chatOpen = false;
+export const phoneChatOpen = (): boolean => chatOpen;
+export function setPhoneChatOpen(open: boolean): void {
+  if (chatOpen === open) return;
+  chatOpen = open;
+  window.dispatchEvent(new Event(PHONE_CHAT_EVENT));
+}
+
+/** A phone or a small window held upright. A TV and a computer with room have an arrangement of their own. */
+export const isUprightPhone = (): boolean => !document.documentElement.classList.contains('tv-layout') && !isLandscapeLayout();
+
+/** Whole rows of the battle list between the map and the lower end of the world. */
+const ABOVE_BATTLE_PX = 8 + 88 + 12;
+const battleRows = (worldBottom: number, insetTop: number): number => clamp(Math.floor((worldBottom - insetTop - ABOVE_BATTLE_PX - 8) / 44), 1, 5);
+
+let published = '';
+/** Tells the style sheets (ui/phone.css) where the parts begin and end. `top`: a phone can move the page up for its keyboard. */
+export function publishPhoneScreen(screen: PhoneScreen | null, top: number, insetTop: number): void {
+  const key = screen ? [screen.worldBottom, screen.chatBottom, screen.strip, screen.keyboard, chatOpen, top, insetTop].join() : '';
+  if (key === published) return;
+  published = key;
+  const root = document.documentElement;
+  root.classList.toggle('phone-upright', !!screen);
+  root.classList.toggle('phone-strip', !!screen?.strip);
+  root.classList.toggle('phone-typing', !!screen?.keyboard);
+  root.classList.toggle('phone-chat', !!screen && chatOpen);
+  const set = (name: string, value: string | null): void => { if (value === null) root.style.removeProperty(name); else root.style.setProperty(name, value); };
+  set('--world-bottom', screen && `${top + screen.worldBottom}px`);
+  set('--chat-bottom', screen && `${top + screen.chatBottom}px`);
+  set('--rows', screen && String(battleRows(screen.worldBottom, insetTop)));
 }

@@ -107,10 +107,10 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await page.getByRole('button',{name:/Trinity/}).click();
     await page.waitForFunction(() => window.jameraWorld?.tileRevision > 0 && window.jameraPixi?.stage.children.length > 0);
     await page.keyboard.press('Enter');
-    const chat = page.getByRole('dialog',{name:'Quick chat'});
+    const chat = page.locator('.quick-chat');
     await chat.getByRole('textbox',{name:'Chat message'}).fill('fixture inventory');
     await chat.getByRole('button',{name:'Send message'}).click();
-    await chat.getByRole('button',{name:'Close chat'}).click(); // Upright it lies over the menu's button.
+    await page.getByRole('button',{name:'Close chat',exact:true}).click();
 
     const press = locator => touch ? locator.tap() : locator.click();
     await press(page.locator('.game-menu-btn'));

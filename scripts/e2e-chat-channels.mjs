@@ -354,7 +354,7 @@ test.describe('on a phone', () => {
     const errors = watchErrors(page);
     await login76(page);
     await enter76(page);
-    await page.locator('.chat-open-btn').tap();
+    // Upright the chat is open from the start.
     const chat = page.locator('.quick-chat'), message = chat.locator('input'), earlier = chat.locator('.chat-earlier');
     await expect(earlier).toBeHidden();
     for (const text of ['hello there', 'anyone for a hunt?']) {

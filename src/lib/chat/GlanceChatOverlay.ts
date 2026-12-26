@@ -89,6 +89,8 @@ function ensureStyles(): void {
 export interface GlanceChatOverlayOptions {
   chatManager: ChatManager;
   onOpenQuick: () => void;
+  /** The chat button: it closes the quick chat again. Without it the button only opens. */
+  onToggle?: () => void;
   parent?: HTMLElement;
 }
 
@@ -114,7 +116,7 @@ export function createGlanceChatOverlay(opts: GlanceChatOverlayOptions): GlanceC
 
   const openQuick = (): void => opts.onOpenQuick();
   stack.addEventListener('click', openQuick);
-  buttonEl.addEventListener('click', openQuick);
+  buttonEl.addEventListener('click', () => (opts.onToggle ?? openQuick)());
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let shown: readonly ChatMessage[] = [];

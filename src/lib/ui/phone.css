@@ -1,5 +1,5 @@
 /* Where everything stands on a phone (#969). It has the parts of the TV and the computer, with a size and places of its own:
-   the left thumb walks, the right one fights and reaches the three buttons without letting go of the joystick.
+   the left thumb walks and the right one fights. The three buttons are beside the right thumb sideways, and above the joystick upright.
    A TV and a computer with room have .tv-layout and their places in tv/tv.css. */
 html:not(.tv-layout) {
   --button:44px; /* No button for a finger is smaller. */
@@ -34,18 +34,33 @@ html:not(.tv-layout) .skill-pane { top:var(--under-bars); right:auto; transform:
   html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(100vh - var(--under-bars) - var(--game-inset-bottom) - 152px) }
 }
 @media (orientation:portrait) {
-  /* Everything for the right thumb stands above the attack button. */
-  html:not(.tv-layout) { --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px); --above-attack:calc(var(--game-inset-bottom) + 212px);
-    --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - 168px); --glance-bottom:calc(var(--game-inset-bottom) + 196px); --glance-lines:5; --rows:4 }
-  html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:auto; bottom:var(--above-attack) }
-  html:not(.tv-layout) .game-menu-btn { z-index:19 } /* Like the two beside it: under the open chat and its own menu. */
+  /* From top to bottom (ui/phoneScreen.ts): the world, the chat or its last lines, and 212px for both thumbs. */
+  html:not(.tv-layout) { --hud-u:min(.6px,(100vw - var(--hud-left) - var(--corner-right) - var(--map) - 14px) / 510); --map-top:var(--hud-top); --map-room:calc(var(--corner-right) + var(--map) + 8px);
+    --corner-left:max(var(--game-inset-left),8px); --above-joystick:calc(var(--game-inset-bottom) + 160px);
+    --glance-left:var(--hud-left); --glance-width:calc(100vw - var(--glance-left) - var(--corner-right)); --glance-bottom:calc(var(--game-inset-bottom) + 212px); --glance-lines:4 }
+  html:not(.tv-layout) .game-menu-btn, html:not(.tv-layout) .chat-open-btn, html:not(.tv-layout) .menu-quick-btn { top:auto; right:auto; bottom:var(--above-joystick) }
+  html:not(.tv-layout) .game-menu-btn { left:var(--corner-left); z-index:19 } /* Like the two beside it: under its own menu. */
+  html:not(.tv-layout) .menu-quick-btn { left:calc(var(--corner-left) + var(--step)) }
+  html:not(.tv-layout) .chat-open-btn { left:calc(var(--corner-left) + 2*var(--step)) }
   html:not(.tv-layout) .battle-list { top:calc(var(--map-top) + max(var(--map),66px) + 12px); right:var(--corner-right) }
-  html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:29vh }
+  html:not(.tv-layout) .skill-pane { left:var(--hud-left); max-height:calc(var(--world-bottom,40vh) - var(--under-bars) - 8px) }
   html:not(.tv-layout) .game-metrics.simple { top:auto; bottom:calc(4px + var(--game-inset-bottom)) }
 }
-/* Two rows end above the hotkeys on every phone, also with a bar at the bottom of the screen. */
+/* Below the world everything stands on the colour of the panels. */
+html.phone-upright.in-game body::before { content:""; position:fixed; top:var(--world-bottom); right:0; bottom:0; left:0; box-sizing:border-box; background:var(--gp-surface); border-top:2px solid var(--gp-frame) }
+/* The last lines of the chat have their own place there: they cover nothing, so they stay. */
+html.phone-strip .chat-glance-stack.chat-glance-stack { height:calc(var(--chat-bottom) - var(--world-bottom) - 2px); max-height:none; padding:4px 8px; background:none; border:0; opacity:1; visibility:visible }
+/* What the game has to say stands at the lower end of the world: above the lines, if they have to stand there too. */
+html.phone-upright .game-message-overlay { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translate(-50%,-100%) }
+html.phone-upright:not(.phone-strip):not(.phone-chat) .game-message-overlay { top:calc(var(--world-bottom) - 104px) }
+html.phone-upright .controller-r3 { top:calc(var(--world-bottom) - 8px); bottom:auto; transform:translateY(-100%) }
+html.phone-upright .controller-hud-notes { top:calc(var(--world-bottom) - 48px) !important; bottom:auto !important; transform:translateY(-100%) }
+/* The phone's keyboard has the place of the controls. */
+html.phone-typing .joystick, html.phone-typing .touch-hotkeys, html.phone-typing .controller-hud > ul, html.phone-typing .game-menu-btn, html.phone-typing .menu-quick-btn, html.phone-typing .chat-open-btn { visibility:hidden !important }
+/* The narrowest phones: the hotkeys leave room for the three buttons. */
+@media (orientation:portrait) and (max-width:345px) { html:not(.tv-layout) .touch-hotkeys { --pad-u:.565px } }
+/* Sideways two rows end above the hotkeys on every phone, also with a bar at the bottom of the screen. Upright phoneScreen.ts counts them. */
 @media (orientation:landscape) and (min-height:414px) { html:not(.tv-layout) { --rows:3 } }
-@media (orientation:portrait) and (min-height:740px) { html:not(.tv-layout) { --rows:5 } }
 /* The controller's buttons have the right side: the battle list goes to the left, under the bars. */
 html.pad-input:not(.tv-layout) .battle-list { top:var(--under-bars); right:auto; left:var(--hud-left) }
 html.pad-input.skills-open:not(.tv-layout) .battle-list { left:calc(var(--hud-left) + 190*var(--px) + 8px) }

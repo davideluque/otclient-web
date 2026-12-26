@@ -213,7 +213,7 @@ export async function checkLayout(page, info, width, height) {
     }
     if (passive) await menu(label);
     else await page.keyboard.press('Escape');
-    if (settingsTool) await closeSettings();
+    if (settingsTool) { await tap(page,1); await expect(page.locator('.settings-pane')).toBeHidden(); }
   }
   async function fixture(name) {
     await menu('Chat');

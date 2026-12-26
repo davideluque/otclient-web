@@ -33,9 +33,10 @@ sudo sed -i "s|https://game.example|https://$SITE|" /etc/otclient/proxy.env
 sudo bash "$INSTALLER" install "$PACKAGE" "$SUM"
 
 step 'Without the password nothing opens'
-for path in / /jamera.html /assets/860/manifest.json /assets/860/sheet-00000001.png /login /game /ping /signup /playtest; do
+for path in / /jamera.html /assets/860/manifest.json /assets/860/sheet-00000001.png /login /game /ping /signup; do
   is "$path" "$(code "https://$SITE$path")" 401
 done
+is '/playtest, which only takes results' "$(code "https://$SITE/playtest")" 403
 is '/icon-180.png' "$(code "https://$SITE/icon-180.png")" 200
 is '/enter/ with a wrong key' "$(code "https://$SITE/enter/0123456789abcdef0123456789abcdef")" 404
 is 'the page over http' "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1/)" 301

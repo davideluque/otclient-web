@@ -1,7 +1,7 @@
 // #695: the L1 / L2 spell sets on the controller HUD, the one-time tip and Create's pad picture.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {fakeController, openMenu, press, tap, openControls} from './controller-flow.mjs';
+import {fakeController, openHotkeys, press, select, tap} from './controller-flow.mjs';
 
 const L1 = 4, L2 = 6, OPTIONS = 9, CIRCLE = 1, UP = 12;
 // L1 partly filled, L2 full, L1 + L2 empty: every state of a set on one profile.
@@ -49,7 +49,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await page.waitForFunction(() => window.jameraWorld.playerY <= 97);
   await press(page,UP,false);
   await expect(tip).toBeVisible();
-  await expect(tip).toHaveText('Hold L1, L2 or both for more hotkeys. L1 + Create shows all controls.');
+  await expect(tip).toHaveText('Hold L1, L2 or both for more hotkeys. Menu → Hotkeys shows them all.');
   await page.screenshot({path:info.outputPath('rest-tip-' + width + '.png')});
 
   const shot = name => page.screenshot({path:info.outputPath(name + '-' + width + '.png')});
@@ -77,33 +77,15 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await expect(tip).toBeHidden();
   await shot('rest');
 
-  // L1 + Create: the pad picture with all four sets and the sticks.
-  await openControls(page);
-  const layout = page.locator('[data-pad-dialog][aria-label="Controller layout"]');
-  await expect(layout.locator('.pad-map')).toBeVisible();
-  await expect(layout.locator('[data-area="cross"] li')).toHaveText(['·exura','L1exura gran','L2exura vita','L1 + L2—']);
-  await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Interact with tile');
-  // The diagonal lines are not cut off.
-  for (const area of ['dpad','rdir']) {
-    const line = layout.locator('[data-area="'+area+'"] p').last();
-    await expect(line).toContainText('Walk diagonally');
-    expect(await line.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  }
-  // Every card fits on screen without scrolling the dialog.
-  expect(await layout.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
-  await shot('full-layout');
-  await tap(page,CIRCLE);
-  await expect(layout).toHaveCount(0);
-
-  // Settings → Controller shows the tip again; it waits until the menus are closed.
-  await openMenu(page);
-  await page.getByRole('button',{name:'Settings',exact:true}).click();
-  const settings = page.locator('.settings-pane.open');
-  await settings.getByRole('tab',{name:'Controller',exact:true}).click();
-  await settings.getByRole('button',{name:'Show the tips again'}).click();
+  // Hotkeys shows the tip again; it waits until the menus are closed.
+  await openHotkeys(page);
+  const hotkeys = page.locator('.pad-hotkeys');
+  await shot('hotkeys');
+  await select(page,'.pad-hotkeys','Show the tips again');
+  await expect(hotkeys).toContainText('You see the tips while you play');
   await expect(tip).toBeHidden();
   await tap(page,OPTIONS);
-  await expect(settings).toHaveCount(0);
+  await expect(hotkeys).toHaveCount(0);
   // With the Rat still in view, the tip for the first fight comes first.
   await expect(tip).toHaveText(/^(Press R3 to attack the nearest monster|Hold L1, L2 or both for more hotkeys)\./);
   expect(errors).toEqual([]);

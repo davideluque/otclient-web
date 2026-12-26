@@ -7,7 +7,7 @@
 import type { Button } from './mapping';
 
 export type PadFamily = 'playstation' | 'xbox' | 'nintendo' | 'unknown';
-/** The Settings → Controller choice: follow the pad, or force one family. */
+/** The choice in Hotkeys: follow the pad, or force one family. */
 export type FamilyChoice = 'auto' | Exclude<PadFamily, 'unknown'>;
 export const familyChoices: readonly FamilyChoice[] = ['auto', 'playstation', 'xbox', 'nintendo'];
 export const familyChoiceLabels: Record<FamilyChoice, string> = {

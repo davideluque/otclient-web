@@ -18,8 +18,8 @@ const click = (label: string, scope = '.pad-choice') => Array.from(document.quer
 it('asks the vocation once per character, then shows its spells by level and dims those too high', async () => {
   const { openBindings } = await import('../lib/gamepad/editor');
   const words = Array<string>(24).fill('');
-  const editor = openBindings(words, () => {}, false, undefined, undefined, undefined, owner('Healer'));
-  editor.el.querySelector('button')!.click();
+  const editor = openBindings(words, () => {}, { owner: owner('Healer') });
+  editor.el.querySelector<HTMLElement>('.pad-spot')!.click();
   expect(titles()).toEqual(['Knight', 'Paladin', 'Druid', 'Sorcerer', 'Monk', 'No vocation yet']);
   click('Druid');
   const input = (name: PadInput) => editor.el.dispatchEvent(new CustomEvent('pad-input', { cancelable: true, detail: { input: name, repeat: false } }));
@@ -37,7 +37,7 @@ it('asks the vocation once per character, then shows its spells by level and dim
   click('Party Friend', '.pad-names button');
   expect(words[0]).toBe('exura sio "Party Friend"');
   // The next button starts at the group used last, without the question.
-  editor.el.querySelectorAll('button')[1].click();
+  editor.el.querySelectorAll<HTMLElement>('.pad-spot')[1].click();
   expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe('Healing');
   expect(titles()).toContain('Heal Friend');
   editor.close();
@@ -58,8 +58,8 @@ it('marks a hotkey this character cannot use, and keeps it', async () => {
   const me = owner('Fighter');
   saveVocation(me, 'knight');
   const words = ['exura sio "Bob"', 'exori gran', 'exura', 'exevo mort hur', ...Array<string>(20).fill('')];
-  const editor = openBindings(words, () => {}, false, undefined, undefined, undefined, me);
-  const notes = Array.from(editor.el.querySelectorAll('.pad-slots button')).slice(0, 4).map(b => b.querySelector('small')?.textContent);
+  const editor = openBindings(words, () => {}, { owner: me });
+  const notes = Array.from(editor.el.querySelectorAll('.pad-spot')).slice(0, 4).map(b => b.querySelector('small')?.textContent);
   expect(notes[0]).toBe('Other vocation');
   expect(notes[1]).toMatch(/^Level /);
   expect(notes[3]).toBe('Not on this server');

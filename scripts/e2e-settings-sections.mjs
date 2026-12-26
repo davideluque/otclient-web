@@ -1,7 +1,7 @@
 /* global window, document, getComputedStyle, innerWidth, URL */
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
-import {openGroup, fakeController, openMenu, press, select, tap, tapStick, openControls, openPhrases} from './controller-flow.mjs';
+import {openGroup, fakeController, openMenu, press, select, tap, tapStick, openHotkeys, openPhrases} from './controller-flow.mjs';
 
 async function enterGame(page, tv) {
   if (tv) await page.addInitScript(fakeController);
@@ -32,7 +32,7 @@ async function fits(settings) {
   expect(await settings.evaluate(pane => [...pane.querySelectorAll('*')].filter(el => {
     const style = getComputedStyle(el);
     const scrolls = /auto|scroll/.test(style.overflowX + style.overflowY);
-    return scrolls && el.offsetWidth - el.clientWidth > 12 || el.matches('.gp-label,.gp-hints,.gp-list,.gp-tabs button,.pad-map-card li,.pad-map-card p') && el.scrollWidth > el.clientWidth + 1
+    return scrolls && el.offsetWidth - el.clientWidth > 12 || el.matches('.gp-label,.gp-hints,.gp-list,.gp-tabs button') && el.scrollWidth > el.clientWidth + 1
       || el.matches('.gp-button') && el.scrollHeight > el.clientHeight + 1;
   }).map(el => el.className + ': ' + el.textContent))).toEqual([]);
 }
@@ -96,25 +96,6 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,1);
     await expect(page.locator('.action-sheet')).toHaveCount(0);
     await expect(settings).toBeVisible();
-
-    await tap(page,5);
-    await expect(tab(settings,'Controller')).toHaveAttribute('aria-selected','true');
-    await expect(selected(settings)).toContainText('View controls');
-    await expect(settings.locator('.settings-group:visible')).toHaveText(['Controls','Buttons','Troubleshooting']);
-    await tapStick(page,13); await tapStick(page,13);
-    await expect(selected(settings)).toContainText('R3 picks the target');
-    await expect(settings.locator('.settings-help .gp-key')).toHaveText(['R3','L3']);
-    await fits(settings);
-    await page.screenshot({path:info.outputPath('settings-controller-'+width+'.png')});
-    // A list longer than the panel follows the selection and fades where it goes on.
-    const list = settings.locator('.settings-list');
-    await expect(list).toHaveClass(/more-below/);
-    for (let i=0;i<3;i++) await tapStick(page,12);
-    await expect(selected(settings)).toContainText('Forget this controller');
-    await expect(selected(settings)).toBeInViewport({ratio:.97});
-    await expect(list).toHaveClass(/more-above/);
-    await expect(list).not.toHaveClass(/more-below/);
-    await page.screenshot({path:info.outputPath('settings-controller-end-'+width+'.png')});
 
     await tap(page,5);
     await expect(selected(settings)).toContainText('Play music');
@@ -184,14 +165,10 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
 }
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
-  test('the controller alone uses every screen behind Settings at ' + width, async ({page}, info) => {
+  test('the controller alone uses every screen behind Hotkeys at ' + width, async ({page}, info) => {
     test.setTimeout(360_000); // software rendering at 1920 takes over three minutes
     await page.setViewportSize({width,height});
     await enterGame(page,true);
-    const settings = await openWithPad(page);
-    // A mouse left over the list must not explain the rows that scroll under it.
-    await page.mouse.move(width/2,height*.6);
-    await tap(page,5); await tap(page,4);
     const shot = name => page.screenshot({path:info.outputPath(name+'-'+width+'.png')});
     const dialog = name => page.getByRole('dialog',{name,exact:true});
     /** One panel in front, inside the TV's 5% margins, with one line of hints and nothing cut off. */
@@ -210,21 +187,15 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
         .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible').map(el => el.textContent))).toEqual(hints ? [hints] : []);
       return panel;
     };
-    const openRow = async name => {
-      await expect(settings).toBeVisible();
-      for (let i=0; i<12 && !(await selected(settings).textContent()).startsWith(name); i++) await tapStick(page,13);
-      await expect(selected(settings)).toContainText(name);
-      await tap(page,0);
-    };
-    await tap(page,5); await tap(page,5);
-    await openRow('View controls');
-    const controls = await inFront('Controller layout','○Close');
-    await expect(controls).toContainText('With L2 · Walk diagonally');
-    await shot('controls-from-settings');
-    await tap(page,1);
-    await expect(controls).toHaveCount(0);
-    await expect(selected(settings)).toContainText('View controls');
-    await openRow('Calibrate controller');
+    await openHotkeys(page);
+    const HINTS = 'L1L2Hold: other sets○Back✕Change';
+    const editor = await inFront('Hotkeys',HINTS);
+    await shot('spells');
+    await select(page,'.pad-hotkeys','Fix a wrong button');
+    await inFront('Hotkeys','○Back✕Select');
+    await expect(editor.getByRole('heading')).toHaveText('Controller');
+    await shot('trouble');
+    await select(page,'.pad-hotkeys','Calibrate controller');
     await inFront('Calibrate controller',null);
     await expect(dialog('Calibrate controller')).toContainText('Press any button to start');
     await press(page,3); await press(page,3,false);
@@ -239,10 +210,10 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     }
     await press(page,0); await press(page,0,false);
     await expect(dialog('Calibrate controller')).toHaveCount(0);
-    await expect(selected(settings)).toContainText('Calibrate controller');
-    await expect(settings.locator('.settings-help')).toContainText('does the wrong thing');
-    await openRow('Restore standard controls');
-    await openRow('Test buttons');
+    await expect(editor.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
+    await select(page,'.pad-hotkeys','Restore standard controls');
+    await tap(page,1);
+    await select(page,'.pad-hotkeys','Test the buttons');
     await press(page,4); await press(page,15);
     const tester = await inFront('Test buttons','Options○together: Close');
     await expect(tester.locator('.down')).toHaveText(['L1','D-pad right']);
@@ -250,11 +221,10 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await press(page,4,false); await press(page,15,false);
     await press(page,9); await tap(page,1); await press(page,9,false);
     await expect(tester).toHaveCount(0);
-    await expect(settings.locator('.settings-help')).toContainText('See if every button works');
-    await openRow('Edit hotkeys');
-    const editor = await inFront('Hotkeys','○Back✕Select');
-    await shot('spells');
-    await select(page,'[data-pad-dialog]','L1 ✕: Empty');
+    await expect(editor.getByRole('button',{name:'Test the buttons'})).toBeFocused();
+    await press(page,4);
+    await select(page,'[data-pad-dialog]','L1 + ✕: Empty');
+    await press(page,4,false);
     await expect(editor.getByRole('heading')).toHaveText('Hotkey for L1 + ✕');
     await openGroup(page,'Conjure');
     for (let i=0;i<8;i++) await tapStick(page,13);
@@ -262,18 +232,13 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await inFront('Hotkeys','L1R1Group○Back✕Select');
     await shot('spell-picker');
     await tap(page,1);
-    await select(page,'[data-pad-dialog]','Sticks and touchpad');
+    await press(page,4); await press(page,4,false); // The changed set stays until another one was held.
+    await select(page,'[data-pad-dialog]','Right stick: Look around');
     await inFront('Hotkeys','○Back✕Select');
     await shot('stick-bindings');
     await tap(page,1); await tap(page,1);
-    await expect(selected(settings)).toContainText('Edit hotkeys');
-    await tap(page,1);
-    await expect(settings).toBeHidden();
+    await expect(editor).toHaveCount(0);
 
-    await openControls(page);
-    await inFront('Controller layout','○Close');
-    await shot('layout');
-    await tap(page,8);
     await openPhrases(page);
     await inFront('Quick phrases','○Back✕Select');
     await shot('phrases');
@@ -297,13 +262,13 @@ test('a lost controller leaves Settings on a setting that still exists', async (
   await page.setViewportSize({width:1280,height:720});
   await enterGame(page,true);
   const settings = await openWithPad(page);
-  await tap(page,5); await tap(page,5);
-  await expect(tab(settings,'Controller')).toHaveAttribute('aria-selected','true');
+  await expect(selected(settings)).toContainText('Fighting style'); // Only there while a controller plays.
   await page.evaluate(() => { window.testPad.connected = false; });
   const recover = page.getByRole('button',{name:'Continue without controller'});
   await expect(recover).toBeFocused();
   await recover.click();
-  await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
+  await expect(selected(settings)).toHaveCount(1);
+  await expect(selected(settings)).toBeVisible();
   const first = await selected(settings).innerText();
   await page.keyboard.press('ArrowDown'); // the remote goes on from there
   await expect(selected(settings)).not.toHaveText(first);
@@ -318,7 +283,7 @@ test('every explanation fits its two lines on the TV and at each interface size'
   for (const size of ['tv','small','medium','large']) {
     await page.evaluate(size => { if (size !== 'tv') document.documentElement.dataset.uiSize = size; }, size);
     const seen = new Set();
-    for (const section of ['Combat','Display','Controller','Sound','Advanced']) {
+    for (const section of ['Combat','Display','Sound','Advanced']) {
       await expect(tab(settings,section)).toHaveAttribute('aria-selected','true');
       const rows = await settings.locator('.settings-row:visible').count();
       for (let i=0;i<rows;i++) {
@@ -326,12 +291,12 @@ test('every explanation fits its two lines on the TV and at each interface size'
           name:document.querySelector('.settings-row.selected .gp-label').textContent}));
         expect.soft(over, size + ': ' + text).toBeLessThanOrEqual(1);
         if (text) seen.add(name);
-        if (name === 'R3 picks the target') await page.screenshot({path:info.outputPath('help-'+size+'.png')});
+        if (name === 'Fighting style') await page.screenshot({path:info.outputPath('help-'+size+'.png')});
         await tapStick(page,13);
       }
       await tap(page,5);
     }
-    expect(seen.size).toBeGreaterThan(12);
+    expect(seen.size).toBeGreaterThan(8);
   }
 });
 
@@ -348,7 +313,7 @@ test('a pad calibrated without shoulder buttons reaches every section with the D
   await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
   await tapStick(page,12);
   await expect(tab(settings,'Combat')).toBeFocused();
-  for (const name of ['Display','Controller']) { await tapStick(page,15); await expect(tab(settings,name)).toBeFocused(); }
+  for (const name of ['Display','Sound']) { await tapStick(page,15); await expect(tab(settings,name)).toBeFocused(); }
   await tapStick(page,13);
   await expect(selected(settings).locator(':focus')).toHaveCount(1);
   await settings.locator('.gp-hints').getByText('Back').click(); // The TV remote's pointer presses the hint.
@@ -408,7 +373,7 @@ for (const width of [390,320]) {
     await tap(page,1);
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Hotkeys');
-    const slot = page.locator('.pad-slots .gp-button').first();
+    const slot = page.locator('.pad-spot').first();
     await expect(slot).toBeVisible();
     expect((await slot.boundingBox()).width).toBeGreaterThan(75);
     await page.screenshot({path:info.outputPath('spells-pad-'+width+'.png')});

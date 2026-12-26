@@ -154,7 +154,7 @@ Spell buttons keep casting while the NPC prompt is shown.
 
 The latest chat lines stay at the bottom left while you play: at most seven rows, above what R3 does. Lines that need more than four rows are shortened there; the full chat has them whole. **Settings → Display → Keep chat in view** turns this off: the lines then fade eight seconds after the last one.
 
-**Chat** in the game menu opens the full chat. Its channels and private chats are tabs at the top. The open one is pressed in, with a yellow line; a number on a tab counts what was said there since you last looked.
+**Chat** in the game menu opens the full chat. **Default** has what players say around you and private messages, **Server Log** everything the server tells you (hits, loot, levels), and **NPCs** your talk with them; it comes with their first line. Channels and private chats are tabs beside these. The open one is pressed in, with a yellow line; a number on a tab counts what was said there since you last looked.
 
 | In the full chat | Does |
 |---|---|
@@ -162,7 +162,7 @@ The latest chat lines stay at the bottom left while you play: at most seven rows
 | ✕ | Selects: a tab, the message field (opens the keyboard), Send |
 | R2 | Sends the text in the message field, from anywhere in the chat and from the keyboard. Does nothing when the field is empty |
 | ○ on the keyboard | Closes it. The text stays in the field, as with Done. Every tab keeps its own text until you send or delete it, or close the game |
-| △ on the tabs | Closes that channel or private chat. Default always stays |
+| △ on the tabs | Closes that channel or private chat. Default and Server Log always stay |
 | □, or ✕ on **+** | Asks for a player's name and starts a private chat with them |
 | ✕ on a word above the letters | Where you say something, the keyboard starts with quick words (hi, bye, yes, no, thanks, ? …) and your saved phrases. ✕ adds one to the line |
 | ✕ on **#** | Lists every channel, to open one or open a closed one again |

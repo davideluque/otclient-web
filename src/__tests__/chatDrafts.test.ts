@@ -101,21 +101,21 @@ describe('writing in the chat with a controller (#901)', () => {
 describe('a draft for each tab (#901)', () => {
   it('comes back with its tab, and after closing the chat, until it is sent', () => {
     type('half a sen');
-    pad('r1');
+    pad('r1'); pad('r1'); // Past the Server Log.
     expect(field().value).toBe('');
     type('selling a sword');
-    pad('l1');
+    pad('l1'); pad('l1');
     expect(field().value).toBe('half a sen');
     view.close(); view.open();
     expect(field().value).toBe('half a sen');
-    pad('r1'); pad('r2');
+    pad('r1'); pad('r1'); pad('r2');
     expect(said).toEqual(['5: selling a sword']);
     pad('l1'); pad('r1');
     expect(field().value).toBe('');
   });
 
   it('is never said somewhere else when its tab goes away', () => {
-    pad('r1');
+    pad('r1'); pad('r1');
     write();
     key('p').click(); key('s').click();
     manager.removeChannel(5); // The server closes the channel.

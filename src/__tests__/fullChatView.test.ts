@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFullChatView } from '../lib/chat/FullChatView';
-import { ChatManager } from '../lib/chat/ChatManager';
+import { ChatManager, SERVER_LOG_CHANNEL_ID } from '../lib/chat/ChatManager';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 
 afterEach(() => document.body.replaceChildren());
@@ -64,7 +64,7 @@ describe('createFullChatView', () => {
 
     pad('l1'); // The first one: nothing before it.
     expect(manager.activeChannelId).toBe(0);
-    pad('r1');
+    pad('r1'); pad('r1'); // Past the Server Log.
     expect(manager.activeChannelId).toBe(5);
 
     pad('triangle'); // Not on the tabs.
@@ -76,6 +76,8 @@ describe('createFullChatView', () => {
     expect(close).toHaveBeenCalledWith(6);
     expect(document.activeElement).toBe(tab(0));
     pad('triangle'); // Default stays.
+    pad('r1'); pad('triangle'); // So does the Server Log.
+    expect(manager.activeChannelId).toBe(SERVER_LOG_CHANNEL_ID);
     expect(close).toHaveBeenCalledTimes(1);
 
     pad('square');
@@ -102,9 +104,9 @@ describe('createFullChatView', () => {
     const card = document.querySelector('.full-chat-card')!;
     document.querySelector<HTMLElement>('[data-channel-id="0"]')!.focus();
     const seen = [];
-    for (const button of ['r1', 'r1', 'r1', 'r1', 'l1', 'l1', 'l1', 'l1']) { pad(button); seen.push([at(), manager.activeChannelId]); }
-    expect(seen).toEqual([['Trade', 5], ['New private chat', 5], ['Channels', 5], ['Channels', 5],
-      ['New private chat', 5], ['Trade', 5], ['Default', 0], ['Default', 0]]);
+    for (const button of ['r1', 'r1', 'r1', 'r1', 'r1', 'l1', 'l1', 'l1', 'l1', 'l1']) { pad(button); seen.push([at(), manager.activeChannelId]); }
+    expect(seen).toEqual([['Server Log', SERVER_LOG_CHANNEL_ID], ['Trade', 5], ['New private chat', 5], ['Channels', 5], ['Channels', 5],
+      ['New private chat', 5], ['Trade', 5], ['Server Log', SERVER_LOG_CHANNEL_ID], ['Default', 0], ['Default', 0]]);
     expect(card.classList.contains('naming')).toBe(false);
     expect(document.querySelector('.chat-channel-picker')).toBeNull();
     // The open tab stays marked while + is only selected; the D-pad may have come here from any tab.
@@ -134,11 +136,11 @@ describe('createFullChatView', () => {
     say({ messageType: 'channel', channelId: 5 });
     say({ senderName: 'Bob', messageType: 'privateFrom' });
     say({});
-    expect(unread()).toEqual([['Default', undefined], ['Trade', '2'], ['Bob', '1']]);
+    expect(unread()).toEqual([['Default', undefined], ['Server Log', undefined], ['Trade', '2'], ['Bob', '1']]);
     document.querySelector<HTMLElement>('[data-channel-id="5"]')!.click();
     say({ system: true });
     say({});
-    expect(unread()).toEqual([['Default', '1'], ['Trade', undefined], ['Bob', '1']]);
+    expect(unread()).toEqual([['Default', '1'], ['Server Log', undefined], ['Trade', undefined], ['Bob', '1']]);
     view.destroy();
   });
   it('leaves an NPC\'s answers, already shown in its own panel, out of the count on Default', () => {

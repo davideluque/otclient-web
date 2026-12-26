@@ -1,4 +1,4 @@
-import { DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
+import { GUILD_CHANNEL_TAB_ID, isLocalChannel, type ChatManager } from './ChatManager';
 import type { GameProtocol } from '../net/common/types';
 import type { OutputPacket } from '../net/common/OutputPacket';
 import { buildMessageRow, makeSpan } from './chatDom';
@@ -194,16 +194,13 @@ export function submitChatInput(
   const recipient = chatManager.activeChannel?.privateWith;
   const packet = parseCommand(text, chatManager.activeChannelId, protocol, recipient);
   if (!packet) return;
-  const aloud = recipient === undefined && isLocalTab(chatManager.activeChannelId) && !text.trimStart().startsWith('/');
+  const aloud = recipient === undefined && isLocalChannel(chatManager.activeChannelId) && !text.trimStart().startsWith('/');
   if (aloud) sayAloud(chatManager, protocol, sendPacket, text.trimStart());
   else sendPacket(packet);
   if (recipient !== undefined && !text.trimStart().startsWith('/')) {
     chatManager.recordOwnPrivateMessage(recipient, text);
   }
 }
-
-/** What is said in this tab is said on the spot. */
-const isLocalTab = (channelId: number): boolean => channelId === DEFAULT_CHANNEL_ID || channelId === PLAYTEST_CHANNEL_ID;
 
 /**
  * Says it to everybody around, NPCs included. To them first: an NPC greeted
@@ -269,7 +266,7 @@ export function parseCommand(
   if (privateRecipient !== undefined) {
     return protocol.chat.buildPrivateMessage(privateRecipient, text);
   }
-  if (isLocalTab(activeChannelId)) {
+  if (isLocalChannel(activeChannelId)) {
     return protocol.chat.buildSay(text);
   }
   const channelId = activeChannelId === GUILD_CHANNEL_TAB_ID ? protocol.chat.guildChannelId : activeChannelId;

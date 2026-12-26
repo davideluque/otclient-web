@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindChat } from '../lib/jamera/chatBinding';
 import { ChannelListRequests } from '../lib/chat/channelListRequests';
-import { ChatManager, DEFAULT_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, OWN_PRIVATE_SENDER } from '../lib/chat/ChatManager';
+import { ChatManager, DEFAULT_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, GUILD_CHANNEL_TAB_ID, OWN_PRIVATE_SENDER } from '../lib/chat/ChatManager';
 import { parseCommand } from '../lib/chat/ChatUI';
 import { GameProtocol as GameProtocol76 } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as GameProtocol86 } from '../lib/net/8.6/GameProtocol';
@@ -329,7 +329,7 @@ describe('login channel joins', () => {
     const { client, dispatcher, sent } = makeClient(protocol);
     const binding = bindChat(client);
     expect(sent).toEqual([[0x98, 4, 0], [0x98, 5, 0], [0x98, 7, 0]]);
-    expect(binding.manager.channelList.map((c) => c.id)).toEqual([DEFAULT_CHANNEL_ID]);
+    expect(binding.manager.channelList.map((c) => c.id)).toEqual([DEFAULT_CHANNEL_ID, SERVER_LOG_CHANNEL_ID]);
     dispatcher.dispatch(serverPacket((o) => { o.addU8(0xac); o.addU16(4); o.addString('Game-Chat'); }));
     expect(binding.manager.getChannel(4)?.name).toBe('Game-Chat');
     // Trade (5) was refused: no 0xAC, so no dead tab.

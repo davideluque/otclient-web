@@ -1,6 +1,6 @@
 import { keyBadge, onPadChange, padHas, padInput, padUsed, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import { buildMessageRow, makeSpan } from './chatDom';
-import { DEFAULT_CHANNEL_ID, PLAYTEST_CHANNEL_ID, type ChatManager } from './ChatManager';
+import { isLocalChannel, NPC_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
 import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
@@ -186,7 +186,7 @@ export function createFullChatView(
   // Done on the controller's keyboard starts the chat. The browser's own change event may only mean that the field was left.
   nameEl.addEventListener('change', (e) => { if (!e.isTrusted) startPrivate(); });
 
-  const closable = (id: number): boolean => !!actions && id !== DEFAULT_CHANNEL_ID && id !== PLAYTEST_CHANNEL_ID;
+  const closable = (id: number): boolean => !!actions && (!isLocalChannel(id) || id === NPC_CHANNEL_ID);
   const focusedTab = (): number | null => {
     const id = tabsEl.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.channelId : undefined;
     return id === undefined ? null : Number(id);

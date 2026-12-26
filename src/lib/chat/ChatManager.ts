@@ -42,10 +42,17 @@ const MAX_MESSAGES_PER_CHANNEL = 200;
 const DUPLICATE_SPEECH_MS = 250;
 
 /**
- * The client-local Default tab: local speech, private messages, server
- * text and anything without a known channel land here.
+ * The client-local Default tab: what players say here, private messages
+ * and anything without a known channel land here.
  */
 export const DEFAULT_CHANNEL_ID = 0;
+/**
+ * Two more client-local tabs, as in Tibia: everything the server says, and the
+ * talk with NPCs, which comes with its first line. Above every id a server can
+ * send (U16) and the private tabs.
+ */
+export const SERVER_LOG_CHANNEL_ID = 0x7ffe0001;
+export const NPC_CHANNEL_ID = 0x7ffe0002;
 
 /**
  * Local-only chat tab id (the playtest checklist), far from any server
@@ -65,6 +72,11 @@ const FIRST_PRIVATE_CHANNEL_ID = 0x10000;
  * is the client-local Default tab here, so the binding maps it both ways.
  */
 export const GUILD_CHANNEL_TAB_ID = 0x7fff0000;
+
+/** The client's own tabs: what is typed there is said on the spot, and the server knows nothing of them. */
+export function isLocalChannel(id: number): boolean {
+  return id === DEFAULT_CHANNEL_ID || id === SERVER_LOG_CHANNEL_ID || id === NPC_CHANNEL_ID || id === PLAYTEST_CHANNEL_ID;
+}
 
 /** Sender shown on the player's own lines in a private tab. */
 export const OWN_PRIVATE_SENDER = 'You';
@@ -86,11 +98,13 @@ export class ChatManager {
   private quiet: { names: string[]; until: number } | null = null;
   private scrollPositions = new Map<string, number>();
   private localCommand: ((text: string) => boolean) | null = null;
+  private lastOrder = 0;
   private nextPrivateChannelId = FIRST_PRIVATE_CHANNEL_ID;
 
   /** `publicChannels`: server tabs shown after Default (GameProtocol.chat.publicChannels). */
   constructor(publicChannels: readonly ChatChannelInfo[] = []) {
     this.addChannel(DEFAULT_CHANNEL_ID, 'Default');
+    this.addChannel(SERVER_LOG_CHANNEL_ID, 'Server Log');
     for (const channel of publicChannels) {
       this.addChannel(channel.id, channel.name);
     }
@@ -232,13 +246,13 @@ export class ChatManager {
   }
 
   /**
-   * Whether `id` is a channel the server knows: not Default, the local
-   * playtest tab, or a private conversation. Only these are left with a
+   * Whether `id` is a channel the server knows: not one of the client's
+   * own tabs, or a private conversation. Only these are left with a
    * close-channel packet.
    */
   isServerChannel(id: number): boolean {
     const channel = this.channels.get(id);
-    return channel !== undefined && id !== DEFAULT_CHANNEL_ID && id !== PLAYTEST_CHANNEL_ID
+    return channel !== undefined && !isLocalChannel(id)
       && channel.privateWith === undefined;
   }
 
@@ -249,7 +263,20 @@ export class ChatManager {
   recordOwnPrivateMessage(recipientName: string, text: string): void {
     const channel = this.channels.get(this.openPrivateChannel(recipientName));
     if (!channel) return;
-    const msg: ChatMessage = { senderName: OWN_PRIVATE_SENDER, messageType: 'privateTo', text, timestamp: Date.now() };
+    this.recordOwn(channel, { messageType: 'privateTo', text });
+  }
+
+  /**
+   * The player's words to an NPC alone, which no server sends back. The conversation
+   * they belong to is on the screen already.
+   */
+  recordOwnToNpc(text: string): void {
+    this.addChannel(NPC_CHANNEL_ID, 'NPCs');
+    this.recordOwn(this.channels.get(NPC_CHANNEL_ID)!, { messageType: 'say', text, inPreview: false });
+  }
+
+  private recordOwn(channel: Channel, line: Pick<ChatMessage, 'messageType' | 'text' | 'inPreview'>): void {
+    const msg: ChatMessage = { senderName: OWN_PRIVATE_SENDER, timestamp: Date.now(), order: ++this.lastOrder, own: true, ...line };
     this.appendMessage(channel, msg);
     for (const listener of this.messageListeners) listener(msg);
   }
@@ -306,16 +333,19 @@ export class ChatManager {
 
   handleMessage(msg: ChatMessage): void {
     if (this.isDuplicateSpeech(msg)) return;
+    msg.order = ++this.lastOrder;
     const quiet = !!msg.position && !!this.quiet && Date.now() < this.quiet.until && this.quiet.names.includes(msg.senderName);
     if (quiet || msg.onMapOnly) msg.inPreview = false;
     const channelId = this.channelIdForMessage(msg);
     this.ensureChannelForMessage(msg, channelId);
+    if (channelId === NPC_CHANNEL_ID || msg.toNpc) this.addChannel(NPC_CHANNEL_ID, 'NPCs');
     const channel = this.channels.get(channelId);
 
     if (channel && !msg.onMapOnly) {
       this.appendMessage(channel, msg);
       if (!this.isIncomingPrivate(msg)) this.countUnread(channel, msg); // Counted in its own tab.
     }
+    if (msg.toNpc && channelId !== NPC_CHANNEL_ID) this.appendMessage(this.channels.get(NPC_CHANNEL_ID)!, msg);
     // Incoming private messages also open (or fill) the sender's tab; they
     // stay in Default too, so the glance overlay keeps showing them.
     if (this.isIncomingPrivate(msg)) {
@@ -352,6 +382,8 @@ export class ChatManager {
   }
 
   private channelIdForMessage(msg: ChatMessage): number {
+    if (msg.system) return SERVER_LOG_CHANNEL_ID;
+    if (msg.fromNpc) return NPC_CHANNEL_ID;
     if (msg.channelId !== undefined && this.channels.has(msg.channelId)) {
       return msg.channelId;
     }
@@ -382,7 +414,7 @@ export class ChatManager {
    * and a line kept out of the preview was shown elsewhere.
    */
   private countUnread(channel: Channel, msg: ChatMessage): void {
-    if (channel.id !== this._activeChannelId && !msg.system && msg.inPreview !== false) channel.unread += 1;
+    if (channel.id !== this._activeChannelId && !msg.system && !msg.own && msg.inPreview !== false) channel.unread += 1;
   }
 
   private ensureChannelForMessage(msg: ChatMessage, channelId: number): void {

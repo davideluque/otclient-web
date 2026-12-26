@@ -107,7 +107,11 @@ test('8.60: TFS channels open from the list instead of 7.6 tabs', async ({ page 
   const errors = watchErrors(page);
   await login860(page);
   await openFullChat(page);
-  await expect(page.locator('.full-chat-tabs button')).toHaveText(['Default']);
+  await expect(page.locator('.full-chat-tabs button')).toHaveText(['Default', 'Server Log']);
+  await page.locator('.full-chat-tabs').getByRole('button', { name: 'Server Log' }).click();
+  await expect(page.locator('.full-chat-messages')).toContainText('Welcome to the 8.60 mock server.');
+  await page.locator('.full-chat-tabs').getByRole('button', { name: 'Default' }).click();
+  await expect(page.locator('.full-chat-messages')).not.toContainText('Welcome to the 8.60 mock server.');
 
   await joinTalkLeave(page, ['World Chat', 'English Chat', 'Advertising', 'Help'], 'World Chat');
   await privateConversation(page);
@@ -157,6 +161,9 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await select(page, '.game-menu-pane.open', 'Chat');
     await expect(active).toBeFocused(); // The controller begins on the tabs.
     await expect(hints).toHaveText('□Private chat○Back✕Select');
+    await tap(page, 5);
+    await expect(active).toHaveText('Server Log');
+    await expect(hints).not.toContainText('Close channel'); // It always stays, as Default does.
     await tap(page, 5);
     await expect(active).toHaveText('Game-Chat');
     await expect(active).toBeFocused();

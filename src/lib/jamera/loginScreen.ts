@@ -382,6 +382,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   /** The player's last sign of life outside the game: logging in, a retry, or returning to the page. */
   let presentAt = Date.now();
   let lossReason = '';
+  /** What is tried again: a game that was running, or a login that never got that far. */
+  let hadGame = false;
   let panelShownAt = 0;
   const reconnector = createReconnector({
     attempt: reconnect,
@@ -510,6 +512,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       opts.onLeaveGame?.(reconnecting);
       if (reconnecting) {
         lossReason = client.failure?.text ?? 'The connection to the server was lost.';
+        hadGame = true;
         reconnector.lost();
       } else {
         forgetSelection();
@@ -523,6 +526,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         forgetSelection();
         retypePassword = true;
       }
+      else if (failure?.turnedAway && !hadGame) forgetSelection();
       else {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         reconnector.failed(failure?.refusal);
@@ -530,11 +534,12 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     } else if (state === 'disconnected' && (lastState === 'logging_in' || lastState === 'entering_game' && selectedCharacter) && !cancelled) {
       // The server is off or restarting: it is tried again until it answers. A refusal needs the player.
       const failure = client.failure;
-      if (failure?.refusal === undefined || failure.refusal === 'later') {
+      if (failure?.refusal === undefined || failure.refusal === 'later' && !failure.turnedAway) {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         clearError(ui);
+        hadGame = false;
         reconnector.lost();
-      } else if (lastState === 'logging_in') retypePassword = true;
+      } else if (lastState === 'logging_in' && !failure.turnedAway) retypePassword = true;
     }
     lastState = state;
     draw();
@@ -772,7 +777,7 @@ function reconnectText(status: ReconnectStatus, reason: string, character: strin
   const back = `Choose Reconnect to go back to ${character}, or Return to login.`;
   if (status.phase === 'stopped') {
     const progress = status.stopped === 'away' ? 'You were away for a while, so the game did not reconnect by itself.'
-      : status.stopped === 'blocked' ? 'Wait a few minutes before you try again.' : 'Could not reconnect.';
+      : status.stopped === 'blocked' ? 'The game does not try again by itself.' : 'Could not reconnect.';
     return { title, reason: offline ? OFFLINE : reason, progress, hint: back, button: 'Reconnect' };
   }
   const progress = status.phase === 'waiting' && status.seconds > 0

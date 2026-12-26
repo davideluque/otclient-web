@@ -97,6 +97,25 @@ test('8.60: a refused account name shows the server message', async ({ page }) =
   await expect(page.getByText('Account name or password is not correct.')).toBeVisible();
 });
 
+for (const { version, account, message } of [
+  { version: '860-canary', account: 'canary-refused', message: 'Username or password is not correct.' },
+  { version: '860', account: 'blocked', message: 'Too many failed login attempts. Please try again later. Wait about 5 minutes.' },
+]) {
+  test(`${version}: "${message}" stays on the form without another try`, async ({ page }) => {
+    let logins = 0;
+    page.on('websocket', (socket) => { if (new URL(socket.url()).pathname === '/login') logins++; });
+    await page.goto(`/jamera.html?version=${version}&autologin=0&telemetry=0&proxy=${PROXY_860}`);
+    await page.getByLabel('Account name', { exact: true }).fill(account);
+    await page.getByLabel('Password', { exact: true }).fill('secret');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByText(message, { exact: true })).toBeVisible();
+    await page.waitForTimeout(3000); // After a lost connection the next tries start at once and after a second.
+    await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cannot reach the server')).toBeHidden();
+    expect(logins).toBe(1);
+  });
+}
+
 test('8.60: invite, share experience as leader, and leave from the Battle list', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

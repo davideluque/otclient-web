@@ -41,6 +41,10 @@ export const RSA_BLOCK = 128;
 export const CHARACTER = 'Trinity';
 /** Account name the login server refuses, for error-path tests. */
 const REFUSED_ACCOUNT = 'refused';
+/** The same as Canary words it, with its own opcode (its ProtocolLogin::disconnectClient). */
+const CANARY_REFUSED_ACCOUNT = 'canary-refused';
+/** Account name with too many failed logins (LoginAttemptLimiter). */
+const BLOCKED_ACCOUNT = 'blocked';
 
 export type Key = [number, number, number, number];
 
@@ -244,6 +248,10 @@ export function handleLogin(socket: net.Socket, frame: Buffer, gamePort: number)
     w.u8(0x0a).str(`Only clients with protocol ${CLIENT_VERSION} allowed!`);
   } else if (account === REFUSED_ACCOUNT || !password) {
     w.u8(0x0a).str('Account name or password is not correct.');
+  } else if (account === CANARY_REFUSED_ACCOUNT) {
+    w.u8(0x0b).str('Username or password is not correct.');
+  } else if (account === BLOCKED_ACCOUNT) {
+    w.u8(0x0a).str('Too many failed login attempts. Please try again later.');
   } else {
     w.u8(0x14).str('1\nWelcome to the 8.60 mock server.');
     w.u8(0x64).u8(1);

@@ -1,0 +1,75 @@
+import {expect,test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+
+test.use({hasTouch:true,isMobile:true,viewport:{width:844,height:390}});
+
+async function play(page) {
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).tap();
+  await page.getByRole('button',{name:/Trinity/}).tap();
+  await page.waitForFunction(() => window.jameraWorld?.playerCreatureId && !document.querySelector('.login-backdrop'));
+}
+const openSettings = async page => {
+  await page.locator('.game-menu-btn').tap();
+  await page.getByRole('button',{name:'Settings',exact:true}).tap();
+};
+
+test('on a phone everything has its own place, and every button is big enough for a finger',async({page}) => {
+  await play(page);
+  if (!await page.locator('.battle-list').isVisible()) {
+    await page.locator('.game-menu-btn').tap();
+    await page.getByRole('button',{name:'Battle',exact:true}).tap();
+  }
+  await expect(page.locator('.battle-list .entry').first()).toBeVisible();
+  // Left, right, top, bottom: what an iPhone, and an Android phone with a camera in the screen, keep free.
+  const none = [0,0,0,0], iPhone = [47,47,0,21], upright = [0,0,47,34];
+  const looks = [[844,390,none],[667,375,none],[640,360,none],[390,844,none],[360,640,none],
+    [844,390,iPhone],[812,375,iPhone],[780,360,[32,0,0,0]],[390,844,upright],[375,812,upright],[360,780,[0,0,32,0]]];
+  for (const [width,height,kept] of looks) {
+    await page.setViewportSize({width,height});
+    const found = await page.evaluate(([left,right,top,bottom]) => {
+      const free = {left,right,top,bottom};
+      for (const side in free) document.documentElement.style.setProperty('--game-inset-' + side,free[side] + 'px','important');
+      // The longest numbers a player gets to see for a long time.
+      document.querySelector('.hud .hp .num').firstChild.textContent = '4850';
+      document.querySelector('.hud .hp .num small').textContent = '/ 4850';
+      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.spell-bar .anchor'};
+      const spells = [...document.querySelectorAll('.spell-bar button:not(.anchor)')];
+      const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
+        .map(([name,el]) => ({name,box:el?.getBoundingClientRect(),round:/spell|attack/.test(name)}));
+      const problems = [];
+      for (const {name,box} of boxes) {
+        if (!box?.width) { problems.push(name + ' is missing'); continue; }
+        if (box.left < free.left || box.top < free.top || box.right > innerWidth - free.right || box.bottom > innerHeight - free.bottom) problems.push(name + ' sticks out');
+        if (/menu|chat|bag|joystick|attack|spell/.test(name) && Math.min(box.width,box.height) < 44) problems.push(name + ' is too small');
+      }
+      for (const [i,a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+        if (!a.box?.width || !b.box?.width || a.name === 'bars' && b.name === 'numbers') continue;
+        const over = a.box.left < b.box.right && b.box.left < a.box.right && a.box.top < b.box.bottom && b.box.top < a.box.bottom;
+        const apart = a.round && b.round && Math.hypot(a.box.x + a.box.width/2 - b.box.x - b.box.width/2,a.box.y + a.box.height/2 - b.box.y - b.box.height/2) >= (a.box.width + b.box.width)/2;
+        if (over && !apart) problems.push(a.name + ' covers ' + b.name);
+      }
+      const list = document.querySelector('.battle-list'), row = list.querySelector('.entry').getBoundingClientRect().height;
+      if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
+      return problems;
+    },kept);
+    expect(found,`${width}x${height}, kept free: ${kept}`).toEqual([]);
+  }
+});
+
+test('on a phone the fighting style, chasing and secure mode are in Settings, as on the TV',async({page}) => {
+  await play(page);
+  await expect(page.locator('.combat-modes')).toBeHidden();
+  await openSettings(page);
+  await page.getByRole('tab',{name:'Combat'}).tap();
+  const secure = page.getByRole('switch',{name:'Secure mode',exact:true});
+  await expect(secure).toHaveAttribute('aria-checked','true');
+  await secure.tap();
+  await expect(secure).toHaveAttribute('aria-checked','false');
+  await page.getByRole('switch',{name:'Chase opponent',exact:true}).tap();
+  await expect(page.getByText('Fighting style',{exact:true})).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true});
+});

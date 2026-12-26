@@ -1,3 +1,4 @@
+import { isBigScreen } from '../screenLayout';
 import '../ui/gamePanel.css';
 import { createIcon } from '../ui/icon';
 import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID, type Channel, type ChatManager } from './ChatManager';
@@ -23,13 +24,18 @@ const CONVERSATION_MS = 60_000;
 
 const FADES_KEY = 'jamera.chat.fades';
 const root = document.documentElement;
-/** Settings → Display → Keep chat in view (#808). */
-export const chatStaysInView = (): boolean => !root.classList.contains('chat-fades');
-export function keepChatInView(on: boolean): void {
-  root.classList.toggle('chat-fades', !on);
-  try { localStorage.setItem(FADES_KEY, on ? 'off' : 'on'); } catch { /* Session only. */ }
+/** Settings → Display → Keep chat in view (#808). Until the player chooses, a big screen keeps it and a phone, where it covers the game, does not. */
+export const chatStaysInView = (): boolean => root.classList.contains('chat-stays') || !root.classList.contains('chat-fades') && isBigScreen();
+function choose(fades: string | null): void {
+  root.classList.toggle('chat-fades', fades === 'on');
+  root.classList.toggle('chat-stays', fades === 'off');
 }
-try { root.classList.toggle('chat-fades', localStorage.getItem(FADES_KEY) === 'on'); } catch { /* Storage is optional. */ }
+export function keepChatInView(on: boolean): void {
+  const fades = on ? 'off' : 'on';
+  choose(fades);
+  try { localStorage.setItem(FADES_KEY, fades); } catch { /* Session only. */ }
+}
+try { choose(localStorage.getItem(FADES_KEY)); } catch { /* Storage is optional. */ }
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -51,7 +57,7 @@ function ensureStyles(): void {
     .chat-glance-stack:empty { display: none; }
     /* Play goes on under a panel, but its lines would stick out from behind it. */
     .tv-modal-open.tv-layout .chat-glance-stack { visibility: hidden; }
-    .chat-fades .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
+    .chat-fades .chat-glance-stack.idle, html:not(.tv-layout):not(.chat-stays) .chat-glance-stack.idle { opacity: 0; visibility: hidden; transition: opacity .8s, visibility 0s .8s; }
     /* Quick phrases: read what the others say while you answer. */
     .tv-modal-open.tv-layout.phrases-open .chat-glance-stack.chat-glance-stack { opacity: 1; visibility: visible; transition: none; }
     .chat-glance-stack > * + * { margin-bottom: calc(4 * var(--gp-u)); }

@@ -691,14 +691,14 @@ const login = mountLoginScreen(root, {
         {kind:'action' as const, group:'Troubleshooting', label:'Forget this controller',hint:'Removes everything saved for it.',
           run:()=>controller?.forgetCurrent()},
       ].map(entry => ({...entry, section:'Controller' as const, visible:()=>!!controller?.hasDevice})),
-      // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
+      // The combat bar is hidden on a phone, and while a controller drives the big-screen layout (TV or computer).
       ...[
-        { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style', visible: hidesTouchControls,
+        { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style', visible: () => hidesTouchControls() || !isBigScreen(),
           hint: 'Offensive hits harder, Defensive blocks more.',
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls,
+        { kind: 'toggle' as const, section: 'Combat' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent', visible: () => hidesTouchControls() || !isBigScreen(),
           hint: 'You walk after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
       ],
@@ -714,7 +714,7 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownCombat?.setAttacking(on),
       },
       {
-        kind: 'toggle', section: 'Combat', group: 'Safety', defaultValue: true, label: 'Secure mode', visible: hidesTouchControls,
+        kind: 'toggle', section: 'Combat', group: 'Safety', defaultValue: true, label: 'Secure mode', visible: () => hidesTouchControls() || !isBigScreen(),
         getHint: () => secureModeHint(teardownCombatModes?.modes.state.secure ?? true, client.getProtocol().player.secureSparesPlayers ?? false),
         get: () => teardownCombatModes?.modes.state.secure ?? true,
         set: on => teardownCombatModes?.update({secure:on}),

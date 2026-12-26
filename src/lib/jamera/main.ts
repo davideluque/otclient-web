@@ -30,7 +30,7 @@ import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
 import { createWalkController } from './walkController';
 import { looksSolid } from '../movement/solidAhead';
-import { draftsFor } from '../chat/drafts';
+import { draftsFor, forgetSent } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import { leaveDeadGame, showDeathDialog } from '../deathDialog';
@@ -406,6 +406,7 @@ const login = mountLoginScreen(root, {
   // that starts during this module's evaluation finds its state ready.
   onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
+  onSessionOver: forgetSent, // Private messages are among them.
   onLeaveGame: (reconnecting) => {
     // While the scene still exists: what it is drawn from is loaded first next time.
     savePlacePicture();

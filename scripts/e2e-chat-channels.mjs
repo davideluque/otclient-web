@@ -245,6 +245,25 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await tap(page, 7);
     await expect(page.locator('.pad-keyboard')).toHaveCount(0);
     await expect(page.locator('.full-chat-messages')).toContainText('You: ok');
+    // L2 brings back what was sent in this tab, and after the oldest one the field as it was (#1004).
+    await expect(hints).toContainText('L2Earlier message');
+    await tap(page, 6);
+    await expect(message).toHaveValue('ok');
+    await shot('earlier');
+    for (const text of ['thanks Follow me, please', '']) { await tap(page, 6); await expect(message).toHaveValue(text); }
+    // R2 held down sends the earlier message once, and never the half-written text that comes back after it.
+    const write = text => message.evaluate((el, text) => { el.value = text; el.dispatchEvent(new Event('input')); }, text);
+    await write('half a sen');
+    await tap(page, 6);
+    await expect(message).toHaveValue('ok');
+    await press(page, 7);
+    await expect(message).toHaveValue('half a sen');
+    await page.waitForTimeout(1500);
+    await press(page, 7, false);
+    await expect(message).toHaveValue('half a sen');
+    await expect(page.locator('.full-chat-messages .msg').filter({ hasText: 'echo: ok' })).toHaveCount(2);
+    await expect(page.locator('.full-chat-messages')).not.toContainText('half a sen');
+    await write('');
     await tap(page, 4);
     await expect(active).toHaveText('Help');
     await page.evaluate(() => {
@@ -257,9 +276,119 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await tap(page, 5);
     await expect(active).toHaveText('b');
     await expect(active).not.toHaveAttribute('data-unread', /./);
+    // The right stick scrolls, and the line of hints says so. Reading further up is not disturbed (#1004).
+    const list = page.locator('.full-chat-messages'), news = page.locator('.full-chat .gp-new');
+    const hear = text => page.evaluate(text => window.jameraChat.manager.handleMessage({ senderName: 'b', messageType: 'privateFrom', text, timestamp: Date.now() }), text);
+    const stick = value => page.evaluate(value => { window.testPad.axes[3] = value; }, value);
+    for (let i = 0; i < 25; i++) await hear('Line ' + i);
+    await expect(hints).toHaveText('L2Earlier messageRight stickScroll□Private chat○Back✕Select'); // The message field is still selected.
+    expect(await hints.evaluate(el => el.firstElementChild.getBoundingClientRect().left >= el.getBoundingClientRect().left)).toBe(true);
+    await stick(-1);
+    await expect.poll(() => list.evaluate(el => el.scrollTop), { timeout: 30_000 }).toBe(0);
+    await stick(0);
+    await expect(news).toBeHidden();
+    await hear('Are you still there?');
+    await expect(news).toBeVisible();
+    expect(await list.evaluate(el => el.scrollTop)).toBe(0);
+    await shot('new-message');
+    await stick(1);
+    await expect(news).toBeHidden({ timeout: 30_000 });
+    await stick(0);
 
     await tap(page, 1);
     await expect(page.locator('.full-chat')).toBeHidden();
     expect(errors).toEqual([]);
   });
 }
+
+for (const query of ['', '&tv=1']) {
+  test('Shift and the arrows bring back earlier messages until the logout' + query, async ({ page }, info) => {
+    const errors = watchErrors(page);
+    await login76(page, query);
+    await enter76(page);
+    await openFullChat(page);
+    const message = page.locator('.full-chat-input-row input'), earlier = page.locator('.full-chat .chat-earlier');
+    await expect(earlier).toBeHidden();
+    const size = await message.boundingBox();
+    for (const text of ['hello there', 'hello there', 'anyone for a hunt?']) await say(page, text);
+    expect(await message.boundingBox()).toEqual(size);
+    await message.fill('half a sen');
+    for (const [key, text] of [['Up', 'anyone for a hunt?'], ['Up', 'hello there'], ['Up', 'hello there'], ['Down', 'anyone for a hunt?'], ['Down', 'half a sen'], ['Down', 'half a sen']]) {
+      await page.keyboard.press('Shift+Arrow' + key);
+      await expect(message).toHaveValue(text);
+      await expect(message).toBeFocused();
+    }
+    // A TV without a controller shows what a controller needs: no button for a mouse there.
+    if (query) await page.keyboard.press('Shift+ArrowUp'); else await earlier.click();
+    await expect(message).toHaveValue('anyone for a hunt?');
+    await expect(message).toBeFocused();
+    await page.screenshot({ path: info.outputPath('earlier-mouse' + (query && '-tv') + '.png') });
+    // Enter held down, and pressed again quickly: the half-written text stays.
+    await page.keyboard.down('Enter');
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Enter');
+    await expect(message).toHaveValue('half a sen');
+    await expect(page.locator('.full-chat-messages')).not.toContainText('half a sen');
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('anyone for a hunt');
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.full-chat')).toBeHidden();
+    await openMenu(page);
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await expect(page.locator('.jamera-login')).toBeVisible();
+    await page.getByRole('button', { name: /Trinity/ }).click();
+    await expect(page.locator('.hud')).toBeVisible();
+    await openFullChat(page);
+    await expect(earlier).toBeHidden();
+    await message.focus();
+    await page.keyboard.press('Shift+ArrowUp');
+    await expect(message).toHaveValue('half a sen');
+    expect(errors).toEqual([]);
+  });
+}
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('a finger brings back an earlier message and goes to a new one', async ({ page }, info) => {
+    const errors = watchErrors(page);
+    await login76(page);
+    await enter76(page);
+    await page.locator('.chat-open-btn').tap();
+    const chat = page.locator('.quick-chat'), message = chat.locator('input'), earlier = chat.locator('.chat-earlier');
+    await expect(earlier).toBeHidden();
+    for (const text of ['hello there', 'anyone for a hunt?']) {
+      await message.fill(text);
+      await chat.getByRole('button', { name: 'Send message' }).tap();
+    }
+    await message.fill('half');
+    const box = await earlier.boundingBox();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.9);
+    for (const text of ['anyone for a hunt?', 'hello there', 'half', 'anyone for a hunt?']) {
+      await earlier.tap();
+      await expect(message).toHaveValue(text);
+      await expect(message).toBeFocused(); // The keyboard of the phone stays open.
+    }
+    await page.screenshot({ path: info.outputPath('earlier-phone.png') });
+
+    const hear = text => page.evaluate(text => window.jameraChat.manager.handleMessage({ senderName: 'Ann', messageType: 'say', text, timestamp: Date.now() }), text);
+    for (let i = 0; i < 40; i++) await hear('Line ' + i);
+    const list = chat.locator('.quick-chat-messages'), news = chat.locator('.gp-new');
+    await list.evaluate(el => { el.scrollTop = 0; });
+    await hear('Are you still there?');
+    await expect(news).toBeVisible();
+    await page.screenshot({ path: info.outputPath('new-message-phone.png') });
+    await news.tap();
+    await expect(news).toBeHidden();
+    expect(await list.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2);
+
+    // The large chat has the same text and the same button.
+    await chat.getByRole('button', { name: 'Expand to full chat' }).tap();
+    const full = page.locator('.full-chat.open');
+    await expect(full.locator('.full-chat-input-row input')).toHaveValue('anyone for a hunt?');
+    await full.locator('.chat-earlier').tap();
+    await expect(full.locator('.full-chat-input-row input')).toHaveValue('hello there');
+    await page.screenshot({ path: info.outputPath('earlier-phone-large.png') });
+    expect(errors).toEqual([]);
+  });
+});

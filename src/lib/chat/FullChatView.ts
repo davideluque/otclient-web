@@ -2,6 +2,7 @@ import { keyBadge, onPadChange, padHas, padInput, padUsed, showHints, watchFade,
 import { buildMessageRow, makeSpan } from './chatDom';
 import { isLocalChannel, NPC_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
+import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { submitChatInput, type SendPacketFn } from './ChatUI';
@@ -35,6 +36,8 @@ export interface FullChatViewHandle {
 }
 
 const STYLE_ID = 'full-chat-style';
+/** Further from the newest message than this, the player reads the older ones. */
+const READING_PX = 30;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -72,6 +75,8 @@ function ensureStyles(): void {
     .full-chat-input-row > * { min-height: max(44*var(--px), 44*var(--gp-u)); }
     .full-chat-input-row .gp-key { margin-left: calc(8*var(--gp-u)); vertical-align: middle; }
     .full-chat-input-row input, .full-chat-private input { flex: 1; margin-right: calc(8*var(--px)); }
+    .full-chat-input-row input { padding-right: max(44*var(--px), 44*var(--gp-u)); }
+    .full-chat-input-row .chat-earlier { margin-right: calc(8*var(--px)); margin-left: calc(-8*var(--px) - var(--earlier)); }
     /* The server's answer, for example that nobody has this name. */
     .full-chat.open ~ .game-message-overlay { z-index: 61; }
   `;
@@ -98,6 +103,7 @@ export function createFullChatView(
         <button class="full-chat-close gp-close" type="button" aria-label="Close chat">✕</button>
       </div>
       <div class="full-chat-messages gp-list" data-pad-scroll></div>
+      <div class="gp-new-place"></div>
       <div class="full-chat-input-row">
         <input type="text" class="gp-field" placeholder="Type a message..." aria-label="Message" data-pad-words data-pad-send="Send" autocomplete="off" />
         <button type="button" class="gp-button" aria-label="Send">Send</button>
@@ -114,7 +120,9 @@ export function createFullChatView(
 
   const tabsEl = el.querySelector('.full-chat-tabs') as HTMLElement;
   const messagesEl = el.querySelector('.full-chat-messages') as HTMLElement;
-  const stopFade = watchFade(messagesEl);
+  const stopFade = watchFade(messagesEl, () => { if (isOpen() && scrolls() !== drawnScrolls) draw(); });
+  const news = newMessageNote(messagesEl, READING_PX);
+  (el.querySelector('.gp-new-place') as HTMLElement).append(news.el);
   const inputEl = el.querySelector('.full-chat-input-row input') as HTMLInputElement;
   const sendBtn = el.querySelector('.full-chat-input-row button') as HTMLButtonElement;
   const nameEl = el.querySelector('.full-chat-private input') as HTMLInputElement;
@@ -192,6 +200,10 @@ export function createFullChatView(
     return id === undefined ? null : Number(id);
   };
 
+  /** The message field is selected, by the controller or with the cursor in it. */
+  const writing = (): boolean => inputEl === document.activeElement || inputEl.classList.contains('pad-field-ring');
+  const scrolls = (): boolean => messagesEl.scrollHeight > messagesEl.clientHeight + 1;
+  let drawnScrolls = false;
   /** The buttons that work now, here and at the ends of the tabs. */
   const draw = (): void => {
     const name = padInput() ? viewOpts.buttonName?.() ?? null : null;
@@ -200,7 +212,10 @@ export function createFullChatView(
     if (name && padHas('r1')) channelsBtn.after(keyBadge(name('r1')));
     if (name && padHas('r2')) sendBtn.append(keyBadge(name('r2')));
     const line: Hint[] = [[['cross'], 'Select']];
+    drawnScrolls = scrolls();
     if (!picker && !naming()) {
+      if (writing() && draft.hasEarlier()) line.push([['l2'], 'Earlier message']);
+      if (drawnScrolls) line.push([['rstick'], 'Scroll']);
       const tab = focusedTab();
       if (tab !== null && closable(tab)) line.push([['triangle'], 'Close channel']);
       if (actions) line.push([['square'], 'Private chat']);
@@ -278,6 +293,7 @@ export function createFullChatView(
     const tab = focusedTab();
     if (input === 'l1' || input === 'r1') step(input === 'l1' ? -1 : 1);
     else if (input === 'r2') { if (!repeat) handleSend(); }
+    else if (input === 'l2') { if (!repeat && writing()) draft.earlier(); }
     else if (input === 'square') askName();
     else if (input === 'triangle' && tab !== null && closable(tab)) actions?.close(tab);
   });
@@ -288,11 +304,14 @@ export function createFullChatView(
     const channel = chatManager.activeChannel;
     if (!channel) return;
     // Someone reading further up stays on the same line when a new one comes, also when the oldest one goes.
-    const from = messagesEl.scrollTop, reading = drawn === channel.id && from + messagesEl.clientHeight < messagesEl.scrollHeight - 30;
+    const from = messagesEl.scrollTop, reading = drawn === channel.id && from + messagesEl.clientHeight < messagesEl.scrollHeight - READING_PX;
     const lines = [...messagesEl.children] as HTMLElement[];
     const first = reading ? lines.findIndex(line => line.offsetTop + line.offsetHeight > from) : -1;
     const held = first < 0 ? null : { msg: rows[first], above: from - lines[first].offsetTop };
     drawn = channel.id;
+    const newest = channel.messages[channel.messages.length - 1];
+    if (!reading) news.el.hidden = true;
+    else if (newest !== rows[rows.length - 1] && !newest?.own) news.el.hidden = false;
     rows = [...channel.messages];
     messagesEl.replaceChildren(...rows.map(msg => buildMessageRow(msg)));
     const line = held ? messagesEl.children[rows.indexOf(held.msg)] as HTMLElement | undefined : undefined;
@@ -302,11 +321,9 @@ export function createFullChatView(
   const handleSend = (): void => {
     const text = draft.take();
     if (text) submitChatInput(chatManager, protocol, sendPacket, text);
+    draw();
   };
-  sendBtn.addEventListener('click', handleSend);
-  inputEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') handleSend();
-  });
+  draft.sendWith(sendBtn, handleSend);
   inputEl.addEventListener('pad-send', handleSend);
 
   const unsubscribe = chatManager.subscribe(() => {

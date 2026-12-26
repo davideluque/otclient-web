@@ -137,6 +137,7 @@ export function createHud(initial: HudStats, parent: HTMLElement = document.body
   `;
   el.querySelector('.hp .num')?.append(createIcon(HEART, 'hud-heart'));
   parent.appendChild(el);
+  document.documentElement.classList.add('in-game');
 
   const levelEl = el.querySelector('.hud-level') as HTMLElement;
   const find = (selector: string): HTMLElement => el.querySelector(selector) as HTMLElement;
@@ -184,6 +185,6 @@ export function createHud(initial: HudStats, parent: HTMLElement = document.body
     setStats,
     setFacts,
     setVisible: (visible) => { el.style.display = visible ? '' : 'none'; },
-    destroy: () => { document.documentElement.classList.remove('hud-has-facts'); el.remove(); },
+    destroy: () => { document.documentElement.classList.remove('hud-has-facts', 'in-game'); el.remove(); },
   };
 }

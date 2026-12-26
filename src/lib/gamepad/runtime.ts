@@ -34,7 +34,7 @@ import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
 import { calibrate } from './calibration';
 import { nearbyNpc, openQuickPhrases } from './phrases';
-import { createPadGoneNote } from './padGone';
+import { createPadNews } from './padNews';
 import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
@@ -108,7 +108,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   hint.textContent = typeof navigator.getGamepads === 'function'
     ? 'Press any button on your controller.'
     : 'Gamepad API unavailable. Open device diagnostics to check controller inputs.';
-  document.querySelector('.jamera-login')?.appendChild(hint);
+  // A computer has mouse and keyboard, and a popup when a controller connects: there nothing is added to the page.
+  if (tv) document.querySelector('.jamera-login')?.appendChild(hint);
   const words = loadBindings();
   let owner: HotkeyOwner | null = null;
   let vocation: Vocation | null = null;
@@ -270,7 +271,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const spellTip = createSpellSetsTip(), attackTip = createAttackTip();
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
-  const padGone = createPadGoneNote();
+  const padNews = createPadNews(tv);
   let closedGame: ReturnType<typeof dialog> | null = null;
   let wizard: ReturnType<typeof calibrate> | null = null;
   let tester: ReturnType<typeof openInputTester> | null = null;
@@ -450,10 +451,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
   // Without a profile (or while calibrating), any raw button with real travel is a press.
   const rawPressed = (pad: Gamepad) => pad.buttons.flatMap((b, i) => b.value > .5 || b.pressed && !b.value ? ['raw' + i] : []);
-  const device = createDevice((pad, now, switching) => {
+  const device = createDevice((pad, now, switching, pads) => {
     // Some browsers do not say that the focus came back, for example after going to full screen.
     if (suspended && document.hasFocus()) suspended = false;
     if (document.hidden || suspended) { if (state.connected) reset(); return; }
+    padNews(pads, pad);
     if ((pad?.id ?? null) !== id) {
       const hadPad = id !== null;
       id = pad?.id ?? null;
@@ -463,15 +465,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       stopWizard();
       useProfile(pad ? loadProfile(pad) : null);
       if (pad && disconnectedPad) closePadNotice();
-      if (pad) padGone.hide();
-      // A TV asks the player to reconnect. A computer says it and goes back to keyboard and mouse (below).
+      // A TV asks the player to reconnect. A computer says it (padNews) and goes back to keyboard and mouse (below).
       if (tv && !switching && !rescue && !closedGame && !controllerPaused && hadPad && !pad) padNotice();
       padUse.reset();
       if (!rescue && !closedGame && !controllerPaused && pad && !profile) startCalibration();
       if (rescue) showRescue();
     }
     // On a computer, no active pad means keyboard and mouse, even if it vanished before its first frame.
-    if (!pad && !switching && !tv && input.pad) { input.padLeft(); padGone.show(); }
+    if (!pad && !switching && !tv && input.pad) input.padLeft();
     if (retryOnPress && pad?.buttons.some(b => b.pressed)) { retryOnPress = false; startCalibration(); }
     const ui = currentScope();
     const seen = !wizard && !rescue && !controllerPaused && pad && profile ? normalize(pad, profile) : null;
@@ -669,7 +670,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // Walking or typing on a keyboard or remote gives circle back as well.
     if (e.isTrusted && !currentScope() && (e.key.startsWith('Arrow') || e.key.length === 1)) closeNewPane = null;
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {
-      padGone.hide(); // Its own listener never hears this key.
       e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -922,7 +922,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');
-      padGone.hide();
       document.removeEventListener('pad-write', write);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('blur', blur);

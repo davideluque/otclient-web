@@ -1,0 +1,21 @@
+/* One short message (popup.ts), over everything. At the top, right of the login panel and of the small bars. */
+.gp-panel.gp-popup { z-index:200; top:calc(16*var(--gp-u) + var(--game-inset-top,0px)); left:calc(50% + 155*var(--gp-u)); transform:translateX(-50%);
+  width:max-content; max-width:calc(440*var(--gp-u)); padding:calc(8*var(--gp-u)) calc(16*var(--gp-u));
+  font-size:calc(19*var(--gp-u)); text-align:center; overflow-wrap:break-word; pointer-events:none; animation:popup-in .2s ease-out }
+/* In the game with the large bars: below them, at the left, so the character in the middle stays in view. */
+.tv-layout.in-game .gp-panel.gp-popup { top:var(--under-bars); left:max(var(--game-inset-left,0px),calc(20*var(--gp-u))); right:auto; transform:none;
+  max-width:min(440*var(--gp-u),max(min(340px,100vw - 40*var(--gp-u)),50vw - 20*var(--gp-u) - 8vh)) } /* Up to the character; on a phone held upright it stands lower. */
+/* The skills or the battle list have that place: at the top, beside the map. */
+.tv-layout.in-game.skills-open .gp-panel.gp-popup, .tv-layout.in-game.battle-left .gp-panel.gp-popup { top:calc(max(var(--game-inset-top,0px),20*var(--gp-u)));
+  left:auto; right:calc(max(var(--game-inset-right,0px),20*var(--gp-u)) + 250*var(--gp-u)); max-width:calc(330*var(--gp-u)) }
+.gp-popup p { margin:0; font-weight:500 }
+.gp-popup strong { color:var(--gp-gold) }
+@keyframes popup-in { from { opacity:0 } }
+/* A small window: across from the status bars, and clear of the menu button. */
+@media (max-width:899px), (max-height:499px) {
+  .gp-panel.gp-popup { top:calc(8px + var(--game-inset-top,env(safe-area-inset-top,0px))); left:auto; right:56px; transform:none; max-width:min(440px,calc(100vw - 260px)); font-size:16px }
+}
+@media (max-width:599px) {
+  .gp-panel.gp-popup { top:calc(56px + var(--game-inset-top,env(safe-area-inset-top,0px))); right:8px; max-width:calc(100vw - 212px) }
+}
+@media (prefers-reduced-motion:reduce) { .gp-panel.gp-popup { animation:none } }

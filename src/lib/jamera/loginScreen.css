@@ -54,6 +54,8 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
   background:none; border:2px solid transparent; border-bottom:1px solid var(--gp-divider); border-radius:0; text-align:left }
 .login-panel .login-row:hover { background:var(--gp-raised) }
 .login-panel .login-row:focus { outline:none !important; background:var(--gp-selected-fill); border:2px solid var(--gp-selected); border-radius:3px; color:#fff }
+/* Until the size is known (main.ts). */
+html.arranging .jamera-login { opacity:0 }
 /* How the game is shown: a quiet corner, away from the login. */
 .login-corner { position:absolute; right:max(24*var(--gp-u),var(--game-inset-right,0px)); bottom:max(24*var(--gp-u),var(--game-inset-bottom,0px)); display:flex }
 .login-corner .gp-button { margin-left:calc(8*var(--gp-u)); min-height:max(40*var(--px),42*var(--gp-u)); padding:0 calc(14*var(--gp-u)); color:var(--gp-text); font:500 calc(18*var(--gp-u))/1.2 var(--gp-font); cursor:pointer }

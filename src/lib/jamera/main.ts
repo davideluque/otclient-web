@@ -130,11 +130,14 @@ const sized = () => tvMode || hasSizes();
 function showInterfaceSize() {
   // A phone loads the styles of the large arrangement only when it is wanted.
   if (!sized() && !isBigScreen()) return;
+  // Nobody should see the page jump from the arrangement of a phone to this one.
+  const root = document.documentElement;
+  if (!isBigScreen()) root.classList.add('arranging');
   void import('../tv/bigScreen').then(({ showBigScreen }) => {
     showBigScreen(sized() ? interfaceSize : null, tvMode);
     settingsPane?.refresh();
     login.refresh();
-  });
+  }).finally(() => root.classList.remove('arranging'));
 }
 function changeInterfaceSize(size: InterfaceSize) {
   interfaceSize = size;

@@ -58,7 +58,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     const shot = name => page.screenshot({path:info.outputPath([name,size,width].join('-') + '.png')});
     await page.setViewportSize({width,height});
     await open(page,{'jamera.display.size':size});
-    expect(await uiSize(page)).toBe(size);
+    await expect.poll(() => uiSize(page)).toBe(size);
     await expect(page.locator('html.tv-layout')).toHaveCount(1);
     const login = await places(page,onLogin);
     await shot('login-mouse');
@@ -86,7 +86,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['sm
     await tap(page,OPTIONS);
     await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
     expect(await places(page,inGame)).toEqual(game);
-    expect(await uiSize(page)).toBe(size);
+    await expect.poll(() => uiSize(page)).toBe(size);
     // Its buttons are there at every size, in the corner, and the ones for a finger are not.
     const hotkeys = await page.locator('.controller-hud').boundingBox();
     expect(hotkeys.x + hotkeys.width).toBeGreaterThan(width - 40);
@@ -120,7 +120,7 @@ test('interface size: each step is larger than the one before', async ({page}) =
 for (const [width, height] of [[375,667], [844,390]]) test('a small window of ' + width + ' has its own view, without a choice of size', async ({page}) => {
   await page.setViewportSize({width,height});
   await open(page,{'jamera.display.size':'large'});
-  expect(await uiSize(page)).toBe(undefined);
+  await expect.poll(() => uiSize(page)).toBe(undefined);
   await expect(page.locator('html.tv-layout')).toHaveCount(0);
   await cog(page).click();
   await expect(panel(page).getByRole('group',{name:'Interface size'})).toBeHidden();
@@ -182,7 +182,7 @@ test('the cog on the login page works with the controller, and the game keeps wh
   await expect(cog(page)).toBeFocused();
 
   await page.reload();
-  expect(await uiSize(page)).toBe('large');
+  await expect.poll(() => uiSize(page)).toBe('large');
   await page.getByLabel('Account number',{exact:true}).fill('1');
   await page.getByLabel('Password',{exact:true}).fill('1');
   await page.keyboard.press('Enter');

@@ -200,7 +200,7 @@ test('the cog on the login page works with the controller, and the game keeps wh
   const names = () => page.evaluate(() => {
     const find = node => node.text === 'Trinity' ? node : (node.children ?? []).map(find).find(Boolean);
     const stage = window.jameraPixi.stage, name = find(stage), list = document.querySelector('.battle-list');
-    return name && list ? Math.round(name.style.fontSize * name.scale.y * stage.scale.y - parseFloat(getComputedStyle(list).fontSize)) : null;
+    return name && list ? Math.abs(Math.round(name.style.fontSize * name.scale.y * stage.scale.y - parseFloat(getComputedStyle(list).fontSize))) : null;
   });
   await expect.poll(names).toBe(0);
   await size.getByRole('button',{name:'Small'}).click();

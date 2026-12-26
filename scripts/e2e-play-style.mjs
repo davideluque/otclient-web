@@ -64,26 +64,27 @@ for (const [name, options, inputs] of [
     await expect(page.locator('.hud')).toBeVisible();
     await page.waitForFunction(() => window.jameraWorld?.playerCreatureId);
     // Automatic follows each input: this is what the fixed choices are compared with.
-    const joystick = !!options.hasTouch, sizes = {};
+    // A small screen keeps its joystick beside the controller's buttons, and has no choice of size.
+    const phone = !!options.hasTouch, uiSize = phone ? undefined : 'large', sizes = {};
     for (const [input,pad,use] of inputs) {
       await use(page);
       await arrived(page,pad,input);
       await expect.poll(async () => { const {size, ...seen} = await look(page); sizes[pad] = size; return seen; },{message:'Automatic after ' + input})
-        .toEqual({pad,controllerButtons:pad,joystick:joystick && !pad,uiSize:'large'});
+        .toEqual({pad,controllerButtons:pad,joystick:phone,uiSize});
     }
     for (const [choice,[pad,stickShown]] of Object.entries(CHOICES)) {
       await openMenu(page);
       await page.getByRole('button',{name:'Settings',exact:true}).click();
       const settings = page.locator('.settings-pane.open');
       await settings.getByRole('tab',{name:'Gameplay'}).click();
-      const row = settings.locator('.settings-row',{hasText:'How are you playing?'}), wanted = row.getByRole('button',{name:choice,exact:true});
-      // Where the choices do not fit side by side, one is in view with a step to either side.
-      for (let i = 0; i < 5 && !await wanted.isVisible(); i++) await row.getByRole('button',{name:'Next'}).click();
-      await wanted.click();
-      await expect(wanted).toHaveAttribute('aria-pressed','true');
+      // One choice is in view, with a step to either side. Each step counts at once.
+      const row = settings.locator('.settings-row',{hasText:'How are you playing?'}), chosen = row.locator('.settings-choice button[aria-pressed=true]');
+      const step = row.locator('.settings-step').last(); // In the controller's look only the selected row has steps; a click on the value goes on, too.
+      for (let i = 0; i < 5 && await chosen.textContent() !== choice; i++) await (await step.count() ? step : chosen).click();
+      await expect(chosen).toHaveText(choice);
       await page.evaluate(() => document.querySelector('[aria-label="Close settings"]').click()); // Hidden in the controller's look.
       await expect(settings).toHaveCount(0);
-      const expected = {pad,controllerButtons:pad,joystick:stickShown,uiSize:'large',size:sizes[pad]};
+      const expected = {pad,controllerButtons:pad,joystick:stickShown,uiSize,size:sizes[pad]};
       await expect.poll(() => look(page),{message:choice}).toEqual(expected);
       for (const [input,used,use] of inputs) {
         await use(page);

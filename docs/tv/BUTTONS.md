@@ -10,7 +10,7 @@ PlayStation names; other controllers use the button in the same place. Details a
 |---|---|---|
 | ✕ ○ □ △ R1 R2 | Hotkey, at once | – |
 | L1, L2, or both + one of these | Hotkey of that set, at once | – |
-| L1 / L2 alone | Previous / next target | Choose the set |
+| L1 / L2 alone | – | Choose the set |
 | L3 | Next target | Stop attacking |
 | R3 | Use, talk to or attack what is in front of you | Everything you can do on that tile |
 | Touchpad | Inventory | Large map |

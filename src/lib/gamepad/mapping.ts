@@ -1,4 +1,4 @@
-import { defaultGestures, gestureFrame, stickDirection, tapFrame, turnBindings, type Tap, type GestureBindings, type GestureDown, pollGesture } from './gestures';
+import { defaultGestures, gestureFrame, stickDirection, turnBindings, type GestureBindings, type GestureDown, pollGesture } from './gestures';
 import { oncePerPress, parseHotkey } from '../hotkey';
 import { namedAction } from './actions';
 import { DEFAULT_HOLD_MS, type Holding } from '../holdTime';
@@ -72,8 +72,6 @@ export interface Mapping {
   gestures?: ReturnType<typeof gestureFrame>;
   /** The presses on their way to a hold, once their ring shows. */
   holding?: readonly Holding[];
-  /** L1 or L2 pressed alone a moment ago. */
-  tap?: Tap | null;
 }
 
 export function idle(): Mapping {
@@ -284,7 +282,6 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, lootPresses.has('r3'));
   // A push that already cast something is not a diagonal as well.
   if (rightStick && gestureState.stickFired) rightStick.since = -Infinity;
-  const tapped = tapFrame(prev.tap ?? null, prev.pressed, pad, allowGesture, now);
   const uiPress: Mapping['uiPress'] = {};
   const holding: Holding[] = [];
   for (const down of Object.values(gestureState.down)) {
@@ -336,8 +333,7 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
         repeatAt = now + (fresh ? 350 : 130);
       }
     }
-    const tap = tapped.fired && gestures[tapped.fired].press;
-    for (const binding of tap ? [...gestureState.bindings, tap] : gestureState.bindings) {
+    for (const binding of gestureState.bindings) {
       const turn = turnBindings.find(entry => entry.id === binding);
       actions.push(turn ? { turn: turn.direction } : namedAction(binding)?.action ?? { cast: binding });
     }
@@ -362,5 +358,5 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
     || actions.includes('full-chat') || actions.includes('quick-chat') || actions.includes('menu') || actions.includes('sheet') || actions.includes('inventory') || actions.includes('map');
   // This limits local retries. The shared combat binding owns actual spell cooldowns.
   const retryCastAt = !repeatingSlots ? 0 : now >= prev.retryCastAt ? now + 120 : prev.retryCastAt;
-  return { uiPress, holding, lootPresses, lootDpad, lootStep, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, tap:tapped.tap, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
+  return { uiPress, holding, lootPresses, lootDpad, lootStep, walk, stickWalk, dpadWalk, rightStick, stickConsumed, aim, look, faced: lookTurn, gestures:gestureState, repeatingSlots, retryCastAt, mode, connected: true, pressed, direction, held: opensOverlay ? null : walk, blockDirection, repeatAt, layer, actions };
 }

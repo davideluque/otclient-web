@@ -944,8 +944,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     get padUsed() { return input.used; },
     /** A pane was opened (with its close) or closed from the menu. */
     paneToggled(close: (() => void) | null) { closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
-    /** The buttons that step through the targets, while the pad is in use. */
-    targetKeys() { return input.pad ? { previous: buttonFor('action:previous', words, gestures), next: buttonFor('action:next', words, gestures) } : null; },
     /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
     showSpellTip() { spellTip.showAgain(); attackTip.showAgain(); },
     useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester,

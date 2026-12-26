@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { createBattleList } from '../lib/battleList';
 import { idle, mapFrame, type Button, type Mode } from '../lib/gamepad/mapping';
-import { defaultGestures, TAP_MS } from '../lib/gamepad/gestures';
+import { defaultGestures, gestureLabel } from '../lib/gamepad/gestures';
+import { loadGestures } from '../lib/gamepad/gesturePreferences';
+import { buttonFor } from '../lib/gamepad/editor';
 
 const words = Array<string>(24).fill('');
 words[0] = 'exura'; words[6] = 'exura gran'; words[12] = 'exura vita';
@@ -17,21 +18,14 @@ function pad() {
   };
 }
 
-describe('a short tap on L1 or L2 (#811, #821)', () => {
-  it('fires once, on release', () => {
-    for (const [button, action] of [['l1', 'previous'], ['l2', 'next']] as const) {
+describe('L1 and L2 only switch the sets', () => {
+  it('a tap does nothing, however short', () => {
+    for (const button of ['l1', 'l2'] as const) {
       const frame = pad();
       expect(frame(10, [button])).toEqual([]);
-      expect(frame(100, [button])).toEqual([]);
-      expect(frame(150, [])).toEqual([action]);
-      expect(frame(160, [])).toEqual([]);
+      expect(frame(60, [])).toEqual([]);
+      expect(frame(70, [])).toEqual([]);
     }
-  });
-
-  it('does nothing when held longer', () => {
-    const frame = pad();
-    frame(10, ['l1']);
-    expect(frame(10 + TAP_MS + 1, [])).toEqual([]);
   });
 
   it('casts only the spell in a quick combo, whichever button is let go first', () => {
@@ -44,55 +38,24 @@ describe('a short tap on L1 or L2 (#811, #821)', () => {
     }
   });
 
-  it('stays quiet when both are pressed together, or when another button is already down', () => {
-    let frame = pad();
-    frame(10, ['l1']); frame(20, ['l1', 'l2']);
-    expect(frame(40, ['l2'])).toEqual([]);
-    expect(frame(60, [])).toEqual([]);
-    frame = pad();
-    frame(10, ['cross']); frame(20, ['cross', 'l2']);
-    expect(frame(60, ['cross'])).toEqual([]);
-    expect(frame(80, [])).toEqual([]);
+  it('ignores taps saved for the other way to use the sticks as well, and keeps the rest', () => {
+    localStorage.setItem('jamera.controllerGestures.classic', JSON.stringify({ l1: {press: 'exura'}, l2: {press: 'action:next', hold: ''}, l3: {press: 'exura vita'} }));
+    const gestures = loadGestures(true);
+    localStorage.clear();
+    expect(gestures.l3.press).toBe('exura vita');
+    let state = mapFrame(idle(), {pressed: new Set(), left: [0, 0], right: [0, 0]}, 'game', words, 0, undefined, gestures);
+    for (const [now, button] of [[10, 'l1'], [60, null], [70, 'l2'], [120, null], [130, null]] as const) {
+      state = mapFrame(state, {pressed: new Set<Button>(button ? [button] : []), left: [0, 0], right: [0, 0]}, 'game', words, now, undefined, gestures);
+      expect(state.actions).toEqual([]);
+    }
   });
 
-  it('counts both of two taps that follow each other without a pause', () => {
-    const frame = pad();
-    frame(10, ['l1']);
-    expect(frame(60, ['l2'])).toEqual(['previous']);
-    expect(frame(110, [])).toEqual(['next']);
-  });
-
-  it('stays quiet when L2 was used with the right stick', () => {
-    const frame = pad();
-    frame(10, ['l2']); frame(30, ['l2'], {right: [.9, .9]}); frame(60, ['l2']);
-    expect(frame(80, [])).not.toContain('next');
-  });
-
-  it('works while walking', () => {
-    const frame = pad();
-    frame(10, [], {left: [1, 0]}); frame(20, ['l2'], {left: [1, 0]});
-    expect(frame(90, [], {left: [1, 0]})).toEqual(['next']);
-  });
-
-  it('does nothing in a menu, also not when it closes during the tap', () => {
-    const frame = pad();
-    frame(5, [], {mode: 'ui'}); frame(10, ['l1'], {mode: 'ui'});
-    expect(frame(60, [], {mode: 'ui'})).toEqual([]);
-    frame(70, ['l1'], {mode: 'ui'}); frame(80, ['l1']);
-    expect(frame(100, [])).toEqual([]);
-  });
-});
-
-describe('the Battle header', () => {
-  it('draws the short button names around the title and leaves long ones out', () => {
-    const list = createBattleList({onSelect: () => {}});
-    const title = () => [...list.el.querySelector('.battle-title')!.childNodes].map(n => n.textContent);
-    list.setKeys({previous: 'L1', next: 'L2'});
-    expect(title()).toEqual(['L1', 'Battle', 'L2']);
-    list.setKeys({previous: 'Right stick ←', next: 'L3'});
-    expect(title()).toEqual(['Battle', 'L3']);
-    list.setKeys(null);
-    expect(title()).toEqual(['Battle']);
-    list.destroy();
+  it('previous and next target can go on any other button, also with a tap saved from before', () => {
+    localStorage.setItem('jamera.controllerGestures.default', JSON.stringify({ l1: {press: 'exura'}, l1R3: {press: 'action:previous'} }));
+    const gestures = loadGestures(false);
+    expect(gestures).not.toHaveProperty('l1');
+    expect(buttonFor('action:previous', words, gestures)).toBe(gestureLabel('l1R3'));
+    expect(buttonFor('action:next', words, defaultGestures(false))).toBe(gestureLabel('l3'));
+    localStorage.clear();
   });
 });

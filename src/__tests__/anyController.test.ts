@@ -260,11 +260,15 @@ it('the binding editor redraws with the new names at once, and stops when closed
   setDetectedPad('054c-0ce6-DualSense Wireless Controller');
   const panel = openBindings(Array<string>(24).fill(''), () => {}, true, undefined, defaultGestures(false));
   expect(panel.el.querySelector('.pad-slots button')?.getAttribute('aria-label')).toBe('Base ✕: Empty');
-  expect(panel.el.textContent).toContain('Taps, sticks and touchpad');
+  expect(panel.el.textContent).toContain('Sticks and touchpad');
+  expect(panel.el.textContent).not.toContain('Taps');
   setDetectedPad('Xbox Wireless Controller Extended Gamepad');
   expect(panel.el.querySelector('.pad-slots button')?.getAttribute('aria-label')).toBe('Base A: Empty');
   expect(panel.el.querySelector('.pad-slots')?.textContent).toContain('LBLT—');
   expect(panel.el.textContent).not.toContain('touchpad');
+  [...panel.el.querySelectorAll('button')].find(b => b.textContent === 'Sticks')!.click();
+  expect([...panel.el.querySelectorAll('.pad-gestures strong')].map(row => row.textContent)).not.toContain('LB');
+  expect(panel.el.textContent).not.toContain('Short tap');
   panel.close();
   const text = panel.el.textContent;
   setDetectedPad('Pro Controller Extended Gamepad');

@@ -114,9 +114,8 @@ export function openPadLayout(words: readonly string[], repeatSlots?: readonly b
       body.appendChild(card(button, buttonName(button), [slotLines(words, repeatSlots, slot)],
         'pad-map-slot'));
     });
-    const tap = (name: 'l1' | 'l2') => gestures ? ['Tap · ' + (gestureBinding(gestures[name].press) || '—')] : [];
-    body.appendChild(card('l1', buttonName('l1'), [...tap('l1'), 'Hold · ' + sets[1] + ' set', combo('l1', 'l2') + ' · both']));
-    body.appendChild(card('l2', buttonName('l2'), [...tap('l2'), 'Hold · ' + sets[2] + ' set']));
+    body.appendChild(card('l1', buttonName('l1'), ['Hold · ' + sets[1] + ' set', combo('l1', 'l2') + ' · both']));
+    body.appendChild(card('l2', buttonName('l2'), ['Hold · ' + sets[2] + ' set']));
     body.appendChild(card('dpad', 'D-pad · Left stick', ['Walk', 'Two D-pad directions · Walk diagonally']));
     if (gestures) {
       // Stick presses: the press and hold choices, then the same press with L1 held.

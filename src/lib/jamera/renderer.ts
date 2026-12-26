@@ -102,7 +102,7 @@ export function bindRenderer(
   chatManager?: ChatManager,
   prewalk?: PrewalkState,
   getTargetId?: () => number,
-  onWorldRoot?: (root: Container, selfMoving: (now: number) => boolean) => void,
+  onWorldRoot?: (root: Container, selfMoving: (now: number) => boolean, nameplateOf: (id: number) => Container | null) => void,
 ): () => void {
   let root: Container | null = null;
   /** After a texture was let go: Pixi binds every one its old list names, also those no sprite shows any more. */
@@ -566,7 +566,7 @@ export function bindRenderer(
       onWorldRoot?.(root, now => {
         const self = world.getCreature(world.playerCreatureId);
         return !!self && playbackStateFor(self, now).moving;
-      });
+      }, id => nameplates.get(id)?.container ?? null);
     }
 
     // ── Tile layers (expensive): hysteresis + throttle ──

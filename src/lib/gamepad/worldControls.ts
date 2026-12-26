@@ -10,6 +10,8 @@ import type { CombatBindingHandle, NextMonster } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
+import { createWorldButton } from './worldButton';
+import { NAME_TOP } from '../render/nameplate';
 import { describesCreature } from '../net/common/damageText';
 import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
 
@@ -28,7 +30,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   isMonster: (id: number) => boolean, combat: CombatBindingHandle,
   containerOpened?: (id:number, itemId:number, thing:OpenableThing | null) => void,
   selfMoving: (now: number) => boolean = () => false, party?: PartyHost, isPlayer?: (id: number) => boolean,
-  itemName: (id: number) => string | null = () => null, isBody: (itemId: number) => boolean | null = () => null) {
+  itemName: (id: number) => string | null = () => null, isBody: (itemId: number) => boolean | null = () => null,
+  nameplateOf: (id: number) => Container | null = () => null) {
   const pulse = tileCorners(0xffffff);
   pulse.label = 'Controller interaction flash';
   pulse.visible = false;
@@ -316,6 +319,17 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     sheet.el.dataset.padR3 = '';
     sheet.el.querySelector('button')?.focus();
   }
+  const button = createWorldButton();
+  /** The button at what a press is about: the monster it attacks next, or a body it opens. */
+  function showButton(target: InteractionAim | null, name: string): boolean {
+    if (target?.method === 'attack' && target.monsterId !== null && target.monsterId !== combat.targetId) {
+      return button.show(nameplateOf(target.monsterId), name, {x:0, y:NAME_TOP});
+    }
+    const {position, tile} = target ?? {};
+    return target?.method === 'use' && tile?.use === 'open' && position && tile.useTarget && isBody(tile.useTarget.thingId)
+      ? button.show(root, name, {x:(position.x + .5) * TILE_SIZE, y:position.y * TILE_SIZE + 4})
+      : button.show(null);
+  }
   function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, now: number) {
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
     lastSteps = world.selfSteps;
@@ -330,6 +344,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     const still = now - lastMovement >= 300;
     const target = playing && still ? decide() : null; // Nothing is said while walking.
+    if (showButton(target, target ? bindingLabel('action:interact') : '')) world.onChange?.();
     shownKey = null;
     if (still && target?.hint) {
       const press = bindingLabel('action:interact'), hold = bindingLabel('action:tile-options');
@@ -393,5 +408,5 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   const monsterInView = () => world.getAllCreatures().some(creature => isMonster(creature.id) && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature));
   /** What a press does now is an attack on a new target. */
   const offersAttack = () => { const next = decide(); return next?.method === 'attack' && next.monsterId !== combat.targetId; };
-  return {monsterInView,offersAttack,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  return {monsterInView,offersAttack,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); button.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

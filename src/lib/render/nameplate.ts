@@ -15,6 +15,8 @@ const BAR_WIDTH = 27;
 const BAR_HEIGHT = 4;
 const BAR_BORDER = 1;
 const NAME_GAP = 2;
+/** Just above the name, seen from the plate's origin. */
+export const NAME_TOP = -14;
 
 function colorForPercent(percent: number): number {
   if (percent > 92) return healthBand.brightGreen;

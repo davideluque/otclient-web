@@ -202,6 +202,56 @@ describe('sending an earlier message again (#1004)', () => {
     expect([enter(button, false), enter(button, true)]).toEqual([false, true]);
   });
 
+  describe('never sends the half-written text behind an earlier message by itself', () => {
+    let time = 0;
+    beforeEach(() => {
+      time = 5000;
+      vi.spyOn(performance, 'now').mockImplementation(() => time);
+      send('psst');
+      type('half a sen');
+      arrow('ArrowUp');
+      said.length = 0;
+    });
+    const enter = (init: KeyboardEventInit = {}) => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
+    const composition = (type: string) => field().dispatchEvent(new CompositionEvent(type, { bubbles: true, data: 'psst' }));
+    const button = () => document.querySelector<HTMLElement>('.full-chat-input-row button')!;
+    /** Writes with the controller's keyboard, which starts with the earlier message. */
+    const open = () => { write(); expect(keyboard()!.querySelector('output')!.textContent).toBe('psst'); };
+
+    it.each<[string, () => void]>([
+      ['Enter held down', () => { enter(); for (let i = 0; i < 40; i++) { time += 50; enter({ repeat: true }); } }],
+      ['the send key of a phone pressed twice quickly', () => { enter(); time += 150; enter(); }],
+      ['the send key pressed again and again', () => { for (let i = 0; i < 8; i++) { enter(); time += 400; } }],
+      ['the send key while a word is still being composed', () => {
+        composition('compositionstart');
+        enter({ isComposing: true }); time += 100; enter({ isComposing: true });
+        composition('compositionend');
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+        time += 100; enter();
+      }],
+      ['the Send button pressed twice', () => { button().click(); time += 200; button().click(); }],
+      ['R2 held down', () => { pad('r2'); for (let i = 0; i < 40; i++) { time += 90; pad('r2', true); } }],
+      ['R2 pressed twice', () => { pad('r2'); time += 200; pad('r2'); }],
+      ['Send on the controller\'s keyboard, and R2 right after it', () => { open(); key('Send').click(); time += 200; pad('r2'); }],
+      ['Send on the controller\'s keyboard pressed twice', () => { open(); const send = key('Send'); send.click(); time += 100; send.click(); }],
+      ['R2 on the controller\'s keyboard, held and pressed again', () => {
+        open(); frame('r2'); frame('r2'); pad('r2', true); time += 200; pad('r2');
+      }],
+    ])('%s', (_, press) => {
+      press();
+      expect(said).toEqual(['aloud: psst']);
+      expect(field().value).toBe('half a sen');
+    });
+
+    it('sends it when the player means it: a moment later, or once it was written further', () => {
+      enter(); time += 1500; enter();
+      expect(said).toEqual(['aloud: psst', 'aloud: half a sen']);
+      type('and more'); arrow('ArrowUp'); enter();
+      time += 100; type('and more words'); enter();
+      expect(said.slice(2)).toEqual(['aloud: half a sen', 'aloud: and more words']);
+    });
+  });
+
   it('has one button for a finger: after the oldest one comes the own text again', () => {
     expect(button().hidden).toBe(true);
     send('first'); send('second');

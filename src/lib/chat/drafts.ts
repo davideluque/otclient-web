@@ -17,6 +17,9 @@ export interface ChatDrafts {
 /** So many messages a tab remembers. */
 const KEPT = 50;
 
+/** Pressing send again sooner than this after an earlier message is still the same press to the player. */
+const AGAIN_MS = 1000;
+
 /** The sent messages, oldest first, and the draft as the last line. `at` is the line in the field. */
 interface Tab { sent: string[]; lines: string[]; at: number }
 
@@ -76,6 +79,8 @@ export function forgetSent(): void { last?.drafts.forgetSent(); }
  */
 export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts: ChatDrafts) {
   let shown: Channel | undefined;
+  /** The half-written text that came back when an earlier message was sent, and until when it cannot follow it. */
+  let returned = { text: '', until: 0 };
   // Not a <button>: a controller has its own for this and goes past it.
   const button = document.createElement('span');
   button.className = 'chat-earlier gp-touch';
@@ -133,14 +138,22 @@ export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts:
       });
     },
     hasEarlier: (): boolean => drafts.hasSent(shown),
-    /** Takes the text out to send it; empty when there is none, or when it was written for another tab. */
+    /**
+     * Takes the text out to send it; empty when there is none, or when it was written for another tab. A half-written
+     * text never goes out by itself: sending twice quickly, in whatever way, leaves it in the field.
+     */
     take(): string {
       field.dispatchEvent(new Event('pad-leave')); // A pointer can press Send behind the controller's keyboard.
       if (shown !== manager.activeChannel) { show(); return ''; }
       const text = field.value.trim();
       if (!text) return '';
+      if (text === returned.text && performance.now() < returned.until) {
+        returned.until = performance.now() + AGAIN_MS;
+        return '';
+      }
       drafts.sent(shown, text);
       fill();
+      returned = { text: field.value.trim(), until: performance.now() + AGAIN_MS };
       return text;
     },
   };

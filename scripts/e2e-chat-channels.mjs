@@ -251,6 +251,19 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await expect(message).toHaveValue('ok');
     await shot('earlier');
     for (const text of ['thanks Follow me, please', '']) { await tap(page, 6); await expect(message).toHaveValue(text); }
+    // R2 held down sends the earlier message once, and never the half-written text that comes back after it.
+    const write = text => message.evaluate((el, text) => { el.value = text; el.dispatchEvent(new Event('input')); }, text);
+    await write('half a sen');
+    await tap(page, 6);
+    await expect(message).toHaveValue('ok');
+    await press(page, 7);
+    await expect(message).toHaveValue('half a sen');
+    await page.waitForTimeout(1500);
+    await press(page, 7, false);
+    await expect(message).toHaveValue('half a sen');
+    await expect(page.locator('.full-chat-messages .msg').filter({ hasText: 'echo: ok' })).toHaveCount(2);
+    await expect(page.locator('.full-chat-messages')).not.toContainText('half a sen');
+    await write('');
     await tap(page, 4);
     await expect(active).toHaveText('Help');
     await page.evaluate(() => {
@@ -310,8 +323,13 @@ for (const query of ['', '&tv=1']) {
     await expect(message).toHaveValue('anyone for a hunt?');
     await expect(message).toBeFocused();
     await page.screenshot({ path: info.outputPath('earlier-mouse' + (query && '-tv') + '.png') });
+    // Enter held down, and pressed again quickly: the half-written text stays.
+    await page.keyboard.down('Enter');
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
     await page.keyboard.press('Enter');
     await expect(message).toHaveValue('half a sen');
+    await expect(page.locator('.full-chat-messages')).not.toContainText('half a sen');
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('anyone for a hunt');
 
     await page.keyboard.press('Escape');

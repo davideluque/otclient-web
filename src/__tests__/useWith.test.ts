@@ -14,7 +14,7 @@ import { ThingCategory } from '../lib/dat';
 import type { DatFile } from '../lib/dat';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { Application } from 'pixi.js';
-import type { GameWorld } from '../lib/GameWorld';
+import { GameWorld } from '../lib/GameWorld';
 import type { MapTile } from '../lib/net/common/types';
 
 const ROPE_ID = 3031; // 0x0bd7
@@ -51,11 +51,11 @@ describe('crosshair (use-with) mode', () => {
       creatures: [],
     };
     const liveApp = { canvas, screen: { width: 800, height: 600 } } as unknown as Application;
-    const liveWorld = {
+    const liveWorld = Object.assign(new GameWorld(new GameProtocol()), {
       playerX: 100, playerY: 200, playerZ: 7, playerCreatureId: 1,
       getTile: () => tile,
       getCreature: (id: number) => tile.creatures.find(c => c.id === id),
-    } as unknown as GameWorld;
+    });
     const sent: number[][] = [];
     const client = {
       getProtocol: () => new GameProtocol(),

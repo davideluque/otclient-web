@@ -245,21 +245,13 @@ export function bindInteractions(
     return fixed;
   }
 
-  function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number }) | null {
+  /** The newest loose thing there: servers move only that one, whatever place is sent. Null when it cannot be moved. */
+  function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number; item: Readonly<MapTileItem> }) | null {
     const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile || !opts.moveableIds) return null;
-    for (let stackPos = tile.things.length - 1; stackPos >= 0; stackPos--) {
-      const thing = tile.things[stackPos];
-      if (thing.kind === 'item' && opts.moveableIds.has(thing.item.id)) {
-        return {
-          position,
-          thingId: thing.item.id,
-          stackPos,
-          count: thing.item.count ?? 1,
-        };
-      }
-    }
-    return null;
+    const stackPos = tile ? world.topDownItemStackPos(tile) : null;
+    const thing = stackPos === null ? undefined : tile!.things[stackPos];
+    if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
+    return { position, thingId: thing.item.id, stackPos: stackPos!, count: thing.item.count ?? 1, item: thing.item };
   }
 
   function isContainerItem(id: number): boolean {
@@ -535,16 +527,7 @@ export function bindInteractions(
     return true;
   }
 
-  function pickupItem(position: WirePosition): (ThingRef & {count: number; item: Readonly<MapTileItem>}) | null {
-    if (!opts.moveableIds || !isWithinReach(position)) return null;
-    const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile) return null;
-    const stackPos = world.topDownItemStackPos(tile);
-    if (stackPos === null) return null;
-    const thing = tile.things[stackPos];
-    if (thing.kind !== 'item' || !opts.moveableIds.has(thing.item.id)) return null;
-    return {position, thingId: thing.item.id, stackPos, count: thing.item.count ?? 1, item: thing.item};
-  }
+  const pickupItem = (position: WirePosition) => isWithinReach(position) ? topMoveableItemAtTile(position) : null;
 
   function describeTile(position: WirePosition): TileActions {
     const useable = directUseItem(position);

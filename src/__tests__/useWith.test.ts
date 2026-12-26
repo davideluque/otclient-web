@@ -54,6 +54,7 @@ describe('crosshair (use-with) mode', () => {
     const liveWorld = {
       playerX: 100, playerY: 200, playerZ: 7, playerCreatureId: 1,
       getTile: () => tile,
+      getCreature: (id: number) => tile.creatures.find(c => c.id === id),
     } as unknown as GameWorld;
     const sent: number[][] = [];
     const client = {

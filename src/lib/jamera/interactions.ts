@@ -456,11 +456,22 @@ export function bindInteractions(
     return displacedCreature(clientX, clientY) ?? topCreatureAtTile(worldTileAtPointer(clientX, clientY));
   }
 
-  /** What the finger or the mouse button went down on. It may walk away before the release. */
-  let pressedCreature: number | null = null;
-  /** The creature a tap or click is meant for: the one it went down on, else the one there now. */
-  function creatureMeant(clientX: number, clientY: number): number | null {
-    return pressedCreature !== null && world.getCreature(pressedCreature) ? pressedCreature : creatureAtPointer(clientX, clientY);
+  /** The creature that use-with aims at here, or null when an item or the ground is on top. */
+  function useWithCreatureAt(clientX: number, clientY: number): number | null {
+    const { x, y, z } = worldTileAtPointer(clientX, clientY);
+    const things = world.getTile(x, y, z)?.things ?? [];
+    const top = things[things.length - 1];
+    return displacedCreature(clientX, clientY) ?? (top?.kind === 'creature' ? top.creature.id : null);
+  }
+
+  /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
+  let pressed: { x: number; y: number; creature: number | null; useWith: number | null } | null = null;
+  /** The creature this release is meant for: the one it went down on, else the one there now. */
+  function creatureMeant(clientX: number, clientY: number, kind: 'creature' | 'useWith' = 'creature'): number | null {
+    const near = pressed && Math.abs(clientX - pressed.x) <= MOVE_TOLERANCE_PX && Math.abs(clientY - pressed.y) <= MOVE_TOLERANCE_PX;
+    const id = near ? pressed![kind] : null;
+    if (id !== null && world.getCreature(id)?.z === world.playerZ) return id;
+    return kind === 'creature' ? creatureAtPointer(clientX, clientY) : useWithCreatureAt(clientX, clientY);
   }
 
   /** Only a monster: with a mouse, a click on a player or an NPC never starts an attack. */
@@ -768,9 +779,7 @@ export function bindInteractions(
   }
 
   function useWithAtPointer(clientX: number, clientY: number): void {
-    const meant = creatureMeant(clientX, clientY);
-    const walkedOff = meant !== creatureAtPointer(clientX, clientY);
-    const creatureId = walkedOff ? meant : displacedCreature(clientX, clientY);
+    const creatureId = creatureMeant(clientX, clientY, 'useWith');
     if (creatureId !== null) useWithCreature(creatureId);
     else useWithTile(worldTileAtPointer(clientX, clientY));
   }
@@ -810,7 +819,8 @@ export function bindInteractions(
   // rest keeps to what was under the mouse at the start. It may also have done the
   // job already: a second Use would close the body or the door again.
   let firstClick: { tile: WirePosition; done: boolean } | null = null;
-  const onClick = (e: MouseEvent): void => {
+  const onClick = (e: MouseEvent): void => { click(e); pressed = null; };
+  const click = (e: MouseEvent): void => {
     if (e.button !== 0 || !inPlayArea(e)) return;
     const again = e.detail === 2 ? firstClick : null;
     if (e.detail < 2) firstClick = { tile: worldTileAtPointer(e.clientX, e.clientY), done: false };
@@ -923,10 +933,15 @@ export function bindInteractions(
       pressTimer = null;
     }
     activePointerId = null;
+    pressed = null;
   };
   const onPointerDown = (e: PointerEvent): void => {
+    if (activePointerId === null) pressed = null; // A second finger leaves the first one alone.
     if (e.button !== 0 || !inPlayArea(e)) return;
-    if (activePointerId === null) pressedCreature = creatureAtPointer(e.clientX, e.clientY); // Not for a second finger.
+    if (activePointerId === null) {
+      const { clientX: x, clientY: y } = e;
+      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y) };
+    }
     if (!armedUseWith && !armedTrade && dragPointerId === null) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
       if (dragItem) {
@@ -943,6 +958,7 @@ export function bindInteractions(
     pressTimer = setTimeout(() => {
       pressTimer = null;
       activePointerId = null;
+      pressed = null;
       // While armed, holding is the touch "never mind" — no look.
       if (armedUseWith) {
         cancelUseWith();
@@ -962,6 +978,7 @@ export function bindInteractions(
       if (moved && !dragging) {
         dragging = true;
         cancelPress(e);
+        pressed = null;
         ensureDragStyles();
         dragMarker = document.createElement('div');
         dragMarker.className = 'world-item-drag';
@@ -1012,15 +1029,17 @@ export function bindInteractions(
       pressTimer !== null &&
       Math.abs(e.clientX - pressX) <= MOVE_TOLERANCE_PX &&
       Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX;
-    cancelPress(e);
-    if (!wasTap) return;
-    lastTouchTapAt = Date.now();
-    if (armedUseWith) useWithAtPointer(e.clientX, e.clientY);
-    else if (armedTrade) fireTrade(e.clientX, e.clientY);
-    else smartTouchTap(e.clientX, e.clientY);
+    if (wasTap) {
+      lastTouchTapAt = Date.now();
+      if (armedUseWith) useWithAtPointer(e.clientX, e.clientY);
+      else if (armedTrade) fireTrade(e.clientX, e.clientY);
+      else smartTouchTap(e.clientX, e.clientY);
+    }
+    cancelPress(e); // Last: the tap still asks what it went down on.
   };
   const onPointerCancel = (e: PointerEvent): void => {
     cancelPress(e);
+    if (activePointerId === null) pressed = null;
     if (e.pointerId === dragPointerId) clearDrag();
   };
 

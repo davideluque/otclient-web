@@ -46,7 +46,6 @@ import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
-import type { Vocation } from '../spells';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -131,7 +130,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // A controller connected in the game uses what the player has there, also what could not be saved.
   if (!document.documentElement.classList.contains('in-game')) characterHotkeys.enter(null);
   let owner: HotkeyOwner | null = null;
-  let vocation: Vocation | null = null;
   let levelKnown = false;
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
@@ -272,7 +270,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
   const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0,
-    usable: binding => whyNot(binding, vocation, owner?.level() ?? null) === null, pressed: new Set()};
+    usable: binding => whyNot(binding, loadVocation(owner), owner?.level() ?? null) === null, pressed: new Set()};
   function showPrompt(ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
     else if (closeNewPane && !ui) hud?.prompt(buttonName('circle') + ' Close');
@@ -483,7 +481,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Without a controller there is nothing to test or to forget.
       controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
         names: familyChoice, setNames: setFamilyChoice, calibrate: startCalibration, standard: useStandard, forget: forgetCurrent } });
-    editor.onClose(() => { vocation = loadVocation(owner); });
   }
   function showSheet() {
     if (editor?.el.isConnected) editor.close();
@@ -900,7 +897,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      * can cast. Hotkeys never change by themselves after that: the text says when there are better ones (#909).
      */
     level(level: number): string | null {
-      const text = characterHotkeys.level(level, buttonName('options'));
+      const text = characterHotkeys.level(level);
       levelKnown = true;
       if (id !== null) settleHotkeys();
       return text;
@@ -909,7 +906,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
       owner = who;
       levelKnown = false;
-      vocation = loadVocation(who);
       if (!who || characterHotkeys.owner !== who) characterHotkeys.enter(who);
       lootButton = loadLootButton(who?.id);
       combat = binding;

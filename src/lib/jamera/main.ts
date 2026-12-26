@@ -181,7 +181,7 @@ let teardownSelfRemoval: (() => void) | null = null;
 function tellLevel(): void {
   const level = teardownStats?.level;
   if (!level) return;
-  const text = controller ? controller.level(level) : characterHotkeys.level(level, 'Menu');
+  const text = controller ? controller.level(level) : characterHotkeys.level(level);
   if (text) teardownChat?.showGameMessage('statusSmall', text);
 }
 function sayPhrase(text: string): void {
@@ -1413,7 +1413,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   });
   const stopShortcuts = bindDesktopShortcuts(number => touchHotkeys?.key(number),
     () => teardownChat?.presentation.openQuick(true),
-    () => teardownCombat?.stopAll());
+    () => teardownCombat?.stopAll(),
+    () => touchHotkeys?.nextSet());
 
   // Pre-walk: predict the step the packet will cause so the renderer
   // glides from the send instant instead of standing out the

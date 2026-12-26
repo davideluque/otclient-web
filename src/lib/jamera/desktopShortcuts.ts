@@ -1,12 +1,16 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { takesKeys } from '../typing';
 
-export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean) {
+/** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
+export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
   if (modified || repeat || editing) return null;
+  // Shift and not Ctrl, Cmd or Alt: browsers change tabs with those and a number.
+  if (shift) return /^Digit[1-6]$/.test(code) ? Number(code[5]) + 5 : null;
   switch (code) {
     // The number row by its place on the keyboard: without Shift a French one types & é " there.
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6':
     case 'F1': case 'F2': case 'F3': case 'F4': case 'F5': case 'F6': return Number(code.slice(-1)) - 1;
+    case 'KeyQ': return 'set';
     case 'Enter': return 'chat';
     case 'F10': return 'help';
     case 'Escape': return 'stop';
@@ -14,7 +18,7 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
   }
 }
 
-export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}) {
+export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}) {
   let help: HTMLDialogElement | null = null;
   function close() { help?.remove(); help = null; }
   function keydown(e: KeyboardEvent) {
@@ -24,12 +28,13 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       return;
     }
     const el = e.target instanceof HTMLElement ? e.target : null;
-    const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey || e.shiftKey,e.repeat,takesKeys(el));
+    const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey,e.repeat,takesKeys(el),e.shiftKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
     if (action === 'stop' && (e.defaultPrevented || isSyntheticBack(e) || document.querySelector('.action-sheet-backdrop'))) return;
     if (action === null || help || e.defaultPrevented || (action === 'chat' && el?.closest('button,a'))) return;
     e.preventDefault();
     if (typeof action === 'number') hotkey(action);
+    else if (action === 'set') nextSet();
     else if (action === 'stop') stop();
     else if (action === 'chat') chat();
     else {
@@ -42,7 +47,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nQ   Next set of hotkeys\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

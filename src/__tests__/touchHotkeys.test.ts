@@ -158,3 +158,21 @@ it('shows no keys on the buttons while somebody types', () => {
   expect(touch.el.classList.contains('typing')).toBe(false);
   touch.destroy();
 });
+
+it('presses the second set with 7 to 12 whatever set is on, and turns only when another set has something', () => {
+  const words = filled([0, 'exura'], [6, 'exori'], [18, 'utevo lux']);
+  const { options, touch } = buttons(words);
+  touch.key(6);
+  expect(options.press).toHaveBeenLastCalledWith('exori', false);
+  expect([touch.nextSet(), touch.nextSet()]).toEqual([2, 4]);
+  touch.key(6);
+  expect(options.press).toHaveBeenLastCalledWith('exori', false);
+  touch.key(0);
+  expect(options.press).toHaveBeenLastCalledWith('utevo lux', false);
+  words.splice(0, 24, ...filled([0, 'exura']));
+  touch.update();
+  expect(touch.nextSet()).toBeNull();
+  touch.key(7);
+  expect(options.choose).toHaveBeenLastCalledWith(8); // Nothing there yet: the game asks what it should do.
+  touch.destroy();
+});

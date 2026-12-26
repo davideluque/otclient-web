@@ -17,7 +17,7 @@ async function play(level: number, version = '860-canary', id = 'main:Ann') {
     keys: characterHotkeys,
     /** ✕, ○, □, △, R1, R2. */
     set: () => characterHotkeys.words.slice(0, 6),
-    reach(to = level) { level = to; return characterHotkeys.level(to, 'Menu'); },
+    reach(to = level) { level = to; return characterHotkeys.level(to); },
     choose(vocation: Vocation) { saveVocation(who, vocation); return characterHotkeys.vocationChosen(); },
   };
 }
@@ -48,7 +48,7 @@ it('gives a beginner the two spells it can cast: ✕ heals, □ attacks', async 
 it('gives the spells of the vocation at level 8 and says which', async () => {
   const { reach, set, choose } = await play(1);
   reach();
-  expect(reach(8)).toMatch(/^When you have a vocation, choose it in Menu → Hotkeys/);
+  expect(reach(8)).toBeNull(); // Nobody is asked.
   expect(set()[0]).toBe('exura dis'); // Without a vocation it still works.
   expect(choose('knight')).toBe('New hotkeys: Wound Cleansing, Lesser Front Sweep and Light.');
   expect(set()).toEqual(['exura ico', '', 'exori infir min', 'utevo lux', '', '']);
@@ -76,18 +76,26 @@ it('takes the spells that stop working out of every preset', async () => {
   expect(keys.words.slice(0, 4)).toEqual(['exura infir', '', 'exori infir pug', '']);
 });
 
-it('waits for the vocation also after the next login, and then stops asking', async () => {
+it('waits for the vocation also after the next login', async () => {
   const first = await play(1);
   first.reach(); first.reach(8);
   vi.resetModules();
   const later = await play(9);
-  expect(later.reach()).toMatch(/choose it/);
-  expect(later.reach(10)).toBeNull(); // Said once in a session.
+  expect(later.reach()).toBeNull();
+  expect(later.set()[0]).toBe('exura dis');
   expect(later.choose('sorcerer')).toBe('New hotkeys: Magic Patch, Apprentice\'s Strike and Light.');
   vi.resetModules();
   const last = await play(11);
   expect(last.reach()).toBeNull();
   expect(last.set()).toEqual(['exura infir', '', 'exori min flam', 'utevo lux', '', '']);
+});
+
+it('gives them at level 8 when the vocation is known before', async () => {
+  const { reach, choose, set } = await play(1);
+  reach();
+  expect(choose('paladin')).toBeNull();
+  expect(reach(8)).toBe('New hotkeys: Magic Patch, Lesser Ethereal Spear and Light.');
+  expect(set()[0]).toBe('exura infir');
 });
 
 it('leaves a character alone that has hotkeys of its own', async () => {
@@ -100,7 +108,7 @@ it('leaves a character alone that has hotkeys of its own', async () => {
 
 it('gives them to a character of level 8 or more that never had any', async () => {
   const { reach, choose, set } = await play(12);
-  expect(reach()).toMatch(/choose it/);
+  expect(reach()).toBeNull();
   choose('druid');
   expect(set()).toEqual(['exura infir', '', 'exori min flam', 'utevo lux', '', '']);
 });
@@ -110,4 +118,41 @@ it('changes nothing on a server without such spells', async () => {
   const before = set();
   expect([reach(), reach(8), choose('knight')]).toEqual([null, null, null]);
   expect(set()).toEqual(before);
+});
+
+it('takes what another tab saved, and does nothing when that one was first', async () => {
+  const { reach, choose, set, keys } = await play(1);
+  reach(); reach(8);
+  const saved = () => JSON.parse(localStorage.getItem('jamera.controllerPresets:main:Ann')!);
+  const other = saved();
+  other.list[0].words[4] = 'hello';
+  localStorage.setItem('jamera.controllerPresets:main:Ann', JSON.stringify(other));
+  expect(choose('knight')).toMatch(/^New hotkeys/);
+  expect(set()).toEqual(['exura ico', '', 'exori infir min', 'utevo lux', 'hello', '']);
+  keys.enter(keys.owner);
+  other.beginner = false;
+  localStorage.setItem('jamera.controllerPresets:main:Ann', JSON.stringify(other));
+  expect(choose('druid')).toBeNull();
+  expect(saved().list[0].words[4]).toBe('hello');
+});
+
+it('happens once also where nothing can be saved', async () => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full'); } });
+  const { choose, set, keys } = await play(8);
+  choose('knight');
+  expect(set()[0]).toBe('exura ico');
+  keys.words[0] = 'my own';
+  expect(choose('druid')).toBeNull();
+  expect(set()[0]).toBe('my own');
+  vi.unstubAllGlobals();
+});
+
+it('keeps two characters apart', async () => {
+  const { reach, choose, set, keys } = await play(1);
+  reach();
+  const ann = keys.owner!;
+  keys.enter({ ...ann, id: 'main:Bob', level: () => 8 });
+  expect(choose('knight')).toBeNull(); // Ann's vocation says nothing about Bob.
+  keys.enter(ann);
+  expect(set()[0]).toBe('exura dis');
 });

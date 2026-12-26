@@ -81,12 +81,16 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   turn.className = 'touch-set';
   const turned = document.createElement('b');
   turn.append('Set', turned);
-  turn.addEventListener('click', () => {
+  /** Turns to the next set that has something. Returns its number, or null when there is only one. */
+  function nextSet(): number | null {
     const all = filled();
+    if (all.length < 2) return null;
     set = all[(all.indexOf(set) + 1) % all.length];
     release();
     update();
-  });
+    return set + 1;
+  }
+  turn.addEventListener('click', nextSet);
   const attack = el.appendChild(document.createElement('button'));
   attack.type = 'button';
   attack.className = 'touch-attack';
@@ -119,12 +123,12 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   }
   update();
   return {
-    el, update,
+    el, update, nextSet,
     /** Lets go of a held button: from here on only a new press counts. */
     release: () => release(),
-    /** The keys 1 to 6: the buttons of the set on screen. */
+    /** The keys 1 to 6: the buttons of the set on screen. From 6 on, with Shift: those of the second set. */
     key(number: number): void {
-      const index = set * SLOTS + touchSlots[number], binding = words[index];
+      const index = (number < SLOTS ? set : 1) * SLOTS + touchSlots[number % SLOTS], binding = words[index];
       if (binding) options.press(binding, false); else options.choose(index);
       update();
     },

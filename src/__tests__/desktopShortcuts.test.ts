@@ -11,6 +11,10 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('F1',true,false,false)).toBeNull();
     expect(['Digit1','Digit2','Digit6','Digit7','Digit0','Numpad1'].map(code => shortcutFor(code,false,false,false)))
       .toEqual([0,1,5,null,null,null]);
+    expect(['Digit1','Digit6','Digit7','F1','KeyQ','Enter'].map(code => shortcutFor(code,false,false,false,true)))
+      .toEqual([6,11,null,null,null,null]);
+    expect([shortcutFor('KeyQ',false,false,false), shortcutFor('KeyQ',false,true,false), shortcutFor('KeyQ',false,false,true)]).toEqual(['set',null,null]);
+    expect(shortcutFor('Digit1',true,false,false,true)).toBeNull();
     expect(shortcutFor('Digit1',true,false,false)).toBeNull(); // Ctrl or Cmd + 1 is the browser's.
     expect(shortcutFor('Enter',false,true,false)).toBeNull();
     expect(shortcutFor('F10',false,false,true)).toBeNull();
@@ -39,6 +43,17 @@ describe('the number keys', () => {
     expect(press(field,'1')).toBe(false);
     expect(hotkey).toHaveBeenCalledTimes(1);
     field.remove();
+    // The big chat, a menu and the question after a death have the keys, wherever the focus is.
+    for (const name of ['full-chat', 'action-sheet-backdrop', 'death-dialog']) {
+      const open = document.body.appendChild(document.createElement('div'));
+      open.className = name;
+      const button = open.appendChild(document.createElement('button'));
+      press(button,'1'); press(document.body,'1');
+      expect(hotkey, name).toHaveBeenCalledTimes(1);
+      open.remove();
+    }
+    press(document.body,'1');
+    expect(hotkey).toHaveBeenCalledTimes(2);
     off();
   });
 });

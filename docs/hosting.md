@@ -148,6 +148,7 @@ First install the site and see that it works. Then, **in this order**:
    - SSL/TLS: **Full (strict)**. With "Flexible" the page only goes round in circles.
    - Network: WebSockets **on**. The game needs them.
    - No cache rule that says "Cache everything" or "Eligible for cache" for this site. The graphics are private, and Cloudflare's cache does not ask for the password.
+   - "Always Use HTTPS" **off**: nginx does that itself, except for the renewal of the certificate, which needs plain http.
    - Rocket Loader and the automatic setup of Web Analytics **off**: they write into the page. Bot Fight Mode **off**: it can take the TV for a robot.
 3. **Switch the proxy on** for the domain: the orange cloud in the DNS list.
 4. **Check that nothing private is in the shared cache.** Run this twice, with your password. The answer must be `BYPASS` or `DYNAMIC`, never `HIT`:
@@ -157,6 +158,8 @@ First install the site and see that it works. Then, **in this order**:
    ```
 
 5. **Check that the addresses are right.** Log in to the game, then look: `journalctl -u otclient-proxy -n 20` must show the address of your home, as on a page like "what is my IP".
+
+6. **Check that the certificate can still be renewed:** `sudo certbot renew --dry-run`.
 
 To go back, switch the cloud to grey. The file on the server may stay: it believes the header only from Cloudflare's own networks. The list of these networks is in the file, from <https://www.cloudflare.com/ips/>.
 

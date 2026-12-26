@@ -48,8 +48,22 @@ site "${in[@]}" -c "$WORK/cookies" "https://$SITE/" -o "$WORK/page"
 grep -q '<title>Ardora</title>' "$WORK/page" || fail 'the short address does not open the game'
 grep -q 'jamera-root' "$WORK/page" || fail 'the short address opens another page'
 is 'the cookie alone' "$(code -b "$WORK/cookies" "https://$SITE/assets/860/manifest.json")" 200
-is 'a game connection' "$(code "${in[@]}" --http1.1 -m 3 -H "Origin: https://$SITE" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
-  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://$SITE/ping" || true)" 101
+# Opens a WebSocket as the page does, asks, and prints the answer.
+cat >"$WORK/ping.mjs" <<'JS'
+import { createRequire } from 'node:module';
+const { WebSocket } = createRequire(process.cwd() + '/package.json')('ws');
+const [site, cookie] = process.argv.slice(2);
+const ws = new WebSocket('wss://127.0.0.1/ping', { servername: site, rejectUnauthorized: false, headers: { Host: site, Cookie: cookie }, origin: 'https://' + site });
+const done = text => { console.log(text); process.exit(); };
+ws.on('open', () => ws.send('{"ping":7}'));
+ws.on('message', data => done(JSON.parse(String(data)).pong));
+ws.on('close', code => done('closed ' + code));
+ws.on('error', error => done(error.message));
+setTimeout(() => done('no answer'), 5000);
+JS
+cookie=$(awk '$6 == "otclient_gate" {print $6 "=" $7}' "$WORK/cookies")
+is 'an answer from the proxy over a WebSocket' "$(node "$WORK/ping.mjs" "$SITE" "$cookie")" 7
+is 'a WebSocket without the password' "$(node "$WORK/ping.mjs" "$SITE" none=1)" 'Unexpected server response: 401'
 for path in / /assets/860/manifest.json /assets/860/sheet-00000001.png; do
   site "${in[@]}" -D "$WORK/headers" -o /dev/null "https://$SITE$path"
   grep -qi '^cloudflare-cdn-cache-control: no-store' "$WORK/headers" || fail "$path could get into Cloudflare's cache"
@@ -75,19 +89,34 @@ is '/signup without the password' "$(code "https://$SITE/signup")" 401
 player=203.0.113.9 cloudflare=173.245.48.5
 is 'a direct visitor who claims another address' "$(site "${in[@]}" -H "CF-Connecting-IP: $player" "https://$SITE/signup")" "127.0.0.1 $SITE none"
 sudo ip address add "$cloudflare/32" dev lo
+through() { code --interface "$cloudflare" -H "CF-Connecting-IP: $1" "${@:2}"; }
 is 'a player who comes through Cloudflare' "$(site --interface "$cloudflare" "${in[@]}" -H "CF-Connecting-IP: $player" "https://$SITE/signup")" "$player $SITE none"
+for _ in {1..14}; do guess=$(through "$player" -u family:wrong "https://$SITE/"); done
+is 'somebody who guesses the password again and again' "$guess" 429
+is 'the next player meanwhile, through the same Cloudflare' "$(through 203.0.113.10 "${in[@]}" "https://$SITE/")" 200
 
 step 'Update, go back, remove'
 FIRST=$(cat /srv/otclient/current/VERSION.txt)
 tar -xzf "$PACKAGE" -C "$WORK" && echo next-version >"$WORK/otclient-web/VERSION.txt"
+echo '# next' >>"$WORK/otclient-web/server/nginx-site.conf.example"
+echo '# next' >>"$WORK/otclient-web/server/otclient-proxy.service.example"
+next() { sudo cat /etc/nginx/conf.d/otclient.conf /etc/systemd/system/otclient-proxy.service | grep -c '^# next' || true; }
 tar -czf "$WORK/next.tar.gz" -C "$WORK" otclient-web
 sudo /srv/otclient/current/server/otclient.sh update "$WORK/next.tar.gz" "$(sha256sum <"$WORK/next.tar.gz" | cut -d' ' -f1)"
 is 'the version after the update' "$(cat /srv/otclient/current/VERSION.txt)" next-version
+is 'its own files for nginx and systemd' "$(next)" 2
 is '/signup after the update' "$(code "${in[@]}" "https://$SITE/signup")" 200
 sudo /srv/otclient/current/server/otclient.sh go-back
 is 'the version after going back' "$(cat /srv/otclient/current/VERSION.txt)" "$FIRST"
+is 'files of the next version after going back' "$(next)" 0
+is '/signup after going back' "$(code "${in[@]}" "https://$SITE/signup")" 200
+is 'the proxy after going back' "$(node "$WORK/ping.mjs" "$SITE" "$cookie")" 7
 sudo /srv/otclient/current/server/otclient.sh remove
-[[ ! -e /srv/otclient/current && ! -e /etc/nginx/conf.d/otclient.conf ]] || fail 'remove left the site'
+is 'the proxy after removing' "$(systemctl is-active otclient-proxy || true)" inactive
+is 'open doors of the proxy after removing' "$(ss -Hltn 'sport = :8091' | wc -l)" 0
+for left in /srv/otclient/{current,previous,releases} /etc/nginx/conf.d/otclient.conf /etc/systemd/system/otclient-proxy.service; do
+  sudo test ! -e "$left" || fail "remove left $left"
+done
 [[ ! -r /srv/otclient/shared/assets/860/manifest.json ]] || fail 'other users of the machine can read the graphics'
 sudo test -s /srv/otclient/shared/assets/860/manifest.json || fail 'remove took the graphics'
 printf '\nAll of docs/hosting.md works on %s.\n' "$(uname -m)"

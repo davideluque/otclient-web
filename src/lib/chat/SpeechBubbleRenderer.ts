@@ -1,6 +1,6 @@
 import { Container, TextStyle, type Text } from 'pixi.js';
 import type { ChatManager, SpeechBubble } from './ChatManager';
-import { createWorldText } from '../render/worldText';
+import { createWorldText, WORLD_TEXT, worldNameHeight } from '../render/worldText';
 import { TILE_SIZE } from '../../constants';
 
 // Classic Tibia on-screen text colors (OTClient statictext.cpp):
@@ -11,13 +11,13 @@ const MONSTER_ORANGE = '#fe6500';
 function makeStyle(fill: string): TextStyle {
   return new TextStyle({
     fontFamily: 'system-ui, sans-serif',
-    fontSize: 11,
+    fontSize: WORLD_TEXT.speech,
     fill,
-    stroke: { color: '#000000', width: 2 },
+    stroke: { color: '#000000', width: 3.6 },
     wordWrap: true,
     // One endless word must not make a texture larger than a TV can hold.
     breakWords: true,
-    wordWrapWidth: 150,
+    wordWrapWidth: 13.6 * WORLD_TEXT.speech, // About 27 letters.
     align: 'center',
   });
 }
@@ -104,10 +104,9 @@ export class SpeechBubbleRenderer {
       const style = monster ? MONSTER_STYLE : PLAYER_STYLE;
       if (sprite.text.style !== style) sprite.text.style = style;
       // Slightly right of tile center, bottom edge just above the
-      // nameplate (which sits at tileY − 14).
+      // name, whose own bottom edge is at tileY − 16.
       sprite.text.x = (bubble.x - originX + 0.5) * TILE_SIZE * zoom + 2;
-      sprite.text.y = (bubble.y - originY) * TILE_SIZE * zoom - 16;
-      sprite.text.scale.set(Math.min(1, zoom));
+      sprite.text.y = (bubble.y - originY) * TILE_SIZE * zoom - 16 - worldNameHeight();
     }
   }
 

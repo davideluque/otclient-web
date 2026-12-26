@@ -264,17 +264,18 @@ export const ENTRIES: GalleryEntry[] = [
       'Bottom sheet of tap actions — the mobile context menu. One button '
       + 'per action plus Cancel; any selection, Cancel, or a backdrop tap '
       + 'dismisses it. In-game it opens on container-item and equipment '
-      + 'taps (Loot / Look / Drop / Unequip).',
+      + 'taps (Wear / Loot / Drop / Look / Unequip).',
     mount({ knobs, log }) {
       let sheet: ActionSheetHandle | null = null;
       const open = (): void => {
         sheet?.close();
         sheet = showActionSheet({
-          title: '#2853',
+          title: 'Magic sword',
           actions: [
+            { label: 'Wear', onSelect: () => log('wear in the hand') },
             { label: 'Loot', onSelect: () => log('loot → backpack') },
-            { label: 'Look', onSelect: () => log('look 0x8C') },
             { label: 'Drop', onSelect: () => log('drop at feet') },
+            { label: 'Look', onSelect: () => log('look 0x8C') },
           ],
         });
       };

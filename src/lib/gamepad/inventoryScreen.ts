@@ -4,7 +4,7 @@ import type { ThingRef } from '../jamera/interactions';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { helpsYou, tapVerb, type ItemKinds } from './itemVerb';
+import { helpsYou, itemTitle, itemUses, tapVerb, wearSlot, type ItemKinds } from '../items/itemVerb';
 import { keepInView, keyBadge, padHas, showHints, stepAmount, updateFade, type Hint, type PadInputDetail, type PanelButton } from '../ui/gamePanel';
 import { buttonName, onFamilyChange } from './buttonNames';
 
@@ -192,10 +192,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   }
   function describe(item: Readonly<MapTileItem>): string {
     const kept = containers.kept;
-    const name = host.nameOf(item.id) ?? (kept?.itemId === item.id ? kept.name : null);
-    if (name) return name.charAt(0).toUpperCase() + name.slice(1);
-    const verb = host.useVerb(item.id);
-    return host.isContainer(item.id) ? 'Bag' : verb === 'Eat' ? 'Food' : verb === 'Read' ? 'Something to read' : 'Item';
+    return itemTitle(host, item.id, host.nameOf(item.id) ?? (kept?.itemId === item.id ? kept.name : null));
   }
   function placeName(place: Place): string {
     if (place === 'worn') return 'Equipment';
@@ -221,10 +218,10 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
 
   /** The likeliest place for an item just picked up. */
   function suggest(from: Spot, item: Readonly<MapTileItem>): Spot {
-    const slot = host.wornIn(item.id);
+    const slot = wearSlot(host, item.id, worn => host.equipment.has(worn));
     const fromQuiver = from.place === containers.kept?.id;
     if (typeof from.place === 'number' && mine.has(from.place) && !fromQuiver) {
-      const worn = slot === null || slot === PLAYER_BACKPACK_SLOT && host.equipment.has(slot) ? -1 : WORN_GRID.indexOf(slot);
+      const worn = slot === null ? -1 : WORN_GRID.indexOf(slot);
       return worn >= 0 ? { place: 'worn', index: worn } : from;
     }
     const target = pack === null ? undefined : containers.get(innermost(pack));
@@ -333,11 +330,8 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
       const { ref, item } = found, spot = cursor;
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
-      const verb = crossVerb(item), itself = onItself(item);
-      if (verb && verb !== 'Use with…') actions.push({ label: verb, onSelect: still(use) });
-      if (itself) {
-        if (itself.label && !itself.plain) actions.push({ label: itself.label, onSelect: still(() => changeIt(ref)) });
-      } else if (host.needsTarget(item.id) || spot.place !== 'floor' && !host.isContainer(item.id)) actions.push({ label: 'Use with…', onSelect: still(() => useWith(spot, ref)) });
+      const run = { use, itself: () => changeIt(ref), self: () => host.useOnSelf(ref), with: () => useWith(spot, ref) };
+      for (const { label, how } of itemUses(host, item.id, onItself(item), spot.place !== 'floor')) actions.push({ label, onSelect: still(run[how]) });
       actions.push({ label: 'Move', onSelect: still(pickOrPut) });
       // A controller without L2 or R2 chooses how much of a pile here.
       const max = countOf(item), now = chosen(found);

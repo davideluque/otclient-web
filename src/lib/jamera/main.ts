@@ -61,7 +61,8 @@ import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBin
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
 import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBinding';
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
-import { bindInteractions, type InteractionsHandle } from './interactions';
+import type { ItemKinds } from '../items/itemVerb';
+import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
@@ -80,7 +81,7 @@ import { LOGIN_SCENE } from './loginSceneFile';
 import { createAssetPipeline } from './assetPipeline';
 import { Application, UPDATE_PRIORITY, type TextureSource } from 'pixi.js';
 import { createFrameSpans, FRAME_PHASES, setFrameSpans, spanBegin, spanEnd, watchFrameSpans } from '../frameSpans';
-import { resolveProxyOverride, resolveServer } from './proxyUrl';
+import { onPageHost, resolveProxyOverride, resolveServer } from './proxyUrl';
 import { serverOptions, serverPageUrl, versionName } from './serverChoice';
 import { chosenSecondServer, secondServer, secondServerUrl } from '../secondServer';
 import { parseRsaModulus } from '../net/createProtocol';
@@ -371,6 +372,8 @@ const login = mountLoginScreen(root, {
     { label: 'How are you playing?', entry: playStyleSetting(() => !tvMode) },
   ],
   savedLoginFor: second?.name,
+  // Only where the game goes to the page's own server: the account is made there. A TV has no keyboard worth it: its player makes the account on a phone or computer.
+  signupUrl: second || !onPageHost(server.url) || tvMode || import.meta.env.MODE === 'tv' ? undefined : '/signup',
   proxyProbe,
   // The build for a TV is for a private page, also in a browser.
   remember: tvMode || import.meta.env.MODE === 'tv' ? { password: import.meta.env.MODE === 'tv', device: tvMode ? 'TV' : 'device' } : undefined,
@@ -569,11 +572,16 @@ const login = mountLoginScreen(root, {
       if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
       return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
     };
-    const isContainer = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Container) === true || quiver?.isQuiver(id) === true;
-    const isRotatable = (id: number) => assetPipeline.atlas?.datIndex.get(id)?.attrs.has(DatAttr.Rotatable) === true;
+    // The atlas and the interactions may come later than the panes: everything here is read when a menu opens.
+    const itemMenu = {
+      ...itemKinds,
+      isRotatable: (id: number) => itemAttr(id, DatAttr.Rotatable) === true,
+      armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
+      useOnSelf: (from: ThingRef) => useOnSelf(world, from),
+      armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
+    };
     teardownInventory = bindInventory(client, document.body, {
-      isContainer,
-      isRotatable,
+      ...itemMenu,
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
         return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
@@ -582,25 +590,17 @@ const login = mountLoginScreen(root, {
       // binds; slots re-render on every 0x78, so thumbnails appear as
       // soon as the atlas exists.
       renderThumb,
-      // Late-bound: interactions mount with the renderer (after the
-      // atlas), later than this binding — the optional chain no-ops in
-      // that brief window instead of arming a dead handle.
-      armUseWith: (from) => teardownInteractions?.armUseWith(from),
-      armTrade: (from) => teardownInteractions?.armTrade(from),
     });
     teardownContainers?.destroy();
     teardownContainers = bindContainers(client, document.body, {
-      isContainer,
-      isRotatable,
+      ...itemMenu,
       // Same lazy atlas read as the inventory pane above: windows
       // re-render on every container packet, so thumbnails appear as
       // soon as the atlas exists.
       renderThumb,
       // Drop target: the tile under the player, read at selection time.
       playerPosition: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
-      // Same late-bound interactions handle as the inventory pane above.
-      armUseWith: (from) => teardownInteractions?.armUseWith(from),
-      armTrade: (from) => teardownInteractions?.armTrade(from),
+      isWorn: slot => teardownInventory?.items.has(slot) === true,
     });
     teardownContainers.closeLeftovers();
     quiver?.destroy();
@@ -1242,25 +1242,15 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
               hasOpened: name => teardownShop?.hasOpened(name) === true, close: () => teardownShop?.close()},
             names => teardownChat?.manager.setQuietSpeakers(names));
           if (teardownInventory) {
-            const attr = (id: number, name: DatAttr) => atlas.datIndex.get(id)?.attrs.get(name);
             const interactions = teardownInteractions;
             controller.bindInventory({
               client, containers: teardownContainers.manager, equipment: teardownInventory.items, subscribeEquipment: teardownInventory.subscribeItems,
               player: () => ({x:world.playerX,y:world.playerY,z:world.playerZ}),
-              floorItem: interactions.floorItem, useVerb: interactions.useVerbOf, armUseWith: interactions.armUseWith,
-              useOnSelf: from => { interactions.armUseWith(from); interactions.useWithCreature(world.playerCreatureId); },
+              ...itemKinds, isStackable: id => itemAttr(id, DatAttr.Stackable) === true,
+              floorItem: interactions.floorItem, armUseWith: interactions.armUseWith, useOnSelf: from => useOnSelf(world, from),
               renderThumb: (id, count = 0) => atlas.stream ? atlas.stream.thumbnail(id, count) : renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, count),
               capacity: () => teardownStats?.capacity ?? null,
               visibleTiles: () => visibleTileExtent(app.screen.width, app.screen.height, getPlayArea(app), app.stage.scale.x || 1),
-              needsTarget: id => attr(id, DatAttr.MultiUse) === true,
-              isContainer: id => attr(id, DatAttr.Container) === true || quiver?.isQuiver(id) === true, isStackable: id => attr(id, DatAttr.Stackable) === true,
-              wornIn: id => {
-                const slot = attr(id, DatAttr.Cloth);
-                // 0 is a two-handed weapon: it goes in the weapon hand.
-                const usual = typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
-                return quiver ? quiver.wornIn(id, usual) : usual;
-              },
-              nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
             }, { isBody, leaveOut: ids => teardownContainers?.leaveOut(ids) });
           }
           if (teardownStats?.health != null) controller.health(teardownStats.health, teardownStats.maxHealth ?? 0);
@@ -1295,6 +1285,27 @@ const assetPipeline = createAssetPipeline({
   datVersion: activeVersion.datVersion,
   sheetLimits: tvMode ? TV_SHEET_LIMITS : DESKTOP_SHEET_LIMITS,
 });
+
+const itemAttr = (id: number, name: DatAttr) => assetPipeline.atlas?.datIndex.get(id)?.attrs.get(name);
+
+/** What the client knows about items, for every menu of an item. Until the atlas is there it knows nothing. */
+const itemKinds: ItemKinds = {
+  isContainer: id => itemAttr(id, DatAttr.Container) === true || quiver?.isQuiver(id) === true,
+  needsTarget: id => itemAttr(id, DatAttr.MultiUse) === true,
+  useVerb: id => teardownInteractions?.useVerbOf(id) ?? null,
+  wornIn: id => {
+    const slot = itemAttr(id, DatAttr.Cloth);
+    // 0 is a two-handed weapon: it goes in the weapon hand.
+    const usual = typeof slot === 'number' && slot <= 10 ? slot || 6 : null;
+    return quiver ? quiver.wornIn(id, usual) : usual;
+  },
+  nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
+};
+
+function useOnSelf(world: GameWorld, from: ThingRef): void {
+  teardownInteractions?.armUseWith(from);
+  teardownInteractions?.useWithCreature(world.playerCreatureId);
+}
 
 /**
  * Keep-alive + end-to-end send() smoke test. Tibia 7.6 servers expect

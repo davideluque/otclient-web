@@ -56,6 +56,7 @@ export class GameClient {
   private password = '';
   private lastFailure: ConnectionFailure | null = null;
   private lastAction = 0;
+  /** This server has pinged, now or in an earlier session. Not forgotten: a line can die again before the first ping. */
   private serverPings = false;
   private silenceTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -451,7 +452,6 @@ export class GameClient {
    */
   private watchSilence(): void {
     clearInterval(this.silenceTimer);
-    this.serverPings = false;
     const timeout = this.protocol.config.silenceTimeoutMs;
     const conn = this.gameConn;
     if (this.state !== 'in_game' || timeout === undefined || !conn) return;

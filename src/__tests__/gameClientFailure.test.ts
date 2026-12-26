@@ -30,6 +30,10 @@ const PING = 0x1e;
 async function enter(protocol: GameProtocol) {
   const events = { onStateChange: vi.fn(), onDisconnect: vi.fn(), onLoginError: vi.fn() };
   const client = new GameClient('ws://proxy', events, protocol);
+  return { client, socket: await select(client), events };
+}
+/** Into the game with this client, the first time or after a lost connection. */
+async function select(client: GameClient) {
   // @ts-expect-error driving private state for the test
   client.state = 'character_list';
   // @ts-expect-error seeding the account login() would have stored
@@ -38,7 +42,7 @@ async function enter(protocol: GameProtocol) {
   const socket = FakeSocket.last;
   socket.onopen?.();
   await selecting;
-  return { client, socket, events };
+  return socket;
 }
 
 beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('WebSocket', FakeSocket); });
@@ -207,6 +211,18 @@ describe('silent connections', () => {
     socket.frame(0x0a);
     vi.advanceTimersByTime(120_000);
     expect(client.getState()).toBe('in_game');
+  });
+
+  it('notices a connection that dies right after a reconnect, before its first ping', async () => {
+    const { client, socket } = await enter(quick());
+    socket.frame(PING);
+    socket.onclose?.({ code: 1006, reason: '' });
+    expect(client.getState()).toBe('disconnected');
+    (await select(client)).frame(0x0a);
+    expect(client.getState()).toBe('in_game');
+    vi.advanceTimersByTime(18_000);
+    expect(client.getState()).toBe('disconnected');
+    expect(client.failure?.text).toContain('stopped answering');
   });
 
   it('survives a device that slept: one late check is not a silence', async () => {

@@ -421,6 +421,13 @@ describe('inventory screen', () => {
       expect(t.screen.el.isConnected).toBe(true);
     });
 
+    it('offers it in More when the item has no name', () => {
+      const { t, useOnSelf } = with_(null);
+      t.press('triangle');
+      [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Use on yourself')!.click();
+      expect(useOnSelf).toHaveBeenCalledExactlyOnceWith({ position: { x: 0xffff, y: 0x40, z: 2 }, thingId: FOOD, stackPos: 2 });
+    });
+
     it.each(['sudden death rune', 'interdimensional potion', 'vial of slime', 'rope', null])('never uses %s on you: cross asks where', name => {
       const { t, armUseWith, useOnSelf } = with_(name);
       expect(t.hints()).not.toContain('yourself');

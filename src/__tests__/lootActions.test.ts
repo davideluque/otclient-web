@@ -153,6 +153,16 @@ describe('container item tap → action sheet', () => {
     ]);
   });
 
+  it('Wear sends the exact 0x78 from the bag to the slot, under the name of the item', () => {
+    const { client, dispatcher, sent } = makeClient();
+    bindContainers(client, document.body, { wornIn: () => 6, nameOf: id => id === BAG_ID ? 'magic sword' : null });
+    dispatcher.dispatch(openFrame(0, [{ id: STACKABLE_ID, count: 12 }, { id: BAG_ID }]));
+    containerCells()[1].click();
+    expect(document.querySelector('.action-sheet .title')?.textContent).toBe('Magic sword');
+    sheetButton('Wear')!.click();
+    expect(sent).toEqual([[0x78, 0xff, 0xff, 0x40, 0, 1, 0x25, 0x0b, 1, 0xff, 0xff, 6, 0, 0, 1]]);
+  });
+
   it('closes a container item sheet when server updates shift container slots', () => {
     const { client, dispatcher, sent } = makeClient();
     bindContainers(client, document.body);
@@ -228,6 +238,16 @@ describe('equipment tap → unequip sheet', () => {
       0xff, 0xff, 0x03, 0x00, 0x00,
       38,
     ]);
+  });
+
+  it('looks at a worn item, and offers no Wear for it', () => {
+    const { client, dispatcher, sent } = makeClient();
+    bindInventory(client, document.body, { wornIn: () => 1 });
+    equip(dispatcher, 1, BAG_ID);
+    slotCell('#2853').click();
+    expect(sheetButton('Wear')).toBeUndefined();
+    sheetButton('Look')!.click();
+    expect(sent).toEqual([[0x8c, 0xff, 0xff, 1, 0, 0, 0x25, 0x0b, 1]]);
   });
 
   it('offers plain Use on equipped items and opens equipped bags under a free window ID', () => {

@@ -878,8 +878,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       combat = binding;
       hud?.destroy();
       hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 
-        // L2 does it too, but holding L2 means something else: L3 is the clearer answer.
-        () => gestures.l3.press === 'action:next' ? buttonName('l3') : buttonFor('action:next', words, gestures));
+        () => gestures.r3.press === 'action:interact' ? buttonName('r3') : buttonFor('action:next', words, gestures));
       reset();
     },
     /**

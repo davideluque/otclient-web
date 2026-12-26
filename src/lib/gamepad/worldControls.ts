@@ -6,12 +6,12 @@ import { showActionSheet, type ActionSheetAction, type ActionSheetHandle } from 
 import type { WirePosition } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
 import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from '../jamera/interactions';
-import type { CombatBindingHandle } from '../jamera/combatBinding';
+import type { CombatBindingHandle, NextMonster } from '../jamera/combatBinding';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
 import { describesCreature } from '../net/common/damageText';
-import { createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
+import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
 
 /** Who R3 talks to: the conversation opens with this NPC. */
 export interface TalkTarget { id: number; name: string }
@@ -19,6 +19,8 @@ export type Talk = (npc: TalkTarget) => void;
 
 /** A second press of the same decision inside this window is the same press. */
 const DOUBLE_PRESS_MS = 600;
+/** The decision to attack a monster starts with this, then its id. */
+const ATTACK_KEY = 'near:Attack:c';
 /** How long the corners around the tile R3 tried take to fade. */
 const MARK_MS = 500;
 
@@ -62,6 +64,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   let lastHp = -1;
   let damagedAt = -Infinity;
   let nearbyChoice: InteractionAim | null = null;
+  let attackChoice: InteractionAim | null = null;
   function aim() {
     const self = world.getCreature(world.playerCreatureId);
     if (!self) { cached = null; return null; }
@@ -96,19 +99,35 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       other:base.verb ? base : null, key:'near:Talk:c' + npc.id };
     return nearbyChoice;
   }
+  /** Attack this monster, wherever it stands, as one R3 decision; the key follows the monster, not its tile. */
+  function attackIt(monster: NextMonster, base: InteractionAim): InteractionAim {
+    const {id, x, y} = monster, other = base.verb && base.method !== 'attack' ? base : null;
+    const before = attackChoice;
+    if (before?.monsterId === id && before.other === other && before.position.x === x && before.position.y === y) return before;
+    const position = {x, y, z:world.playerZ};
+    return attackChoice = { position, tile:interactions.describeTile(position), verb:'Attack', method:'attack', rank:Rank.Attack,
+      monsterId:id, npcId:null, hint:{binding:'action:interact',label:'Attack'}, other, key:ATTACK_KEY + id };
+  }
+  /** With a target already, a way out comes before the next monster: a ladder, a hole or a closed door. */
+  const waysOut = (target: InteractionAim) => !!combat.targetId
+    && (target.verb === 'Climb' || target.verb === 'Open' && target.tile.use !== 'open');
   /**
-   * The R3 decision, prompt and press alike: the tile rule, then an NPC that
-   * hears you even when it is not in front. During a fight it stays combat.
+   * The R3 decision, prompt and press alike. A monster near you that is not
+   * the target yet comes first, then the tile rule, then an NPC that hears you
+   * even when it is not in front, then a monster further away.
    */
   function decide(): InteractionAim | null {
     const target = aim();
     if (!target) return null;
     // #713: before the faced tile arrives R3 waits; a nearby NPC must not pre-empt that.
     if (target.tile.loaded === false) return target;
+    const monster = combat.nextMonster(target.monsterId ?? 0);
+    if (monster && monster.distance <= COMBAT_MONSTER_RANGE && !waysOut(target)) return attackIt(monster, target);
     const npc = fighting ? null : nearby;
-    if (!npc?.canHear || target.npcId === npc.id) return target;
-    if (target.verb && target.rank < Rank.NearbyTalk) return target;
-    return talkNearby(npc, target);
+    if (npc?.canHear && target.npcId !== npc.id && !(target.verb && target.rank < Rank.NearbyTalk)) return talkNearby(npc, target);
+    const nothingBetter = !target.verb || target.rank > Rank.FarAttack || target.monsterId === combat.targetId;
+    // Beside an NPC that does not hear you yet, the line asks you to come closer instead.
+    return monster && nothingBetter && !npc && !waysOut(target) ? attackIt(monster, target) : target;
   }
   /** Follow the NPCs and the fight once per frame. */
   function track(now: number): void {
@@ -179,6 +198,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       if (target) mark(target.position, .4);
       return 'Nothing to do here';
     }
+    // Monsters move all the time: the one the button named is attacked, also when another is nearer by now.
+    if (expected?.startsWith(ATTACK_KEY) && expected !== target.key) {
+      const id = Number(expected.slice(ATTACK_KEY.length));
+      return combat.targetId !== id && combat.attackTarget(id) ? done(expected, 'Attack', world.getCreature(id)) : '';
+    }
     // The world changed since the press began or the prompt was drawn: send
     // nothing; the next frame redraws the prompt.
     if (expected !== null && expected !== target.key) return '';
@@ -188,8 +212,11 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (now - lastAct.at < DOUBLE_PRESS_MS &&
       (lastAct.key === target.key || lastAct.verb === 'Eat' && target.verb === 'Eat')) return '';
     if (!act(target, talk)) return '';
-    lastAct = { key:target.key, verb:target.verb, at:now };
-    if (target.verb !== 'Talk') mark(target.position, 1); // The conversation itself shows who was meant.
+    return done(target.key, target.verb, target.verb === 'Talk' ? undefined : target.position); // The conversation itself shows who was meant.
+  }
+  function done(key: string, verb: string, at?: WirePosition): string {
+    lastAct = { key, verb, at:performance.now() };
+    if (at) mark({x:at.x, y:at.y, z:at.z}, 1);
     return '';
   }
   function options(talk?: Talk) {

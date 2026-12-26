@@ -6,7 +6,7 @@ import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
 import type { GameClient } from '../net/common/GameClient';
 import type { ChatMessage } from '../net/common/types';
-import type { GameWorld } from '../GameWorld';
+import type { GameWorld, WorldCreature } from '../GameWorld';
 import type { ChannelListRequests } from '../chat/channelListRequests';
 
 /**
@@ -23,6 +23,8 @@ import type { ChannelListRequests } from '../chat/channelListRequests';
  *   is acquired when it drops, so a closer passer-by doesn't cause
  *   target dancing. Toggling off sends Attack(0) (stop).
  */
+export interface NextMonster { id: number; name: string; x: number; y: number; distance: number }
+
 export interface CombatBindingHandle {
   /** Re-read the configured spell slots (the customizer's apply hook). */
   reloadSpells(): void;
@@ -50,6 +52,8 @@ export interface CombatBindingHandle {
   attackTarget(id: number): boolean;
   /** The next (1) or previous (-1) monster in the Battle list's order; the nearest when none is chosen. */
   attackNextMonster(step?: 1 | -1): void;
+  /** The monster the next press would attack, `faced` before others just as due; null when there is none but the target. */
+  nextMonster(faced?: number): NextMonster | null;
   /** Told at once when another creature, or none, becomes the target. */
   onTarget?(changed: () => void): void;
   /**
@@ -65,6 +69,8 @@ export interface CombatBindingHandle {
   destroy(): void;
 }
 
+/** Changing the target again within this time goes on to the next monster; later it starts with the nearest. */
+const TURNS_MS = 3000;
 const RETARGET_MS = 500;
 const CANCEL_RETRY_MS = 5000;
 /** A cast that failed can be tried again after this; a longer cooldown counts once the server repeats the words. */
@@ -175,6 +181,31 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       .find(candidate => !retryAfter.has(candidate.id))?.id ?? 0;
   }
 
+  /**
+   * The monsters attacked lately, the last one at the end. The next target is one that had no turn yet, nearest first,
+   * then the one whose turn is longest ago. By distance alone, two monsters that move would swap places and take turns.
+   */
+  let turns: number[] = [], turnsAt = -Infinity;
+  const recentTurns = (): number[] => currentTarget && performance.now() - turnsAt < TURNS_MS ? turns : []; // After a kill the nearest comes first again.
+  function tookTurn(id: number): void {
+    const recent = recentTurns();
+    turns = [...recent.length ? recent : [currentTarget], id].filter((turn, i, all) => all.lastIndexOf(turn) === i);
+    turnsAt = performance.now();
+  }
+  function nextMonster(faced = 0): NextMonster | null {
+    const recent = recentTurns();
+    let best: WorldCreature | null = null;
+    let bestTurn = 0, bestDistance = 0;
+    for (const creature of world.getAllCreatures()) {
+      if (creature.id === currentTarget || !protocol.creature.isMonsterId(creature.id) || creature.z !== world.playerZ
+        || creature.health <= 0 || !world.canSee(creature)) continue;
+      const turn = recent.indexOf(creature.id);
+      const distance = creature.id === faced ? 0 : Math.max(Math.abs(creature.x - world.playerX), Math.abs(creature.y - world.playerY));
+      if (!best || turn < bestTurn || turn === bestTurn && distance < bestDistance) { best = creature; bestTurn = turn; bestDistance = distance; }
+    }
+    return best && { id: best.id, name: best.name, x: best.x, y: best.y, distance: bestDistance };
+  }
+
   // Attack refusals and successful stops have the same untagged reply.
   // Request the channel list only when a new selection follows a stop. Its
   // distinct response arrives after both cancellations on the ordered stream.
@@ -184,6 +215,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   }
   function submitTarget(id: number, deliberate: boolean): void {
     if (currentTarget && currentTarget !== id && !awaitingChannelList && !stopBeforeSelection) sendStop();
+    tookTurn(id);
     setTarget(id);
     if (awaitingChannelList || stopBeforeSelection) {
       queuedTarget = { id, deliberate, movementRevision: chase?.movementRevision };
@@ -320,6 +352,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     get targetId() { return currentTarget; },
     setAttacking,
     attackTarget,
+    nextMonster,
     followTarget,
     stopAll,
     onTarget: (changed) => { targetListeners.push(changed); },
@@ -329,8 +362,15 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
         setAttacking(false, false);
         return;
       }
-      const index = candidates.findIndex((entry) => entry.id === currentTarget);
-      const next = candidates[index < 0 ? 0 : (index + step + candidates.length) % candidates.length].id;
+      const others = candidates.filter(candidate => candidate.id !== currentTarget);
+      let next = nextMonster()?.id ?? currentTarget;
+      if (step < 0 && currentTarget && others.length) {
+        // Back to the one before; this one is then the next to come.
+        const recent = recentTurns().filter(id => id !== currentTarget);
+        next = [...recent].reverse().find(id => others.some(other => other.id === id)) ?? others[others.length - 1].id;
+        turns = [currentTarget, ...recent];
+        turnsAt = performance.now();
+      }
       if (next !== currentTarget) attackTarget(next);
       else if (awaitingChannelList || stopBeforeSelection) submitTarget(next, true);
       else chase?.deliberateTarget();

@@ -243,7 +243,7 @@ const letGoAtRing = (page, button) => page.evaluate(button => new Promise((done,
     const ring = document.querySelector('.hold-ring');
     if (!ring && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
     const badge = ring && ring.parentElement, a = ring && ring.getBoundingClientRect(), b2 = badge && badge.getBoundingClientRect();
-    const around = ring && Math.abs(a.x - b2.x) < 4 && Math.abs(a.y - b2.y) < 4 && Math.abs(a.width - b2.width) < 8;
+    const around = ring && ['x','y','width','height'].every(side => Math.abs(a[side] - b2[side]) < .6);
     const hint = ring && badge.textContent + '|' + badge.parentElement.textContent + (around ? '' : ' (the ring is elsewhere)');
     b.value = 0; b.pressed = false;
     if (!ring) failed(Error('no ring'));
@@ -265,6 +265,13 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   // L3 has no hint on the screen: one shows while it is held.
   expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
   await expect(page.locator('.controller-hud-notes')).not.toContainText('Stop attacking');
+  // The ring lies on the frame of the button at the other sizes too (#950).
+  for (const size of ['small','large']) {
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
+    expect(await letGoAtRing(page,11)).not.toContain('elsewhere');
+    expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
+  }
+  await page.evaluate(() => { delete document.documentElement.dataset.uiSize; });
   // A tap and a full hold right after it still work.
   await expect(line(page)).toHaveText('R3 · Open');
   await shortInteract(page);

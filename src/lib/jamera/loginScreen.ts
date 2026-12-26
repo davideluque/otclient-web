@@ -382,6 +382,8 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   /** The player's last sign of life outside the game: logging in, a retry, or returning to the page. */
   let presentAt = Date.now();
   let lossReason = '';
+  /** What is tried again: a game that was running, or a login that never got that far. */
+  let hadGame = false;
   let panelShownAt = 0;
   const reconnector = createReconnector({
     attempt: reconnect,
@@ -510,6 +512,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       opts.onLeaveGame?.(reconnecting);
       if (reconnecting) {
         lossReason = client.failure?.text ?? 'The connection to the server was lost.';
+        hadGame = true;
         reconnector.lost();
       } else {
         forgetSelection();
@@ -523,7 +526,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
         forgetSelection();
         retypePassword = true;
       }
-      else if (failure?.turnedAway && !selectedCharacter) forgetSelection();
+      else if (failure?.turnedAway && !hadGame) forgetSelection();
       else {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         reconnector.failed(failure?.refusal);
@@ -534,6 +537,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       if (failure?.refusal === undefined || failure.refusal === 'later' && !failure.turnedAway) {
         lossReason = failure?.text ?? 'The server did not answer in time.';
         clearError(ui);
+        hadGame = false;
         reconnector.lost();
       } else if (lastState === 'logging_in' && !failure.turnedAway) retypePassword = true;
     }

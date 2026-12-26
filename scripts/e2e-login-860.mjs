@@ -99,7 +99,7 @@ test('8.60: a refused account name shows the server message', async ({ page }) =
 
 for (const { version, account, message } of [
   { version: '860-canary', account: 'canary-refused', message: 'Username or password is not correct.' },
-  { version: '860', account: 'blocked', message: 'Too many failed login attempts. Please try again later. Wait 5 minutes.' },
+  { version: '860', account: 'blocked', message: 'Too many failed login attempts. Please try again later. Wait about 5 minutes.' },
 ]) {
   test(`${version}: "${message}" stays on the form without another try`, async ({ page }) => {
     let logins = 0;

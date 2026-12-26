@@ -91,7 +91,7 @@ describe('too many tries', () => {
     const { client, socket, events } = await refusedLogin(new JameraGameProtocol());
     socket.frame(0x0a, ...text('Too many connections attempts from this IP. Try again later.'));
     expect(client.failure).toEqual({
-      text: 'Too many connections attempts from this IP. Try again later. Wait 1 minute.', refusal: 'blocked',
+      text: 'Too many connections attempts from this IP. Try again later. Wait about 1 minute.', refusal: 'blocked',
     });
     expect(events.onLoginError).toHaveBeenCalledWith(client.failure!.text);
     expect(new Protocol86().login.blockMinutes).toBe(5);

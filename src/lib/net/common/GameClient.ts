@@ -441,7 +441,7 @@ export class GameClient {
   private refuse(text: string): void {
     const { classifyRefusal, blockMinutes } = this.protocol.login;
     const refusal = classifyRefusal?.(text) ?? 'final';
-    const wait = refusal === 'blocked' && blockMinutes ? ` Wait ${blockMinutes} minute${blockMinutes === 1 ? '' : 's'}.` : '';
+    const wait = refusal === 'blocked' && blockMinutes ? ` Wait about ${blockMinutes} minute${blockMinutes === 1 ? '' : 's'}.` : '';
     this.fail({ text: text + wait, refusal });
   }
 

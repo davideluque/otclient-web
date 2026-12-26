@@ -854,6 +854,28 @@ describe('coming back', () => {
     expect(login).toHaveBeenCalledTimes(1 + tries);
   });
 
+  it('leaves it to the player as well when a character was chosen but never got into the game', async () => {
+    mount();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    list('Ada', 'Bo');
+    role('characters').querySelector<HTMLButtonElement>('button')!.click();
+    state('entering_game');
+    state('disconnected'); // The connection broke before the game opened.
+    expect(role('reconnect-panel').hidden).toBe(false);
+    vi.advanceTimersByTime(0);
+    const tries = login.mock.calls.length;
+    failure = describeClose(1013, 'too many logins, wait a minute')!;
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onLoginError?.(failure.text);
+    state('disconnected');
+    expect(role('reconnect-panel').hidden).toBe(true);
+    expect(role('error').textContent).toBe('Too many logins, wait a minute.');
+    vi.advanceTimersByTime(300_000);
+    expect(login).toHaveBeenCalledTimes(tries);
+  });
+
   it('stops trying when the player cancels', async () => {
     mount();
     field('account').value = '1';

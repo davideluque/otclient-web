@@ -1,5 +1,5 @@
 import { gestureLabel, gestureNames, type Gesture, type GestureBindings } from './gestures';
-import { touchName } from './touchNames';
+import { touchPlace } from './touchNames';
 import { buttonName, familyChoiceLabels, familyChoices, hasTouchpad, onFamilyChange, slotButtons, slotCombo, type FamilyChoice } from './buttonNames';
 import { dialog, selectAndBack } from './focus';
 import { hotkeyName } from './hotkeyArt';
@@ -188,7 +188,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     clear();
     const target = selectedGesture, slot = chosen.set * slotButtons.length + chosen.slot;
     const title = () => {
-      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : 'Hotkey for ' + (touch ? touchName(chosen.slot) + (chosen.set ? ' · set ' + (chosen.set + 1) : '') : slotCombo(chosen.set, chosen.slot));
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : 'Hotkey for ' + (touch ? touchPlace(chosen.set * slotButtons.length + chosen.slot) : slotCombo(chosen.set, chosen.slot));
     };
     view = title;
     title();

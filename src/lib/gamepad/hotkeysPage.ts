@@ -4,7 +4,7 @@ import { namedAction } from './actions';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
 import type { dialog } from './focus';
 import { HOLD_CHOICES } from '../holdTime';
-import { touchName, touchSlots } from './touchNames';
+import { touchPlace, touchSlots } from './touchNames';
 import { gestureLabel, turnBindings, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
 import { drawHotkey, hotkeyName } from './hotkeyArt';
 import { MAX_PRESETS } from './presets';
@@ -65,7 +65,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   picture.setAttribute('aria-hidden', 'true');
   let spots: { el: HTMLElement; line: string; lit: string; button: string; chosen(): boolean }[] = [];
 
-  const nameOf = (slot: number) => touch ? touchName(slot) + (chosen.set ? ' · set ' + (chosen.set + 1) : '') : slotCombo(chosen.set, slot);
+  const nameOf = (slot: number) => touch ? touchPlace(chosen.set * SLOTS + slot) : slotCombo(chosen.set, slot);
   const index = () => chosen.set * SLOTS + chosen.slot;
   const problem = (binding: string) => whyNot(binding, loadVocation(owner), owner?.level() ?? null);
 

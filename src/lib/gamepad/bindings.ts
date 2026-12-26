@@ -46,6 +46,10 @@ export function hasPresets(who: string): boolean {
 export function hasOwnBindings(who: string): boolean {
   try { return hasPresets(who) || readHotkeySetting(key, who) !== null; } catch { return true; }
 }
+/** Hotkeys of this character, or those this device had before each character had its own. */
+export function hasSavedBindings(who: string): boolean {
+  try { return hasOwnBindings(who) || localStorage.getItem(key) !== null || localStorage.getItem(presetsKey) !== null; } catch { return true; }
+}
 export function saveBindings(value: string[], who?: string): void {
   try { localStorage.setItem(keyOf(key, who), JSON.stringify(value)); } catch { /* In-memory bindings survive this session. */ }
 }

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { hasOwnBindings, saveBindings } from '../lib/gamepad/bindings';
+import { hasOwnBindings, loadBindings, saveBindings, starterBindings } from '../lib/gamepad/bindings';
 import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
 import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
 import { openBindings } from '../lib/gamepad/editor';
+import { touchPlace } from '../lib/gamepad/touchNames';
 import { createTouchHotkeys, type TouchHotkeysOptions } from '../lib/touchHotkeys';
 import { bindTouchHotkeys } from '../lib/jamera/touchHotkeysBinding';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
@@ -17,35 +18,72 @@ const press = (el: HTMLElement) => { el.dispatchEvent(new PointerEvent('pointerd
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); characterHotkeys.enter(null); });
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); localStorage.clear(); });
 
-it('starts a character without hotkeys with the touch spells of this device', () => {
+const enter = () => { characterHotkeys.enter(friend); characterHotkeys.level(40, 'Menu'); return characterHotkeys.keepTouchSpells(touchPlace); };
+/** What F1 to F6 do. */
+const keys = () => [4, 3, 5, 2, 1, 0].map(slot => characterHotkeys.words[slot]);
+
+it('leaves the three spells of a keyboard player on F1, F2 and F3', () => {
   old('utani hur', 'exura', 'exura gran');
-  characterHotkeys.enter(friend);
-  expect(characterHotkeys.words.slice(0, 3)).toEqual(['utani hur', 'exura', 'exura gran']);
+  expect(enter()).toBeNull();
+  expect(keys().slice(0, 3)).toEqual(['utani hur', 'exura', 'exura gran']);
+  const first = [...characterHotkeys.words];
+  // It stays like that, also once a controller has been used.
+  localStorage.setItem('jamera.controller.attackTip', 'seen');
+  expect(enter()).toBeNull();
+  expect(characterHotkeys.words).toEqual(first);
 });
 
-it('keeps the touch spells of a character with hotkeys for the controller, once', () => {
-  old('utani hur', 'exura', 'utevo lux');
-  saveBindings(filled([0, 'exura'], [1, 'exori']), friend.id);
-  characterHotkeys.enter(friend);
-  expect(characterHotkeys.words).toEqual(filled([0, 'exura'], [1, 'exori'], [2, 'utani hur'], [3, 'utevo lux']));
+it('leaves the spells everybody started with on F1, F2 and F3 too', () => {
+  enter();
+  expect(keys().slice(0, 3)).toEqual(['exura', 'exura vita', 'utevo lux']);
+});
+
+it('does not touch the buttons of somebody who plays with a controller and never changed a hotkey', () => {
+  const before = loadBindings();
+  localStorage.setItem('jamera.controller.attackTip', 'seen');
+  expect(enter()).toBeNull();
+  expect(characterHotkeys.words).toEqual(before);
+});
+
+it('puts them on F1 to F3 of a character with hotkeys where these are free, and says once where another one went', () => {
+  old('utani hur', 'exura gran', 'utevo lux');
+  saveBindings(filled([0, 'exura'], [3, 'exori']), friend.id); // F6 and F2.
+  expect(enter()).toBe('Your spell Intense Healing is now on F5.');
+  expect(characterHotkeys.words).toEqual(filled([0, 'exura'], [1, 'exura gran'], [3, 'exori'], [4, 'utani hur'], [5, 'utevo lux']));
   // Taken off by the player: it does not come back.
-  characterHotkeys.words[2] = '';
+  characterHotkeys.words[1] = '';
   characterHotkeys.presets.save();
-  characterHotkeys.enter(friend);
-  expect(characterHotkeys.words[2]).toBe('');
+  expect(enter()).toBeNull();
+  expect(characterHotkeys.words[1]).toBe('');
+});
+
+it('says where a spell is that already has another button', () => {
+  old('exura', 'exori', 'utevo lux');
+  saveBindings(filled([0, 'exura'], [18, 'exori']), friend.id);
+  expect(enter()).toBe('Your spell Light Healing is now on F6. Your spell Berserk is now on F6 · set 4.');
+  expect(characterHotkeys.words).toEqual(filled([0, 'exura'], [5, 'utevo lux'], [18, 'exori']));
 });
 
 it('loses none of them when every button has something', () => {
   old('utani hur', 'exura', 'utevo lux');
   saveBindings(Array<string>(24).fill('exori'), friend.id);
-  characterHotkeys.enter(friend);
+  expect(enter()).toMatch(/^Your spell Haste has no button now\. Put it on one in Hotkeys\./);
   expect(characterHotkeys.words).toEqual(Array<string>(24).fill('exori'));
   expect(characterHotkeys.presets.without()).toEqual(['utani hur', 'exura', 'utevo lux']);
 });
 
+it('gives a beginner the hotkeys of a beginner', () => {
+  if (!starterBindings()) return; // This server has no such spells.
+  characterHotkeys.enter(friend);
+  characterHotkeys.level(1, 'Menu');
+  const starter = [...characterHotkeys.words];
+  characterHotkeys.keepTouchSpells(touchPlace);
+  expect(characterHotkeys.words).toEqual(starter);
+});
+
 it('changes nothing for somebody who never chose touch spells', () => {
   saveBindings(filled([5, 'exori']), friend.id);
-  characterHotkeys.enter(friend);
+  expect(enter()).toBeNull();
   expect(characterHotkeys.words).toEqual(filled([5, 'exori']));
   expect(hasOwnBindings(friend.id)).toBe(true);
 });

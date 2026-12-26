@@ -79,15 +79,15 @@ export function createPresets(words: string[], repeat: boolean[]) {
     fill(list[active]);
   }
   const names = () => list.map(({ name }) => name);
-  /** In every preset each of `bindings` that has no button goes to the first free place, or waits in `without`. */
-  function place(bindings: readonly string[], places: readonly number[], elsewhere: (binding: string) => boolean = () => false) {
+  /** In every preset each of `bindings` that has no button goes to its own place or the first free one, or waits in `without`. */
+  function place(bindings: readonly string[], places: readonly number[], own: readonly number[] = [], elsewhere: (binding: string) => boolean = () => false) {
     list[active] = { ...list[active], ...now() };
     let others = false;
     const moved: { binding: string; slot: number }[] = [];
     list.forEach((one, i) => {
-      for (const binding of bindings) {
-        if (one.words.includes(binding) || one.without?.includes(binding) || elsewhere(binding)) continue;
-        const slot = places.find(free => !one.words[free]);
+      for (const [nth, binding] of bindings.entries()) {
+        if (!binding || one.words.includes(binding) || one.without?.includes(binding) || elsewhere(binding)) continue;
+        const slot = [...nth in own ? [own[nth]] : [], ...places].find(free => !one.words[free]);
         if (slot === undefined) one.without = [...one.without ?? [], binding];
         else {
           one.words[slot] = binding;
@@ -148,15 +148,20 @@ export function createPresets(words: string[], repeat: boolean[]) {
     settle(gone: readonly string[], elsewhere: (binding: string) => boolean): { moved: { binding: string; slot: number }[]; without: string[]; others: boolean } | null {
       if (settled || !gone.length) return null;
       settled = true;
-      const { moved, others } = place(gone, PLACES, elsewhere);
+      const { moved, others } = place(gone, PLACES, [], elsewhere);
       const without = [...list[active].without ?? []];
       return moved.length || without.length || others ? { moved, without, others } : null;
     },
-    /** Once for each character: the old touch spells of this device keep a button. */
-    adopt(spells: readonly string[]): void {
-      if (adopted) return;
+    /**
+     * Once for each character: the old touch spells of this device keep a button, `own` if it is free.
+     * Returns the ones that are on another one now, or null when there is nothing new.
+     */
+    adopt(spells: readonly string[], own: readonly number[]): { binding: string; slot: number }[] | null {
+      if (adopted) return null;
       adopted = true;
-      if (spells.length) place(spells, FIRST_PLACES);
+      if (!spells.length) return null;
+      place(spells, FIRST_PLACES, own);
+      return spells.map((binding, i) => ({ binding, slot: words[own[i]] === binding ? own[i] : words.indexOf(binding), own: own[i] })).filter(({ binding, slot, own: at }) => binding && slot !== at);
     },
     /** The one in use goes; the last one stays. */
     remove(): boolean {

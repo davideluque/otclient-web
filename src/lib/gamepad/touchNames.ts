@@ -8,3 +8,8 @@ export const touchSlots: readonly number[] = order.map(button => slotButtons.fin
 const finger = (): boolean => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 /** "F2", the key on a computer; "Button 2" where a finger presses it. */
 export const touchName = (slot: number): string => (finger() ? 'Button ' : 'F') + (touchSlots.indexOf(slot) + 1);
+/** The same for one of all 24: "F2 · set 3". */
+export function touchPlace(index: number): string {
+  const set = Math.floor(index / slotButtons.length);
+  return touchName(index % slotButtons.length) + (set ? ' · set ' + (set + 1) : '');
+}

@@ -60,11 +60,27 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 .login-corner .gp-button:hover { background:var(--gp-key-edge) }
 .login-corner .gp-button:focus, .pad-active .login-corner .gp-button:focus { outline:none !important; border-color:var(--gp-selected); background:var(--gp-selected-fill); color:#fff }
 .login-corner .gp-button[data-role=server] { color:var(--gp-soft); background:rgba(10,16,28,.6) }
-/* A small window has no quiet corner: only the server stays, below the panel. */
+/* The cog and its few settings, which open above it. */
+.login-corner .login-cog { width:max(40px,calc(42*var(--gp-u))); padding:0 }
+.login-cog svg { display:block; width:60%; margin:auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.gp-panel.login-settings { position:absolute; z-index:20; right:0; bottom:calc(100% + 10*var(--gp-u)); width:max-content; max-width:calc(100vw - 24px) }
+.login-setting { display:flex; align-items:center; margin-bottom:calc(8*var(--gp-u)) }
+.login-setting > span { flex:1; margin-right:calc(20*var(--gp-u)); white-space:nowrap }
+/* The choice in use looks the same here and in the game's Settings. */
+.login-corner .login-setting .gp-button[aria-pressed=true], .pad-active .login-corner .login-setting .gp-button[aria-pressed=true] { border-color:var(--gp-key-edge); background:var(--gp-key-edge); color:#fff }
+.login-corner .login-setting .gp-button[aria-pressed=true]:focus, .pad-active .login-corner .login-setting .gp-button[aria-pressed=true]:focus { border-color:var(--gp-selected) }
+.login-settings > .gp-button { margin-top:calc(4*var(--gp-u)) }
+/* A small window has no quiet corner: the server and the cog stay, below the panel. */
 @media (max-width:959px), (max-height:539px) {
   .login-corner { position:static; margin-top:calc(10*var(--gp-u)) }
-  .login-corner .gp-button { display:none; margin-left:0 }
+  .login-corner > .gp-button:not(.login-cog) { display:none; margin-left:0 }
+  .login-corner > .login-settings { position:fixed; right:auto; bottom:auto; top:50%; left:50%; transform:translate(-50%,-50%); max-height:96vh; overflow:auto }
   .login-corner .gp-button[data-role=server]:not([hidden]) { display:block }
+}
+@media (max-width:479px) {
+  .login-setting { flex-wrap:wrap }
+  .login-setting > span { flex:0 0 100%; margin:0 0 calc(6*var(--gp-u)) }
+  .login-setting .gp-button { flex:1 1 0; min-width:0; padding:0 4px }
 }
 .login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 .login-row:focus small { color:#cfd9e6 }

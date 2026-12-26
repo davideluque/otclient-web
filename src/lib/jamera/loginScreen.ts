@@ -13,6 +13,7 @@ import { defaultProxyUrl } from './proxyUrl';
 import templateHtml from './loginScreen.html?raw';
 import { keepInView, onPadChange, padInput, showHints, watchFade, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import type { PlayerOutfit } from '../net/common/types';
+import { createLoginSettings } from './loginSettings';
 import { startLoginScene, type LoginScene } from './loginScene';
 import { forgetLogin, loadLogin, loadPlayed, rememberPlayed, saveLogin, type PlayedCharacter } from './loginMemory';
 import './loginScreen.css';
@@ -38,6 +39,8 @@ export interface MountOptions {
   server?: { label: string; change: () => void };
   /** On a computer: how the game is shown. The text follows `refresh()`. */
   corner?: ReadonlyArray<{ label(): string; run(): void }>;
+  /** The game's settings that the cog in the corner offers. */
+  settings?: Parameters<typeof createLoginSettings>[0];
   /** Keeps the saved login of this server apart from the page's own server. */
   savedLoginFor?: string;
 
@@ -165,9 +168,10 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   });
   const drawCorner = (): void => { for (const { button, label } of corner) button.textContent = label(); };
   drawCorner();
+  const settings = opts.settings ? createLoginSettings(opts.settings, ui.corner) : null;
   /** The quiet corner: the server and how the game is shown. Not while the page is busy with something. */
   const placeCorner = (): void => {
-    ui.corner.hidden = !server && !corner.length || shown !== 'form' && shown !== 'characters' || !ui.reconnectPanel.hidden;
+    ui.corner.hidden = !server && !corner.length && !settings || shown !== 'form' && shown !== 'characters' || !ui.reconnectPanel.hidden;
   };
 
   // Handlers close over `client`, but `client` takes `events` at
@@ -264,7 +268,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
   function drawHints(): void {
     const back: Hint = [['circle'], shown === 'busy' ? 'Cancel' : 'Back'];
     const canGoBack = !ui.reconnectPanel.hidden || shown === 'characters' || shown === 'busy' || shown === 'form' && setAside !== null;
-    ui.back.hidden = padInput() || shown !== 'form' || !canGoBack || !ui.reconnectPanel.hidden;
+    ui.back.hidden = shown !== 'form' || !canGoBack || !ui.reconnectPanel.hidden;
     const onCharacter = shown === 'characters' && ui.reconnectPanel.hidden && ui.characterListEl.contains(document.activeElement);
     showHints(ui.hints, padInput() ? opts.buttonName?.() ?? null : null,
       [[['cross'], onCharacter ? 'Play' : 'Select'], ...canGoBack ? [back] : []]);
@@ -650,7 +654,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     characterSeen(seen) {
       if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, ...seen });
     },
-    refresh() { drawHints(); drawCorner(); },
+    refresh() { drawHints(); drawCorner(); settings?.draw(); },
     tell: text => showError(ui, text),
     unmount() {
       document.removeEventListener('visibilitychange', wake);
@@ -658,6 +662,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
       stopPad();
+      settings?.destroy();
       ui.stopFade();
       cancelLogin();
       sceneFor++;

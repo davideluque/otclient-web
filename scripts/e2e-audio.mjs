@@ -62,9 +62,10 @@ const streamFor = mood => request => {
   return manifest.tracks[mood].some(track => track.file === file);
 };
 
-test('music stays unloaded when off or muted across login',async({page}) => {
+test('music stays unloaded while it is off, and its volume switches it on',async({page}) => {
   const requests = [];
   page.on('request',req => { if (/\/(?:src\/lib\/audio|audio)\//.test(new URL(req.url()).pathname)) requests.push(req.url()); });
+  await page.addInitScript(() => { if (!localStorage.getItem('jamera.audio.v1')) localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:0,mute:true})); });
   await login(page,'1',0);
   await pageDelay(page,3300);
   expect(requests).toEqual([]);
@@ -81,8 +82,9 @@ test('music stays unloaded when off or muted across login',async({page}) => {
   await volume.focus();
   await page.keyboard.press('ArrowRight');
   await expect(volume).toHaveValue('13');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.audio.v1')))).toEqual({music:13,effects:4,mute:true});
-  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.audio.v1')))).toEqual({music:13,effects:4,mute:false});
+  await expect(page.getByRole('switch',{name:'Play music',exact:true})).toHaveAttribute('aria-checked','true');
+  await expect.poll(() => requests.length).toBeGreaterThan(0);
 });
 
 // #892: a TV plays the element past WebAudio, so its own volume has to change.

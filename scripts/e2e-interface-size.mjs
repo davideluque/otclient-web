@@ -1,0 +1,244 @@
+import {expect, test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+import {fakeController, openMenu, tap} from './controller-flow.mjs';
+
+const CROSS = 0, CIRCLE = 1, OPTIONS = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
+const address = '/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
+const cog = page => page.getByRole('button',{name:'Settings',exact:true});
+const panel = page => page.getByRole('dialog',{name:'Settings',exact:true});
+const choice = (page, name) => panel(page).getByRole('button',{name,exact:true});
+const uiSize = page => page.evaluate(() => document.documentElement.dataset.uiSize);
+const selected = (page, text) => expect.poll(() => page.evaluate(() => document.activeElement?.textContent.trim())).toBe(text);
+
+/** A new player on a computer: nothing saved, and no controller yet. */
+async function open(page, saved = {}) {
+  await page.addInitScript(fakeController);
+  await page.addInitScript(values => {
+    window.testPad.connected = false;
+    // The simulated controller saves finer sizes for other tests.
+    for (const name of ['textSize','hudSize','hotkeySize']) localStorage.removeItem('jamera.tv.' + name);
+    if (sessionStorage.opened) return;
+    sessionStorage.opened = '1';
+    localStorage.clear();
+    for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
+  }, saved);
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto(address);
+  await expect(cog(page)).toBeVisible();
+}
+async function takeController(page) {
+  await page.evaluate(() => {
+    const pad = window.testPad;
+    pad.connected = true;
+    pad.buttons[13].pressed = true; pad.buttons[13].value = 1;
+    const event = new Event('gamepadconnected');
+    Object.defineProperty(event,'gamepad',{value:pad});
+    window.dispatchEvent(event);
+  });
+  await expect(page.locator('html.pad-input')).toHaveCount(1);
+  await page.evaluate(() => { const b = window.testPad.buttons[13]; b.pressed = false; b.value = 0; });
+}
+async function takeMouse(page) {
+  // Only a clear movement within a moment counts, and a busy machine can stretch that moment.
+  await expect(async () => {
+    await page.mouse.move(600,300);
+    await page.mouse.move(800,330);
+    await expect(page.locator('html.pad-input')).toHaveCount(0,{timeout:300});
+  }).toPass();
+}
+/** Where everything is that both the mouse and the controller leave on the screen. */
+const places = (page, selectors) => page.evaluate(list => Object.fromEntries(list.flatMap(selector =>
+  [...document.querySelectorAll(selector)].map((el, i) => {
+    const {x,y,width,height} = el.getBoundingClientRect();
+    return [selector + ' ' + i,[x,y,width,height].map(Math.round).join(' ')];
+  }))), selectors);
+const onLogin = ['.jamera-login > h1','.login-panel','.login-panel input','.login-panel form > .gp-button','.login-corner > .gp-button'];
+const inGame = ['canvas:not(.controller-hud canvas)','.hud','.hud .hp','.hud .num','.minimap','.minimap canvas','.chat-glance-stack','.battle-list','.battle-list .entry','.status-bar'];
+
+for (const [width, height] of [[1280,720], [1920,1080]]) for (const size of ['small','medium','large']) {
+  test('interface size ' + size + ' at ' + width + ': the controller and the mouse move nothing', async ({page}, info) => {
+    const shot = name => page.screenshot({path:info.outputPath([name,size,width].join('-') + '.png')});
+    await page.setViewportSize({width,height});
+    await open(page,{'jamera.display.size':size});
+    expect(await uiSize(page)).toBe(size);
+    await expect(page.locator('html.tv-layout')).toHaveCount(size === 'small' ? 0 : 1);
+    const login = await places(page,onLogin);
+    await shot('login-mouse');
+    await takeController(page);
+    await tap(page,DOWN);
+    expect(await places(page,onLogin)).toEqual(login);
+    await shot('login-controller');
+    await takeMouse(page);
+    expect(await places(page,onLogin)).toEqual(login);
+    await cog(page).click();
+    await shot('cog');
+    expect(await places(page,onLogin)).toEqual(login);
+    await choice(page,'Done').click();
+
+    await page.getByLabel('Account number',{exact:true}).fill('1');
+    await page.getByLabel('Password',{exact:true}).fill('1');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button',{name:/Trinity/}).click();
+    await expect(page.locator('.hud')).toBeVisible();
+    await expect(page.locator('.chat-glance-msg').first()).toBeVisible();
+    const game = await places(page,inGame);
+    await shot('game-mouse');
+    await tap(page,OPTIONS); // Opens the menu: the controller is in use.
+    await expect(page.locator('.game-menu-pane.open')).toHaveCount(1);
+    await tap(page,OPTIONS);
+    await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
+    expect(await places(page,inGame)).toEqual(game);
+    expect(await uiSize(page)).toBe(size);
+    // Its buttons are there at every size, in the corner, and the ones for a finger are not.
+    const hotkeys = await page.locator('.controller-hud').boundingBox();
+    expect(hotkeys.x + hotkeys.width).toBeGreaterThan(width - 40);
+    expect(hotkeys.y + hotkeys.height).toBeGreaterThan(height - 40);
+    await expect(page.locator('.controller-hud li').first()).toHaveText(/^✕ /);
+    for (const touch of ['.spell-bar','.combat-modes','.chat-open-btn']) await expect(page.locator(touch).first()).toBeHidden();
+    await shot('game-controller');
+    await takeMouse(page);
+    expect(await places(page,inGame)).toEqual(game);
+    await expect(page.locator('.controller-hud')).toBeHidden();
+    await expect(page.locator('.combat-modes').first()).toBeVisible();
+  });
+}
+
+test('interface size: each step is larger than the one before', async ({page}) => {
+  for (const [width, height] of [[1280,720], [1440,900], [1920,1080]]) {
+    await page.setViewportSize({width,height});
+    if (width === 1280) await open(page); else await page.reload();
+    await cog(page).click();
+    let before = 0;
+    for (const name of ['Small','Medium','Large']) {
+      await choice(page,name).click();
+      await expect(page.locator('html.tv-layout')).toHaveCount(name === 'Small' ? 0 : 1);
+      const text = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.login-label')).fontSize));
+      expect(text).toBeGreaterThan(before);
+      before = text;
+    }
+  }
+});
+
+for (const [width, height] of [[375,667], [844,390]]) test('interface size on a small window of ' + width + ': every choice is in reach and makes a difference', async ({page}, info) => {
+  await page.setViewportSize({width,height});
+  await open(page);
+  await cog(page).click();
+  let before = 0;
+  for (const name of ['Medium','Large']) {
+    await choice(page,name).click();
+    await expect.poll(() => uiSize(page)).toBe(name.toLowerCase());
+    await expect(page.locator('html.tv-layout')).toHaveCount(1);
+    for (const button of await panel(page).getByRole('button').all()) {
+      const b = await button.boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width);
+      expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(height);
+    }
+    const text = await panel(page).locator('.login-setting > span').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(text).toBeGreaterThan(before);
+    before = text;
+  }
+  await page.screenshot({path:info.outputPath('cog-phone-' + width + '.png')});
+});
+
+for (const [width, height] of [[960,540], [1100,700], [1280,720], [1920,1080]]) test('a full battle list leaves the hotkeys free at Large and ' + width, async ({page}, info) => {
+  await page.setViewportSize({width,height});
+  await open(page,{'jamera.display.size':'large'});
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await takeController(page);
+  await page.waitForFunction(() => document.querySelector('.battle-list'));
+  await page.evaluate(() => {
+    const list = document.querySelector('.battle-list');
+    list.style.display = 'block';
+    const row = list.querySelector('.entry') ?? list.appendChild(document.createElement('div'));
+    for (let i = 0; i < 30; i++) row.parentElement.append(Object.assign(document.createElement('div'),{className:'entry',textContent:'Rat'}));
+  });
+  await page.screenshot({path:info.outputPath('battle-' + width + '.png')});
+  const list = await page.locator('.battle-list').boundingBox(), map = await page.locator('.minimap').boundingBox();
+  const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
+  expect(apart(list,map)).toBe(true);
+  for (const slot of await page.locator('.controller-hud ul.on li').all()) expect(apart(list,await slot.boundingBox())).toBe(true);
+});
+
+test('the cog on the login page works with the controller, and the game keeps what it says', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await open(page);
+  await takeController(page);
+  await tap(page,RIGHT);
+  for (let i = 0; i < 3 && !await cog(page).evaluate(el => el === document.activeElement); i++) await tap(page,RIGHT);
+  await tap(page,CROSS);
+  await expect(panel(page)).toBeVisible();
+  await selected(page,'Small');
+  await tap(page,RIGHT); await tap(page,RIGHT); await selected(page,'Large');
+  await tap(page,CROSS);
+  await expect.poll(() => uiSize(page)).toBe('large');
+  await selected(page,'Large');
+  await tap(page,DOWN); await tap(page,LEFT);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.login-setting')?.getAttribute('aria-label'))).toBe('Music');
+  await choice(page,'Off').focus();
+  await tap(page,CROSS);
+  await expect(choice(page,'Off')).toHaveAttribute('aria-pressed','true');
+  await tap(page,CIRCLE);
+  await expect(panel(page)).toBeHidden();
+  await expect(cog(page)).toBeFocused();
+
+  await page.reload();
+  expect(await uiSize(page)).toBe('large');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await openMenu(page);
+  await page.locator('.game-menu-pane.open').getByRole('button',{name:'Settings'}).click();
+  const settings = page.locator('.settings-pane.open');
+  await settings.getByRole('tab',{name:'Display'}).click();
+  const size = settings.getByRole('group',{name:'Interface size'});
+  await expect(size.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
+  // One choice of size for a new player: the finer ones belong to who chose them before.
+  await expect(settings.getByRole('group',{name:'Hotkey buttons'})).toBeHidden();
+  await size.getByRole('button',{name:'Small'}).click();
+  await expect(page.locator('html.tv-layout')).toHaveCount(0);
+  await settings.getByRole('tab',{name:'Sound'}).click();
+  await expect(settings.getByRole('switch',{name:'Play music'})).toHaveText('Off');
+});
+
+test('the old choice "TV size: Always" is Large now', async ({page}) => {
+  await open(page,{'jamera.display.layout':'big'});
+  expect(await uiSize(page)).toBe('large');
+  await cog(page).click();
+  await expect(choice(page,'Large')).toHaveAttribute('aria-pressed','true');
+});
+
+test('music plays from the first press on, and its volume can be heard to change', async ({page}) => {
+  await page.addInitScript(() => {
+    window.sounds = [];
+    const Native = window.Audio;
+    window.Audio = function () { const el = new Native(); window.sounds.push(el); return el; };
+  });
+  await open(page);
+  await page.mouse.click(900,200);
+  const music = () => page.evaluate(() => { const el = window.sounds.find(sound => sound.src.endsWith('.mp3')); return el && !el.paused ? el.volume : null; });
+  await expect.poll(music,{timeout:15000}).toBeCloseTo(.12,2);
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await openMenu(page);
+  await page.locator('.game-menu-pane.open').getByRole('button',{name:'Settings'}).click();
+  const settings = page.locator('.settings-pane.open');
+  await settings.getByRole('tab',{name:'Sound'}).click();
+  const volume = settings.getByRole('slider',{name:'Music volume'});
+  await volume.fill('60');
+  await expect.poll(music,{timeout:15000}).toBeCloseTo(.6,2);
+  await settings.getByRole('switch',{name:'Play music'}).click();
+  await expect.poll(music).toBe(null);
+  // Moving the volume says that the player wants to hear it.
+  await volume.fill('30');
+  await expect(settings.getByRole('switch',{name:'Play music'})).toHaveText('On');
+  await expect.poll(music,{timeout:15000}).toBeCloseTo(.3,2);
+});

@@ -89,13 +89,15 @@ it('primes the reusable media element inside the enabling input handler',() => {
     expect(channels).toHaveLength(0);
     const enabled = settings.entries.find(entry => entry.kind === 'toggle' && entry.label === 'Play music');
     if (enabled?.kind !== 'toggle') throw Error('Missing Music switch');
-    expect(enabled.get()).toBe(false);
+    expect(enabled.get()).toBe(true); // On a computer too.
+    enabled.set(false);
     enabled.set(true);
     expect(channels.filter(ch=>!ch.paused)).toHaveLength(1);
   } finally {settings.destroy();}
 });
 
-it('saves music and effects volume while muted without creating media or fetching',async () => {
+it('stays silent while muted, and moving the music volume switches it on',async () => {
+  localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:0,mute:true}));
   const settings = bindSoundSettings(false,position,world);
   try {
     const slider = (label:string) => {
@@ -103,12 +105,15 @@ it('saves music and effects volume while muted without creating media or fetchin
       if (entry?.kind !== 'slider') throw Error('Missing '+label);
       return entry;
     };
-    slider('Music volume').set(30);
     slider('Effects volume').set(40);
+    slider('Music volume').set(0);
     await vi.advanceTimersByTimeAsync(3200);
-    expect(JSON.parse(localStorage.getItem('jamera.audio.v1')!)).toEqual({music:30,effects:40,mute:true});
+    expect(JSON.parse(localStorage.getItem('jamera.audio.v1')!)).toEqual({music:0,effects:40,mute:true});
     expect(channels).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
+    slider('Music volume').set(30);
+    expect(JSON.parse(localStorage.getItem('jamera.audio.v1')!)).toEqual({music:30,effects:40,mute:false});
+    expect(channels).toHaveLength(1);
   } finally {settings.destroy();}
 });
 

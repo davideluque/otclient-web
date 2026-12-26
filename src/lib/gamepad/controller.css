@@ -103,7 +103,17 @@
 
 /* #707: on a computer the screen follows the input used last. The button
    guide belongs to the big-screen layout; the pad HUD to pad play. */
-html:not(.tv-layout) .tv-button-guide { display:none }
+.tv-button-guide {position:fixed;bottom:5vh;left:50%;transform:translateX(-50%);z-index:142;padding:calc(6*var(--gp-u)) calc(16*var(--gp-u));
+  background:var(--gp-surface);border:2px solid var(--gp-frame);border-radius:4px;font-family:var(--gp-font);font-weight:700;pointer-events:none}
+.tv-button-guide .gp-hints {margin:0;visibility:visible}
+.tv-button-guide .gp-hints span {pointer-events:auto}
+html:not(.pad-input) .tv-button-guide { display:none }
+@media (max-width:899px), (max-height:499px) { html:not(.tv-layout) .tv-button-guide { display:none } }
+.tv-modal-open .controller-hud { visibility:hidden }
+/* The controller's buttons take the place of the touch buttons, at every size. A small window keeps them: that may be a phone. */
+@media (min-width:900px) and (min-height:500px) {
+  .pad-input .joystick, .pad-input .spell-bar, .pad-input .chat-open-btn, .pad-input .combat-modes { display:none !important }
+}
 /* Not display:none, which would start a running cooldown sweep from its beginning on the way back. */
 html.pad-active:not(.pad-input) .controller-hud { visibility:hidden }
 

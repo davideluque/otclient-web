@@ -88,5 +88,6 @@ sudo /srv/otclient/current/server/otclient.sh go-back
 is 'the version after going back' "$(cat /srv/otclient/current/VERSION.txt)" "$FIRST"
 sudo /srv/otclient/current/server/otclient.sh remove
 [[ ! -e /srv/otclient/current && ! -e /etc/nginx/conf.d/otclient.conf ]] || fail 'remove left the site'
-[[ -s /srv/otclient/shared/assets/860/manifest.json ]] || fail 'remove took the graphics'
+[[ ! -r /srv/otclient/shared/assets/860/manifest.json ]] || fail 'other users of the machine can read the graphics'
+sudo test -s /srv/otclient/shared/assets/860/manifest.json || fail 'remove took the graphics'
 printf '\nAll of docs/hosting.md works on %s.\n' "$(uname -m)"

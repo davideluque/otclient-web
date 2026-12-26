@@ -268,7 +268,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     const hear = text => page.evaluate(text => window.jameraChat.manager.handleMessage({ senderName: 'b', messageType: 'privateFrom', text, timestamp: Date.now() }), text);
     const stick = value => page.evaluate(value => { window.testPad.axes[3] = value; }, value);
     for (let i = 0; i < 25; i++) await hear('Line ' + i);
-    await expect(hints).toHaveText('Right stickScroll△Close channel□Private chat○Back✕Select');
+    await expect(hints).toHaveText('L2Earlier messageRight stickScroll□Private chat○Back✕Select'); // The message field is still selected.
     expect(await hints.evaluate(el => el.firstElementChild.getBoundingClientRect().left >= el.getBoundingClientRect().left)).toBe(true);
     await stick(-1);
     await expect.poll(() => list.evaluate(el => el.scrollTop), { timeout: 30_000 }).toBe(0);
@@ -305,7 +305,8 @@ for (const query of ['', '&tv=1']) {
       await expect(message).toHaveValue(text);
       await expect(message).toBeFocused();
     }
-    await earlier.click();
+    // A TV without a controller shows what a controller needs: no button for a mouse there.
+    if (query) await page.keyboard.press('Shift+ArrowUp'); else await earlier.click();
     await expect(message).toHaveValue('anyone for a hunt?');
     await expect(message).toBeFocused();
     await page.screenshot({ path: info.outputPath('earlier-mouse' + (query && '-tv') + '.png') });

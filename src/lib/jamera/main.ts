@@ -402,6 +402,7 @@ const login = mountLoginScreen(root, {
   // that starts during this module's evaluation finds its state ready.
   onLoginStart: () => window.setTimeout(warmUpRenderer, 0),
   allowReconnect: () => !logoutIntent?.pending && !diedThisSession && !removedThisSession,
+  onSessionOver: forgetSent, // Private messages are among them.
   onLeaveGame: (reconnecting) => {
     // While the scene still exists: what it is drawn from is loaded first next time.
     savePlacePicture();
@@ -436,7 +437,6 @@ const login = mountLoginScreen(root, {
     teardownMovement?.();
     teardownChat?.destroy();
     teardownChat = null;
-    if (!reconnecting) forgetSent(); // Private messages are among them.
     teardownStats?.destroy();
     teardownStats = null;
     teardownInventory?.destroy();

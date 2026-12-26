@@ -333,10 +333,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     if (text) submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
   };
 
-  sendBtn.addEventListener('click', handleSend);
-  inputEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') handleSend();
-  });
+  draft.sendWith(sendBtn, handleSend);
   inputEl.addEventListener('focus', () => {
     inputFocused = true;
     renderEmergency();

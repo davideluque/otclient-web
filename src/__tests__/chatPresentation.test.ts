@@ -103,6 +103,20 @@ describe('createChatPresentation', () => {
     presentation.destroy();
   });
 
+  it('a held Enter sends an earlier message once, and not the half-written text after it (#1004)', () => {
+    const { presentation, sent } = mountPresentation();
+    presentation.openQuick();
+    const input = document.querySelector('.quick-chat-input-row input') as HTMLInputElement;
+    const key = (init: KeyboardEventInit) => input.dispatchEvent(new KeyboardEvent('keydown', init));
+    const type = (text: string) => { input.value = text; input.dispatchEvent(new Event('input')); };
+    type('hello'); key({ key: 'Enter' });
+    type('half'); key({ key: 'ArrowUp', shiftKey: true });
+    expect(input.value).toBe('hello');
+    key({ key: 'Enter' }); key({ key: 'Enter', repeat: true });
+    expect([sent.length, input.value]).toEqual([2, 'half']);
+    presentation.destroy();
+  });
+
   it('quick-reply chips send through normal chat protocol', () => {
     const { presentation, manager, sent } = mountPresentation();
     presentation.setNpcContext({ npcName: 'Tom', replies: [{ label: 'hi', text: 'hi' }] });

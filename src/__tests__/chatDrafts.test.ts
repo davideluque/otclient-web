@@ -189,6 +189,19 @@ describe('sending an earlier message again (#1004)', () => {
     expect(field().value).toBe('selling a sword');
   });
 
+  it('a held Enter sends once, not the half-written text that comes back', () => {
+    const enter = (el: HTMLElement, repeat: boolean) => !el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true, bubbles: true }));
+    send('psst');
+    type('half a sen');
+    arrow('ArrowUp');
+    enter(field(), false); enter(field(), true); enter(field(), true);
+    expect(said).toEqual(['aloud: psst', 'aloud: psst']);
+    expect(field().value).toBe('half a sen');
+    // On the Send button the browser makes a click of each repeat, unless it is kept from it.
+    const button = document.querySelector<HTMLElement>('.full-chat-input-row button')!;
+    expect([enter(button, false), enter(button, true)]).toEqual([false, true]);
+  });
+
   it('has one button for a finger: after the oldest one comes the own text again', () => {
     expect(button().hidden).toBe(true);
     send('first'); send('second');

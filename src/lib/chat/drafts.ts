@@ -67,7 +67,7 @@ export function draftsFor(owner: string | null): ChatDrafts {
   if (last?.owner !== owner) last = { owner, drafts: createDrafts() };
   return last.drafts;
 }
-/** After a logout nobody finds the sent messages, not even the same character. */
+/** Once the player is back at the login page nobody finds the sent messages, not even the same character. */
 export function forgetSent(): void { last?.drafts.forgetSent(); }
 
 /**
@@ -120,6 +120,18 @@ export function bindDraft(field: HTMLInputElement, manager: ChatManager, drafts:
   return {
     show,
     earlier,
+    /**
+     * Enter in the field and a press on `button` send. A held Enter counts once: after an earlier message
+     * the half-written text is in the field again, and must not go out by itself.
+     */
+    sendWith(sendButton: HTMLElement, send: () => void): void {
+      sendButton.addEventListener('click', send);
+      for (const el of [field, sendButton]) el.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        if (event.repeat) event.preventDefault(); // It would click the button again.
+        else if (el === field) send();
+      });
+    },
     hasEarlier: (): boolean => drafts.hasSent(shown),
     /** Takes the text out to send it; empty when there is none, or when it was written for another tab. */
     take(): string {

@@ -173,7 +173,7 @@ describe('createFullChatView', () => {
     view.destroy();
   });
 
-  it('says "New message" while the player reads further up, and how to scroll (#1004)', () => {
+  it('says "New message" while the player reads further up, and how to scroll (#1004)', async () => {
     document.documentElement.classList.add('pad-input');
     const manager = new ChatManager([{ id: 5, name: 'Trade' }]);
     const view = createFullChatView(manager, new GameProtocol(), vi.fn(), document.body, { buttonName: () => button => button });
@@ -187,6 +187,7 @@ describe('createFullChatView', () => {
     say(); say();
     expect(hints()).not.toContain('Scroll');
     say(); say(); say(); say();
+    await Promise.resolve();
     expect(hints()).toContain('rstickScroll');
     expect(news.hidden).toBe(true);
     to(0);

@@ -116,9 +116,9 @@ export function updateFade(list: HTMLElement): void {
   list.classList.toggle('more-below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
 }
 
-/** Keeps the fades right whenever the list scrolls, changes size or gets other rows. */
-export function watchFade(list: HTMLElement): () => void {
-  const update = () => updateFade(list);
+/** Keeps the fades right whenever the list scrolls, changes size or gets other rows; `changed` runs then too. */
+export function watchFade(list: HTMLElement, changed?: () => void): () => void {
+  const update = () => { updateFade(list); changed?.(); };
   list.addEventListener('scroll', update, { passive: true });
   list.addEventListener('input', update); // A letter being written has no rows.
   const rows = new MutationObserver(update);

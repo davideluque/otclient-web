@@ -85,6 +85,8 @@ export interface MountOptions {
    * bringing the player back and says so itself.
    */
   onLeaveGame?: (reconnecting: boolean) => void;
+  /** The last game is over for good: left, given up or refused. It is not called while a lost connection is tried again. */
+  onSessionOver?: () => void;
   /** Whether the session that just ended was interrupted, not left on purpose (logout, death). */
   allowReconnect?: () => boolean;
 
@@ -417,6 +419,7 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
     selectionGeneration++;
     selectedCharacter = null;
     reconnector.cancel();
+    opts.onSessionOver?.();
   }
   function giveUp(): void {
     const connecting = reconnector.phase === 'trying';

@@ -120,7 +120,7 @@ export function createFullChatView(
 
   const tabsEl = el.querySelector('.full-chat-tabs') as HTMLElement;
   const messagesEl = el.querySelector('.full-chat-messages') as HTMLElement;
-  const stopFade = watchFade(messagesEl);
+  const stopFade = watchFade(messagesEl, () => { if (isOpen() && scrolls() !== drawnScrolls) draw(); });
   const news = newMessageNote(messagesEl, READING_PX);
   (el.querySelector('.gp-new-place') as HTMLElement).append(news.el);
   const inputEl = el.querySelector('.full-chat-input-row input') as HTMLInputElement;
@@ -316,7 +316,6 @@ export function createFullChatView(
     messagesEl.replaceChildren(...rows.map(msg => buildMessageRow(msg)));
     const line = held ? messagesEl.children[rows.indexOf(held.msg)] as HTMLElement | undefined : undefined;
     messagesEl.scrollTop = !reading ? messagesEl.scrollHeight : line && held ? line.offsetTop + held.above : held ? 0 : from;
-    if (scrolls() !== drawnScrolls) draw();
   };
 
   const handleSend = (): void => {
@@ -324,10 +323,7 @@ export function createFullChatView(
     if (text) submitChatInput(chatManager, protocol, sendPacket, text);
     draw();
   };
-  sendBtn.addEventListener('click', handleSend);
-  inputEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') handleSend();
-  });
+  draft.sendWith(sendBtn, handleSend);
   inputEl.addEventListener('pad-send', handleSend);
 
   const unsubscribe = chatManager.subscribe(() => {

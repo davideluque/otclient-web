@@ -124,7 +124,7 @@ describe('forwardStateAt (non-self creatures glide at their true speed)', () => 
     // Standing at the old tile until the move sample plays...
     expect(forwardStateAt(npcStep, 4999)).toEqual({ x: 100, y: 200, moving: false });
     // ...then ambles across over stepMs, not RENDER_DELAY_MS.
-    expect(forwardStateAt(npcStep, 5000)).toEqual({ x: 100, y: 200, moving: true });
+    expect(forwardStateAt(npcStep, 5000)).toEqual({ x: 100, y: 200, moving: true, facing: 1 });
     expect(forwardStateAt(npcStep, 5682).x).toBeCloseTo(100.5, 2);
     expect(forwardStateAt(npcStep, 6364)).toEqual({ x: 101, y: 200, moving: false });
   });
@@ -135,7 +135,7 @@ describe('forwardStateAt (non-self creatures glide at their true speed)', () => 
     appendForwardSample(p, { x: 102, y: 200, z: 7, at: 2400 }, 1364);
     expect(forwardStateAt(p.samples, 2682).x).toBeCloseTo(100.5, 5);
     // The step into x=102 starts from x=101, no overshoot, and catches up.
-    expect(forwardStateAt(p.samples, 3364)).toEqual({ x: 101, y: 200, moving: true });
+    expect(forwardStateAt(p.samples, 3364)).toEqual({ x: 101, y: 200, moving: true, facing: 1 });
     expect(forwardStateAt(p.samples, 3364 + 0.75 * 1364)).toEqual({ x: 102, y: 200, moving: false });
   });
 

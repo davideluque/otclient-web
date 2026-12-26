@@ -137,6 +137,16 @@ describe('other creatures walk tile by tile', () => {
     expect(down.length * FRAME_MS).toBeGreaterThan(0.7 * 700);
   });
 
+  it('a single step looks where it goes until it ends, whatever the server turns the creature to meanwhile (#451)', () => {
+    for (const [x, y, way] of [[-1, 0, 3], [0, -1, 0], [1, 0, 1], [0, 1, 2]] as const) {
+      const frames = draw([{ at: 1000, x, y, stepMs: 700 }]);
+      const moving = frames.filter((f) => f.moving);
+      expect(moving.length * FRAME_MS).toBeGreaterThan(650);
+      expect(new Set(moving.map((f) => f.facing))).toEqual(new Set([way]));
+      expect(frames[frames.length - 1].facing).toBeUndefined(); // Standing still: as the server says.
+    }
+  });
+
   it('a real diagonal is one glide over the longer time', () => {
     const stepMs = expectedStepMs(134, 150, true, 3);
     const moving = draw([{ at: 1000, x: 1, y: 1, stepMs }]).filter((f) => f.moving);

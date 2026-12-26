@@ -26,6 +26,6 @@ export interface PlaybackSample {
 
 export interface PlaybackState extends RenderPos {
   moving: boolean;
-  /** Direction of the step being drawn, while newer steps wait behind it. */
+  /** Direction of the step being drawn. Newer steps may wait behind it, or a turn. */
   facing?: number;
 }

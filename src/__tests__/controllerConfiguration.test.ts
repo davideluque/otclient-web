@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
-import { resetButtonNames, setDetectedPad } from '../lib/gamepad/buttonNames';
+import { resetButtonNames, setDetectedPad, type FamilyChoice } from '../lib/gamepad/buttonNames';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { createPresets } from '../lib/gamepad/presets';
 import { loadBindings, loadLootButton, saveBindings, saveLootButton, loadRepeatSlots, saveRepeatSlots } from '../lib/gamepad/bindings';
@@ -69,12 +69,15 @@ it('lets another button loot, remembered for each character (#766)', () => {
   const words = loadBindings();
   const editor = openBindings(words, () => {},
     { loot: { get: () => loadLootButton('knight'), set: button => saveLootButton(button, 'knight') } });
-  choose2('Loot button: Bottom');
+  document.querySelector<HTMLElement>('.pad-more button')!.click();
+  expect(document.querySelector('.pad-editor .gp-title')!.textContent).toBe('Loot button');
   expect(document.activeElement?.textContent).toBe('Bottom');
   choose2('R2');
   expect(document.activeElement).toBe(spot(0));
   expect([loadLootButton('knight'), loadLootButton('druid')]).toEqual(['r2', 'cross']);
-  choose2('Loot button: R2');
+  const loot = document.querySelector<HTMLElement>('.pad-more button')!;
+  expect(loot.textContent).toBe('Loot buttonR2');
+  loot.click();
   expect(document.querySelector('.pad-actions [aria-pressed=true]')?.textContent).toBe('R2');
   editor.close();
 });
@@ -339,4 +342,31 @@ it('renames a preset, and deletes it only after a second press', () => {
   t.tabs()[0].click();
   expect(Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Delete this preset')).toBe(false);
   t.editor.close();
+});
+
+it('has what belongs to the controller itself below the chosen button (#966)', () => {
+  let holdMs = 500, names = 'auto' as FamilyChoice;
+  const controller = { holdMs: () => holdMs, setHoldMs: (ms: number) => { holdMs = ms; }, tips: vi.fn(), test: vi.fn(), names: () => names,
+    setNames: (choice: FamilyChoice) => { names = choice; }, calibrate: vi.fn(), standard: vi.fn(), forget: vi.fn() };
+  const editor = openBindings(loadBindings(), () => {}, { controller });
+  const row = (title: string) => Array.from(document.querySelectorAll<HTMLElement>('.pad-more button')).find(b => b.textContent!.startsWith(title))!;
+  expect(row('Hold duration').textContent).toBe('Hold duration0.5 s');
+  row('Hold duration').click();
+  expect([holdMs, row('Hold duration').textContent]).toEqual([700, 'Hold duration0.7 s']);
+  row('Hold duration').click(); row('Hold duration').click();
+  expect(holdMs).toBe(300); // After the longest comes the shortest.
+  row('Show the tips again').click();
+  expect(controller.tips).toHaveBeenCalledOnce();
+  row('Test the buttons').click();
+  expect(controller.test).toHaveBeenCalledWith(row('Test the buttons'));
+  row('A button is wrong').click();
+  expect(document.activeElement?.textContent).toBe('Automatic');
+  choose2('Xbox');
+  expect(names).toBe('xbox');
+  expect(document.activeElement?.textContent).toBe('Xbox');
+  choose2('Calibrate controller');
+  expect(controller.calibrate).toHaveBeenCalledOnce();
+  editor.el.querySelector<HTMLElement>('[data-pad-back]')!.click();
+  expect(document.activeElement).toBe(spot(0));
+  editor.close();
 });

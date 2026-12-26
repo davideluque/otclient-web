@@ -21,7 +21,6 @@ import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsPaneHandle } from '../settingsPane';
-import { stickTargetHint } from '../controllerHints';
 import { secureModeHint } from '../combat/strikeSafety';
 import { buildFact } from '../buildStamp';
 import { createMetricsOverlay, createSimpleMetrics, type MetricsOverlayHandle } from './metricsOverlay';
@@ -96,7 +95,6 @@ import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
 import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
-import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import {
@@ -106,10 +104,6 @@ import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } f
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
-
-// Settings → Controller → Button names. The order matches buttonNames.familyChoices.
-const familyChoiceOrder = ['auto', 'playstation', 'xbox', 'nintendo'] as const;
-const familyOptions = ['Automatic', 'PlayStation', 'Xbox', 'Nintendo'];
 
 let settingsPane: SettingsPaneHandle | null = null;
 enableDiagnosticsDownload(() => settingsPane?.refresh());
@@ -662,35 +656,6 @@ const login = mountLoginScreen(root, {
     settingsPane?.destroy();
     // Every option explains itself in one sentence or is marked obvious (ExplainedSettingsEntry).
     const settingsEntries: ExplainedSettingsEntry[] = [
-      // Controller entries appear once a pad is connected, whenever support loaded.
-      // Most used first; what can undo a setup stands apart at the end (#817).
-      ...[
-        {kind:'action' as const, group:'Controls', label:'View controls',hint:'What every button and stick does.',
-          run:(button:HTMLButtonElement)=>controller?.openSheet(button)},
-        {kind:'action' as const, group:'Controls', label:'Edit hotkeys',hint:'Choose a spell, an action or a message for each button.',
-          run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
-        {kind:'toggle' as const, group:'Controls', defaultValue:false, label:'{r3} picks the target', getHint:()=>stickTargetHint(controller?.classicSticks ?? false),
-          get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
-        {kind:'action' as const, group:'Controls', label:'Show the tips again',hint:'How to attack, and how to reach more hotkeys with {l1} and {l2}.',
-          run:()=>controller?.showSpellTip()},
-        {kind:'choice' as const, group:'Buttons', defaultValue:0, label:'Button names',
-          hint:'Automatic uses the names of your controller.',
-          options:familyOptions.map((label,value) => ({value,label})),
-          get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
-          set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
-        {kind:'choice' as const, group:'Buttons', defaultValue:DEFAULT_HOLD_MS, label:'Hold duration',
-          hint:'A hold counts when the ring around the button is full.',
-          options:HOLD_CHOICES.map(ms => ({value:ms, label:ms / 1000 + ' s'})),
-          get:()=>controller?.holdMs ?? DEFAULT_HOLD_MS, set:(ms:number)=>controller?.changeHoldMs(ms)},
-        {kind:'action' as const, group:'Buttons', label:'Test buttons',hint:'See if every button works, and try the hold duration.',
-          run:(button:HTMLButtonElement)=>controller?.showTester(button, () => settingsPane?.refresh())},
-        {kind:'action' as const, group:'Troubleshooting', label:'Calibrate controller',hint:'For a button or stick that does the wrong thing.',
-          run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
-        {kind:'action' as const, group:'Troubleshooting', label:'Restore standard controls',hint:'Removes your calibration.',
-          run:()=>controller?.useStandard()},
-        {kind:'action' as const, group:'Troubleshooting', label:'Forget this controller',hint:'Removes everything saved for it.',
-          run:()=>controller?.forgetCurrent()},
-      ].map(entry => ({...entry, section:'Controller' as const, visible:()=>!!controller?.hasDevice})),
       // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
       ...[
         { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style', visible: hidesTouchControls,

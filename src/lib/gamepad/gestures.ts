@@ -1,5 +1,6 @@
 import { Direction } from '../player';
 import type { Snapshot } from './mapping';
+import { bindingLabel } from './actions';
 import { arrows, buttonName, combo, hasTouchpad } from './buttonNames';
 import { DEFAULT_HOLD_MS, RING_MS } from '../holdTime';
 
@@ -10,6 +11,8 @@ export const turnBindings = [
   { id: 'turn:south', label: 'Face south', direction: Direction.South },
   { id: 'turn:west', label: 'Face west', direction: Direction.West },
 ] as const;
+/** What a stick or hold does, in words. */
+export const gestureBinding = (binding: string): string => turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
 const clicks = ['l3','r3','touchpad','create'] as const;
 const physical = [...clicks, ...stick] as const;
 type Physical = typeof physical[number];

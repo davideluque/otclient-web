@@ -115,9 +115,11 @@ export async function tap(page, index) {
   }), index);
 }
 export const tapStick = tap;
-/** L1 + Create: the list of controls. */
-export async function openControls(page) {
-  await press(page,4); await tap(page,8); await press(page,4,false);
+/** Hotkeys in the game menu. */
+export async function openHotkeys(page) {
+  await tap(page,9);
+  await select(page,'.game-menu-pane.open','Hotkeys');
+  await until(() => page.evaluate(() => !!document.querySelector('.pad-hotkeys')), 'Hotkeys');
 }
 /** Holds Create until the quick phrases are there. */
 export async function openPhrases(page) {
@@ -229,10 +231,6 @@ export async function controllerFlow(page, url, production = false, interruptedL
       await select(page,'[data-pad-dialog]',spell);
     }
     await tap(page,1);
-    await openControls(page);
-    assert.equal(await page.evaluate(() => !!document.querySelector('[data-pad-dialog][aria-label="Controller layout"]')),true);
-    await tap(page,8);
-    assert.equal(await page.evaluate(() => !!document.querySelector('[data-pad-dialog][aria-label="Controller layout"]')),false);
   }
   for (const [index, layer] of [[4,'L1'],[6,'L2']]) {
     await press(page,index);

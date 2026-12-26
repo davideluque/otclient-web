@@ -12,7 +12,7 @@ export const namedActions = [
   {id:'action:quick-chat', action:'quick-chat', label:'Quick phrases'},
   {id:'action:chat', action:'full-chat', label:'Chat'},
   {id:'action:next-preset', action:'next-preset', label:'Next preset'},
-  {id:'action:controls', action:'sheet', label:'List of controls'},
+  {id:'action:controls', action:'sheet', label:'Hotkeys'},
 ] as const;
 
 export function namedAction(binding: string) {

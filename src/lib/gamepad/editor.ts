@@ -1,5 +1,5 @@
 import { gestureLabel, gestureNames, type Gesture, type GestureBindings } from './gestures';
-import { buttonName, hasTouchpad, onFamilyChange, slotButtons, slotCombo } from './buttonNames';
+import { buttonName, familyChoiceLabels, familyChoices, hasTouchpad, onFamilyChange, slotButtons, slotCombo, type FamilyChoice } from './buttonNames';
 import { dialog, selectAndBack } from './focus';
 import { hotkeyName } from './hotkeyArt';
 import { drawHotkeyPicker } from './hotkeyPicker';
@@ -27,9 +27,24 @@ export interface BindingsOptions {
   owner?: HotkeyOwner | null;
   loot?: { get(): LootButton; set(button: LootButton): void };
   presets?: Presets;
+  controller?: ControllerSettings;
 }
+/** What belongs to the controller itself (#966). */
+export interface ControllerSettings {
+  holdMs(): number;
+  setHoldMs(ms: number): void;
+  /** Shows the tips for new players once more. */
+  tips(): void;
+  test(returnTo: HTMLElement): void;
+  names(): FamilyChoice;
+  setNames(choice: FamilyChoice): void;
+  calibrate(returnTo: HTMLElement): void;
+  standard(): void;
+  forget(): void;
+}
+
 /** The Hotkeys page, and behind it the choice of what a button does. */
-export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets }: BindingsOptions = {}) {
+export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot, presets, controller }: BindingsOptions = {}) {
   const panel = dialog('Hotkeys');
   panel.el.classList.add('pad-editor');
   let leave: (() => void) | null = null;
@@ -38,7 +53,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     leave = null;
     panel.el.classList.remove('pad-hotkeys');
     panel.setHints(selectAndBack);
-    panel.el.querySelectorAll('div,button,p[role=status]').forEach(el => el.remove());
+    panel.el.querySelectorAll('div,button,p:not(.gp-hints)').forEach(el => el.remove());
   };
   const chosen: PageChoice = { set: 0, slot: 0, gesture: null };
   let view: () => void = () => {};
@@ -78,6 +93,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
       },
       loot: loot && { name: () => buttonName(loot.get()), open: lootGrid },
       presets: presets && { ...presetTabs(presets), edit: presetView },
+      controller: controller && { ...controller, trouble: troubleView },
     });
     const close = panel.touchButton('Close', () => {
       panel.close();
@@ -122,6 +138,28 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     note.setAttribute('role', 'status');
     form.after(note);
     use.focus();
+  }
+  /** For a controller whose names or buttons are wrong. */
+  function troubleView() {
+    if (!controller) return;
+    view = troubleView;
+    clear();
+    panel.heading.textContent = 'Controller';
+    panel.touchButton('Back', grid).dataset.padBack = '';
+    const note = (text: string) => { panel.el.appendChild(document.createElement('p')).textContent = text; };
+    const row = () => { const el = panel.el.appendChild(document.createElement('div')); el.className = 'pad-actions'; return el; };
+    note('Button names. Automatic uses those of your controller.');
+    const names = row();
+    for (const id of familyChoices) {
+      const choice = panel.button(familyChoiceLabels[id], () => { controller.setNames(id); troubleView(); }, names);
+      choice.setAttribute('aria-pressed', String(id === controller.names()));
+      if (id === controller.names()) choice.focus();
+    }
+    note('For a button or stick that does the wrong thing:');
+    const repair = row();
+    const calibrate = panel.button('Calibrate controller', () => { controller.calibrate(calibrate); }, repair);
+    panel.button('Restore standard controls', () => { controller.standard(); troubleView(); }, repair);
+    panel.button('Forget this controller', () => { panel.close(); controller.forget(); }, repair);
   }
   /** Which button opens the bodies around the player and takes from them (#766). */
   function lootGrid() {

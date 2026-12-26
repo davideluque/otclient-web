@@ -48,7 +48,7 @@
   .pad-named .gp-key { display:none }
 }
 
-[data-pad-dialog].pad-layout, [data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
+[data-pad-dialog].pad-editor { width:min(calc(1140*var(--gp-u)),90vw); max-width:90vw }
 
 /* Hotkeys (#966): the controller with a line from each button to what it does. --hk: one unit of the drawing (padPicture.ts). */
 [data-pad-dialog].pad-hotkeys { width:auto; --hk:min(var(--gp-u),(90vw - 46*var(--gp-u))/1222,(var(--panel-room,90vh) - 122*var(--gp-u))/500) }
@@ -87,7 +87,7 @@ html.computer [data-pad-dialog].pad-hotkeys > .gp-hints { display:flex; min-heig
 .pad-spot.empty:not(.sel) .pad-spot-text { visibility:hidden }
 .pad-spot.low { color:var(--gp-soft) }
 .pad-spot.low .pad-art { opacity:.45 }
-.pad-side { flex:none; width:calc(342*var(--hk)); margin-left:calc(20*var(--hk)) }
+.pad-column { flex:none; width:calc(342*var(--hk)); margin-left:calc(20*var(--hk)) }
 .pad-card { display:flex; flex-direction:column; min-height:calc(306*var(--hk)); box-sizing:border-box; margin-bottom:calc(12*var(--hk)); padding:calc(12*var(--hk)) calc(14*var(--hk)) calc(14*var(--hk)); background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:calc(4*var(--px)) }
 .pad-who { display:flex; align-items:center; min-height:calc(80*var(--hk)) }
 .pad-who .pad-spot-art { width:calc(72*var(--hk)); height:calc(72*var(--hk)); margin-right:calc(16*var(--hk)) }
@@ -95,10 +95,14 @@ html.computer [data-pad-dialog].pad-hotkeys > .gp-hints { display:flex; min-heig
 .pad-who > div { min-width:0 }
 .pad-who h3 { margin:0 0 calc(4*var(--hk)); color:var(--gp-gold); font:700 calc(25*var(--hk))/1.15 var(--gp-title-font); overflow-wrap:break-word }
 .pad-card p { flex:1 0 auto; margin:calc(8*var(--hk)) 0; font-weight:500; overflow-wrap:break-word }
-.pad-side .gp-button { display:block; width:100%; min-height:calc(42*var(--hk)); margin-top:calc(6*var(--hk)); padding:0 calc(12*var(--hk)); text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pad-column .gp-button { display:block; width:100%; min-height:calc(42*var(--hk)); margin-top:calc(6*var(--hk)); padding:0 calc(12*var(--hk)); text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .pad-card .gp-button { background:var(--gp-surface) }
 .pad-side .gp-button .gp-key { margin-right:calc(8*var(--hk)) }
 html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
+.pad-more { margin-top:calc(8*var(--hk)) }
+.gp-panel .pad-more .gp-button { min-height:calc(34*var(--hk)); margin-top:0; background:none; border-color:transparent; border-bottom-color:var(--gp-divider); border-radius:0 }
+.gp-panel .pad-more .gp-button:focus { border-color:var(--gp-selected); background:var(--gp-selected-fill) }
+.pad-value { float:right; color:var(--gp-soft) }
 .pad-editor .gp-tabs { flex-wrap:wrap }
 .pad-gestures { display:grid; grid-template-columns:auto 1fr 1fr; align-items:center }
 .pad-gestures strong { grid-column:1;  padding-right:calc(14*var(--gp-u)) }
@@ -133,7 +137,7 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
   .pad-sets { position:static; flex:1 0 100%; margin-bottom:6px }
   .pad-spot { position:static; flex:0 0 50%; flex-direction:row !important; width:50% !important; text-align:left }
   .pad-spot .pad-spot-art { margin:0 8px 0 0 !important }
-  .pad-side { width:auto; margin:8px 0 0 }
+  .pad-column { width:auto; margin:8px 0 0 }
   .pad-card { min-height:0 }
 }
 

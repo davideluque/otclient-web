@@ -2,7 +2,7 @@ import { createDevice, normalize, rawButtons, consumeProfileReset, forgetProfile
 import type { Direction } from '../player';
 import type { MapTileItem, WalkDirection } from '../net/common/types';
 import { containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
-import { loadGestures, saveGestures, getClassicSticks, setClassicSticks } from './gesturePreferences';
+import { loadGestures, saveGestures } from './gesturePreferences';
 import { createLooting, type Looting } from './looting';
 import { createLootRow } from './lootRow';
 import { bindControllerWorld, type TalkTarget } from './worldControls';
@@ -23,8 +23,8 @@ export interface NpcShopHost {
   hasOpened(name: string): boolean;
   close(): void;
 }
-import { gestureLabel, gestureNames, gestureThere } from './gestures';
-import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames, type FamilyChoice } from './buttonNames';
+import { gestureBinding, gestureLabel, gestureNames, gestureThere } from './gestures';
+import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
@@ -44,7 +44,6 @@ import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
 import type { Vocation } from '../spells';
-import { gestureBinding, openPadLayout } from './padLayout';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -136,9 +135,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // A flick can start and end between two looks of the walk controller: such a diagonal still owes its step.
   let unseenDiagonal: WalkDirection | null = null;
   let diagonalTaps: WalkDirection[] = [];
-  let classic = getClassicSticks();
-  const layouts = { classic: loadGestures(true), standard: loadGestures(false) };
-  let gestures = classic ? layouts.classic : layouts.standard;
+  const gestures = loadGestures();
   let state = idle();
   /** Buttons first pressed in a menu and not let go since. */
   const menuPresses = new Set<Button>();
@@ -281,7 +278,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let paneMenu: HTMLElement | null = null;
   /** Circle closed that pane: no hotkey until it is let go. */
   let swallowed = false;
-  let sheet: ReturnType<typeof openPadLayout> | null = null;
   /** The one-time tip about the L1 / L2 spell sets (#695). */
   const spellTip = createSpellSetsTip(), attackTip = createAttackTip();
   let editor: ReturnType<typeof openBindings> | null = null;
@@ -461,14 +457,15 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { presets.save(); saveGestures(classic,gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
-      loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } } });
+    editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
+      loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
+      controller: { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
+        names: familyChoice, setNames: setFamilyChoice, calibrate: startCalibration, standard: useStandard, forget: forgetCurrent } });
     editor.onClose(() => { vocation = loadVocation(owner); });
   }
-  function openSheet(returnTo?: HTMLElement) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures, returnTo, lootButton); }
   function showSheet() {
-    if (sheet?.el.isConnected) { sheet.close(); sheet = null; }
-    else if (!currentScope()) openSheet();
+    if (editor?.el.isConnected) editor.close();
+    else if (!currentScope()) { spellTip.dismiss(); showEditor(); }
   }
   let lastSample = 0;
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
@@ -852,7 +849,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     inventory?.close(); inventory = null; inventoryHost = null;
     aim?.close(); aim = null; moving?.close(); aimAt = null; aimDone = null;
     hud?.destroy(); hud = null; combat = null;
-    sheet?.close(); sheet = null;
     editor?.close(); editor = null;
     document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
     stopWizard(); disconnectedPad = null; closedGame = null; rescue = null;
@@ -951,28 +947,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },
-    get classicSticks() { return classic; },
-    changeClassic(on: boolean) {
-      classic = on;
-      setClassicSticks(on);
-      gestures = on ? layouts.classic : layouts.standard;
-      reset();
-    },
-    /** Settings → Controller: how long a hold takes, in milliseconds. */
-    get holdMs() { return holdMs; },
-    changeHoldMs(ms: number) { holdMs = ms; saveHoldMs(ms); },
     get hasDevice() { return id !== null; },
-    /** Settings → Controller → Button names: Automatic or one family. */
-    get buttonNames(): FamilyChoice { return familyChoice(); },
-    setButtonNames(choice: FamilyChoice) { setFamilyChoice(choice); },
     buttonName,
     /** The controller is the input used last (always on a TV), whatever look the player chose. */
     get padUsed() { return input.used; },
     /** A pane was opened (with its close) or closed from the menu. */
     paneToggled(close: (() => void) | null) { closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
-    /** Settings → Controller: teach the L1 / L2 spell sets again at the next calm moment. */
-    showSpellTip() { spellTip.showAgain(); attackTip.showAgain(); },
-    useStandard, forgetCurrent, leave, showEditor, openSheet, startCalibration, showTester,
+    useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester,
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); stopPlayStyle(); input.destroy(); setMissingButtons([]);
       document.documentElement.classList.remove('tv-modal-open', 'pad-input', 'pad-playing');

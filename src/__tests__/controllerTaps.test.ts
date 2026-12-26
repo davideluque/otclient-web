@@ -41,7 +41,8 @@ describe('L1 and L2 only switch the sets', () => {
 
   it('ignores taps saved for the other way to use the sticks as well, and keeps the rest', () => {
     localStorage.setItem('jamera.controllerGestures.classic', JSON.stringify({ l1: {press: 'exura'}, l2: {press: 'action:next', hold: ''}, l3: {press: 'exura vita'} }));
-    const gestures = loadGestures(true);
+    localStorage.setItem('jamera.classicSticks', '1');
+    const gestures = loadGestures();
     localStorage.clear();
     expect(gestures.l3.press).toBe('exura vita');
     let state = mapFrame(idle(), {pressed: new Set(), left: [0, 0], right: [0, 0]}, 'game', words, 0, undefined, gestures);
@@ -53,7 +54,7 @@ describe('L1 and L2 only switch the sets', () => {
 
   it('previous and next target can go on any other button, also with a tap saved from before', () => {
     localStorage.setItem('jamera.controllerGestures.default', JSON.stringify({ l1: {press: 'exura'}, l1R3: {press: 'action:previous'} }));
-    const gestures = loadGestures(false);
+    const gestures = loadGestures();
     expect(gestures).not.toHaveProperty('l1');
     expect(buttonFor('action:previous', words, gestures)).toBe(gestureLabel('l1R3'));
     expect(buttonFor('action:next', words, defaultGestures(false))).toBe(gestureLabel('l3'));

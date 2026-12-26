@@ -2,7 +2,7 @@
 
 PlayStation names; other controllers use the button in the same place. Details are in [CONTROLS.md](CONTROLS.md).
 
-**One rule.** A tap does the main thing. Holding does the bigger version of the same thing. A hold takes half a second (you can change that in Settings → Controller). A ring fills while you hold; let go before it is full and nothing happens. A button with one job acts at once.
+**One rule.** A tap does the main thing. Holding does the bigger version of the same thing. A hold takes half a second (you can change that in Hotkeys). A ring fills while you hold; let go before it is full and nothing happens. A button with one job acts at once.
 
 ## Playing
 
@@ -17,7 +17,7 @@ PlayStation names; other controllers use the button in the same place. Details a
 | L2 + Create, or L1 + touchpad | Next preset of hotkeys | – |
 | L1 + L3 | Inventory | – |
 | Create | Chat | Quick phrases |
-| L1 + Create | List of controls | – |
+| L1 + Create | Hotkeys | – |
 | Options | Game menu | – |
 | Left stick or D-pad | Walk | Keep walking |
 | Right stick | Turn | – |

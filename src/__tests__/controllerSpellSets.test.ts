@@ -2,13 +2,12 @@
 // #695: the L1 / L2 spell sets are visible at rest, obvious when held, and taught once.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadBindings } from '../lib/gamepad/bindings';
-import { resetButtonNames, setDetectedPad, setFamilyChoice, slotCombo } from '../lib/gamepad/buttonNames';
+import { resetButtonNames, setDetectedPad, slotCombo } from '../lib/gamepad/buttonNames';
 import { buttonFor } from '../lib/gamepad/editor';
 import { closeDialog } from '../lib/gamepad/focus';
 import { defaultGestures } from '../lib/gamepad/gestures';
 import { createControllerHUD, setLabels } from '../lib/gamepad/hud';
 import { mapFrame, idle } from '../lib/gamepad/mapping';
-import { openPadLayout } from '../lib/gamepad/padLayout';
 import { createSpellSetsTip, SPELL_TIP_READ_MS } from '../lib/gamepad/spellSetsTip';
 
 const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)';
@@ -229,49 +228,6 @@ describe('a held set', () => {
   });
 });
 
-describe('the full layout (L1 + Create)', () => {
-  const area = (panel: ReturnType<typeof openPadLayout>, name: string) =>
-    [...panel.el.querySelectorAll<HTMLElement>('[data-area="' + name + '"] h3, [data-area="' + name + '"] li, [data-area="' + name + '"] p')]
-      .map(el => el.textContent);
-
-  it('draws each spell button with its four sets, and the sticks from the real bindings', () => {
-    const panel = openPadLayout(partlyFilled(), undefined, defaultGestures(false));
-    expect(panel.el.getAttribute('aria-label')).toBe('Controller layout');
-    expect(area(panel, 'cross')).toEqual(['✕', '·exura', 'L1exura gran', 'L2—', 'L1 + L2—']);
-    expect(area(panel, 'r1')).toEqual(['R1', '·utamo vita', 'L1Next target', 'L2—', 'L1 + L2—']);
-    expect(area(panel, 'rstick')).toEqual(['R3', 'Press · Interact with tile', 'Hold · Tile actions']);
-    expect(area(panel, 'rdir')).toEqual(['Right stick', '↑ Face north', '→ Face east', '↓ Face south', '← Face west', 'With L2 · Walk diagonally']);
-    expect(area(panel, 'dpad')).toEqual(['D-pad · Left stick', 'Walk', 'Two D-pad directions · Walk diagonally']);
-    expect(area(panel, 'lstick')).toEqual(['L3', 'Press · Next target', 'Hold · Stop attacking', 'L1 + L3 · Inventory']);
-    expect(area(panel, 'centre')).toEqual(expect.arrayContaining(['Create · Chat, hold Quick phrases', 'L1 + Create · List of controls']));
-    expect(document.activeElement?.textContent).toBe('Close');
-    panel.close();
-  });
-
-  it('follows R3 picking the target and another pad family', () => {
-    setDetectedPad(XBOX);
-    const panel = openPadLayout(loadBindings(), undefined, defaultGestures(true));
-    expect(area(panel, 'rstick')).toEqual(['RS', 'Press · Next target', 'Hold · —', 'LB + RS · Next target']);
-    expect(area(panel, 'lstick')).toEqual(['LS', 'Press · Stop attacking', 'Hold · —', 'LB + LS · Stop attacking']);
-    expect(area(panel, 'cross')[0]).toBe('A');
-    expect(area(panel, 'rdir')).toContain('With LT · Walk diagonally');
-    expect(area(panel, 'centre')).toContain('LB + View · List of controls');
-    expect(area(panel, 'centre').some(line => line.startsWith('Touchpad'))).toBe(false);
-    setFamilyChoice('playstation');
-    expect(area(panel, 'cross')[0]).toBe('✕');
-    panel.close();
-  });
-});
-
-it('the list of controls opened from Settings goes back to its row', () => {
-  const row = document.body.appendChild(document.createElement('button'));
-  const panel = openPadLayout(loadBindings(), undefined, defaultGestures(false), row);
-  expect(document.activeElement).not.toBe(row);
-  panel.close();
-  expect(document.activeElement).toBe(row);
-  row.remove();
-});
-
 describe('the one-time spell sets tip', () => {
   const calm = {calm: true, layer: 0};
   it('shows once at a calm moment and is gone after the player holds a set', () => {
@@ -294,7 +250,7 @@ describe('the one-time spell sets tip', () => {
     expect(tip.seen).toBe(true);
   });
 
-  it('opening the full layout dismisses it, and Settings can show it again', () => {
+  it('opening Hotkeys with a button dismisses it, and Hotkeys can show it again', () => {
     const tip = createSpellSetsTip();
     expect(tip.update({...calm, now: 0})).toBe(true);
     tip.dismiss();
@@ -312,10 +268,10 @@ describe('the one-time spell sets tip', () => {
     expect(box.hidden).toBe(true);
     hud.tip(true);
     expect(box.hidden).toBe(false);
-    expect(box.textContent).toBe('Hold L1, L2 or both for more hotkeys. L1 + Create shows all controls.');
+    expect(box.textContent).toBe('Hold L1, L2 or both for more hotkeys. L1 + Create shows all of them.');
     setDetectedPad(XBOX);
     hud.update(0, words, () => 0, 1);
-    expect(box.textContent).toBe('Hold LB, LT or both for more hotkeys. LB + View shows all controls.');
+    expect(box.textContent).toBe('Hold LB, LT or both for more hotkeys. LB + View shows all of them.');
     hud.tip(false);
     expect(box.hidden).toBe(true);
     hud.destroy();
@@ -328,21 +284,21 @@ describe('the one-time spell sets tip', () => {
     gestures.l1Create.press = 'action:inventory';
     gestures.l1R3.press = 'action:controls';
     hud.tip(true);
-    expect(box.textContent).toContain('L1 + R3 shows all controls.');
+    expect(box.textContent).toContain('L1 + R3 shows all of them.');
     hud.tip(false);
     gestures.l1R3.press = '';
     gestures.r3.hold = 'action:controls';
     hud.tip(true);
-    expect(box.textContent).toContain('Hold R3 for all controls.');
+    expect(box.textContent).toContain('Hold R3 for all of them.');
     hud.tip(false);
     gestures.r3.hold = '';
     words[6] = 'action:controls';
     hud.tip(true);
-    expect(box.textContent).toContain('L1 + ✕ shows all controls.');
+    expect(box.textContent).toContain('L1 + ✕ shows all of them.');
     hud.tip(false);
     words[6] = '';
     hud.tip(true);
-    expect(box.textContent).toContain('Settings → Controller → View controls');
+    expect(box.textContent).toContain('Menu → Hotkeys shows them all.');
     expect(box.textContent).not.toContain('L1 + Create');
     hud.destroy();
   });

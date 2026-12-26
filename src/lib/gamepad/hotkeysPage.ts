@@ -3,6 +3,7 @@ import { keyBadge, type Hint, type PadInputDetail } from '../ui/gamePanel';
 import { namedAction } from './actions';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
 import type { dialog } from './focus';
+import { HOLD_CHOICES } from '../holdTime';
 import { gestureLabel, turnBindings, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
 import { drawHotkey, hotkeyName } from './hotkeyArt';
 import { MAX_PRESETS } from './presets';
@@ -20,6 +21,7 @@ export interface PageOptions {
   directions(): void;
   loot?: { name(): string; open(): void };
   presets?: { names(): string[]; active(): number; use(index: number): void; next(): void; add(): boolean; edit(): void };
+  controller?: { holdMs(): number; setHoldMs(ms: number): void; tips(): void; test(returnTo: HTMLElement): void; trouble(): void };
   change(): void;
 }
 
@@ -55,7 +57,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     return part;
   };
   const { presets } = options, tabs = presets && make('div', 'gp-tabs pad-presets', el);
-  const page = make('div', 'pad-page', el), map = make('div', 'pad-map', page), side = make('div', 'pad-side', page);
+  const page = make('div', 'pad-page', el), map = make('div', 'pad-map', page), column = make('div', 'pad-column', page), side = make('div', 'pad-side', column);
   const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   picture.setAttribute('viewBox', `0 0 ${PICTURE.width} ${PICTURE.height}`);
   picture.setAttribute('aria-hidden', 'true');
@@ -88,6 +90,26 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (detail) make('small', '', text, detail);
   }
 
+  /** Below the chosen button: what goes for the whole controller. */
+  function drawController() {
+    const { loot, controller } = options, rows = make('div', 'pad-more', column);
+    const row = (title: string, value: string, click: (row: HTMLButtonElement) => void) => {
+      const part = panel.button(title, () => click(part), rows);
+      if (value) make('span', 'pad-value', part, value);
+      return part;
+    };
+    if (loot) row('Loot button', loot.name(), loot.open);
+    if (!controller) return;
+    const seconds = () => controller.holdMs() / 1000 + ' s';
+    row('Hold duration', seconds(), part => {
+      const now = HOLD_CHOICES.findIndex(ms => ms === controller.holdMs());
+      controller.setHoldMs(HOLD_CHOICES[(now + 1) % HOLD_CHOICES.length]);
+      part.querySelector('.pad-value')!.textContent = seconds();
+    });
+    row('Show the tips again', '', part => { controller.tips(); part.textContent = 'You see the tips while you play'; });
+    row('Test the buttons', '', part => controller.test(part));
+    row('A button is wrong', '', controller.trouble);
+  }
   function drawTabs() {
     if (!presets || !tabs) return;
     const names = presets.names(), active = presets.active();
@@ -231,7 +253,6 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
         act('Repeat while held', repeat, 'triangle').setAttribute('aria-pressed', String(repeatSlots[index()]));
       }
     }
-    if (options.loot) panel.button('Loot button: ' + options.loot.name(), options.loot.open, side);
     hint();
   }
   /** The mark is on something else on the page: Square and Triangle must not change the chosen button from there. */
@@ -307,6 +328,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   el.addEventListener('pad-layer', layer);
   el.addEventListener('focusin', hint);
   drawTabs();
+  drawController();
   draw(true);
   return () => {
     delete el.dataset.padInput;

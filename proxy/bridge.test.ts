@@ -69,7 +69,9 @@ describe('closing', () => {
   it('reports an unreachable game server as 1011', async () => {
     const { port } = await gameServer();
     await cleanup.pop()!();
-    const { url, log } = await start(ports(port));
+    const { url, log } = await start({ ...ports(port), WS_LOGINS_PER_IP_PER_MINUTE: '1' });
+    expect(await connect(`${url}/login`).closed).toEqual({ code: 1011, reason: 'game server unavailable' });
+    // Such a try guessed no password, so the next one is not one too many.
     expect(await connect(`${url}/login`).closed).toEqual({ code: 1011, reason: 'game server unavailable' });
     await vi.waitFor(() => expect(log.at(-1)).toMatch(/closed ip=127\.0\.0\.1 path=\/login .*ECONNREFUSED/));
   });

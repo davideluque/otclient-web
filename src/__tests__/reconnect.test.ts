@@ -3,8 +3,8 @@ import {
   ATTEMPT_TIMEOUT_MS, AWAY_MS, createReconnector, describeClose, reconnectDelay, type ReconnectStatus,
 } from '../lib/net/common/reconnect';
 
-it('tries at once, then backs off to 15 seconds', () => {
-  expect([0, 1, 2, 3, 4, 5, 9].map(reconnectDelay)).toEqual([0, 1000, 2000, 4000, 8000, 15_000, 15_000]);
+it('tries at once, then backs off to 8 seconds', () => {
+  expect([0, 1, 2, 3, 4, 5, 9].map(reconnectDelay)).toEqual([0, 1000, 2000, 4000, 8000, 8000, 8000]);
 });
 
 it('puts the proxy close codes in plain words', () => {
@@ -98,7 +98,7 @@ describe('createReconnector', () => {
     const reconnector = make();
     reconnector.lost();
     vi.advanceTimersByTime(0);
-    for (const seconds of [5, 5, 5, 8, 15]) {
+    for (const seconds of [5, 5, 5, 8, 8]) {
       const tries = attempt.mock.calls.length;
       reconnector.failed('turnedAway');
       expect(status).toMatchObject({ phase: 'waiting', seconds });

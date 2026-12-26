@@ -168,7 +168,7 @@ export class GameClient {
       // earlier close strands the form waiting for a reply that cannot arrive.
       if (this.state !== 'logging_in') return;
       recordFailure('Connection unavailable');
-      this.fail(describeClose(code, reason) ?? { text: 'Login connection closed. Please retry.' });
+      this.fail(describeClose(code, reason) ?? { text: 'The game server does not answer right now.', refusal: 'later' });
     });
     this.loginConn.setErrorHandler(() => {
       if (this.state === 'logging_in') recordFailure('Connection unavailable');

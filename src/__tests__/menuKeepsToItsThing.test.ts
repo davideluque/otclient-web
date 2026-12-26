@@ -48,16 +48,16 @@ function setup(protocol: Protocol76 | Protocol86 = new Protocol86(), ...ids: num
   const canvas = document.createElement('canvas');
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
   document.body.append(canvas);
-  const onTooLate = vi.fn();
+  const onTooLate = vi.fn(), attacked = vi.fn();
   const api = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, datIndex,
-    { moveableIds: new Set([ROPE, BAG, CHAIR, COIN]), nextContainerId: () => 3, onTooLate });
+    { moveableIds: new Set([ROPE, BAG, CHAIR, COIN]), nextContainerId: () => 3, onTooLate, onCreatureTap: attacked });
   const combat = { targetId: 0, attackTarget: vi.fn(() => true), followTarget: vi.fn(() => true), nextMonster: () => null };
   const menu = () => openTileMenu({ world, interactions: api, combat, isMonster: () => false }, at, { by: 'mouse', x: 1, y: 1 }, () => null);
   const choose = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === label)!.click();
   const bytes = (p: OutputPacket) => [...p.toUint8Array()];
   /** The player's tile is in the middle of the canvas. */
   const click = (dx: number, dy: number) => canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400 + dx * TILE_SIZE, clientY: 300 + dy * TILE_SIZE, bubbles: true }));
-  return { world, protocol, tiles, item, stand, people, sent, api, combat, menu, choose, onTooLate, bytes, click, hint: () => document.querySelector('.use-with-hint') };
+  return { world, protocol, tiles, item, stand, people, sent, api, combat, menu, choose, onTooLate, attacked, bytes, click, hint: () => document.querySelector('.use-with-hint') };
 }
 
 it.each(['Use with…', 'Rotate', 'Look', 'Pick up', 'Move'])('%s never means another item of the same kind that was laid there meanwhile', label => {
@@ -196,4 +196,27 @@ it('offers a trade to a player of any protocol, and to nobody else', () => {
     t.api.destroy();
     document.body.replaceChildren();
   }
+});
+
+it.each(['touch', 'mouse'])('a press by %s that began as aiming does nothing when the thing is gone before the release', by => {
+  const t = setup(undefined, ROPE);
+  t.stand(0x40000001, 50, 51);
+  const canvas = document.querySelector('canvas')!;
+  const press = (type: string, detail = 0) => canvas.dispatchEvent(new PointerEvent(type,
+    { pointerId: 1, isPrimary: true, pointerType: by, button: 0, detail, clientX: 400, clientY: 300 + TILE_SIZE, bubbles: true }));
+  const release = () => { press('pointerup'); if (by === 'mouse') press('click', 1); };
+  t.menu();
+  t.choose('Use with…');
+  press('pointerdown');
+  t.tiles['51,50'].splice(1, 1);
+  vi.advanceTimersByTime(200);
+  release();
+  expect(t.attacked).not.toHaveBeenCalled();
+  expect(t.sent).toEqual([]);
+  // The next one is a press like any other.
+  vi.advanceTimersByTime(1000);
+  press('pointerdown');
+  release();
+  expect(t.attacked).toHaveBeenCalledExactlyOnceWith(0x40000001);
+  t.api.destroy();
 });

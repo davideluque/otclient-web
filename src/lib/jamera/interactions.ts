@@ -525,7 +525,7 @@ export function bindInteractions(
   }
 
   /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
-  let pressed: { x: number; y: number; creature: number | null; useWith: number | null } | null = null;
+  let pressed: { x: number; y: number; creature: number | null; useWith: number | null; aiming: boolean } | null = null;
   /** The creature this release is meant for: the one it went down on, else the one there now. */
   function creatureMeant(clientX: number, clientY: number, kind: 'creature' | 'useWith' = 'creature'): number | null {
     const near = pressed && Math.abs(clientX - pressed.x) <= MOVE_TOLERANCE_PX && Math.abs(clientY - pressed.y) <= MOVE_TOLERANCE_PX;
@@ -803,6 +803,9 @@ export function bindInteractions(
   const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from }, 'Tap a player to trade…', 'Cancel trade');
   const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
 
+  /** Is this press for what waits for a target? Once begun like that it stays so: when the thing is gone meanwhile, it does nothing at all. */
+  const aiming = (): boolean => armed !== null || pressed?.aiming === true;
+
   /** The tap or click that says what the armed item is for. */
   function fireArmed(clientX: number, clientY: number): void {
     if (armed?.kind === 'use') useWithAtPointer(clientX, clientY);
@@ -897,7 +900,7 @@ export function bindInteractions(
     if (Date.now() - lastTouchTapAt < SYNTHESIZED_CLICK_MS) return;
     const pointerType = (e as PointerEvent).pointerType;
     if (pointerType && pointerType !== 'mouse') return;
-    if (armed) {
+    if (aiming()) {
       if (firstClick) firstClick.done = true;
       fireArmed(e.clientX, e.clientY);
       return;
@@ -1017,7 +1020,7 @@ export function bindInteractions(
     if (e.button !== 0 || !inPlayArea(e)) return;
     if (activePointerId === null) {
       const { clientX: x, clientY: y } = e;
-      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y) };
+      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), aiming: armed !== null };
     }
     if (!armed && dragPointerId === null) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
@@ -1038,7 +1041,7 @@ export function bindInteractions(
       clearDrag();
       held = e.pointerId;
       // While armed, holding is the touch "never mind" — no menu.
-      if (armed) disarm();
+      if (aiming()) disarm();
       else openMenu({ by: 'finger', x: pressX, y: pressY, pointer: e.pointerId });
       pressed = null;
     }, LONG_PRESS_MS);
@@ -1108,7 +1111,7 @@ export function bindInteractions(
       Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX;
     if (wasTap) {
       lastTouchTapAt = Date.now();
-      if (armed) fireArmed(e.clientX, e.clientY);
+      if (aiming()) fireArmed(e.clientX, e.clientY);
       else smartTouchTap(e.clientX, e.clientY);
     }
     cancelPress(e); // Last: the tap still asks what it went down on.

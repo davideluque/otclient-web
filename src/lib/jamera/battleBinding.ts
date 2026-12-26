@@ -4,10 +4,12 @@ import type { CombatBindingHandle } from './combatBinding';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import { buildPartyPacket, inParty, partyActionsFor, partySheetActions, sharedExpAction, type PartyHost } from '../partyActions';
 import type { InteractionsHandle } from './interactions';
+import { watchPress } from '../pressHold';
 
 /**
- * Live battle list: visible creatures on the player's floor, sorted by
- * distance, refreshed on a timer (the renderer owns world.onChange).
+ * Live battle list: visible creatures on the player's floor in one order
+ * on every screen (see battleOrder), refreshed on a timer (the renderer
+ * owns world.onChange).
  * Tapping an entry routes through the combat binding's attackTarget —
  * the ⚔ circle, the sticky retarget logic, and the highlight all stay
  * in sync because the combat binding owns the single source of truth.
@@ -16,6 +18,8 @@ export interface BattleBindingHandle {
   readonly list: BattleListHandle;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
+  /** While a controller's mark is in the list, nobody changes places. New creatures join at the end. */
+  holdOrder(hold: boolean): void;
   destroy(): void;
 }
 
@@ -31,6 +35,14 @@ export function battleCandidates(world: GameWorld, include?: (id: number) => boo
       dist: Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY)),
     }))
     .sort((a, b) => a.dist - b.dist);
+}
+
+const PLACE = { monster: 1, player: 2, npc: 3 };
+
+/** The order of the Battle list: the target, the other monsters, the players, the NPCs. Each group keeps the order given. */
+export function battleOrder<T extends { id: number }>(near: T[], targetId: number, kind: (id: number) => keyof typeof PLACE): T[] {
+  const place = ({ id }: T): number => id === targetId ? 0 : PLACE[kind(id)];
+  return [...near].sort((a, b) => place(a) - place(b));
 }
 
 export function bindBattleList(
@@ -68,14 +80,28 @@ export function bindBattleList(
     onClose: () => list.setVisible(false),
   }, parent);
 
+  const press = watchPress(list.el);
+  let marked = false;
+  let shown: number[] = [];
+
   const refresh = (): void => {
+    // Nobody changes places under a finger, the mouse or the controller's mark.
+    const still = marked || press.held;
     const targetId = combat()?.targetId ?? 0, followId = combat()?.followId ?? 0;
     const near = battleCandidates(world);
     // The target and whoever is followed always have their row, also in a crowd.
-    const entries = near.filter((entry, i) => i < 25 || entry.id === targetId || entry.id === followId)
+    // The nearest of all kinds are in the list, so that a crowd of monsters pushes no player out of it.
+    const entries = battleOrder(near, targetId, id => world.creatureKind(id))
+      .filter((entry) => near.indexOf(entry) < 25 || entry.id === targetId || entry.id === followId || still && shown.includes(entry.id))
       .map((entry) => ({ ...entry, targeted: entry.id === targetId, followed: entry.id === followId }));
-    list.setEntries(entries, near.length);
-    if (party) {
+    if (still) {
+      const place = ({ id }: { id: number }): number => shown.includes(id) ? shown.indexOf(id) : shown.length;
+      entries.sort((a, b) => place(a) - place(b));
+    }
+    shown = entries.map(({ id }) => id);
+    list.setEntries(entries, near.length, still);
+    // The party's buttons stand above the rows and would push them down.
+    if (party && !still) {
       const selfShield = party.selfShield();
       list.setInParty(inParty(selfShield));
       list.setSharedExpLabel(sharedExpAction(party.party, selfShield, party.selfSharedExp?.())[0]?.label ?? null);
@@ -92,8 +118,13 @@ export function bindBattleList(
     list,
     get visible() { return list.visible; },
     setVisible: (v) => list.setVisible(v),
+    holdOrder: (hold) => {
+      marked = hold;
+      if (!hold && list.visible) refresh();
+    },
     destroy: () => {
       clearInterval(timer);
+      press.destroy();
       sheet?.close();
       list.destroy();
     },

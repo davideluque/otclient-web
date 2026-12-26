@@ -35,7 +35,8 @@ export interface BattleListOptions {
 
 export interface BattleListHandle {
   readonly el: HTMLElement;
-  setEntries(entries: BattleEntry[], all?: number): void;
+  /** `still`: the list must not move now, so a new target comes into view with the next call without it. */
+  setEntries(entries: BattleEntry[], all?: number, still?: boolean): void;
   setInParty(inParty: boolean): void;
   /** Label for the shared-experience switch; null hides it. */
   setSharedExpLabel(label: string | null): void;
@@ -249,7 +250,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   empty.className = 'empty';
   empty.textContent = 'No creatures';
 
-  const setEntries = (entries: BattleEntry[], all = entries.length): void => {
+  const setEntries = (entries: BattleEntry[], all = entries.length, still = false): void => {
     const visibleIds = new Set(entries.map(entry => entry.id));
     for (const [id, row] of rows) {
       if (!visibleIds.has(id)) {
@@ -289,11 +290,11 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     // A new target brings its row into view. A controller cannot scroll this list, so there the
     // row also comes back when the creatures around change places.
     const target = entries.find(entry => entry.targeted)?.id ?? null;
-    if (target !== null) {
+    if (target !== null && !still) {
       const row = rows.get(target)!.button;
       if (target !== targetedId || padInput() && outOfView(row)) keepInView(entriesEl, row);
     }
-    targetedId = target;
+    if (!still) targetedId = target;
     countMore(all);
   };
 

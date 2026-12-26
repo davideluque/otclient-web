@@ -125,3 +125,49 @@ test.describe('moving rows under a held touch', () => {
     });
   }
 });
+
+for (const touch of [false, true]) {
+  test.describe(touch ? 'a finger on the Battle list' : 'a mouse button on the Battle list', () => {
+    test.use({viewport:{width:667, height:375}, hasTouch:touch, isMobile:touch});
+
+    test('holds every row in its place until it is released', async ({page, context}) => {
+      await page.route('**/battle-press-fixture.html', route => route.fulfill({
+        contentType:'text/html', body:'<!doctype html><body></body>',
+      }));
+      await page.goto('/battle-press-fixture.html');
+      await page.evaluate(async () => {
+        const [{bindBattleList}, {GameWorld}, {GameProtocol}] = await Promise.all(
+          ['/src/lib/jamera/battleBinding.ts','/src/lib/GameWorld.ts','/src/lib/net/7.6/GameProtocol.ts'].map(file => import(file)));
+        const creature = (id, name, x) => ({id, name, x, y:100, z:7, health:100});
+        const rat = creature(0x40000001, 'Rat', 101), wolf = creature(0x40000002, 'Wolf', 103);
+        const world = Object.assign(new GameWorld(new GameProtocol()), {
+          playerCreatureId:1, playerX:100, playerY:100, playerZ:7, getAllCreatures:() => [rat, wolf],
+        });
+        const combat = {targetId:0, followId:0, attackTarget:id => { combat.targetId = id; }};
+        bindBattleList(world, () => combat);
+        window.battle = {combat, wolfComesNearer: () => { rat.x = 104; wolf.x = 101; wolf.health = 73; }};
+      });
+      const rows = page.locator('.battle-list .entry .name'), rat = page.locator('.battle-list .entry').filter({hasText:'Rat'});
+      await expect(rows).toHaveText(['Rat','Wolf']);
+      const box = await rat.boundingBox();
+      const point = {x:Math.round(box.x + box.width / 2), y:Math.round(box.y + box.height / 2)};
+      const cdp = touch ? await context.newCDPSession(page) : null;
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+      else {
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down();
+      }
+      await page.evaluate(() => window.battle.wolfComesNearer());
+      // The list was drawn again with the new places, and nobody moved.
+      await expect(page.locator('.battle-list .entry').filter({hasText:'Wolf'}).locator('.fill')).toHaveAttribute('style', /width: 73%/);
+      await expect(rows).toHaveText(['Rat','Wolf']);
+      expect(await rat.boundingBox()).toEqual(box);
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+      else await page.mouse.up();
+      expect(await page.evaluate(() => window.battle.combat.targetId)).toBe(0x40000001);
+      // Released: the nearer wolf goes first as soon as the rat is no longer the target.
+      await page.evaluate(() => { window.battle.combat.targetId = 0; });
+      await expect(rows).toHaveText(['Wolf','Rat']);
+    });
+  });
+}

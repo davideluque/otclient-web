@@ -51,7 +51,10 @@ export interface CombatBindingHandle {
    * The same id again disengages. Returns false if the creature is no longer eligible.
    */
   attackTarget(id: number): boolean;
-  /** The next (1) or previous (-1) monster in the Battle list's order; the nearest when none is chosen. */
+  /**
+   * The next (1) monster by turns, the nearest first, or the one before it (-1). The Battle list shows its target
+   * at the top and the others by distance; whose turn it was is not seen there.
+   */
   attackNextMonster(step?: 1 | -1): void;
   /** The monster the next press would attack, of those at most `within` tiles away; null when there is none but the target. */
   nextMonster(within?: number): NextMonster | null;

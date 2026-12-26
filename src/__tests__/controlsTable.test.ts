@@ -5,11 +5,12 @@ import raw from '../lib/controls/controller.json?raw';
 import { controlTable, decided, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
 import { namedActions } from '../lib/gamepad/actions';
 import { loadBindings } from '../lib/gamepad/bindings';
-import { gestureKey, turnBindings } from '../lib/gamepad/gestures';
-import { buttons, idle, mapFrame, slots, type Button, type LootPad, type Mapping, type Mode, type Snapshot } from '../lib/gamepad/mapping';
+import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
+import { buttons, idle, mapFrame, slots, type Button, type Mapping, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
 import type { WorldCreature } from '../lib/GameWorld';
 import { controlName, controlsPage } from './helpers/controlsPage';
+import { lootPadIn } from './helpers/lootPad';
 import { door, endPlay, L1, ladder, L3, play, R3, RAT, startClock, WOLF } from './helpers/controllerPlay';
 
 const everyWith: With[] = ['', 'l1', 'l2', 'l1+l2'];
@@ -17,14 +18,26 @@ const everyWith: With[] = ['', 'l1', 'l2', 'l1+l2'];
 const everyButton = [...buttons.filter(button => !['up', 'right', 'down', 'left'].includes(button)), 'dpad', 'leftStick', 'rightStick'];
 const cellsOf = (control: Control): Cells[] => [control.press, ...typeof control.hold === 'string' ? [] : [control.hold]];
 
+/** Keys that stand twice in the same object, at any depth of a JSON text. */
+function saidTwice(text: string): string[] {
+  const twice: string[] = [], open: Set<string>[] = [];
+  for (const [token, string, colon] of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}]/g)) {
+    if (token === '{') open.push(new Set());
+    else if (token === '}') open.pop();
+    else if (colon) {
+      const keys = open[open.length - 1];
+      if (keys.has(string)) twice.push(JSON.parse(string) as string);
+      keys.add(string);
+    }
+  }
+  return twice;
+}
+
 /** What is wrong with a table, in words. */
 function problems(table: ControlTable, text = JSON.stringify(table)): string[] {
   const found: string[] = [], ids = table.situations.map(({ id }) => id);
   // A key said twice is silently lost when the file is read, so the text itself is looked at.
-  for (const [cells] of text.matchAll(/\{[^{}]*\}/g)) {
-    const keys = [...cells.matchAll(/"([^"]+)"\s*:/g)].map(match => match[1]);
-    for (const key of new Set(keys.filter((one, i) => keys.indexOf(one) !== i))) found.push('"' + key + '" stands twice in ' + cells.replace(/\s+/g, ' ').slice(0, 60));
-  }
+  for (const key of saidTwice(text)) found.push('"' + key + '" stands twice');
   if (new Set(ids).size !== ids.length) found.push('a situation has two places in the order');
   if (ids.at(-1) !== 'nothing') found.push('the last situation has to be "nothing"');
   for (const button of everyButton) for (const held of everyWith) {
@@ -64,7 +77,8 @@ describe('the table of all controls', () => {
     expect(broken(table => { table.controls.push(structuredClone(table.controls[1])); })).toContain('l3 with l1: said 2 times');
     expect(broken(table => { table.controls.splice(1, 1); })).toContain('l3: missing');
     expect(broken(table => { table.controls[0].press.way = 'fly'; })).toContain('r3: "fly" is not an action');
-    expect(problems(controlTable, raw.replace('"way": "climb"', '"way": "climb", "way": "attack"'))).toHaveLength(1);
+    expect(problems(controlTable, raw.replace('"way": "climb"', '"way": "climb", "way": "attack"'))).toEqual(['"way" stands twice']);
+    expect(problems(controlTable, raw.replace('"rule":', '"actions": {}, "rule":'))).toEqual(['"actions" stands twice']);
   });
 
   it('has a page to read that is up to date', async () => {
@@ -80,7 +94,7 @@ const names = (now: Set<string>) => [...now].join(' + ') || 'nothing';
 /** Presses this control in the real rules for the buttons, and says what comes out, by the table's own names for it. */
 function runs(button: string, held: With, now: Set<string>, long: boolean): string[] {
   const mode: Mode = now.has('panel') ? 'ui' : 'game';
-  const loot: LootPad = { button: 'cross', press: now.has('fight') ? 'none' : now.has('items') ? 'take' : now.has('kill') ? 'loot' : 'none', dpad: now.has('items') };
+  const loot = lootPadIn(now);
   const mods = held.split('+').filter(Boolean) as Button[];
   const pad = (down: boolean): Snapshot => ({
     pressed: new Set([...mods, ...!down || button.endsWith('Stick') ? [] : [button === 'dpad' ? 'up' : button as Button]]),
@@ -102,7 +116,8 @@ function runs(button: string, held: With, now: Set<string>, long: boolean): stri
 }
 
 describe('the buttons do what the table says', () => {
-  const plain = subsets(['fight', 'items', 'kill']);
+  // An item is selected or not, so these two are never true together.
+  const plain = subsets(['fight', 'items', 'bodies', 'kill']).filter(now => !now.has('items') || !now.has('bodies'));
   it.each(controlTable.controls.map(control => [controlName(control), control] as const))('%s', (_name, control) => {
     for (const button of control.buttons) for (const held of control.with) {
       if (held.split('+').includes(button)) continue;
@@ -121,15 +136,45 @@ describe('the buttons do what the table says', () => {
   });
 
   it('a new player starts with what the table says', () => {
+    const start = defaultGestures(false), told = new Set<string>();
     const named = new Map<string, string>(namedActions.map(({ id, action }) => [id, action]));
-    for (const { buttons: [button], with: [held], default: start, press, hold } of controlTable.controls) {
-      if (!start) continue;
-      if (start.gesture === 'stick') { expect(controlTable.actions[press.nothing].runs).toBe('turn'); expect(turnBindings).toHaveLength(4); continue; }
-      expect(gestureKey(button as 'r3', held.includes('l1'), held.includes('l2'))).toBe(start.gesture);
-      expect(named.get(start.press)).toBe(controlTable.actions[press.nothing].runs);
-      expect(named.get(start.hold)).toBe(typeof hold === 'string' ? undefined : controlTable.actions[hold.nothing].runs);
+    for (const { buttons: [button], with: held, default: said, press, hold } of controlTable.controls) {
+      if (!said) continue;
+      if (said.gesture === 'stick') {
+        expect(controlTable.actions[press.nothing].runs).toBe('turn');
+        for (const { id, direction } of turnBindings) { const name = (['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const)[direction]; expect(start[name]).toEqual({ press: id, hold: '' }); told.add(name); }
+        continue;
+      }
+      for (const one of held) expect(gestureKey(button as 'r3', one.includes('l1'), one.includes('l2')), button + ' ' + one).toBe(said.gesture);
+      expect(start[said.gesture as 'r3'], said.gesture).toEqual({ press: said.press, hold: said.hold });
+      told.add(said.gesture);
+      expect(named.get(said.press)).toBe(controlTable.actions[press.nothing].runs);
+      expect(named.get(said.hold)).toBe(typeof hold === 'string' ? undefined : controlTable.actions[hold.nothing].runs);
     }
+    expect([...told].sort()).toEqual([...gestureNames].sort());
     expect(slots.every((_, i) => loadBindings()[i] !== undefined)).toBe(true);
+  });
+
+  it('casts the hotkey of the pressed button in the set that is held', () => {
+    for (const [layer, held] of everyWith.entries()) for (const [slot, button] of slots.entries()) {
+      const mods = held.split('+').filter(Boolean) as Button[];
+      let state: Mapping = idle();
+      for (const [at, pressed] of [[0, mods], [16, mods], [32, [...mods, button]]] as const) {
+        state = mapFrame(state, { pressed: new Set(pressed), left: [0, 0], right: [0, 0] }, 'game', words, at);
+      }
+      expect(state.actions, button + ' ' + held).toEqual([{ cast: words[layer * slots.length + slot] }]);
+    }
+  });
+
+  it('walks and turns to all four sides', () => {
+    const sides = [['up', [0, -1]], ['right', [1, 0]], ['down', [0, 1]], ['left', [-1, 0]]] as const;
+    const after = (snapshot: Partial<Snapshot>) => [0, 16, 32].reduce((state, at) =>
+      mapFrame(state, { pressed: new Set(), left: [0, 0], right: [0, 0], ...at === 32 ? snapshot : {} }, 'game', words, at), idle());
+    sides.forEach(([dpad, stick], side) => {
+      expect(after({ pressed: new Set([dpad]) }).held, dpad).toBe(side);
+      expect(after({ left: [...stick] }).held, 'left stick ' + dpad).toBe(side);
+      expect(after({ right: [...stick] }).actions, 'right stick ' + dpad).toEqual([{ turn: side }]);
+    });
   });
 });
 

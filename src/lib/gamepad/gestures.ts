@@ -1,5 +1,4 @@
 import { Direction } from '../player';
-import { controlTable } from '../controls/table';
 import type { Snapshot } from './mapping';
 import { bindingLabel } from './actions';
 import { arrows, buttonName, combo, hasTouchpad } from './buttonNames';
@@ -35,15 +34,21 @@ export function gestureLabel(gesture: Gesture): string {
 }
 export interface GestureBinding { press: string; hold: string }
 export type GestureBindings = Record<Gesture,GestureBinding>;
-/** What each button does before a player changes it: from the table of all controls. */
 export function defaultGestures(classic: boolean): GestureBindings {
   const result = {} as GestureBindings;
   for (const key of gestureNames) result[key] = {press:'',hold:''};
   for (const turn of turnBindings) result[stick[turn.direction]].press = turn.id;
-  for (const {default: start} of controlTable.controls) if (start && start.gesture in result) result[start.gesture as Gesture] = {press:start.press, hold:start.hold};
+  result.create = {press:'action:chat', hold:'action:quick-chat'};
+  result.l1Create.press = 'action:inventory'; // Also on pads without a touchpad.
+  // On every pad, and nothing anybody presses in a fight: a whole preset must not change by accident.
+  result.l1Touchpad.press = result.l2Create.press = 'action:next-preset';
+  result.touchpad = {press:'action:inventory', hold:'action:map'};
   if (classic) {
-    result.r3 = {press:'action:next', hold:''};
-    result.l3 = {press:'action:stop', hold:''};
+    result.r3.press = 'action:next';
+    result.l3.press = 'action:stop';
+  } else {
+    result.r3 = {press:'action:interact', hold:'action:tile-options'};
+    result.l3 = {press:'action:next', hold:'action:stop'};
   }
   return result;
 }

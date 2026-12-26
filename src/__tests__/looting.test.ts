@@ -4,6 +4,7 @@ import { createLooting, type LootView } from '../lib/gamepad/looting';
 import type { Body } from '../lib/gamepad/lootBodies';
 import type { MapTileItem, WirePosition } from '../lib/net/common/types';
 import { Direction } from '../lib/player';
+import { lootPadIn } from './helpers/lootPad';
 
 let now = 0;
 beforeEach(() => { now = 10_000; vi.spyOn(performance, 'now').mockImplementation(() => now); });
@@ -400,4 +401,20 @@ describe('what the server does with it', () => {
     t.answer();
     expect(t.item).toBe(SWORD);
   });
+});
+
+it('asks of the buttons what the table of all controls says, in a fight too', () => {
+  const t = setup();
+  const says = (...now: string[]) => expect(t.frame(), now.join(' + ')).toEqual(lootPadIn(new Set(now)));
+  t.kill(101, [GOLD, 5], [SWORD]);
+  t.frame(400);
+  says('kill');
+  t.looting.loot(now); t.answer();
+  says('items', 'kill');
+  t.fight(true);
+  says('bodies', 'fight', 'kill'); // At once: the buttons are hotkeys again.
+  t.looting.move(Direction.East, now);
+  says('items', 'fight', 'kill');
+  t.frame(2600);
+  says('bodies', 'fight', 'kill');
 });

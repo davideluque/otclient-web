@@ -22,6 +22,7 @@ export function controlsPage(table: ControlTable): string {
     'Made from `src/lib/controls/controller.json`. Change that file, not this page, and run `npx vitest run controlsTable -u`.',
     'For playing, [All buttons on one page](BUTTONS.md) is easier to read.', '',
     '**' + table.rule + '**', '',
+    table.holding, '',
     '## What wins when several things are true', '',
     'The higher one wins. A button that has nothing to do there goes on to the next one that is true.', '',
     '| | Situation | Why here |', '|---|---|---|',

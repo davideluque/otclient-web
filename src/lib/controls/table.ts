@@ -10,7 +10,7 @@ export interface Control {
   press: Cells;
   /** `once`: the press did all there is. `goes on`: it lasts as long as the button is held. */
   hold: Cells | 'once' | 'goes on';
-  /** What a player can change in Hotkeys: the game starts with this. */
+  /** What a player can change in Hotkeys: the game starts with this (gestures.ts, compared in the test). */
   default?: { gesture: string; press: string; hold: string };
   why: string;
   history: { date: string; pr: number; what: string }[];
@@ -22,6 +22,8 @@ export interface Control {
  */
 export interface ControlTable {
   rule: string;
+  /** What letting go of a button with two jobs does. */
+  holding: string;
   situations: { id: string; name: string; why: string }[];
   /** `runs`: how the game calls it. */
   actions: Record<string, { name: string; runs: string }>;

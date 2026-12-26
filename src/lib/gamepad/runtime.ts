@@ -648,13 +648,14 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     }
     if (combat && hud) {
       if (!next.pressed.has('r3')) worldActions?.release();
-      const prompt = worldActions?.update(!!snapshot && !ui, binding => interactionLabel(next.layer, binding), next.held !== null, now);
-      showPrompt(ui, now);
       // The buttons show what a press does now, also after what this frame's press did.
       if (next.lootPresses?.size) lootPad = looting?.update(now, lootButton) ?? null;
       const loots = snapshot && !ui ? lootPad : null;
+      const r3Loots = next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none';
+      const prompt = worldActions?.update(!!snapshot && !ui, binding => interactionLabel(next.layer, binding), next.held !== null, now, input.pad && !r3Loots);
+      showPrompt(ui, now);
       hud.loot(loots);
-      hud.r3(next.layer === 0 && loots?.button === 'r3' && loots.press !== 'none' ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : prompt ?? '');
+      hud.r3(r3Loots ? buttonName('r3') + ' · ' + (loots.press === 'loot' ? 'Loot' : 'Take') : prompt ?? '');
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
       // Taught once, never in a fight or over a menu, pane or the input of another device.

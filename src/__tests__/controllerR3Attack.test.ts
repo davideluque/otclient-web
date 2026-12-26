@@ -310,6 +310,10 @@ describe('the button on the map', () => {
     t.plates.set(A, new Container());
     t.prompt();
     expect(t.button()).toBe('Rat');
+    t.controls.update(true, () => 'R3', false, performance.now(), false); // With a mouse, or while R3 loots.
+    expect(t.button()).toBe(null);
+    t.prompt();
+    expect(t.button()).toBe('Rat');
     t.controls.update(false, () => 'R3', false, performance.now());
     expect(t.button()).toBe(null);
     t.end();

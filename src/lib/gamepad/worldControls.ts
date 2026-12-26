@@ -11,7 +11,7 @@ import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } 
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
 import { createWorldButton } from './worldButton';
-import { NAME_TOP } from '../render/nameplate';
+import { BESIDE_BAR } from '../render/nameplate';
 import { describesCreature } from '../net/common/damageText';
 import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, TALK_RANGE, type NearbyNpc } from './npcNearby';
 
@@ -323,14 +323,15 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   /** The button at what a press is about: the monster it attacks next, or a body it opens. */
   function showButton(target: InteractionAim | null, name: string): boolean {
     if (target?.method === 'attack' && target.monsterId !== null && target.monsterId !== combat.targetId) {
-      return button.show(nameplateOf(target.monsterId), name, {x:0, y:NAME_TOP});
+      return button.show(nameplateOf(target.monsterId), name, BESIDE_BAR);
     }
     const {position, tile} = target ?? {};
     return target?.method === 'use' && tile?.use === 'open' && position && tile.useTarget && isBody(tile.useTarget.thingId)
-      ? button.show(root, name, {x:(position.x + .5) * TILE_SIZE, y:position.y * TILE_SIZE + 4})
+      ? button.show(root, name, {x:(position.x + .5) * TILE_SIZE, y:position.y * TILE_SIZE + 4, middle:true})
       : button.show(null);
   }
-  function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, now: number) {
+  /** `onMap`: also show the button on the map. Not for a player with a mouse, and not while the button loots. */
+  function update(playing: boolean, bindingLabel: (binding: string) => string, walking: boolean, now: number, onMap = true) {
     if (!playing || walking || selfMoving(now) || lastSteps !== world.selfSteps) lastMovement = now;
     lastSteps = world.selfSteps;
     track(now);
@@ -344,7 +345,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     }
     const still = now - lastMovement >= 300;
     const target = playing && still ? decide() : null; // Nothing is said while walking.
-    if (showButton(target, target ? bindingLabel('action:interact') : '')) world.onChange?.();
+    if (showButton(target, target && onMap ? bindingLabel('action:interact') : '')) world.onChange?.();
     shownKey = null;
     if (still && target?.hint) {
       const press = bindingLabel('action:interact'), hold = bindingLabel('action:tile-options');

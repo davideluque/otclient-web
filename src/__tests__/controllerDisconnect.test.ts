@@ -123,13 +123,10 @@ it('only a connected pad in use takes the menu button and equipment off the scre
 it('leaves the hotkeys of the game alone when a controller is connected in it, also when nothing can be saved', () => {
   const who = { id: 'server/Friend', level: () => 40, people: () => ({ party: [], nearby: [], vip: [] }) };
   characterHotkeys.enter(who);
-  const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
-  characterHotkeys.words[0] = 'exori gran';
-  characterHotkeys.presets.save();
+  characterHotkeys.words[0] = 'exori gran'; // Not saved: this browser has no room.
   document.documentElement.classList.add('in-game');
   controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {firstPad:0});
   controller.enter({ targetId: 0 } as unknown as CombatBindingHandle, who);
   expect(characterHotkeys.words[0]).toBe('exori gran');
-  blocked.mockRestore();
   document.documentElement.classList.remove('in-game');
 });

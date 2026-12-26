@@ -93,4 +93,13 @@ test('a finger casts the hotkeys of the character, and turns to the next set',as
   // An empty one asks what it should do.
   await button('Button 1: Empty').tap();
   await expect(page.getByRole('heading',{name:'Hotkey for Button 1'})).toBeVisible();
+  // The six groups in two even rows, and Back beside the title, so that the spells get the room.
+  await page.setViewportSize({width:360,height:640});
+  const groups = await page.locator('.pad-editor > .gp-tabs button').evaluateAll(all => all.map(one => { const b = one.getBoundingClientRect(); return [Math.round(b.top), one.scrollWidth <= Math.ceil(b.width)]; }));
+  expect(new Set(groups.map(([top]) => top)).size).toBe(2);
+  expect(groups.every(([,fits]) => fits)).toBe(true);
+  const back = await page.locator('.pad-editor > .gp-touch').boundingBox(), title = await page.locator('.pad-editor > .gp-title').boundingBox();
+  expect(back.y).toBeLessThan(title.y + title.height);
+  expect(back.height).toBeGreaterThanOrEqual(44);
+  expect(back.x + back.width).toBeLessThanOrEqual(360);
 });

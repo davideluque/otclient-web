@@ -1,5 +1,5 @@
 import { Container, Graphics, TextStyle } from 'pixi.js';
-import { createWorldText } from './worldText';
+import { createWorldText, WORLD_TEXT } from './worldText';
 import { healthBand, font } from '../ui/tokens';
 import type { CreatureMarkers } from '../net/common/types';
 
@@ -123,11 +123,11 @@ export function createNameplate(
     text: name,
     style: new TextStyle({
       fontFamily: font.game,
-      fontSize: 9,
+      fontSize: WORLD_TEXT.name,
       fontWeight: 'bold',
       fill: colorForPercent(healthPercent),
       // Pointed corners would put spikes on letters like M and W.
-      stroke: { color: 0x000000, width: 2, join: 'round' },
+      stroke: { color: 0x000000, width: 3.5, join: 'round' },
     }),
   }, true);
   nameText.anchor.set(0.5, 1);

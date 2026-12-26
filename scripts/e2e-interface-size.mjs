@@ -196,8 +196,16 @@ test('the cog on the login page works with the controller, and the game keeps wh
   await expect(size.getByRole('button',{name:'Large'})).toHaveAttribute('aria-pressed','true');
   // One choice of size, no finer ones.
   await expect(settings.getByRole('group',{name:/Hotkey buttons|^Text$|Health and mana bars/})).toHaveCount(0);
+  // The names in the game world are as large as the text of the battle list, at every size.
+  const names = () => page.evaluate(() => {
+    const find = node => node.text === 'Trinity' ? node : (node.children ?? []).map(find).find(Boolean);
+    const stage = window.jameraPixi.stage, name = find(stage), list = document.querySelector('.battle-list');
+    return name && list ? Math.round(name.style.fontSize * name.scale.y * stage.scale.y - parseFloat(getComputedStyle(list).fontSize)) : null;
+  });
+  await expect.poll(names).toBe(0);
   await size.getByRole('button',{name:'Small'}).click();
   await expect.poll(() => uiSize(page)).toBe('small');
+  await expect.poll(names).toBe(0);
   await settings.getByRole('tab',{name:'Sound'}).click();
   await expect(settings.getByRole('switch',{name:'Play music'})).toHaveText('Off');
 });

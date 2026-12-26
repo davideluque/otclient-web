@@ -40,7 +40,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     item.setAttribute('role', 'button');
     item.setAttribute('aria-label', touchName(index) + ': ' + (binding ? hotkeyName(binding) : 'Empty'));
   });
-  let set = 0, drawn = '', held: { index: number; pointer: number } | null = null;
+  let set = 0, drawn = '', held: { index: number; pointer: number; binding: string } | null = null;
   const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(Boolean));
 
   function release(pointer?: number): void {
@@ -58,7 +58,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       item.addEventListener('pointerdown', event => {
         const binding = words[index];
         if (event.button || !binding) return;
-        held = { index, pointer: event.pointerId };
+        held = { index, pointer: event.pointerId, binding };
         pressed.add(slotButtons[slot]);
         if (!binding.startsWith('action:')) options.press(binding, false);
         update();
@@ -84,6 +84,7 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   turn.addEventListener('click', () => {
     const all = filled();
     set = all[(all.indexOf(set) + 1) % all.length];
+    release();
     update();
   });
   const attack = el.appendChild(document.createElement('button'));
@@ -106,6 +107,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
       turn.setAttribute('aria-label', 'Set ' + (set + 1) + ' of ' + LAYER_COUNT + ': show the next one');
       turn.hidden = all.length < 2;
     }
+    // Another preset, or an edited hotkey: what is there now was never pressed.
+    if (held && words[held.index] !== held.binding) { release(); return; }
     if (held && options.repeats(held.index) && options.cooldown(words[held.index]) <= now) options.press(words[held.index], true);
     slots.update(set, options.cooldown, now, state);
     const on = String(options.attacking());
@@ -117,6 +120,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   update();
   return {
     el, update,
+    /** Lets go of a held button: from here on only a new press counts. */
+    release: () => release(),
     /** F1 to F6: the buttons of the set on screen, counted from the top left. */
     key(number: number): void {
       const index = set * SLOTS + touchSlots[number], binding = words[index];

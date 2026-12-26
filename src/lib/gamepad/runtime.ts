@@ -128,7 +128,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   if (tv) document.querySelector('.jamera-login')?.appendChild(hint);
   /** The hotkeys in use, and with which of them the game repeats. */
   const { words, repeat: repeatSlots, presets } = characterHotkeys;
-  characterHotkeys.enter(null);
+  // A controller connected in the game uses what the player has there, also what could not be saved.
+  if (!document.documentElement.classList.contains('in-game')) characterHotkeys.enter(null);
   let owner: HotkeyOwner | null = null;
   let vocation: Vocation | null = null;
   let levelKnown = false;
@@ -909,7 +910,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       owner = who;
       levelKnown = false;
       vocation = loadVocation(who);
-      characterHotkeys.enter(who);
+      if (!who || characterHotkeys.owner !== who) characterHotkeys.enter(who);
       lootButton = loadLootButton(who?.id);
       combat = binding;
       hud?.destroy();

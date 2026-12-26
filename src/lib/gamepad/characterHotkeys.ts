@@ -52,16 +52,17 @@ function createCharacterHotkeys() {
      */
     keepTouchSpells(name: (slot: number) => string): string | null {
       if (!owner) return null;
-      const old = touchSlots.slice(0, 3);
       if (!hasSavedBindings(owner.id) && !controllerKnown()) {
         // Nothing saved: the first six hotkeys start with these three (loadBindings).
         const first = words.slice(0, touchSlots.length);
         touchSlots.forEach((slot, i) => { words[slot] = first[i]; });
         presets.save();
       }
-      const moved = presets.adopt((savedSpellSlots() ?? []).map(validBinding), old);
-      if (!moved?.length) return null;
-      return moved.map(({ binding, slot }) => 'Your spell ' + hotkeyName(binding) + (slot < 0 ? ' has no button now. Put it on one in Hotkeys.' : ' is now on ' + name(slot) + '.')).join(' ');
+      const news = presets.adopt((savedSpellSlots() ?? []).map(validBinding), touchSlots);
+      if (!news) return null;
+      const lines = news.moved.map(({ binding, slot }) => 'Your spell ' + hotkeyName(binding) + (slot < 0 ? ' has no button now. Put it on one in Hotkeys.' : ' is now on ' + name(slot) + '.'));
+      if (news.others) lines.push('Your other presets changed too: see Hotkeys.');
+      return lines.join(' ');
     },
   };
 }

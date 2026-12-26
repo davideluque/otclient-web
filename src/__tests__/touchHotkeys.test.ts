@@ -48,13 +48,30 @@ it('does not touch the buttons of somebody who plays with a controller and never
 it('puts them on F1 to F3 of a character with hotkeys where these are free, and says once where another one went', () => {
   old('utani hur', 'exura gran', 'utevo lux');
   saveBindings(filled([0, 'exura'], [3, 'exori']), friend.id); // F6 and F2.
-  expect(enter()).toBe('Your spell Intense Healing is now on F5.');
-  expect(characterHotkeys.words).toEqual(filled([0, 'exura'], [1, 'exura gran'], [3, 'exori'], [4, 'utani hur'], [5, 'utevo lux']));
+  expect(enter()).toBe('Your spell Intense Healing is now on F4.');
+  expect(characterHotkeys.words).toEqual(filled([0, 'exura'], [2, 'exura gran'], [3, 'exori'], [4, 'utani hur'], [5, 'utevo lux']));
   // Taken off by the player: it does not come back.
-  characterHotkeys.words[1] = '';
+  characterHotkeys.words[2] = '';
   characterHotkeys.presets.save();
   expect(enter()).toBeNull();
-  expect(characterHotkeys.words[1]).toBe('');
+  expect(characterHotkeys.words[2]).toBe('');
+});
+
+it('lets the others stay when the first one has to move', () => {
+  old('utani hur', 'exura gran', 'utevo lux');
+  saveBindings(filled([4, 'exori']), friend.id); // F1.
+  expect(enter()).toBe('Your spell Haste is now on F4.');
+  expect(keys().slice(0, 4)).toEqual(['exori', 'exura gran', 'utevo lux', 'utani hur']);
+});
+
+it('says that another preset changed, too', () => {
+  old('utani hur', 'exura gran', 'utevo lux');
+  const preset = (name: string, ...at: [number, string][]) => ({ name, words: filled(...at), repeat: Array(24).fill(false) });
+  localStorage.setItem('jamera.controllerPresets:' + friend.id, JSON.stringify({ active: 0, list: [preset('Hunting', [0, 'exura']), preset('Town', [4, 'exori'])], settled: true }));
+  expect(enter()).toBe('Your other presets changed too: see Hotkeys.');
+  expect(keys().slice(0, 3)).toEqual(['utani hur', 'exura gran', 'utevo lux']);
+  characterHotkeys.presets.next();
+  expect(keys().slice(0, 4)).toEqual(['exori', 'exura gran', 'utevo lux', 'utani hur']);
 });
 
 it('says where a spell is that already has another button', () => {
@@ -157,6 +174,40 @@ it('repeats a held hotkey only where the player wants it, and only when it is re
   touch.destroy();
 });
 
+it('lets go of a held button when another preset has something else there, and when the fight is over', () => {
+  const words = filled([0, 'exura'], [6, 'exori']);
+  const { options, touch } = buttons(words, { repeats: () => true });
+  const hold = () => { shown(touch.el)[0].dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 })); vi.mocked(options.press).mockClear(); };
+  hold();
+  words[0] = 'exori gran';
+  touch.update();
+  touch.update();
+  expect(options.press).not.toHaveBeenCalled();
+  hold();
+  touch.update();
+  expect(options.press).toHaveBeenCalledWith('exori gran', true);
+  touch.release(); // Death, or logging out.
+  vi.mocked(options.press).mockClear();
+  touch.update();
+  expect(options.press).not.toHaveBeenCalled();
+  hold();
+  touch.el.querySelector<HTMLButtonElement>('.touch-set')!.click();
+  touch.update();
+  expect(options.press).not.toHaveBeenCalled();
+  touch.destroy();
+});
+
+it('takes the question for a name away with the game', async () => {
+  vi.useRealTimers();
+  saveBindings(filled([0, 'exura sio "?"']), friend.id);
+  characterHotkeys.enter(friend);
+  const touch = bindTouchHotkeys({ combat: () => null, mana: () => 50, say: vi.fn(), actions: {} });
+  press(shown(touch.el)[0]);
+  await vi.waitFor(() => expect(document.querySelector('.pad-names')).not.toBeNull(), 5000);
+  touch.destroy();
+  expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+});
+
 it('fights with the same hotkeys in the game', () => {
   saveBindings(filled([0, 'exura'], [1, '"hello'], [2, 'action:next']), friend.id);
   characterHotkeys.enter(friend);
@@ -180,7 +231,7 @@ it('shows the Hotkeys page without a controller: six buttons, four sets, no name
   const names = () => [...page.el.querySelectorAll('.pad-spot')].map(spot => spot.getAttribute('aria-label'));
   expect(names()).toEqual(['F1: Empty', 'F2: Empty', 'F3: Empty', 'F4: Empty', 'F5: Empty', 'F6: Light Healing']);
   page.el.querySelector<HTMLButtonElement>('.pad-set[aria-label="Set 2"]')!.click();
-  expect(names().at(-1)).toMatch(/^F6 · set 2: /);
+  expect(names()[5]).toMatch(/^F6 · set 2: /);
   expect(page.el.textContent).not.toMatch(/L1|L2|R3|✕|Alone/);
   page.close();
 });

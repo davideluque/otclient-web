@@ -513,6 +513,7 @@ const login = mountLoginScreen(root, {
     // connection while it's showing and it must outlive the session.
     const onDeath = (): void => {
       diedThisSession = true;
+      touchHotkeys?.release();
       showDeathDialog({ onContinue: () => leaveDeadGame(client) });
     };
     client.getDispatcher().on(client.getProtocol().serverOpcodes.ReloginWindow, onDeath);
@@ -840,6 +841,7 @@ const login = mountLoginScreen(root, {
         onSelect: () => {
           try {
             client.send(client.getProtocol().actions.buildLogout());
+            touchHotkeys?.release();
             logoutIntent?.request();
           } catch (e) {
             debugConsole?.warn('[jamera] logout send failed:', e instanceof Error ? e.message : e);

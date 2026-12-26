@@ -21,7 +21,8 @@ export interface TouchHotkeysHost {
 export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = document.body) {
   const { words, repeat, presets } = characterHotkeys;
   let page: { close(): void; el: HTMLElement } | null = null, gone = false;
-  const pages = () => import('../gamepad/pages');
+  let closeDialog: ((el: Element) => void) | null = null;
+  const pages = () => import('../gamepad/pages').then(loaded => { closeDialog = loaded.closeDialog; return loaded; });
   async function edit(index?: number): Promise<void> {
     const { openBindings } = await pages();
     if (gone || page?.el.isConnected) return;
@@ -71,12 +72,14 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
   const otherTab = (event: StorageEvent) => presets.savedElsewhere(event.key);
   window.addEventListener('storage', otherTab);
   return {
-    el: buttons.el, edit, key: buttons.key,
+    el: buttons.el, edit, key: buttons.key, release: buttons.release,
     destroy(): void {
       gone = true;
       clearInterval(timer);
       window.removeEventListener('storage', otherTab);
       page?.close();
+      // A question for a name that is still open would answer for the next character.
+      if (closeDialog) document.querySelectorAll('[data-pad-dialog]').forEach(closeDialog);
       buttons.destroy();
     },
   };

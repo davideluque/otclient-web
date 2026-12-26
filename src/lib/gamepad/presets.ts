@@ -12,8 +12,6 @@ interface Preset { name: string; words: string[]; repeat: boolean[]; without?: s
 /** Where a hotkey without a button goes: the L1 sets first, because most of these had L1. */
 const placesIn = (sets: number[]) => sets.flatMap(set => slots.map((_, i) => set * slots.length + i));
 const PLACES = placesIn([1, 3, 2, 0]);
-/** For a hotkey that a finger had on the screen: the set that shows first. */
-const FIRST_PLACES = placesIn([0, 1, 2, 3]);
 
 const cleanName = (name: unknown): string => typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, MAX_PRESET_NAME).trim() : '';
 function preset(value: Partial<Preset> | null): Preset | null {
@@ -85,17 +83,19 @@ export function createPresets(words: string[], repeat: boolean[]) {
     let others = false;
     const moved: { binding: string; slot: number }[] = [];
     list.forEach((one, i) => {
-      for (const [nth, binding] of bindings.entries()) {
-        if (!binding || one.words.includes(binding) || one.without?.includes(binding) || elsewhere(binding)) continue;
-        const slot = [...nth in own ? [own[nth]] : [], ...places].find(free => !one.words[free]);
+      const put = (binding: string, slot: number | undefined, asBefore = false) => {
         if (slot === undefined) one.without = [...one.without ?? [], binding];
         else {
           one.words[slot] = binding;
           one.repeat[slot] = false;
         }
-        if (i !== active) others = true;
+        if (i !== active) others ||= !asBefore;
         else if (slot !== undefined) moved.push({ binding, slot });
-      }
+      };
+      const homeless = (binding: string) => binding && !one.words.includes(binding) && !one.without?.includes(binding) && !elsewhere(binding);
+      // First whoever can stay, so that nobody who has to move takes that place.
+      bindings.forEach((binding, nth) => { if (nth in own && !one.words[own[nth]] && homeless(binding)) put(binding, own[nth], true); });
+      for (const binding of bindings) if (homeless(binding)) put(binding, places.find(free => !one.words[free]));
     });
     fill(list[active]);
     save();
@@ -153,15 +153,17 @@ export function createPresets(words: string[], repeat: boolean[]) {
       return moved.length || without.length || others ? { moved, without, others } : null;
     },
     /**
-     * Once for each character: the old touch spells of this device keep a button, `own` if it is free.
-     * Returns the ones that are on another one now, or null when there is nothing new.
+     * Once for each character: the old touch spells of this device keep a button, the first ones in `order` if they
+     * are free, or the next free one. Returns the ones that are on another one now, or null when there is nothing new.
      */
-    adopt(spells: readonly string[], own: readonly number[]): { binding: string; slot: number }[] | null {
+    adopt(spells: readonly string[], order: readonly number[]): { moved: { binding: string; slot: number }[]; others: boolean } | null {
       if (adopted) return null;
       adopted = true;
       if (!spells.length) return null;
-      place(spells, FIRST_PLACES, own);
-      return spells.map((binding, i) => ({ binding, slot: words[own[i]] === binding ? own[i] : words.indexOf(binding), own: own[i] })).filter(({ binding, slot, own: at }) => binding && slot !== at);
+      const places = Array.from({ length: LAYER_COUNT }, (_, set) => order.map(slot => set * slots.length + slot)).flat();
+      const { others } = place(spells, places, order.slice(0, spells.length));
+      const moved = spells.map((binding, i) => ({ binding, slot: words[order[i]] === binding ? order[i] : words.indexOf(binding), own: order[i] })).filter(({ binding, slot, own }) => binding && slot !== own);
+      return moved.length || others ? { moved, others } : null;
     },
     /** The one in use goes; the last one stays. */
     remove(): boolean {

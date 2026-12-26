@@ -17,7 +17,7 @@ browser or TV ── https, password ──> nginx :443 ──> page and graphic
 
 - Linux with systemd, for example Ubuntu 24.04, with nginx, curl, openssl and certbot: `sudo apt install nginx curl openssl rsync certbot`.
 - Node 24 in `/opt/node-24`, so that `/opt/node-24/bin/node --version` answers `v24...`.
-- A domain that points to the machine. The ports 80 and 443 are open to the internet, no others except your SSH.
+- A domain that points to the machine. The ports 80 and 443 are open to the internet, no others except your SSH. No other program on the machine uses these two: `sudo ss -ltnp 'sport = :80 or sport = :443'` shows only nginx.
 - The Canary server on the same machine: login on 127.0.0.1:7171, the **8.60 world** on 127.0.0.1:7172. Its own guide explains that part.
 - The converted graphics, one folder with `manifest.json` ([assets-860.md](assets-860.md)).
 
@@ -160,6 +160,10 @@ First install the site and see that it works. Then, **in this order**:
 5. **Check that the addresses are right.** Log in to the game, then look: `journalctl -u otclient-proxy -n 20` must show the address of your home, as on a page like "what is my IP".
 
 6. **Check that the certificate can still be renewed:** `sudo certbot renew --dry-run`.
+
+**If one of these checks fails,** switch the cloud to grey at once. Players then come in directly, as before. If the graphics were in the cache (`HIT`), also press "Purge everything" in Cloudflare under Caching. Then look for the cause in peace.
+
+**Ports:** with the cloud on, only Cloudflare has to reach the ports 80 and 443. You may close them for everybody else in the firewall of your provider, with the list of networks below; open them again before you switch the cloud to grey. Never open the ports 8091 (the proxy) and 7190 (the account service), with or without Cloudflare: nginx reaches them inside the machine.
 
 To go back, switch the cloud to grey. The file on the server may stay: it believes the header only from Cloudflare's own networks. The list of these networks is in the file, from <https://www.cloudflare.com/ips/>.
 

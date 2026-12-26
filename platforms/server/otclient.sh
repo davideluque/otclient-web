@@ -167,7 +167,7 @@ ports_free() {
   [[ -z $ROOT ]] || return 0
   for port in 80 443; do
     other=$(ss -Hltnp "sport = :$port" | sed -n '/"nginx"/d; s/.*users:(("\([^"]*\)".*/\1/p' | sort -u | paste -sd ' ')
-    [[ -z $other ]] || die "Port $port belongs to another program: $other. nginx needs it. Stop that program, then run this again. The site was not changed."
+    [[ -z $other ]] || die "Port $port belongs to another program: $other. nginx needs it. The site was not changed. If you know that program and do not need it, stop it and run this again: sudo systemctl disable --now ITS-SERVICE. If you do not know it, leave it and ask first."
   done
 }
 

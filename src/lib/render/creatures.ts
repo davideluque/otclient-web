@@ -286,14 +286,14 @@ function inDrawOrder(parent: Container, nodes: readonly Container[]): boolean {
 
 /**
  * How far up and to the left of its tile a creature is drawn: the dat displacement of its outfit, or of the item it
- * looks like. 7.6 player outfits declare (8, 8), others none. The name and the squares around a creature follow it,
+ * looks like; a rider is drawn where the mount stands (planPose). 7.6 player outfits declare (8, 8), others none. The name and the squares around a creature follow it,
  * as in the original client.
  */
 export function creatureDisplacement(c: WorldCreature, atlas: SpriteAtlas): PixelDisplacement {
   const thing = !c.outfit
     ? undefined
     : c.outfit.lookType !== 0
-      ? atlas.creatureIndex?.get(c.outfit.lookType)
+      ? atlas.creatureIndex?.get(c.outfit.mount || 0) ?? atlas.creatureIndex?.get(c.outfit.lookType)
       : c.outfit.lookTypeEx
         ? atlas.datIndex?.get(c.outfit.lookTypeEx)
         : undefined;

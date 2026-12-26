@@ -111,6 +111,33 @@ describe('bindCombat', () => {
     combat.destroy();
   });
 
+  it('keeps following while an attack still waits, and ends it when they are out of sight or on another floor', () => {
+    const {client, sent} = makeClient();
+    const wolf = {id:0x40000002, x:101, y:100, z:7, health:100}, rat = {id:0x40000003, x:99, y:100, z:7, health:100};
+    const world = makeWorld([wolf, rat]);
+    const combat = bindCombat(client, world, true);
+    combat.attackTarget(wolf.id);
+    combat.attackTarget(wolf.id); // Stopped; its answer is still on the way.
+    combat.followTarget(wolf.id);
+    combat.attackTarget(rat.id);
+    expect([combat.followId, combat.targetId]).toEqual([wolf.id, rat.id]); // Nothing is sent yet: the server still follows.
+    rat.health = 0;
+    combat.confirmStop();
+    expect(combat.followId).toBe(wolf.id);
+    sent.length = 0;
+    combat.stopFollowing();
+    expect(sent).toEqual([[0xa2, 0, 0, 0, 0]]);
+    combat.followTarget(wolf.id);
+    vi.advanceTimersByTime(600);
+    expect(combat.followId).toBe(wolf.id);
+    wolf.z = 6;
+    vi.advanceTimersByTime(600);
+    wolf.z = 7;
+    vi.advanceTimersByTime(600);
+    expect(combat.followId).toBe(0);
+    combat.destroy();
+  });
+
   it('stopAll sends 0xBE and releases auto-attack', () => {
     const {client, sent} = makeClient();
     const wolf = {id:0x40000002, x:101, y:100, z:7, health:100};

@@ -231,7 +231,6 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   function submitTarget(id: number, deliberate: boolean): void {
     if (currentTarget && currentTarget !== id && !awaitingChannelList && !stopBeforeSelection) sendStop();
     tookTurn(id);
-    setFollowed(0); // The server drops it with the attack.
     setTarget(id);
     if (awaitingChannelList || stopBeforeSelection) {
       queuedTarget = { id, deliberate, movementRevision: chase?.movementRevision };
@@ -242,6 +241,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       return;
     }
     chase?.beforeTarget();
+    setFollowed(0); // The server drops it with the attack, not before: one that still waits may never be sent.
     if (send(protocol.actions.buildAttack(id)) && deliberate) chase?.deliberateTarget();
     if (chase?.modes?.state.chase) movesOtherwise?.(); // The chase walks now.
   }
@@ -273,6 +273,11 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   }
 
   const retarget = (): void => {
+    // As the server does: following ends with the last sight of them, also when either changes the floor.
+    if (followed) {
+      const who = world.getCreature(followed);
+      if (!who || who.health <= 0 || who.z !== world.playerZ || !world.canSee(who)) setFollowed(0);
+    }
     if ((!attacking && !currentTarget) || client.getState() !== 'in_game') return;
     const target = nextTarget();
     if (target !== currentTarget) {

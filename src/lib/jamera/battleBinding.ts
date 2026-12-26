@@ -71,8 +71,8 @@ export function bindBattleList(
   const refresh = (): void => {
     const targetId = combat()?.targetId ?? 0, followId = combat()?.followId ?? 0;
     const near = battleCandidates(world);
-    // The target always has its row, also in a crowd.
-    const entries = near.filter((entry, i) => i < 25 || entry.id === targetId)
+    // The target and whoever is followed always have their row, also in a crowd.
+    const entries = near.filter((entry, i) => i < 25 || entry.id === targetId || entry.id === followId)
       .map((entry) => ({ ...entry, targeted: entry.id === targetId, followed: entry.id === followId }));
     list.setEntries(entries, near.length);
     if (party) {

@@ -59,9 +59,12 @@ describe('attack target marker', () => {
     const mage = { ...creature(0x40000001, 101, 100), outfit: { lookType: 130, head: 0, body: 0, legs: 0, feet: 0 } } as WorldCreature;
     const rat = creature(0x40000002, 101, 100);
     const thing = { attrs: new Map([[DatAttr.Displacement, { x: 8, y: 8 }]]), frameGroup: { width: 1, height: 1, spriteIds: [] } };
-    const atlas = { creatureIndex: new Map([[130, thing]]), get: () => undefined } as unknown as SpriteAtlas;
+    const horse = { ...mage, outfit: { ...mage.outfit!, mount: 368 } } as WorldCreature;
+    const horseThing = { ...thing, attrs: new Map([[DatAttr.Displacement, { x: 3, y: 5 }]]) };
+    const atlas = { creatureIndex: new Map([[130, thing], [368, horseThing]]), get: () => undefined } as unknown as SpriteAtlas;
     const at = (c: WorldCreature) => markers(draw(worldWith([c]), c.id, 0, atlas)[0])[0].getLocalBounds();
     expect([at(mage).x - at(rat).x, at(mage).y - at(rat).y]).toEqual([-8, -8]);
+    expect([at(horse).x - at(rat).x, at(horse).y - at(rat).y]).toEqual([-3, -5]); // A rider is drawn where the mount stands.
   });
 
   it('marks the followed creature in green, and never one creature twice', () => {

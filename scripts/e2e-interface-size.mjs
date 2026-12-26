@@ -119,6 +119,50 @@ test('interface size: each step is larger than the one before', async ({page}) =
   }
 });
 
+for (const [width, height] of [[375,667], [844,390]]) test('interface size on a small window of ' + width + ': every choice is in reach and makes a difference', async ({page}, info) => {
+  await page.setViewportSize({width,height});
+  await open(page);
+  await cog(page).click();
+  let before = 0;
+  for (const name of ['Medium','Large']) {
+    await choice(page,name).click();
+    await expect.poll(() => uiSize(page)).toBe(name.toLowerCase());
+    await expect(page.locator('html.tv-layout')).toHaveCount(1);
+    for (const button of await panel(page).getByRole('button').all()) {
+      const b = await button.boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width);
+      expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(height);
+    }
+    const text = await panel(page).locator('.login-setting > span').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(text).toBeGreaterThan(before);
+    before = text;
+  }
+  await page.screenshot({path:info.outputPath('cog-phone-' + width + '.png')});
+});
+
+for (const [width, height] of [[960,540], [1100,700], [1280,720], [1920,1080]]) test('a full battle list leaves the hotkeys free at Large and ' + width, async ({page}, info) => {
+  await page.setViewportSize({width,height});
+  await open(page,{'jamera.display.size':'large'});
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await takeController(page);
+  await page.waitForFunction(() => document.querySelector('.battle-list'));
+  await page.evaluate(() => {
+    const list = document.querySelector('.battle-list');
+    list.style.display = 'block';
+    const row = list.querySelector('.entry') ?? list.appendChild(document.createElement('div'));
+    for (let i = 0; i < 30; i++) row.parentElement.append(Object.assign(document.createElement('div'),{className:'entry',textContent:'Rat'}));
+  });
+  await page.screenshot({path:info.outputPath('battle-' + width + '.png')});
+  const list = await page.locator('.battle-list').boundingBox(), map = await page.locator('.minimap').boundingBox();
+  const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
+  expect(apart(list,map)).toBe(true);
+  for (const slot of await page.locator('.controller-hud ul.on li').all()) expect(apart(list,await slot.boundingBox())).toBe(true);
+});
+
 test('the cog on the login page works with the controller, and the game keeps what it says', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await open(page);

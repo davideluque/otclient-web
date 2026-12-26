@@ -74,8 +74,13 @@ body > .login-backdrop.gone { opacity:0; pointer-events:none }
 @media (max-width:959px), (max-height:539px) {
   .login-corner { position:static; margin-top:calc(10*var(--gp-u)) }
   .login-corner > .gp-button:not(.login-cog) { display:none; margin-left:0 }
-  .login-corner > .login-settings { position:fixed; right:auto; bottom:auto; top:50%; left:50%; transform:translate(-50%,-50%) }
+  .login-corner > .login-settings { position:fixed; right:auto; bottom:auto; top:50%; left:50%; transform:translate(-50%,-50%); max-height:96vh; overflow:auto }
   .login-corner .gp-button[data-role=server]:not([hidden]) { display:block }
+}
+@media (max-width:479px) {
+  .login-setting { flex-wrap:wrap }
+  .login-setting > span { flex:0 0 100%; margin:0 0 calc(6*var(--gp-u)) }
+  .login-setting .gp-button { flex:1 1 0; min-width:0; padding:0 4px }
 }
 .login-row small { display:block; color:var(--gp-soft); font-size:calc(18*var(--gp-u)); font-weight:500 }
 .login-row:focus small { color:#cfd9e6 }

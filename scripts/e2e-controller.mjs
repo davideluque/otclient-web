@@ -46,6 +46,7 @@ for (const [width,height] of sizes) {
 test('flags off leave controller and TV modules unloaded', async ({page}) => {
   const paths = [];
   page.on('request', r => paths.push(new URL(r.url()).pathname));
+  await page.addInitScript(() => localStorage.setItem('jamera.display.size','small'));
   await page.addInitScript(fakeController);
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {configurable:true, value:'Web0S test'}));
   for (const [name,body] of Object.entries(mockAssets)) {

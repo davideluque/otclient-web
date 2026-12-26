@@ -1,5 +1,7 @@
 html.tv-layout {font-size:calc(14px + .55vw);
   --hud-u:max(.6px,var(--gp-u) * var(--hud-k,1.5) / 1.5)}
+/* A narrow phone has no room for larger bars. */
+@media (min-width:601px) { html.tv-layout[data-ui-size=large] {--hud-u:max(.69px,var(--gp-u) * var(--hud-k,1.5) / 1.5)} }
 /* Touch controls give way only to a controller in use (#707). */
 .tv-layout.pad-input .joystick,.tv-layout.pad-input .spell-bar,.tv-layout.pad-input .chat-open-btn {display:none!important}
 /* Level, life, mana and experience stay in view (#775): over every dimmed screen, and each large panel starts
@@ -49,6 +51,9 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 /* The largest text and hotkeys, or the readout of frame rate and ping, leave no room under the map: beside it. */
 .tv-layout.metrics-shown .battle-list,
 .tv-layout[data-tv-text-size="3"][data-tv-hotkey-size="3"] .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important}
+/* So does a low window on a computer, where the sizes do not shrink with it. */
+@media (max-height:700px), (min-aspect-ratio:23/10) { .tv-layout[data-ui-size] .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important} }
+@media (max-height:770px) { .tv-layout[data-ui-size][data-tv-hotkey-size="3"] .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important} }
 .tv-layout.battle-left:not(.skills-open) .battle-list {--top:var(--under-bars);right:auto!important;margin-right:0!important;left:max(var(--game-inset-left),20*var(--gp-u))!important;
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 190*var(--gp-u))}
 .tv-layout.hud-has-facts {--hud-line:27}

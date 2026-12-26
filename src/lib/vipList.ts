@@ -44,7 +44,7 @@ function ensureStyles(): void {
     .vip-list .row .name { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .vip-list .row.online .name { color: #fff; }
     .vip-list .row .remove { flex: none; padding: 2px calc(10*var(--px)); background: none; border: none; color: var(--gp-soft); }
-    .vip-list .row .remove:hover { color: #fff; }
+    :where(html:not(.pad-input)) .vip-list .row .remove:hover { color: #fff; }
     .vip-list .add-row { display: flex; flex: none; padding-top: calc(10*var(--gp-u)); }
     .vip-list .add-row input { flex: 1; margin-right: calc(8*var(--px)); }
   `;

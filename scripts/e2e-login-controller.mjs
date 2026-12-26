@@ -62,6 +62,88 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
   });
 }
 
+// #980: a browser also announces a controller when a stick is more than half way.
+const hold = (page, x, y) => page.evaluate(([x, y]) => new Promise(done => {
+  window.testPad.axes[0] = x; window.testPad.axes[1] = y;
+  requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+}), [x, y]);
+/** One short push. It ends inside the page, so a slow test cannot turn it into a held one. */
+const push = (page, y) => page.evaluate(y => new Promise(done => {
+  window.testPad.axes[1] = y;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.testPad.axes[1] = 0;
+    requestAnimationFrame(() => requestAnimationFrame(done));
+  }));
+}), y);
+/** What the browser does: the controller is there, as it is at that moment. `y`: its stick, let go at once or not. */
+const announce = (page, y, letGo) => page.evaluate(([y, letGo]) => {
+  window.testPad.connected = true;
+  if (y) window.testPad.axes[1] = y;
+  const event = new Event('gamepadconnected');
+  Object.defineProperty(event,'gamepad',{value:window.testPad});
+  window.dispatchEvent(event);
+  if (letGo) window.testPad.axes[1] = 0;
+}, [y, letGo]);
+async function beingRead(page) {
+  await expect(page.locator('html.pad-active')).toHaveCount(1);
+  const polls = await page.evaluate(() => window.padPolls);
+  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(polls + 5);
+}
+const highlight = button => button.evaluate(el => getComputedStyle(el).backgroundColor);
+
+for (const full of [false, true]) for (const [name, start] of [
+  ['announced by its push, which is over before the game has loaded', page => announce(page,1,true)],
+  ['announced by its push, which goes on', async page => { await announce(page,1,false); await beingRead(page); await hold(page,0,0); }],
+  ['of a controller that was announced at rest', async page => { await announce(page,0,false); await beingRead(page); await push(page,1); }],
+  ['of a controller that is on when the page loads', async page => { await beingRead(page); await push(page,1); }],
+]) {
+  test(`controller on the login page: the stick is the very first touch, ${name}, ${full ? 'after' : 'without'} a click on Full screen`, async ({page}) => {
+    await openLogin(page,name.endsWith('page loads'));
+    if (full) await clickFullScreen(page);
+    await start(page);
+    await selected(page,'Edit Account number');
+    await expect(page.locator('.login-panel')).toContainText('Select');
+    await push(page,1); await selected(page,'Edit Password');
+    await push(page,-1); await selected(page,'Edit Account number');
+    expect(await isFull(page)).toBe(full);
+  });
+}
+
+for (const already of [false, true]) {
+  test(`controller on the login page: a stick that only drifts, ${already ? 'on when the page loads' : 'connected later'}, leaves mouse and keyboard in charge`, async ({page}) => {
+    await openLogin(page,already);
+    await hold(page,.15,.1);
+    if (!already) await announce(page,0,false);
+    await beingRead(page);
+    const account = page.getByLabel('Account number',{exact:true});
+    await account.click();
+    // Before each key is typed: typing itself gives the page back to the keyboard.
+    for (const [x, y] of [[.3,.2],[-.1,.45],[.45,-.45],[.2,0]]) {
+      await hold(page,x,y);
+      await expect(page.locator('html.pad-input')).toHaveCount(0);
+      await expect(account).toBeFocused();
+      await page.keyboard.type('7');
+    }
+    await expect(account).toHaveValue('7777');
+    await expect(page.locator('.login-panel')).not.toContainText('Select');
+  });
+}
+
+test('controller on the login page: a mouse resting on a button lights it up only while the mouse is in use', async ({page}) => {
+  await openLogin(page);
+  const button = page.locator('.login-corner').getByRole('button',{name:/full screen/i});
+  const rest = await highlight(button);
+  await clickFullScreen(page); // The pointer stays there.
+  await firstPress(page,DOWN);
+  await selected(page,'Edit Account number');
+  await expect.poll(() => highlight(button)).toBe(rest);
+  const {x, y, width, height} = await button.boundingBox();
+  await page.mouse.move(x + 4,y + height / 2);
+  await page.mouse.move(x + width - 4,y + height / 2,{steps:3});
+  await expect(page.locator('html.pad-input')).toHaveCount(0);
+  await expect.poll(() => highlight(button)).not.toBe(rest);
+});
+
 test('controller on the login page: in use before and after a click on Full screen', async ({page}) => {
   await openLogin(page);
   await firstPress(page,DOWN);

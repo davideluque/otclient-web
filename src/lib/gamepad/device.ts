@@ -62,6 +62,11 @@ function calibratedHat(profile: Profile): Hat | null {
   return hat;
 }
 
+/** The buttons that are down, by number. A trigger under a light touch says pressed before it has travelled (#707). */
+export function rawButtons(pad: Pick<RawPad, 'buttons'>): number[] {
+  return pad.buttons.flatMap((b, i) => b.value > .5 || b.pressed && !b.value ? [i] : []);
+}
+
 export function normalize(pad: RawPad, profile: Profile): Snapshot {
   const rawButtons = pad.buttons, axes = pad.axes;
   function value(control: Control): number {

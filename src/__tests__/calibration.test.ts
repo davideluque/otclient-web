@@ -1,23 +1,23 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calibrate } from '../lib/gamepad/calibration';
 import { loadProfile, normalize, saveProfile, standardProfile } from '../lib/gamepad/device';
 
 afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
 
-function setup(hat = false) {
+function setup(hat = false, start = true) {
   const complete = vi.fn(), cancel = vi.fn();
   const wizard = calibrate(complete, cancel);
   const pad = { id:'test', mapping:'', axes:Array<number>(8).fill(0),
     buttons:Array.from({length:13}, () => ({pressed:false,value:0})) };
-  let now = 1;
+  let now = 500_000; // A page that has been open for a while.
   const frame = (advance = 20) => wizard.sample(pad, now += advance);
   const click = (label: string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent === label)!.click();
   const release = () => { frame(); frame(250); };
   const button = (i: number) => { pad.buttons[i].pressed = true; frame(); pad.buttons[i].pressed = false; release(); };
   if (hat) pad.axes[7] = 3;
-  frame(); frame(2000);
-  return {complete, cancel, pad, frame, release, button, click};
+  if (start) { click('Start'); frame(); frame(2000); }
+  return {complete, cancel, wizard, pad, frame, release, button, click};
 }
 
 it.each(['hat','axes'])('learns %s directions and rebases a trigger resting at -1 after first use', (kind) => {
@@ -49,10 +49,88 @@ it.each(['hat','axes'])('learns %s directions and rebases a trigger resting at -
   expect(normalize(s.pad,profile).pressed.has('r2')).toBe(true);
 });
 
-it('offers skip on timeout and allows cancellation without saving', () => {
+describe('the way out', () => {
+  it('asks first: any new press starts it, not the one that opened it', () => {
+    const s = setup(false, false);
+    s.pad.buttons[0].pressed = true; s.frame(); s.frame(300);
+    s.pad.buttons[0].pressed = false; s.frame();
+    expect(document.body.textContent).toContain('Press any button to start');
+    expect(document.body.textContent).not.toContain('1 of');
+    s.button(3); s.frame(400);
+    expect(document.body.textContent).toContain('1 of 25 · Press or fully move');
+    expect(s.complete).not.toHaveBeenCalled();
+  });
+
+  it.each([['before it starts', false], ['in the middle', true]])('holding any button for 3 seconds cancels, %s', (_name, started) => {
+    const s = setup(false, started);
+    if (started) s.button(0);
+    else s.frame();
+    s.pad.buttons[7].pressed = true;
+    s.frame(); s.frame(2900);
+    expect(document.body.textContent).toContain('Keep holding to cancel: 1 s');
+    expect(s.cancel).not.toHaveBeenCalled();
+    s.frame(150);
+    expect(s.cancel).toHaveBeenCalledOnce();
+    s.frame(); s.pad.buttons[7].pressed = false; s.frame(300); s.frame(20_000);
+    expect(s.cancel).toHaveBeenCalledOnce();
+    expect(s.complete).not.toHaveBeenCalled();
+  });
+
+  it.each([['before it starts', false], ['in the middle', true]])('ends by itself after 15 seconds without a press, %s', (_name, started) => {
+    const s = setup(false, started);
+    if (started) s.button(0);
+    s.frame(); s.frame(10_000);
+    expect(document.body.textContent).toMatch(/Ends by itself in [45] s/);
+    if (started) { s.button(1); s.frame(14_000); }
+    else s.frame(4_500);
+    expect(s.cancel).not.toHaveBeenCalled();
+    s.frame(1_500);
+    expect(s.cancel).toHaveBeenCalledOnce();
+    expect(s.complete).not.toHaveBeenCalled();
+  });
+
+  it('a second button does not start the 3 seconds again, and a light touch of a trigger does not count', () => {
+    const s = setup();
+    s.pad.buttons[7] = {pressed:true, value:.1}; s.frame(); s.frame(4000);
+    expect(s.cancel).not.toHaveBeenCalled();
+    s.pad.buttons[7] = {pressed:false, value:0}; s.frame();
+    s.pad.buttons[5].pressed = true; s.frame();
+    for (let i = 0; i < 5; i++) { s.pad.buttons[6].pressed = i % 2 === 0; s.frame(500); }
+    expect(s.cancel).not.toHaveBeenCalled();
+    s.frame(550);
+    expect(s.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('time away from the page counts as neither holding nor being gone', () => {
+    const s = setup();
+    s.pad.buttons[5].pressed = true; s.frame();
+    s.wizard.pause();
+    s.frame(20_000); s.frame(2000);
+    expect(s.cancel).not.toHaveBeenCalled();
+    s.pad.buttons[5].pressed = false; s.frame();
+    s.wizard.pause();
+    s.frame(20_000);
+    expect(s.cancel).not.toHaveBeenCalled();
+  });
+
+  it('starts on a controller without sticks, and while the button that opened it is still down', () => {
+    const s = setup(false, false);
+    s.pad.axes = [];
+    s.pad.buttons[0].pressed = true; s.frame(); s.frame();
+    s.pad.buttons[3].pressed = true; s.frame();
+    s.pad.buttons[0].pressed = s.pad.buttons[3].pressed = false; s.frame();
+    expect(document.body.textContent).toContain('1 of 25');
+  });
+
+  it('a click on Skip counts as somebody being there', () => {
+    const s = setup();
+    s.frame(12_000); s.click('Skip'); s.frame(12_000);
+    expect(s.cancel).not.toHaveBeenCalled();
+  });
+});
+
+it('allows cancellation without saving', () => {
   const s = setup();
-  s.frame(20000);
-  expect(document.body.textContent).toMatch(/no input|taking longer/i);
   s.click('Skip'); s.click('Cancel');
   expect(s.cancel).toHaveBeenCalledOnce();
   expect(s.complete).not.toHaveBeenCalled();

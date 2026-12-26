@@ -144,3 +144,27 @@ test('the TV login asks for a button press, then names the buttons of the contro
   await page.evaluate(() => { const b = window.testPad.buttons[1]; b.pressed = false; b.value = 0; });
   await expect(page.locator('.jamera-login')).not.toContainText('Bottom');
 });
+
+test('calibrating an unknown controller asks first, and a held button gets out of it without the mouse', async ({page}) => {
+  // One script: the order of several is not fixed.
+  await page.addInitScript('(' + fakeController + ')(); window.testPad.id = "Unknown pad"; window.testPad.mapping = "";');
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await expect(page.locator('html.pad-active')).toHaveCount(1);
+  const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
+  await tap(page,5);
+  await expect(wizard).toContainText('Press any button to start');
+  await tap(page,5);
+  await expect(wizard).toContainText('1 of ');
+  const button = down => page.evaluate(down => { const b = window.testPad.buttons[5]; b.pressed = down; b.value = down ? 1 : 0; }, down);
+  await button(true);
+  await expect(wizard).toHaveCount(0);
+  // The same press does not open it again. A new one asks again.
+  await page.waitForTimeout(500);
+  await expect(wizard).toHaveCount(0);
+  await button(false);
+  await page.waitForTimeout(200);
+  await tap(page,5);
+  await expect(wizard).toContainText('Press any button to start');
+  expect(await page.evaluate(() => localStorage.getItem('jamera.pad.Unknown pad'))).toBeNull();
+});

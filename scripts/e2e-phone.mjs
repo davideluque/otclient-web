@@ -26,7 +26,7 @@ test('on a phone everything has its own place, and every button is big enough fo
   await expect(page.locator('.battle-list .entry').first()).toBeVisible();
   // Left, right, top, bottom: what an iPhone, and an Android phone with a camera in the screen, keep free.
   const none = [0,0,0,0], iPhone = [47,47,0,21], upright = [0,0,47,34];
-  const looks = [[844,390,none],[667,375,none],[640,360,none],[390,844,none],[360,640,none],
+  const looks = [[844,390,none],[667,375,none],[640,360,none],[640,360,[0,0,0,21]],[844,390,[0,0,0,21]],[390,844,none],[360,640,none],
     [844,390,iPhone],[812,375,iPhone],[780,360,[32,0,0,0]],[390,844,upright],[375,812,upright],[360,780,[0,0,32,0]]];
   for (const [width,height,kept] of looks) {
     await page.setViewportSize({width,height});
@@ -39,12 +39,13 @@ test('on a phone everything has its own place, and every button is big enough fo
       const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.spell-bar .anchor'};
       const spells = [...document.querySelectorAll('.spell-bar button:not(.anchor)')];
       const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
-        .map(([name,el]) => ({name,box:el?.getBoundingClientRect(),round:/spell|attack/.test(name)}));
+        .map(([name,el]) => ({name,el,box:el?.getBoundingClientRect(),round:/spell|attack/.test(name)}));
       const problems = [];
-      for (const {name,box} of boxes) {
+      for (const {name,el,box} of boxes) {
         if (!box?.width) { problems.push(name + ' is missing'); continue; }
         if (box.left < free.left || box.top < free.top || box.right > innerWidth - free.right || box.bottom > innerHeight - free.bottom) problems.push(name + ' sticks out');
         if (/menu|chat|bag|joystick|attack|spell/.test(name) && Math.min(box.width,box.height) < 44) problems.push(name + ' is too small');
+        if (/menu|chat|bag|attack|spell/.test(name) && !el.contains(document.elementFromPoint(box.x + box.width/2,box.y + box.height/2))) problems.push(name + ' cannot be reached');
       }
       for (const [i,a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
         if (!a.box?.width || !b.box?.width || a.name === 'bars' && b.name === 'numbers') continue;
@@ -52,7 +53,7 @@ test('on a phone everything has its own place, and every button is big enough fo
         const apart = a.round && b.round && Math.hypot(a.box.x + a.box.width/2 - b.box.x - b.box.width/2,a.box.y + a.box.height/2 - b.box.y - b.box.height/2) >= (a.box.width + b.box.width)/2;
         if (over && !apart) problems.push(a.name + ' covers ' + b.name);
       }
-      const list = document.querySelector('.battle-list'), row = list.querySelector('.entry').getBoundingClientRect().height;
+      const list = document.querySelector('.battle-list .entries'), row = list.querySelector('.entry').getBoundingClientRect().height;
       if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
       return problems;
     },kept);
@@ -70,6 +71,8 @@ test('on a phone the fighting style, chasing and secure mode are in Settings, as
   await secure.tap();
   await expect(secure).toHaveAttribute('aria-checked','false');
   await page.getByRole('switch',{name:'Chase opponent',exact:true}).tap();
-  await expect(page.getByText('Fighting style',{exact:true})).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true});
+  // The arrows of a choice: from Balanced to Defensive.
+  const style = page.locator('.settings-row').filter({hasText:'Fighting style'});
+  await style.locator('button').last().tap();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true,fightMode:3});
 });

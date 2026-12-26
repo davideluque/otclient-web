@@ -196,12 +196,17 @@ if (padMode) loadController();
 else if (padFlag !== '0' && typeof navigator.getGamepads === 'function') {
   // Browsers announce a pad once it is touched, so players without one download nothing extra.
   // The event can also come from stick drift: only a pad with a button down is the one in use.
-  const first = (event: Event) => {
+  const inUse = (pad: Gamepad | null) => !!pad?.buttons.some(b => b.value > .5 || b.pressed && !b.value);
+  const load = (pad: Gamepad | null) => {
     window.removeEventListener('gamepadconnected', first);
-    const pad = (event as GamepadEvent).gamepad;
-    loadController(pad?.buttons.some(b => b.value > .5 || b.pressed && !b.value) ? pad.index : undefined);
+    loadController(pad && inUse(pad) ? pad.index : undefined);
   };
+  const first = (event: Event) => load((event as GamepadEvent).gamepad);
   window.addEventListener('gamepadconnected', first);
+  // Touched while the page was still loading: the browser does not announce it again.
+  let there: (Gamepad | null)[] = [];
+  try { there = Array.from(navigator.getGamepads()).filter(pad => pad?.connected); } catch { /* Not allowed here. */ }
+  if (there.length) load(there.find(inUse) ?? there[0]);
 }
 // An explicit ?proxy= also names the diagnostics sinks (TV logs, telemetry, playtest).
 const proxyUrl = resolveProxyOverride(params.get('proxy'));

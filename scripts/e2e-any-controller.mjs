@@ -13,7 +13,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   page.on('request', r => paths.push(new URL(r.url()).pathname));
   await page.setViewportSize({width:1920,height:1080});
   await page.addInitScript(fakeController);
-  await page.addInitScript(id => { window.testPad.id = id; }, xbox);
+  await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, xbox);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -21,8 +21,8 @@ test('a pad pressed on a computer loads controller support with its own button n
   await page.getByRole('button',{name:'Log in'}).click();
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.hud')).toBeVisible();
-  // Nothing extra before a pad is used: no polling, no controller or TV modules.
-  expect(await page.evaluate(() => window.padPolls)).toBe(0);
+  // Nothing extra before a pad is used: one look while the page loads, no polling, no controller or TV modules.
+  expect(await page.evaluate(() => window.padPolls)).toBe(1);
   expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p))).toEqual([]);
   await expect(page.locator('.pad-active,.tv-layout,.controller-hud')).toHaveCount(0);
 
@@ -30,6 +30,7 @@ test('a pad pressed on a computer loads controller support with its own button n
   // that press alone must connect the pad, before controller support has loaded.
   await page.evaluate(() => {
     const pad = window.testPad;
+    pad.connected = true;
     pad.buttons[0].pressed = true; pad.buttons[0].value = 1;
     const event = new Event('gamepadconnected');
     Object.defineProperty(event,'gamepad',{value:pad});
@@ -37,7 +38,7 @@ test('a pad pressed on a computer loads controller support with its own button n
     pad.buttons[0].pressed = false; pad.buttons[0].value = 0;
   });
   await expect(page.locator('html.pad-active')).toHaveCount(1);
-  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(1);
   await expect(page.locator('.controller-hud')).toBeVisible();
   await expect(page.locator('.controller-hud li').first()).toHaveText(/^A /);
   await expect(page.locator('.controller-hud li').nth(4)).toHaveText(/^RB /);
@@ -109,7 +110,7 @@ test('a pad pressed on a computer loads controller support with its own button n
 test('a pad that connects without a press (stick drift) loads support but leaves the desktop look', async ({page}) => {
   await page.setViewportSize({width:1920,height:1080});
   await page.addInitScript(fakeController);
-  await page.addInitScript(id => { window.testPad.id = id; }, xbox);
+  await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, xbox);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -118,6 +119,7 @@ test('a pad that connects without a press (stick drift) loads support but leaves
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.hud')).toBeVisible();
   await page.evaluate(() => {
+    window.testPad.connected = true;
     window.testPad.axes[0] = .2; // drift inside the dead zone, no button
     const event = new Event('gamepadconnected');
     Object.defineProperty(event,'gamepad',{value:window.testPad});

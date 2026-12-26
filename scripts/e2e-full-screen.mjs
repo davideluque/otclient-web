@@ -7,6 +7,7 @@ const dualSense = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c 
 /** What the browser does at the first button press. */
 const firstPress = page => page.evaluate(() => {
   const pad = window.testPad;
+  pad.connected = true;
   pad.buttons[1].pressed = true; pad.buttons[1].value = 1;
   const event = new Event('gamepadconnected');
   Object.defineProperty(event,'gamepad',{value:pad});
@@ -20,7 +21,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('TV size and full screen from the login page stay on through a game with the controller at ' + width, async ({page}, info) => {
     await page.setViewportSize({width,height});
     await page.addInitScript(fakeController);
-    await page.addInitScript(id => { window.testPad.id = id; }, dualSense);
+    await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, dualSense);
     for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
     const address = '/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090';
     await page.goto(address);

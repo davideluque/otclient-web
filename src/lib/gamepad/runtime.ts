@@ -24,7 +24,7 @@ export interface NpcShopHost {
 import { gestureLabel, gestureNames } from './gestures';
 import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
-import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
+import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padInput, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
 import { hasOwnBindings, loadBindings, loadLootButton, loadRepeatSlots, saveBindings, saveLootButton, saveRepeatSlots, starterBindings, VOCATION_LEVEL } from './bindings';
@@ -90,7 +90,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   function markPlaying() {
     document.documentElement.classList.toggle('pad-playing', input.pad && id !== null && profile !== null && !controllerPaused);
   }
+  /** The controller just took over from the mouse or keyboard. */
+  let tookOver = false;
   const input = followInput(pad => {
+    tookOver = pad;
     document.documentElement.classList.toggle('pad-input', pad);
     markPlaying();
     // Open panels follow now: this same press may already move or select in them.
@@ -448,6 +451,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // Without a profile (or while calibrating), any raw button with real travel is a press.
   const rawPressed = (pad: Gamepad) => pad.buttons.flatMap((b, i) => b.value > .5 || b.pressed && !b.value ? ['raw' + i] : []);
   const device = createDevice((pad, now, switching) => {
+    // Some browsers do not say that the focus came back, for example after going to full screen.
+    if (suspended && document.hasFocus()) suspended = false;
     if (document.hidden || suspended) { if (state.connected) reset(); return; }
     if ((pad?.id ?? null) !== id) {
       const hadPad = id !== null;
@@ -474,6 +479,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     owed = null;
     // Only a new press or stick push counts: a held shoulder must not fight the mouse.
     if (pad && padUse.sample(snapshot ? snapshot.pressed : rawPressed(pad), snapshot ? [snapshot.left, snapshot.right] : [])) input.padUsed();
+    // A click leaves its button selected, such as Full screen beside the login, or in Safari nothing at all.
+    // The press that takes over then goes to where the panel starts and does nothing else, so it cannot press
+    // that button again.
+    const wentBack = tookOver && ui !== null && (leaveAside(ui) || focusStart(ui));
+    if (tookOver) dirty = true; // The next frame selects something, if this press did not.
+    tookOver = false;
     if (wizard && pad) { wizard.sample(pad, now); return; }
     if (snapshot && ui && Math.abs(snapshot.right[1]) > .35) {
       const history = ui.querySelector<HTMLElement>('[data-pad-scroll]');
@@ -586,7 +597,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       if (ask && spell) openNamePicker(spell, { people: owner?.people() ?? null, choose: name => combat?.cast(withName(spell.words, name)) });
       else if (facing === undefined) combat?.cast(text ?? binding); else combat?.cast(text ?? binding, facing);
     };
-    for (const action of next.actions) {
+    for (const action of wentBack ? [] : next.actions) {
       if (tester && ui === tester.el) {
         // Options + ○ in either order, including the same frame.
         if (action === 'back' && next.pressed.has('options') || action === 'menu' && next.pressed.has('circle')) tester.close();

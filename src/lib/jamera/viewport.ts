@@ -31,7 +31,7 @@ export const SPARE_TILES = 1;
 /** Columns across a landscape play area: 15, as in the classic client. */
 export const LANDSCAPE_PLAY_TILES_X = GUARANTEED_TILES_X - 2 * SPARE_TILES;
 
-/** Fired on window after the app-level handler resizes + rescales. */
+/** Fired on window after the app-level handler resizes + rescales, and when the text of the world changed its size. */
 export const VIEWPORT_EVENT = 'jamera:viewport';
 
 // The renderer, hit tests and drag previews share the same last-applied rectangle.
@@ -186,7 +186,7 @@ export function bindViewportCover(app: Application, pixelRatio?: () => number): 
   const unit = document.createElement('div');
   unit.className = 'world-unit';
   const units = typeof ResizeObserver === 'function'
-    ? new ResizeObserver(([entry]) => { setWorldTextUnit(entry.contentRect.width / 100); }) : null;
+    ? new ResizeObserver(([entry]) => { if (setWorldTextUnit(entry.contentRect.width / 100)) window.dispatchEvent(new Event(VIEWPORT_EVENT)); }) : null;
   if (units) { document.body.appendChild(unit); units.observe(unit); }
 
   apply();

@@ -8,8 +8,10 @@ import { Text, type TextOptions } from 'pixi.js';
 export const WORLD_TEXT = { name: 18, speech: 20, damage: 24 } as const;
 /** Screen pixels per unit that keep a name readable. */
 const SMALLEST_UNIT = 11 / WORLD_TEXT.name;
-/** Largest unit per zoom: a small screen shows small creatures, and a name is never larger than 9 of a tile's 32 pixels. */
+/** Largest unit per zoom: where creatures are small, names are too, at most 9 of a tile's 32 pixels. Only readability goes before that. */
 const LARGEST_PER_ZOOM = 9 / WORLD_TEXT.name;
+/** Room for one line of a name, in units. */
+const NAME_LINE = WORLD_TEXT.name * 1.2;
 /** A larger text texture than any screen here needs only costs memory. */
 const MAX_RESOLUTION = 8;
 /** Screen pixels per world pixel, dots of the display per screen pixel, and screen pixels per unit; 0 until known. */
@@ -17,11 +19,21 @@ let zoom = 0, ratio = 1, wanted = 0;
 // Every live text, and whether it is drawn in dots.
 const live = new Map<Text, boolean>();
 
+/** World pixels per unit now. */
+export function worldTextScale(): number {
+  if (!zoom) return LARGEST_PER_ZOOM;
+  const largest = zoom * LARGEST_PER_ZOOM;
+  return Math.max(SMALLEST_UNIT, wanted > 0 ? Math.min(wanted, largest) : largest) / zoom;
+}
+/** World pixels that a creature's name needs above its life bar. */
+export const worldNameHeight = (): number => NAME_LINE * worldTextScale();
+
 function fit(text: Text, dots: boolean): void {
-  if (!zoom) { text.scale.set(LARGEST_PER_ZOOM); return; }
-  const largest = zoom * LARGEST_PER_ZOOM, unit = Math.max(SMALLEST_UNIT, wanted > 0 ? Math.min(wanted, largest) : largest);
-  const fine = Math.min(MAX_RESOLUTION, unit * ratio);
-  text.scale.set(unit / zoom);
+  text.scale.set(worldTextScale());
+  if (!zoom) return;
+  const full = worldTextScale() * zoom * ratio;
+  // Above the limit each pixel of the texture covers a whole number of the display's, so nothing blurs.
+  const fine = full / Math.ceil(full / MAX_RESOLUTION);
   // Dots of whole pixels, as long as the letters keep enough of them. The margin keeps 1.9999999 at the look of 2.
   text.resolution = dots ? fine / Math.max(1, Math.floor(fine + 0.01)) : fine;
 }
@@ -55,9 +67,10 @@ export function setWorldTextZoom(nextZoom: number, nextRatio = 1): void {
   fitAll();
 }
 
-/** Screen pixels per unit of the interface (--world-u). */
-export function setWorldTextUnit(pixels: number): void {
-  if (!(pixels > 0) || pixels === wanted) return;
+/** Screen pixels per unit of the interface (--world-u). True when that changed something. */
+export function setWorldTextUnit(pixels: number): boolean {
+  if (!(pixels > 0) || pixels === wanted) return false;
   wanted = pixels;
   fitAll();
+  return true;
 }

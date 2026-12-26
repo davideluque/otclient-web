@@ -1,6 +1,6 @@
 import { Container, TextStyle, type Text } from 'pixi.js';
 import type { ChatManager, SpeechBubble } from './ChatManager';
-import { createWorldText, WORLD_TEXT } from '../render/worldText';
+import { createWorldText, WORLD_TEXT, worldNameHeight } from '../render/worldText';
 import { TILE_SIZE } from '../../constants';
 
 // Classic Tibia on-screen text colors (OTClient statictext.cpp):
@@ -104,9 +104,9 @@ export class SpeechBubbleRenderer {
       const style = monster ? MONSTER_STYLE : PLAYER_STYLE;
       if (sprite.text.style !== style) sprite.text.style = style;
       // Slightly right of tile center, bottom edge just above the
-      // nameplate (which sits at tileY − 14).
+      // name, whose own bottom edge is at tileY − 16.
       sprite.text.x = (bubble.x - originX + 0.5) * TILE_SIZE * zoom + 2;
-      sprite.text.y = (bubble.y - originY) * TILE_SIZE * zoom - 16;
+      sprite.text.y = (bubble.y - originY) * TILE_SIZE * zoom - 16 - worldNameHeight();
     }
   }
 

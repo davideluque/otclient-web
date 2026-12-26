@@ -24,7 +24,7 @@ export interface NpcShopHost {
   close(): void;
 }
 import { gestureLabel, gestureNames } from './gestures';
-import { activeFamily, buttonName, familyChoice, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames, type FamilyChoice } from './buttonNames';
+import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames, type FamilyChoice } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
@@ -451,8 +451,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { saveBindings(words, owner?.id); saveRepeatSlots(repeatSlots, owner?.id); saveGestures(classic,gestures); }, false, repeatSlots, gestures, returnTo, owner,
-      { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } });
+    editor = openBindings(words, () => { saveBindings(words, owner?.id); saveRepeatSlots(repeatSlots, owner?.id); saveGestures(classic,gestures); }, { repeatSlots, gestures, returnTo, owner,
+      loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } } });
     editor.onClose(() => { vocation = loadVocation(owner); });
   }
   function openSheet(returnTo?: HTMLElement) { spellTip.dismiss(); sheet = openPadLayout(words, repeatSlots, gestures, returnTo, lootButton); }
@@ -574,9 +574,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       const [x, y] = [snapshot.left, snapshot.right, arrows].reduce((most, way) => Math.hypot(way[0], way[1]) > Math.hypot(most[0], most[1]) ? way : most);
       if (Math.hypot(x, y) >= STICK_REST) ui.dispatchEvent(new CustomEvent('pad-stick', { detail: { x, y, ms: Math.min(50, sampleMs) } }));
     }
+    // Hotkeys shows the set of the shoulder and trigger that are held. They do nothing else there.
+    const layered = ui?.dataset.padLayer !== undefined;
+    if (layered && state.connected && next.layer !== state.layer) ui!.dispatchEvent(new CustomEvent('pad-layer', { detail: next.layer }));
     // The game's panels: shoulders change the tab, triggers the selected value.
     if (ui?.dataset.padInput !== undefined && state.connected && state.mode === next.mode) {
-      const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key));
+      const button = panelButtons.find(key => next.pressed.has(key) && !state.pressed.has(key) && !(layered && layerButtons[3].includes(key)));
       if (button) heldPanelButton = {button, repeatAt: now + 400};
       else if (heldPanelButton && !next.pressed.has(heldPanelButton.button)) heldPanelButton = null;
       const repeat = !button && heldPanelButton !== null && now >= heldPanelButton.repeatAt

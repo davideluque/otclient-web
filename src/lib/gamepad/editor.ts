@@ -1,11 +1,10 @@
-import { oncePerPress, parseHotkey } from '../hotkey';
-import { namedAction, bindingLabel } from './actions';
-import { turnBindings, gestureLabel, gestureNames, type Gesture, type GestureBindings, type GestureBinding } from './gestures';
-import { buttonName, hasTouchpad, layerButtons, layerNames, onFamilyChange, slotButtons, slotCombo, slotNames } from './buttonNames';
-import { keyBadge } from '../ui/gamePanel';
+import { gestureLabel, gestureNames, type Gesture, type GestureBindings } from './gestures';
+import { buttonName, hasTouchpad, onFamilyChange, slotButtons, slotCombo } from './buttonNames';
 import { dialog, selectAndBack } from './focus';
+import { hotkeyName } from './hotkeyArt';
 import { drawHotkeyPicker } from './hotkeyPicker';
-import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
+import type { HotkeyOwner } from './hotkeyOwner';
+import { drawHotkeysPage, repeatable, type Edge, type PageChoice } from './hotkeysPage';
 import { lootButtons, type LootButton } from './mapping';
 
 /** Prefer a tap or press, then a hotkey, then a hold. */
@@ -19,82 +18,70 @@ export function buttonFor(binding: string, words: readonly string[], gestures: G
   return hold ? 'Hold ' + gestureLabel(hold) : undefined;
 }
 
-/** All controls are ordinary focusable buttons so the same editor works with a mouse. */
-export function openBindings(words: string[], change: () => void, readOnly = false, repeatSlots?: boolean[], gestures?: GestureBindings, returnTo?: HTMLElement, owner: HotkeyOwner | null = null,
-  loot?: { get(): LootButton; set(button: LootButton): void }) {
-  const name = readOnly ? 'Controller layout' : 'Hotkeys';
-  const panel = dialog(name);
+export interface BindingsOptions {
+  repeatSlots?: boolean[];
+  gestures?: GestureBindings;
+  /** Gets the focus when the page closes. */
+  returnTo?: HTMLElement;
+  owner?: HotkeyOwner | null;
+  loot?: { get(): LootButton; set(button: LootButton): void };
+}
+/** The Hotkeys page, and behind it the choice of what a button does. */
+export function openBindings(words: string[], change: () => void, { repeatSlots, gestures, returnTo, owner = null, loot }: BindingsOptions = {}) {
+  const panel = dialog('Hotkeys');
   panel.el.classList.add('pad-editor');
-  let leavePicker: (() => void) | null = null;
+  let leave: (() => void) | null = null;
   const clear = () => {
-    if (leavePicker) { leavePicker(); leavePicker = null; panel.setHints(selectAndBack); }
+    leave?.();
+    leave = null;
+    panel.el.classList.remove('pad-hotkeys');
+    panel.setHints(selectAndBack);
     panel.el.querySelectorAll('div,button').forEach(el => el.remove());
   };
-  const problem = (binding: string) => whyNot(binding, loadVocation(owner), owner?.level() ?? null);
-  /** Can repeat while the button is held. */
-  const repeatable = (binding: string) => !namedAction(binding) && !oncePerPress(parseHotkey(binding));
-  let selected = 0;
+  const chosen: PageChoice = { set: 0, slot: 0, gesture: null };
   let view: () => void = () => {};
-  let selectedGesture: {name: Gesture; edge: keyof GestureBinding} | null = null;
+  let selectedGesture: {name: Gesture; edge: Edge} | null = null;
+  const directions = ['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const;
   function gestureGrid() {
     if (!gestures) return;
     view = gestureGrid;
     clear();
-    panel.heading.textContent = 'Sticks and touchpad';
-    if (!hasTouchpad()) panel.heading.textContent = 'Sticks';
-    panel.touchButton('Back to slots', grid).dataset.padBack = '';
+    panel.heading.textContent = 'Right stick';
+    panel.touchButton('Back', grid).dataset.padBack = '';
     const rows = panel.list('pad-gestures');
-    // A pad without a touchpad (Xbox, Nintendo) hides that row.
-    for (const name of gestureNames.filter(name => name !== 'touchpad' || hasTouchpad())) {
+    for (const name of directions) {
       rows.appendChild(document.createElement('strong')).textContent = gestureLabel(name);
       for (const edge of ['press','hold'] as const) {
-        const binding = gestures[name][edge];
-        const value = turnBindings.find(turn => turn.id === binding)?.label ?? bindingLabel(binding);
-        const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (value || 'Empty');
+        const text = (edge === 'press' ? 'Press' : 'Hold') + ' · ' + (hotkeyName(gestures[name][edge]) || 'Empty');
         const button = panel.button(text, () => {
-          if (readOnly) return;
           selectedGesture = {name,edge};
           picker();
         }, rows);
         button.setAttribute('aria-label',gestureLabel(name) + ' ' + text);
-        if (readOnly) button.setAttribute('aria-disabled', 'true');
-        if (!readOnly && selectedGesture?.name === name && selectedGesture.edge === edge) button.focus();
+        if (selectedGesture?.name === name && selectedGesture.edge === edge) button.focus();
       }
     }
-    if (readOnly || !selectedGesture) rows.querySelector('button')?.focus();
+    if (!rows.contains(document.activeElement)) rows.querySelector('button')?.focus();
   }
   function grid() {
     view = grid;
     clear();
-    panel.heading.textContent = name;
+    panel.heading.textContent = 'Hotkeys';
+    panel.el.classList.add('pad-hotkeys');
     selectedGesture = null;
-    const rows = panel.list('pad-slots');
-    const glyphs = slotNames();
-    rows.appendChild(document.createElement('span'));
-    for (const glyph of glyphs) rows.appendChild(document.createElement('span')).appendChild(keyBadge(glyph));
-    layerNames().forEach((layer, l) => {
-      const held = rows.appendChild(document.createElement('strong'));
-      if (l) held.append(...layerButtons[l].map(button => keyBadge(buttonName(button)))); else held.textContent = layer;
-      glyphs.forEach((glyph, i) => {
-        const index = l*6+i;
-        const label = bindingLabel(words[index]);
-        const repeats = repeatSlots?.[index] && repeatable(words[index]);
-        const wrong = problem(words[index]);
-        const b = panel.button((label || '—') + (repeats ? ' ↻' : ''), () => { selected = index; picker(); }, rows);
-        b.setAttribute('aria-label', layer + ' ' + glyph + ': ' + (label || 'Empty') + (repeats ? ' · repeats' : '') + (wrong ? ' · ' + wrong : ''));
-        if (wrong) { b.classList.add('low'); b.appendChild(document.createElement('small')).textContent = wrong; }
-        b.disabled = readOnly;
-        if (selected === index && !readOnly) b.focus();
-      });
+    leave = drawHotkeysPage(panel, {
+      words, repeatSlots, gestures, owner, chosen, change, directions: gestureGrid,
+      pick(edge) {
+        if (edge && chosen.gesture && chosen.gesture !== 'stick') selectedGesture = {name:chosen.gesture, edge};
+        picker();
+      },
+      loot: loot && { name: () => buttonName(loot.get()), open: lootGrid },
     });
-    if (gestures) panel.button(hasTouchpad() ? 'Sticks and touchpad' : 'Sticks', gestureGrid);
-    if (loot && !readOnly) panel.button('Loot button: ' + buttonName(loot.get()), lootGrid);
     const close = panel.touchButton('Close', () => {
       panel.close();
       if (returnTo?.isConnected) returnTo.focus();
     });
     close.dataset.padBack = '';
-    if (readOnly) { panel.focusSelf(); close.focus(); }
   }
   /** Which button opens the bodies around the player and takes from them (#766). */
   function lootGrid() {
@@ -102,7 +89,7 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
     view = lootGrid;
     clear();
     panel.heading.textContent = 'Loot button';
-    panel.touchButton('Back to slots', grid).dataset.padBack = '';
+    panel.touchButton('Back', grid).dataset.padBack = '';
     const note = panel.el.appendChild(document.createElement('div'));
     note.textContent = 'Opens your kills around you and takes the selected item. In a fight, and with nothing to loot, it is your usual hotkey.';
     const choices = panel.el.appendChild(document.createElement('div'));
@@ -115,39 +102,23 @@ export function openBindings(words: string[], change: () => void, readOnly = fal
   }
   function picker() {
     clear();
-    const target = selectedGesture;
+    const target = selectedGesture, slot = chosen.set * slotButtons.length + chosen.slot;
     const title = () => {
-      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge
-        : 'Hotkey for ' + slotCombo(Math.floor(selected / slotButtons.length), selected % slotButtons.length);
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : 'Hotkey for ' + slotCombo(chosen.set, chosen.slot);
     };
     view = title;
     title();
-    panel.touchButton(target ? 'Back to sticks' : 'Back to slots', target ? gestureGrid : grid).dataset.padBack = '';
-    const actions = panel.el.appendChild(document.createElement('div'));
-    actions.className = 'pad-actions';
-    const current = target ? gestures![target.name][target.edge] : words[selected];
-    if (!target && repeatSlots && repeatable(current)) {
-      const repeat = panel.button('Repeat while held', () => {
-        repeatSlots[selected] = !repeatSlots[selected];
-        repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
-        change();
-      }, actions);
-      repeat.setAttribute('aria-pressed',String(repeatSlots[selected]));
-    }
-    const assign = (word: string) => {
-      if (target && gestures) {
-        gestures[target.name][target.edge] = word;
-        change();
-        gestureGrid();
-      } else {
-        words[selected] = word;
-        if (repeatSlots && !repeatable(word)) repeatSlots[selected] = false;
-        change();
-        grid();
+    const back = target && directions.some(name => name === target.name) ? gestureGrid : grid;
+    panel.touchButton('Back', back).dataset.padBack = '';
+    leave = drawHotkeyPicker(panel, { owner, current: target ? gestures![target.name][target.edge] : words[slot], turns: !!target, assign(word) {
+      if (target) gestures![target.name][target.edge] = word;
+      else {
+        words[slot] = word;
+        if (repeatSlots && !repeatable(word)) repeatSlots[slot] = false;
       }
-    };
-    if (current) panel.button('Clear slot', () => assign(''), actions);
-    leavePicker = drawHotkeyPicker(panel, { owner, current, turns: !!target, assign });
+      change();
+      back();
+    } });
   }
   grid();
   // Another pad family redraws the slot or stick view with its names at once.

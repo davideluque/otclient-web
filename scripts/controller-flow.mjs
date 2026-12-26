@@ -221,8 +221,10 @@ export async function controllerFlow(page, url, production = false, interruptedL
   if (!production) {
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Hotkeys');
-    for (const [layer, group, spell] of [['L1','Support','Haste · utani hur'],['L2','Healing','Antidote · exana pox']]) {
-      await select(page,'[data-pad-dialog]', layer + ' ✕: Empty');
+    for (const [layer, held, group, spell] of [['L1',4,'Support','Haste · utani hur'],['L2',6,'Healing','Antidote · exana pox']]) {
+      await press(page,held); // Shows that set.
+      await select(page,'[data-pad-dialog]', layer + ' + ✕: Empty');
+      await press(page,held,false);
       await openGroup(page,group);
       await select(page,'[data-pad-dialog]',spell);
     }

@@ -1,0 +1,248 @@
+import { oncePerPress, parseHotkey } from '../hotkey';
+import { keyBadge, type Hint, type PadInputDetail } from '../ui/gamePanel';
+import { namedAction } from './actions';
+import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
+import type { dialog } from './focus';
+import { gestureLabel, turnBindings, type Gesture, type GestureBinding, type GestureBindings } from './gestures';
+import { drawHotkey, hotkeyName } from './hotkeyArt';
+import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
+import { lineTo, padPicture, PICTURE, placeOf } from './padPicture';
+import type { Button } from './mapping';
+
+export type Edge = keyof GestureBinding;
+/** What the page shows: which set, and in it a slot or a gesture. The editor keeps it while a hotkey is chosen. */
+export interface PageChoice { set: number; slot: number; gesture: Gesture | 'stick' | null }
+export interface PageOptions {
+  words: string[]; repeatSlots?: boolean[]; gestures?: GestureBindings; owner: HotkeyOwner | null; chosen: PageChoice;
+  /** A slot, or a press or hold of a gesture, gets another hotkey. */
+  pick(edge?: Edge): void;
+  directions(): void;
+  loot?: { name(): string; open(): void };
+  change(): void;
+}
+
+const SLOTS = slotButtons.length;
+/** With L1 held these three do something of their own; the touchpad and the sticks do the same in every set. */
+const ofSet = (set: number): { button: Button; gesture: Gesture }[] => set === 0
+  ? [{ button: 'create', gesture: 'create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'touchpad' as const }] : [], { button: 'l3', gesture: 'l3' }, { button: 'r3', gesture: 'r3' }]
+  : set === 1 ? [{ button: 'create', gesture: 'l1Create' }, { button: 'l3', gesture: 'l1L3' }, { button: 'r3', gesture: 'l1R3' }] : [];
+
+/** Can repeat while the button is held. */
+export const repeatable = (binding: string) => !!binding && !namedAction(binding) && !oncePerPress(parseHotkey(binding));
+
+/**
+ * The Hotkeys page (#966): the controller with a line from each button to what it does, and beside it the chosen one.
+ * Holding L1, L2 or both shows that set. All of it are ordinary buttons, so a mouse, a finger and the arrow keys work too.
+ * Draws into the panel; the result takes the page's own keys away again.
+ */
+export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageOptions): () => void {
+  const { el } = panel, { words, repeatSlots, gestures, owner, chosen, change } = options;
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement, text = ''): HTMLElementTagNameMap[K] => {
+    const part = parent.appendChild(document.createElement(tag));
+    part.className = className;
+    if (text) part.textContent = text;
+    return part;
+  };
+  const button = (className: string, parent: HTMLElement, click: () => void) => {
+    const part = make('button', className, parent);
+    part.type = 'button';
+    part.addEventListener('click', click);
+    return part;
+  };
+  const page = make('div', 'pad-page', el), map = make('div', 'pad-map', page), side = make('div', 'pad-side', page);
+  const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  picture.setAttribute('viewBox', `0 0 ${PICTURE.width} ${PICTURE.height}`);
+  picture.setAttribute('aria-hidden', 'true');
+  let spots: { el: HTMLElement; line: string; lit: string; button: string; chosen(): boolean }[] = [];
+
+  const index = () => chosen.set * SLOTS + chosen.slot;
+  const problem = (binding: string) => whyNot(binding, loadVocation(owner), owner?.level() ?? null);
+
+  function spot(place: ReturnType<typeof placeOf>, id: string, mine: string, isChosen: () => boolean, choose: () => void, open: () => void) {
+    // A mouse or finger first chooses a button; the one already chosen, also with the controller, opens.
+    let before = true;
+    const label = button('pad-spot ' + place.side, map, () => {
+      if (!isChosen()) { choose(); show(); } // Safari gives a clicked button no focus.
+      if (before) open();
+      before = true;
+    });
+    label.dataset.spot = mine;
+    label.style.left = `calc(${place.x}*var(--hk))`;
+    label.style.top = `calc(${place.y}*var(--hk))`;
+    label.style.width = `calc(${place.width}*var(--hk))`;
+    label.addEventListener('pointerdown', () => { before = isChosen(); });
+    label.addEventListener('focus', () => { if (!isChosen()) { choose(); show(); } });
+    spots.push({ el: label, line: lineTo(place, false), lit: lineTo(place, true), button: id, chosen: isChosen });
+    return label;
+  }
+  function name(label: HTMLElement, binding: string, title: string, detail: string) {
+    drawHotkey(make('span', 'pad-art', make('span', 'pad-spot-art', label)), binding);
+    const text = make('span', 'pad-spot-text', label);
+    make('b', '', text, title);
+    if (detail) make('small', '', text, detail);
+  }
+
+  function draw(focus: boolean) {
+    map.replaceChildren(picture);
+    spots = [];
+    const sets = make('div', 'pad-sets', map);
+    make('span', '', sets, 'Set:');
+    layerNames().forEach((layer, set) => {
+      const chip = button('pad-set', sets, () => { if (chosen.set !== set) turnTo(set); });
+      if (set) chip.append(...layerButtons[set].map(held => keyBadge(buttonName(held)))); else chip.textContent = 'Alone';
+      chip.setAttribute('aria-label', set ? layer : 'Alone');
+      chip.setAttribute('aria-pressed', String(set === chosen.set));
+    });
+    slotButtons.forEach((key, slot) => {
+      const at = chosen.set * SLOTS + slot, binding = words[at], wrong = problem(binding);
+      const repeats = repeatSlots?.[at] && repeatable(binding);
+      const label = spot(placeOf(key), key, String(at), () => !chosen.gesture && chosen.slot === slot,
+        () => { chosen.slot = slot; chosen.gesture = null; }, () => options.pick());
+      const { spell, text } = parseHotkey(binding);
+      name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
+      label.classList.toggle('empty', !binding);
+      label.classList.toggle('low', !!wrong);
+      label.setAttribute('aria-label', slotCombo(chosen.set, slot) + ': ' + (hotkeyName(binding) || 'Empty') + (repeats ? ' · repeats' : '') + (wrong ? ' · ' + wrong : ''));
+    });
+    if (gestures) {
+      for (const { button: key, gesture } of ofSet(chosen.set)) {
+        const { press, hold } = gestures[gesture];
+        const label = spot(placeOf(key), key, gesture, () => chosen.gesture === gesture, () => { chosen.gesture = gesture; },
+          () => side.querySelector<HTMLElement>('[data-edge]')?.focus());
+        name(label, press || hold, press ? hotkeyName(press) : hold ? 'Hold: ' + hotkeyName(hold) : 'Empty', press && hold ? 'Hold: ' + hotkeyName(hold) : '');
+        label.classList.toggle('empty', !press && !hold);
+        label.setAttribute('aria-label', gestureLabel(gesture) + ': ' + (hotkeyName(press) || 'Empty') + (hold ? ' · hold: ' + hotkeyName(hold) : ''));
+      }
+      if (chosen.set === 0) {
+        const turns = turnBindings.every((turn, i) => gestures[(['stickNorth', 'stickEast', 'stickSouth', 'stickWest'] as const)[i]].press === turn.id);
+        const label = spot(placeOf('stick'), 'stick', 'stick', () => chosen.gesture === 'stick', () => { chosen.gesture = 'stick'; }, options.directions);
+        const text = make('span', 'pad-spot-text', label);
+        make('b', '', text, 'Right stick');
+        make('small', '', text, turns ? 'Look around' : 'Your own hotkeys');
+        label.setAttribute('aria-label', 'Right stick: ' + (turns ? 'Look around' : 'Your own hotkeys'));
+      }
+    }
+    if (chosen.set === 0 || !gestures) fixed('walk', 'Walk', 'D-pad or left stick');
+    if (chosen.set === 0) fixed('options', 'Menu', 'Always');
+    if (chosen.set === 2) fixed('stick', 'Right stick', 'Walk diagonally');
+    show();
+    if (focus) spots.find(one => one.chosen())?.el.focus();
+  }
+  /** What always does the same: shown, but nothing to choose. */
+  function fixed(key: 'walk' | 'options' | 'stick', title: string, detail: string) {
+    const place = placeOf(key), label = make('div', 'pad-spot pad-fixed ' + place.side, map);
+    label.style.left = `calc(${place.x}*var(--hk))`;
+    label.style.top = `calc(${place.y}*var(--hk))`;
+    label.style.width = `calc(${place.width}*var(--hk))`;
+    const text = make('span', 'pad-spot-text', label);
+    make('b', '', text, title);
+    make('small', '', text, detail);
+    spots.push({ el: label, line: lineTo(place, false), lit: '', button: '', chosen: () => false });
+  }
+  function turnTo(set: number) {
+    const inMap = map.contains(document.activeElement) || side.contains(document.activeElement);
+    chosen.set = set;
+    chosen.gesture = null;
+    draw(inMap);
+  }
+
+  /** Marks the chosen button and shows it at the side. */
+  function show() {
+    const mine = spots.find(one => one.chosen());
+    for (const one of spots) one.el.classList.toggle('sel', one === mine);
+    picture.innerHTML = padPicture(layerButtons[chosen.set], mine?.button ?? '')
+      + spots.filter(one => one !== mine).map(one => one.line).join('') + (mine?.lit ?? '');
+    card();
+  }
+  function card() {
+    side.replaceChildren();
+    const box = make('div', 'pad-card', side), who = make('div', 'pad-who', box);
+    const gesture = chosen.gesture, binding = gesture ? gesture === 'stick' ? '' : gestures![gesture].press || gestures![gesture].hold : words[index()];
+    if (gesture !== 'stick') drawHotkey(make('span', 'pad-art', make('span', 'pad-spot-art', who)), binding);
+    const text = make('div', '', who);
+    make('h3', '', text, gesture ? gesture === 'stick' ? 'Right stick' : gestureLabel(gesture) : hotkeyName(binding) || 'Empty');
+    const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back']];
+    const act = (title: string, click: () => void, key?: 'square' | 'triangle') => {
+      const part = panel.button('', click, box);
+      if (key) part.append(keyBadge(buttonName(key)));
+      part.append(title);
+      part.setAttribute('aria-label', title);
+      return part;
+    };
+    if (gesture === 'stick') {
+      make('p', '', box, 'Turns your character while you stand still. Each direction can do something else.');
+      act('Change the directions…', options.directions);
+      hints.push([['cross'], 'Change']);
+    } else if (gesture) {
+      make('p', '', box, 'A press and a hold can do different things.');
+      for (const edge of ['press', 'hold'] as const) {
+        const title = (edge === 'press' ? 'Press: ' : 'Hold: ') + (hotkeyName(gestures![gesture][edge]) || 'Empty');
+        act(title, () => options.pick(edge)).dataset.edge = edge;
+      }
+      hints.push([['cross'], 'Change'], [['square'], 'Clear']);
+    } else {
+      const line = make('span', 'pad-keys', text);
+      line.append(...[...layerButtons[chosen.set], slotButtons[chosen.slot]].map(key => keyBadge(buttonName(key))));
+      make('p', '', box, about(binding));
+      act(binding ? 'Change…' : 'Choose…', () => options.pick());
+      hints.push([['cross'], binding ? 'Change' : 'Choose']);
+      if (binding) { act('Clear', clear, 'square'); hints.push([['square'], 'Clear']); }
+      if (repeatSlots && repeatable(binding)) {
+        act('Repeat while held', repeat, 'triangle').setAttribute('aria-pressed', String(repeatSlots[index()]));
+        hints.push([['triangle'], 'Repeat while held']);
+      }
+    }
+    if (options.loot) panel.button('Loot button: ' + options.loot.name(), options.loot.open, side);
+    panel.setHints(hints);
+  }
+  function about(binding: string): string {
+    if (!binding) return 'Nothing on this button yet.';
+    const { spell, text, tag } = parseHotkey(binding), wrong = problem(binding);
+    const facts = spell ? [spell.words + (tag ? ' "' + tag + '"' : ''), spell.level ? 'level ' + spell.level : '', spell.mana ? spell.mana + ' mana' : '']
+      : [text !== undefined ? 'You say: ' + text : ''];
+    return [...facts, wrong ? wrong + '.' : ''].filter(Boolean).join(' · ');
+  }
+
+  function clear() {
+    const edge = (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined, { gesture } = chosen;
+    if (gesture) {
+      if (gesture === 'stick' || !edge || !gestures![gesture][edge]) return;
+      gestures![gesture][edge] = '';
+    } else {
+      if (!words[index()]) return;
+      words[index()] = '';
+      if (repeatSlots) repeatSlots[index()] = false;
+    }
+    change();
+    draw(true);
+    if (edge) side.querySelector<HTMLElement>(`[data-edge=${edge}]`)?.focus();
+  }
+  function repeat() {
+    if (chosen.gesture || !repeatSlots || !repeatable(words[index()])) return;
+    repeatSlots[index()] = !repeatSlots[index()];
+    change();
+    const inside = side.contains(document.activeElement);
+    draw(!inside);
+    if (inside) side.querySelector<HTMLElement>('[aria-pressed]')?.focus();
+  }
+  function input(event: Event) {
+    const { input } = (event as CustomEvent<PadInputDetail>).detail;
+    if (input === 'square') clear();
+    else if (input === 'triangle') repeat();
+    else return;
+    event.preventDefault();
+  }
+  const layer = (event: Event) => turnTo((event as CustomEvent<number>).detail);
+  el.dataset.padInput = '';
+  el.dataset.padLayer = '';
+  el.addEventListener('pad-input', input);
+  el.addEventListener('pad-layer', layer);
+  draw(true);
+  return () => {
+    delete el.dataset.padInput;
+    delete el.dataset.padLayer;
+    el.removeEventListener('pad-input', input);
+    el.removeEventListener('pad-layer', layer);
+    page.remove();
+  };
+}

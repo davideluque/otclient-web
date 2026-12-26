@@ -1,109 +1,20 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { hasOwnBindings, loadBindings, saveBindings, starterBindings } from '../lib/gamepad/bindings';
+import { saveBindings } from '../lib/gamepad/bindings';
 import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
 import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
 import { openBindings } from '../lib/gamepad/editor';
-import { touchPlace } from '../lib/gamepad/touchNames';
 import { createTouchHotkeys, type TouchHotkeysOptions } from '../lib/touchHotkeys';
 import { bindTouchHotkeys } from '../lib/jamera/touchHotkeysBinding';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 
 const friend: HotkeyOwner = { id: 'server/Friend', level: () => 40, people: () => ({ party: [], nearby: [], vip: [] }) };
-const old = (...spells: string[]) => localStorage.setItem('jamera.spellSlots', JSON.stringify(spells));
 const filled = (...at: [number, string][]) => { const words = Array<string>(24).fill(''); for (const [i, word] of at) words[i] = word; return words; };
 const shown = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('ul.on li')];
 const press = (el: HTMLElement) => { el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 })); el.click(); };
 
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); characterHotkeys.enter(null); });
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); localStorage.clear(); });
-
-const enter = () => { characterHotkeys.enter(friend); characterHotkeys.level(40, 'Menu'); return characterHotkeys.keepTouchSpells(touchPlace); };
-/** What F1 to F6 do. */
-const keys = () => [4, 3, 5, 2, 1, 0].map(slot => characterHotkeys.words[slot]);
-
-it('leaves the three spells of a keyboard player on F1, F2 and F3', () => {
-  old('utani hur', 'exura', 'exura gran');
-  expect(enter()).toBeNull();
-  expect(keys().slice(0, 3)).toEqual(['utani hur', 'exura', 'exura gran']);
-  const first = [...characterHotkeys.words];
-  // It stays like that, also once a controller has been used.
-  localStorage.setItem('jamera.controller.attackTip', 'seen');
-  expect(enter()).toBeNull();
-  expect(characterHotkeys.words).toEqual(first);
-});
-
-it('leaves the spells everybody started with on F1, F2 and F3 too', () => {
-  enter();
-  expect(keys().slice(0, 3)).toEqual(['exura', 'exura vita', 'utevo lux']);
-});
-
-it('does not touch the buttons of somebody who plays with a controller and never changed a hotkey', () => {
-  const before = loadBindings();
-  localStorage.setItem('jamera.controller.attackTip', 'seen');
-  expect(enter()).toBeNull();
-  expect(characterHotkeys.words).toEqual(before);
-});
-
-it('puts them on F1 to F3 of a character with hotkeys where these are free, and says once where another one went', () => {
-  old('utani hur', 'exura gran', 'utevo lux');
-  saveBindings(filled([0, 'exura'], [3, 'exori']), friend.id); // F6 and F2.
-  expect(enter()).toBe('Your spell Intense Healing is now on F4.');
-  expect(characterHotkeys.words).toEqual(filled([0, 'exura'], [2, 'exura gran'], [3, 'exori'], [4, 'utani hur'], [5, 'utevo lux']));
-  // Taken off by the player: it does not come back.
-  characterHotkeys.words[2] = '';
-  characterHotkeys.presets.save();
-  expect(enter()).toBeNull();
-  expect(characterHotkeys.words[2]).toBe('');
-});
-
-it('lets the others stay when the first one has to move', () => {
-  old('utani hur', 'exura gran', 'utevo lux');
-  saveBindings(filled([4, 'exori']), friend.id); // F1.
-  expect(enter()).toBe('Your spell Haste is now on F4.');
-  expect(keys().slice(0, 4)).toEqual(['exori', 'exura gran', 'utevo lux', 'utani hur']);
-});
-
-it('says that another preset changed, too', () => {
-  old('utani hur', 'exura gran', 'utevo lux');
-  const preset = (name: string, ...at: [number, string][]) => ({ name, words: filled(...at), repeat: Array(24).fill(false) });
-  localStorage.setItem('jamera.controllerPresets:' + friend.id, JSON.stringify({ active: 0, list: [preset('Hunting', [0, 'exura']), preset('Town', [4, 'exori'])], settled: true }));
-  expect(enter()).toBe('Your other presets changed too: see Hotkeys.');
-  expect(keys().slice(0, 3)).toEqual(['utani hur', 'exura gran', 'utevo lux']);
-  characterHotkeys.presets.next();
-  expect(keys().slice(0, 4)).toEqual(['exori', 'exura gran', 'utevo lux', 'utani hur']);
-});
-
-it('says where a spell is that already has another button', () => {
-  old('exura', 'exori', 'utevo lux');
-  saveBindings(filled([0, 'exura'], [18, 'exori']), friend.id);
-  expect(enter()).toBe('Your spell Light Healing is now on F6. Your spell Berserk is now on F6 · set 4.');
-  expect(characterHotkeys.words).toEqual(filled([0, 'exura'], [5, 'utevo lux'], [18, 'exori']));
-});
-
-it('loses none of them when every button has something', () => {
-  old('utani hur', 'exura', 'utevo lux');
-  saveBindings(Array<string>(24).fill('exori'), friend.id);
-  expect(enter()).toMatch(/^Your spell Haste has no button now\. Put it on one in Hotkeys\./);
-  expect(characterHotkeys.words).toEqual(Array<string>(24).fill('exori'));
-  expect(characterHotkeys.presets.without()).toEqual(['utani hur', 'exura', 'utevo lux']);
-});
-
-it('gives a beginner the hotkeys of a beginner', () => {
-  if (!starterBindings()) return; // This server has no such spells.
-  characterHotkeys.enter(friend);
-  characterHotkeys.level(1, 'Menu');
-  const starter = [...characterHotkeys.words];
-  characterHotkeys.keepTouchSpells(touchPlace);
-  expect(characterHotkeys.words).toEqual(starter);
-});
-
-it('changes nothing for somebody who never chose touch spells', () => {
-  saveBindings(filled([5, 'exori']), friend.id);
-  expect(enter()).toBeNull();
-  expect(characterHotkeys.words).toEqual(filled([5, 'exori']));
-  expect(hasOwnBindings(friend.id)).toBe(true);
-});
 
 function buttons(words: string[], more: Partial<TouchHotkeysOptions> = {}) {
   const options: TouchHotkeysOptions = { words, press: vi.fn(), choose: vi.fn(), repeats: () => false, attack: vi.fn(), attacking: () => false,

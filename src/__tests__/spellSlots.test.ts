@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SLOTS, loadSpellSlots, savedSpellSlots, spellIconUrl, spellSlug, spellSymbol } from '../lib/spells';
+import { spellIconUrl, spellSlug, spellSymbol } from '../lib/spells';
 import { spellsOf } from '../lib/net/createProtocol';
 
 const JAMERA = spellsOf('761');
@@ -12,7 +12,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe('spell registry + slot persistence', () => {
+describe('spell registry', () => {
   it('covers the full server spell list with unique words', () => {
     // 38 instants + 34 conjures from jameraServer76's spells.xml.
     expect(JAMERA.length).toBe(72);
@@ -37,15 +37,5 @@ describe('spell registry + slot persistence', () => {
     // Custom server spell with no tibia.com image → emoji fallback.
     const custom = spellByWords('exori sonu')!;
     expect(spellIconUrl(custom)).toBeNull();
-  });
-
-  it('reads the old touch spells and falls back to defaults on garbage', () => {
-    expect(savedSpellSlots()).toBeNull();
-    localStorage.setItem('jamera.spellSlots', JSON.stringify(['exori', 'utani hur', 'utamo vita']));
-    expect(loadSpellSlots()).toEqual(['exori', 'utani hur', 'utamo vita']);
-    localStorage.setItem('jamera.spellSlots', '["not a spell","x","y"]');
-    expect(loadSpellSlots()).toEqual([...DEFAULT_SLOTS]);
-    localStorage.setItem('jamera.spellSlots', '{broken');
-    expect(loadSpellSlots()).toEqual([...DEFAULT_SLOTS]);
   });
 });

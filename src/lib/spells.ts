@@ -81,21 +81,3 @@ export const SPELLS: readonly SpellDef[] = spellsOf(resolveClientVersion().profi
 export function spellByWords(words: string): SpellDef | undefined {
   return SPELLS.find((s) => s.words === words);
 }
-
-/** The three touch spells from before touch had the same hotkeys as the controller (#969). They are only read. */
-export const SPELL_SLOT_COUNT = 3;
-export const DEFAULT_SLOTS: readonly string[] = ['exura', 'exura vita', 'utevo lux'];
-const STORAGE_KEY = 'jamera.spellSlots';
-
-export const loadSpellSlots = (): string[] => savedSpellSlots() ?? [...DEFAULT_SLOTS];
-/** The ones a player chose on this device; null when nobody did. */
-export function savedSpellSlots(): string[] | null {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as unknown;
-    if (Array.isArray(raw) && raw.length === SPELL_SLOT_COUNT && raw.every((w) => spellByWords(String(w)))) {
-      return raw.map(String);
-    }
-  } catch { /* Nothing that can be used. */ }
-  return null;
-}
-

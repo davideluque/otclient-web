@@ -1,6 +1,6 @@
 import { isReady, parseHotkey } from '../hotkey';
 import { readHotkeySetting } from '../hotkeyStorage';
-import { loadSpellSlots, SPELLS } from '../spells';
+import { SPELLS } from '../spells';
 import { namedAction } from './actions';
 import { lootButtons, slots, type LootButton } from './mapping';
 
@@ -28,8 +28,8 @@ export function loadBindings(who?: string): string[] {
   try {
     const value = saved(key, who);
     if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) return value.map(validBinding);
-  } catch { /* Use the current touch slots on first use or invalid data. */ }
-  return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(validBinding);
+  } catch { /* Then the ones everybody starts with. */ }
+  return ['exura', 'exura vita', 'utevo lux', 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(validBinding);
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
 export const VOCATION_LEVEL = 8;
@@ -45,10 +45,6 @@ export function hasPresets(who: string): boolean {
 }
 export function hasOwnBindings(who: string): boolean {
   try { return hasPresets(who) || readHotkeySetting(key, who) !== null; } catch { return true; }
-}
-/** Hotkeys of this character, or those this device had before each character had its own. */
-export function hasSavedBindings(who: string): boolean {
-  try { return hasOwnBindings(who) || localStorage.getItem(key) !== null || localStorage.getItem(presetsKey) !== null; } catch { return true; }
 }
 export function saveBindings(value: string[], who?: string): void {
   try { localStorage.setItem(keyOf(key, who), JSON.stringify(value)); } catch { /* In-memory bindings survive this session. */ }

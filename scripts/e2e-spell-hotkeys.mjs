@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
-test('the old touch spells stay on F1, F2 and F3, and the mouse fills an empty one', async ({ page }) => {
+test('the mouse fills an empty hotkey, and its key casts it', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('jamera.spellSlots', JSON.stringify(['exura sio', 'utevo lux', 'exori']));
+    localStorage.setItem('jamera.controllerSpells', JSON.stringify(['', '', '', 'utevo lux', ...Array(20).fill('')]));
   });
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({ body }));
@@ -14,7 +14,6 @@ test('the old touch spells stay on F1, F2 and F3, and the mouse fills an empty o
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
 
-  // The first of them needed a name and never worked: its button is empty.
   const button = name => page.locator('.touch-hotkeys ul.on').getByRole('button',{name});
   await expect(button(/^F2: Light$/)).toBeVisible();
   await button('F1: Empty').click();

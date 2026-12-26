@@ -56,8 +56,6 @@ import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { bindTouchHotkeys, type TouchHotkeysBinding } from './touchHotkeysBinding';
 import { characterHotkeys } from '../gamepad/characterHotkeys';
-import { slotButtons, slotCombo } from '../gamepad/buttonNames';
-import { touchPlace } from '../gamepad/touchNames';
 import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBinding';
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
 import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBinding';
@@ -185,8 +183,6 @@ function tellLevel(): void {
   if (!level) return;
   const text = controller ? controller.level(level) : characterHotkeys.level(level, 'Menu');
   if (text) teardownChat?.showGameMessage('statusSmall', text);
-  const moved = characterHotkeys.keepTouchSpells(slot => controller?.padUsed ? slotCombo(Math.floor(slot / slotButtons.length), slot % slotButtons.length) : touchPlace(slot));
-  if (moved) showPopup(moved, { title: 'Your spells', ms: 12000 });
 }
 function sayPhrase(text: string): void {
   // A phrase can carry a typed /pt verdict; keep it local.

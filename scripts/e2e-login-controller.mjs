@@ -73,6 +73,18 @@ test('controller on the login page: in use before and after a click on Full scre
   expect(await isFull(page)).toBe(true);
 });
 
+test('controller on the login page: after a click that selects nothing, as in Safari', async ({page}) => {
+  await openLogin(page);
+  await firstPress(page,DOWN);
+  await clickFullScreen(page);
+  await page.evaluate(() => document.activeElement.blur());
+  // Only shows where the panel starts: no on-screen keyboard yet.
+  await tap(page,CROSS);
+  await expect(page.locator('.pad-keyboard')).toHaveCount(0);
+  await walkForm(page);
+  expect(await isFull(page)).toBe(true);
+});
+
 test('controller on the login page: switched on after typing with the keyboard', async ({page}) => {
   await openLogin(page);
   await page.getByLabel('Account number',{exact:true}).fill('1');

@@ -479,9 +479,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     owed = null;
     // Only a new press or stick push counts: a held shoulder must not fight the mouse.
     if (pad && padUse.sample(snapshot ? snapshot.pressed : rawPressed(pad), snapshot ? [snapshot.left, snapshot.right] : [])) input.padUsed();
-    // A click leaves its button selected, such as Full screen beside the login. The press that takes over
-    // goes back to the panel and does nothing else, so it cannot press that button again.
-    const wentBack = tookOver && ui !== null && leaveAside(ui);
+    // A click leaves its button selected, such as Full screen beside the login, or in Safari nothing at all.
+    // The press that takes over then goes to where the panel starts and does nothing else, so it cannot press
+    // that button again.
+    const wentBack = tookOver && ui !== null && (leaveAside(ui) || focusStart(ui));
     if (tookOver) dirty = true; // The next frame selects something, if this press did not.
     tookOver = false;
     if (wizard && pad) { wizard.sample(pad, now); return; }

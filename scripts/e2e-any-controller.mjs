@@ -110,7 +110,7 @@ test('a pad pressed on a computer loads controller support with its own button n
 test('a pad that connects without a press (stick drift) loads support but leaves the desktop look', async ({page}) => {
   await page.setViewportSize({width:1920,height:1080});
   await page.addInitScript(fakeController);
-  await page.addInitScript(id => { window.testPad.id = id; }, xbox);
+  await page.addInitScript(id => { window.testPad.id = id; window.testPad.connected = false; }, xbox);
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -119,6 +119,7 @@ test('a pad that connects without a press (stick drift) loads support but leaves
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.hud')).toBeVisible();
   await page.evaluate(() => {
+    window.testPad.connected = true;
     window.testPad.axes[0] = .2; // drift inside the dead zone, no button
     const event = new Event('gamepadconnected');
     Object.defineProperty(event,'gamepad',{value:window.testPad});

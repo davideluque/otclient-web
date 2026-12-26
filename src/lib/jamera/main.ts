@@ -107,6 +107,8 @@ import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } f
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
+import { BAG } from '../gameMenu';
+import '../ui/phone.css';
 
 // Settings → Controller → Button names. The order matches buttonNames.familyChoices.
 const familyChoiceOrder = ['auto', 'playstation', 'xbox', 'nintendo'] as const;
@@ -691,14 +693,14 @@ const login = mountLoginScreen(root, {
         {kind:'action' as const, group:'Troubleshooting', label:'Forget this controller',hint:'Removes everything saved for it.',
           run:()=>controller?.forgetCurrent()},
       ].map(entry => ({...entry, section:'Controller' as const, visible:()=>!!controller?.hasDevice})),
-      // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
+      // The combat bar is hidden on a phone, and while a controller drives the big-screen layout (TV or computer).
       ...[
-        { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style', visible: hidesTouchControls,
+        { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style', visible: () => hidesTouchControls() || !isBigScreen(),
           hint: 'Offensive hits harder, Defensive blocks more.',
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent', visible: hidesTouchControls,
+        { kind: 'toggle' as const, section: 'Combat' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent', visible: () => hidesTouchControls() || !isBigScreen(),
           hint: 'You walk after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
       ],
@@ -714,7 +716,7 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownCombat?.setAttacking(on),
       },
       {
-        kind: 'toggle', section: 'Combat', group: 'Safety', defaultValue: true, label: 'Secure mode', visible: hidesTouchControls,
+        kind: 'toggle', section: 'Combat', group: 'Safety', defaultValue: true, label: 'Secure mode', visible: () => hidesTouchControls() || !isBigScreen(),
         getHint: () => secureModeHint(teardownCombatModes?.modes.state.secure ?? true, client.getProtocol().player.secureSparesPlayers ?? false),
         get: () => teardownCombatModes?.modes.state.secure ?? true,
         set: on => teardownCombatModes?.update({secure:on}),
@@ -789,7 +791,7 @@ const login = mountLoginScreen(root, {
         set: (on) => teardownMinimap?.setVisible(on),
       },
       {
-        kind: 'toggle', section: 'Display', group: 'Map and chat', defaultValue: true, label: 'Keep chat in view', visible: isBigScreen,
+        kind: 'toggle', section: 'Display', group: 'Map and chat', get defaultValue() { return isBigScreen(); }, label: 'Keep chat in view',
         hint: 'Off: the messages fade when nobody talks.',
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
@@ -827,7 +829,7 @@ const login = mountLoginScreen(root, {
     };
     world.onSelfOutfit = noticeOutfit;
     teardownStats = bindStats(client, document.body, [
-      { label: 'Inventory', group: 'character', onSelect: () => { if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle(); } },
+      { label: 'Inventory', group: 'character', icon: BAG, onSelect: () => { if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {

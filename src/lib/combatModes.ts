@@ -55,11 +55,11 @@ function ensureStyles(): void {
     .combat-modes > * + * { margin-top: calc(6*var(--px)); }
     .combat-modes button {
       width: calc(40*var(--px)); height: calc(40*var(--px)); border-radius: 50%;
-      background: rgba(22,22,22,0.9); color: #e0e0e0;
-      border: 2px solid #555; font-size: 1rem;
+      background: var(--gp-raised); color: var(--gp-text);
+      border: 2px solid var(--gp-frame); font-size: 1rem;
       cursor: pointer; touch-action: manipulation; padding: 0;
     }
-    .combat-modes button.on { border-color: #e0e0e0; background: rgba(60,60,60,0.95); }
+    .combat-modes button.on { border-color: var(--gp-selected); background: var(--gp-selected-fill); }
     .combat-modes button:focus-visible { outline: 2px solid #888; outline-offset: 2px; }
   `;
   document.head.appendChild(style);

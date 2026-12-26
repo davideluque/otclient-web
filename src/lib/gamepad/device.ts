@@ -123,7 +123,7 @@ export function saveProfile(id: string, profile: Profile | 'standard'): void {
   try { localStorage.setItem('jamera.pad.' + id, JSON.stringify(profile)); } catch { /* Session profile remains usable. */ }
 }
 
-export function createDevice(onFrame: (pad: Gamepad | null, time: number, switching: boolean) => void,
+export function createDevice(onFrame: (pad: Gamepad | null, time: number, switching: boolean, pads: readonly (Gamepad | null)[]) => void,
   read: () => (Gamepad | null)[] = () => navigator.getGamepads?.() ?? [],
   request = requestAnimationFrame, cancel = cancelAnimationFrame, firstPad?: number) {
   // Gamepad objects may be mutated in place. Remember button levels, never the snapshot.
@@ -166,7 +166,7 @@ export function createDevice(onFrame: (pad: Gamepad | null, time: number, switch
     if (switching) selected = null;
     if (!selected) previous = null;
     else if (!previous) previous = {id:selected.id,index:selected.index};
-    onFrame(selected,now,switching);
+    onFrame(selected,now,switching,pads);
     if (running) raf = request(tick);
   };
   raf = request(tick);

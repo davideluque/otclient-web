@@ -129,8 +129,6 @@ export interface MountedScreen {
   characterSeen(seen: { level?: number; look?: PlayerOutfit }): void;
   /** The controller's button names, or what the corner's buttons say, changed. */
   refresh(): void;
-  /** Something that did not work, in the place of the login's own errors. */
-  tell(text: string): void;
   /** Tears down the screen DOM and disconnects the client. */
   unmount(): void;
 }
@@ -660,7 +658,6 @@ export function mountLoginScreen(root: HTMLElement, opts: MountOptions = {}): Mo
       if (selectedCharacter) rememberPlayed({ name: selectedCharacter.name, world: selectedCharacter.worldName, server: serverName, ...seen });
     },
     refresh() { drawHints(); drawCorner(); settings?.draw(); },
-    tell: text => showError(ui, text),
     unmount() {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);

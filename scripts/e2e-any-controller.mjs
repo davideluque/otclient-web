@@ -6,7 +6,7 @@ const xbox = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0
 
 // #707: no ?gamepad=1 and no ?tv=1. The first button press loads controller
 // support, Xbox names show, and the screen follows the input used last.
-test('a pad pressed on a computer loads controller support with its own button names', async ({page}, info) => {
+test('a pad pressed on a computer loads controller support with its own button names', async ({page}) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const paths = [];
@@ -80,30 +80,13 @@ test('a pad pressed on a computer loads controller support with its own button n
   await expect(page.locator('html.pad-input')).toHaveCount(0);
   await expect(page.locator('html.tv-layout.computer')).toHaveCount(1);
   await expect(page.getByRole('dialog',{name:/Controller disconnected/})).toHaveCount(0);
-  // A note says it, without standing in the way, until the controller is back or a key or click.
+  // A popup says it, and is gone when the controller is back (e2e-controller-popup.mjs).
   const gone = page.getByRole('status').filter({hasText:'Controller disconnected'});
   await expect(gone).toBeVisible();
-  await page.screenshot({path:info.outputPath('pad-gone.png')});
   await page.evaluate(() => { window.testPad.connected = true; });
   await tap(page,1);
   await expect(gone).toHaveCount(0);
   await expect(page.locator('html.pad-input.computer')).toHaveCount(1);
-  await page.evaluate(() => { window.testPad.connected = false; });
-  await expect(gone).toBeVisible();
-  // Escape closes the panel in front, and the note goes with that key as well.
-  await page.evaluate(() => { window.testPad.connected = true; });
-  await tap(page,1); await tap(page,9);
-  await expect(page.locator('.game-menu-pane.open')).toBeVisible();
-  await page.evaluate(() => { window.testPad.connected = false; });
-  await expect(gone).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(gone).toHaveCount(0);
-  await page.evaluate(() => { window.testPad.connected = true; });
-  await tap(page,1);
-  await page.evaluate(() => { window.testPad.connected = false; });
-  await expect(gone).toBeVisible();
-  await page.mouse.click(600,500);
-  await expect(gone).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

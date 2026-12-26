@@ -103,6 +103,7 @@ import {
 } from '../screenLayout';
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
+import { showPopup } from '../ui/popup';
 
 // Settings → Controller → Button names. The order matches buttonNames.familyChoices.
 const familyChoiceOrder = ['auto', 'playstation', 'xbox', 'nintendo'] as const;
@@ -328,7 +329,7 @@ const proxyProbe = createProxyProbe({
 });
 
 const fullScreen = bindFullScreen({
-  refused: text => { if (teardownChat) teardownChat.showGameMessage('consoleOrange', text); else login.tell(text); },
+  refused: text => showPopup(text, { ms: 8000 }),
   ended: text => teardownChat?.showGameMessage('consoleOrange', text), // The login page has the button in view.
   changed: () => login.refresh(),
 });

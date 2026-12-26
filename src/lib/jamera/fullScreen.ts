@@ -1,10 +1,10 @@
 /**
  * Full screen on a computer (#707): the button on the login page and Game
  * menu → Full screen. It stays on until the player switches it off there.
- * Browsers may refuse it when the request comes from a controller button
- * rather than a click or key, so a refusal names the keyboard shortcut.
+ * Browsers want a click or key for it. In Chrome a controller button counts
+ * as well, in Safari it does not: then the player hears what to do instead.
  */
-export const FULL_SCREEN_REFUSED = 'The browser did not allow full screen from here. Click the button with the mouse, or press F11 (Ctrl+Cmd+F on a Mac).';
+export const FULL_SCREEN_REFUSED = 'The browser allows full screen only with mouse or keyboard. Click Full screen with the mouse, or press F11 (Ctrl+Cmd+F on a Mac).';
 export const FULL_SCREEN_ENDED = 'Full screen ended. You can switch it on again in the menu.';
 
 /** Chrome and Edge: a page in full screen may keep Escape, so only holding it leaves. Newer Safari and Firefox take it as an option. */
@@ -47,6 +47,8 @@ export function bindFullScreen(host: FullScreenHost, doc: Document = document,
         void doc.exitFullscreen().catch(() => { leaving = false; });
         return;
       }
+      // It says beforehand that it would refuse. Older ones do not: they are asked.
+      if (navigator.userActivation?.isActive === false) { refused(); return; }
       const plain: FullscreenOptions = { navigationUI: 'hide' }, locked = { ...plain, keyboardLock: 'browser' };
       try { page.requestFullscreen(locked).catch(() => page.requestFullscreen(plain)).catch(refused); } catch { refused(); }
     },

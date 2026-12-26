@@ -147,7 +147,7 @@ describe('Full screen', () => {
       exitFullscreen: () => Promise.resolve().then(() => show(false)),
     });
     const host = { refused: vi.fn(), ended: vi.fn(), changed: vi.fn() }, lock = vi.fn(() => Promise.resolve());
-    return { host, lock, show, screen: bindFullScreen(host, doc, { lock }) };
+    return { host, lock, show, doc, screen: bindFullScreen(host, doc, { lock }) };
   }
   const settle = () => new Promise(done => setTimeout(done));
 
@@ -156,6 +156,25 @@ describe('Full screen', () => {
     screen.toggle();
     await settle();
     expect(host.refused).toHaveBeenCalledWith(FULL_SCREEN_REFUSED);
+  });
+
+  it('does not ask when the browser would refuse: a controller press is no user activation everywhere', async () => {
+    const ask = vi.fn(() => Promise.resolve()), { host, show, screen, doc } = setup(ask), leave = vi.spyOn(doc, 'exitFullscreen');
+    vi.stubGlobal('navigator', { userActivation: { isActive: false } });
+    screen.toggle(); await settle();
+    expect(ask).not.toHaveBeenCalled();
+    expect(host.refused).toHaveBeenCalledTimes(1);
+    // Leaving needs none.
+    show(true);
+    screen.toggle(); await settle();
+    expect(leave).toHaveBeenCalled();
+    expect(screen.on).toBe(false);
+    expect(host.refused).toHaveBeenCalledTimes(1);
+    // Where a press counts, as in Chrome, the controller switches it on.
+    vi.stubGlobal('navigator', { userActivation: { isActive: true } });
+    screen.toggle(); await settle();
+    expect(screen.on).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it('asks again without the keyboard when a browser does not give it', async () => {

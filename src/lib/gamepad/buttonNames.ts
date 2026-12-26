@@ -62,6 +62,17 @@ export function detectFamily(id: string): PadFamily {
   return 'unknown';
 }
 
+/** What a player calls it: Gamepad.id without the browser's additions. It comes from the device, so its length is limited. */
+export function padName(id: string): string {
+  const name = id.replace(/[\s\p{C}]+/gu, ' ')
+    .replace(/^ ?[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '')
+    .replace(/\([^()]*(?:standard gamepad|vendor:)[^()]*\) ?$/i, '')
+    .replace(/extended gamepad ?$/i, '').trim();
+  if (!name || /^xinput$/i.test(name)) return 'Controller'; // Firefox on Windows tells no more than that.
+  const letters = [...name];
+  return letters.length > 70 ? letters.slice(0, 69).join('') + '…' : name;
+}
+
 const choiceKey = 'jamera.controller.buttonNames';
 function loadChoice(): FamilyChoice {
   try {

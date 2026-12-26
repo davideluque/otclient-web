@@ -172,6 +172,10 @@ it('shows the set that is held, and the first one again when L1 or L2 is let go 
 
 it('clears with Square and repeats with Triangle, only where that means something (#966)', () => {
   const t = page();
+  document.querySelector<HTMLElement>('.pad-set')!.focus(); // The mark is on something else of the page.
+  t.press('square'); t.press('triangle');
+  expect(t.change).not.toHaveBeenCalled();
+  spot(0).focus();
   t.press('triangle');
   expect(t.repeatSlots[0]).toBe(true);
   expect(spot(0).getAttribute('aria-label')).toContain('repeats');

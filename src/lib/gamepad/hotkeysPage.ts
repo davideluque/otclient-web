@@ -200,9 +200,15 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     if (options.loot) panel.button('Loot button: ' + options.loot.name(), options.loot.open, side);
     hint();
   }
+  /** The mark is on something else on the page: Square and Triangle must not change the chosen button from there. */
+  const elsewhere = () => {
+    const at = document.activeElement;
+    return !!at && el.contains(at) && !side.contains(at) && !at.classList.contains('pad-spot');
+  };
   const edgeInFocus = () => (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined;
   /** Only what a press does now: a gesture is cleared at its press or its hold. */
   function hint() {
+    if (elsewhere()) { panel.setHints([[['circle'], 'Back'], [['cross'], 'Choose']]); return; }
     const { gesture } = chosen, edge = edgeInFocus();
     const binding = !gesture ? words[index()] : gesture !== 'stick' && edge ? gestures![gesture][edge] : '';
     const hints: Hint[] = [[['l1', 'l2'], 'Hold: other sets'], [['circle'], 'Back'], [['cross'], gesture || binding ? 'Change' : 'Choose']];
@@ -243,8 +249,7 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   }
   function input(event: Event) {
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
-    if (input === 'square') clear();
-    else if (input === 'triangle') repeat();
+    if (input === 'square' || input === 'triangle') { if (!elsewhere()) (input === 'square' ? clear : repeat)(); }
     // Only a pointer on the line of hints gets here with these: the shoulders are held, not pressed (runtime.ts).
     else if (input === 'back') el.querySelector<HTMLElement>('[data-pad-back]')?.click();
     else if (input === 'l1' || input === 'l2') turnTo(chosen.set ^ (input === 'l1' ? 1 : 2));
@@ -256,12 +261,14 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   el.dataset.padLayer = '0'; // What is held now comes with the next frame. With nothing held, the set in view stays.
   el.addEventListener('pad-input', input);
   el.addEventListener('pad-layer', layer);
+  el.addEventListener('focusin', hint);
   draw(true);
   return () => {
     delete el.dataset.padInput;
     delete el.dataset.padLayer;
     el.removeEventListener('pad-input', input);
     el.removeEventListener('pad-layer', layer);
+    el.removeEventListener('focusin', hint);
     page.remove();
   };
 }

@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mountLoginScreen, parseLoginAccount } from '../lib/jamera/loginScreen';
 import { GameClient } from '../lib/net/common/GameClient';
+import { describeClose, type ConnectionFailure } from '../lib/net/common/reconnect';
 import { GAME_NAME } from '../lib/gameName';
 
 describe('parseLoginAccount', () => {
@@ -556,7 +557,7 @@ describe('coming back', () => {
   let mounted: ReturnType<typeof mountLoginScreen>;
   let login: ReturnType<typeof vi.spyOn>;
   let select: ReturnType<typeof vi.spyOn>;
-  let failure: { text: string; refusal?: 'later' | 'blocked' | 'final' } | null;
+  let failure: ConnectionFailure | null;
   const role = (name: string) => root.querySelector<HTMLElement>(`[data-role="${name}"]`)!;
   const field = (name: string) => root.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
   function state(next: string) {
@@ -831,6 +832,26 @@ describe('coming back', () => {
     list('Ada', 'Bo');
     expect(role('characters').hidden).toBe(false);
     expect(role('reconnect-panel').hidden).toBe(true);
+  });
+
+  it.each([0, 1])('leaves a first login turned away at a limit to the player, after %i tries at a server that is off', async (tries) => {
+    mount();
+    field('account').value = '1';
+    field('password').value = 'pw';
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    if (tries) {
+      state('disconnected');
+      vi.advanceTimersByTime(0);
+    }
+    failure = describeClose(1013, 'too many logins, wait a minute')!;
+    // @ts-expect-error reaching into private events
+    mounted.client.events.onLoginError?.(failure.text);
+    state('disconnected');
+    expect(role('reconnect-panel').hidden).toBe(true);
+    expect(root.querySelector('form')!.hidden).toBe(false);
+    expect(role('error').textContent).toBe('Too many logins, wait a minute.');
+    vi.advanceTimersByTime(300_000);
+    expect(login).toHaveBeenCalledTimes(1 + tries);
   });
 
   it('stops trying when the player cancels', async () => {

@@ -106,7 +106,7 @@ describe('too many tries', () => {
   it('shows the wait the proxy names when it turns a login away', async () => {
     const { client, socket } = await refusedLogin(new GameProtocol());
     socket.onclose?.({ code: 1013, reason: 'too many logins, wait a minute' });
-    expect(client.failure).toEqual({ text: 'Too many logins, wait a minute.', refusal: 'later' });
+    expect(client.failure).toEqual({ text: 'Too many logins, wait a minute.', refusal: 'later', turnedAway: true });
   });
 });
 

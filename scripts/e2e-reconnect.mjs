@@ -122,6 +122,22 @@ test('a busy proxy is retried with a countdown and plain words, without storing 
   expect(gate.logins).toBe(before + 1);
 });
 
+test('a first login turned away at a connection limit shows only the reason and waits for the player', async ({page}) => {
+  const gate = await gateLogins(page);
+  gate.mode = LIMIT;
+  await page.goto('/jamera.html?tv=0&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('mock-session-only');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await expect(page.getByText('Too many logins, wait a minute.',{exact:true})).toBeVisible();
+  await page.waitForTimeout(2500);
+  await expect(page.getByText('Cannot reach the server')).toBeHidden();
+  expect(gate.logins).toBe(1);
+  gate.mode = 'pass';
+  await page.getByRole('button',{name:'Log in'}).click();
+  await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
+});
+
 test('a final login refusal stops at the form with the server text', async ({page}) => {
   const gate = await gateLogins(page);
   await enter(page,'46803');

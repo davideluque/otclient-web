@@ -23,6 +23,8 @@ export interface ConnectionFailure {
   readonly text: string;
   /** Set when the server or proxy answered and said no. */
   readonly refusal?: RefusalKind;
+  /** Turned away at a connection limit: a first login waits for the player, a lost game keeps trying. */
+  readonly turnedAway?: true;
 }
 
 /**
@@ -36,7 +38,7 @@ export function describeClose(code: number, reason = ''): ConnectionFailure | nu
     case 1012: return { text: 'The server is restarting.', refusal: 'later' };
     case 1013: return {
       text: reason ? `${reason[0].toUpperCase()}${reason.slice(1)}.` : 'Too many connections to the server right now.',
-      refusal: 'later',
+      refusal: 'later', turnedAway: true,
     };
     default: return null;
   }

@@ -32,4 +32,7 @@ jobs:
         run: sudo ln -s "$(dirname "$(dirname "$(command -v node)")")" /opt/node-24
       - run: scripts/try-hosting.sh dist-server/otclient-web-*.tar.gz
       - if: failure()
-        run: sudo journalctl -u otclient-proxy -u nginx --no-pager | tail -60
+        run: |
+          sudo journalctl -u otclient-proxy -u nginx --no-pager | tail -60
+          sudo tail -n 40 /var/log/nginx/error.log
+          sudo ss -tanp 'sport = :443 or sport = :80'

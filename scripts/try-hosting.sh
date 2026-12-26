@@ -38,7 +38,7 @@ for path in / /jamera.html /assets/860/manifest.json /assets/860/sheet-00000001.
 done
 is '/playtest, which only takes results' "$(code "https://$SITE/playtest")" 403
 is '/icon-180.png' "$(code "https://$SITE/icon-180.png")" 200
-is '/enter/ with a wrong key' "$(code "https://$SITE/enter/0123456789abcdef0123456789abcdef")" 404
+is '/enter/ with a wrong key' "$(code "https://$SITE/enter/$(printf '0%.0s' {1..32})")" 404
 is 'the page over http' "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1/)" 301
 is 'the proxy from outside' "$(ss -Hltn 'sport = :8091' | awk '{print $4}')" 127.0.0.1:8091
 

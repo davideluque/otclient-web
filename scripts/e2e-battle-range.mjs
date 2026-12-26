@@ -63,7 +63,7 @@ test('walking out of sight removes monsters from the open Battle list', async ({
   await page.getByRole('button', {name:'Battle', exact:true}).click();
   const rat = page.locator('.battle-list').getByText('Rat', {exact:true});
   await expect(rat).toBeVisible();
-  await tap(page, 11); // wake the pad before issuing the target command
+  await tap(page, 4); // L1 alone does nothing: wake the pad before issuing the target command
   await tapStick(page, 10);
   await expect.poll(() => page.evaluate(() => window.mockReplies.messages.some(m => m.includes('Target 1073741825')))).toBe(true);
   const beforeWalk = await page.evaluate(() => window.mockReplies.messages.length);

@@ -46,7 +46,7 @@ function setup() {
   const sent: Uint8Array[] = [];
   const client = { getProtocol: () => new GameProtocol(), send: (packet: OutputPacket) => { sent.push(packet.toUint8Array()); return true; } } as unknown as GameClient;
   const control = controller = mountController(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
-  const combat = { targetId: 0, cooldownUntil: () => 0, attackNextMonster: vi.fn(), manaCost: () => 0, cast: vi.fn() };
+  const combat = { targetId: 0, cooldownUntil: () => 0, attackNextMonster: vi.fn(), nextMonster: () => null, manaCost: () => 0, cast: vi.fn() };
   const creatures: WorldCreature[] = [];
   const world = { playerX: 100, playerY: 100, playerZ: 7, selfSteps: 0, playerCreatureId: 1, tileRevision: 0, creatureRevision: 0,
     getCreature: (id: number) => id === 1 ? { id: 1, direction: 1, name: 'Me' } : creatures.find(c => c.id === id), getAllCreatures: () => creatures,

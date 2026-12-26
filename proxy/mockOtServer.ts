@@ -254,9 +254,19 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   }
 
   let worldFixture = false;
+  /** Takes the rat (two tiles south) or the wolf (four) away: with a monster in view, R3 is for fighting. */
+  const gone = new Set<number>();
+  function takeAway(w: FrameWriter, ...south: number[]): FrameWriter {
+    for (const dy of south) if (!gone.has(dy)) {
+      gone.add(dy);
+      const under = dy === 4 && process.env.MOCK_OCCLUSION_FIXTURE === '1' ? 2 : 1; // The wolf has a tall object on its tile.
+      w.u8(0x6c).pos(SPAWN.x, SPAWN.y + dy, SPAWN.z).u8(under);
+    }
+    return w;
+  }
   function placeWorldFixture(loose: boolean): void {
     worldFixture = true;
-    const w = new FrameWriter();
+    const w = takeAway(new FrameWriter(), 2, 4);
     // Protocol76::sendAddTileItem. Client DAT flags determine their stack priority.
     for (const [x,y,id] of [[101,100,108],[99,100,110],[100,101,111],[100,100,loose ? 113 : corpseItem]]) {
       w.u8(0x6a).pos(x,y,7).u16(id);
@@ -269,7 +279,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
   function placeReadFixture(): void {
     readFixture = true;
     berries = 3;
-    send(new FrameWriter().u8(0x6a).pos(101,100,7).u16(115)
+    send(takeAway(new FrameWriter(), 2, 4).u8(0x6a).pos(101,100,7).u16(115)
       .u8(0x6a).pos(100,101,7).u16(116).u8(0x6a).pos(100,101,7).u16(117).u8(berries));
   }
   function lookWorldItem(p: Buffer): void {
@@ -611,7 +621,7 @@ const gameServer = net.createServer({ noDelay: true }, (socket) => {
           break;
         }
         if (text === 'fixture calm') { // Full health, and the rat near the player is gone.
-          send(new FrameWriter().u8(0x8c).u32(0x40000001).u8(0).u8(0x6c).pos(SPAWN.x, SPAWN.y + 2, 7).u8(1)
+          send(takeAway(new FrameWriter().u8(0x8c).u32(0x40000001).u8(0), 2)
             .u8(0xa0).u16(185).u16(185).u16(400).u32(4200).u16(8).u8(50)
             .u16(35).u16(90).u8(2).u8(20).u8(100));
           break;

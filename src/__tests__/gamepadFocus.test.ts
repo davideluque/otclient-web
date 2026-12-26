@@ -32,6 +32,25 @@ it('selects a switch by its whole row, not by the small switch at its end (#894)
   scope.remove();
 });
 
+it('goes down from a wide field to the two buttons side by side below it, not past them (#972)', () => {
+  const scope = document.body.appendChild(document.createElement('section'));
+  scope.innerHTML = '<button>Name</button><div data-pad-together><button>Male</button><button>Female</button></div><button>Send</button>';
+  const [name, male, female, send] = Array.from(scope.querySelectorAll('button'));
+  const place = (el: HTMLElement, left: number, top: number, width: number) => {
+    const rect = { left, top, width, height: 40 } as DOMRect;
+    el.getClientRects = () => [rect] as unknown as DOMRectList;
+    el.getBoundingClientRect = () => rect;
+    el.scrollIntoView = () => {};
+  };
+  place(name, 0, 0, 400); place(male.parentElement!, 0, 50, 400); place(male, 0, 50, 195); place(female, 205, 50, 195); place(send, 0, 100, 400);
+  name.focus();
+  for (const [direction, next] of [[Direction.South, male], [Direction.East, female], [Direction.South, send], [Direction.North, male], [Direction.North, name]] as const) {
+    focusAction(scope, direction);
+    expect(document.activeElement).toBe(next);
+  }
+  scope.remove();
+});
+
 it('does not search rendered chat history for navigation surfaces', async () => {
   const { observeSurfaces } = await import('../lib/gamepad/focus');
   const history = document.createElement('div');

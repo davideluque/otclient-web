@@ -132,7 +132,9 @@ describe('long-press pointer tracking', () => {
       [3699, { id: 3699, attrs: new Map<number, boolean | number>([
         [DatAttr.OnBottom, true], [DatAttr.NotWalkable, true], [DatAttr.NotMoveable, true],
       ]) }],
+      [100, { id: 100, attrs: new Map([[DatAttr.Ground, 150]]) }],
     ]) as never;
+    liveWorld.setDatIndex(datIndex);
     const handle = bindInteractions(client, liveWorld, liveApp, datIndex, opts);
     const touch = (type: string, pointerId: number, clientX: number, clientY: number) =>
       canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId, clientX, clientY, bubbles: true }));

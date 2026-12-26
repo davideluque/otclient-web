@@ -226,20 +226,23 @@ export function bindInteractions(
     };
   }
 
+  /**
+   * The item that lies on top: the newest of those lying loose, which the server lists first,
+   * else the last of what is fixed there.
+   */
   function topStackItemAtTile(
     position: WirePosition,
     accept?: (itemId: number) => boolean,
   ): ThingRef | null {
-    const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile || tile.items.length === 0) return null;
-
-    for (let stackPos = tile.things.length - 1; stackPos >= 0; stackPos--) {
-      const thing = tile.things[stackPos];
-      if (thing.kind === 'item' && (!accept || accept(thing.item.id))) {
-        return { position, thingId: thing.item.id, stackPos };
-      }
+    const things = world.getTile(position.x, position.y, position.z)?.things ?? [];
+    let fixed: ThingRef | null = null;
+    for (const [stackPos, thing] of things.entries()) {
+      if (thing.kind !== 'item' || accept && !accept(thing.item.id)) continue;
+      const found = { position, thingId: thing.item.id, stackPos };
+      if (orderOf(thing.item.id) >= 4) return found;
+      fixed = found;
     }
-    return null;
+    return fixed;
   }
 
   function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number }) | null {
@@ -296,6 +299,13 @@ export function bindInteractions(
   }
 
   function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean): boolean {
+    const tile = world.getTile(position.x, position.y, position.z);
+    // Here the server picks the item itself, and refuses the use when another one is named.
+    const picked = tile && !protocol.actions.usesSentStack ? world.groundUseStackPos(tile, hasServerAction) : null;
+    const thing = picked === null || picked === undefined ? undefined : tile!.things[picked];
+    if (thing?.kind === 'item' && (!accept || accept(thing.item.id))) {
+      return sendUseItem({ position, thingId: thing.item.id, stackPos: picked! });
+    }
     return sendUseItem(topStackItemAtTile(position, accept));
   }
 

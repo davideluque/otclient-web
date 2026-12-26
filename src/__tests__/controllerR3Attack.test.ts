@@ -182,13 +182,83 @@ describe('R3 with a monster and something to use', () => {
     t.end();
   });
 
-  // The owner's rule: with a monster near, R3 attacks. Holding it is the way out, first in the menu.
-  it.each([
-    ['a ladder underfoot', { '0,0': climb }, 'Climb', [100, 100]],
-    ['a ladder underfoot and an NPC in front', { '0,0': climb, '1,0': { creatureId: NPC } }, 'Climb', [100, 100]],
-    ['a closed door in front', { '1,0': door }, 'Open', [101, 100]],
-  ] as const)('attacks beside %s, and holding offers that first', (_, tiles, verb, [x, y]) => {
-    const t = play({ [A]: [-1, 0], [B]: [0, 1] }, tiles as Record<string, Partial<TileActions>>);
+  // The owner's rule: leaving wins, then the fight, then everything else.
+  describe.each([
+    ['on the ladder', { '0,0': climb }, [100, 100]],
+    ['on the ladder with an NPC in front', { '0,0': climb, '1,0': { creatureId: NPC } }, [100, 100]],
+    ['on the ladder with a closed door in front', { '0,0': climb, '1,0': door }, [100, 100]],
+    ['on the ladder with a body in front', { '0,0': climb, '1,0': body }, [100, 100]],
+    ['in front of the ladder', { '1,0': climb }, [101, 100]],
+    ['in front of the ladder, on a body', { '1,0': climb, '0,0': body }, [101, 100]],
+  ] as const)('%s, with monsters around', (_, tiles, [x, y]) => {
+    const start = () => {
+      const t = play({ [A]: [-1, 0], [B]: [0, 1], [C]: [-1, 1] }, tiles as Record<string, Partial<TileActions>>);
+      t.wait(400);
+      return t;
+    };
+    const climbed = (t: ReturnType<typeof play>, times: number) => {
+      expect(t.useTile).toHaveBeenCalledTimes(times);
+      if (times) expect(t.useTile).toHaveBeenLastCalledWith(expect.objectContaining({ x, y }), expect.anything());
+    };
+
+    it('one press leaves, without an attack', () => {
+      const t = start();
+      expect(t.prompt(true)).toBe('R3 · Climb\nHold: more');
+      expect(t.r3()).toBe(0);
+      climbed(t, 1);
+      t.end();
+    });
+
+    it('fights with L3 and leaves with one press of R3 in the middle of it', () => {
+      const t = start(), l3 = () => { t.combat.attackNextMonster(); t.prompt(); return t.combat.targetId; };
+      expect(new Set([l3(), l3(), l3()])).toEqual(new Set([A, B, C]));
+      climbed(t, 0);
+      const target = t.combat.targetId;
+      expect(t.prompt()).toBe('R3 · Climb');
+      expect(t.r3()).toBe(target); // The attack is not what the press ends.
+      climbed(t, 1);
+      t.end();
+    });
+
+    it('leaves also with auto-attack on, and when monsters move or die during the press', () => {
+      const t = start();
+      t.combat.setAttacking(true);
+      t.prompt();
+      t.controls.press();
+      t.move(C, 0, -1); t.kill(A); t.wait(600);
+      t.prompt();
+      t.controls.use();
+      climbed(t, 1);
+      t.end();
+    });
+
+    it('a quick second press does not lead straight back, a later one does', () => {
+      const t = start();
+      t.r3(); t.r3();
+      climbed(t, 1);
+      t.wait(600);
+      t.r3();
+      climbed(t, 2);
+      t.end();
+    });
+
+    it('offers it first when R3 is held', () => {
+      const t = start();
+      t.controls.options();
+      expect(document.activeElement!.textContent).toContain('Climb');
+      t.end();
+    });
+  });
+
+  it('does not climb while a monster stands on the ladder in front, but attacks that', () => {
+    const t = play({ [A]: [1, 0] }, { '1,0': { ...climb, creatureId: A } });
+    expect(t.r3()).toBe(A);
+    expect(t.useTile).not.toHaveBeenCalled();
+    t.end();
+  });
+
+  it('attacks beside a closed door in front, and holding offers that first', () => {
+    const verb = 'Open', [x, y] = [101, 100], t = play({ [A]: [-1, 0], [B]: [0, 1] }, { '1,0': door });
     t.wait(400);
     expect(t.prompt(true)).toBe('R3 · Attack: Rat\nHold: ' + verb);
     const press = () => { t.prompt(); return t.r3(); }; // The line is drawn anew in every frame.
@@ -203,11 +273,8 @@ describe('R3 with a monster and something to use', () => {
     t.end();
   });
 
-  it.each([
-    ['ladder underfoot', { '0,0': climb }, 'Climb'],
-    ['closed door in front', { '1,0': door }, 'Open'],
-  ] as const)('never takes a second quick press as the way out: %s', (_, tiles, verb) => {
-    const t = play({ [A]: [-1, 0], [B]: [0, 6] }, tiles as Record<string, Partial<TileActions>>);
+  it('never opens a closed door with a second quick press', () => {
+    const verb = 'Open', t = play({ [A]: [-1, 0], [B]: [0, 6] }, { '1,0': door });
     t.wait(400);
     t.prompt();
     expect([t.r3(), t.r3()]).toEqual([A, A]);

@@ -76,7 +76,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       lastTileRevision = world.tileRevision; lastCreatureRevision = world.creatureRevision; lastTarget = combat.targetId;
       cached = chooseInteractionTile({x:lastX,y:lastY,z:lastZ}, self.direction, interactions.describeTile,
         // On 7.6 the dead stay on their tile for a moment.
-        {isMonster: id => isMonster(id) && (world.getCreature(id)?.health ?? 1) > 0, isNpc, targetId:combat.targetId});
+        {isMonster: id => isMonster(id) && (world.getCreature(id)?.health ?? 1) > 0, isNpc});
     }
     return cached;
   }
@@ -109,12 +109,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     return attackChoice = { position, tile:interactions.describeTile(position), verb:'Attack', method:'attack', rank:Rank.Attack,
       monsterId:id, npcId:null, hint:{binding:'action:interact',label:'Attack'}, other, key:ATTACK_KEY + id };
   }
-  /** A ladder, a hole or a closed door here. With a monster near only holding R3 leads there, never a short press. */
-  function wayOut(target: InteractionAim): TileChoice | null {
-    if (target.verb === 'Climb' || target.verb === 'Open' && target.tile.use !== 'open') return target;
-    // The ladder you stand on, also when you look at a monster, an NPC or a sign.
-    return target.other?.verb === 'Climb' ? target.other : null;
-  }
+  /** A closed door here. With a monster near only holding R3 opens it, never a short press. */
+  const atDoor = (target: InteractionAim): boolean => target.verb === 'Open' && target.tile.use !== 'open';
   /** While R3 is down the line and the press stay with the monster it named, also when another comes nearer. */
   function heldMonster() {
     if (!armedKey?.startsWith(ATTACK_KEY)) return null;
@@ -122,8 +118,8 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     return monster && monster.id !== combat.targetId && monster.z === world.playerZ && monster.health > 0 && world.canSee(monster) ? monster : null;
   }
   /**
-   * The R3 decision, prompt and press alike. A monster near you that is not
-   * the target yet comes first, then the tile rule, then an NPC that hears you
+   * The R3 decision, prompt and press alike. A way up or down comes first, then
+   * a monster near you that is not the target yet, then the tile rule, then an NPC that hears you
    * even when it is not in front, then a monster further away.
    */
   function decide(): InteractionAim | null {
@@ -133,13 +129,15 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (target.tile.loaded === false) return target;
     const held = heldMonster();
     if (held) return attackIt(held, target);
+    // Leaving wins over any fight. Who wants to stay on the ladder and fight has L3 for that.
+    if (target.verb === 'Climb') return target;
     const nothingBetter = !target.verb || target.rank > Rank.FarAttack || target.monsterId !== null && target.monsterId === combat.targetId;
     const next = combat.nextMonster();
     // One far away can be the next in turn. It never comes before a thing to use, but those near you still do.
     const near = next && next.distance > COMBAT_MONSTER_RANGE && !nothingBetter ? combat.nextMonster(COMBAT_MONSTER_RANGE) : next;
     if (near && near.distance <= COMBAT_MONSTER_RANGE) return attackIt(near, target);
-    // A second, nervous press must not lead out of the fight: with only your target near, a press just keeps the attack.
-    const enemy = wayOut(target) === target ? world.getCreature(combat.targetId) : undefined;
+    // A second, nervous press must not open a door in a fight: with only your target near, a press just keeps the attack.
+    const enemy = atDoor(target) ? world.getCreature(combat.targetId) : undefined;
     if (enemy && isMonster(enemy.id) && enemy.health > 0 && enemy.z === world.playerZ &&
       Math.max(Math.abs(enemy.x - world.playerX), Math.abs(enemy.y - world.playerY)) <= COMBAT_MONSTER_RANGE) return attackIt(enemy, target);
     const npc = fighting ? null : nearby;
@@ -223,9 +221,10 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (expected !== null && expected !== target.key) return '';
     const now = performance.now();
     // One action per quick double press: never open-then-close or eat twice,
-    // even when the next press would land on a different item of food.
+    // even when the next press would land on a different item of food. And never
+    // back to where the monsters are: a ladder often ends beside or on the next.
     if (now - lastAct.at < DOUBLE_PRESS_MS &&
-      (lastAct.key === target.key || lastAct.verb === 'Eat' && target.verb === 'Eat')) return '';
+      (lastAct.key === target.key || (target.verb === 'Eat' || target.verb === 'Climb') && lastAct.verb === target.verb)) return '';
     if (!act(target, talk)) return '';
     lastAct = {key:target.key, verb:target.verb, at:now};
     if (target.verb !== 'Talk') mark(target.position, 1); // The conversation itself shows who was meant.
@@ -306,9 +305,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
         if (current) act(current, talk);
       }});
     }
-    // Next to a monster this menu is the way to a ladder or door: it comes first, and is selected.
-    const out = decide()?.method === 'attack' ? wayOut(target) : null;
-    const at = out ? entries.findIndex(({label}) => label === out.verb || label === out.verb + ' underfoot') : -1;
+    // Next to a monster this menu is the way through a door, and always one up or down: it comes first, and is selected.
+    const out = target.verb === 'Climb' || decide()?.method === 'attack' && atDoor(target);
+    const at = out ? entries.findIndex(({label}) => label === target.verb) : -1;
     if (at > 0) entries.unshift(...entries.splice(at, 1));
     if (!entries.length) return;
     sheet?.close();
@@ -341,7 +340,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
       }
       if (hold) {
         const here = target.method === 'attack' ? aim() : null;
-        const what = !target.verb ? target.hint.label : here && wayOut(here)?.verb || 'more';
+        const what = !target.verb ? target.hint.label : here && atDoor(here) ? 'Open' : 'more';
         // Short only below the press, which names the button.
         lines.push(lines.length && hold === 'Hold ' + press ? 'Hold: ' + what : hold + ' · ' + what);
       }

@@ -114,7 +114,7 @@ function makeTile(position: WirePosition, entries: Entry[]): MapTile {
   return {...position, items: things.flatMap(t => t.kind === 'item' ? [t.item] : []), creatures, things};
 }
 
-function decide(direction: number, front: Entry[], under: Entry[], targetId = 0): InteractionAim & {sent: number[][]; api: ReturnType<typeof bindInteractions>} {
+function decide(direction: number, front: Entry[], under: Entry[]): InteractionAim & {sent: number[][]; api: ReturnType<typeof bindInteractions>} {
   const protocol = new GameProtocol();
   const world = new GameWorld(protocol);
   world.setDatIndex(datIndex);
@@ -132,7 +132,7 @@ function decide(direction: number, front: Entry[], under: Entry[], targetId = 0)
     sceneryIds: new Set(otb.items.filter(i => i.group === OtbGroups.Door).map(i => i.clientId)),
     objectRoles: objectRolesFromOtb(otb),
   });
-  const aim = chooseInteractionTile(self, direction, api.describeTile, {isMonster, isNpc, targetId});
+  const aim = chooseInteractionTile(self, direction, api.describeTile, {isMonster, isNpc});
   return Object.assign(aim, {sent, api});
 }
 
@@ -148,7 +148,6 @@ interface Row {
   thing?: number;
   hint?: string;
   other?: string;
-  targetId?: number;
 }
 const rows: Row[] = [
   {name: 'monster in front', front: [{creature: MONSTER}], verb: 'Attack', where: 'front', method: 'attack'},
@@ -180,22 +179,20 @@ const rows: Row[] = [
   {name: 'item in front, ladder underfoot', front: [SWORD], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER},
   {name: 'item lying on the ladder underfoot', front: [], under: [LADDER, SWORD], verb: 'Climb', where: 'underfoot', thing: LADDER},
   {name: 'corpse lying on the ladder underfoot', front: [], under: [LADDER, CORPSE], verb: 'Climb', where: 'underfoot', thing: LADDER},
-  {name: 'door in front, ladder underfoot', front: [DOOR_CLOSED], under: [LADDER], verb: 'Open', where: 'front', thing: DOOR_CLOSED, other: 'Climb'},
-  {name: 'sign in front, ladder underfoot', front: [SIGN], under: [LADDER], verb: 'Read', where: 'front', other: 'Climb'},
-  {name: 'food in front, ladder underfoot', front: [BERRIES], under: [LADDER], verb: 'Eat', where: 'front', other: 'Climb'},
+  {name: 'door in front, ladder underfoot', front: [DOOR_CLOSED], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER, other: 'Open'},
+  {name: 'sign in front, ladder underfoot', front: [SIGN], under: [LADDER], verb: 'Climb', where: 'underfoot', other: 'Read'},
+  {name: 'food in front, ladder underfoot', front: [BERRIES], under: [LADDER], verb: 'Climb', where: 'underfoot', other: 'Eat'},
   {name: 'wall in front, berries underfoot', front: [WALL], under: [BERRIES], verb: 'Eat', where: 'underfoot', thing: BERRIES, other: 'Look'},
-  {name: 'monster in front, ladder underfoot', front: [{creature: MONSTER}], under: [LADDER], verb: 'Attack', where: 'front', other: 'Climb'},
-  {name: 'monster already the target, ladder underfoot', front: [{creature: MONSTER}], under: [LADDER], verb: 'Climb', where: 'underfoot',
-    targetId: MONSTER, other: 'Attack'},
-  {name: 'another monster is the target', front: [{creature: MONSTER}], under: [LADDER], verb: 'Attack', where: 'front',
-    targetId: 0x40000099, other: 'Climb'},
+  {name: 'monster in front, ladder underfoot', front: [{creature: MONSTER}], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER, other: 'Attack'},
+  {name: 'NPC in front, ladder underfoot', front: [{creature: NPC}], under: [LADDER], verb: 'Climb', where: 'underfoot', thing: LADDER, other: 'Talk'},
+  {name: 'monster on the ladder in front', front: [LADDER, {creature: MONSTER}], verb: 'Attack', where: 'front'},
   {name: 'a player in front is never attacked', front: [{creature: OTHER_PLAYER}], verb: null, where: 'front'},
 ];
 
 describe('the R3 rule (#703)', () => {
   for (const row of rows) {
     it.each(directions)(row.name + ' (facing %d)', direction => {
-      const aim = decide(direction, row.front, row.under ?? [], row.targetId);
+      const aim = decide(direction, row.front, row.under ?? []);
       expect(aim.verb).toBe(row.verb);
       expect(aim.position).toEqual(row.where === 'front' ? facingTile(self, direction) : self);
       if (row.method) expect(aim.method).toBe(row.method);

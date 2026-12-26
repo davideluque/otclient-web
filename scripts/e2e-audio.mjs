@@ -123,10 +123,13 @@ test('the music volume in Settings is the volume of the audio element',async({pa
 test('a browser that waits for a click says so on the login page, and one click starts the music',async({page}) => {
   // The browser of the tests plays without a click. Safari does not, and Chromium only on some computers.
   await page.addInitScript(() => {
+    // Not navigator.userActivation: each look of the test at the page counts as a gesture there.
+    let pressed = false;
+    for (const event of ['pointerup','keydown']) window.addEventListener(event,e => { pressed ||= e.isTrusted; },true);
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function() {
       if (!this.src.startsWith('data:')) window.music = this;
-      return navigator.userActivation.hasBeenActive ? play.call(this) : Promise.reject(new DOMException('Needs a click','NotAllowedError'));
+      return pressed ? play.call(this) : Promise.reject(new DOMException('Needs a click','NotAllowedError'));
     };
   });
   await page.goto('/jamera.html?autologin=0&telemetry=0');

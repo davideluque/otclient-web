@@ -25,6 +25,14 @@ export function loadGestures(classic: boolean): GestureBindings {
   } catch { /* Keep defaults when storage is unavailable. */ }
   return bindings;
 }
+/** Saved for buttons this version does not know, such as a tap on L1 (#811, gone since #987): stays as it was, so a later version can move it. */
+function unknownSaved(classic: boolean): Record<string, unknown> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key(classic)) ?? 'null');
+    if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) return {};
+    return Object.fromEntries(Object.entries(saved).filter(([name]) => !(gestureNames as readonly string[]).includes(name)));
+  } catch { return {}; }
+}
 export function saveGestures(classic: boolean, bindings: GestureBindings): void {
   const defaults = defaultGestures(classic);
   const edits: Partial<Record<Gesture,Partial<GestureBindings[Gesture]>>> = {};
@@ -34,5 +42,5 @@ export function saveGestures(classic: boolean, bindings: GestureBindings): void 
       (edits[name] ??= {})[edge] = bindings[name][edge];
     }
   }
-  try { localStorage.setItem(key(classic), JSON.stringify(edits)); } catch { /* Keep edits in this session. */ }
+  try { localStorage.setItem(key(classic), JSON.stringify({ ...unknownSaved(classic), ...edits })); } catch { /* Keep edits in this session. */ }
 }

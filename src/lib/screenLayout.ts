@@ -1,62 +1,56 @@
 /**
- * The big-screen layout (#707): the TV look, on a TV or on a computer.
- * Kept apart from what only a TV needs (5% margins, standby handling and
- * the LG remote's keys, in tv/). This file holds the saved choices only,
- * so the first load stays small: tv/bigScreen.ts brings the styles when
- * the layout is first wanted.
+ * How large the game is drawn on a computer or phone: one choice, for the
+ * login page and the game. Small is the plain computer layout. Medium and
+ * Large use the big-screen layout of the TV (html.tv-layout). The input in use
+ * never changes it. This file holds the saved choices only, so the first load
+ * stays small: tv/bigScreen.ts brings the styles when they are first wanted.
  */
 import type { Explained, SettingsChoice } from './settingsPane';
 import { DEFAULT_SIZE, HOTKEY_SIZE_K, HOTKEY_SIZE_KEY, HUD_SIZE_K, HUD_SIZE_KEY, parseHudSize } from './hudSize';
 
-export type LayoutChoice = 'auto' | 'big' | 'desktop';
-const LAYOUT_KEY = 'jamera.display.layout';
-const layoutValues: readonly LayoutChoice[] = ['auto', 'big', 'desktop'];
-/** The smallest computer window that switches to the big-screen layout on its own: a small laptop, with the browser's bars. */
-export const BIG_SCREEN_MIN = { width: 960, height: 540 } as const;
+export const INTERFACE_SIZES = ['small', 'medium', 'large'] as const;
+export type InterfaceSize = typeof INTERFACE_SIZES[number];
+const SIZE_KEY = 'jamera.display.size';
+/** The choice before there were three sizes: "TV size: Always" was saved as `big`. */
+const OLD_KEY = 'jamera.display.layout';
+/** From here on a window has room for the controller's own layout (the style sheets use the same numbers). */
+const ROOMY = { width: 900, height: 500 } as const;
 
-export function loadLayoutChoice(): LayoutChoice {
+export function loadInterfaceSize(): InterfaceSize {
   try {
-    const saved = localStorage.getItem(LAYOUT_KEY);
-    if (saved === 'big' || saved === 'desktop') return saved;
+    const saved = INTERFACE_SIZES.find(size => size === localStorage.getItem(SIZE_KEY));
+    if (saved) return saved;
+    if (localStorage.getItem(OLD_KEY) === 'big') return 'large';
   } catch { /* Storage is optional. */ }
-  return 'auto';
+  return 'small';
 }
-export function saveLayoutChoice(choice: LayoutChoice): void {
-  try { localStorage.setItem(LAYOUT_KEY, choice); } catch { /* Session only. */ }
-}
-
-/** Whether a computer window shows the big-screen layout. A TV always does. */
-export function wantsBigScreen(choice: LayoutChoice, padInput: boolean, width: number, height: number): boolean {
-  if (choice !== 'auto') return choice === 'big';
-  return padInput && width >= BIG_SCREEN_MIN.width && height >= BIG_SCREEN_MIN.height;
+export function saveInterfaceSize(size: InterfaceSize): void {
+  try { localStorage.setItem(SIZE_KEY, size); } catch { /* Session only. */ }
 }
 
 export const isBigScreen = (): boolean => document.documentElement.classList.contains('tv-layout');
-/** The big-screen layout with the controller in use hides the touch and combat bars (tv.css). */
-export const hidesTouchControls = (): boolean => isBigScreen() && document.documentElement.classList.contains('pad-input');
+/** A controller in use hides the touch and combat bars, except in a small window (controller.css, tv.css). */
+export const hidesTouchControls = (): boolean => document.documentElement.classList.contains('pad-input')
+  && (isBigScreen() || innerWidth >= ROOMY.width && innerHeight >= ROOMY.height);
 
-/** The switch on the login page. Off stays off, also with a controller; Settings has Automatic. */
-export function toggleTvSize(): void {
-  saveLayoutChoice(isBigScreen() ? 'desktop' : 'big');
-}
-
-/** Settings → Display → TV size, on a computer (#858). */
-export function layoutSetting(changed: (choice: LayoutChoice) => void): Explained<SettingsChoice> {
+/** Settings → Display → Interface size, on a computer. The login page offers the same choice. */
+export function interfaceSizeSetting(get: () => InterfaceSize, set: (size: InterfaceSize) => void): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', group: 'UI size', label: 'TV size', defaultValue: 0,
-    hint: 'Large text and buttons for the sofa. Automatic: only while you use a controller.',
-    options: [{ value: 0, label: 'Automatic' }, { value: 1, label: 'Always' }, { value: 2, label: 'Never' }],
-    get: () => layoutValues.indexOf(loadLayoutChoice()),
-    set(value) {
-      const choice = layoutValues[value] ?? 'auto';
-      saveLayoutChoice(choice);
-      changed(choice);
-    },
+    kind: 'choice', section: 'Display', group: 'UI size', label: 'Interface size', defaultValue: 0,
+    hint: 'How large the text, bars and buttons are. Large is made for the sofa.',
+    options: ['Small', 'Medium', 'Large'].map((label, value) => ({ label, value })),
+    get: () => INTERFACE_SIZES.indexOf(get()),
+    set: value => set(INTERFACE_SIZES[value] ?? 'small'),
   };
 }
 
-/** Text and HUD size in the big-screen layout. Shown only while it is on. */
-export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Explained<SettingsChoice>[] {
+/** Somebody chose one of the finer sizes before: they keep them, and can change them. Everybody else has the one choice. */
+export function hasFinerSizes(): boolean {
+  try { return ['jamera.tv.textSize', HUD_SIZE_KEY, HOTKEY_SIZE_KEY].some(key => localStorage.getItem(key) !== null); } catch { return false; }
+}
+
+/** Text and HUD size in the big-screen layout. */
+export function bigScreenSizeSettings(visible: () => boolean): Explained<SettingsChoice>[] {
   const root = document.documentElement;
   const key = 'jamera.tv.textSize';
   let size = DEFAULT_SIZE, hudSize = DEFAULT_SIZE, hotkeySize = DEFAULT_SIZE;
@@ -66,7 +60,7 @@ export function bigScreenSizeSettings(visible: () => boolean = isBigScreen): Exp
     hotkeySize = parseHudSize(localStorage.getItem(HOTKEY_SIZE_KEY));
   } catch { /* Storage is optional. */ }
   root.dataset.tvTextSize = String(size);
-  // They only take effect under html.tv-layout (tv.css), so setting them is harmless on a desktop.
+  // Text and bars only take effect under html.tv-layout (tv.css), so setting them is harmless on a desktop.
   const applyHud = () => {
     root.style.setProperty('--hud-k', String(HUD_SIZE_K[hudSize]));
     root.style.setProperty('--hotkey-k', String(HOTKEY_SIZE_K[hotkeySize]));

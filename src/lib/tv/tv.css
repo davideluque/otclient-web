@@ -1,6 +1,6 @@
 html.tv-layout {font-size:calc(14px + .55vw);
   --hud-u:max(.6px,var(--gp-u) * var(--hud-k,1.5) / 1.5)}
-/* Touch controls give way only to a controller in use: Big screen on a phone keeps them (#707). */
+/* Touch controls give way only to a controller in use (#707). */
 .tv-layout.pad-input .joystick,.tv-layout.pad-input .spell-bar,.tv-layout.pad-input .chat-open-btn {display:none!important}
 /* Level, life, mana and experience stay in view (#775): over every dimmed screen, and each large panel starts
    below them. --below-status is their lower edge, --panel-room what is left above the bottom margin. */
@@ -45,7 +45,7 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
   top:var(--top)!important;left:auto!important;right:max(var(--game-inset-right),20*var(--gp-u))!important;width:calc(175*var(--gp-u));box-sizing:border-box;
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 290*var(--gp-u)*var(--hotkey-k,1))}
 .tv-layout.no-minimap .battle-list {--map-height:0}
-.tv-layout:not(.pad-playing) .battle-list {right:calc(56px + max(var(--game-inset-right),20*var(--gp-u)))!important}
+.tv-layout:not(.pad-playing) .battle-list,.tv-layout[data-ui-size] .battle-list {right:calc(56px + max(var(--game-inset-right),20*var(--gp-u)))!important}
 /* The largest text and hotkeys, or the readout of frame rate and ping, leave no room under the map: beside it. */
 .tv-layout.metrics-shown .battle-list,
 .tv-layout[data-tv-text-size="3"][data-tv-hotkey-size="3"] .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important}
@@ -56,13 +56,8 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 html.tv-layout[data-tv-text-size="1"] {font-size:calc(12px + .5vw)}
 html.tv-layout[data-tv-text-size="3"] {font-size:calc(17px + .62vw)}
 .tv-modal-open .game-metrics {display:none!important}
-.tv-button-guide {position:fixed;bottom:5vh;left:50%;transform:translateX(-50%);z-index:142;padding:calc(6*var(--gp-u)) calc(16*var(--gp-u));
-  background:var(--gp-surface);border:2px solid var(--gp-frame);border-radius:4px;font-family:var(--gp-font);font-weight:700;pointer-events:none}
-.tv-button-guide .gp-hints {margin:0;visibility:visible}
-.tv-button-guide .gp-hints span {pointer-events:auto}
 .tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}
 
-.tv-modal-open .controller-hud {visibility:hidden}
 
 .tv-layout .quick-chat.landscape {box-sizing:border-box;top:var(--below-status)!important;left:5vw!important;bottom:13vh!important;
   height:auto!important;padding:.5rem;width:48vw;max-width:none}

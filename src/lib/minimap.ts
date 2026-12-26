@@ -68,11 +68,11 @@ function ensureStyles(): void {
       top: max(var(--game-inset-top, 0px), calc(20 * var(--gp-u))); left: auto; right: max(var(--game-inset-right, 0px), calc(20 * var(--gp-u)));
       z-index: 18; overflow: visible; opacity: 1; border: 2px solid var(--gp-frame); border-radius: 3px; box-shadow: 0 0 0 1px var(--gp-outline), var(--gp-shadow);
     }
-    /* Without a controller the menu button has the corner. */
-    html.tv-layout:not(.pad-playing) .minimap { right: calc(56px + max(var(--game-inset-right, 0px), 20 * var(--gp-u))); }
+    /* Without a controller the menu button has the corner. Where that can change, the map stays put. */
+    html.tv-layout:not(.pad-playing) .minimap, html.tv-layout[data-ui-size] .minimap { right: calc(56px + max(var(--game-inset-right, 0px), 20 * var(--gp-u))); }
     /* On a narrow page the bars need the whole width: the map goes under the menu button. */
     @media (max-width: 600px) {
-      html.tv-layout .minimap, html.tv-layout:not(.pad-playing) .minimap { top: calc(56px + var(--game-inset-top, 0px)); right: max(var(--game-inset-right, 0px), 8px); }
+      html.tv-layout .minimap, html.tv-layout:not(.pad-playing) .minimap, html.tv-layout[data-ui-size] .minimap { top: calc(56px + var(--game-inset-top, 0px)); right: max(var(--game-inset-right, 0px), 8px); }
     }
     /* Three pixels a tile on a 1280 wide page. */
     .tv-layout .minimap canvas { width: calc(171 * var(--gp-u)) !important; height: calc(171 * var(--gp-u)) !important; }

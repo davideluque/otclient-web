@@ -93,6 +93,10 @@ export interface InteractionsHandle {
   /** Arm trade mode: the next creature tap offers `from` to that player. */
   armTrade(from: ThingRef): void;
   cancelTrade(): void;
+  /** The other way round: the player is chosen, and the next carried item that is picked goes to them. */
+  armPartner(playerId: number, name: string): void;
+  /** Offers a carried item to the player chosen before; false when nobody is. */
+  offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
   /** Nothing waits for a target any more, whatever it was. */
@@ -174,6 +178,8 @@ export interface InteractionsOptions {
   onManualRoute?: () => void;
   /** Attacks a tapped or clicked monster through the combat binding. Never called for a player or an NPC. */
   onCreatureTap?: (creatureId: number) => void;
+  /** Opens the menu of a player or an NPC that was tapped or clicked. Without it such a tap walks there. */
+  onPerson?: (creatureId: number, press: TileMenuPress) => ActionSheetHandle | null;
   /** Opens the menu of a tile: a finger was held on it, or the right mouse button pressed. */
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
@@ -534,6 +540,15 @@ export function bindInteractions(
     return kind === 'creature' ? creatureAtPointer(clientX, clientY) : useWithCreatureAt(clientX, clientY);
   }
 
+  /** A player or an NPC gets their menu. */
+  function openPerson(press: TileMenuPress): boolean {
+    const id = opts.onPerson ? creatureMeant(press.x, press.y) : null;
+    if (id === null || protocol.creature.isMonsterId(id)) return false;
+    menu?.close();
+    menu = opts.onPerson!(id, press);
+    return true;
+  }
+
   /** Only a monster: a tap or click on a player or an NPC attacks nothing, so the present target stays (#976). */
   function monsterAtPointer(clientX: number, clientY: number): number | null {
     const id = opts.onCreatureTap ? creatureMeant(clientX, clientY) : null;
@@ -708,6 +723,7 @@ export function bindInteractions(
       opts.onCreatureTap?.(monsterId);
       return;
     }
+    if (openPerson({ by: 'finger', x: clientX, y: clientY })) return;
     const floorTarget = datIndex
       ? floorChangeTileAtPointer(world, datIndex, pointed, opts.floorChangeIds)
       : pointed;
@@ -748,7 +764,7 @@ export function bindInteractions(
   // Crosshair (use-with) mode: armed from an action sheet, consumed by
   // the next tap/click. A miss (empty tile) still disarms — the tap was
   // the player's one answer to "on what?".
-  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem };
+  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem } | { kind: 'partner'; playerId: number };
   let armed: Armed | null = null;
   let lastTouchTapAt = 0;
   let hint: HTMLElement | null = null;
@@ -803,6 +819,16 @@ export function bindInteractions(
   const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from }, 'Tap a player to trade…', 'Cancel trade');
   const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
 
+  const armPartner = (playerId: number, name: string): void => arm({ kind: 'partner', playerId }, `Choose an item to trade with ${name}…`, 'Cancel trade');
+
+  function offerItem(from: ThingRef): boolean {
+    if (armed?.kind !== 'partner') return false;
+    const { playerId } = armed;
+    disarm();
+    if (world.getCreature(playerId)) send(protocol.actions.buildRequestTrade(from.position, from.thingId, from.stackPos, playerId));
+    return true;
+  }
+
   /** Is this press for what waits for a target? Once begun like that it stays so: when the thing is gone meanwhile, it does nothing at all. */
   const aiming = (): boolean => armed !== null || pressed?.aiming === true;
 
@@ -814,7 +840,7 @@ export function bindInteractions(
       const { from } = armed, to = worldTileAtPointer(clientX, clientY);
       disarm();
       if ((to.x !== from.position.x || to.y !== from.position.y) && !moveFloorItem(from, to)) tooLate();
-    }
+    } else disarm(); // It waits for an item, not for a place.
   }
 
   function fireTrade(from: ThingRef, clientX: number, clientY: number): void {
@@ -918,6 +944,10 @@ export function bindInteractions(
     if (monsterId !== null) {
       if (firstClick) firstClick.done = true;
       opts.onCreatureTap?.(monsterId);
+      return;
+    }
+    if (!again && openPerson({ by: 'mouse', x: e.clientX, y: e.clientY })) {
+      if (firstClick) firstClick.done = true;
       return;
     }
     // FIXED direct-use objects (ladders, levers, closed doors, harvest
@@ -1142,6 +1172,8 @@ export function bindInteractions(
     armMove,
     cancelArmed: disarm,
     tooLate,
+    armPartner,
+    offerItem,
     destroy: () => {
       disarm();
       menu?.close();

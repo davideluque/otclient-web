@@ -6,6 +6,7 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 |---|---|---|
 | Walk to a place | Tap it, or use the joystick | Click it |
 | Attack a monster | Tap it | Click it |
+| Follow, invite, trade with or write to a player, talk to an NPC | Tap them | Click them |
 | Use a door, a lever, a ladder | Tap it | Click it |
 | Open a body or a bag on the floor | Tap it | Double-click it |
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | Right-click it |

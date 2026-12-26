@@ -15,7 +15,7 @@ async function enterGame(page, tv) {
   await page.getByRole('button',{name:/Trinity/}).click();
   await expect(page.locator('.game-menu-btn')).toBeAttached(); // A pad hides it: Options opens the menu.
 }
-const withPad = ['Character','Inventory','Map','Battle','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
+const withPad = ['Inventory','Map','Character','Battle','Close containers','Chat','VIP','Hotkeys','Settings','Changelog','Log out'];
 
 for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('every entry fits on one TV screen and answers the controller at ' + width, async ({page}, info) => {
@@ -34,7 +34,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(menu).toBeVisible();
     await expect(menu.locator('button:visible')).toHaveText(withPad);
     await expect(menu).not.toContainText('01234567'); // The build is in Settings → Advanced (#908).
-    await expect(focused).toHaveText('Character');
+    await expect(focused).toHaveText('Inventory');
     await expect(menu.locator('.gp-hints')).toHaveText('○Back✕Select');
     await expect(page.locator('.tv-button-guide')).toBeHidden();
     const box = await menu.boundingBox();
@@ -52,6 +52,12 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,9);
     for (const name of withPad.slice(1)) { await tapStick(page,13); await expect(focused).toHaveText(name); }
     await tap(page,1);
+    // Options and then Cross opens the inventory: it is selected when the menu opens (#1004).
+    await tap(page,9); await tap(page,0);
+    await expect(page.locator('.inventory-screen')).toBeVisible();
+    await expect(menu).toBeHidden();
+    await tap(page,1);
+    await expect(page.locator('.inventory-screen')).toHaveCount(0);
     // Character has its own entries. Circle comes back to it, Options closes everything.
     await tap(page,9);
     await select(page,'.game-menu-pane.open','Character');
@@ -79,7 +85,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     const menu = page.locator('.game-menu-pane');
     await page.locator('.game-menu-btn').click();
     await expect(menu.locator('button:visible')).toHaveText(
-      ['Character','Inventory','Map','Battle','Chat','VIP','Touch spells','Settings','Full screen','Changelog','Log out']);
+      ['Inventory','Map','Character','Battle','Chat','VIP','Touch spells','Settings','Full screen','Changelog','Log out']);
     await expect(menu.locator('.gp-hints')).toBeHidden();
     await expect(menu.locator('button:focus')).toHaveCount(0);
     expect(await menu.evaluate((pane, low) => [...pane.querySelectorAll('button')].filter(b => !b.hidden && b.offsetHeight < low).length, width === 1280 ? 34 : 44)).toBe(0); // A finger needs more than a mouse.

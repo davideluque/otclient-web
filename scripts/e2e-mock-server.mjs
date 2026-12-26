@@ -119,7 +119,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
         for (const b of window.jameraChat.manager.speechBubbles) window.__castEcho.bubbles.push(b.text);
       });
     });
-    await page.keyboard.press('F1');
+    await page.keyboard.press('F6');
     await page.waitForFunction(() => window.__castEcho.messages.includes('exura'));
     expect(await page.evaluate(() => window.__castEcho.bubbles.some(t => t.split('\n').includes('exura')))).toBe(true);
     await page.keyboard.press('Enter');

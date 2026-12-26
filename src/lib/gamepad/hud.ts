@@ -3,7 +3,7 @@ import { keyBadge } from '../ui/gamePanel';
 import { createIcon } from '../ui/icon';
 import { parseHotkey } from '../hotkey';
 import { spellIconUrl, spellSymbol } from '../spells';
-import { attackTip, emptySetHint, spellSetsTip } from '../controllerHints';
+import { attackTip, spellSetsTip } from '../controllerHints';
 import { actionIconUrl } from './actionIcons';
 import { namedAction } from './actions';
 import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
@@ -99,13 +99,12 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     return {tag, set};
   });
   const notes = part(el, 'controller-hud-notes', 'div');
-  const empty = part(notes, 'controller-hud-empty', 'p');
   const tip = part(notes, 'controller-hud-tip', 'p');
   tip.setAttribute('role', 'status');
   const prompt = part(notes, 'controller-world-action', 'div');
   // Always in the same corner, away from the chat: what R3 does here.
   const r3 = part(el, 'controller-r3', 'p');
-  empty.hidden = tip.hidden = prompt.hidden = r3.hidden = true;
+  tip.hidden = prompt.hidden = r3.hidden = true;
   parent.appendChild(el);
 
   let family = activeFamily();
@@ -155,7 +154,6 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
       tag.textContent = names[set];
       tag.setAttribute('aria-label', names[set] + ': ' + (setLabels(bindings, set).join(', ') || 'empty'));
     }
-    empty.textContent = emptySetHint(buttonName);
   }
 
   function drawLayer(layer: number) {
@@ -272,16 +270,12 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     if (redrawn) { drawnSets = setKey; drawSets(bindings); }
     const watched = layer === drawnLayer;
     if (layer !== drawnLayer || renamed) { drawnLayer = layer; drawLayer(layer); }
-    let filled = false;
     sets[layer].slots.forEach((slot, i) => {
-      if (slot.words) filled = true;
       cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
       flag(slot.el, 'nomana', !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana);
       flag(slot.el, 'unusable', !!slot.words && state?.usable?.(slot.words) === false);
       flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
     });
-    // A set with nothing in it says where to fill it.
-    if (empty.hidden !== filled) empty.hidden = filled;
     if (tipShown && tip.dataset.family !== family) showTip(tipShown);
   }, destroy: () => el.remove() };
 }

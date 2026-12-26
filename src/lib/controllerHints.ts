@@ -13,11 +13,6 @@ export const stickTargetHint = (on: boolean): string => on
   ? '{r3} targets the next monster, {l3} stops attacking.'
   : '{r3} attacks the nearest monster or uses what is in front of you, {l3} targets the next monster.';
 
-/** A spell set with nothing assigned (#695): where to fill it. */
-export function emptySetHint(name: ButtonName): string {
-  return 'No hotkeys here yet. ' + name('options') + ' → Hotkeys';
-}
-
 /** The one-time tip in the first fight. Null when no button picks the next target. */
 export const attackTip = (next: string | undefined): string | null => next ? (next.startsWith('Hold ') ? '' : 'Press ') + next + ' to attack the nearest monster.' : null;
 

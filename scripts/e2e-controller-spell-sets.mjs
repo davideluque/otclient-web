@@ -61,12 +61,12 @@ for (const [width,height] of [[1280,720],[1920,1080]]) test('spell sets are show
   await expect(tip).toBeHidden();
   await shot('l1-held');
   await press(page,L2);
-  // Both held: six faint rings, and one line that says where to fill them.
+  // Both held: six faint rings, and no words (#948).
   await expect(hud.locator('strong').first()).toHaveText('L1 + L2');
   await expect(tag(1)).toHaveAttribute('data-held','true');
   await expect(tag(2)).toHaveAttribute('data-held','true');
   await expect(hud.locator('ul.on li[data-empty=true]')).toHaveCount(6);
-  await expect(hud.locator('.controller-hud-empty')).toHaveText('No hotkeys here yet. Options → Hotkeys');
+  await expect(hud.locator('.controller-hud-notes > :not([hidden])')).toHaveCount(0);
   await shot('both-held-empty');
   await press(page,L1,false);
   await expect(hud.locator('strong').first()).toHaveText('L2');

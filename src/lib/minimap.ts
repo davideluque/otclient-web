@@ -53,9 +53,9 @@ function ensureStyles(): void {
     }
     .minimap canvas { display: block; width: var(--map); height: var(--map); image-rendering: pixelated; }
     /* A phone switches the map off in the menu: this is too small for a finger. */
-    .minimap .close-btn { display: none; }
-    .tv-layout .minimap .close-btn {
-      display: block; position: absolute; top: 2px; right: 2px;
+    html:not(.tv-layout) .minimap .close-btn { display: none; }
+    .minimap .close-btn {
+      position: absolute; top: 2px; right: 2px;
       background: rgba(22,22,22,0.7); border: none; border-radius: calc(4*var(--px));
       color: #ccc; font-size: 0.75rem; line-height: 1;
       padding: 2px calc(4*var(--px)); cursor: pointer;

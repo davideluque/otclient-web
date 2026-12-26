@@ -110,7 +110,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const chat = page.getByRole('dialog',{name:'Quick chat'});
     await chat.getByRole('textbox',{name:'Chat message'}).fill('fixture inventory');
     await chat.getByRole('button',{name:'Send message'}).click();
-    await page.keyboard.press('Escape');
+    await chat.getByRole('button',{name:'Close chat'}).click(); // Upright it lies over the menu's button.
 
     const press = locator => touch ? locator.tap() : locator.click();
     await press(page.locator('.game-menu-btn'));

@@ -30,7 +30,7 @@ import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
 import { createWalkController } from './walkController';
-import { looksSolid } from '../movement/solidAhead';
+import { createSolidAhead } from '../movement/solidAhead';
 import { draftsFor } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
@@ -1472,6 +1472,9 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     if (settingsPane?.el.classList.contains('open')) return null;
     return joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
   };
+  const ahead = createSolidAhead(() => ({
+    world, dat: assetPipeline.atlas?.datIndex, floorChangeIds: assetPipeline.floorChangeIds ?? undefined, now: performance.now(),
+  }));
   const walker = createWalkController({
     client,
     world,
@@ -1506,9 +1509,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       // The walk ends a tap-to-walk route on the server, drawn or not.
       else leaveRoute(selfPrewalk);
     },
-    solidAhead: to => looksSolid({
-      world, dat: assetPipeline.atlas?.datIndex, floorChangeIds: assetPipeline.floorChangeIds ?? undefined, now: performance.now(),
-    }, to),
+    solidAhead: ahead.solid,
+    onRefused: ahead.refused,
     facing: () => world.getCreature(world.playerCreatureId)?.direction,
     // Paces the first lookahead so a tap is one step (#449).
     stepMs: destination => selfStepMsInto(world, destination, false),

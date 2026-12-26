@@ -1,7 +1,7 @@
 /**
  * Can the client already see that the server will refuse a step onto a tile (#849)?
  *
- * Only what is certain counts: a thing nobody walks through, or a creature that stands there.
+ * Only what is certain counts: a thing nobody walks through, no ground at all, or a creature that stands there.
  * The answer decides what is drawn, never what is asked: the walk still goes to the server,
  * which alone knows. A wrong "solid" costs a late start of one step, never a tile that cannot
  * be entered.
@@ -25,9 +25,42 @@ export function looksSolid({ world, dat, floorChangeIds, now }: SolidAheadView, 
   const tile = dat && world.getTile(to.x, to.y, to.z);
   if (!tile) return false;
   if (tile.items.some(({ id }) => !floorChangeIds?.has(id) && dat.get(id)?.attrs.has(DatAttr.NotWalkable))) return true;
+  // Every server refuses a tile without ground. A hole leads on, and a thing without data may be one.
+  if (!tile.items.some(({ id }) => floorChangeIds?.has(id) || (dat.get(id)?.attrs.has(DatAttr.Ground) ?? true))) return true;
   return tile.creatures.some(({ id }) => {
     if (id === world.playerCreatureId) return false;
     const movedAt = world.getCreature(id)?.lastMoveAt;
     return movedAt === undefined || now - movedAt > ON_THE_MOVE_MS;
   });
+}
+
+export interface SolidAhead {
+  solid(to: { x: number; y: number; z: number }): boolean;
+  /** The server refused a step onto this tile. */
+  refused(to: { x: number; y: number; z: number }): void;
+}
+
+/**
+ * `looksSolid`, and the last tile that the server refused although it looks free: a door for others, the edge of
+ * a protection zone, a creature that has just come. Held on, the steps after the first are not drawn either (#949).
+ * It is forgotten as soon as something changes there, or once the character stands on it.
+ */
+export function createSolidAhead(view: () => SolidAheadView): SolidAhead {
+  let last: { key: string; content: string } | null = null;
+  const keyOf = ({ x, y, z }: { x: number; y: number; z: number }): string => `${x},${y},${z}`;
+  const contentOf = (world: GameWorld, { x, y, z }: { x: number; y: number; z: number }): string => {
+    const tile = world.getTile(x, y, z);
+    return tile ? [...tile.items.map(({ id }) => id), '|', ...tile.creatures.map(({ id }) => id)].join() : '';
+  };
+  return {
+    solid: to => {
+      const now = view();
+      if (last?.key === keyOf(to)) {
+        if (last.content === contentOf(now.world, to)) return true;
+        last = null;
+      }
+      return looksSolid(now, to);
+    },
+    refused: to => { last = { key: keyOf(to), content: contentOf(view().world, to) }; },
+  };
 }

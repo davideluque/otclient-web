@@ -219,6 +219,51 @@ test('a TV has the same setting, on its login page too, and keeps its margins', 
   await expect.poll(() => uiSize(page)).toBe('large');
 });
 
+test('quick chat: its buttons work with a mouse, wide and upright', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await open(page);
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  const quick = page.locator('.quick-chat'), full = page.locator('.full-chat-card');
+  for (const size of [{width:1280,height:720},{width:390,height:844}]) {
+    await page.setViewportSize(size);
+    await page.locator('.chat-open-btn').click();
+    await quick.getByRole('button',{name:'Close chat'}).click();
+    await expect(quick).toBeHidden();
+    await page.locator('.chat-open-btn').click();
+    await quick.getByRole('button',{name:'Trade',exact:true}).click();
+    await expect(quick).toBeVisible();
+    await quick.getByRole('button',{name:'Expand to full chat'}).click();
+    await expect(full).toBeVisible();
+    await full.locator('.full-chat-close').click();
+    await expect(full).toBeHidden();
+    if (await quick.isVisible()) await quick.getByRole('button',{name:'Close chat'}).click();
+  }
+});
+
+for (const [width, height] of [[900,720], [900,500], [1024,576]]) test('Large in a window of ' + width + ' by ' + height + ' keeps the panes off the character and the bars', async ({page}) => {
+  await page.setViewportSize({width,height});
+  await open(page,{'jamera.display.size':'large'});
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  const menu = page.locator('.game-menu-pane');
+  await openMenu(page);
+  await menu.getByRole('button',{name:'Battle',exact:true}).click();
+  await openMenu(page);
+  await menu.getByRole('button',{name:'Character',exact:true}).click();
+  await menu.getByRole('button',{name:'Skills',exact:true}).click();
+  const skills = await page.locator('.skill-pane').boundingBox();
+  expect(skills.x + skills.width).toBeLessThan(width / 2);
+  const battle = await page.locator('.battle-list').boundingBox(), bars = await page.locator('.hud').boundingBox();
+  expect(battle.x).toBeGreaterThan(bars.x + bars.width);
+});
+
 test('music plays from the first press on, and its volume can be heard to change', async ({page}) => {
   await page.addInitScript(() => {
     window.sounds = [];

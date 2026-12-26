@@ -156,7 +156,8 @@ export async function checkLayout(page, info, width, height) {
   await page.getByRole('tab',{name:'Display',exact:true}).click();
   await expect(page.locator('.game-metrics')).toBeHidden();
   await expect(page.getByText('Tap to walk',{exact:true})).toHaveCount(0);
-  await expect(page.getByRole('group',{name:/Interface size|^Text$|Health and mana bars|Hotkey buttons/})).toHaveCount(0); // A TV is always large.
+  await expect(page.getByRole('group',{name:/^Text$|Health and mana bars|Hotkey buttons/})).toHaveCount(0); // One size for everything.
+  await expect(page.getByRole('group',{name:'Interface size'}).getByRole('button',{name:'Medium',includeHidden:true})).toHaveAttribute('aria-pressed','true');
   const daylight = page.getByRole('group',{name:'Day and night',exact:true});
   const follow = daylight.getByRole('button',{name:'Follow the game',includeHidden:true}), fixed = daylight.getByRole('button',{name:'Fixed',includeHidden:true});
   await follow.focus();
@@ -171,7 +172,6 @@ export async function checkLayout(page, info, width, height) {
   await expect(follow).toHaveAttribute('aria-pressed','true');
   await expect(follow).toBeFocused();
   await safe(page.locator('.settings-panel'));
-  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowDown');
   await safe(page.locator(':focus'));
   await shot('settings');

@@ -13,12 +13,13 @@
 }
 /* The arrangement of the TV, also on a computer. One factor (--size) for everything on the screen: Settings → Interface size.
    Medium is the base. Panels and their text also grow with the page (--gp-u); buttons for a finger or the mouse, lists and gaps
-   do not (--px). In a narrow window the text stops shrinking, and in a low one nothing grows past the room there is. */
+   do not (--px). No window has to hold more than Large does at 1280 by 720: in a smaller one all of it
+   shrinks together. */
 html.tv-layout {
   --size:1;
-  --px:calc(1px*var(--size));
+  --px:min(1px*var(--size),100vw / 1024,100vh / 576);
   --readable:11px; /* No text gets smaller than this: it is the smallest of Medium at 1280 by 720. */
-  --gp-u:min(var(--size)*max(100vw / 1420,.89px),100vh / 620);
+  --gp-u:min(var(--size)*max(100vw / 1420,.89px),100vw / 1136,100vh / 620);
   --glance-left:max(var(--game-inset-left,0px),20*var(--gp-u));
   --glance-width:min(50vw,410*var(--gp-u));
 }

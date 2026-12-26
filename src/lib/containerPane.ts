@@ -64,7 +64,7 @@ function ensureStyles(): void {
       width: calc(26*var(--px)); height: calc(26*var(--px)); padding: 0; cursor: pointer;
     }
     .container-pane .grid {
-      display: grid; grid-template-columns: repeat(${GRID_COLUMNS}, 46px);
+      display: grid; grid-template-columns: repeat(${GRID_COLUMNS}, calc(46*var(--px)));
       grid-auto-rows: calc(46*var(--px)); gap: calc(4*var(--px));
     }
     .container-pane .cell {

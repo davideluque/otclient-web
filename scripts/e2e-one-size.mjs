@@ -59,8 +59,8 @@ const measure = page => page.evaluate(() => {
     if (text) parts[name + ' text'] = parseFloat(css.fontSize) / unit;
     if (text && parseFloat(css.fontSize) <= 11) floor.push(name + ' text');
     if (text && parseFloat(css.fontSize) < 11) throw Error(name + ' cannot be read: ' + css.fontSize);
-    if (el.matches('button,input,canvas,svg,img,[role=button],.hud-bar,.gp-key,li[data-key]')) parts[name + ' height'] = box.height / unit;
-    if (el.matches('.minimap,.hud-bar,.hud-level,canvas,.battle-list,.skill-pane,.inventory-pane,.container-pane,li[data-key]')) parts[name + ' width'] = box.width / unit;
+    if (el.matches('button,input,canvas,svg,img,[role=button],.cell,.hud-bar,.gp-key,li[data-key]')) parts[name + ' height'] = box.height / unit;
+    if (el.matches('.minimap,.hud-bar,.hud-level,canvas,.battle-list,.skill-pane,.inventory-pane,.container-pane,.cell,li[data-key]')) parts[name + ' width'] = box.width / unit;
   }
   return {unit, parts, floor};
 });
@@ -127,6 +127,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       ['shop','.shop-pane',() => fixture('shop')],
       ['trade','.trade-pane',() => fixture('trade')],
       ['letter','.text-window .card',() => fixture('letter')],
+      ['container','.container-pane',() => fixture('container')],
     ];
     for (const [name, selector, show] of panes) {
       await show();

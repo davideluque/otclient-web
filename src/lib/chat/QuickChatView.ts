@@ -356,9 +356,8 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     head.setPointerCapture(e.pointerId);
   });
   head.addEventListener('pointerup', (e) => {
-    if (head.hasPointerCapture(e.pointerId)) {
-      head.releasePointerCapture(e.pointerId);
-    }
+    if (!head.hasPointerCapture(e.pointerId)) return; // A button was pressed: no swipe.
+    head.releasePointerCapture(e.pointerId);
     if (e.clientY - swipeStartY > 48 && !isLandscapeLayout()) {
       opts.onClose();
     }

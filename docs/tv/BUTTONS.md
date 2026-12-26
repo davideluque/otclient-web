@@ -15,9 +15,8 @@ PlayStation names; other controllers use the button in the same place. Details a
 | R3 | On a ladder, or in front of one: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. Without a monster near: use, open or talk to what is in front of you, or attack one further away when there is nothing | Everything you can do on that tile. Next to a monster only this opens a closed door, and that comes first there |
 | Touchpad | Inventory | Large map |
 | L2 + Create, or L1 + touchpad | Next preset of hotkeys | – |
-| L1 + L3 | Inventory | – |
 | Create | Chat | Quick phrases |
-| L1 + Create | Hotkeys | – |
+| L1 + Create | Inventory | – |
 | Options | Game menu | – |
 | Left stick or D-pad | Walk | Keep walking |
 | Right stick | Turn | – |

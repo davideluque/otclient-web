@@ -268,10 +268,10 @@ describe('the one-time spell sets tip', () => {
     expect(box.hidden).toBe(true);
     hud.tip(true);
     expect(box.hidden).toBe(false);
-    expect(box.textContent).toBe('Hold L1, L2 or both for more hotkeys. L1 + Create shows all of them.');
+    expect(box.textContent).toBe('Hold L1, L2 or both for more hotkeys. Menu → Hotkeys shows them all.');
     setDetectedPad(XBOX);
     hud.update(0, words, () => 0, 1);
-    expect(box.textContent).toBe('Hold LB, LT or both for more hotkeys. LB + View shows all of them.');
+    expect(box.textContent).toBe('Hold LB, LT or both for more hotkeys. Menu → Hotkeys shows them all.');
     hud.tip(false);
     expect(box.hidden).toBe(true);
     hud.destroy();
@@ -282,11 +282,11 @@ describe('the one-time spell sets tip', () => {
     const hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures));
     const box = hud.el.querySelector('.controller-hud-tip')!;
     gestures.l1Create.press = 'action:inventory';
-    gestures.l1R3.press = 'action:controls';
+    gestures.l2Create.press = 'action:controls';
     hud.tip(true);
-    expect(box.textContent).toContain('L1 + R3 shows all of them.');
+    expect(box.textContent).toContain('L2 + Create shows all of them.');
     hud.tip(false);
-    gestures.l1R3.press = '';
+    gestures.l2Create.press = '';
     gestures.r3.hold = 'action:controls';
     hud.tip(true);
     expect(box.textContent).toContain('Hold R3 for all of them.');

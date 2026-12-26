@@ -23,13 +23,12 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | ✕ | A | Take the loot after a fight, select in a menu |
 | ○ | B | Back, close |
 | R3 (press the right stick) | RS | Attack the nearest monster, again for the next one. With no monster near: use, talk or open what is in front of you |
-| Touchpad, or L1 + L3 | LB + LS | Inventory |
+| Touchpad, or L1 + Create | LB + View | Inventory |
 | L2 + Create, or L1 + touchpad | LT + View | Next preset of hotkeys |
 | Create | View | Chat. Hold it for quick phrases |
 | Options | Menu | Game menu |
-| L1 + Create | LB + View | **Hotkeys**: a picture of all buttons, and what they do |
 
-During play ✕, ○, □, △, R1 and R2 are your hotkeys. Choose them in the menu under **Hotkeys**.
+During play ✕, ○, □, △, R1 and R2 are your hotkeys. Choose them in the menu under **Hotkeys**, with a picture of all buttons.
 
 ## If something does not work
 
@@ -65,13 +64,12 @@ Necesitas un ordenador con un navegador (Chrome, Edge, Firefox o Safari) y un ma
 | ✕ | A | Recoger el botín después de una pelea, elegir en un menú |
 | ○ | B | Volver, cerrar |
 | R3 (pulsar el stick derecho) | RS | Atacar al monstruo más cercano; otra vez, al siguiente. Sin monstruos cerca: usar, hablar o abrir lo que tienes delante |
-| Panel táctil, o L1 + L3 | LB + LS | Inventario |
+| Panel táctil, o L1 + Create | LB + View | Inventario |
 | L2 + Create, o L1 + panel táctil | LT + View | Siguiente grupo de teclas rápidas |
 | Create | View | Chat. Mantenlo pulsado para las frases rápidas |
 | Options | Menu | Menú del juego |
-| L1 + Create | LB + View | **Hotkeys**: un dibujo con todos los botones y lo que hacen |
 
-Mientras juegas, ✕, ○, □, △, R1 y R2 son tus teclas rápidas. Elígelas en el menú, en **Hotkeys**.
+Mientras juegas, ✕, ○, □, △, R1 y R2 son tus teclas rápidas. Elígelas en el menú, en **Hotkeys**, con un dibujo de todos los botones.
 
 ## Si algo no funciona
 

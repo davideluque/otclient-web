@@ -30,8 +30,7 @@ export const stickDirections = ['stickNorth', 'stickEast', 'stickSouth', 'stickW
 /** With L1 or L2 held these do something of their own. The sticks do the same in every set. */
 const ofSet = (set: number): { button: Button; gesture: Gesture }[] => set === 0
   ? [{ button: 'create', gesture: 'create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'touchpad' as const }] : [], { button: 'l3', gesture: 'l3' }, { button: 'r3', gesture: 'r3' }]
-  : set === 1 ? [{ button: 'create', gesture: 'l1Create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'l1Touchpad' as const }] : [],
-    { button: 'l3', gesture: 'l1L3' }, { button: 'r3', gesture: 'l1R3' }]
+  : set === 1 ? [{ button: 'create', gesture: 'l1Create' }, ...hasTouchpad() ? [{ button: 'touchpad' as const, gesture: 'l1Touchpad' as const }] : []]
   : set === 2 ? [{ button: 'create', gesture: 'l2Create' }] : [];
 
 /** Can repeat while the button is held. */

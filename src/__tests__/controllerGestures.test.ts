@@ -69,10 +69,10 @@ it('fires right stick actions once per cardinal change, and requires release aft
 it('supports the optional touchpad and L1 chords without an extra unmodified press', () => {
   const {bindings,frame} = driver();
   bindings.touchpad = {press:'exura', hold:''};
-  bindings.l1L3.press = 'utani hur';
+  bindings.l1Create.press = 'utani hur';
   expect(frame(0,['touchpad'])).toEqual(['exura']);
-  expect(frame(100,['l1','l3'])).toEqual(['utani hur']);
-  expect(frame(150,['l3'])).toEqual([]);
+  expect(frame(100,['l1','create'])).toEqual(['utani hur']);
+  expect(frame(150,['create'])).toEqual([]);
   expect(frame(200)).toEqual([]);
 });
 
@@ -100,8 +100,8 @@ it('The R3-picks-the-target layout preserves targeting on modifier layers and st
 
 it('releases a short chord exactly once when its modifier and click lift together', () => {
   const {bindings, frame} = driver();
-  bindings.l1L3 = { press: 'action:stop', hold: 'exura' };
-  expect(frame(0, ['l1','l3'])).toEqual([]);
+  bindings.l1Create = { press: 'action:stop', hold: 'exura' };
+  expect(frame(0, ['l1','create'])).toEqual([]);
   expect(frame(100)).toEqual(['action:stop']);
   expect(frame(200)).toEqual([]);
 });

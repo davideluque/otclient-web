@@ -23,7 +23,7 @@ export interface NpcShopHost {
   hasOpened(name: string): boolean;
   close(): void;
 }
-import { gestureBinding, gestureLabel, gestureNames, gestureThere } from './gestures';
+import { gestureBinding, gestureKey, gestureLabel, gestureNames, gestureThere } from './gestures';
 import { activeFamily, buttonName, familyChoice, layerButtons, onFamilyChange, setDetectedPad, setFamilyChoice, slotButtons, slotNames } from './buttonNames';
 import { buttons, idle, mapFrame, STICK_REST, type Button, type LootButton, type LootPad } from './mapping';
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
@@ -181,8 +181,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   /** The press that opened the inventory also closes it: the world's gestures rest while a panel is open. */
   function inventoryPressed(now: ReadonlySet<string>, before: ReadonlySet<string>): boolean {
     const l1 = now.has('l1');
-    return (['touchpad', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
-      && gestures[button === 'touchpad' ? l1 ? 'l1Touchpad' : button : button === 'l3' ? l1 ? 'l1L3' : 'l3' : l1 ? 'l1R3' : 'r3'].press === 'action:inventory');
+    return (['touchpad', 'create', 'l3', 'r3'] as const).some(button => now.has(button) && !before.has(button)
+      && gestures[gestureKey(button, l1, now.has('l2'))].press === 'action:inventory');
   }
   function showInventory(start?: StartAt) {
     if (inventory) { inventory.close(); return; }
@@ -608,7 +608,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     } else heldPanelButton = null;
     if (keyboardFrame(ui, next.pressed, now)) { state = next; return; }
     // A tap fires on release; the decision it carries out is the one shown when R3 went down.
-    if (next.pressed.has('r3') && !state.pressed.has('r3') && !next.pressed.has('l1') && !ui && gestures.r3.press === 'action:interact') worldActions?.press();
+    if (next.pressed.has('r3') && !state.pressed.has('r3') && !ui && gestures.r3.press === 'action:interact') worldActions?.press();
     // Where R3 opened the panel (`data-pad-r3`), a new press of it also confirms, but not while the stick is used.
     const confirms = ui?.dataset.padR3 !== undefined && next.pressed.has('r3') && !state.pressed.has('r3')
       && state.connected && snapshot !== null && Math.hypot(...snapshot.right) < STICK_REST;

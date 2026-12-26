@@ -255,6 +255,17 @@ export function focusStart(scope: HTMLElement): void {
   const start = scope.querySelector<HTMLElement>('[data-pad-start]');
   if (start && visible(start)) focusFromPad(scope, start);
 }
+/** Back from the buttons beside a panel to where the panel starts. False when nothing beside it was selected. */
+export function leaveAside(scope: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (!active?.closest('[data-pad-aside]') || !scope.contains(active)) return false;
+  const inside = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(el => !el.closest('[data-pad-aside]') && visible(el));
+  const start = inside.find(el => el.matches('[data-pad-start]')) ?? inside[0];
+  if (!start) return false;
+  focusFromPad(scope, start);
+  follow(start);
+  return true;
+}
 export function focusAction(scope: HTMLElement, action: 'activate' | Direction, fromPad = true, repeat = false): void {
   if (padInputTo(scope, action === 'activate' ? action : (['up','right','down','left'] as const)[action], repeat, !fromPad)) return;
   const items = Array.from(scope.querySelectorAll<HTMLElement>(selectable)).filter(visible);
@@ -292,6 +303,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
       return;
     }
     // What stands beside a panel is reached sideways: down from its last row must not leave it.
+    // Up and down lead back into the panel, so nobody gets stuck there after a click.
     const aside = item?.closest('[data-pad-aside]') ?? null;
     const near = vertical ? items.filter(other => (other.closest('[data-pad-aside]') ?? null) === aside) : items;
     const at = item ? near.indexOf(item) : -1, next = neighbour(near.map(item => rowOf(item).getBoundingClientRect()), at, action);
@@ -304,6 +316,7 @@ export function focusAction(scope: HTMLElement, action: 'activate' | Direction, 
       follow(beyond);
       return;
     }
+    if (aside && vertical && next === at && !item?.matches('[data-pad-below]') && leaveAside(scope)) return;
     if (vertical && (next === at || near.length === 1) && scrollText(scope, action === Direction.South ? 1 : -1)) return;
     if (fromPad) focusFromPad(scope, near[next]); else near[next].focus();
     follow(near[next]);

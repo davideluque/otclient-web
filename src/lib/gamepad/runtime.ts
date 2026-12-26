@@ -250,7 +250,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   };
   function interactionLabel(layer: number, binding: string) {
     for (const name of gestureNames) {
-      if (!gestureThere(name, (layer & 1) !== 0)) continue;
+      if (!gestureThere(name, (layer & 1) !== 0, (layer & 2) !== 0)) continue;
       if (gestures[name].press === binding) return gestureLabel(name);
       if (gestures[name].hold === binding) return 'Hold ' + gestureLabel(name);
     }

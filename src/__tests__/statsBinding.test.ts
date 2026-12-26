@@ -73,6 +73,16 @@ describe('bindStats', () => {
     expect(pane.style.display).not.toBe('none');
   });
 
+  it.each([true, false])('puts Inventory and Map before Character in the menu, quest log: %s (#1004)', quests => {
+    const { client } = makeClient();
+    const item = (label: string, visible = true) => ({ label, group: 'character', visible: () => visible });
+    const binding = bindStats(client, document.body, [item('Inventory'), item('Map'), item('Quest log', quests), { label: 'Battle' }]);
+    document.querySelector<HTMLButtonElement>('.game-menu-btn')!.click();
+    const shown = [...document.querySelectorAll<HTMLButtonElement>('.game-menu-pane .game-menu-list button')].filter(b => !b.hidden).map(b => b.textContent);
+    expect(shown).toEqual(['Inventory', 'Map', 'Character', ...quests ? ['Quest log'] : [], 'Battle']);
+    binding.destroy();
+  });
+
   it('destroy removes HUD, pane, and menu', () => {
     const { client, dispatcher } = makeClient();
     const binding = bindStats(client);

@@ -6,8 +6,9 @@
 #   scripts/try-hosting.sh PACKAGE.tar.gz
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || { echo 'Only for a clean machine of GitHub.' >&2; exit 1; }
-PACKAGE=$(realpath "$1") SUM=$(sha256sum <"$1" | cut -d' ' -f1) SITE=play.test PASSWORD=only-for-this-test
-WORK=$(mktemp -d)
+WORK=$(mktemp -d -p /var/tmp)
+cp "$1" "$WORK/package.tar.gz"
+PACKAGE=$WORK/package.tar.gz SUM=$(sha256sum <"$1" | cut -d' ' -f1) SITE=play.test PASSWORD=only-for-this-test
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
 is() { [[ $2 == "$3" ]] || fail "$1: $2, expected $3"; printf 'ok  %s: %s\n' "$1" "$2"; }

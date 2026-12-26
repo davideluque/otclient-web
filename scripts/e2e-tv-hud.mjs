@@ -241,6 +241,7 @@ test('a phone with a pad shows every spell button and the notes, wide and tall',
 });
 
 test('mouse play keeps the menu button and the small minimap at the left', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.display.size','small'));
   await enter(page,1280,720,'tv=0');
   await expect(page.locator('html.tv-layout')).toHaveCount(0);
   await expect(page.locator('.game-menu-btn')).toBeVisible();

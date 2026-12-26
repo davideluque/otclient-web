@@ -159,14 +159,41 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
         await page.locator('.game-menu-pane').getByRole('button',{name:label,exact:true}).evaluate(el => el.click());
       }
     };
-    for (const [name, selector, entry] of [['menu','.game-menu-pane'],['inventory','.inventory-screen','Inventory'],['hotkeys','[data-pad-dialog]','Hotkeys'],['settings','.settings-panel','Settings'],['chat','.full-chat-card','Chat'],['outfit','.outfit-dialog','Outfit']]) {
+    for (const [name, selector, entry] of [['menu','.game-menu-pane'],['inventory','.inventory-screen','Inventory'],['settings','.settings-panel','Settings'],['chat','.full-chat-card','Chat'],['outfit','.outfit-dialog','Outfit']]) {
       if (entry) await menu(entry); else await tap(page,OPTIONS);
       await expect(page.locator(selector).first(), name).toBeVisible();
       await compare(page,name,shot);
       for (let i = 0; i < 3 && await page.locator(selector).first().isVisible(); i++) await tap(page,CIRCLE);
       await expect(page.locator(selector).first(), name).toBeHidden();
     }
+    await menu('Hotkeys');
+    await expect(page.locator('.pad-hotkeys')).toBeVisible();
+    await fits(page,'.pad-hotkeys',shot);
+    await tap(page,CIRCLE);
+    await expect(page.locator('.pad-hotkeys')).toBeHidden();
   });
+}
+
+/** The picture of the controller needs the whole screen, so Large cannot make all of it larger: it has to fit, with no text smaller than in Medium. */
+async function fits(page, selector, shot) {
+  let before = 0;
+  for (const size of SIZES) {
+    await choose(page,size);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const got = await page.locator(selector).evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const outside = [...el.querySelectorAll('.pad-spot,.pad-set,.pad-side button,.gp-hints .gp-key')].filter(part => {
+        const at = part.getBoundingClientRect();
+        return at.left < box.left - 1 || at.right > box.right + 1 || at.top < box.top - 1 || at.bottom > box.bottom + 1;
+      }).map(part => part.getAttribute('aria-label') || part.textContent);
+      return {outside, scrolls: el.scrollHeight > el.clientHeight + 1, inView: box.top >= innerHeight * .05 - 1 && box.bottom <= innerHeight * .95 + 1 && box.left >= innerWidth * .05 - 1 && box.right <= innerWidth * .95 + 1,
+        text: Math.min(...[...el.querySelectorAll('.pad-spot-text > *')].map(part => parseFloat(getComputedStyle(part).fontSize)))};
+    });
+    await shot?.('hotkeys-' + size);
+    expect(got, size).toMatchObject({outside:[], scrolls:false, inView:true});
+    expect(got.text, size).toBeGreaterThanOrEqual(Math.max(11, before - .5));
+    before = got.text;
+  }
 }
 
 test('what was saved for the old sizes changes nothing, on a computer and on a TV', async ({browser}) => {

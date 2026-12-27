@@ -58,7 +58,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     };
 
     await open('Other player');
-    await expect(sheet.locator('button')).toHaveText(['Follow','Invite to party','Trade…','Message','Look','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(['Follow','Invite to party','Trade…','Message','Attack','Look','Cancel']);
     await choose('Follow');
     await expect.poll(() => packets('follow').map(message => message.readUInt32LE(3))).toContain(FRIEND);
 

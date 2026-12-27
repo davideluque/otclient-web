@@ -51,6 +51,9 @@
 .controller-hud li[data-empty=true] { opacity:.5 }
 .controller-hud li[data-empty=true] .pad-ring { background:rgba(11,7,5,.35); border-color:#d8cbb0 !important; box-shadow:none }
 
+/* The Battle list has this button now: a press does not cast. */
+.controller-hud li[data-taken=true] { opacity:.35 }
+
 .controller-hud li[data-nomana=true] .pad-shade, .controller-hud li[data-unusable=true] .pad-shade { opacity:1 }
 .controller-hud li[data-nomana=true] .pad-ring, .controller-hud li[data-cooling=true] .pad-ring { border-color:#6f6555 !important }
 /* Wholly inside its own icon, in the corner its button symbol leaves free. */

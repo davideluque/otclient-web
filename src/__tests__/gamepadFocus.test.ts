@@ -100,7 +100,7 @@ it('a pointer finishes the text keyboard with its keys', () => {
 
 it('drops the hints of buttons that a newly used pad does not have', async () => {
   const panel = dialog('Phrase', [[['square'],'Delete'], [['circle'],'Cancel']]);
-  const labels = () => [...panel.el.querySelectorAll('.gp-hints > span')].map(el => el.textContent).filter(Boolean);
+  const labels = () => [...panel.el.querySelectorAll('.gp-hint > :not(.gp-key)')].map(el => el.textContent).filter(Boolean);
   expect(labels()).toContain('Delete');
   setMissingButtons(['square']);
   await Promise.resolve();

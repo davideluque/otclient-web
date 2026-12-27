@@ -47,7 +47,7 @@ export function defaultGestures(classic: boolean): GestureBindings {
     result.r3.press = 'action:next';
     result.l3.press = 'action:stop';
   } else {
-    result.r3 = {press:'action:interact', hold:'action:tile-options'};
+    result.r3 = {press:'action:interact', hold:'action:battle'};
     result.l3 = {press:'action:next', hold:'action:stop'};
   }
   return result;

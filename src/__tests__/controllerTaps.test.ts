@@ -90,7 +90,7 @@ it('does the same with both sticks pressed while a set is held (#966)', () => {
     step(20, [...held, 'r3']);
     expect(step(60, held)).toEqual(['interact']);
     step(70, [...held, 'r3']); step(500, [...held, 'r3']);
-    expect(step(580, [...held, 'r3'])).toEqual(['tile-options']);
+    expect(step(580, [...held, 'r3'])).toEqual(['battle']);
     step(600, held);
     step(610, [...held, 'l3']);
     expect(step(650, held)).toEqual(['next']);

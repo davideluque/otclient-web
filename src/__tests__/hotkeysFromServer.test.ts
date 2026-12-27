@@ -63,7 +63,7 @@ it('shows the hotkeys and buttons that the server has, also on a device that nev
   const { characterHotkeys } = await import('../lib/gamepad/characterHotkeys');
   const { loadVocation, saveVocation, vocationTold } = await import('../lib/gamepad/hotkeyOwner');
   // What another device gave the server.
-  change(['utevo lux', ...Array<string>(23).fill('')]);
+  change(['utevo gran lux', ...Array<string>(23).fill('')]);
   const texts = keptHotkeys('main:new', () => {}).read();
   localStorage.clear();
   enter(20);
@@ -79,14 +79,14 @@ it('shows the hotkeys and buttons that the server has, also on a device that nev
   })!;
   const shown = () => document.querySelector('.controller-hud')!.textContent;
   press();
-  expect(shown()).not.toContain('utevo lux');
+  expect(shown()).not.toContain('utevo gran lux');
   vi.advanceTimersByTime(1000);
   expect(send).toHaveBeenCalledOnce();
   for (const [name, text] of Object.entries(texts)) if (text) say(`part ${name} 1790000000000 ${text}`);
   say('end 2');
   press();
-  expect(words()[0]).toBe('utevo lux');
-  expect(shown()).toContain('utevo lux');
+  expect(words()[0]).toBe('utevo gran lux');
+  expect(shown()).toContain('utevo gran lux');
   expect([loadVocation(owner), vocationTold(owner)]).toEqual(['druid', true]);
   expect(vocation).toHaveBeenCalledOnce();
   // The question was still open somewhere: the server knows better.

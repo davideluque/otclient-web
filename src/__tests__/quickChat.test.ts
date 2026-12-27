@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mountController } from '../lib/gamepad/runtime';
 import { saveBindings } from '../lib/gamepad/bindings';
 import { nearbyNpc, openQuickPhrases } from '../lib/gamepad/phrases';
+import { savedPhrases, savePhrases } from '../lib/gamepad/quickWords';
 import { closeDialog, focusAction, padInputTo } from '../lib/gamepad/focus';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import type { GameWorld } from '../lib/GameWorld';
@@ -56,6 +57,15 @@ it('lists NPC phrases first and keeps the dialog open for a conversation', () =>
   find('buy rope').click();
   expect(say).toHaveBeenLastCalledWith('buy rope');
   expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+});
+
+it('adds to the phrases that came from the server while it was open, and removes from them (#965)', () => {
+  savePhrases(['mine']);
+  openQuickPhrases(vi.fn(), null);
+  savePhrases(['mine', 'theirs']);
+  document.querySelector<HTMLInputElement>('.phrase-bar input')!.value = 'new';
+  find('Save').click();
+  expect(savedPhrases()).toEqual(['mine', 'theirs', 'new']);
 });
 
 it('opens the quick phrases from a bound controller button with the nearby NPC', () => {

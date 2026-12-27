@@ -69,7 +69,7 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
     holdingDirection = held;
   }
 
-  function commit(state: CombatModesState, choseChase: boolean, choseSecure: boolean) {
+  function commit(state: CombatModesState, choseChase: boolean, choseSecure: boolean, fromPlayer: boolean) {
     if (choseSecure) secureLifted = false;
     const savedChase = state.chase || (!choseChase && suppressed);
     if (choseChase) {
@@ -80,7 +80,7 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
     try {
       localStorage.setItem(keyOf(who), JSON.stringify({ ...state, chase: savedChase, secure: state.secure || secureLifted }));
     } catch { /* Session settings remain usable. */ }
-    send(modes.state);
+    send(modes.state, fromPlayer);
     if (choseSecure) onSecure?.(modes.state.secure);
   }
   const modes = createCombatModes(load(who));
@@ -108,9 +108,9 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
     send(modes.state);
   }
 
-  function update(next: Partial<CombatModesState>): void {
+  function update(next: Partial<CombatModesState>, fromPlayer = true): void {
     modes.setState(next);
-    commit(modes.state, next.chase !== undefined, next.secure !== undefined);
+    commit(modes.state, next.chase !== undefined, next.secure !== undefined, fromPlayer);
   }
 
   return {
@@ -126,7 +126,11 @@ export function bindCombatModes(client: GameClient, onManualOverride?: () => voi
       },
       write({ fight }) {
         // What is missing or wrong in it is safe: balanced, no chase, secure mode on.
-        try { update(createCombatModes(JSON.parse(fight || 'null') as Partial<CombatModesState> | null).state); } catch { /* The choice from here stays. */ }
+        let theirs: CombatModesState;
+        try { theirs = createCombatModes(JSON.parse(fight || 'null') as Partial<CombatModesState> | null).state; } catch { return; /* The choice from here stays. */ }
+        const { secure, ...rest } = theirs;
+        // Off for one fight: that fight goes on, and secure mode comes back after it as always.
+        update(secureLifted && secure ? rest : theirs, false);
       },
     } : null,
     get overrideEnabled() { return overrideEnabled; },

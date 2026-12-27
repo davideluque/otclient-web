@@ -137,7 +137,7 @@ describe('the keys of the keyboard', () => {
     const stop = bindDesktopShortcuts(() => {}, () => {});
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', cancelable: true }));
     const lines = document.querySelector('dialog p')!.textContent.split('\n');
-    const mouse = lines.filter(line => /click   /.test(line));
+    const mouse = lines.filter(line => /click {3}/.test(line));
     expect(lines.filter(line => !mouse.includes(line))).toEqual(keyTable.keys.map(({ name, does }) => name + '   ' + does));
     stop();
   });

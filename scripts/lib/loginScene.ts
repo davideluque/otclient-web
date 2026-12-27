@@ -8,7 +8,7 @@ import { itemPattern } from '../../src/lib/itemPattern';
 import { LOGIN_SCENE, orderAt, type Cut, type LoginPerson, type LoginProp, type LoginSceneFile } from '../../src/lib/jamera/loginSceneFile';
 import { subTypeServerIds } from '../../src/lib/otb';
 import { parseOtbm } from '../../src/lib/otbm';
-import { readPixelDisplacement, spriteIndex } from '../../src/lib/tileRenderer';
+import { MAX_ELEVATION, readPixelDisplacement, spriteIndex } from '../../src/lib/tileRenderer';
 import { paintPose, planPose, walkStepCount, type CreatureLook } from '../../src/lib/webAssets/creaturePoses';
 import { readOtb } from './serverFiles';
 import { contentHash, encodePng, type WebAssetManifest } from './webAssets';
@@ -163,7 +163,7 @@ export async function makeLoginScene(assetDir: string, serverDir: string, plan: 
         });
         needed.push(...group.spriteIds);
         const elevation = thing.attrs.get(DatAttr.Elevation);
-        if (typeof elevation === 'number') raised += elevation;
+        if (!onTop && typeof elevation === 'number') raised = Math.min(raised + elevation, MAX_ELEVATION);
         const light = thing.attrs.get(DatAttr.Light) as { intensity: number; color: number } | undefined;
         const covered = Array.from({ length: z }, (_, i) => i + 1).some(higher => at(x + higher, y + higher, z - higher).length > 0);
         if (light && light.intensity >= 2 && !covered) {

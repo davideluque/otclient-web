@@ -1,8 +1,9 @@
 // Refuses an asset directory that would break the live game: an unreadable
 // manifest, a missing or empty file, or an 8.60 file name without a content
 // hash (nginx lets browsers keep those files for a year).
+// Says "Good", or what a usable set still lacks.
 //   node scripts/check-asset-dir.ts <directory> <860|760>
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -42,7 +43,25 @@ export function assetProblems(dir: string, set: string): string[] {
   return problems;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** What is wrong inside a set whose files are all there. */
+export function assetGaps(dir: string): string[] {
+  const read = (name: string): Record<string, unknown> => {
+    try {
+      return JSON.parse(readFileSync(join(dir, name), 'utf8')) ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const { format, items } = read('manifest.json');
+  if (format !== 'otc-web-1') return [];
+  const roles = read(String(items)), known = (field: string) => Array.isArray(roles[field]) && roles[field].length > 0;
+  if (roles.format !== 'otc-web-items-1' || !roles.names) return [`${String(items)} is no items file, so the game cannot start`];
+  const unknown = [!known('ropeSpots') && 'rope spots', !known('ropes') && 'ropes'].filter(Boolean);
+  return unknown.length ? [`${String(items)} knows no ${unknown.join(' and no ')}, so nobody climbs with a rope. A newer items file is needed`] : [];
+}
+
+// On a server it is started through the link "current".
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [dir, set] = process.argv.slice(2);
   const problems = assetProblems(dir, set);
   if (problems.length) {
@@ -51,4 +70,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (problems.length > 10) console.error(`- and ${problems.length - 10} more`);
     process.exit(1);
   }
+  const gaps = assetGaps(dir);
+  console.log(gaps.length ? `Not complete: ${dir}\n- ${gaps.join('\n- ')}` : `Good. ${dir} is complete.`);
 }

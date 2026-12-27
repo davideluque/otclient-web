@@ -27,6 +27,12 @@ const DEFAULT_BINDINGS: Record<string, KeyAction> = {
   KeyS: { type: 'move', dir: Direction.South },
   KeyA: { type: 'move', dir: Direction.West },
 
+  // The letters around them walk diagonally, as in the original client.
+  KeyQ: { type: 'move', dir: Diagonal.NorthWest },
+  KeyE: { type: 'move', dir: Diagonal.NorthEast },
+  KeyZ: { type: 'move', dir: Diagonal.SouthWest },
+  KeyC: { type: 'move', dir: Diagonal.SouthEast },
+
   // Numpad corners walk diagonally, as in the original client. `code`
   // names the physical key, so they also work with Num Lock off (when the
   // keys read Home / Page Up / End / Page Down). The stand-alone Home and
@@ -67,7 +73,7 @@ export interface KeyboardOptions {
   /** Custom bindings. Merged on top of defaults — pass a partial map to
    *  override specific keys while keeping the rest. */
   bindings?: Record<string, KeyAction>;
-  /** Fires once for a Ctrl-arrow turn. */
+  /** Fires once for a turn on the spot: Ctrl or Cmd with an arrow, Shift with W A S D. */
   onTurn?: (direction: Direction) => void;
   /** Fires on toggle actions (e.g. night mode). */
   onToggle?: (id: string) => void;
@@ -95,6 +101,9 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // Keys pressed since the last takeTaps, and those of them released again.
   const unseen = new Set<string>();
   let taps: WalkDirection[] = [];
+
+  // Keys that turned: held on without Ctrl, Cmd or Shift they do not walk, only pressed again.
+  const turned = new Set<string>();
 
   function recalcDirection() {
     // Walk the stack from most recent → oldest. First match wins.
@@ -127,16 +136,27 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
     const action = bindings[e.code];
     if (!action) return;
 
-    if (action.type === 'move' && opts.onTurn && e.ctrlKey && e.code.startsWith('Arrow') && action.dir < 4) {
-      e.preventDefault();
-      unseen.delete(e.code);
-      onKeyUp(e);
-      if (!e.repeat) opts.onTurn(action.dir as Direction);
-      return;
-    }
     if (action.type === 'move') {
-      // Nor does a key start a walk while Cmd is down. The page stays: Cmd with an arrow would leave it.
+      const letter = e.code.startsWith('Key'), command = e.ctrlKey || e.metaKey;
+      // Copy, undo and the like stay with the browser.
+      if (letter && command && action.dir >= 4) return;
+      const turns = opts.onTurn && action.dir < 4 && (e.code.startsWith('Arrow') ? command
+        // Whoever walks with W held and presses Shift + 1 walks on.
+        : letter && e.shiftKey && !command && !e.altKey && !heldKeys.has(e.code));
+      if (turns) {
+        e.preventDefault();
+        unseen.delete(e.code);
+        release(e.code);
+        if (e.repeat) return;
+        turned.add(e.code);
+        opts.onTurn!(action.dir as Direction);
+        return;
+      }
+      // A key does not start a walk while Cmd is down. The page stays: Cmd with an arrow would leave it.
       if (e.metaKey) { letGo(); e.preventDefault(); return; }
+      if (!e.repeat) turned.delete(e.code);
+      // Ctrl + W closes the tab: beside it Ctrl + A, S and D do nothing, so that nobody gets used to them.
+      if (turned.has(e.code) || letter && e.ctrlKey && !heldKeys.has(e.code)) { e.preventDefault(); return; }
       if (!heldKeys.has(e.code)) {
         heldKeys.add(e.code);
         unseen.add(e.code);
@@ -153,14 +173,19 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
 
   function onKeyUp(e: KeyboardEvent) {
     if (isCmd(e)) letGo();
-    if (!heldKeys.has(e.code)) return;
-    heldKeys.delete(e.code);
-    const idx = moveStack.indexOf(e.code);
+    turned.delete(e.code);
+    release(e.code);
+  }
+
+  function release(code: string) {
+    if (!heldKeys.has(code)) return;
+    heldKeys.delete(code);
+    const idx = moveStack.indexOf(code);
     if (idx !== -1) moveStack.splice(idx, 1);
-    const action = bindings[e.code];
+    const action = bindings[code];
     // Rolled through on the way to another key, a straight direction is not a tap.
     // A diagonal is always deliberate.
-    if (unseen.delete(e.code) && action?.type === 'move' && (moveStack.length === 0 || action.dir >= 4)) {
+    if (unseen.delete(code) && action?.type === 'move' && (moveStack.length === 0 || action.dir >= 4)) {
       taps.push(action.dir);
       if (taps.length > MAX_TAPS) taps.shift();
     }
@@ -171,6 +196,7 @@ export function createKeyboard(opts: KeyboardOptions = {}): KeyboardHandle {
   // directions when alt-tabbing or switching apps.
   function onBlur() {
     letGo();
+    turned.clear();
     taps = [];
   }
 

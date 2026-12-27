@@ -98,7 +98,8 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
       return key;
     });
     pressOnClick(text, buttons[buttons.length - 1], !label);
-    const hint = document.createElement('div');
+    const hint = document.createElement('span');
+    hint.className = 'gp-hint';
     hint.append(...keys, text);
     line.append(hint);
   }

@@ -309,11 +309,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   const listButtons: ReadonlySet<Button> = new Set(pickButtons), noButtons: ReadonlySet<Button> = new Set();
   function showPrompt(ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
-    else if (closeNewPane && !ui) hud?.prompt(buttonName('circle') + ' Close');
+    else if (closeNewPane && sayClose && !ui) hud?.prompt(buttonName('circle') + ' Close');
     else hud?.prompt('');
   }
   /** Closes the pane that was just opened from the menu, until the player does anything else (#813). */
-  let closeNewPane: (() => void) | null = null;
+  let closeNewPane: (() => void) | null = null, sayClose = true;
   /** The menu it was opened from, which takes a moment to go. */
   let paneMenu: HTMLElement | null = null;
   /** Circle closed that pane: no hotkey until it is let go. */
@@ -1033,7 +1033,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     /** The controller is the input used last (always on a TV), whatever look the player chose. */
     get padUsed() { return input.used; },
     /** A pane was opened (with its close) or closed from the menu. */
-    paneToggled(close: (() => void) | null) { closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
+    /** `says`: write beside the hotkeys that circle closes it. */
+    paneToggled(close: (() => void) | null, says = true) { sayClose = says; closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
     useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester,
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); stopPlayStyle(); input.destroy(); setMissingButtons([]);

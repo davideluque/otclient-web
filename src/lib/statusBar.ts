@@ -35,6 +35,18 @@ export const StatusIcon = {
 /** How long a new condition shows its name before only the icon stays. */
 export const NAME_MS = 2000;
 const NAME_FADE_MS = 300;
+/** The dove comes and goes with every step into a town, so soon everybody knows it: then it needs no name (#954). */
+const DOVE_NAMED = 3;
+const doveKey = 'jamera.doveNamed';
+let doveNamed = 0; // For a browser that saves nothing, or has no room left.
+function namesDove(): boolean {
+  let seen = doveNamed;
+  try { seen = Math.max(seen, Number(localStorage.getItem(doveKey)) || 0); } catch { /* Counted while the page is open. */ }
+  if (seen >= DOVE_NAMED) return false;
+  doveNamed = seen + 1;
+  try { localStorage.setItem(doveKey, String(doveNamed)); } catch { /* As above. */ }
+  return true;
+}
 
 const LINE = 2.5;
 const SWORDS = 'M4 3.500l12.500 12.500M20 3.500L7.500 16M13.500 19l5.500-5.500M10.500 19L5 13.500M17 17l3.500 3.500M7 17l-3.500 3.500';
@@ -145,7 +157,7 @@ export function createStatusBar(parent: HTMLElement = document.body): StatusBarH
       const on = (mask & bit) !== 0;
       if (on !== node.classList.contains('on')) {
         node.classList.toggle('on', on);
-        node.classList.toggle('named', on);
+        node.classList.toggle('named', on && (bit !== StatusIcon.ProtectionZone || namesDove()));
         clearTimeout(chip.timer);
         if (on) chip.timer = setTimeout(() => node.classList.remove('named'), NAME_MS + NAME_FADE_MS);
       }

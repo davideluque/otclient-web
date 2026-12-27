@@ -16,7 +16,7 @@ The higher one wins. A button that has nothing to do there goes on to the next o
 | 1 | A panel or menu is open | Nothing you press in a panel may reach the game behind it. |
 | 2 | You have just opened Skills or Battle, no monster is within three tiles, and nothing hurt you for five seconds | Only the very next press can close it again; after that every button is itself. |
 | 3 | The Battle list has the D-pad, after holding R3 | Who opened it wants to choose somebody. Walking with the stick, the shoulder buttons and every set with L1 or L2 go on. |
-| 4 | A free ladder or sewer grate in front of you or under you | Leaving may save a life. With a creature on it you could not get there, so that one comes first. |
+| 4 | A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you | Leaving may save a life. With a creature on it you could not get there, so that one comes first. |
 | 5 | Bodies are open and an item is selected | A fight that begins takes the selection away at once. Only a press on the D-pad brings it back, and in a fight it goes again after 2.5 seconds. |
 | 6 | Bodies are open and nothing is selected | Only the D-pad has a job here: it brings the selection back. |
 | 7 | A fight: you have a target, something attacks you, or a monster stands right beside you | In a fight every hotkey is a hotkey. |
@@ -37,7 +37,7 @@ One button for what is around you. A second press within 0.6 seconds after climb
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
 | The Battle list has the D-pad, after holding R3 | Climb, use, open, read, eat or talk as always, but attack nobody: ✕ attacks the chosen one | Close the list, or give the D-pad back |
-| A free ladder or sewer grate in front of you or under you | Climb |  |
+| A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you | Climb |  |
 | Another monster than your target within three tiles | Attack the nearest one, with every further press the next one |  |
 | Something to use, open, read or eat in front of you or under you, or somebody to talk to near you | Use, open, read, eat or talk |  |
 | A monster further away | Attack the nearest one, with every further press the next one |  |
@@ -49,6 +49,7 @@ One button for what is around you. A second press within 0.6 seconds after climb
 - 2026-12-26, #1026: Climbs first at a ladder, also in a fight
 - 2026-12-26, #1013: The same in every set
 - 2026-12-27, #1038: Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody
+- 2026-12-27, #1063: Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag
 
 ### L3 (the same with L1 or L2 held)
 
@@ -57,7 +58,7 @@ Always the fight, so that you can stay on a ladder and fight there while R3 leav
 | Situation | Press | Hold |
 |---|---|---|
 | A panel or menu is open | What the panel's own line says | What the panel's own line says |
-| A free ladder or sewer grate in front of you or under you | Next target | Stop attacking, following and walking |
+| A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you | Next target | Stop attacking, following and walking |
 | Another monster than your target within three tiles | Next target | Stop attacking, following and walking |
 | A monster further away | Next target | Stop attacking, following and walking |
 | Otherwise | Next target | Stop attacking, following and walking |

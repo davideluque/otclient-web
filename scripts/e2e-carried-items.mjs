@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
-for (const tv of [false, true]) {
-  test('use food, open a nested bag and toggle the equipped backpack with a pointer (TV=' + tv + ')', async ({page}) => {
+for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv:true}, {way:'a finger',touch:true}]) test.describe(way, () => {
+  test.use({hasTouch: !!touch});
+  test('use food, open a nested bag and toggle the equipped backpack', async ({page}) => {
+    const press = locator => touch ? locator.tap() : locator.click();
     await page.setViewportSize({width:1280,height:720});
     for (const [name, body] of Object.entries(mockAssets)) {
       await page.route('**/assets/760/' + name, route => route.fulfill({body}));
     }
-    await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090&tv=' + Number(tv));
+    await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090&tv=' + Number(!!tv));
     await page.getByLabel('Account number',{exact:true}).fill('1');
     await page.getByLabel('Password', {exact:true}).fill('1');
     await page.getByRole('button', {name:'Log in'}).click();
@@ -22,12 +24,12 @@ for (const tv of [false, true]) {
 
     const cells = page.locator('.container-pane .cell.filled');
     await expect(cells).toHaveCount(2);
-    await cells.first().click();
+    await press(cells.first());
     const sheet = page.locator('.action-sheet');
-    await sheet.getByRole('button', {name:'Use',exact:true}).click();
+    await press(sheet.getByRole('button', {name:'Use',exact:true}));
     await expect(cells).toHaveCount(1);
-    await cells.first().click();
-    await sheet.getByRole('button', {name:'Open',exact:true}).click();
+    await press(cells.first());
+    await press(sheet.getByRole('button', {name:'Open',exact:true}));
     await expect(page.locator('.container-pane .window')).toHaveCount(1);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
     await menu.click();
@@ -43,11 +45,11 @@ for (const tv of [false, true]) {
       return;
     }
     const backpackSlot = page.locator('.inventory-pane .slot.filled');
-    await backpackSlot.click();
+    await press(backpackSlot);
     const backpack = page.locator('.container-pane .name').filter({hasText:'My backpack'});
     await expect(backpack).toBeVisible();
-    await backpackSlot.click();
+    await press(backpackSlot);
     await expect(backpack).toHaveCount(0);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
   });
-}
+});

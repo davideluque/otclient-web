@@ -104,6 +104,8 @@ export interface InteractionsHandle {
   offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
+  /** Whether something waits for a target. */
+  readonly isArmed: boolean;
   /** Nothing waits for a target any more, whatever it was. */
   cancelArmed(): void;
   /** Says that what a menu or an aim was opened for is gone, covered or out of reach. */
@@ -203,6 +205,8 @@ export interface InteractionsOptions {
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
   onTooLate?: () => void;
+  /** An item is being used on something now. It may be the last of its pile, and then the others move up. */
+  onUseWith?: () => void;
   /** Id of the creature drawn at a world point, which may be off its server tile. */
   creatureDrawnAt?: (x: number, y: number) => number | null;
   /**
@@ -311,7 +315,9 @@ export function bindInteractions(
     const stackPos = tile ? world.topDownItemStackPos(tile) : null;
     const thing = stackPos === null ? undefined : tile!.things[stackPos];
     if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
-    return { position, thingId: thing.item.id, stackPos: stackPos!, count: thing.item.count ?? 1, item: thing.item };
+    // A vial's number says what it holds.
+    const count = datIndex?.get(thing.item.id)?.attrs.has(DatAttr.FluidContainer) ? 1 : Math.max(1, thing.item.count ?? 1);
+    return { position, thingId: thing.item.id, stackPos: stackPos!, count, item: thing.item };
   }
 
   function isContainerItem(id: number): boolean {
@@ -950,7 +956,7 @@ export function bindInteractions(
     if (armed?.kind !== 'use') return null;
     const from = armedThing(armed);
     disarm();
-    if (!from) tooLate();
+    if (from) opts.onUseWith?.(); else tooLate();
     return from;
   }
 
@@ -1289,6 +1295,7 @@ export function bindInteractions(
     armTrade,
     cancelTrade,
     armMove,
+    get isArmed() { return armed !== null; },
     cancelArmed: disarm,
     tooLate,
     armPartner,

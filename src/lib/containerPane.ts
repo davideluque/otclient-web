@@ -8,11 +8,12 @@
  * walking the player — same reason the other overlays are DOM.
  */
 
-import type { OpenContainer } from './containers';
+import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { paneSlot, type PaneSlot } from './openPanes';
+import { onPress, type Press } from './ui/holdPress';
 
 export interface ContainerPaneOptions {
   /**
@@ -23,7 +24,12 @@ export interface ContainerPaneOptions {
   renderThumb?: (itemId: number, count?: number) => HTMLCanvasElement | null;
   onClose?: (cid: number) => void;
   onUp?: (cid: number) => void;
-  onItemTap?: (cid: number, slot: number, item: MapTileItem) => void;
+  /** `press` is null for a key. */
+  onItemTap?: (cid: number, slot: number, item: MapTileItem, press: Press | null) => void;
+  /** A finger or the mouse button that stays on the item. */
+  onItemHold?: (cid: number, slot: number, item: MapTileItem, press: Press) => void;
+  /** A line under the items, or nothing. */
+  note?: (container: OpenContainer) => string | null;
 }
 
 export interface ContainerPaneHandle {
@@ -75,6 +81,7 @@ function ensureStyles(): void {
       display: flex; align-items: center; justify-content: center;
       color: #e0e0e0; font-size: max(var(--readable), .6rem); text-align: center;
     }
+    .container-pane .note { max-width: calc(196*var(--px)); margin: calc(6*var(--px)) 0 0; color: #cfcfcf; font-size: max(var(--readable), .7rem); }
     .container-pane .cell.filled {
       border-color: #9a9a9a; opacity: 1; cursor: pointer;
     }
@@ -122,7 +129,7 @@ export function createContainerPane(
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'cell filled';
-    cell.addEventListener('click', () => opts.onItemTap?.(container.id, slot, item));
+    onPress(cell, press => opts.onItemTap?.(container.id, slot, item, press), press => opts.onItemHold?.(container.id, slot, item, press));
     const thumb = opts.renderThumb?.(item.id, item.count) ?? null;
     if (thumb) {
       thumb.style.cssText = 'position:absolute;top: 2px; right: 2px; bottom: 2px; left: 2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;image-rendering:pixelated;';
@@ -140,7 +147,7 @@ export function createContainerPane(
     return cell;
   };
 
-  const renderWindow = (container: OpenContainer): HTMLElement => {
+  const renderWindow = (container: OpenContainer, title: string): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
     win.dataset.containerId = String(container.id);
@@ -148,7 +155,7 @@ export function createContainerPane(
     head.className = 'head';
     const name = document.createElement('span');
     name.className = 'name';
-    name.textContent = container.name;
+    name.textContent = title;
     head.appendChild(name);
     if (container.hasParent) {
       head.appendChild(headerButton('⬆', 'Up', () => opts.onUp?.(container.id)));
@@ -165,6 +172,12 @@ export function createContainerPane(
       grid.appendChild(renderCell(container, slot));
     }
     win.append(head, grid);
+    const text = opts.note?.(container);
+    if (text) {
+      const note = win.appendChild(document.createElement('p'));
+      note.className = 'note';
+      note.textContent = text;
+    }
     return win;
   };
 
@@ -188,7 +201,8 @@ export function createContainerPane(
       // yank the list back to the top mid-scroll.
       const scrollTop = el.scrollTop;
       clearWindowDrags();
-      el.replaceChildren(...sorted.map(renderWindow));
+      const names = windowNames(sorted);
+      el.replaceChildren(...sorted.map(container => renderWindow(container, names.get(container.id)!)));
       el.style.display = sorted.length > 0 ? 'flex' : 'none';
       el.scrollTop = scrollTop;
     },

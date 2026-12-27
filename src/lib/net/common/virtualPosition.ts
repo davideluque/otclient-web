@@ -29,6 +29,9 @@ export function containerSlotPosition(containerId: number, slot: number): WirePo
   return { x: 0xffff, y: 0x40 | containerId, z: slot };
 }
 
+/** "Wherever there is room" in an open container: the server takes this number for no slot in particular. */
+export const ANY_SLOT = 255;
+
 /**
  * Address an equipment slot (1 head … 10 ammo). The matching
  * `fromStackpos` byte is the `slot` value itself — the server's encode

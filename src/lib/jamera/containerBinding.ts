@@ -1,24 +1,44 @@
-import { carriedItemMenu, type CarriedItemOptions } from './carriedItemMenu';
+import { carriedItemMenu, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
-import type { WirePosition } from '../net/common/types';
+import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition } from '../net/common/virtualPosition';
-import { ContainerManager } from '../containers';
+import { carriedThings } from './carriedThings';
+import { createItemMoves, type ItemMoves } from './itemMoves';
+import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
+import { itemAmount } from '../items/itemAmount';
+import type { Press } from '../ui/holdPress';
+
+/** So long a window counts as another bag's when the server does not say what became of it. */
+const REPLACED_MS = 8000;
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
   /** Closes what the server still has open from before this session. */
   closeLeftovers(): void;
   closeAll(): void;
+  /** The bags in view that a thing can go to, never a dead body; `inside`: the number of the one it lies in. */
+  bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
+  /** Moves a thing out of an open bag or off the player, after everything that is still under way. */
+  move: ItemMoves['move'];
+  /** Uses such a thing at once, or after the moves that are under way. */
+  use: ItemMoves['use'];
+  noteUse: ItemMoves['noteUse'];
+  /** What the player wears has changed. */
+  followMoves(): void;
+  /** The server refused something, perhaps what was being taken: nothing more is taken by itself. */
+  refused(): void;
   /** Windows that are drawn somewhere else, by number. */
   leaveOut(ids: ReadonlySet<number>): void;
   destroy(): void;
 }
 
 export interface ContainerBindingOptions extends CarriedItemOptions {
+  /** What the player wears, by slot: it moves in turn with what lies in bags. */
+  worn?: () => ReadonlyMap<number, Readonly<MapTileItem>>;
   renderThumb?: ContainerPaneOptions['renderThumb'];
   /**
    * Live player position, read when Drop is selected (the drop target
@@ -28,14 +48,23 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   playerPosition?: () => WirePosition;
   /** Whether something is worn in a wire slot: Wear leaves a worn backpack where it is. */
   isWorn?: (slot: number) => boolean;
+  /** Whether a kind of thing is a dead body: one tap takes from it. Null when the files do not say. */
+  isBody?: (itemId: number) => boolean | null;
+  /** Whether a kind of thing is a quiver, which is worn too but is not the backpack. */
+  isQuiver?: (itemId: number) => boolean;
+  /** Whether something waits for a target: then a tap takes nothing, the target could be meant. */
+  isAiming?: () => boolean;
+  /** Something that was to be moved is gone, or has nowhere to go. */
+  onLost?: () => void;
 }
 
 /**
  * Routes the five server container packets (0x6E–0x72) into a
  * ContainerManager. Registered after registerWireSkips so these handlers
  * override the discard consumers per opcode. With a `parent`, a container
- * pane renders the manager: ✕ sends 0x87, ⬆ sends 0x88, and tapping an
- * item opens its action sheet; without one the binding
+ * pane renders the manager: ✕ sends 0x87, ⬆ sends 0x88, a tap on an item
+ * takes it from a dead body and opens its action sheet anywhere else, and a
+ * press that stays opens the sheet everywhere; without one the binding
  * stays wire → state only (node-env tests).
  */
 export function bindContainers(
@@ -49,13 +78,14 @@ export function bindContainers(
   const manager = new ContainerManager();
 
   let pane: ContainerPaneHandle | null = null;
-  let unsubscribe: (() => void) | null = null;
+  let unsubscribe: (() => void) | null = null, stopKept: (() => void) | null = null;
   let elsewhere: ReadonlySet<number> = new Set();
-  const drawPane = () => pane?.update(manager.shown.filter(container => !elsewhere.has(container.id)));
-  let sheet: ActionSheetHandle | null = null;
+  const drawn = () => manager.shown.filter(container => !elsewhere.has(container.id));
+  const drawPane = () => pane?.update(drawn());
+  let sheet: ActionSheetHandle | null = null, sheetItem: Readonly<MapTileItem> | null = null, sheetBags = '';
   const closeSheet = (): void => {
     sheet?.close();
-    sheet = null;
+    sheet = sheetItem = null;
   };
   const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): boolean => {
     try {
@@ -65,6 +95,48 @@ export function bindContainers(
       return false;
     }
   };
+  /** The window of the worn backpack itself, not of a bag in it. */
+  const isBackpack = (id: number) => { const window = manager.get(id); return !!window?.fromWornSlot && !window.hasParent && !opts.isQuiver?.(window.itemId); };
+  /** Windows that were asked to show another bag, until the answer: its number belongs to that one already. */
+  let replaced = new WeakMap<OpenContainer, number>();
+  const willBeReplaced = (id: number): number => {
+    const window = manager.get(id);
+    if (window) replaced.set(window, performance.now() + REPLACED_MS);
+    manager.awaitOther(id);
+    return id;
+  };
+  /** Neither closed, on its way out, nor another bag under the same number. */
+  const isOpen = (window: OpenContainer): boolean =>
+    manager.get(window.id) === window && !manager.isClosing(window.id) && !((replaced.get(window) ?? 0) > performance.now());
+  /** Where a thing lies in one of these windows or on the player. */
+  const placeIn = (windows: OpenContainer[], item: Readonly<MapTileItem>) =>
+    carriedThings({ list: windows, kept: undefined }, opts.worn?.() ?? new Map()).find(thing => thing.item === item)?.from ?? null;
+  /** With the quiver that stays open in the background. */
+  const allWindows = () => [...new Set([...manager.list, ...manager.kept ? [manager.kept] : []])];
+  const moves = createItemMoves(item => placeIn(allWindows().filter(isOpen), item), item => placeIn(allWindows(), item) !== null, () => opts.onLost?.());
+  const isBody = (id: number) => opts.isBody?.(manager.get(id)?.itemId ?? 0) ?? null;
+  const bags = (inside?: number) => {
+    const names = windowNames(drawn());
+    return manager.shown.filter(({ id }) => isBody(id) !== true && (id === inside || !isBackpack(id)))
+      .map(window => ({ id: window.id, name: names.get(window.id) ?? window.name, here: window.id === inside, open: () => isOpen(window) }));
+  };
+  /** Two of the same name are numbered, and the numbers move up when one closes. */
+  const bagNames = () => bags().map(({ id, name }) => `${id} ${name}`).join();
+  const itemFrom = (cid: number, slot: number, item: MapTileItem) => ({ position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot });
+  const openMenu = (cid: number, slot: number, item: MapTileItem, press: Press | null, stayed = false) => {
+    const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
+    const show = (menu: CarriedMenu): void => { sheet = showActionSheet({ ...menu, parent, mouse }); };
+    closeSheet();
+    sheetItem = item;
+    sheetBags = bagNames();
+    sheet = showActionSheet({ ...carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
+      toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
+      move: send => moves.move(item, send), use: run => moves.use(item, run),
+      windowId: () => willBeReplaced(cid), isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
+      bags: () => bags(cid), show, now: () => placeIn(manager.shown, item),
+    }), parent, mouse, finger });
+  };
+  const take = (item: MapTileItem): void => { moves.move(item, from => takeIntoBackpack(client, from, itemAmount(item))); };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
     if (manager.hideKept(id)) return;
@@ -74,27 +146,31 @@ export function bindContainers(
     pane = createContainerPane(parent, {
       renderThumb: opts.renderThumb,
       onClose: requestClose,
-      onUp: (cid) => { send(protocol.containers.buildUp(cid)); },
-      onItemTap: (cid, slot, item) => {
-        const from = { position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot };
-        if (opts.offerItem?.(from)) return;
-        const menu = carriedItemMenu(client, opts, from, item.count ?? 1, {
-          toBackpack: 'Loot', windowId: () => cid, isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
-        });
-        closeSheet();
-        sheet = showActionSheet({ ...menu, parent });
+      onUp: (cid) => { if (send(protocol.containers.buildUp(cid))) willBeReplaced(cid); },
+      onItemTap: (cid, slot, item, press) => {
+        if (opts.offerItem?.(itemFrom(cid, slot, item))) return;
+        if (isBody(cid) && !opts.isAiming?.()) take(item); else openMenu(cid, slot, item, press);
       },
+      onItemHold: (cid, slot, item, press) => openMenu(cid, slot, item, press, true),
+      note: ({ id }) => !isBody(id) ? null : (window.matchMedia?.('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' to take, hold for more',
     });
     unsubscribe = manager.subscribe(() => {
       drawPane();
-      // Container updates can prepend/remove items and shift stack positions.
-      // Force the player to tap the freshly rendered slot before sending.
-      closeSheet();
+      // What the menu does follows its thing to a new place. Changed, gone or behind a closed window, it is not the thing that was tapped.
+      if (sheetItem && (!placeIn(manager.shown.filter(isOpen), sheetItem) || sheetBags !== bagNames())) closeSheet();
+      moves.follow();
     });
+    stopKept = manager.subscribeKept(moves.follow);
   }
 
+  /** Something in a bag changed in this message: a window described in it now is the same one again, not the answer to a request. */
+  let changed = false;
+  const change = (): void => {
+    if (!changed) dispatcher.nextFrame(() => { changed = false; });
+    changed = true;
+  };
   dispatcher.on(op.ContainerOpen, (p) => {
-    manager.open(protocol.containers.parseOpen(p));
+    manager.open(protocol.containers.parseOpen(p), changed);
   });
   dispatcher.on(op.ContainerClose, (p) => {
     const id = protocol.containers.parseClose(p);
@@ -102,19 +178,26 @@ export function bindContainers(
   });
   dispatcher.on(op.ContainerAddItem, (p) => {
     const { containerId, item } = protocol.containers.parseAddItem(p);
+    change();
     manager.addItem(containerId, item);
   });
   dispatcher.on(op.ContainerUpdateItem, (p) => {
     const { containerId, slot, item } = protocol.containers.parseUpdateItem(p);
+    change();
     manager.updateItem(containerId, slot, item);
   });
   dispatcher.on(op.ContainerRemoveItem, (p) => {
     const { containerId, slot } = protocol.containers.parseRemoveItem(p);
+    change();
     manager.removeItem(containerId, slot);
   });
 
   return {
-    manager,
+    manager, bags,
+    move: moves.move,
+    use: moves.use, noteUse: moves.noteUse,
+    followMoves: moves.follow,
+    refused() { moves.stop(); replaced = new WeakMap(); },
     closeLeftovers() {
       leftovers?.stop();
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));
@@ -126,6 +209,7 @@ export function bindContainers(
     },
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {
+      moves.stop();
       leftovers?.stop();
       dispatcher.off(op.ContainerOpen);
       dispatcher.off(op.ContainerClose);
@@ -135,6 +219,7 @@ export function bindContainers(
       // The handle exposes `manager` — dropping the subscription keeps a
       // retained manager from pinning the destroyed pane's DOM.
       unsubscribe?.();
+      stopKept?.();
       closeSheet();
       pane?.destroy();
       manager.clear();

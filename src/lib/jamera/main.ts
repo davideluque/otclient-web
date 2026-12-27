@@ -567,7 +567,7 @@ const login = mountLoginScreen(root, {
       world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
-      onSmallStatus: text => controller?.refuseLoot(text),
+      onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       isSelf: name => name === character?.name,
@@ -604,6 +604,9 @@ const login = mountLoginScreen(root, {
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
+      bags: () => teardownContainers?.bags() ?? [],
+      move: (item, send) => teardownContainers?.move(item, send),
+      use: (item, run) => teardownContainers?.use(item, run),
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
         return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
@@ -623,7 +626,13 @@ const login = mountLoginScreen(root, {
       // Drop target: the tile under the player, read at selection time.
       playerPosition: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
       isWorn: slot => teardownInventory?.items.has(slot) === true,
+      worn: () => teardownInventory?.items ?? new Map(),
+      isBody,
+      isQuiver: id => quiver?.isQuiver(id) === true,
+      isAiming: () => teardownInteractions?.isArmed === true,
+      onLost: itemGone,
     });
+    teardownInventory.subscribeItems(() => teardownContainers?.followMoves());
     teardownContainers.closeLeftovers();
     quiver?.destroy();
     const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
@@ -1216,8 +1225,9 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         onMouseNote: createMouseNotes(text => teardownChat?.showGameMessage('statusSmall', text)),
         onNoWay: () => teardownChat?.showGameMessage('statusSmall', 'There is no way.'),
         onServerWalk: () => leaveRoute(selfPrewalk),
+        onUseWith: () => teardownContainers?.noteUse(),
         oneButton: tvMode,
-        onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
+        onTooLate: itemGone,
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of
@@ -1252,7 +1262,6 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       client ? (root, selfMoving, nameplateOf) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
-          const isBody = (id: number) => isBodyItem(atlas.datIndex.get(id)?.attrs.has(DatAttr.LyingCorpse) === true, assetPipeline.itemNames?.get(id) ?? null);
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
@@ -1322,6 +1331,11 @@ const itemKinds: ItemKinds = {
   },
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
+
+const itemGone = (): void => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.');
+
+/** Null when the files do not say. */
+const isBody = (id: number): boolean | null => isBodyItem(itemAttr(id, DatAttr.LyingCorpse) === true, itemKinds.nameOf(id));
 
 /** What the menus of tiles and creatures act on; null while the game is not up. */
 function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {

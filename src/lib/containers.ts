@@ -18,11 +18,25 @@ export interface OpenContainer {
   fromWornSlot?: boolean;
 }
 
+/** What stands above each window, by its number: those that share a name are counted, so that a menu can name one of them. */
+export function windowNames(windows: readonly OpenContainer[]): Map<number, string> {
+  return new Map(windows.map(({ id, name }) => {
+    const alike = windows.filter(other => other.name === name);
+    return [id, alike.length > 1 ? name + ' ' + (alike.findIndex(other => other.id === id) + 1) : name];
+  }));
+}
+
 /** The server rejects window ids above 0x0F (player.cpp addContainer). */
 export const MAX_CONTAINER_ID = 0x0f;
 const PENDING_OPEN_TTL_MS = 5_000;
 /** The controller's requests keep their number longer, against a very late answer. Not forever: a refused one gets none. */
 export const EXCLUSIVE_OPEN_TTL_MS = 15_000;
+
+function saysTheSame(window: OpenContainer, event: ContainerOpenEvent): boolean {
+  return window.itemId === event.containerItemId && window.name === event.name && window.capacity === event.capacity
+    && window.hasParent === event.hasParent && window.items.length === event.items.length
+    && window.items.every(({ id, count }, slot) => id === event.items[slot].id && count === event.items[slot].count);
+}
 
 /**
  * Client-side mirror of the player's open containers. Bindings feed it
@@ -34,6 +48,8 @@ export class ContainerManager {
   private pendingOpenIds = new Map<number, number>();
   /** What the last request for each window number was for, until the answer. */
   private asked = new Map<number, { fromWornSlot: boolean; expiresAt: number }>();
+  /** How many requests for another bag in the same window (Up, a bag inside it) still wait for their answer. */
+  private others = new Map<number, { count: number; expiresAt: number }>();
   /** Windows this client asked the server to close. They stay listed until the answer. */
   private closingIds = new Set<number>();
   private listeners = new Set<() => void>();
@@ -123,14 +139,23 @@ export class ContainerManager {
    * 0x6E — open or re-describe. The same id arriving again REPLACES the
    * window in place: that's how the up-arrow (0x88) and opening a nested
    * container reuse the parent's window server-side.
+   * Canary also describes both windows once more after every move. When that (`again`) says nothing new, the window and its things
+   * stay the same ones, so that what waits for one of them still finds it. Another bag may look the same.
    */
-  open(event: ContainerOpenEvent): void {
+  open(event: ContainerOpenEvent, again = false): void {
     this.pendingOpenIds.delete(event.containerId);
     const asked = this.asked.get(event.containerId);
     // Answers come in order: a window described again before the close is answered still goes.
     if (asked) this.closingIds.delete(event.containerId);
     this.asked.delete(event.containerId);
     const fromWornSlot = asked && asked.expiresAt > Date.now() ? asked.fromWornSlot : this.containers.get(event.containerId)?.fromWornSlot;
+    const before = this.containers.get(event.containerId);
+    const other = this.others.get(event.containerId), awaited = !!other && other.expiresAt > Date.now();
+    if (other && (!awaited || (!again && --other.count === 0))) this.others.delete(event.containerId);
+    if (again && !asked && !awaited && before && saysTheSame(before, event)) {
+      this.notify(event.containerId);
+      return;
+    }
     this.containers.set(event.containerId, {
       id: event.containerId,
       itemId: event.containerItemId,
@@ -147,6 +172,7 @@ export class ContainerManager {
   close(id: number): void {
     this.pendingOpenIds.delete(id);
     this.asked.delete(id);
+    this.others.delete(id);
     this.closingIds.delete(id);
     if (!this.containers.has(id)) return;
     const kept = id === this.keptId, hidden = this.isHidden(id);
@@ -220,6 +246,7 @@ export class ContainerManager {
     this.containers.clear();
     this.pendingOpenIds.clear();
     this.asked.clear();
+    this.others.clear();
     this.closingIds.clear();
     this.keptId = null;
     this.keptShown = false;
@@ -235,6 +262,12 @@ export class ContainerManager {
     this.closingIds.add(id);
     this.asked.delete(id); // Asked before the close: that answer goes with the window.
     this.notify(id);
+  }
+
+  /** Call when a request is sent that shows another bag in this window. That bag may look the same, and is not. */
+  awaitOther(id: number): void {
+    if (!this.containers.has(id)) return;
+    this.others.set(id, { count: (this.others.get(id)?.count ?? 0) + 1, expiresAt: Date.now() + EXCLUSIVE_OPEN_TTL_MS });
   }
 
   /** Open, or asked for and not answered yet. */

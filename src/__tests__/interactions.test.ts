@@ -143,6 +143,7 @@ describe('long-press pointer tracking', () => {
         [DatAttr.OnBottom, true], [DatAttr.NotWalkable, true], [DatAttr.NotMoveable, true],
       ]) }],
       [100, { id: 100, attrs: new Map([[DatAttr.Ground, 150]]) }],
+      [2874, { id: 2874, attrs: new Map([[DatAttr.FluidContainer, true]]) }],
       ...doorPictures ? [1949, 1950].map(id => [id, { id, attrs: new Map([[DatAttr.OnTop, true]]), frameGroup: {
         width: 2, height: 2, layers: 1, numPatternX: 1, numPatternY: 1, numPatternZ: 1, animationPhases: 1, spriteIds: [1, 2, 3, 0], // Nothing up and left.
       } }] as const) : [],
@@ -686,6 +687,18 @@ describe('long-press pointer tracking', () => {
     ]]);
     expect(document.querySelector('.world-item-drag')).toBeNull();
     handle.destroy();
+  });
+
+  it('moves one vial, whatever is in it', () => {
+    for (const count of [0, 7]) {
+      const things: MapTile['things'] = [{ kind: 'item', item: { id: 100 } }, { kind: 'item', item: { id: 2874, count } }];
+      const { handle, sent, touch } = mount({ x: 100, y: 200, z: 7, things, items: [{ id: 100 }, { id: 2874, count }], creatures: [] }, { moveableIds: new Set([2874]) });
+      touch('pointerdown', 1, 400, 300);
+      touch('pointermove', 1, 432, 300);
+      touch('pointerup', 1, 432, 300);
+      expect(sent.map(packet => packet.at(-1))).toEqual([1]);
+      handle.destroy();
+    }
   });
 
   it('centers the drop preview on the tile under a predicted camera', () => {

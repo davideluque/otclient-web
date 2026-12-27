@@ -12,6 +12,7 @@
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { paneSlot } from './openPanes';
+import { onPress, type Press } from './ui/holdPress';
 
 export const INVENTORY_SLOTS = [
   'head', 'necklace', 'backpack', 'armor', 'right',
@@ -89,9 +90,9 @@ export interface InventoryPaneOptions {
   renderThumb?: (itemId: number, count?: number) => HTMLCanvasElement | null;
   /**
    * Tap on a filled slot. `wireSlot` is the 1-based creature.h value
-   * (1 head … 10 ammo); `count` is present when the slot holds a stack.
+   * (1 head … 10 ammo); `count` is present when the slot holds a stack; `press` is null for a key.
    */
-  onSlotTap?: (wireSlot: number, itemId: number, count?: number) => void;
+  onSlotTap?: (wireSlot: number, itemId: number, count: number | undefined, press: Press | null) => void;
   /** Called when the header \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -136,8 +137,8 @@ export function createInventoryPane(
     el.appendChild(cell);
     const state: SlotState = { cell, label, count, itemId: null };
     const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
-    cell.addEventListener('click', () => {
-      if (state.itemId !== null) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount);
+    onPress(cell, press => {
+      if (state.itemId !== null) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount, press);
     });
     slots.set(name, state);
   }

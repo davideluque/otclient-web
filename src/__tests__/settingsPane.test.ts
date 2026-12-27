@@ -112,7 +112,7 @@ describe('createSettingsPane', () => {
 
 it('runs a settings action from its labelled row and supplies the focus return button', () => {
   let invoked: HTMLButtonElement | undefined;
-  const pane = createSettingsPane([{kind:'action',section:'Controller',label:'Test buttons',hint:'Inspect the pad.',
+  const pane = createSettingsPane([{kind:'action',section:'Sound',label:'Test buttons',hint:'Inspect the pad.',
     run: button => { invoked = button; }}]);
   try {
     pane.open();
@@ -127,7 +127,7 @@ it('keeps focus on a visible row when a device disconnects', () => {
   let connected = true;
   const pane = createSettingsPane([
     {kind:'toggle',section:'Display',label:'Minimap',defaultValue:true,get:()=>true,set:()=>{}},
-    {kind:'toggle',section:'Controller',label:'Vibrate when hit',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
+    {kind:'toggle',section:'Sound',label:'Vibrate when hit',defaultValue:false,visible:()=>connected,get:()=>false,set:()=>{}},
   ]);
   pane.open();
   press(pane.el,'r1');

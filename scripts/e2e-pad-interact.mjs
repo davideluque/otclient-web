@@ -96,8 +96,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const prompt = line(page);
     await face(page,1);
     await expect(prompt).toHaveText('R3 · Open');
+    // With L1 held R3 does the same, so its line stays.
     await press(page,4);
-    await expect(prompt).toBeHidden();
+    await expect(page.locator('.controller-hud ul.on')).toHaveAttribute('data-set','1');
+    await expect(prompt).toHaveText('R3 · Open');
     await press(page,4,false);
     await expect(prompt).toHaveText('R3 · Open');
     checkpoint('Use the door and await the changed tile');

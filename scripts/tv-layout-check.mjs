@@ -1,6 +1,6 @@
 /* global window, document, localStorage, getComputedStyle, KeyboardEvent, setTimeout */
 import { expect } from '@playwright/test';
-import {fakeController, openMenu, tap, tapStick, openControls, openPhrases} from './controller-flow.mjs';
+import {fakeController, openMenu, tap, tapStick, openPhrases} from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 /** What lies over the status area, or shows a panel behind it (#775). Dimming may only be under it. */
@@ -133,10 +133,6 @@ export async function checkLayout(page, info, width, height) {
   await shot('keyboard-help');
   await tap(page,1);
   await expect(help).toHaveCount(0);
-  await openControls(page);
-  await safe(page.getByRole('dialog',{name:'Controller layout'}));
-  await shot('spell-layout');
-  await page.keyboard.press('Escape');
   await openPhrases(page);
   await safe(page.locator('.phrase-bar'));
   await expect(page.locator('.chat-glance-stack')).toBeVisible();
@@ -191,12 +187,11 @@ export async function checkLayout(page, info, width, height) {
   for (const [label,selector,passive] of [
     ['Skills','.skill-pane',true],['Inventory','.inventory-screen'],['Battle','.battle-list',true],
     ['Chat','.full-chat'],['VIP','.vip-list'],['Changelog','.changelog-card'],
-    ['Hotkeys','[data-pad-dialog]'],['Calibrate controller','[data-pad-dialog]'],['Test buttons','[data-pad-dialog]'],
+    ['Hotkeys','[data-pad-dialog]'],['Test the buttons','.pad-tester'],
   ]) {
-    const settingsTool = label === 'Calibrate controller' || label === 'Test buttons';
-    if (settingsTool) {
-      await menu('Settings');
-      await page.getByRole('tab',{name:'Controller',exact:true}).click();
+    const tool = label === 'Test the buttons';
+    if (tool) {
+      await menu('Hotkeys');
       await page.getByRole('button',{name:label,exact:true}).click();
     } else await menu(label);
     await expect(page.locator(selector)).toBeVisible();
@@ -207,13 +202,13 @@ export async function checkLayout(page, info, width, height) {
     }
     await shot(label);
     if (label === 'Hotkeys') {
-      await page.locator(selector + ' button').first().click();
+      await page.locator(selector + ' .pad-spot').first().click();
       await shot('picker');
       await page.keyboard.press('Escape');
     }
     if (passive) await menu(label);
     else await page.keyboard.press('Escape');
-    if (settingsTool) { await tap(page,1); await expect(page.locator('.settings-pane')).toBeHidden(); }
+    if (tool) { await tap(page,1); await expect(page.locator('.pad-hotkeys')).toBeHidden(); }
   }
   async function fixture(name) {
     await menu('Chat');
@@ -359,11 +354,6 @@ export async function checkPanels(page, info, width, height) {
     }, name);
   };
   const back = () => tap(page,1);
-  const settings = async button => {
-    await menu('Settings');
-    await page.getByRole('tab',{name:'Controller',exact:true}).click();
-    await page.getByRole('button',{name:button,exact:true}).click();
-  };
   const panels = [
     ['menu', '.game-menu-pane', () => openMenu(page)],
     ['chat', '.full-chat-card', () => menu('Chat')],
@@ -372,8 +362,7 @@ export async function checkPanels(page, info, width, height) {
     ['changelog', '.changelog-card', () => menu('Changelog')],
     ['settings', '.settings-panel', () => menu('Settings')],
     ['spells', '[data-pad-dialog]', () => menu('Hotkeys')],
-    ['controls', '.pad-layout', () => openControls(page)],
-    ['tester', '[data-pad-dialog]', () => settings('Test buttons'), 0],
+    ['tester', '.pad-tester', async () => { await menu('Hotkeys'); await page.getByRole('button',{name:'Test the buttons',exact:true}).click(); }, 0],
     ['inventory', '.inventory-screen', () => menu('Inventory')],
     ['outfit', '.outfit-dialog', () => menu('Outfit')],
     ['map', '.map-screen', () => menu('Map')],

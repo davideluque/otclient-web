@@ -79,6 +79,16 @@ it.each<[string, () => void]>([
   expect([menu, key].map(mock => mock.mock.calls.length)).toEqual([1, 1]);
 });
 
+it.each<[string, () => void]>([
+  ['leaving the window', () => { window.dispatchEvent(new Event('blur')); }],
+  ['the browser', () => { pointer('pointercancel', game, 50); }],
+])('a key or a controller clicks again at once when %s ended it and the button never came up', (_, off) => {
+  begin();
+  off();
+  cell.click();
+  expect(click).toHaveBeenCalledOnce();
+});
+
 it('goes on when only the button with the focus loses it, as with every press on another thing', () => {
   pointer('pointerdown', cell, 0);
   cell.dispatchEvent(new FocusEvent('blur'));

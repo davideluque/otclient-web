@@ -643,7 +643,7 @@ const login = mountLoginScreen(root, {
     // The one button of a TV's pointer has the menu, and drags on the floor as a finger does.
     stopItemDrag = tvMode ? null : bindDragItems(client, {
       bags: teardownContainers, worn: () => teardownInventory?.items ?? new Map(), floor: () => teardownInteractions,
-      picture: renderThumb, onRefused: () => teardownChat?.showGameMessage('statusSmall', 'It cannot go there.'), onLost: itemGone,
+      isBag: itemKinds.isContainer, picture: renderThumb, onRefused: () => teardownChat?.showGameMessage('statusSmall', 'It cannot go there.'), onLost: itemGone,
     });
     quiver?.destroy();
     const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };

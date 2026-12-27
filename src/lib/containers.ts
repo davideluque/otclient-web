@@ -243,6 +243,7 @@ export class ContainerManager {
       for (let id = 0; id <= MAX_CONTAINER_ID; id++) {
         if (id !== this.keptId && this.containers.has(id) && !this.pendingOpenIds.has(id)) {
           this.asked.set(id, { fromWornSlot, expiresAt });
+          this.awaitOther(id);
           return id;
         }
       }
@@ -286,7 +287,7 @@ export class ContainerManager {
     return (this.replaced.get(window) ?? 0) > Date.now();
   }
 
-  /** The server refused something, so maybe no other bag comes. */
+  /** The server refused something that was no move, so maybe no other bag comes. */
   refused(): void {
     this.replaced = new WeakMap();
   }

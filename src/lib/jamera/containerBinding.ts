@@ -5,13 +5,16 @@ import type { MapTileItem, WirePosition } from '../net/common/types';
 import { ANY_SLOT, containerSlotOf, containerSlotPosition } from '../net/common/virtualPosition';
 import { carriedThings } from './carriedThings';
 import type { ThingRef } from './interactions';
-import { createItemMoves, type ItemMoves } from './itemMoves';
+import { createItemMoves, type ItemMoves, type ItemPlace, type SendMove } from './itemMoves';
 import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import { itemAmount } from '../items/itemAmount';
 import type { Press } from '../ui/holdPress';
+
+/** Where a thing from the floor goes to: the window of a bag, or a slot of the player. `isBag`: onto a bag, and so into it. */
+export interface CarriedTarget { window: number | null; slot: number | null; isBag: boolean }
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
@@ -20,8 +23,11 @@ export interface ContainerBindingHandle {
   closeAll(): void;
   /** The bags in view that a thing can go to, never a dead body; `inside`: the number of the one it lies in. */
   bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
-  /** Moves a thing out of an open bag, off the player or from the floor, after everything that is still under way. */
-  move: ItemMoves['move'];
+  /**
+   * Moves a thing out of an open bag, off the player or from the floor (`place`), after everything that is still under way.
+   * `to`: for a thing from the floor, unless it goes to the floor again.
+   */
+  move(item: Readonly<MapTileItem>, send: SendMove, place?: ItemPlace, to?: CarriedTarget): void;
   /** Where a thing in an open bag or on the player lies now, or null. */
   find(item: Readonly<MapTileItem>): ThingRef | null;
   /** Keeps to a slot of a bag or of the player where something was let go: null once the bag, or what lay in the slot, is another one. */
@@ -111,10 +117,56 @@ export function bindContainers(
   const allWindows = () => [...new Set([...manager.list, ...manager.kept ? [manager.kept] : []])];
   const find = (item: Readonly<MapTileItem>) => placeIn(allWindows().filter(isOpen), item);
   const moves = createItemMoves(find, item => placeIn(allWindows(), item) !== null, () => opts.onLost?.());
-  /** What lies elsewhere has its answer in any message, once that is read to its end. */
-  const watch = (): void => { dispatcher.nextFrame(() => { setTimeout(() => { if (moves.look()) watch(); }); }); };
-  const move: ItemMoves['move'] = (item, send, place) =>
-    moves.move(item, place ? from => { const sent = send(from); if (sent) watch(); return sent; } : send, place);
+  /** The thing from the floor that is under way, and whether it has come to a bag or to the player. */
+  let coming: { id: number; to?: CarriedTarget; came: boolean } | null = null;
+  /**
+   * Something is new in a window, or in a slot of the player. Only where it was let go: somebody else can put the same kind into a
+   * body that is open too. A pile that shrinks was shot from or used, and is not what comes.
+   */
+  const arrived = (item: Readonly<MapTileItem>, before: Readonly<MapTileItem> | undefined, window: number | null, slot: number | null): void => {
+    if (!coming || (coming.to?.window ?? null) !== window) return;
+    const more = before?.id === item.id ? itemAmount(item) - itemAmount(before) : 1;
+    // In its own slot it may look different once it is worn, or like the one that it takes the place of.
+    if (slot !== null && slot === coming.to?.slot ? more >= 0 : item.id === coming.id && more > 0) coming.came = true;
+  };
+  /**
+   * Somebody else can take a thing from the floor, or change it, while the move is on its way. So it is only answered when it also
+   * came: that moves all the others in a bag. Nothing is told of what goes into a closed bag, and there nothing moves: as after a use,
+   * the next one waits a moment.
+   */
+  const move: ContainerBindingHandle['move'] = (item, send, place, to) => {
+    if (!place) { moves.move(item, send); return; }
+    const mine: NonNullable<typeof coming> = { id: item.id, to, came: false };
+    const watch = (): void => {
+      dispatcher.nextFrame(() => {
+        if (coming !== mine) return;
+        if (place.isThere()) mine.came = false; // That was in a message before: something else.
+        setTimeout(() => { if (!moves.look() && coming === mine) coming = null; });
+        watch();
+      });
+    };
+    moves.move(item, from => {
+      if (!send(from)) return false;
+      coming = mine;
+      watch();
+      return true;
+    }, {
+      now: () => place.now(),
+      isThere: () => {
+        if (place.isThere() || (to && !to.isBag && !mine.came)) return true;
+        if (to && !mine.came) moves.noteUse();
+        coming = null;
+        return false;
+      },
+    });
+  };
+  let wornBefore = new Map(opts.worn?.());
+  const followMoves = (): void => {
+    const worn = new Map(opts.worn?.());
+    for (const [slot, item] of worn) if (wornBefore.get(slot) !== item) arrived(item, wornBefore.get(slot), null, slot);
+    wornBefore = worn;
+    moves.follow();
+  };
   const hold = (to: WirePosition): () => WirePosition | null => {
     const slot = containerSlotOf(to);
     if (!slot) {
@@ -199,11 +251,13 @@ export function bindContainers(
   dispatcher.on(op.ContainerAddItem, (p) => {
     const { containerId, item } = protocol.containers.parseAddItem(p);
     change();
+    arrived(item, undefined, containerId, null);
     manager.addItem(containerId, item);
   });
   dispatcher.on(op.ContainerUpdateItem, (p) => {
     const { containerId, slot, item } = protocol.containers.parseUpdateItem(p);
     change();
+    arrived(item, manager.get(containerId)?.items[slot], containerId, null);
     manager.updateItem(containerId, slot, item);
   });
   dispatcher.on(op.ContainerRemoveItem, (p) => {
@@ -215,8 +269,8 @@ export function bindContainers(
   return {
     manager, bags, move, find, hold,
     use: moves.use, noteUse: moves.noteUse,
-    followMoves: moves.follow,
-    refused() { moves.stop(); manager.refused(); },
+    followMoves,
+    refused() { if (!moves.stop()) manager.refused(); }, // A move under way was sent first, so it is the one refused.
     closeLeftovers() {
       leftovers?.stop();
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));

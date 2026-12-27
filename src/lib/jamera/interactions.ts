@@ -769,21 +769,24 @@ export function bindInteractions(
     return send(protocol.actions.buildMoveThing(item.position, item.thingId, item.stackPos, destination, item.count));
   }
 
-  function placeOnFloor({ item, position, thingId, count }: FloorItem): ItemPlace {
+  function placeOnFloor({ item, position }: FloorItem): ItemPlace {
     const tileNow = () => world.getTile(position.x, position.y, position.z);
-    let tile = tileNow();
+    const alike = (tile: MapTile | undefined) => tile?.items.filter(({ id, count }) => id === item.id && count === item.count).length ?? 0;
+    let tile = tileNow(), equal = alike(tile);
     return {
       now: () => {
         const top = topMoveableItemAtTile(position);
         tile = tileNow();
+        equal = alike(tile);
         return top?.item === item ? top : null;
       },
       isThere: () => {
-        const now = tileNow();
-        if (now && now === tile) return now.items.includes(item);
-        // Out of view, or the whole tile was described again: no answer to a move, as long as such a thing lies on top.
-        const top = now && topMoveableItemAtTile(position);
-        return !now || top?.thingId === thingId && top.count === count;
+        const now = tileNow(), left = alike(now);
+        if (!now) return true; // Only out of view.
+        // Once the whole tile was described again, nobody knows which of the equal things it is: then one less is the answer.
+        if (left < equal || now === tile && !now.items.includes(item)) return false;
+        equal = left;
+        return true;
       },
     };
   }

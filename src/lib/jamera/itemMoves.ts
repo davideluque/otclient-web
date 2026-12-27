@@ -15,7 +15,10 @@ const USE_MS = 500;
 /** Sends the move from where the thing lies now. False when it cannot go, or the packet did not leave. */
 export type SendMove = (from: ThingRef) => boolean;
 
-/** Where a thing lies that is not carried, as on the floor. `now`: null also when the server would take another one there. */
+/**
+ * Where a thing lies that is not carried, as on the floor. `now`: null also when the server would take another one there.
+ * `isThere`: the move has not had its answer yet.
+ */
 export interface ItemPlace { now(): ThingRef | null; isThere(): boolean }
 
 export interface ItemMoves {
@@ -29,8 +32,8 @@ export interface ItemMoves {
   follow(): void;
   /** Something changed elsewhere, as on the floor. False once nothing is under way. */
   look(): boolean;
-  /** Refused, or no answer: then nobody knows what lies where, so the rest waits for the player. */
-  stop(): void;
+  /** Refused, or no answer: then nobody knows what lies where, so the rest waits for the player. Says whether a move was under way. */
+  stop(): boolean;
 }
 
 /**
@@ -50,12 +53,14 @@ export function createItemMoves(
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** A move does not go before this: the last use may still change something. */
   let settled = 0;
-  const stop = (): void => {
+  const stop = (): boolean => {
+    const moving = underWay !== null;
     waiting = [];
     underWay = null;
     settled = 0;
     clearTimeout(timer);
     timer = undefined;
+    return moving;
   };
   const noAnswer = (): void => {
     const others = waiting.length > 1;

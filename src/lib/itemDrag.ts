@@ -86,6 +86,7 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
     end();
   };
   const swallow = (event: MouseEvent): void => {
+    if (event.type === 'click' && !event.detail) return; // From a key or a controller, not from this mouse.
     if (!busy) { if (event.type === 'contextmenu') end(); return; } // On a Mac that is Ctrl and the left button.
     event.preventDefault();
     event.stopImmediatePropagation();

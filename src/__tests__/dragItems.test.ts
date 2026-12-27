@@ -41,7 +41,7 @@ function start(version = '760') {
   const onRefused = vi.fn(), onLost = vi.fn(), inventory = bindInventory(client, document.body, { move: (item, send) => bags.move(item, send) });
   const bags = bindContainers(client, document.body, { worn: () => inventory.items, isBody: id => id === BODY, onLost, useVerb: () => 'Use' });
   inventory.subscribeItems(() => bags.followMoves());
-  const stop = bindDragItems(client, { bags, worn: () => inventory.items, floor: () => interactions, onRefused, onLost });
+  const stop = bindDragItems(client, { bags, worn: () => inventory.items, floor: () => interactions, isBag: id => id === BAG, onRefused, onLost });
   stops.push(stop, () => interactions.destroy(), () => bags.destroy(), () => inventory.destroy());
   const say = (...bytes: number[]) => { dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer)); };
   /** A message that says nothing about any of this. */
@@ -61,7 +61,9 @@ function start(version = '760') {
   const grab = (from: Spot) => { mouse('pointerdown', from); mouse('pointermove', [document.body, 300, 100]); };
   const drop = (to: Spot, keys: PointerEventInit = {}) => { mouse('pointermove', to); mouse('pointerup', to, keys); vi.advanceTimersByTime(1); };
   const drag = (from: Spot, to: Spot, keys?: PointerEventInit) => { grab(from); drop(to, keys); };
-  return { protocol, sent, manager, bags, interactions, tiles, floor, canvas, cell, worn, tile, mouse, grab, drop, drag, say, news, wear, onRefused, onLost, stop };
+  /** Something new comes into an open bag, in front of all that lies there. */
+  const comes = (window: number, id: number, ...count: number[]) => { say(0x70, window, id & 255, id >> 8, ...count); };
+  return { protocol, sent, manager, bags, comes, interactions, tiles, floor, canvas, cell, worn, tile, mouse, grab, drop, drag, say, news, wear, onRefused, onLost, stop };
 }
 const at = (x: number, y: number, z: number) => [x & 255, x >> 8, y & 255, y >> 8, z];
 const inBag = (id: number, slot: number) => at(0xffff, 0x40 | id, slot), onYou = (slot: number) => at(0xffff, slot, 0), onFloor = (x: number) => at(x, 200, 7);
@@ -232,7 +234,7 @@ it('puts nothing where something else is worn by now', () => {
 });
 
 it('waits for the answer on the floor, and only that one, before the next thing goes', () => {
-  const { drag, tile, cell, sent, news, tiles, floor } = start();
+  const { drag, tile, cell, sent, news, tiles, floor, comes } = start();
   drag(tile(101), cell(1, 6), ALL);
   drag(cell(1, 2), tile(100));
   news();
@@ -244,12 +246,134 @@ it('waits for the answer on the floor, and only that one, before the next thing 
   expect(sent).toHaveLength(1);
   tiles.set(101, floor(101));
   news();
-  expect(sent.slice(1)).toEqual([move(inBag(1, 2), SWORD, 2, onFloor(100), 1)]);
+  expect(sent).toHaveLength(1);
+  comes(1, GOLD, 7);
+  vi.advanceTimersByTime(50);
+  expect(sent.slice(1)).toEqual([move(inBag(1, 3), SWORD, 3, onFloor(100), 1)]);
+});
+
+it.each<[string, MapTileItem[]]>([['changes', [{ id: GOLD, count: 6 }]], ['takes', []]])('a pile on the floor that somebody else %s is not the answer: what was sent may still come', (_, left) => {
+  const { drag, tile, cell, wear, sent, news, tiles, floor, comes, manager, onLost } = start();
+  comes(1, GOLD, 5); // Before it was sent.
+  drag(tile(101), cell(1, 7), ALL);
+  drag(cell(1, 3), tile(100));
+  comes(1, GOLD, 3); // Before it left the floor, so it was something else.
+  news();
+  tiles.set(101, floor(101, ...left));
+  news();
+  comes(0, GOLD, 4); // Somebody else put that into the body.
+  comes(1, SWORD);
+  manager.updateItem(1, 2, { id: GOLD, count: 1 });
+  wear(5, BAG);
+  vi.advanceTimersByTime(7000);
+  expect(sent).toHaveLength(1);
+  if (left.length) {
+    comes(1, GOLD, 6);
+    vi.advanceTimersByTime(50);
+    expect(sent.slice(1)).toEqual([move(inBag(1, 6), SWORD, 6, onFloor(100), 1)]);
+    return;
+  }
+  vi.advanceTimersByTime(1500);
+  expect([sent.length, onLost.mock.calls.length]).toEqual([1, 1]); // Never answered: the rest stays where it is.
+});
+
+it('a pile that grows in a bag is an answer, one that shrinks is none', () => {
+  const { drag, tile, cell, sent, say, tiles, floor } = start(), becomes = (count: number) => { say(0x71, 1, 0, GOLD & 255, GOLD >> 8, count); vi.advanceTimersByTime(50); };
+  drag(tile(101), cell(1, 0), ALL);
+  drag(cell(1, 2), tile(100));
+  tiles.set(101, floor(101));
+  becomes(59);
+  expect(sent).toHaveLength(1);
+  becomes(66);
+  expect(sent).toHaveLength(2);
+});
+
+it.each([['a free one', 5, SWORD], ['one with the same kind of thing', HAND, SWORD]])('what comes to a slot of the player is an answer: %s', (_, slot, id) => {
+  const { drag, tile, cell, worn, wear, sent, news, tiles, floor } = start();
+  tiles.set(101, floor(101, { id }));
+  drag(tile(101), worn(slot));
+  drag(cell(1, 2), tile(100));
+  tiles.set(101, floor(101));
+  news();
+  wear(8, BAG);
+  vi.advanceTimersByTime(50);
+  expect(sent).toHaveLength(1);
+  wear(slot, id);
+  vi.advanceTimersByTime(50);
+  expect(sent).toHaveLength(2);
+});
+
+it('nothing is told of what goes into a closed bag, so the next one waits half a second', () => {
+  const { drag, tile, cell, worn, sent, news, tiles, floor } = start();
+  for (const to of [cell(1, 1), worn(BACKPACK)]) {
+    sent.splice(0);
+    tiles.set(101, floor(101, { id: GOLD, count: 7 }));
+    drag(tile(101), to, ALL);
+    drag(cell(0, 0), tile(100));
+    tiles.set(101, floor(101));
+    news();
+    vi.advanceTimersByTime(400);
+    expect(sent).toHaveLength(1);
+    vi.advanceTimersByTime(100);
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(8000); // The second one gets no answer.
+  }
+});
+
+it('from floor to floor it only has to leave its tile', () => {
+  const { drag, tile, cell, sent, news, tiles, floor } = start();
+  drag(tile(101), tile(100), ALL);
+  drag(cell(1, 2), tile(100));
+  tiles.set(101, floor(101));
+  news();
+  expect(sent).toHaveLength(2);
+});
+
+it('one of two equal things has left a tile that is described again', () => {
+  const { drag, tile, cell, sent, news, tiles, floor, comes } = start();
+  tiles.set(101, floor(101, { id: SWORD }, { id: SWORD }));
+  drag(tile(101), cell(1, 6));
+  drag(cell(0, 0), tile(100));
+  tiles.set(101, floor(101, { id: SWORD }, { id: SWORD }));
+  news();
+  comes(1, SWORD); // Something else: both still lie there.
+  news();
+  expect(sent).toHaveLength(1);
+  tiles.set(101, floor(101, { id: SWORD }));
+  news();
+  expect(sent).toHaveLength(1); // Maybe somebody else took it.
+  comes(1, SWORD);
+  vi.advanceTimersByTime(50);
+  expect(sent).toHaveLength(2);
+});
+
+it('a refusal of a move says nothing about the bag that is on its way to a window', () => {
+  const { bags, manager, drag, cell, tile, sent } = start();
+  drag(cell(0, 0), tile(100));
+  manager.awaitOther(1);
+  bags.refused(); // The move.
+  drag(cell(1, 2), tile(100));
+  expect(sent).toHaveLength(1);
+  bags.refused(); // Up.
+  drag(cell(1, 2), tile(100));
+  expect(sent).toHaveLength(2);
+});
+
+it('with all windows in use, the one that another bag gets is no longer the one before', () => {
+  const { manager, drag, cell, tile, sent, onLost } = start();
+  const bag = (containerId: number) => ({ containerId, containerItemId: BAG, name: 'Bag', capacity: 8, hasParent: false, items: [{ id: SWORD }] });
+  for (let id = 0; id < 16; id++) manager.open(bag(id));
+  expect(manager.nextFreeId()).toBe(0);
+  drag(cell(0, 0), tile(100));
+  expect([sent, onLost.mock.calls.length]).toEqual([[], 1]);
+  manager.open(bag(0));
+  drag(cell(0, 0), tile(100));
+  expect(sent).toEqual([move(inBag(0, 0), SWORD, 0, onFloor(100), 1)]);
 });
 
 it('a change on the floor does not end the wait after a use', () => {
   const { drag, tile, cell, sent, news, tiles, manager } = start();
-  drag(tile(101), cell(1, 6), ALL);
+  drag(tile(101), tile(100), ALL);
   document.querySelectorAll<HTMLElement>('[data-container-id="1"] .cell')[2].click();
   [...document.querySelectorAll('button')].find(button => button.textContent === 'Use')!.click();
   drag(cell(0, 0), tile(100));

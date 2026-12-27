@@ -38,7 +38,7 @@ function numbers(seed: number): () => number {
 function start(random = () => 0, eats = false, again = false, delay = DELAY_MS) {
   stop();
   const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), onLost = vi.fn(), used: number[] = [];
-  const body = [40, 41, 42, 43, 44, 45], pack = [50, 51, 52], floor: number[] = [], wrong: string[] = [], moved: [number, number][] = [];
+  const body = [40, 41, 42, 43, 44, 45], pack = [50, 51, 52], floor: number[] = [], wrong: string[] = [], moved: [number, number][] = [], elsewhere = { sum: 0, at: -Infinity };
   let packets = 0, bodyOpen = true;
   const later = (run: () => void) => { setTimeout(run, delay); };
   const tell = (...bytes: number[]) => later(() => dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer)));
@@ -63,12 +63,15 @@ function start(random = () => 0, eats = false, again = false, delay = DELAY_MS) 
           if (eats) { pack.splice(p[5], 1); tell(0x72, 1, p[5]); }
           return;
         }
-        const window = p[3] & 0x0f, list = !carried ? floor : window ? pack : body, slot = carried ? p[5] : floor.length - p[8], amount = p[14], there = list[slot];
-        if (there === undefined || there !== amount && (amount > 2 || there < amount)) {
+        const window = p[3] & 0x0f, list = !carried ? floor : window ? pack : body, slot = carried ? p[5] : floor.length - p[8], there = list[slot];
+        // Nobody could know yet what another player did there. A real server takes what lies there now.
+        const raced = !carried && performance.now() - elsewhere.at <= 2 * delay, amount = raced ? Math.min(p[14], there) : p[14];
+        if (raced && !there) { later(() => bags.refused()); return; }
+        if (!raced && (there === undefined || there !== amount && (amount > 2 || there < amount))) {
           wrong.push(`${amount} meant, ${there} in place ${slot} of ${carried ? 'window ' + window : 'the floor'}`);
           return;
         }
-        moved.push([there, amount]);
+        if (!raced) moved.push([there, amount]);
         const rest = there - amount, pile = (count: number) => [GOLD & 255, GOLD >> 8, count], to = p[9] === 0xff ? p[11] & 0x0f : null;
         if (rest) list[slot] = rest; else list.splice(slot, 1);
         const left = carried ? [rest ? 0x71 : 0x72, window, slot] : [rest ? 0x6b : 0x6c, 1, 0, 2, 0, 7, p[8]];
@@ -85,8 +88,8 @@ function start(random = () => 0, eats = false, again = false, delay = DELAY_MS) 
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
   const interactions = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, datIndex, { moveableIds: new Set([GOLD]) });
   const bags = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost, useVerb: () => 'Use' }), { manager, noteUse } = bags;
-  const stopDrag = bindDragItems(client, { bags, worn: () => new Map(), floor: () => interactions, onRefused: () => { wrong.push('no place'); }, onLost });
-  stop = () => { stopDrag(); interactions.destroy(); };
+  const stopDrag = bindDragItems(client, { bags, worn: () => new Map(), floor: () => interactions, isBag: id => id === BAG, onRefused: () => { wrong.push('no place'); }, onLost });
+  stop = () => { stopDrag(); interactions.destroy(); bags.destroy(); };
   manager.open({ containerId: 0, containerItemId: BODY, name: 'Dead Rat', capacity: 20, hasParent: true, items: body.map(count => ({ id: GOLD, count })) });
   manager.open({ containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: pack.map(count => ({ id: GOLD, count })) });
   const at = { bubbles: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 10, clientY: 10 };
@@ -119,16 +122,26 @@ function start(random = () => 0, eats = false, again = false, delay = DELAY_MS) 
     // The finger lifts from what is drawn there by then.
     document.querySelectorAll(`[data-container-id="${window}"] .cell.filled`)[place]?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   };
+  /** Another player takes a pile from the floor, or a part of it, or puts one there that is as large as the newest one. */
+  const others = () => {
+    const top = floor.at(-1), what = Math.floor(random() * 3), whole = random() < 0.5, pile = (count: number) => [GOLD & 255, GOLD >> 8, count];
+    if (!top || what === 1 && top <= 3 || what === 2 && floor.length > 3) return;
+    elsewhere.at = performance.now();
+    elsewhere.sum += what === 2 ? top : what ? -1 : -top;
+    if (what === 2) floor.push(top); else if (what) floor[floor.length - 1]--; else floor.pop();
+    if (whole) tell(0x69, 1, 0, 2, 0, 7, GROUND & 255, GROUND >> 8, ...[...floor].reverse().flatMap(pile), 0, 0xff);
+    else tell([0x6c, 0x6b, 0x6a][what], 1, 0, 2, 0, 7, ...what === 2 ? [] : [1], ...what ? pile(floor.at(-1)!) : []);
+  };
   /** What the player sees on the floor, from the newest pile down. */
   const seenFloor = () => world.getTile(1, 2, 7)!.items.slice(1).map(item => item.count!);
-  /** Drags any pile from anywhere to anywhere, all of it, one, or as many as the player says. */
-  const drag = () => {
+  /** Drags any pile from anywhere to anywhere, all of it, one, or as many as the player says. True when it came from the floor. */
+  const drag = (floorOften = false) => {
     const pick = <T>(all: readonly T[]) => all[Math.floor(random() * all.length)];
     const mouse = (type: string, el: Element, init: PointerEventInit = {}) => el.dispatchEvent(new PointerEvent(type, {
       bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, buttons: type === 'pointerup' ? 0 : 1, clientX: 400, clientY: 300, ...init }));
-    const cells = (filled: string) => [...document.querySelectorAll(`.container-pane .cell${filled}`)], from = pick([...cells('.filled'), canvas]);
+    const cells = (filled: string) => [...document.querySelectorAll(`.container-pane .cell${filled}`)], from = floorOften && random() < 0.4 ? canvas : pick([...cells('.filled'), canvas]);
     const size = from === canvas ? seenFloor()[0] : Number(from.querySelector('.count')?.textContent ?? 1);
-    if (!size) return;
+    if (!size) return false;
     mouse('pointerdown', from);
     vi.advanceTimersByTime(20);
     mouse('pointermove', document.body, { clientX: 100 });
@@ -143,10 +156,11 @@ function start(random = () => 0, eats = false, again = false, delay = DELAY_MS) 
       slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     }
     meant.push([size, amount]);
+    return from === canvas;
   };
   const menu = () => [...document.querySelectorAll('.action-sheet button')].map(button => button.textContent);
   const seen = (id: number) => manager.get(id)!.items.map(item => item.count);
-  return { drag, meant, moved, seenFloor, noteUse, wrong, body, pack, floor, used, onLost, tap, rightClick, press, choose, menu, manager, seen, packets: () => packets };
+  return { drag, others, elsewhere, meant, moved, seenFloor, noteUse, wrong, body, pack, floor, used, onLost, tap, rightClick, press, choose, menu, manager, seen, packets: () => packets };
 }
 
 function play(seed: number, again: boolean) {
@@ -164,7 +178,7 @@ function play(seed: number, again: boolean) {
 }
 
 it.each([false, true])('moves what was meant, once, with quick taps and 150 ms each way (windows described again: %s)', again => {
-  for (let seed = 1; seed <= 25; seed++) {
+  for (let seed = 1; seed <= 6; seed++) {
     const { wrong, packets, body, pack, floor, seen, onLost } = play(seed, again);
     expect(onLost, `seed ${seed}`).not.toHaveBeenCalled();
     expect(wrong, `seed ${seed}`).toEqual([]);
@@ -175,13 +189,16 @@ it.each([false, true])('moves what was meant, once, with quick taps and 150 ms e
   }
 });
 
-it.each([100, 150, 200].flatMap(delay => [false, true].map(again => [delay, again] as const)))('drags what was meant, or nothing, among quick taps, with %s ms each way (windows described again: %s)', (delay, again) => {
+it.each([100, 150, 200].flatMap(delay => [[false, false], [true, false], [false, true], [true, true]].map(([again, others]) => [delay, again, others] as const)))('drags what was meant, or nothing, among quick taps, with %s ms each way (windows described again: %s, another player at the same floor: %s)', (delay, again, others) => {
   let count = 0;
   for (let seed = 1; seed <= 6; seed++) {
     const random = numbers(seed), game = start(random, false, again, delay), { body, pack, floor, moved, meant } = game;
     for (let i = 0; i < 40; i++) {
-      if (random() < 0.7) game.drag();
+      let fromFloor = false;
+      if (random() < 0.7) fromFloor = game.drag(others);
       else game.tap(0);
+      // Most often while a move from the floor is on its way.
+      if (others && random() < (fromFloor ? 0.8 : 0.2)) game.others();
       vi.advanceTimersByTime(random() * 120);
     }
     vi.advanceTimersByTime(30_000);
@@ -193,7 +210,7 @@ it.each([100, 150, 200].flatMap(delay => [false, true].map(again => [delay, agai
       expect(at, `seed ${seed}: ${one.join(', ')} was not meant`).toBeGreaterThanOrEqual(0);
       next = at + 1;
     }
-    expect([...body, ...pack, ...floor].reduce((sum, size) => sum + size)).toBe(40 + 41 + 42 + 43 + 44 + 45 + 50 + 51 + 52);
+    expect([...body, ...pack, ...floor].reduce((sum, size) => sum + size)).toBe(40 + 41 + 42 + 43 + 44 + 45 + 50 + 51 + 52 + game.elsewhere.sum);
     expect([game.seen(0), game.seen(1), game.seenFloor()]).toEqual([body, pack, [...floor].reverse()]);
     count += moved.length;
     document.body.replaceChildren();

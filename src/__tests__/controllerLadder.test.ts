@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // #1025: at a ladder R3 leaves and L3 fights, from the pressed stick to what is sent.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorldCreature } from '../lib/GameWorld';
 import { saveLootButton } from '../lib/gamepad/bindings';
 import type { OpenableThing } from '../lib/jamera/interactions';
@@ -16,6 +16,37 @@ describe('at a ladder with monsters around', () => {
     t.tap(R3);
     expect(t.climbed).toEqual(['100,100,7']);
     expect(t.combat.targetId).toBe(0);
+  });
+
+  it('at a rope spot follows the rope, which no change of the map announces', () => {
+    const t = play({ '100,100': { ropeSpot: true } });
+    expect(t.line()).toContain('Attack');
+    t.tiles['100,100'] = { ropeSpot: true, ...ladder() }; // The bag with the rope was opened.
+    t.wait(150);
+    expect(t.line()).toContain('Climb');
+    // The line may be a moment behind, the press never is.
+    t.hold(R3, true);
+    t.tiles['100,100'] = { ropeSpot: true };
+    t.hold(R3, false);
+    expect(t.climbed).toEqual([]);
+    expect(t.combat.targetId).toBe(0);
+    t.tiles['100,100'] = { ropeSpot: true, ...ladder() };
+    t.wait(150);
+    t.tap(R3);
+    expect(t.climbed).toEqual(['100,100,7']);
+    t.tiles['100,100'] = { ropeSpot: true };
+    t.wait(700);
+    expect(t.line()).not.toContain('Climb');
+    t.tap(R3);
+    expect(t.climbed).toHaveLength(1);
+    expect(t.combat.targetId).toBe(RAT);
+  });
+
+  it('does not look through what is carried in every frame at a rope spot', () => {
+    const t = play({ '100,100': { ropeSpot: true } });
+    const look = vi.spyOn(t.interactions, 'describeTile');
+    t.wait(80); // Five frames; one look is at two tiles.
+    expect(look.mock.calls.length).toBeLessThanOrEqual(2);
   });
 
   it('fights with L3 and leaves with R3 in the middle of it', () => {

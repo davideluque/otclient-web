@@ -41,28 +41,26 @@ function save(owner: string, list: readonly MapMarker[]): boolean {
 /** Counts how often the server's marks took the place of the ones here: the map can be open then. */
 let replaced = 0;
 const PARTS = 4;
+const partOf = ({ x, y, z }: WirePosition): number => (x + y + z) % PARTS;
 /**
  * The marks of a character as the server keeps them (#965): in four parts, because one is short. The place decides
- * the part, so a change is one part only.
+ * the part, so a change is one part only. No part needs another: a newer one from the server leaves the others alone.
  */
-export const keptMarkers = (owner: string): KeptParts => ({
+export const keptMarkers = (owner: string): KeptParts[] => Array.from({ length: PARTS }, (_, part): KeptParts => ({
   tooLong: 'You have more marks on the map than the server can keep, so some stay on this device only.',
   read() {
-    const parts = Array.from({ length: PARTS }, (): unknown[] => []);
-    for (const { x, y, z, icon, text } of load(owner)) parts[(x + y + z) % PARTS].push([x, y, z, icon, text]);
-    return Object.fromEntries(parts.map((marks, i) => ['markers' + (i + 1), marks.length ? asciiJson(marks) : '']));
+    const marks = load(owner).filter(mark => partOf(mark) === part).map(({ x, y, z, icon, text }) => [x, y, z, icon, text]);
+    return { ['markers' + (part + 1)]: marks.length ? asciiJson(marks) : '' };
   },
   write(texts) {
-    replaced++;
-    const mine = load(owner);
-    save(owner, Array.from({ length: PARTS }, (_, part) => part).flatMap(part => {
-      try {
-        const marks = JSON.parse(texts['markers' + (part + 1)] || '[]') as unknown[][];
-        return marks.map(([x, y, z, icon, text]) => ({ x, y, z, icon, text })).filter(validMarker);
-      } catch { return mine.filter(({ x, y, z }) => (x + y + z) % PARTS === part); }
-    }));
+    try {
+      const marks = JSON.parse(texts['markers' + (part + 1)] || '[]') as unknown[][];
+      const theirs = marks.map(([x, y, z, icon, text]) => ({ x, y, z, icon, text })).filter(validMarker).filter(mark => partOf(mark) === part);
+      save(owner, [...load(owner).filter(mark => partOf(mark) !== part), ...theirs]);
+      replaced++;
+    } catch { /* The ones from here stay. */ }
   },
-});
+}));
 
 /** `owner`: the character, as an id that no other character has. */
 export function openMarkers(owner: string): MarkerStore {

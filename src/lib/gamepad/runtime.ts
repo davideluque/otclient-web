@@ -451,7 +451,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
-  }
   function nextPreset(now: number) {
     const several = presets.names().length > 1;
     presets.next();

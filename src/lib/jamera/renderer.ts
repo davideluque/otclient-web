@@ -37,6 +37,7 @@ import { HALF_W_LEFT, HALF_W_RIGHT, HALF_H_TOP, HALF_H_BOTTOM } from '../render/
 import { EffectSprites } from '../render/effectSprites';
 import { WALK_FRAME_MS, effectPhaseAt, missilePattern, shotProgressAt } from '../render/effects';
 import { TileFloor, creatureDrawOrder } from '../render/tileFloor';
+import { standingAt } from '../render/standing';
 import { CreatureSprites, GLIDE_PAD, creatureDisplacement, creatureDrawnAt, drawCreatures, type CreatureDisplay } from '../render/creatures';
 import { getPlayArea, VIEWPORT_EVENT } from './viewport';
 import { worldTextScale } from '../render/worldText';
@@ -346,15 +347,18 @@ export function bindRenderer(
     return { x, y };
   };
 
+  /** The same, on top of whatever stands there. The camera and the drawing order keep to the tiles. */
+  const drawnPosFor = (c: WorldCreature, now: number): RenderPos => standingAt(world, atlas.datIndex, renderPosFor(c, now), c.z);
+
   const glide = (now: number): void => {
     if (!root) return;
     const self = world.getCreature(world.playerCreatureId);
     const cam = self ? renderPosFor(self, now) : { x: world.playerX, y: world.playerY };
     recenter(root, cam.x, cam.y);
     for (const m of movables) {
-      const p = renderPosFor(m.c, now);
-      m.node.x = m.baseX + (p.x - m.c.x) * TILE_SIZE;
-      m.node.y = m.baseY + (p.y - m.c.y) * TILE_SIZE;
+      const p = renderPosFor(m.c, now), drawn = standingAt(world, atlas.datIndex, p, m.c.z);
+      m.node.x = m.baseX + (drawn.x - m.c.x) * TILE_SIZE;
+      m.node.y = m.baseY + (drawn.y - m.c.y) * TILE_SIZE;
       if (m.node.parent !== plateLayer) m.node.zIndex = creatureDrawOrder(p.y, p.x);
     }
   };
@@ -378,14 +382,14 @@ export function bindRenderer(
       // Position-derived pattern variation, same rule as ground items.
       const patX = ((e.x % fg.numPatternX) + fg.numPatternX) % fg.numPatternX;
       const patY = ((e.y % fg.numPatternY) + fg.numPatternY) % fg.numPatternY;
-      const displacement = readPixelDisplacement(thing);
+      const displacement = readPixelDisplacement(thing), at = standingAt(world, atlas.datIndex, e, e.z);
       for (let h = fg.height - 1; h >= 0; h--) {
         for (let w = fg.width - 1; w >= 0; w--) {
           const id = fg.spriteIds[spriteIndex(fg, phase, patX, patY, 0, h, w)];
           if (!id) continue;
           const texture = atlas.get(id);
           if (!texture) continue;
-          effectSprites.sprite(texture, (e.x - w) * TILE_SIZE - displacement.x, (e.y - h) * TILE_SIZE - displacement.y);
+          effectSprites.sprite(texture, (at.x - w) * TILE_SIZE - displacement.x, (at.y - h) * TILE_SIZE - displacement.y);
         }
       }
     }
@@ -419,8 +423,8 @@ export function bindRenderer(
       const target = world.getCreature(creatureId);
       if (!target || target.z !== world.playerZ) continue;
       // Follow the creature through its glide, not its logical tile —
-      // renderPosFor is the same interpolation the creature sprite uses.
-      const p = renderPosFor(target, now), aside = creatureDisplacement(target, atlas);
+      // drawnPosFor is the same place the creature sprite has.
+      const p = drawnPosFor(target, now), aside = creatureDisplacement(target, atlas);
       effectSprites.square(tibiaColorToHex(square.color), p.x * TILE_SIZE - aside.x, p.y * TILE_SIZE - aside.y);
     }
     effectSprites.end();
@@ -728,7 +732,7 @@ export function bindRenderer(
             // Carriers glow at their floor's screen cell — shifted like
             // its container (floorLayerOffset), so the bubble tracks the
             // sprite, not the raw world coordinate.
-            const raw = renderPosFor(creature, now);
+            const raw = drawnPosFor(creature, now);
             const dz = creature.z - world.playerZ;
             return { creature, position: { x: raw.x + dz, y: raw.y + dz } };
           })
@@ -828,7 +832,7 @@ export function bindRenderer(
   const creatureProbe = (x: number, y: number): number | null => {
     const now = performance.now();
     const others = movables.filter(({ c }) => c.id !== world.playerCreatureId);
-    return creatureDrawnAt(others, (c) => renderPosFor(c, now), x, y, world.playerZ)?.id ?? null;
+    return creatureDrawnAt(others, (c) => drawnPosFor(c, now), x, y, world.playerZ)?.id ?? null;
   };
   liveCreatureProbe = creatureProbe;
 

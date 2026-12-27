@@ -147,8 +147,8 @@ for (const [way, sizes] of Object.entries(ways)) test.describe(way, () => {
 
     // Two taps before the first answer: both go, each once. Then the empty body leaves the row by itself.
     const second = row.locator('.window').nth(1).locator('.cell');
-    await second.nth(0).tap();
-    await second.nth(1).tap();
+    // In one go: on a slow machine the first answer would come between them, and move the second item up.
+    await second.evaluateAll(cells => cells.slice(0, 2).forEach(cell => cell.click()));
     await expect(names).toHaveCount(1);
     expect(of(MOVE).map(message => [message.readUInt16LE(8), message[16]])).toEqual([[STACK,5],[FOOD,1]]);
     expect(of(CLOSE).at(-1)[3]).toBe(1);

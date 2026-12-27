@@ -14,7 +14,7 @@ import {
 } from '../render/floorStack';
 import type { NameplateHandle } from '../render/nameplate';
 import { createLiveTileAnimation } from '../render/liveTileAnimation';
-import { CombatTextRenderer, type View } from './combatText';
+import { CombatTextRenderer } from './combatText';
 import { SpeechBubbleRenderer } from '../chat/SpeechBubbleRenderer';
 import type { ChatManager } from '../chat/ChatManager';
 import type { GameWorld, WorldCreature } from '../GameWorld';
@@ -205,11 +205,14 @@ export function bindRenderer(
   };
 
   /** The part of the world the play area shows, in world pixels. */
-  const view = (): View | undefined => {
+  const view = () => {
     if (!root) return undefined;
     const zoom = app.stage?.scale?.x || 1;
     const area = getPlayArea(app);
-    return { left: area.x / zoom - root.x, right: (area.x + area.width) / zoom - root.x, bottom: (area.y + area.height) / zoom - root.y };
+    return {
+      left: area.x / zoom - root.x, right: (area.x + area.width) / zoom - root.x,
+      top: area.y / zoom - root.y, bottom: (area.y + area.height) / zoom - root.y,
+    };
   };
 
   // Per-rebuild registry of creature display nodes at their build-time
@@ -541,14 +544,7 @@ export function bindRenderer(
     // the (confirmation-based) settleAt above can see.
     if (prewalk && prewalk.steps.length > 0) anyWalking = true;
     movingIds.sort((a, b) => a - b);
-    // Bubble lifecycle: ChatManager expiry runs on wall-clock time
-    // (expiresAt comes from Date.now()), and the layer updates every
-    // call — including ones the tile short-circuit below skips.
-    let bubblesActive = false;
-    if (chatManager && bubbles) {
-      bubbles.update(chatManager, world.playerZ, z => drawnBelow.includes(z) || drawnAbove.includes(z), Date.now());
-      bubblesActive = chatManager.speechBubbles.length > 0;
-    }
+    const bubblesActive = chatManager && chatManager.speechBubbles.length > 0;
     const poseKey = movingIds.length > 0
       ? `${Math.floor(now / walkFrameMs)}:${movingIds.map((id) => `${id}/${motionStates.get(id)?.facing ?? ''}`).join(',')}`
       : 'idle';
@@ -787,7 +783,11 @@ export function bindRenderer(
     drawEffects(now);
     glide(now);
     // After the glide: the numbers keep clear of names where these are drawn now.
-    combatTexts.update(world, now, nameplates.values(), view());
+    const visible = view();
+    combatTexts.update(world, now, nameplates.values(), visible);
+    if (chatManager && bubbles) {
+      bubbles.update(chatManager, world.playerZ, z => drawnBelow.includes(z) || drawnAbove.includes(z), Date.now(), visible);
+    }
     spanEnd(effectsSpan);
   };
 

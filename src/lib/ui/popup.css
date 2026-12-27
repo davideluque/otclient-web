@@ -8,6 +8,9 @@
 /* The skills or the battle list have that place: at the top, beside the map. */
 .tv-layout.in-game.skills-open .gp-panel.gp-popup, .tv-layout.in-game.battle-left .gp-panel.gp-popup { top:calc(max(var(--game-inset-top,0px),20*var(--gp-u)));
   left:auto; right:calc(max(var(--game-inset-right,0px),20*var(--gp-u)) + 250*var(--gp-u)); max-width:calc(330*var(--gp-u)) }
+/* Without the map the line of frame rate and ping stands there: below it. */
+.tv-layout.in-game.no-minimap.metrics-line.skills-open .gp-panel.gp-popup, .tv-layout.in-game.no-minimap.metrics-line.battle-left .gp-panel.gp-popup {
+  top:calc(max(var(--game-inset-top,0px),20*var(--gp-u)) + max(46*var(--px),30*var(--gp-u))) }
 .gp-popup p { margin:0; font-weight:500 }
 .gp-popup strong { color:var(--gp-gold) }
 @keyframes popup-in { from { opacity:0 } }

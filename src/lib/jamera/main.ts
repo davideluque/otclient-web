@@ -563,7 +563,7 @@ const login = mountLoginScreen(root, {
       world.getAllCreatures(), client.getProtocol().creature.isNpcId);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
-      onSmallStatus: text => controller?.refuseLoot(text),
+      onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       isSelf: name => name === character?.name,
@@ -622,6 +622,7 @@ const login = mountLoginScreen(root, {
       playerPosition: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
       isWorn: slot => teardownInventory?.items.has(slot) === true,
       isBody,
+      isQuiver: id => quiver?.isQuiver(id) === true,
     });
     teardownContainers.closeLeftovers();
     quiver?.destroy();

@@ -87,7 +87,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     expect([move.readUInt16LE(8), move.readUInt16LE(11), move.readUInt16LE(13)]).toEqual([LOOSE, 0xffff, 6]);
     // Slot 6 of the wire, the left hand.
     await press(page.locator('.inventory-pane .slot').nth(5));
-    await offers('Item',['Unequip → backpack','Use with…','Trade with…','Look']);
+    await offers('Item',['Unequip → backpack','Move to bag','Use with…','Trade with…','Look']);
     await choose('Unequip → backpack');
     await expect(worn).toHaveCount(1);
   });

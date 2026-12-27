@@ -9,20 +9,48 @@ afterEach(() => {
 });
 
 describe('game message overlay', () => {
-  it('keeps sign text larger and on screen for long enough to read it', () => {
+  it('shows what you look at or read in the middle, long enough to read it, beside the line at the bottom (#952)', () => {
     vi.useFakeTimers();
     const overlay = createGameMessageOverlay();
-    const text = 'You see a sign.\nYou read: ' + 'North to Thais, south to the harbour. '.repeat(6);
+    const text = 'You see a sign.\nYou read: ' + 'North to the harbour, south to the hills. '.repeat(6);
     overlay.show('infoDescription', text);
-    const message = overlay.el.querySelector('.message')!;
-    expect(message.classList.contains('reading')).toBe(true);
-    vi.advanceTimersByTime(5000);
-    expect(overlay.el.textContent).toContain('You read:');
-    vi.advanceTimersByTime(20000);
-    expect(overlay.el.textContent).toBe('');
-    overlay.show('infoDescription', 'You see a sign.\nNothing is written on it.');
-    expect(overlay.el.querySelector('.message')!.classList.contains('reading')).toBe(false);
+    expect([overlay.look.textContent, overlay.el.textContent]).toEqual([text, '']);
+    overlay.show('statusSmall', 'You are exhausted.', true);
+    expect([overlay.look.textContent, overlay.el.textContent]).toEqual([text, 'You are exhausted.']);
+    vi.advanceTimersByTime(15000);
+    expect(overlay.look.textContent).toBe(text);
+    vi.advanceTimersByTime(6000);
+    expect(overlay.look.textContent).toBe('');
     overlay.destroy();
+    expect(document.body.childElementCount).toBe(0);
+  });
+
+  it('puts the next look in the place of the last one, and the same one starts again', () => {
+    vi.useFakeTimers();
+    const overlay = createGameMessageOverlay();
+    overlay.show('infoDescription', 'You see a rat.');
+    overlay.show('infoDescription', 'You see a sword.');
+    expect([overlay.look.textContent, overlay.look.childElementCount]).toEqual(['You see a sword.', 1]);
+    vi.advanceTimersByTime(4000);
+    overlay.show('infoDescription', 'You see a sword.');
+    vi.advanceTimersByTime(4000);
+    expect(overlay.look.textContent).toBe('You see a sword.');
+    vi.advanceTimersByTime(1000);
+    expect(overlay.look.textContent).toBe('');
+    overlay.destroy();
+  });
+
+  it('makes the letters of a long book smaller until it fits, and no smaller than that', () => {
+    const overlay = createGameMessageOverlay();
+    const letters = () => Number((overlay.look.firstElementChild as HTMLElement).style.getPropertyValue('--letters'));
+    const size = (needs: number) => vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return needs * Number(this.style.getPropertyValue('--letters'));
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
+    const fits: number[] = [];
+    for (const needs of [300, 500, 5000]) { size(needs); overlay.show('infoDescription', 'You see a book.\nYou read: ' + needs); fits.push(letters()); }
+    expect(fits).toEqual([1, .72, .6]);
+    vi.restoreAllMocks(); overlay.destroy();
   });
 
   it('shows one line, replaced by the next and gone after two seconds', () => {

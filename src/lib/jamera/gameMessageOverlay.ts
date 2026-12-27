@@ -1,10 +1,13 @@
 import '../ui/gamePanel.css';
 import type { TextMessageKind } from '../net/common/types';
-import { isImportant, isReadText, NOTICE_MAX } from '../chat/serverTextRouting';
-import { font, radius, space, zIndex } from '../ui/tokens';
+import { IMPORTANT_MAX, isImportant, isLookText, NOTICE_MAX } from '../chat/serverTextRouting';
+import { radius, space, zIndex } from '../ui/tokens';
 
 export interface GameMessageOverlayHandle {
+  /** The line at the bottom. */
   readonly el: HTMLElement;
+  /** What the player looked at, in the middle. */
+  readonly look: HTMLElement;
   /** `inChat`: the text can be read in the chat too, so a refusal may be left out while important news is shown. */
   show(messageClass: TextMessageKind, text: string, inChat?: boolean): void;
   destroy(): void;
@@ -22,48 +25,46 @@ const READ_MIN_MS = 4500;
 const READ_MAX_MS = 20000;
 
 /** Long text stays long enough to read from the sofa: a base plus time per character. */
-function messageTtl(reading: boolean, important: boolean, text: string): number {
+function messageTtl(important: boolean, text: string): number {
   if (important) return Math.max(IMPORTANT_MIN_MS, 1500 + text.length * 55);
-  if (!reading && text.length <= NOTICE_MAX) return MESSAGE_TTL_MS;
-  return Math.min(READ_MAX_MS, Math.max(READ_MIN_MS, 1500 + text.length * 70));
+  return text.length <= NOTICE_MAX ? MESSAGE_TTL_MS : readingTime(text);
 }
+const readingTime = (text: string): number => Math.min(READ_MAX_MS, Math.max(READ_MIN_MS, 1500 + text.length * 70));
+/** A long book gets smaller letters until all of it fits, as far as they can still be read. */
+const LETTERS = [1, .85, .72, .6];
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+    .game-message-overlay, .look-text { position: fixed; left: 50%; z-index: ${zIndex.hud}; display: flex; flex-direction: column; align-items: center; pointer-events: none; text-align: center; }
+    /* White at the bottom, in the letters of the headings, with the dark edge of the names in the world. */
     .game-message-overlay {
-      position: fixed; left: 50%; bottom: calc(21vh + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)));
-      transform: translateX(-50%); z-index: ${zIndex.hud};
-      width: min(86vw, 560*var(--px)); display: flex; flex-direction: column;
-      align-items: center; pointer-events: none;
-      font-family: ${font.ui}; font-size: 0.76rem; text-align: center;
+      bottom: calc(21vh + var(--game-inset-bottom, env(safe-area-inset-bottom, 0px))); transform: translateX(-50%);
+      width: min(86vw, 560*var(--px)); font: 700 calc(16*var(--px))/1.3 var(--gp-title-font);
     }
-    .game-message-overlay .message {
-      max-width: 100%; padding: ${space.sm}px ${space.lg}px;
-      color: #f3f3f3; background: rgba(0,0,0,0.58);
-      border-radius: ${radius.md}px; text-shadow: 1px 1px #000;
-      box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      animation: game-message-in 120ms ease-out;
+    .look-text .message, .game-message-overlay .message {
+      max-width: 100%; box-sizing: border-box; animation: game-message-in 120ms ease-out;
+      text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px -1px #000, 1px -1px #000, -1px 1px #000, 0 0 5px #000;
     }
-    /* Big screen: over the pad's own notes, between the chat and the spell buttons (hud.css). */
-    .tv-layout .game-message-overlay:not(.reading) {
-      left: auto; right: calc(max(var(--game-inset-right, 0px), 12 * var(--gp-u)) + 294 * var(--gp-u)); transform: none;
-      bottom: calc(max(var(--game-inset-bottom, 0px), 12 * var(--gp-u)) + 104 * var(--gp-u)); width: calc(440 * var(--gp-u));
-      font: 700 calc(19 * var(--gp-u))/1.3 var(--gp-font);
+    .game-message-overlay .message { padding: ${space.xs}px ${space.md}px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Big screen: over the row of what R3 does and of the pad's own notes (hud.css). */
+    .tv-layout .game-message-overlay {
+      bottom: calc(max(var(--game-inset-bottom, 0px), 20 * var(--gp-u)) + 44 * var(--gp-u)); width: calc(560 * var(--gp-u)); font-size: calc(22 * var(--gp-u));
     }
-    @media (max-width: 700px) {
-      .tv-layout .game-message-overlay:not(.reading) { right: 7vw; width: 86vw; bottom: 45vh; font-size: calc(13*var(--px)); }
+    @media (max-width: 700px) { .tv-layout .game-message-overlay { width: 86vw; bottom: 45vh; font-size: calc(15*var(--px)); } }
+    /* Green in the middle, as in Tibia (#952). --letters is smaller for a text that would not fit. */
+    .look-text { top: 50%; transform: translate(-50%,-50%); width: min(86vw, 640*var(--px)); --size: calc(15*var(--px)); font: 700 var(--size)/1.35 var(--gp-font); }
+    .tv-layout .look-text { width: min(86vw, 760 * var(--gp-u)); --size: calc(20 * var(--gp-u)); }
+    @media (max-width: 700px) { .tv-layout .look-text { --size: calc(15*var(--px)); } }
+    .look-text .message {
+      --most: 62vh; font-size: max(11px, calc(var(--size) * var(--letters, 1))); max-height: var(--most); overflow: hidden; color: #7dff7d;
+      padding: ${space.sm}px ${space.lg}px; background: rgba(0,0,0,.4); border-radius: ${radius.md}px; white-space: pre-wrap; overflow-wrap: break-word; overflow-wrap: anywhere;
     }
+    .look-text .message.long { background: rgba(0,0,0,.74); }
     .game-message-overlay .warning { color: #ff6961; }
-    .game-message-overlay .advance { color: #f3f3f3; }
     .game-message-overlay .info { color: #7dff7d; }
-    .game-message-overlay .status { color: #e7e7e7; }
-    .game-message-overlay .message.reading {
-      font-size: 1.05rem; line-height: 1.35; white-space: pre-wrap; overflow-wrap: break-word; overflow-wrap: anywhere;
-      max-height: 40vh; overflow: hidden; background: rgba(0,0,0,0.74);
-    }
     /* The game's own longer notes stand nowhere else, so they are shown in full. */
     .game-message-overlay .message.long { white-space: normal; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .game-message-overlay .message.important { border: 1px solid var(--gp-gold); background: rgba(0,0,0,0.8); }
@@ -73,10 +74,8 @@ function ensureStyles(): void {
 }
 
 function classNameFor(messageClass: TextMessageKind): string {
-  if (messageClass === 'warning') return 'warning';
-  if (messageClass === 'eventAdvance') return 'advance';
-  if (messageClass === 'infoDescription') return 'info';
-  return 'status';
+  if (messageClass === 'warning') return ' warning';
+  return messageClass === 'infoDescription' ? ' info' : '';
 }
 
 function overlap(a: DOMRect, b: DOMRect): boolean {
@@ -84,7 +83,9 @@ function overlap(a: DOMRect, b: DOMRect): boolean {
 }
 
 /**
- * One message near the bottom of the screen: the next one takes its place (#773).
+ * What the player looks at or reads stands green in the middle until the next one or
+ * until it was long enough to read (#952). Everything else is one message at the
+ * bottom of the screen: the next one takes its place (#773).
  * Important ones come one after the other instead, and a refusal does not push
  * them away; it is in the chat (#853). It stands on the Talk panel or the chat preview when it would cover them.
  */
@@ -93,7 +94,11 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
   const el = document.createElement('div');
   el.className = 'game-message-overlay';
   el.setAttribute('aria-live', 'polite');
-  parent.appendChild(el);
+  const look = document.createElement('div');
+  look.className = 'look-text';
+  look.setAttribute('aria-live', 'polite');
+  parent.append(el, look);
+  let lookTimer: ReturnType<typeof setTimeout> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last = '';
   let lastAt = -Infinity;
@@ -111,8 +116,10 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
 
   return {
     el,
+    look,
     show: (messageClass, text, inChat = false) => {
-      const next = holding && !isReadText(messageClass, text);
+      if (isLookText(messageClass, text)) { drawLook(text); return; }
+      const next = holding;
       if (next && inChat && !isImportant(messageClass)) return; // Never shown, so the next one is news.
       const key = `${messageClass}\u0000${text}`;
       const now = Date.now();
@@ -127,26 +134,38 @@ export function createGameMessageOverlay(parent: HTMLElement = document.body): G
       draw(messageClass, text);
     },
     destroy: () => {
-      clearTimeout(timer);
-      el.remove();
+      clearTimeout(timer); clearTimeout(lookTimer);
+      el.remove(); look.remove();
     },
   };
 
-  function draw(messageClass: TextMessageKind, text: string): void {
-    const reading = isReadText(messageClass, text), important = isImportant(messageClass);
-    holding = important || reading;
+  function drawLook(text: string): void {
     const message = document.createElement('div');
-    message.className = `message ${classNameFor(messageClass)}${reading ? ' reading' : text.length > NOTICE_MAX || text.includes('\n') ? ' long' : ''}${important ? ' important' : ''}`;
+    message.className = 'message' + (text.length > IMPORTANT_MAX ? ' long' : '');
     message.textContent = text;
-    el.classList.toggle('reading', reading);
+    look.replaceChildren(message);
+    for (const letters of LETTERS) {
+      message.style.setProperty('--letters', String(letters));
+      if (message.scrollHeight <= message.clientHeight + 1) break;
+    }
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => { look.replaceChildren(); }, readingTime(text));
+  }
+
+  function draw(messageClass: TextMessageKind, text: string): void {
+    const important = isImportant(messageClass);
+    holding = important;
+    const message = document.createElement('div');
+    message.className = `message${classNameFor(messageClass)}${text.length > NOTICE_MAX || text.includes('\n') ? ' long' : ''}${important ? ' important' : ''}`;
+    message.textContent = text;
     el.style.bottom = '';
     el.replaceChildren(message);
     const talk = document.querySelector('.npc-talk:not([hidden]),.phrase-bar');
-    // Above the chat and the bodies being looted, whichever it would cover.
-    const under = talk ? [talk] : (reading ? [] : [...document.querySelectorAll('.chat-glance-stack,.loot-row:not([hidden])')])
+    // Above the chat, the bodies being looted and the lines of the controller, whichever it would cover.
+    const under = talk ? [talk] : [...document.querySelectorAll('.chat-glance-stack,.loot-row:not([hidden]),.controller-hud-notes > *,.controller-r3')]
       .filter(other => getComputedStyle(other).visibility !== 'hidden' && overlap(message.getBoundingClientRect(), other.getBoundingClientRect()));
     if (under.length) el.style.bottom = `${Math.round(window.innerHeight - Math.min(...under.map(other => other.getBoundingClientRect().top))) + 8}px`;
     clearTimeout(timer);
-    timer = setTimeout(clear, messageTtl(reading, important, text));
+    timer = setTimeout(clear, messageTtl(important, text));
   }
 }

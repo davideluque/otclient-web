@@ -8,7 +8,7 @@ import type { WalkDirection } from '../net/common/types';
  *
  * A* on the player's floor across the tiles the server has described
  * (the ~18×14 window plus whatever walking has accumulated), including
- * the four diagonal directions supported by Jamera's 7.6 protocol. The
+ * the four diagonal directions. The
  * route is sent as one 0x64 packet; the server walks
  * it and confirms every step exactly like manual moves, so position
  * tracking needs nothing new.
@@ -31,12 +31,14 @@ const DIRS: ReadonlyArray<{ dir: WalkDirection; dx: number; dy: number }> = [
   { dir: 7, dx: -1, dy: -1 }, // north-west
 ];
 
-const CARDINAL_COST = 2;
-// Jamera's Creature::getWalkDelay charges diagonals at 1.5× a cardinal.
-const DIAGONAL_COST = 3;
+// OTClient's prices: a step costs the speed of the ground it enters, a diagonal one three times
+// that. So open ground is crossed straight, and a diagonal is only taken where it saves a detour.
+const DIAGONAL_FACTOR = 3;
+/** Ground without a speed counts like this, as in OTClient. */
+const DEFAULT_GROUND_SPEED = 100;
 
-/** Search cap — the visible window is 18×14, anything past this is junk taps. */
-const MAX_EXPANDED_NODES = 1024;
+/** How far from the player a way may lead, in every direction: room for a detour, and an end to every search. */
+const REACH = 15;
 
 interface RouteNode {
   readonly x: number;
@@ -88,28 +90,28 @@ function creatureBlocks(world: GameWorld, x: number, y: number, z: number): bool
   return !!tile && tile.creatures.some((c) => c.id !== world.playerCreatureId);
 }
 
-/** True when a tile flanking a diagonal step can't be walked through. */
-function diagonalSideBlocked(
-  world: GameWorld,
-  datIndex: Map<number, ThingType>,
-  x: number, y: number, z: number,
-  floorChangeIds?: Set<number>,
-): boolean {
-  return !isWorldTileWalkable(world, datIndex, x, y, z, floorChangeIds)
-    || creatureBlocks(world, x, y, z)
-    || tileFloorChanges(world, x, y, z, floorChangeIds);
+/** What a straight step onto this tile costs: slow ground more, a road less. */
+function groundCost(world: GameWorld, datIndex: Map<number, ThingType>, x: number, y: number, z: number): number {
+  const ground = world.getTile(x, y, z)?.items[0];
+  const speed = ground && datIndex.get(ground.id)?.attrs.get(DatAttr.Ground);
+  return typeof speed === 'number' && speed > 0 ? speed : DEFAULT_GROUND_SPEED;
 }
 
 function floorTileKey(x: number, y: number): string {
   return `${x}:${y}`;
 }
 
-function estimatedCostToGoal(x: number, y: number, goalX: number, goalY: number): number {
-  const dx = Math.abs(x - goalX);
-  const dy = Math.abs(y - goalY);
-  const diagonal = Math.min(dx, dy);
-  const cardinal = Math.max(dx, dy) - diagonal;
-  return diagonal * DIAGONAL_COST + cardinal * CARDINAL_COST;
+/** The lowest price of a step within reach, for an estimate that is never above the real price. */
+function cheapestStep(world: GameWorld, datIndex: Map<number, ThingType>): number {
+  let cheapest = DEFAULT_GROUND_SPEED;
+  for (let y = world.playerY - REACH; y <= world.playerY + REACH; y++) {
+    for (let x = world.playerX - REACH; x <= world.playerX + REACH; x++) cheapest = Math.min(cheapest, groundCost(world, datIndex, x, y, world.playerZ));
+  }
+  return cheapest;
+}
+
+function estimatedCostToGoal(x: number, y: number, goalX: number, goalY: number, cheapest: number): number {
+  return (Math.abs(x - goalX) + Math.abs(y - goalY)) * cheapest;
 }
 
 /**
@@ -173,7 +175,11 @@ export function findWalkRoute(
   const sy = world.playerY;
   if (sx === goalX && sy === goalY) return [];
   if (!isWorldTileWalkable(world, datIndex, goalX, goalY, z, floorChangeIds)) return null;
+  // Whoever clicks the tile diagonally beside means that one step, never two around the corner.
+  const beside = DIRS.find(({ dx, dy }) => sx + dx === goalX && sy + dy === goalY);
+  if (beside) return [beside.dir];
 
+  const cheapest = cheapestStep(world, datIndex);
   const openNodes = new Map<string, RouteNode>();
   const cameFrom = new Map<string, RouteStep>();
   const bestCostToTile = new Map<string, number>();
@@ -184,16 +190,14 @@ export function findWalkRoute(
     x: sx,
     y: sy,
     costFromStart: 0,
-    estimatedTotalCost: estimatedCostToGoal(sx, sy, goalX, goalY),
+    estimatedTotalCost: estimatedCostToGoal(sx, sy, goalX, goalY, cheapest),
   });
   bestCostToTile.set(startKey, 0);
 
-  let expanded = 0;
-  while (openNodes.size > 0 && expanded < MAX_EXPANDED_NODES) {
+  while (openNodes.size > 0) {
     const current = takeLowestCostNode(openNodes);
     if (!current) break;
     visitedTiles.add(current.key);
-    expanded++;
 
     if (current.node.x === goalX && current.node.y === goalY) {
       return buildWalkRoute(cameFrom, startKey, current.key);
@@ -203,7 +207,7 @@ export function findWalkRoute(
       const nextX = current.node.x + dx;
       const nextY = current.node.y + dy;
       const nextKey = floorTileKey(nextX, nextY);
-      if (visitedTiles.has(nextKey)) continue;
+      if (visitedTiles.has(nextKey) || Math.abs(nextX - sx) > REACH || Math.abs(nextY - sy) > REACH) continue;
       if (!isWorldTileWalkable(world, datIndex, nextX, nextY, z, floorChangeIds)) continue;
 
       // Creatures block intermediate steps but not the goal tile itself
@@ -215,26 +219,9 @@ export function findWalkRoute(
       // same rule as the offline pathfinder.
       if (!isGoalTile && tileFloorChanges(world, nextX, nextY, z, floorChangeIds)) continue;
 
-      // Diagonals are ESCAPE moves only — taken when exactly one flanking
-      // side is blocked (the classic monster-in-front slip, or a wall
-      // corner cut). With both sides open the diagonal is skipped: a
-      // 1.5×-cost diagonal beats two cardinals, so allowing it turned
-      // every open-ground path into a zig-zag; classic clients keep those
-      // straight. Both sides blocked is squeezing through a closed
-      // corner, which the server rejects.
-      const isDiagonal = dx !== 0 && dy !== 0;
-      if (isDiagonal) {
-        const sideXBlocked = diagonalSideBlocked(
-          world, datIndex, current.node.x + dx, current.node.y, z, floorChangeIds,
-        );
-        const sideYBlocked = diagonalSideBlocked(
-          world, datIndex, current.node.x, current.node.y + dy, z, floorChangeIds,
-        );
-        if (sideXBlocked === sideYBlocked) continue;
-      }
-
-      const costFromStart = current.node.costFromStart
-        + (isDiagonal ? DIAGONAL_COST : CARDINAL_COST);
+      // The two tiles beside a diagonal step don't matter: the servers look only at where it leads.
+      const price = groundCost(world, datIndex, nextX, nextY, z);
+      const costFromStart = current.node.costFromStart + (dx !== 0 && dy !== 0 ? DIAGONAL_FACTOR * price : price);
       const knownCost = bestCostToTile.get(nextKey);
       if (knownCost !== undefined && costFromStart >= knownCost) continue;
 
@@ -244,7 +231,7 @@ export function findWalkRoute(
         x: nextX,
         y: nextY,
         costFromStart,
-        estimatedTotalCost: costFromStart + estimatedCostToGoal(nextX, nextY, goalX, goalY),
+        estimatedTotalCost: costFromStart + estimatedCostToGoal(nextX, nextY, goalX, goalY, cheapest),
       });
     }
   }

@@ -9,7 +9,7 @@ import type { MapTile } from '../lib/net/common/types';
  * Item id 1 = plain ground, id 9 = a wall (NotWalkable in the dat).
  */
 function makeWorld(
-  grid: string[], // rows of '.', '#' (wall), ' ' (undescribed), 'M' (monster), 'S' (stair)
+  grid: string[], // rows of '.', '#' (wall), ' ' (undescribed), 'M' (monster), 'S' (stair), '~' (slow ground), '=' (road)
   px: number, py: number,
 ): { world: GameWorld; datIndex: Map<number, ThingType> } {
   const tiles = new Map<string, MapTile>();
@@ -18,7 +18,7 @@ function makeWorld(
   grid.forEach((row, y) => {
     [...row].forEach((ch, x) => {
       if (ch === ' ') return;
-      const item = { id: ch === '#' ? 9 : ch === 'S' ? 5 : 1 };
+      const item = { id: ch === '#' ? 9 : ch === 'S' ? 5 : ch === '~' ? 2 : ch === '=' ? 3 : 1 };
       const tile: MapTile = { x, y, z: 7, things: [{ kind: 'item', item }], items: [item], creatures: [] };
       if (ch === 'M') {
         const id = nextId++;
@@ -40,7 +40,9 @@ function makeWorld(
   // Real stairs flag NotWalkable in the .dat too — walkability must
   // bypass it only via the OTB floor-change knowledge.
   const stair: ThingType = { id: 5, attrs: new Map([[DatAttr.NotWalkable, true]]) } as unknown as ThingType;
-  const datIndex = new Map<number, ThingType>([[1, ground], [9, wall], [5, stair]]);
+  const datIndex = new Map<number, ThingType>([[1, ground], [9, wall], [5, stair],
+    [2, { id: 2, attrs: new Map([[DatAttr.Ground, 500]]) } as unknown as ThingType],
+    [3, { id: 3, attrs: new Map([[DatAttr.Ground, 70]]) } as unknown as ThingType]]);
   return { world, datIndex };
 }
 
@@ -65,8 +67,8 @@ describe('findWalkRoute', () => {
       '.#.',
       '...',
     ], 0, 0);
-    // Two diagonals go around the wall without squeezing through a closed corner.
-    expect(findWalkRoute(world, datIndex, 2, 0)).toEqual([5, 4]);
+    // Four straight steps cost less than two diagonal ones.
+    expect(findWalkRoute(world, datIndex, 2, 0)).toEqual([2, 1, 1, 0]);
   });
 
   it('returns null for unreachable or unknown goals, [] when already there', () => {
@@ -84,26 +86,30 @@ describe('findWalkRoute', () => {
       '.M.',
       '...',
     ], 0, 0);
-    // The rat at 1,0 blocks the direct route; goal 2,0 detours diagonally.
-    expect(findWalkRoute(world, datIndex, 2, 0)).toEqual([5, 4]);
+    // The rat at 1,0 blocks the direct route; goal 2,0 goes around.
+    expect(findWalkRoute(world, datIndex, 2, 0)).toEqual([2, 1, 1, 0]);
     // Walking TO the rat's tile is allowed (server stops adjacent).
     expect(findWalkRoute(world, datIndex, 1, 0)).toEqual([1]);
   });
 
-  it('uses a diagonal to escape around a monster directly in front', () => {
-    const { world, datIndex } = makeWorld([
-      '...',
-      '.M.',
-    ], 0, 1);
-    expect(findWalkRoute(world, datIndex, 2, 0)).toEqual([4, 1]); // NE, E
+  it('walks around the corner where a side is free, and diagonally where that is the shorter way', () => {
+    const open = makeWorld(['...', '.M.'], 0, 1);
+    expect(findWalkRoute(open.world, open.datIndex, 2, 0)).toEqual([0, 1, 1]);
+    const closed = makeWorld(['#..', '.M.', '...'], 0, 1);
+    expect(findWalkRoute(closed.world, closed.datIndex, 2, 0)).toEqual([4, 1]);
   });
 
-  it('does not squeeze diagonally through two blocked sides', () => {
-    const { world, datIndex } = makeWorld([
-      '.#',
-      '#.',
-    ], 0, 0);
-    expect(findWalkRoute(world, datIndex, 1, 1)).toBeNull();
+  it('goes diagonally between two blocked tiles, as the servers allow', () => {
+    const { world, datIndex } = makeWorld(['.#.', '#..', '...'], 0, 0);
+    expect(findWalkRoute(world, datIndex, 2, 2)).toHaveLength(3);
+    expect(findWalkRoute(world, datIndex, 2, 2)![0]).toBe(5);
+  });
+
+  it('takes the road around slow ground, and crosses it where the road is far longer', () => {
+    const road = makeWorld(['.~~~.', '====='], 0, 0);
+    expect(findWalkRoute(road.world, road.datIndex, 4, 0)).toEqual([2, 1, 1, 1, 1, 0]);
+    const swamp = makeWorld(['.~.', '.#.', '.#.', '.#.', '...'], 0, 0);
+    expect(findWalkRoute(swamp.world, swamp.datIndex, 2, 0)).toEqual([1, 1]);
   });
 
   it('keeps open-ground paths cardinal — no zig-zagging across free tiles', () => {
@@ -117,14 +123,18 @@ describe('findWalkRoute', () => {
     expect(route!.every((dir) => dir <= 3)).toBe(true);
   });
 
-  it('reaches a diagonally-adjacent goal with two cardinal steps on open ground', () => {
-    const { world, datIndex } = makeWorld([
-      '..',
-      '..',
-    ], 0, 0);
-    const route = findWalkRoute(world, datIndex, 1, 1);
-    expect(route).toHaveLength(2);
-    expect(route!.every((dir) => dir <= 3)).toBe(true);
+  it('finds the way through slow ground beside a wide field of fast ground, and ends every search', () => {
+    const field = Array.from({ length: 60 }, () => '='.repeat(60)), row = (cells: string) => cells.padEnd(60, '#');
+    const grid = [row('.' + '~'.repeat(11) + '.'), row('.###########'), ...field];
+    const { world, datIndex } = makeWorld(grid, 0, 0);
+    expect(findWalkRoute(world, datIndex, 12, 0)).toEqual(Array(12).fill(1));
+    expect(findWalkRoute(world, datIndex, 40, 30)).toBeNull(); // Farther than one can click.
+  });
+
+  it('reaches every tile beside the player in one step, also diagonally', () => {
+    const { world, datIndex } = makeWorld(['...', '...', '...'], 1, 1);
+    expect([[1, 0], [2, 1], [1, 2], [0, 1], [2, 0], [2, 2], [0, 2], [0, 0]].map(([x, y]) => findWalkRoute(world, datIndex, x, y)))
+      .toEqual([[0], [1], [2], [3], [4], [5], [6], [7]]);
   });
 });
 
@@ -141,7 +151,7 @@ describe('floor-change tiles (stairs, holes)', () => {
     // Detour south exists; the direct path through S must be refused.
     const { world, datIndex } = makeWorld(['.S.', '...'], 0, 0);
     const route = findWalkRoute(world, datIndex, 2, 0, FLOOR_CHANGE_IDS);
-    expect(route).toEqual([5, 4]); // SE NE — around, not across
+    expect(route).toEqual([2, 1, 1, 0]); // around, not across
   });
 
   it('a boxed-in stair behind walls stays unreachable', () => {

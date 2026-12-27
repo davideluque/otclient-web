@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { GameProtocol as GameProtocol860 } from '../lib/net/8.6/GameProtocol';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
@@ -13,6 +14,7 @@ import type { GameClient } from '../lib/net/common/GameClient';
 
 const STACKABLE_ID = 3031; // 0x0BD7
 const BAG_ID = 2853;
+const VIAL_ID = 2874;
 
 beforeEach(() => {
   const frameGroup = {
@@ -25,6 +27,7 @@ beforeEach(() => {
     items: [
       { id: BAG_ID, category: ThingCategory.Item, attrs: new Map(), frameGroup },
       { id: STACKABLE_ID, category: ThingCategory.Item, attrs: new Map([[DatAttr.Stackable, true]]), frameGroup },
+      { id: VIAL_ID, category: ThingCategory.Item, attrs: new Map([[DatAttr.FluidContainer, true]]), frameGroup },
     ],
     creatures: [], effects: [], missiles: [],
   } as unknown as DatFile);
@@ -35,8 +38,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function makeClient() {
-  const protocol = new GameProtocol();
+function makeClient(protocol: GameProtocol | GameProtocol860 = new GameProtocol()) {
   const dispatcher = new PacketDispatcher();
   const sent: number[][] = [];
   const client = {
@@ -88,6 +90,25 @@ describe('bindContainers with a pane', () => {
     expect(win.querySelectorAll('.cell.filled')).toHaveLength(2);
     expect(cells[0].textContent).toContain(`#${BAG_ID}`);
     expect(cells[1].querySelector('.count')?.textContent).toBe('12');
+  });
+
+  it.each([['7.6', () => new GameProtocol()], ['8.60', () => new GameProtocol860()]])('numbers a pile, and never a fluid or a single thing (%s)', (_, make) => {
+    const { client, dispatcher } = makeClient(make());
+    const drawn: Array<[number, number | undefined]> = [];
+    const { manager } = bindContainers(client, document.body, { renderThumb: (id, count) => { drawn.push([id, count]); return null; } });
+    manager.open({ containerId: 3, containerItemId: BAG_ID, name: 'Bag', capacity: 8, hasParent: false, items: [] });
+    // Each one goes in front: the last one sent is the first one shown.
+    for (const [id, count] of [[STACKABLE_ID, 1], [STACKABLE_ID, 100], [VIAL_ID, 7], [VIAL_ID, 0]]) {
+      const out = new OutputPacket();
+      out.addU8(0x70);
+      out.addU8(3);
+      out.addU16(id);
+      out.addU8(count);
+      dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+    }
+    const cells = [...pane().querySelectorAll('.cell.filled')];
+    expect(cells.map(cell => cell.querySelector('.count')?.textContent ?? '')).toEqual(['', '', '100', '']);
+    expect(drawn.slice(-4), 'the picture still shows what is in the vial').toEqual([[VIAL_ID, 0], [VIAL_ID, 7], [STACKABLE_ID, 100], [STACKABLE_ID, 1]]);
   });
 
   it('✕ sends 0x87 with the window id', () => {

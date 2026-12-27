@@ -18,6 +18,7 @@ import { DatAttr } from '../../dat';
 import { ParseError } from '../../parseError';
 
 let countedIds: Set<number> | null = null;
+let stackableIds: ReadonlySet<number> = new Set();
 
 export function setItemWireFlags(dat: DatFile): void {
   const ids = new Set<number>();
@@ -31,6 +32,12 @@ export function setItemWireFlags(dat: DatFile): void {
     }
   }
   countedIds = ids;
+  stackableIds = new Set(dat.items.filter(thing => thing.attrs.has(DatAttr.Stackable)).map(thing => thing.id));
+}
+
+/** True when the count byte of `clientId` is an amount, not a kind of fluid. False while nothing is loaded. */
+export function isStackableItem(clientId: number): boolean {
+  return stackableIds.has(clientId);
 }
 
 /**
@@ -57,4 +64,5 @@ export function itemWireFlagsReady(): boolean {
 /** Test helper: return to the unloaded state. */
 export function resetItemWireFlags(): void {
   countedIds = null;
+  stackableIds = new Set();
 }

@@ -43,6 +43,18 @@ it('asks the vocation once per character, then shows its spells by level and dim
   editor.close();
 });
 
+it('never asks for a vocation that the server says (#965)', async () => {
+  const { openBindings } = await import('../lib/gamepad/editor');
+  const { tellVocation } = await import('../lib/gamepad/hotkeyOwner');
+  tellVocation(owner('Healer'), 'druid');
+  const editor = openBindings(Array<string>(24).fill(''), () => {}, { owner: owner('Healer') });
+  editor.el.querySelector<HTMLElement>('.pad-spot')!.click();
+  expect(titles()).toContain('Mud Attack');
+  expect(titles()).not.toContain('Knight');
+  expect(titles().some(title => title!.startsWith('Vocation'))).toBe(false);
+  editor.close();
+});
+
 it('keeps the answer for this session when nothing can be saved', async () => {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
   const { loadVocation, saveVocation } = await import('../lib/gamepad/hotkeyOwner');

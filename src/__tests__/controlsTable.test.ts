@@ -2,10 +2,12 @@
 // The table of all controls: nothing missing, nothing said twice, and the game does what it says.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import raw from '../lib/controls/controller.json?raw';
-import { controlTable, decided, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
+import { controlTable, decided, keyTable, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
 import { namedActions } from '../lib/gamepad/actions';
 import { loadBindings } from '../lib/gamepad/bindings';
 import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
+import { DEFAULT_BINDINGS } from '../lib/keyboard';
+import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 import { buttons, idle, mapFrame, slots, type Button, type Mapping, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
 import type { WorldCreature } from '../lib/GameWorld';
@@ -82,7 +84,45 @@ describe('the table of all controls', () => {
   });
 
   it('has a page to read that is up to date', async () => {
-    await expect(controlsPage(controlTable)).toMatchFileSnapshot('../../docs/tv/TABLE.md');
+    await expect(controlsPage(controlTable, keyTable)).toMatchFileSnapshot('../../docs/tv/TABLE.md');
+  });
+});
+
+describe('the keys of the keyboard', () => {
+  const pressed = keyTable.keys.flatMap(row => row.keys.map(code => ({ code, held: row.with ?? '', row })));
+  const walks = (code: string) => DEFAULT_BINDINGS[code]?.type === 'move';
+  const shortcut = (code: string, held: string) => shortcutFor(code, held === 'ctrl', false, false, held === 'shift');
+
+  it('each do one thing, and there is no key without a line or a line without a key', () => {
+    const said = pressed.map(({ code, held }) => held + code);
+    expect(said.filter((one, i) => said.indexOf(one) !== i)).toEqual([]);
+    // Walking and the shortcuts are two listeners: a key in both would do two things at once.
+    const codes = [...new Set([...Object.keys(DEFAULT_BINDINGS), ...pressed.map(({ code }) => code),
+      ...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)), ...Array.from({ length: 10 }, (_, i) => 'Digit' + i),
+      ...Array.from({ length: 26 }, (_, i) => 'Key' + String.fromCharCode(65 + i)), 'Enter', 'Escape', 'Space', 'Tab', 'Backspace', 'NumpadEnter'])];
+    for (const code of codes) {
+      expect(walks(code) && shortcut(code, '') !== null, code).toBe(false);
+      expect(said.includes(code), code).toBe(walks(code) || shortcut(code, '') !== null);
+      expect(said.includes('shift' + code), 'Shift + ' + code).toBe(shortcut(code, 'shift') !== null);
+      expect(shortcut(code, 'ctrl'), 'Ctrl + ' + code).toBeNull();
+    }
+    expect(keyTable.keys.filter(row => !row.why || !row.history.length)).toEqual([]);
+  });
+
+  it('do what their line says', () => {
+    const results = (name: string) => { const row = keyTable.keys.find(one => one.name === name)!; return row.keys.map(code => shortcut(code, row.with ?? '')); };
+    expect(results('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
+    expect(results('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
+    expect(['Q', 'Enter', 'Esc', 'F10'].flatMap(results)).toEqual(['set', 'chat', 'stop', 'help']);
+  });
+
+  it('all stand in the list behind F10', () => {
+    HTMLDialogElement.prototype.showModal ??= () => {};
+    const stop = bindDesktopShortcuts(() => {}, () => {});
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', cancelable: true }));
+    const lines = document.querySelector('dialog p')!.textContent.split('\n');
+    for (const { name, does } of keyTable.keys) expect(lines).toContain(name + '   ' + does);
+    stop();
   });
 });
 
@@ -136,7 +176,7 @@ describe('the buttons do what the table says', () => {
   });
 
   it('a new player starts with what the table says', () => {
-    const start = defaultGestures(false), told = new Set<string>();
+    const start = defaultGestures(), told = new Set<string>();
     const named = new Map<string, string>(namedActions.map(({ id, action }) => [id, action]));
     for (const { buttons: [button], with: held, default: said, press, hold } of controlTable.controls) {
       if (!said) continue;

@@ -26,8 +26,6 @@ async function enter(page, width, height, query = 'tv=1') {
   await page.addInitScript(fakeController);
   await page.addInitScript(words => {
     localStorage.setItem('jamera.controllerSpells', JSON.stringify(words));
-    localStorage.setItem('jamera.controller.spellSetsTip', 'seen');
-    localStorage.setItem('jamera.controller.attackTip', 'seen');
     const Pad = window.WebSocket;
     window.WebSocket = class extends Pad {
       constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }
@@ -307,7 +305,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const {b, cut, others} = await page.evaluate(() => {
       const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
       const line = document.querySelector('.game-message-overlay .message');
-      return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3','.controller-hud-tip']
+      return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3']
         .map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
     });
     expect(cut).toBeLessThanOrEqual(0);

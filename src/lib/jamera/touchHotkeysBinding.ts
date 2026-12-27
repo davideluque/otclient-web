@@ -2,6 +2,7 @@ import { characterHotkeys } from '../gamepad/characterHotkeys';
 import { namedAction, type NamedAction } from '../gamepad/actions';
 import { loadVocation, whyNot } from '../gamepad/hotkeyOwner';
 import { parseHotkey, withName } from '../hotkey';
+import { useHotkeyItem } from '../items/hotkeyItems';
 import { createTouchHotkeys } from '../touchHotkeys';
 import { takesKeys } from '../typing';
 import { showPopup } from '../ui/popup';
@@ -47,7 +48,8 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
       if (run) run(); else showPopup('This hotkey needs a controller. Without one, tap or click the thing itself.');
       return;
     }
-    const { text, ask, spell } = parseHotkey(binding);
+    const { text, ask, spell, item } = parseHotkey(binding);
+    if (item) { if (!held) useHotkeyItem(item); return; }
     if (text !== undefined && !spell) { if (!held) host.say(text); return; }
     if (ask && spell) {
       if (!held) void pages().then(({ openNamePicker }) => {
@@ -80,6 +82,7 @@ export function bindTouchHotkeys(host: TouchHotkeysHost, parent: HTMLElement = d
     el: buttons.el, edit, key: buttons.key, release: buttons.release,
     /** Q lies beside W: who pressed it by accident has to see at once that another set is on. */
     nextSet(): void { const set = buttons.nextSet(); if (set) showPopup('Hotkeys: set ' + set, { ms: 1500 }); },
+    closePage(): void { page?.close(); },
     destroy(): void {
       gone = true;
       clearInterval(timer);

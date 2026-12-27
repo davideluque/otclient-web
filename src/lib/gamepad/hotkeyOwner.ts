@@ -27,7 +27,15 @@ export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Voc
 const key = 'jamera.vocation';
 /** Holds the answer also where nothing can be saved, and spares reading it for every picture. */
 const answers = new Map<string, Vocation | null>();
-/** The server never says it, so the player is asked once. */
+/** The characters whose vocation the server said: they are never asked. */
+const told = new Set<string>();
+export const vocationTold = (owner: HotkeyOwner | null): boolean => !!owner && told.has(owner.id);
+export function tellVocation(owner: HotkeyOwner, vocation: Vocation): void {
+  told.delete(owner.id);
+  saveVocation(owner, vocation);
+  told.add(owner.id);
+}
+/** Where the server does not say it, the player is asked once. */
 export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   if (!owner) return null;
   let vocation = answers.get(owner.id);
@@ -40,6 +48,7 @@ export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   return vocation;
 }
 export function saveVocation(owner: HotkeyOwner, vocation: Vocation): void {
+  if (told.has(owner.id)) return; // The question was still open when the server said it.
   answers.set(owner.id, vocation);
   try { localStorage.setItem(key + ':' + owner.id, vocation); } catch { /* Asked again after the next start. */ }
 }
@@ -50,8 +59,8 @@ export const canLearn = (spell: SpellDef, vocation: Vocation | null): boolean =>
 /** Why this character cannot use a hotkey now, in a word or two; null when it can. */
 export function whyNot(binding: string, vocation: Vocation | null, level: number | null): string | null {
   if (!binding || namedAction(binding)) return null;
-  const { spell, text } = parseHotkey(binding);
-  if (!spell) return text !== undefined ? null : 'Not on this server';
+  const { spell, text, item } = parseHotkey(binding);
+  if (!spell) return text !== undefined || item ? null : 'Not on this server';
   if (!canLearn(spell, vocation)) return 'Other vocation';
   return level !== null && (spell.level ?? 0) > level ? 'Level ' + spell.level : null;
 }

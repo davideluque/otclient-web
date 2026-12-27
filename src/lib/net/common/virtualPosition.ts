@@ -41,6 +41,9 @@ export function inventorySlotPosition(slot: number): WirePosition {
   return { x: 0xffff, y: slot, z: 0 };
 }
 
+/** "The first one of this kind that the player carries", also in a closed bag. The stack byte says what a vial holds. */
+export const ANYWHERE_CARRIED: Readonly<WirePosition> = { x: 0xffff, y: 0, z: 0 };
+
 /** Whether a position addresses the worn backpack itself, not something inside it. */
 export function isWornBackpackPosition(position: WirePosition): boolean {
   return position.x === 0xffff && position.y === PLAYER_BACKPACK_SLOT;

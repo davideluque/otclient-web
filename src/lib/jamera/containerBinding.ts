@@ -1,13 +1,16 @@
-import { carriedItemMenu, takeIntoBackpack, type CarriedItemOptions, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, piecesOf, takeIntoBackpack, type CarriedItemOptions, type CarriedPlace } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
 import { containerSlotPosition } from '../net/common/virtualPosition';
-import { ContainerManager } from '../containers';
+import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
 import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOptions } from '../containerPane';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import type { SecondPress } from '../ui/secondPress';
+
+/** So long the next thing tapped in a body waits for the answer to the one before. */
+const ANSWER_MS = 1500;
 
 export interface ContainerBindingHandle {
   readonly manager: ContainerManager;
@@ -16,6 +19,8 @@ export interface ContainerBindingHandle {
   closeAll(): void;
   /** The bags in view that a thing can go to; `inside`: the number of the one it lies in. */
   bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
+  /** The server refused something: a thing that was being taken stays, and the next one tapped goes. */
+  refused(): void;
   /** Windows that are drawn somewhere else, by number. */
   leaveOut(ids: ReadonlySet<number>): void;
   destroy(): void;
@@ -33,6 +38,8 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   isWorn?: (slot: number) => boolean;
   /** Whether a kind of thing is a dead body: one tap takes from it. Null when the files do not say. */
   isBody?: (itemId: number) => boolean | null;
+  /** Whether a kind of thing is a quiver, which is worn too but is not the backpack. */
+  isQuiver?: (itemId: number) => boolean;
 }
 
 /**
@@ -56,7 +63,8 @@ export function bindContainers(
   let pane: ContainerPaneHandle | null = null;
   let unsubscribe: (() => void) | null = null;
   let elsewhere: ReadonlySet<number> = new Set();
-  const drawPane = () => pane?.update(manager.shown.filter(container => !elsewhere.has(container.id)));
+  const drawn = () => manager.shown.filter(container => !elsewhere.has(container.id));
+  const drawPane = () => pane?.update(drawn());
   let sheet: ActionSheetHandle | null = null;
   const closeSheet = (): void => {
     sheet?.close();
@@ -71,9 +79,12 @@ export function bindContainers(
     }
   };
   /** The window of the worn backpack itself, not of a bag in it. */
-  const isBackpack = (id: number) => { const window = manager.get(id); return !!window?.fromWornSlot && !window.hasParent; };
-  const bags = (inside?: number) => manager.shown.filter(({ id, itemId }) => id === inside || !isBackpack(id) && opts.isBody?.(itemId) !== true)
-    .map(({ id, name }) => ({ id, name, here: id === inside }));
+  const isBackpack = (id: number) => { const window = manager.get(id); return !!window?.fromWornSlot && !window.hasParent && !opts.isQuiver?.(window.itemId); };
+  const bags = (inside?: number) => {
+    const names = windowNames(drawn());
+    return manager.shown.filter(({ id, itemId }) => id === inside || !isBackpack(id) && opts.isBody?.(itemId) !== true)
+      .map(window => ({ id: window.id, name: names.get(window.id) ?? window.name, here: window.id === inside, open: () => manager.get(window.id) === window }));
+  };
   const isBody = (id: number) => opts.isBody?.(manager.get(id)?.itemId ?? 0) ?? null;
   const itemFrom = (cid: number, slot: number, item: MapTileItem) => ({ position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot });
   const openMenu = (cid: number, slot: number, item: MapTileItem, press?: SecondPress) => {
@@ -84,6 +95,34 @@ export function bindContainers(
     });
     closeSheet();
     sheet = showActionSheet({ ...menu, parent, finger: press?.pointer === undefined ? undefined : press });
+  };
+  /**
+   * What was tapped in bodies, one at a time: a thing taken moves the others up, so the place of the next one is only
+   * certain after the answer. The first is under way while `answer` runs.
+   */
+  let takes: { window: OpenContainer; item: MapTileItem }[] = [];
+  let answer: ReturnType<typeof setTimeout> | undefined;
+  const takeNext = (): void => {
+    clearTimeout(answer);
+    answer = undefined;
+    for (; takes.length; takes.shift()) {
+      const { window, item } = takes[0], slot = window.items.indexOf(item);
+      if (slot < 0 || manager.get(window.id) !== window) continue;
+      takeIntoBackpack(client, itemFrom(window.id, slot, item), piecesOf(opts, item.id, item.count));
+      answer = setTimeout(answered, ANSWER_MS);
+      return;
+    }
+  };
+  /** The first one is done with, taken or not. */
+  function answered(): void {
+    takes.shift();
+    takeNext();
+  }
+  const take = (cid: number, item: MapTileItem): void => {
+    const window = manager.get(cid);
+    if (!window || takes.some(one => one.item === item)) return;
+    takes.push({ window, item });
+    if (answer === undefined) takeNext();
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
@@ -98,7 +137,7 @@ export function bindContainers(
       onItemTap: (cid, slot, item) => {
         const from = itemFrom(cid, slot, item);
         if (opts.offerItem?.(from)) return;
-        if (isBody(cid)) takeIntoBackpack(client, from, item.count ?? 1); else openMenu(cid, slot, item);
+        if (isBody(cid)) take(cid, item); else openMenu(cid, slot, item);
       },
       onItemMenu: openMenu,
       note: ({ id }) => !isBody(id) ? null : window.matchMedia?.('(pointer: coarse)').matches ? 'Tap to take, hold for more' : 'Click to take, right-click for more',
@@ -108,6 +147,8 @@ export function bindContainers(
       // Container updates can prepend/remove items and shift stack positions.
       // Force the player to tap the freshly rendered slot before sending.
       closeSheet();
+      const first = takes[0];
+      if (first && (manager.get(first.window.id) !== first.window || !first.window.items.includes(first.item))) answered();
     });
   }
 
@@ -133,6 +174,7 @@ export function bindContainers(
 
   return {
     manager, bags,
+    refused() { if (answer !== undefined) answered(); },
     closeLeftovers() {
       leftovers?.stop();
       leftovers = closeLeftoverContainers(manager, id => send(protocol.containers.buildClose(id), false));
@@ -144,6 +186,8 @@ export function bindContainers(
     },
     closeAll() { for (const container of manager.list) requestClose(container.id); },
     destroy: () => {
+      takes = [];
+      clearTimeout(answer);
       leftovers?.stop();
       dispatcher.off(op.ContainerOpen);
       dispatcher.off(op.ContainerClose);

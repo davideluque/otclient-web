@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { walkthrough } from './controller-walkthrough.mjs';
-import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
+import { fakeController, holdForTile, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 async function enter(page,width,height,fixture,checkpoint) {
@@ -52,11 +52,11 @@ async function shortInteract(page,button = 11) {
   }),button);
 }
 async function sheet(page) {
-  await press(page,11);
-  try { await expect(page.locator('.action-sheet')).toBeVisible(); }
-  finally { await press(page,11,false); }
+  await holdForTile(page);
   return page.locator('.action-sheet');
 }
+/** With somebody in the Battle list the menu of the tile is one press further. */
+const pickUpLine = /^Hold R3 · (then \S+: )?Pick up$/;
 const line = page => page.locator('.controller-r3 .action').first();
 for (const [width, height] of [[1280,720], [390,844]]) {
   test('R3 marks the tile it tried only for a moment, and its line never moves, at ' + width, async ({page}, info) => {
@@ -112,7 +112,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await page.waitForFunction(() => window.jameraWorld.getTile(100,101,7).items.some(i => i.id === 112));
     checkpoint('Face north and await the underfoot prompt');
     await face(page,0); // Another player is north. The corpse underfoot wins.
-    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: more$/);
+    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: (more|Battle list)$/);
     checkpoint('Hold R3 and check the tile actions');
     const actions = await sheet(page);
     await expect(actions.getByRole('button',{name:'Attack'})).toHaveCount(0);
@@ -166,7 +166,7 @@ test('controller reads a sign with Look and eats berries from an empty bush one 
 test('controller picks up an available ground item from tile actions', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await expect(page.locator('.controller-r3')).toHaveText('Hold R3 · Pick up'); // A press alone does nothing here.
+  await expect(page.locator('.controller-r3')).toHaveText(pickUpLine); // A press alone does nothing here.
   const actions = await sheet(page);
   await expect(actions.getByRole('button',{name:'Pick up'})).toBeVisible();
   await expect(actions.getByRole('button',{name:'Use',exact:true})).toHaveCount(0);
@@ -189,7 +189,7 @@ test('controller picks up an available ground item from tile actions', async ({p
 test('Move asks where a ground item goes, and square puts it in the backpack', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await expect(page.locator('.controller-r3')).toHaveText('Hold R3 · Pick up');
+  await expect(page.locator('.controller-r3')).toHaveText(pickUpLine);
   await sheet(page);
   await select(page,'.action-sheet-backdrop','Move');
   const aim = page.locator('.use-with-aim');
@@ -276,4 +276,67 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   const actions = await sheet(page);
   await expect(actions).toBeVisible();
   await page.screenshot({path:info.outputPath('after-hold.png')});
+});
+
+test('holding R3 gives the D-pad to the battle list, and holding cross attacks a player (#946)', async ({page}, info) => {
+  test.setTimeout(120_000);
+  const sent = [];
+  let game;
+  await page.routeWebSocket(/\/game(\?|$)/, route => {
+    const server = route.connectToServer();
+    game = route;
+    route.onMessage(message => {
+      if (Buffer.isBuffer(message) && (message[2] === 0xa0 || message[2] === 0xa1)) sent.push([...message.subarray(2)]);
+      server.send(message);
+    });
+  });
+  await enter(page,1280,720,'fixture world use');
+  await face(page,1);
+  const list = page.locator('.battle-list'), hints = page.locator('.battle-pick .gp-hints');
+  await expect(list).toBeHidden();
+  await press(page,11);
+  try { await expect(hints).toBeVisible(); } finally { await press(page,11,false); }
+  for (let i = 0; i < 8 && await list.locator('.marked').filter({hasText:'Other player'}).count() === 0; i++) await tap(page,13);
+  await expect(list.locator('.marked')).toHaveText(/Other player/);
+  await expect(hints).toContainText('Hold: Attack');
+  // Everything of the list fits in it.
+  const box = await list.boundingBox(), foot = await hints.boundingBox();
+  expect(foot.x + foot.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  expect(foot.y + foot.height).toBeLessThanOrEqual(box.y + box.height + 1);
+  await info.attach('battle list', {body: await page.screenshot(), contentType: 'image/png'});
+  sent.length = 0;
+  await shortInteract(page,0);
+  await expect(page.locator('.battle-say')).toContainText('Hold to attack');
+  expect(sent).toEqual([]);
+  await press(page,0);
+  try { await expect.poll(() => sent.map(([op]) => op)).toEqual([0xa0,0xa1]); } finally { await press(page,0,false); }
+  expect(sent[0].slice(-1)).toEqual([0]);
+  expect(Buffer.from(sent[1]).readUInt32LE(1)).toBe(0x10000002);
+  await expect(list).toBeHidden();
+  const off = page.locator('.status-bar .chip.on').filter({hasText:'Secure mode off'});
+  await expect(off).toHaveCount(1);
+  await info.attach('fight', {body: await page.screenshot(), contentType: 'image/png'});
+
+  // The line breaks in the middle of the fight: back in the game secure mode is on.
+  sent.length = 0;
+  game.close({code:3000,reason:'the line broke'});
+  await expect.poll(() => sent.find(([op]) => op === 0xa0)?.at(-1), {timeout:20_000}).toBe(1);
+  await page.waitForFunction(() => window.jameraWorld?.getCreature(0x10000002));
+  await expect(page.locator('.jamera-login')).toBeHidden();
+  await expect(off).toHaveCount(0);
+
+  // I die in a fight: it goes on again at once.
+  await neutral(page);
+  await press(page,11);
+  try { await expect(hints).toBeVisible(); } finally { await press(page,11,false); }
+  for (let i = 0; i < 8 && await list.locator('.marked').filter({hasText:'Other player'}).count() === 0; i++) await tap(page,13);
+  await expect(list.locator('.marked')).toHaveText(/Other player/);
+  await press(page,0);
+  try { await expect(off).toHaveCount(1); } finally { await press(page,0,false); }
+  sent.length = 0;
+  const words = 'You are dead.', payload = [0xb4,0x13,words.length,0,...Buffer.from(words)];
+  game.send(Buffer.from([payload.length,0,...payload]));
+  await expect(page.locator('.death-dialog')).toBeVisible();
+  await expect.poll(() => sent.filter(([op]) => op === 0xa0).at(-1)?.at(-1)).toBe(1);
+  await expect(off).toHaveCount(0);
 });

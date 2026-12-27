@@ -19,6 +19,12 @@ export interface CombatModesBindingHandle {
   manualRoute(): void;
   deliberateTarget(): void;
   stopChase(): void;
+  /** Secure mode off for one fight. The player's choice stays as it is and is what gets saved. False when it is off anyway. */
+  liftSecure(): boolean;
+  /** Back to the player's choice. */
+  restoreSecure(): void;
+  /** Secure mode is on by choice, but off for a fight. */
+  readonly secureLifted: boolean;
   destroy(): void;
 }
 
@@ -32,7 +38,9 @@ function load(): Partial<CombatModesState> {
   }
 }
 
-export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void, readHeld?: () => boolean): CombatModesBindingHandle {
+export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void, readHeld?: () => boolean,
+  /** Told whenever secure mode really goes on or off. */
+  onSecure?: (on: boolean) => void): CombatModesBindingHandle {
   const send = (state: CombatModesState, fromPlayer = true): void => {
     try {
       client.send(client.getProtocol().actions.buildFightModes(state.fightMode, state.chase, state.secure), fromPlayer);
@@ -48,6 +56,7 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
   let holdingDirection = false;
   let movementRevision = 0;
   let restoreOnRelease = false;
+  let secureLifted = false;
 
   const isHeld = () => readHeld ? readHeld() : holdingDirection;
 
@@ -56,7 +65,8 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
     holdingDirection = held;
   }
 
-  function commit(state: CombatModesState, choseChase: boolean) {
+  function commit(state: CombatModesState, choseChase: boolean, choseSecure: boolean) {
+    if (choseSecure) secureLifted = false;
     const savedChase = state.chase || (!choseChase && suppressed);
     if (choseChase) {
       suppressed = state.chase && overrideEnabled && isHeld();
@@ -64,15 +74,22 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
       modes.setState({ chase: savedChase && !suppressed });
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, chase: savedChase }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, chase: savedChase, secure: state.secure || secureLifted }));
     } catch { /* Session settings remain usable. */ }
     send(modes.state);
+    if (choseSecure) onSecure?.(modes.state.secure);
   }
   const modes = createCombatModes({
     initial: load(),
-    onChange: (state, changed) => commit(state, changed === 'chase'),
+    onChange: (state, changed) => commit(state, changed === 'chase', changed === 'secure'),
   }, parent);
   send(modes.state, false);
+
+  function setSecure(on: boolean): void {
+    modes.setState({ secure: on });
+    send(modes.state);
+    onSecure?.(on);
+  }
 
   function suppressChase(): boolean {
     restoreOnRelease = false;
@@ -94,7 +111,7 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
     modes,
     update(next) {
       modes.setState(next);
-      commit(modes.state,next.chase !== undefined);
+      commit(modes.state, next.chase !== undefined, next.secure !== undefined);
     },
     get overrideEnabled() { return overrideEnabled; },
     setOverrideEnabled(on) {
@@ -125,6 +142,18 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
       } else restoreChase();
     },
     stopChase: suppressChase,
+    get secureLifted() { return secureLifted; },
+    liftSecure() {
+      if (!modes.state.secure) return secureLifted;
+      secureLifted = true;
+      setSecure(false);
+      return true;
+    },
+    restoreSecure() {
+      if (!secureLifted) return;
+      secureLifted = false;
+      setSecure(true);
+    },
     destroy: () => modes.destroy(),
   };
 }

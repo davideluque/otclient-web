@@ -27,8 +27,16 @@ describe('8.6 creature block (AddCreature protocolgame.cpp:7035-7146)', () => {
     expect(protocol.map.parseCreature(p, true)).toEqual({
       id: 0x10000001, forgottenId: 0x40000009, name: 'Trinity', health: 75, direction: 1,
       outfit: { lookType: 131, head: 1, body: 2, legs: 3, feet: 4, addons: 3, mount: 368 },
-      lightLevel: 7, lightColor: 215, speed: 440, skull: 'Black', shield: 'Leader', sharedExp: 'Active', walkthrough: true,
+      lightLevel: 7, lightColor: 215, speed: 440, skull: 'Black', shield: 'Leader', sharedExp: 'Active', walkthrough: true, guildmate: false,
     });
+    done(p);
+  });
+
+  // 1 (ally) and 4 (member) both stand for the own guild; which one is sent depends on the server and on a guild war (const.h GuildEmblems_t).
+  it.each([[0, false], [1, true], [2, false], [3, false], [4, true]])('knows a guild member by emblem %i: %s', (emblem, guildmate) => {
+    const p = packet((o) => addCreature(o, { id: 0x10000001, name: 'Sam', emblem }));
+    p.skip(2);
+    expect(protocol.map.parseCreature(p, true).guildmate).toBe(guildmate);
     done(p);
   });
 

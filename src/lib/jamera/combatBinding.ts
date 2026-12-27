@@ -4,6 +4,7 @@ import { createSpellBar, type SpellBarHandle, type SpellDef as BarSpell } from '
 import { loadSpellSlots, spellByWords, spellIconUrl, spellSymbol } from '../spells';
 import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
+import { attackNeeds, SECURE_OFF_TEXT, toldAboutSkull, type AttackNeeds } from '../combat/playerAttack';
 import type { GameClient } from '../net/common/GameClient';
 import type { ChatMessage } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
@@ -51,6 +52,15 @@ export interface CombatBindingHandle {
    * The same id again disengages. Returns false if the creature is no longer eligible.
    */
   attackTarget(id: number): boolean;
+  /** What it takes to attack this creature now; 'never' also for one that is out of sight. */
+  attackNeeds(id: number): AttackNeeds;
+  /**
+   * Attack exactly this creature, a player too, also with a controller. It never stops an attack.
+   * `held`: the player held the button for it, so secure mode goes off until this fight is over.
+   */
+  fight(id: number, held?: boolean): boolean;
+  /** The character died: the fight is over, and there is nobody to tell the server about. */
+  fightOver(): void;
   /**
    * The next (1) monster by turns, the nearest first, or the one before it (-1). The Battle list shows its target
    * at the top and the others by distance; whose turn it was is not seen there.
@@ -101,22 +111,38 @@ function slotSpells(): BarSpell[] {
 }
 
 export function bindCombat(client: GameClient, world: GameWorld, restrict: boolean | (() => boolean) = false,
-  chase?: { readonly movementRevision?: number; readonly modes?: { readonly state: { readonly chase: boolean; readonly secure?: boolean } }; beforeTarget(): void; deliberateTarget(): void; stopChase(): void },
+  chase?: { readonly movementRevision?: number; readonly modes?: { readonly state: { readonly chase: boolean; readonly secure?: boolean } }; beforeTarget(): void; deliberateTarget(): void; stopChase(): void;
+    readonly secureLifted?: boolean; liftSecure?(): boolean; restoreSecure?(): void },
   channelLists?: ChannelListRequests, movesOtherwise?: () => void, notice?: (text: string) => void): CombatBindingHandle {
   const protocol = client.getProtocol();
   // A controller that loads mid-session starts restricting targets to monsters then.
   const restrictTargets = () => typeof restrict === 'function' ? restrict() : restrict;
   let attacking = false;
-  let currentTarget = 0, followed = 0;
+  let currentTarget = 0, targetName: string | undefined, followed = 0;
   let stopBeforeSelection = false;
   let awaitingChannelList = false;
-  let queuedTarget: { id: number; deliberate: boolean; movementRevision?: number } | null = null;
+  let queuedTarget: { id: number; deliberate: boolean; chosen: boolean; movementRevision?: number } | null = null;
+  /** The player this fight is with while secure mode is off for it. */
+  let foe = 0;
   const targetListeners: (() => void)[] = [];
+  const endSecureOff = (): void => {
+    if (!foe) return;
+    foe = 0;
+    chase?.restoreSecure?.();
+  };
   const setTarget = (id: number): void => {
+    // Whatever ended the fight or chose somebody else, it comes through here.
+    if (id !== foe) endSecureOff();
     if (id === currentTarget) return;
     currentTarget = id;
+    targetName = world.getCreature(id)?.name;
     world.onChange?.();
     for (const changed of targetListeners) changed();
+  };
+  /** The target is a player whom I would not attack like this any more: now in my party or guild, or somebody else who got the same id. */
+  const turned = (): boolean => {
+    const creature = currentTarget ? world.getCreature(currentTarget) : undefined;
+    return !!creature && world.creatureKind(currentTarget) === 'player' && (creature.name !== targetName || attackNeeds(creature, 'player', false) === 'never');
   };
   const setFollowed = (id: number): void => {
     if (id === followed) return;
@@ -141,10 +167,13 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const hotkey = parseHotkey(binding), { spell } = hotkey;
     const now = performance.now();
     if (!spell || !isReady(hotkey)) return false;
+    if (turned()) retarget(); // The spell must not hit them because of a fight that is over.
     const { words } = spell;
     if (now < cooldownUntil(words) || client.getState() !== 'in_game') return false;
     const inTheWay = playerInTheWay({
-      world, facing, safety: !protocol.player.secureSparesPlayers && (chase?.modes?.state.secure ?? false),
+      world, facing, foe: chase?.secureLifted ? foe : 0,
+      // While it is off for one fight, no server spares the others.
+      safety: chase?.secureLifted || !protocol.player.secureSparesPlayers && (chase?.modes?.state.secure ?? false),
       // A newly chosen target is not the server's until its attack is sent.
       targetId: queuedTarget ? 0 : currentTarget,
       isPlayerId: protocol.creature.isPlayerId, strikeFollowsTarget: protocol.player.strikesFollowTarget ?? false,
@@ -182,7 +211,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   function nextTarget(): number {
     // Sticky: keep the engaged target while it's still a valid kill
     // (alive, same floor) — only re-acquire when it drops out.
-    if (currentTarget !== 0) {
+    if (currentTarget !== 0 && !turned()) {
       const current = world.getAllCreatures().find((c) => c.id === currentTarget);
       if (current && current.z === world.playerZ && current.health > 0 && world.canSee(current)) return currentTarget;
     }
@@ -231,12 +260,13 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     queuedTarget = null;
     if (send(protocol.actions.buildAttack(0))) stopBeforeSelection = true;
   }
-  function submitTarget(id: number, deliberate: boolean): void {
+  /** `chosen`: the player meant exactly this one, so it need not be a monster. */
+  function submitTarget(id: number, deliberate: boolean, chosen = false): void {
     if (currentTarget && currentTarget !== id && !awaitingChannelList && !stopBeforeSelection) sendStop();
     tookTurn(id);
     setTarget(id);
     if (awaitingChannelList || stopBeforeSelection) {
-      queuedTarget = { id, deliberate, movementRevision: chase?.movementRevision };
+      queuedTarget = { id, deliberate, chosen, movementRevision: chase?.movementRevision };
       if (!awaitingChannelList && requestBarrier()) {
         awaitingChannelList = true;
         stopBeforeSelection = false;
@@ -269,9 +299,9 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     const queued = queuedTarget;
     queuedTarget = null;
     if (!queued) return;
-    const valid = battleCandidates(world, restrictTargets() ? protocol.creature.isMonsterId : undefined)
+    const valid = !turned() && battleCandidates(world, restrictTargets() && !queued.chosen ? protocol.creature.isMonsterId : undefined)
       .some(candidate => candidate.id === queued.id);
-    if (valid) submitTarget(queued.id, queued.deliberate && queued.movementRevision === chase?.movementRevision);
+    if (valid) submitTarget(queued.id, queued.deliberate && queued.movementRevision === chase?.movementRevision, queued.chosen);
     else setTarget(0);
   }
 
@@ -323,13 +353,33 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
   attackBtn.addEventListener('click', () => setAttacking(!attacking));
 
   const attackTarget = (id: number): boolean => {
+    if (id && currentTarget === id) {
+      setAttacking(false); // tap the engaged target again = stop, whoever it is
+      return true;
+    }
     const include = restrictTargets() ? protocol.creature.isMonsterId : undefined;
     if (!battleCandidates(world, include).some(candidate => candidate.id === id)) return false;
-    if (currentTarget === id) {
-      setAttacking(false); // tap the engaged target again = stop
-    } else {
-      submitTarget(id, true);
+    submitTarget(id, true);
+    return true;
+  };
+
+  const needs = (id: number): AttackNeeds => {
+    const creature = battleCandidates(world, other => other === id).length ? world.getCreature(id) : undefined;
+    if (!creature) return 'never';
+    const lifted = !!chase?.secureLifted;
+    return attackNeeds(creature, world.creatureKind(id), lifted ? id !== foe || turned() : chase?.modes?.state.secure ?? false);
+  };
+  const fight = (id: number, held = false): boolean => {
+    if (turned()) retarget(); // That fight is over. This is a new one, perhaps with the same id.
+    const need = needs(id);
+    if (need === 'never' || need === 'hold' && !held) return false;
+    if (need === 'hold') {
+      foe = id; // First: a fight with somebody else ends here without secure mode going on in between.
+      if (chase?.liftSecure?.()) notice?.(SECURE_OFF_TEXT);
+      toldAboutSkull();
     }
+    // Already the target: with secure mode off again its blows go on.
+    if (currentTarget !== id) submitTarget(id, true, true);
     return true;
   };
 
@@ -390,6 +440,9 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     get targetId() { return currentTarget; },
     setAttacking,
     attackTarget,
+    attackNeeds: needs,
+    fight,
+    fightOver: releaseAttack,
     nextMonster: within => due(within)[0] ?? null,
     followTarget,
     get followId() { return followed; },
@@ -419,6 +472,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
       clearInterval(timer);
       clearTimeout(barrierTimer);
       if (currentTarget !== 0) send(protocol.actions.buildAttack(0));
+      endSecureOff();
       bar.destroy();
     },
   };

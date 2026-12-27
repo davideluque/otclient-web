@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBattleList, healthColor } from '../lib/battleList';
 import { bindBattleList } from '../lib/jamera/battleBinding';
+import { openCreatureMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { GameWorld } from '../lib/GameWorld';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
@@ -22,7 +23,7 @@ describe('createBattleList', () => {
     expect(entries[1].classList.contains('targeted')).toBe(true);
     expect([...entries].map(entry => entry.classList.contains('followed'))).toEqual([true, false]);
     (entries[0] as HTMLButtonElement).click();
-    expect(onSelect).toHaveBeenCalledWith(7);
+    expect(onSelect).toHaveBeenCalledWith(7, expect.anything());
     list.destroy();
   });
 
@@ -85,7 +86,7 @@ describe('createBattleList', () => {
     list.setEntries([rat]);
     expect(button.querySelector('.markers')?.textContent ?? '').toBe('');
     button.click();
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith(7);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(7, expect.anything());
     list.setEntries([]);
     expect(button.isConnected).toBe(false);
     button.click();
@@ -107,12 +108,12 @@ describe('createBattleList', () => {
     press(7);
     list.setEntries([wolf, rat]);
     release(rowFor(9));
-    expect(onSelect).toHaveBeenLastCalledWith(7);
+    expect(onSelect).toHaveBeenLastCalledWith(7, expect.anything());
 
     press(9);
     list.setEntries([rat, wolf]);
     release(rowFor(7));
-    expect(onSelect).toHaveBeenLastCalledWith(9);
+    expect(onSelect).toHaveBeenLastCalledWith(9, expect.anything());
     expect(onSelect).toHaveBeenCalledTimes(2);
 
     press(7);
@@ -122,7 +123,7 @@ describe('createBattleList', () => {
 
     // A later keyboard activation has no stale press to override it.
     rowFor(9).click();
-    expect(onSelect).toHaveBeenLastCalledWith(9);
+    expect(onSelect).toHaveBeenLastCalledWith(9, expect.anything());
     list.destroy();
   });
 
@@ -144,7 +145,7 @@ describe('createBattleList', () => {
     // Small finger jitter is still a tap on the pressed creature.
     at('pointerdown', 7, 10);
     at('click', 7, 14, 1);
-    expect(onSelect).toHaveBeenLastCalledWith(7);
+    expect(onSelect).toHaveBeenLastCalledWith(7, expect.anything());
     list.destroy();
   });
 
@@ -334,26 +335,58 @@ describe('party actions in the battle list', () => {
       party: protocol.party, isPlayerId: protocol.creature.isPlayerId, selfShield: () => selfShield,
       send: (p: { toUint8Array(): Uint8Array }) => { sent.push([...p.toUint8Array()]); return true; },
     };
-    const binding = bindBattleList(world, () => null, () => null, document.body, host);
-    return { binding, sent };
+    const { isMonsterId, isNpcId, isPlayerId } = protocol.creature;
+    const combat = { targetId: 0, attackTarget: vi.fn(), attackNeeds: () => 'hold', fight: vi.fn() };
+    const menuHost = { world, interactions: {}, combat, isMonster: isMonsterId, party: host, people: { isNpc: isNpcId, isPlayer: isPlayerId } } as unknown as TileMenuHost;
+    const binding = bindBattleList(world, () => combat as unknown as CombatBindingHandle, () => null, document.body, host,
+      (id, press, lookFirst) => openCreatureMenu(menuHost, id, press, lookFirst));
+    return { binding, sent, combat };
   };
   const row = (name: string) => [...document.querySelectorAll('.battle-list .entry')]
     .find((e) => e.querySelector('.name')?.textContent === name) as HTMLButtonElement;
   const sheetLabels = () => [...document.querySelectorAll('.action-sheet button')].map((b) => b.textContent);
 
+  it('a tap or click on a player opens their menu and attacks nobody; a monster is attacked at once', () => {
+    const { binding, combat } = setup(undefined, undefined);
+    row('Friend').click();
+    expect(sheetLabels()).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Attack', 'Look', 'Cancel']);
+    expect(combat.attackTarget).not.toHaveBeenCalled();
+    row('Rat').click();
+    expect(combat.attackTarget).toHaveBeenCalledExactlyOnceWith(0x40000001);
+    binding.destroy();
+  });
+
+  it('a right-click has Look first, a long touch has it last', () => {
+    vi.useFakeTimers();
+    const { binding, combat } = setup(undefined, undefined);
+    row('Friend').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(sheetLabels()[0]).toBe('Look');
+    row('Rat').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 4, bubbles: true }));
+    vi.advanceTimersByTime(500);
+    expect(sheetLabels()).toEqual(['Attack', 'Follow', 'Look', 'Cancel']);
+    const sheet = document.querySelector('.action-sheet');
+    // Some phones ask for a menu too, and count the release as a click.
+    row('Rat').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    row('Rat').click();
+    expect(document.querySelector('.action-sheet')).toBe(sheet);
+    expect(combat.attackTarget).not.toHaveBeenCalled();
+    binding.destroy();
+    vi.useRealTimers();
+  });
+
   it('right-click on a player offers the shield-correct action and sends it', () => {
     const { binding, sent } = setup(undefined, 'Inviting you');
     row('Friend').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(sheetLabels()).toContain('Join party');
-    (document.querySelector('.action-sheet button') as HTMLButtonElement).click();
+    [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === 'Join party')!.click();
     expect(sent).toEqual([[0xa4, 2, 0, 0, 0x10]]);
     binding.destroy();
   });
 
-  it('monsters get no party menu', () => {
+  it('monsters get nothing about a party', () => {
     const { binding } = setup(undefined, undefined);
     row('Rat').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(document.querySelector('.action-sheet')).toBeNull();
+    expect(sheetLabels().join()).not.toContain('party');
     binding.destroy();
   });
 

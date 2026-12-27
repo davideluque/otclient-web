@@ -36,6 +36,8 @@ const signs: Record<string, Sign> = {
     overLight: '#26345c', overDark: '#26345c' },
   'action:interact': { main: all(line(9, 9, 15, 9, 1.4), line(9, 9, 9, 15, 1.4), line(28, 9, 22, 9, 1.4), line(28, 9, 28, 15, 1.4),
     line(9, 28, 15, 28, 1.4), line(9, 28, 9, 22, 1.4), line(28, 28, 22, 28, 1.4), line(28, 28, 28, 22, 1.4)), over: dot(MID, MID, 4) },
+  'action:battle': { main: all(line(15, 11, 29, 11, 1.7), line(15, 26, 29, 26, 1.7)),
+    over: all(box(MID, MID, 12, 3.2), dot(9, 11, 2), dot(9, 26, 2)), overLight: '#ff8a7d', overDark: '#d8433f' },
   'action:tile-options': { main: all(line(15, 11, 29, 11, 1.7), line(15, MID, 29, MID, 1.7), line(15, 26, 29, 26, 1.7)),
     over: all(dot(9, 11, 2), dot(9, MID, 2), dot(9, 26, 2)) },
 };

@@ -105,6 +105,8 @@ export function bindRenderer(
   getTargetId?: () => number,
   onWorldRoot?: (root: Container, selfMoving: (now: number) => boolean) => void,
   getFollowId?: () => number,
+  /** Who the controller marks in the Battle list. */
+  getMarkedId?: () => number,
 ): () => void {
   let root: Container | null = null;
   /** After a texture was let go: Pixi binds every one its old list names, also those no sprite shows any more. */
@@ -170,7 +172,7 @@ export function bindRenderer(
   let lastTileRebuildAt = 0;
   let deferredRepaint: number | undefined;
   let creatureKey = '';
-  let paintedTarget = 0, paintedFollow = 0;
+  let paintedTarget = 0, paintedFollow = 0, paintedMark = 0;
   // Nameplates persist across rebuilds (PIXI Text layout is costly);
   // keyed by creature id, evicted when the creature leaves view.
   const nameplates = new Map<number, NameplateHandle>();
@@ -676,20 +678,20 @@ export function bindRenderer(
     // ── Creature layers (cheap): poses + creature state ──
     // Refresh creatures on newly visible floors as well as on pose changes.
     const ck = `${world.creatureRevision}:${poseKey}:${world.playerZ}:${world.playerX}:${world.playerY}:${tileLayoutRev}:${poseRev}:${worldTextScale()}:${awayIds.join()}`;
-    const target = getTargetId?.() ?? 0, follow = getFollowId?.() ?? 0;
-    if (ck !== creatureKey || target !== paintedTarget || follow !== paintedFollow) {
+    const target = getTargetId?.() ?? 0, follow = getFollowId?.() ?? 0, marked = getMarkedId?.() ?? 0;
+    if (ck !== creatureKey || target !== paintedTarget || follow !== paintedFollow || marked !== paintedMark) {
       const creaturesSpan = spanBegin('creatures');
       const layers = new Map([...floors].map(([z, floor]) => [z, floor.container]));
       movables = drawCreatures(
         world, atlas, layers, tintedCache, nameplates,
         (c) => motionStates.get(c.id)?.moving ?? playbackStateFor(c, now).moving,
         now, plateLayer, target, creatureSprites, (c) => motionStates.get(c.id)?.facing ?? c.direction,
-        (c) => motionStates.get(c.id) ?? c, follow,
+        (c) => motionStates.get(c.id) ?? c, follow, marked,
       );
       tintedCache.upload();
       spanEnd(creaturesSpan);
       creatureKey = ck;
-      paintedTarget = target; paintedFollow = follow;
+      paintedTarget = target; paintedFollow = follow; paintedMark = marked;
       // Every tile repaint changes the key as well.
       stream?.sceneDrawn();
     }

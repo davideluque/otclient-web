@@ -798,7 +798,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     // Walking or typing on a keyboard or remote gives circle back as well.
     if (e.isTrusted && !currentScope() && (e.key.startsWith('Arrow') || e.key.length === 1)) closeNewPane = null;
     if (e.key === 'Escape' && currentScope()?.matches('[data-pad-dialog],[data-pad-input]')) {
-      e.preventDefault(); e.stopImmediatePropagation(); goBack(currentScope());
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat) goBack(currentScope()); // One press is one step, however long it is held.
     } else if (tv && e.keyCode === 404) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) showRescue();

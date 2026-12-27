@@ -51,7 +51,7 @@ function setup(protocol: Protocol76 | Protocol86 = new Protocol86(), ...ids: num
   const onTooLate = vi.fn(), attacked = vi.fn();
   const api = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, datIndex,
     { moveableIds: new Set([ROPE, BAG, CHAIR, COIN]), nextContainerId: () => 3, onTooLate, onCreatureTap: attacked });
-  const combat = { targetId: 0, attackTarget: vi.fn(() => true), followTarget: vi.fn(() => true), nextMonster: () => null };
+  const combat = { targetId: 0, attackTarget: vi.fn(() => true), followTarget: vi.fn(() => true), nextMonster: () => null, attackNeeds: () => 'never' as const, fight: vi.fn(() => true) };
   const menu = () => openTileMenu({ world, interactions: api, combat, isMonster: () => false }, at, { by: 'mouse', x: 1, y: 1 }, () => null);
   const choose = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === label)!.click();
   const bytes = (p: OutputPacket) => [...p.toUint8Array()];

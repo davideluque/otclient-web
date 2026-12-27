@@ -12,6 +12,8 @@ export interface StrikeView {
   world: GameWorld;
   /** Safety (secure mode) is on. */
   safety: boolean;
+  /** Secure mode is off for the fight with this player alone: everybody else keeps the protection. */
+  foe?: number;
   /** The creature the server was told to attack, 0 for none or while a new choice is still on its way. */
   targetId: number;
   isPlayerId: (id: number) => boolean;
@@ -38,13 +40,13 @@ const AHEAD = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
  * Players the server lets anybody fight keep no protection here: a yellow skull attacked me, the
  * others are marked. A green skull is a party member, who counts as a player like any other.
  */
-const protectedBySafety = (player: WorldCreature): boolean => player.skull === undefined || player.skull === 'Green';
+export const protectedBySafety = (player: Pick<WorldCreature, 'skull'>): boolean => player.skull === undefined || player.skull === 'Green';
 
 /** The player this strike would hit although safety is on, or null when it may be cast. */
 export function playerInTheWay(view: StrikeView, spell: SpellDef): WorldCreature | null {
   const { world } = view;
   if (!view.safety || !spell.strike) return null;
-  const protectedPlayer = (c: WorldCreature): boolean => view.isPlayerId(c.id) && protectedBySafety(c);
+  const protectedPlayer = (c: WorldCreature): boolean => view.isPlayerId(c.id) && c.id !== view.foe && protectedBySafety(c);
   // With secure mode on the server refuses to attack a protected player, so such a target is none.
   const target = world.getCreature(view.targetId);
   if (view.strikeFollowsTarget && target && target.health > 0 && !protectedPlayer(target)) return null;

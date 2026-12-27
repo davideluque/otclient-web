@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { spellIconUrl, spellSlug, spellSymbol } from '../lib/spells';
+import { spellIconUrl, spellSlug } from '../lib/spells';
 import { spellsOf } from '../lib/net/createProtocol';
 
 const JAMERA = spellsOf('761');
@@ -21,7 +21,6 @@ describe('spell registry', () => {
     for (const s of JAMERA) {
       expect(s.words.length).toBeGreaterThan(2);
       expect(s.name.length).toBeGreaterThan(2);
-      expect(spellSymbol(s).length).toBeGreaterThan(0);
       expect(s.cooldownMs).toBeGreaterThan(0);
     }
     expect(spellByWords('exura')?.name).toBe('Light Healing');
@@ -34,7 +33,7 @@ describe('spell registry', () => {
   it('maps icon urls to the downloaded library assets', () => {
     const exura = spellByWords('exura')!;
     expect(spellIconUrl(exura)).toBe('/assets/spells/lighthealing.png');
-    // Custom server spell with no tibia.com image → emoji fallback.
+    // Custom server spell with no tibia.com image: it gets a painted one.
     const custom = spellByWords('exori sonu')!;
     expect(spellIconUrl(custom)).toBeNull();
   });

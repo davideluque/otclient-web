@@ -132,7 +132,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   expect(attacks).toEqual([rat]);
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('tab',{name:'Combat',exact:true}).click();
+  await page.getByRole('tab',{name:'Gameplay',exact:true}).click();
   const automatic=page.getByRole('switch',{name:'Attack the next monster'});
   await expect(automatic).toHaveAttribute('aria-checked','false');
   await automatic.click();

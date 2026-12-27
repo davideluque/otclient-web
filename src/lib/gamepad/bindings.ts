@@ -24,12 +24,14 @@ export function validBinding(value: unknown): string {
   // A spell this server does not know stays, marked: another server may.
   return hotkey.text !== undefined || !hotkey.spell || hotkey.ask || isReady(hotkey) ? value : '';
 }
+/** What a new player finds on L1 + R1 and L1 + R2 (#956). */
+const minimapZoom = (i: number): string => i === slots.length + slots.indexOf('r1') ? 'action:minimap-in' : i === slots.length + slots.indexOf('r2') ? 'action:minimap-out' : '';
 export function loadBindings(who?: string): string[] {
   try {
     const value = saved(key, who);
     if (Array.isArray(value) && value.length === LAYER_COUNT * slots.length) return value.map(validBinding);
   } catch { /* Use the current touch slots on first use or invalid data. */ }
-  return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map(validBinding);
+  return [...loadSpellSlots(), 'exana pox', 'utamo vita', 'utani hur', ...Array<string>(18).fill('')].map((words, i) => validBinding(words || minimapZoom(i)));
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
 export const VOCATION_LEVEL = 8;
@@ -38,7 +40,7 @@ export function starterBindings(): string[] | null {
   const words = (group: 'healing' | 'attack') => SPELLS.find(spell => spell.group === group && spell.vocations?.includes('none') && (spell.level ?? 0) <= 1)?.words;
   const heal = words('healing'), attack = words('attack');
   if (!heal || !attack) return null;
-  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => slots[i] === 'cross' ? heal : slots[i] === 'square' ? attack : '');
+  return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => slots[i] === 'cross' ? heal : slots[i] === 'square' ? attack : minimapZoom(i));
 }
 export function hasPresets(who: string): boolean {
   try { return readHotkeySetting(presetsKey, who) !== null; } catch { return true; }

@@ -145,14 +145,25 @@ it('leaves a new character with its two starting hotkeys and says nothing', asyn
     controller = mount(false, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
     controller.enter({ targetId: 0, cooldownUntil: () => 0, manaCost: () => 0, cast: vi.fn() } as unknown as CombatBindingHandle,
       { id: 'main:new', level: () => level, people: () => null } as unknown as HotkeyOwner);
-    controller.level(level);
+    told = controller.level(level);
     press();
     return news();
   };
+  let told: string | null = null;
   for (const level of [1, 40]) {
     expect(enter(level)).toBeNull();
-    expect(JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!).list[0].words.filter(Boolean)).toEqual(['exura dis', 'exevo dis flam hur']);
+    expect(JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!).list[0].words.filter(Boolean)).toEqual(['exura dis', 'exevo dis flam hur', 'action:minimap-in', 'action:minimap-out']);
   }
+  expect(told).toMatch(/^Your vocation has better spells/);
+  // Somebody who began before the zoom hotkeys (#956) has nothing in those two places: they stay empty, and the hint comes too.
+  const mine = JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!) as { list: { words: string[] }[] };
+  expect(mine.list[0].words.slice(10, 12)).toEqual(['action:minimap-in', 'action:minimap-out']);
+  const before = mine.list[0].words.map(word => word.startsWith('action:') ? '' : word);
+  mine.list[0].words = before;
+  save('jamera.controllerPresets:main:new', mine);
+  enter(40);
+  expect(told).toMatch(/^Your vocation has better spells/);
+  expect(JSON.parse(localStorage.getItem('jamera.controllerPresets:main:new')!).list[0].words).toEqual(before);
   vi.unstubAllEnvs();
 });
 

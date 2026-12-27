@@ -131,14 +131,17 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await page.keyboard.press('Escape');
     await open('Hotkeys');
     // In a low window only the middle scrolls: the way out is whole from the start and stays where it is.
-    await page.setViewportSize({width,height:560});
     const way = page.locator('.pad-hotkeys > .gp-touch'), middle = page.locator('.pad-hotkeys .pad-page');
     const whole = async () => {
       const button = await way.boundingBox(), panel = await page.locator('.pad-hotkeys').boundingBox();
       expect(button.y).toBeGreaterThan(panel.y);
       expect(button.y + button.height).toBeLessThanOrEqual(panel.y + panel.height);
+      const rest = await middle.boundingBox(); // On a phone the button stands beside the title.
+      expect(button.y + button.height <= rest.y + 1 || button.y >= rest.y + rest.height - 1).toBe(true);
       return button.y;
     };
+    await whole();
+    await page.setViewportSize({width,height:560});
     const before = await whole();
     await expect(middle).toHaveClass(/more-below/);
     await middle.hover();

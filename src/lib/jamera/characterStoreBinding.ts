@@ -28,7 +28,7 @@ export function bindCharacterStore(client: GameClient, world: Pick<GameWorld, 'p
     protocol, id: owner.id,
     send: packet => { if (client.getState() === 'in_game') client.send(packet, false); },
     inWorld: () => client.getState() === 'in_game' && world.playerCreatureId !== 0,
-    parts: [keptHotkeys(owner.id, host.changed), keptPhrases(owner.id), keptMarkers(owner.id), ...host.fight ? [host.fight] : []],
+    parts: [keptHotkeys(owner.id, host.changed), keptPhrases(owner.id), ...keptMarkers(owner.id), ...host.fight ? [host.fight] : []],
     onVocation: vocation => { tellVocation(owner, vocation); host.vocation(); },
     onFood: host.food,
     notice: text => showPopup(text, { ms: 8000 }),

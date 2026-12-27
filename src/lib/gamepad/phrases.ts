@@ -32,6 +32,8 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
   document.documentElement.classList.add('phrases-open'); // The chat stays in view.
   panel.onClose(() => document.documentElement.classList.remove('phrases-open'));
   const saved = savedPhrases();
+  /** The server's can have come while this is open (#965). */
+  const fresh = (): void => { saved.splice(0, saved.length, ...savedPhrases()); };
   const row = document.createElement('div');
   row.className = 'phrase-row';
   row.dataset.padRow = '';
@@ -56,6 +58,7 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
   const save = panel.button('Save', () => {
     const text = field.value.trim();
     if (!text) { field.focus(); return; }
+    fresh();
     if (!phrases.includes(text) && !saved.includes(text)) { saved.push(text); savePhrases(saved); }
     field.value = '';
     draw(text);
@@ -85,7 +88,8 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
     field.placeholder = on ? 'Tap a phrase of your own to change it' : 'Something else';
   }
   function takeOut(text: string): void {
-    saved.splice(saved.indexOf(text), 1);
+    fresh();
+    if (saved.includes(text)) saved.splice(saved.indexOf(text), 1);
     savePhrases(saved);
     field.value = text;
     draw();

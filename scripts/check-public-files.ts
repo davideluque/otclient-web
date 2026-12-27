@@ -31,6 +31,12 @@ const SECRETS: [string, RegExp][] = [
 // 100.64.0.0/10 is how a private VPN numbers its devices. The range itself is fine.
 const VPN_ADDRESS = /(?<![\d.])(?!100\.64\.0\.0\/10)100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}(?![\d.])/;
 
+/** The list of a converted set or of the whole map, under any name. A text that only shows one is fine. */
+function isManifest(text: string): boolean {
+  if (!/^\s*\{/.test(text) || !text.includes('otc-web-')) return false;
+  try { return String((JSON.parse(text) as { format?: unknown }).format).startsWith('otc-web-'); } catch { return false; }
+}
+
 /** Game data under an innocent name. */
 function gameContent(name: string, bytes: Buffer): string | null {
   // A named or an all-zero identifier, then the first node of the tree.
@@ -41,7 +47,7 @@ function gameContent(name: string, bytes: Buffer): string | null {
     // The converter's and the game's own sprite sheets.
     if (width === height && (width === 512 || width === 384) && basename(name) !== 'icon-512.png') return `a ${width}x${height} sprite sheet`;
   }
-  if (name.endsWith('.json') && /"format"\s*:\s*"otc-web-/.test(bytes.toString('utf8'))) return 'a converted asset manifest';
+  if (bytes.length < MAX_BYTES && isManifest(bytes.toString('utf8'))) return 'a converted asset manifest';
   return null;
 }
 

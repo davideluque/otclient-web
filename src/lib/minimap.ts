@@ -30,18 +30,6 @@ export interface MinimapHandle {
 }
 
 /**
- * Tibia's automap colors are indices into the 216-color web-safe cube:
- * r = (i/36)*51, g = ((i/6)%6)*51, b = (i%6)*51.
- */
-export function minimapIndexToRgb(index: number): number {
-  const i = index & 0xff;
-  const r = Math.floor(i / 36) % 6 * 51;
-  const g = Math.floor(i / 6) % 6 * 51;
-  const b = (i % 6) * 51;
-  return (r << 16) | (g << 8) | b;
-}
-
-/**
  * From near to far, in tiles to each side. The widest is 127 pixels: from 128 x 129
  * on, Chromium 79 draws on the graphics card, where each repaint waits for the world.
  */

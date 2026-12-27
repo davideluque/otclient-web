@@ -1,8 +1,8 @@
 import { ExploredMap, MAX_RESIDENT_CHUNKS, bindMapStorage, chunkKey } from '../exploredMap';
 import type { WirePosition } from '../net/common/types';
-import { createMinimap, minimapIndexToRgb, type MinimapHandle } from '../minimap';
+import { createMinimap, type MinimapHandle } from '../minimap';
 import type { ThingType } from '../dat';
-import { mapColour } from '../wholeMap';
+import { mapColour, minimapIndexToRgb } from '../mapColours';
 import type { GameWorld } from '../GameWorld';
 import { inSpan } from '../frameSpans';
 import { Ground } from '../mapRoute';

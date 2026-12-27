@@ -1,6 +1,6 @@
 import './mapScreen.css';
 import { chunkKey } from '../exploredMap';
-import { minimapIndexToRgb } from '../minimap';
+import { minimapIndexToRgb } from '../mapColours';
 import { showHints, onPadChange, type Hint, type PadInputDetail, type PanelButtonName } from '../ui/gamePanel';
 import type { WirePosition } from '../net/common/types';
 import type { MapMemory } from './minimapBinding';

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMinimap, minimapIndexToRgb } from '../lib/minimap';
+import { createMinimap } from '../lib/minimap';
+import { minimapIndexToRgb } from '../lib/mapColours';
 import { bindMinimap } from '../lib/jamera/minimapBinding';
 import { DatAttr, type ThingType } from '../lib/dat';
 import type { GameWorld } from '../lib/GameWorld';

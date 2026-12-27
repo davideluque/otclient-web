@@ -43,7 +43,9 @@ export async function checkOutput(path: string, sources: readonly string[]): Pro
 export async function writePrivateFile(path: string, content: Uint8Array | string): Promise<void> {
   const temporary = join(dirname(path), `.${basename(path)}.tmp`);
   try {
-    await writeFile(temporary, content, { mode: 0o600 });
+    // Left by an interrupted run, or a link: written through, it would lead anywhere.
+    await rm(temporary, { force: true });
+    await writeFile(temporary, content, { mode: 0o600, flag: 'wx' });
     await rename(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });

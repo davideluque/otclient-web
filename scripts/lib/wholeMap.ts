@@ -1,16 +1,17 @@
 // The server's map as colours only, one file per floor (#957): no creatures, no things, no names.
-import { minimapIndexToRgb } from '../../src/lib/minimap';
+import { mapColour, minimapIndexToRgb } from '../../src/lib/mapColours';
 import { DatAttr, type ThingType } from '../../src/lib/dat';
 import { parseOtbm, type OtbmItem } from '../../src/lib/otbm';
-import { mapColour, packFloor, WHOLE_MAP, WHOLE_MAP_FORMAT, type FloorPart, type WholeMapFile } from '../../src/lib/wholeMap';
+import { packFloor, PART_SIDE as SIDE, WHOLE_MAP, WHOLE_MAP_FORMAT, type FloorPart, type WholeMapFile } from '../../src/lib/wholeMap';
 import { contentHash, encodePalettePng } from './webAssets';
 
-const SIDE = 256;
 /** The palette of the pictures: the 216 colours of the map, and one see-through place for "nothing here". */
 const NOTHING = 216;
 const PALETTE = Uint8Array.from([...Array(NOTHING).keys(), 0].flatMap(index => { const rgb = minimapIndexToRgb(index); return [rgb >> 16, rgb >> 8 & 255, rgb & 255]; }));
 /** Fewer tiles with a ground than this, and the numbers in the map are not the numbers of these graphics. */
 const LEAST_GROUND = .8;
+/** Half a GB while the command runs. The largest known maps have less than a tenth of these parts. */
+const MAX_PARTS = 8192;
 
 export interface MapSource {
   map: ArrayBuffer;
@@ -38,18 +39,22 @@ function tileColour(items: readonly OtbmItem[], thingOf: (id: number) => ThingTy
 export async function makeWholeMap({ map, things, otb }: MapSource, emit: (name: string, bytes: Uint8Array | string) => Promise<void>): Promise<WholeMapFile> {
   const thingOf = (id: number) => things.get(otb ? otb.clientIds.get(id) ?? 0 : id);
   const floors = new Map<number, Map<number, Uint8Array>>();
-  let tiles = 0, grounds = 0;
+  let tiles = 0, grounds = 0, parts = 0;
   parseOtbm(map, {
     subTypeItemIds: otb?.subTypeItemIds,
     onTile({ position: { x, y, z }, items }) {
       if (!items.length) return;
+      if (x > 0xffff || y > 0xffff || z > 15) throw new Error(`This map has a tile at ${x}, ${y}, ${z}, where there is no place for one.`);
       tiles++;
       if (items.some(({ id }) => thingOf(id)?.attrs.has(DatAttr.Ground))) grounds++;
       let floor = floors.get(z);
       if (!floor) floors.set(z, floor = new Map());
       const key = (y >> 8) * SIDE + (x >> 8);
       let cells = floor.get(key);
-      if (!cells) floor.set(key, cells = new Uint8Array(SIDE * SIDE).fill(NOTHING));
+      if (!cells) {
+        if (++parts > MAX_PARTS) throw new Error('The tiles of this map lie too far apart.');
+        floor.set(key, cells = new Uint8Array(SIDE * SIDE).fill(NOTHING));
+      }
       cells[(y & 255) * SIDE + (x & 255)] = tileColour(items, thingOf);
     },
   });
@@ -59,9 +64,9 @@ export async function makeWholeMap({ map, things, otb }: MapSource, emit: (name:
   }
   const index: WholeMapFile = { format: WHOLE_MAP_FORMAT, floors: [] };
   for (const [z, chunks] of [...floors].sort(([a], [b]) => a - b)) {
-    const parts: FloorPart[] = [];
-    for (const [key, cells] of [...chunks].sort(([a], [b]) => a - b)) parts.push({ column: key % SIDE, row: Math.floor(key / SIDE), png: await encodePalettePng(SIDE, SIDE, cells, PALETTE, NOTHING) });
-    const bytes = packFloor(parts), file = `whole-map-${z}-${contentHash(bytes)}.bin`;
+    const pictures: FloorPart[] = [];
+    for (const [key, cells] of [...chunks].sort(([a], [b]) => a - b)) pictures.push({ column: key % SIDE, row: Math.floor(key / SIDE), png: await encodePalettePng(SIDE, SIDE, cells, PALETTE, NOTHING) });
+    const bytes = packFloor(pictures), file = `whole-map-${z}-${contentHash(bytes)}.bin`;
     await emit(file, bytes);
     index.floors.push({ z, file });
   }

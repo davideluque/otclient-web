@@ -45,6 +45,7 @@ import type { GameWorld } from '../GameWorld';
 import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
+import { showPopup } from '../ui/popup';
 import { parseHotkey, withName } from '../hotkey';
 import { hotkeyItemHeals, useHotkeyItem } from '../items/hotkeyItems';
 import { createHoldRing, type HoldHint } from './holdRing';

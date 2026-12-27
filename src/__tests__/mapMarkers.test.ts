@@ -4,6 +4,7 @@ import { keptMarkers, MARKER_TEXT_MAX, markerNear, openMarkers } from '../lib/ma
 
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 const key = 'jamera.map.markers:me';
+const readAll = () => Object.assign({}, ...keptMarkers('me').map(part => part.read())) as Record<string, string>;
 
 it('keeps one mark a tile and short words', () => {
   const store = openMarkers('me');
@@ -42,32 +43,40 @@ describe('on the server (#965)', () => {
 
   it('brings the marks to another device, in four short ASCII texts', () => {
     localStorage.setItem(key, JSON.stringify(marks));
-    const texts = keptMarkers('me').read();
+    const texts = readAll();
     expect(Object.keys(texts)).toEqual(['markers1', 'markers2', 'markers3', 'markers4']);
     for (const text of Object.values(texts)) { expect(text).toMatch(/^[ -~]+$/); expect(text.length).toBeLessThan(3500); }
     localStorage.clear();
-    const open = openMarkers('me'), other = keptMarkers('me');
-    other.write(texts);
+    const open = openMarkers('me');
+    for (const part of keptMarkers('me')) part.write(texts);
     expect(sorted(open.list)).toEqual(marks);
-    expect(other.read()).toEqual(texts);
+    expect(readAll()).toEqual(texts);
     // The map was open all the time: a new mark joins the ones that came.
     open.set({ x: 1, y: 1, z: 7, icon: 'flag', text: '' });
     expect(openMarkers('me').list).toHaveLength(121);
   });
 
   it('changes one part for one mark, and says nothing without marks', () => {
-    expect(new Set(Object.values(keptMarkers('me').read()))).toEqual(new Set(['']));
+    expect(new Set(Object.values(readAll()))).toEqual(new Set(['']));
     localStorage.setItem(key, JSON.stringify(marks));
-    const before = keptMarkers('me').read();
+    const before = readAll();
     openMarkers('me').remove(marks[0]);
-    const after = keptMarkers('me').read();
+    const after = readAll();
     expect(Object.keys(after).filter(name => after[name] !== before[name])).toHaveLength(1);
+  });
+
+  it('leaves the other three parts alone when one is newer', () => {
+    localStorage.setItem(key, JSON.stringify(marks));
+    const before = readAll();
+    keptMarkers('me')[2].write({ markers3: '[[1,1,0,"star","new"]]' });
+    expect(readAll()).toEqual({ ...before, markers3: '[[1,1,0,"star","new"]]' });
+    keptMarkers('me')[2].write({ markers3: '' });
+    expect(readAll()).toEqual({ ...before, markers3: '' });
   });
 
   it('keeps the marks of a part that cannot be read', () => {
     localStorage.setItem(key, JSON.stringify(marks));
-    const kept = keptMarkers('me'), texts = kept.read();
-    for (const bad of ['{', '{}', '[null]', '7']) kept.write({ ...texts, markers2: bad });
+    for (const bad of ['{', '{}', '[null]', '7']) keptMarkers('me')[1].write({ markers2: bad });
     expect(sorted(openMarkers('me').list)).toEqual(marks);
   });
 });

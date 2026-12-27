@@ -96,6 +96,19 @@ describe('bindCombatModes', () => {
     expect(ann.modes.state.fightMode).toBe(3);
     ann.kept!.write({ fight: '{"secure":"no"}' });
     expect(ann.modes.state).toEqual({ fightMode: 2, chase: false, secure: true });
+    // The answer comes in the middle of a fight with secure mode off: only the end of that fight brings it back.
+    ann.liftSecure();
+    ann.kept!.write({ fight: '{"fightMode":1,"chase":true,"secure":true}' });
+    expect(ann.secureLifted).toBe(true);
+    expect(sent[sent.length - 1]).toEqual([0xa0, 1, 1, 0]);
+    expect(ann.kept!.read()).toEqual({ fight: '{"fightMode":1,"chase":true,"secure":true}' });
+    ann.restoreSecure();
+    expect(sent[sent.length - 1]).toEqual([0xa0, 1, 1, 1]);
+    // Off by choice: then it stays off after the fight.
+    ann.liftSecure();
+    ann.kept!.write({ fight: '{"fightMode":1,"chase":true,"secure":false}' });
+    ann.restoreSecure();
+    expect(sent[sent.length - 1]).toEqual([0xa0, 1, 1, 0]);
     expect(bindCombatModes(makeClient().client).kept).toBeNull();
   });
 });

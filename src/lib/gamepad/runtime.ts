@@ -43,15 +43,13 @@ import { calibrate } from './calibration';
 import { nearbyNpc, openQuickPhrases } from './phrases';
 import { createPadNews } from './padNews';
 import type { GameWorld } from '../GameWorld';
-import { buttonFor, openBindings } from './editor';
+import { openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
-import { createSpellSetsTip } from './spellSetsTip';
-import { createAttackTip } from './attackTip';
 import type { CombatBindingHandle } from '../jamera/combatBinding';
 import { battleCandidates } from '../jamera/battleBinding';
 import { launchAsksForMetrics, withLaunchMetrics } from '../jamera/launchMetrics';
@@ -70,6 +68,8 @@ export interface ControllerOptions {
   openMap?: () => void;
   /** The small map one step nearer or further. */
   zoomMinimap?: (by: 1 | -1) => void;
+  /** The letters with tips (#1043). `ok` is false when the press was not for a letter. */
+  letters?: { ok(): boolean; again(): void };
   /** Closes the large map. False when it was not open. */
   closeMap?: () => boolean;
 }
@@ -319,8 +319,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let paneMenu: HTMLElement | null = null;
   /** Circle closed that pane: no hotkey until it is let go. */
   let swallowed = false;
-  /** The one-time tip about the L1 / L2 spell sets (#695). */
-  const spellTip = createSpellSetsTip(), attackTip = createAttackTip();
   let editor: ReturnType<typeof openBindings> | null = null;
   let disconnectedPad: ReturnType<typeof dialog> | null = null;
   const padNews = createPadNews(tv);
@@ -516,12 +514,12 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
       // Without a controller there is nothing to test or to forget.
-      controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
+      controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => options.letters?.again(), test: showTester,
         names: familyChoice, setNames: setFamilyChoice, calibrate: startCalibration, standard: useStandard, forget: forgetCurrent } });
   }
   function showSheet() {
     if (editor?.el.isConnected) editor.close();
-    else if (!currentScope()) { spellTip.dismiss(); showEditor(); }
+    else if (!currentScope()) showEditor();
   }
   let lastSample = 0;
   const padUse = padUseEdges(DEAD_ZONE_FRACTION);
@@ -712,7 +710,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'hold-cross' || action === 'hold-circle') { if (ui) padInputTo(ui, action); }
       else if (action === 'back') goBack(ui);
       else if (action === 'menu') {
-        if (!ui) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click();
+        // A letter over the game is read with it; the next press opens the menu again.
+        if (!ui) { if (!options.letters?.ok()) document.querySelector<HTMLButtonElement>('.game-menu-btn')?.click(); }
         else if (combat) closeSurfaces();
       }
       else if (action === 'interact' && worldActions) {
@@ -749,12 +748,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       hudState.taken = pick && next.layer === 0 ? listButtons : noButtons;
       hudState.pressed = new Set([...next.pressed].filter(b => !(swallowed && b === 'circle') && !next.lootPresses?.has(b) && !menuPresses.has(b)));
       hud.update(next.layer, words, combat.cooldownUntil, now, hudState);
-      // Taught once, never in a fight or over a menu, pane or the input of another device.
-      const calm = input.pad && !!snapshot && !ui && !looting?.open && !pick;
-      // L1 and L2 change what the button does: no advice while one is held.
-      const attack = attackTip.update({calm: calm && next.layer === 0, monster: () => !!(gestures.r3.press === 'action:interact' ? worldActions?.offersAttack() : worldActions?.monsterInView()), target: !!combat.targetId, now});
-      const sets = spellTip.update({calm: calm && !attack && !worldActions?.inFight(), layer: next.layer, now});
-      hud.tip(attack ? 'attack' : sets);
     }
   }, undefined, undefined, undefined, options.firstPad);
   /** A press that came with an Escape before any frame saw it: the next frame counts it, also when it is over by then. */
@@ -960,8 +953,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       lootButton = loadLootButton(who?.id);
       combat = binding;
       hud?.destroy();
-      hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 
-        () => gestures.r3.press === 'action:interact' ? buttonName('r3') : buttonFor('action:next', words, gestures));
+      hud = createControllerHUD();
       reset();
     },
     /**
@@ -1013,6 +1005,10 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       leaveTradeOnAttack();
     },
     mana(value: number | null) { hudState.mana = value; },
+    /** What a letter says to press. Null: R3 has another job here. */
+    get letterButtons() { return { attack: gestures.r3.press === 'action:interact' ? '{r3}' : null, loot: '{' + lootButton + '}' }; },
+    /** Bodies or the Battle list have the D-pad, or something waits for a place. */
+    get occupied() { return !!pick || !!aim || !!moving || !!looting?.open; },
     get hasDevice() { return id !== null; },
     buttonName,
     /** The controller is the input used last (always on a TV), whatever look the player chose. */

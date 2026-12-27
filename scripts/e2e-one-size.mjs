@@ -2,6 +2,7 @@
 // at Small, Medium and Large. A new part that has a size of its own fails here.
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
+import {lettersRead} from './letters-read.mjs';
 import {fakeController, openMenu, tap} from './controller-flow.mjs';
 
 const OPTIONS = 9, CIRCLE = 1;
@@ -17,9 +18,7 @@ async function open(page, width, height, saved = {}) {
   await page.addInitScript(values => {
     localStorage.clear();
     for (const key of Object.keys(values)) localStorage.setItem(key,values[key]);
-    localStorage.setItem('jamera.controller.spellSetsTip','seen');
-    localStorage.setItem('jamera.controller.attackTip','seen');
-  }, saved);
+  }, {[lettersRead.name]:lettersRead.value, ...saved});
   for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
   await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect(page.locator('.login-panel')).toBeVisible();

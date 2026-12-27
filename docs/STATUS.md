@@ -13,7 +13,8 @@ This file is public. Private paths, addresses and accounts stay out of it.
 - **Speed** (#798): walking past roofs (#918), spell effects (#930) and the first opening of the map (#932). Measured on a computer. The TV has not confirmed it yet.
 - **In a browser:** `npm run play` on a computer. The login page has full screen and a cog for the interface size and the music. How to play: [play-with-a-controller.md](play-with-a-controller.md) and [touch-mouse-keyboard.md](touch-mouse-keyboard.md).
 - **One interface size** (#940): Small, Medium (the start) and Large change everything on the screen together, on a computer and on the TV. A computer has the arrangement of the TV. The controller never changes the size and moves nothing. How it works: [CONTROLS.md](tv/CONTROLS.md), "Interface size".
-- **Small messages** (`src/lib/ui/popup.ts`): the popup that says which controller connected or disconnected. Use it for other short tips as well.
+- **Small messages** (`src/lib/ui/popup.ts`): the popup that says which controller connected or disconnected. Use it for short news that nobody has to read.
+- **Letters** (`src/lib/letters/`): the tips for new players. `letters.ts` has every letter with its words, its picture and its moment; `postman.ts` decides when one comes. A new tip is one more entry there, also in `scripts/letters-read.mjs`.
 - **Login refusals** (#941): a wrong password is shown and not tried again. A limit says how long to wait.
 - **Going online next to Canary:** a package and one script, `platforms/server/otclient.sh`, for install, update, going back and removing. Steps: [hosting.md](hosting.md). Rehearsed on a copy, nothing is online. The LG TV has its own part there, "The LG TV".
 

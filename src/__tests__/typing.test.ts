@@ -88,6 +88,15 @@ describe('keys while a window is open and the focus is outside it', () => {
     document.documentElement.classList.remove('computer');
   });
 
+  it.each(['settings-pane open', 'shop-pane', 'list-window open', 'map-screen'])('closes %s with one Escape from outside, and stops nothing', name => {
+    const { did, send, add } = start(), pane = add(name), close = pane.appendChild(document.createElement('button'));
+    close.className = 'gp-close'; close.onclick = () => { did.push('closed'); pane.remove(); };
+    send('keydown', 'Escape'); send('keydown', 'Escape', { repeat: true });
+    expect(did).toEqual(['closed']);
+    send('keydown', 'Escape');
+    expect(did).toEqual(['closed', 'stop']);
+  });
+
   it('leaves Escape to whoever closes the windows', () => {
     const { did, send, add } = start();
     add('trade-pane'); send('keydown', 'Escape');

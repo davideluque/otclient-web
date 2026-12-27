@@ -1,5 +1,5 @@
 import { isSyntheticBack } from '../syntheticBack';
-import { behindWindow, takesEscape, takesKeys } from '../typing';
+import { behindWindow, closeLargeWindow, covered, takesEscape, takesKeys } from '../typing';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -40,6 +40,9 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       if (!e.repeat) close();
       return;
     }
+    // From wherever the focus is: Safari on a Mac leaves it outside the window.
+    if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented)
+      && !isSyntheticBack(e) && !covered() && closeLargeWindow()) { e.preventDefault(); return; }
     const el = e.target instanceof HTMLElement ? e.target : null;
     // Nor does a button of the game that still has the focus hear Space or Enter behind an open window.
     if ((e.code === 'Space' || e.key === 'Enter') && behindWindow(el)) { attacked = e.code === 'Space'; e.preventDefault(); return; }

@@ -11,6 +11,9 @@ const opened = '.settings-pane.open,.shop-pane:not([hidden]),.trade-pane,.text-w
 const within = (el: Element | null): boolean => !!document.querySelector(covering)
   || el instanceof HTMLElement && (el.isContentEditable || el.matches('textarea,input,select') || !!el.closest(windows));
 
+/** Something on top of everything, that closes by itself with Escape. */
+export const covered = (): boolean => !!document.querySelector(covering);
+
 /** Whether keys go to a text field or an open window now, and not to the game. */
 export const takesKeys = (el: Element | null): boolean => within(el) || !!document.querySelector(opened);
 
@@ -20,3 +23,11 @@ export const takesEscape = within;
 /** A button or the page itself, while a window is open over it. A field, and what is in a window, is not behind it. */
 export const behindWindow = (el: Element | null): boolean => !within(el) && !!document.querySelector(opened)
   && !el?.closest(opened) && !el?.closest('.vip-list,.game-menu-pane');
+
+/** Closes the large window that is open, by its own button. They hear Escape only while the focus is in them, and the shop not at all. */
+export function closeLargeWindow(): boolean {
+  const open = document.querySelectorAll<HTMLElement>('.settings-pane.open,.shop-pane:not([hidden]),.list-window.open,.map-screen');
+  const close = open[open.length - 1]?.querySelector<HTMLElement>('.gp-close');
+  close?.click();
+  return !!close;
+}

@@ -5,4 +5,5 @@ export const lootPadIn = (now: ReadonlySet<string>): LootPad => ({
   button: 'cross',
   press: now.has('list') ? 'pick' : now.has('items') ? 'take' : now.has('kill') && !now.has('fight') ? 'loot' : 'none',
   dpad: now.has('list') || now.has('items') || now.has('bodies'),
+  ...now.has('items') && !now.has('list') && { use: 'Eat' },
 });

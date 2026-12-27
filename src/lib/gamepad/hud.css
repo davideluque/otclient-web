@@ -99,7 +99,10 @@
   font-size:calc(24*var(--gp-u)); line-height:calc(86*var(--gp-u)); text-align:center }
 [data-key=circle] .pad-does { padding-right:calc(13*var(--gp-u)) }
 [data-key=square] .pad-does { padding-left:calc(13*var(--gp-u)) }
+/* Also on a place without a hotkey, which is faint otherwise. */
+.hotkey-slots li[data-loots=true] { opacity:1 }
 .hotkey-slots li[data-loots=true] .pad-does { display:block }
+.hotkey-slots li[data-useless=true] .pad-does { opacity:.45 }
 .hotkey-slots li[data-loots=true] .pad-ring { border-color:var(--gp-gold) !important }
 .hotkey-slots li[data-loots=true] .pad-seconds, .hotkey-slots li[data-loots=true] .pad-drop { display:none }
 

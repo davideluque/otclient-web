@@ -20,7 +20,7 @@ for (const tv of [0,1]) {
     const follow = day.getByRole('button',{name:'Follow the game'});
     const level = page.getByRole('slider', {name:'Brightness',exact:true});
     await expect(follow).toHaveAttribute('aria-pressed','true');
-    await expect(page.getByRole('slider',{name:'Night darkness'})).toHaveValue('100');
+    await expect(page.getByRole('slider',{name:'Brightness at night'})).toHaveValue('0');
     const overlay = () => page.evaluate(() => window.jameraPixi.stage.children[0].children.some(c => c.blendMode === 'multiply'));
     await expect.poll(overlay).toBe(true);
     // A TV shows only the chosen option; Right on it asks for the next one.

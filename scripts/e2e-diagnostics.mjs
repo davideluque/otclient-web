@@ -25,8 +25,9 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     const advanced = page.getByRole('tabpanel',{name:'Advanced'});
     await expect(advanced).toContainText(/[1-9][0-9]* entr/);
     await expect(page.getByRole('link',{name:'Save diagnostics'})).toHaveCount(0);
+    await advanced.getByRole('button',{name:'Save diagnostics'}).click(); // It asks first.
     const [download] = await Promise.all([
-      page.waitForEvent('download'), advanced.getByRole('button',{name:'Save diagnostics'}).click(),
+      page.waitForEvent('download'), page.getByRole('button',{name:'Save the file',exact:true}).click(),
     ]);
     const entries = JSON.parse(await readFile(await download.path(),'utf8'));
     expect(entries).toContainEqual({level:'warn',message:expect.stringMatching(/^Unhandled opcode 0xfe after 0x[0-9a-f]{2}$/),time:expect.any(String)});

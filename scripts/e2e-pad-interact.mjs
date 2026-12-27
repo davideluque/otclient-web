@@ -146,7 +146,7 @@ test('controller reads a sign with Look and eats berries from an empty bush one 
   await face(page,1);
   await expect(prompt).toHaveText('R3 · Read');
   await shortInteract(page);
-  await expect(page.locator('.game-message-overlay .message.reading')).toContainText('You read: Welcome to the mock town.');
+  await expect(page.locator('.look-text .message')).toContainText('You read: Welcome to the mock town.');
   await face(page,2);
   await expect(prompt).toHaveText('R3 · Eat');
   for (const left of [2,1,0]) {

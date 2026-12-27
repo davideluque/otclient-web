@@ -2,22 +2,23 @@
  * Pictures for the button actions that are not spells, drawn in code on the
  * spell art's 38 px grid with the same bevel, so they sit beside it as equals.
  */
-type Shape = (x: number, y: number) => number;
-const SIZE = 38, MID = 18.5;
-const dot = (cx: number, cy: number, r: number): Shape => (x, y) => Math.hypot(x - cx, y - cy) - r;
-const ring = (cx: number, cy: number, r: number, w: number): Shape => (x, y) => Math.abs(Math.hypot(x - cx, y - cy) - r) - w;
-const box = (cx: number, cy: number, w: number, h: number): Shape => (x, y) => Math.max(Math.abs(x - cx) - w, Math.abs(y - cy) - h);
-const line = (ax: number, ay: number, bx: number, by: number, w: number): Shape => (x, y) => {
+export type Shape = (x: number, y: number) => number;
+const SIZE = 38;
+export const MID = 18.5;
+export const dot = (cx: number, cy: number, r: number): Shape => (x, y) => Math.hypot(x - cx, y - cy) - r;
+export const ring = (cx: number, cy: number, r: number, w: number): Shape => (x, y) => Math.abs(Math.hypot(x - cx, y - cy) - r) - w;
+export const box = (cx: number, cy: number, w: number, h: number): Shape => (x, y) => Math.max(Math.abs(x - cx) - w, Math.abs(y - cy) - h);
+export const line = (ax: number, ay: number, bx: number, by: number, w: number): Shape => (x, y) => {
   const dx = bx - ax, dy = by - ay;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(x - ax - t * dx, y - ay - t * dy) - w;
 };
-const all = (...shapes: Shape[]): Shape => (x, y) => Math.min(...shapes.map(shape => shape(x, y)));
+export const all = (...shapes: Shape[]): Shape => (x, y) => Math.min(...shapes.map(shape => shape(x, y)));
 const crosshair = (cx: number): Shape => all(ring(cx, MID, 8.5, 1.4), dot(cx, MID, 2.2),
   line(cx, MID - 8, cx, MID - 11, 1), line(cx, MID + 8, cx, MID + 11, 1),
   line(cx - 8, MID, cx - 11, MID, 1), line(cx + 8, MID, cx + 11, MID, 1));
 
-interface Sign { main: Shape; over?: Shape; overLight?: string; overDark?: string }
+export interface Sign { main: Shape; over?: Shape; overLight?: string; overDark?: string }
 const signs: Record<string, Sign> = {
   'action:previous': { main: crosshair(22), over: all(line(10, 11.5, 4, MID, 1.7), line(4, MID, 10, 25.5, 1.7)) },
   'action:next': { main: crosshair(15), over: all(line(27, 11.5, 33, MID, 1.7), line(33, MID, 27, 25.5, 1.7)) },
@@ -40,7 +41,11 @@ const signs: Record<string, Sign> = {
     over: all(dot(9, 11, 2), dot(9, MID, 2), dot(9, 26, 2)) },
 };
 
-function draw({ main, over, overLight = '#b9dcff', overDark = '#6cb2ff' }: Sign): string {
+/** The colour of the ground, and what the light at its middle adds. */
+export interface Tint { base: readonly [number, number, number]; glow: readonly [number, number, number] }
+const blue: Tint = { base: [28, 36, 62], glow: [30, 42, 62] };
+
+export function paint({ main, over, overLight = '#b9dcff', overDark = '#6cb2ff' }: Sign, { base, glow: light } = blue): string {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const g = canvas.getContext('2d', { willReadFrequently: true }); // Read back at once: never through the graphics chip.
@@ -48,7 +53,7 @@ function draw({ main, over, overLight = '#b9dcff', overDark = '#6cb2ff' }: Sign)
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
     const edge = Math.min(x, y, SIZE - 1 - x, SIZE - 1 - y);
     const grain = ((x * 73 + y * 151 + x * y * 31) % 17) / 17, glow = 1 - Math.hypot(x - MID, y - 14) / 34;
-    let color = `rgb(${Math.round(28 + grain * 9 + glow * 30)},${Math.round(36 + grain * 10 + glow * 42)},${Math.round(62 + grain * 12 + glow * 62)})`;
+    let color = `rgb(${base.map((part, i) => Math.round(part + grain * (9 + i) + glow * light[i])).join()})`;
     if (edge < 3) color = edge === 0 ? '#0b0d16' : edge === 2 ? '#1a2038' : x + y < SIZE ? '#a9bbe0' : '#3d4a70';
     else {
       // At 78% the round crop of the button never cuts the sign.
@@ -69,6 +74,6 @@ const drawn = new Map<string, string>();
 /** Picture URL of a named action, or '' when it has none. */
 export function actionIconUrl(id: string): string {
   let url = drawn.get(id);
-  if (url === undefined) drawn.set(id, url = signs[id] ? draw(signs[id]) : '');
+  if (url === undefined) drawn.set(id, url = signs[id] ? paint(signs[id]) : '');
   return url;
 }

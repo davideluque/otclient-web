@@ -165,6 +165,13 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .no-pad .pad-column { width:auto; margin:8px 0 0 }
 .no-pad .pad-without { position:static; flex:1 0 100%; width:100%; margin-top:8px }
 .no-pad .pad-card { min-height:0 }
+/* A phone on its side: the chosen button stands beside the six, not below them where it would be cut off. */
+@media (orientation:landscape) and (max-height:499px) {
+  [data-pad-dialog].pad-hotkeys.no-pad { width:min(94vw,860px) }
+  .no-pad .pad-page { display:flex; align-items:flex-start }
+  .no-pad .pad-map { flex:1 1 58% }
+  .no-pad .pad-column { flex:1 1 42%; min-width:0; margin:0 0 0 12px }
+}
 @media (pointer:coarse) { .no-pad .pad-set { min-width:44px; min-height:44px } .no-pad .pad-spot { min-height:48px } .no-pad .pad-column .gp-button { min-height:44px } }
 
 .pad-tester-keys { display:flex; flex-wrap:wrap; max-width:calc(700*var(--gp-u)) }

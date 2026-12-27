@@ -22,7 +22,7 @@ You need a computer with a browser (Chrome, Edge, Firefox or Safari) and a contr
 | L3 (press the left stick) | LS | Attack the next monster. Hold it to stop |
 | ✕ | A | Take the loot after a fight, select in a menu |
 | ○ | B | Back, close |
-| R3 (press the right stick) | RS | On a ladder: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. With no monster near: use, talk or open what is in front of you |
+| R3 (press the right stick) | RS | On a ladder, or with a rope at a rope spot: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. With no monster near: use, talk or open what is in front of you |
 | Touchpad, or L1 + Create | LB + View | Inventory |
 | L2 + Create, or L1 + touchpad | LT + View | Next preset of hotkeys |
 | Create | View | Chat. Hold it for quick phrases |

@@ -9,6 +9,8 @@ export const namedActions = [
   {id:'action:stop', action:'stop', label:'Stop attacking'},
   {id:'action:inventory', action:'inventory', label:'Inventory'},
   {id:'action:map', action:'map', label:'Map'},
+  {id:'action:minimap-in', action:'minimap-in', label:'Zoom small map in'},
+  {id:'action:minimap-out', action:'minimap-out', label:'Zoom small map out'},
   {id:'action:quick-chat', action:'quick-chat', label:'Quick phrases'},
   {id:'action:chat', action:'full-chat', label:'Chat'},
   {id:'action:next-preset', action:'next-preset', label:'Next preset'},

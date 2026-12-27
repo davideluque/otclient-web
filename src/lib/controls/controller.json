@@ -102,7 +102,8 @@
       "hold": "once",
       "why": "Who holds L1 or L2 wants a hotkey: looting never takes these. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
       "history": [
-        { "date": "2026-11-28", "pr": 427, "what": "Three more sets with L1, L2 and both" }
+        { "date": "2026-11-28", "pr": 427, "what": "Three more sets with L1, L2 and both" },
+        { "date": "2026-12-27", "pr": 1055, "what": "L1 with R1 and R2 zooms the small map, until you choose something else" }
       ]
     },
     {

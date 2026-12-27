@@ -212,7 +212,7 @@ function loadController(firstPad?: number) {
       const toNpc = chat.buildSayToNpc?.(text);
       login.client.send(toNpc ?? chat.buildSay(text));
       if (toNpc) teardownChat?.manager.recordOwnToNpc(text);
-    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap});
+    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();
@@ -551,6 +551,7 @@ const login = mountLoginScreen(root, {
       combat: () => teardownCombat, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
       actions: {
         inventory: () => teardownInventory?.toggle(), map: () => openMap(),
+        'minimap-in': () => teardownMinimap?.minimap.zoom(1), 'minimap-out': () => teardownMinimap?.minimap.zoom(-1),
         'full-chat': () => teardownChat?.presentation.openFull(), 'quick-chat': () => teardownChat?.presentation.openQuick(true),
       },
     });
@@ -815,7 +816,7 @@ const login = mountLoginScreen(root, {
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);
-        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null);
+        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
       } },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
       { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFull() },

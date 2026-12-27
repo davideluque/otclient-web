@@ -124,19 +124,16 @@ export function createHotkeySlots(el: HTMLElement, drawKey: (slot: Slot, layer: 
         list.setAttribute('aria-hidden', String(i !== layer));
       });
     },
-    /** Called every frame; touches the page only where something changed. True when the set has something in it. */
-    update(layer: number, cooldown: (words: string) => number, now: number, state?: HudState): boolean {
+    /** Called every frame; touches the page only where something changed. */
+    update(layer: number, cooldown: (words: string) => number, now: number, state?: HudState): void {
       const watched = layer === drawnLayer;
       drawnLayer = layer;
-      let filled = false;
       sets[layer].slots.forEach((slot, i) => {
-        if (slot.words) filled = true;
         cool(slot, slot.spell ? cooldown(slot.words!) : 0, now, watched);
         flag(slot.el, 'nomana', !!state && slot.spell && state.mana !== null && state.manaCost(slot.words!) > state.mana);
         flag(slot.el, 'unusable', !!slot.words && state?.usable?.(slot.words) === false);
         flag(slot.el, 'pressed', !!state && !!slot.words && state.pressed.has(slotButtons[i]));
       });
-      return filled;
     },
   };
 }

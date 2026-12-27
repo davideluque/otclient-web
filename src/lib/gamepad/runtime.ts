@@ -66,6 +66,8 @@ export interface ControllerOptions {
   /** Speech meant for the NPC in the talk panel. */
   sayToNpc?: (text: string) => void;
   openMap?: () => void;
+  /** The small map one step nearer or further. */
+  zoomMinimap?: (by: 1 | -1) => void;
   /** Closes the large map. False when it was not open. */
   closeMap?: () => boolean;
 }
@@ -273,11 +275,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     usable: binding => whyNot(binding, loadVocation(owner), owner?.level() ?? null) === null, pressed: new Set()};
   function showPrompt(ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
-    else if (closeNewPane && !ui) hud?.prompt(buttonName('circle') + ' Close');
+    else if (closeNewPane && sayClose && !ui) hud?.prompt(buttonName('circle') + ' Close');
     else hud?.prompt('');
   }
   /** Closes the pane that was just opened from the menu, until the player does anything else (#813). */
-  let closeNewPane: (() => void) | null = null;
+  let closeNewPane: (() => void) | null = null, sayClose = true;
   /** The menu it was opened from, which takes a moment to go. */
   let paneMenu: HTMLElement | null = null;
   /** Circle closed that pane: no hotkey until it is let go. */
@@ -687,6 +689,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(selectedLoot()); }
       else if (action === 'map') { if (!ui) showMap(); }
+      else if (action === 'minimap-in' || action === 'minimap-out') { if (!ui) options.zoomMinimap?.(action === 'minimap-in' ? 1 : -1); }
       else if (action === 'full-chat') { if (!ui) fullChat(); }
       else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
     }
@@ -962,7 +965,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     /** The controller is the input used last (always on a TV), whatever look the player chose. */
     get padUsed() { return input.used; },
     /** A pane was opened (with its close) or closed from the menu. */
-    paneToggled(close: (() => void) | null) { closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
+    /** `says`: write beside the hotkeys that circle closes it. */
+    paneToggled(close: (() => void) | null, says = true) { sayClose = says; closeNewPane = input.used ? close : null; paneMenu = currentScope(); },
     useStandard, forgetCurrent, leave, showEditor, startCalibration, showTester,
     destroy() {
       leave(false); clearTimeout(enterTimer); holdRing.stop(); device.destroy(); observer.disconnect(); hint.remove(); guide.remove(); stopGuideNames(); stopFamily(); stopPlayStyle(); input.destroy(); setMissingButtons([]);

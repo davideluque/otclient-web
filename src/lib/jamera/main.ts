@@ -1225,6 +1225,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         onMouseNote: createMouseNotes(text => teardownChat?.showGameMessage('statusSmall', text)),
         onNoWay: () => teardownChat?.showGameMessage('statusSmall', 'There is no way.'),
         onServerWalk: () => leaveRoute(selfPrewalk),
+        onUseWith: () => teardownContainers?.noteUse(),
         oneButton: tvMode,
         onTooLate: itemGone,
         creatureDrawnAt: liveCreatureDrawnAt,

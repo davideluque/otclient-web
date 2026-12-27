@@ -205,6 +205,8 @@ export interface InteractionsOptions {
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
   onTooLate?: () => void;
+  /** An item is being used on something now. It may be the last of its pile, and then the others move up. */
+  onUseWith?: () => void;
   /** Id of the creature drawn at a world point, which may be off its server tile. */
   creatureDrawnAt?: (x: number, y: number) => number | null;
   /**
@@ -954,7 +956,7 @@ export function bindInteractions(
     if (armed?.kind !== 'use') return null;
     const from = armedThing(armed);
     disarm();
-    if (!from) tooLate();
+    if (from) opts.onUseWith?.(); else tooLate();
     return from;
   }
 

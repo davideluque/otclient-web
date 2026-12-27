@@ -38,11 +38,12 @@ function setup(itemId: number, attr: number, fixed = false) {
   const client = {getProtocol:()=>protocol, send:(p:OutputPacket)=>sent.push([...p.toUint8Array()])} as unknown as GameClient;
   const canvas = document.createElement('canvas');
   const nextContainerId = vi.fn(()=>3);
+  const onUseWith = vi.fn();
   const api = bindInteractions(client, world, {canvas} as Application,
-    datIndex, {
+    datIndex, { onUseWith,
       useableIds: new Set(), moveableIds:new Set([itemId]), nextContainerId,
     });
-  return {api,sent,protocol,nextContainerId,tile};
+  return {onUseWith, api,sent,protocol,nextContainerId,tile};
 }
 const pickUp = (api: InteractionsHandle, at: typeof pos): boolean => {
   const item = api.floorItem(at);
@@ -77,7 +78,7 @@ describe('tile interaction entry points', () => {
   });
 
   it('looks at the top thing and resolves a specific creature on its current stack', () => {
-    const {api,sent,protocol} = setup(1948,DatAttr.ForceUse,true);
+    const {onUseWith,api,sent,protocol} = setup(1948,DatAttr.ForceUse,true);
     expect(api.lookAtTile(pos)).toBe(true);
     expect(sent[0]).toEqual([...protocol.actions.buildLookAt(pos,creature.id,1).toUint8Array()]);
     for (const target of ['tile','creature']) {
@@ -87,6 +88,7 @@ describe('tile interaction entry points', () => {
       expect(sent.at(-1)).toEqual([...protocol.actions.buildUseItemWith(from.position,from.thingId,from.stackPos,pos,creature.id,1).toUint8Array()]);
       expect(api.useWithTile(pos)).toBe(false);
     }
+    expect(onUseWith).toHaveBeenCalledTimes(2); // For the moves in the bags, which wait a moment then.
     api.armUseWith(from);
     expect(api.useWithCreature(999)).toBe(false);
     expect(api.useWithTile(pos)).toBe(false);

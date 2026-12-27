@@ -57,7 +57,7 @@ function start(random = () => 0, eats = false) {
       });
     },
   } as unknown as GameClient;
-  const { manager } = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost });
+  const { manager, noteUse } = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost });
   manager.open({ containerId: 0, containerItemId: BODY, name: 'Dead Rat', capacity: 20, hasParent: true, items: body.map(count => ({ id: GOLD, count })) });
   manager.open({ containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: pack.map(count => ({ id: GOLD, count })) });
   const at = { bubbles: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 10, clientY: 10 };
@@ -80,7 +80,7 @@ function start(random = () => 0, eats = false) {
     document.querySelectorAll(`[data-container-id="${window}"] .cell.filled`)[place]?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   };
   const seen = (id: number) => manager.get(id)!.items.map(item => item.count);
-  return { wrong, body, pack, floor, used, onLost, tap, press, choose, seen, packets: () => packets };
+  return { noteUse, wrong, body, pack, floor, used, onLost, tap, press, choose, seen, packets: () => packets };
 }
 
 function play(seed: number) {
@@ -157,4 +157,14 @@ it('a move after a use that changes nothing waits half a second, and a second us
   expect(game.packets()).toBe(2);
   vi.advanceTimersByTime(3000);
   expect([game.wrong, game.floor]).toEqual([[], [51]]);
+});
+
+it('a move waits in the same way after a rune or a tool was used on something', () => {
+  const game = start();
+  game.noteUse();
+  game.choose(51, 'Drop');
+  vi.advanceTimersByTime(400);
+  expect(game.packets()).toBe(0);
+  vi.advanceTimersByTime(3000);
+  expect(game.floor).toEqual([51]);
 });

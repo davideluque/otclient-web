@@ -20,6 +20,8 @@ export interface ItemMoves {
   move(item: Readonly<MapTileItem>, send: SendMove): void;
   /** Any other use of the thing: at once, or after what is under way, from where it lies then. A move after it waits a moment. */
   use(item: Readonly<MapTileItem>, run: (from: ThingRef) => void): void;
+  /** Something carried was used in another way. */
+  noteUse(): void;
   /** Something changed in a bag or on the player. */
   follow(): void;
   /** Refused, or no answer: then nobody knows what lies where, so the rest waits for the player. */
@@ -79,6 +81,7 @@ export function createItemMoves(
     }
     if (failed) lost();
   };
+  const noteUse = (): void => { settled = performance.now() + USE_MS; };
   const add = (one: typeof waiting[number]): void => {
     waiting.push(one);
     if (timer === undefined) next();
@@ -87,7 +90,8 @@ export function createItemMoves(
     move(item, send) {
       if (!waiting.some(one => one.answered && one.item === item)) add({ item, send, answered: true });
     },
-    use(item, run) { add({ item, send: from => { run(from); settled = performance.now() + USE_MS; return true; }, answered: false }); },
+    use(item, run) { add({ item, send: from => { run(from); noteUse(); return true; }, answered: false }); },
+    noteUse,
     follow() {
       settled = Math.min(settled, performance.now() + SETTLE_MS);
       if (!underWay || isThere(underWay)) return;

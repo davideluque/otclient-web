@@ -26,6 +26,7 @@ export interface ContainerBindingHandle {
   move: ItemMoves['move'];
   /** Uses such a thing at once, or after the moves that are under way. */
   use: ItemMoves['use'];
+  noteUse: ItemMoves['noteUse'];
   /** What the player wears has changed. */
   followMoves(): void;
   /** The server refused something, perhaps what was being taken: nothing more is taken by itself. */
@@ -181,7 +182,7 @@ export function bindContainers(
   return {
     manager, bags,
     move: moves.move,
-    use: moves.use,
+    use: moves.use, noteUse: moves.noteUse,
     followMoves: moves.follow,
     refused() { moves.stop(); replaced = new WeakMap(); },
     closeLeftovers() {

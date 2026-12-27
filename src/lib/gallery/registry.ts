@@ -381,7 +381,7 @@ export const ENTRIES: GalleryEntry[] = [
       const pane = createSettingsPane([
         {
           kind: 'toggle',
-          section:'Combat', defaultValue:false, label: 'Auto-attack',
+          section:'Gameplay', defaultValue:false, label: 'Auto-attack',
           hint: 'Same switch as the ⚔ circle on the combat bar.',
           get: () => attacking,
           set: (on) => { attacking = on; log(`auto-attack: ${on}`); },

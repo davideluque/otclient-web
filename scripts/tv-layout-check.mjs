@@ -171,15 +171,15 @@ export async function checkLayout(page, info, width, height) {
   await page.keyboard.press('ArrowDown');
   await safe(page.locator(':focus'));
   await shot('settings');
-  const slider = page.getByRole('slider',{name:'Night darkness'});
+  const slider = page.getByRole('slider',{name:'Brightness at night'});
   await slider.focus();
   // Release after one sampled frame. Slow software rendering can otherwise trigger D-pad repeat.
-  await tapStick(page,14);
-  await expect(slider).toHaveValue('95');
+  await tapStick(page,15);
+  await expect(slider).toHaveValue('5');
   await tap(page,3);
-  await expect(slider).toHaveValue('100');
+  await expect(slider).toHaveValue('0');
   await tap(page,4);
-  await expect(page.getByRole('tab',{name:'Combat'})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('tab',{name:'Gameplay'})).toHaveAttribute('aria-selected','true');
   await tap(page,5);
   await expect(page.getByRole('tab',{name:'Display'})).toHaveAttribute('aria-selected','true');
   await page.keyboard.press('Escape');

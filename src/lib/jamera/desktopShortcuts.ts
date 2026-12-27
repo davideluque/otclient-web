@@ -1,5 +1,6 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { takesKeys } from '../typing';
+import { closeLastPane } from '../openPanes';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -35,7 +36,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     e.preventDefault();
     if (typeof action === 'number') hotkey(action);
     else if (action === 'set') nextSet();
-    else if (action === 'stop') stop();
+    else if (action === 'stop') { if (!closeLastPane()) stop(); }
     else if (action === 'chat') chat();
     else {
       help = document.createElement('dialog');
@@ -47,7 +48,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-line';
-      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nQ   Next set of hotkeys\nEnter   Open chat\nEsc   Stop attacking, following and walking\nF10   Show controls';
+      keys.textContent = 'Arrows or WASD   Walk\nNumpad 7 9 1 3   Walk diagonally\nCtrl + arrow   Turn in place\nRight-click   Menu of a tile, Look first\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nQ   Next set of hotkeys\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
       const done = document.createElement('button');
       done.className = 'gp-button';
       done.textContent = 'Close';

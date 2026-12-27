@@ -11,6 +11,7 @@
 import type { OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { makeDraggable } from './draggable';
+import { paneSlot, type PaneSlot } from './openPanes';
 
 export interface ContainerPaneOptions {
   /**
@@ -165,9 +166,21 @@ export function createContainerPane(
     return win;
   };
 
+  const open = new Map<number, PaneSlot>();
+  const noteOpen = (ids: readonly number[]): void => {
+    for (const [id, slot] of open) if (!ids.includes(id)) { slot.set(false); open.delete(id); }
+    for (const id of ids) {
+      if (open.has(id)) continue;
+      const slot = paneSlot(() => opts.onClose?.(id));
+      slot.set(true);
+      open.set(id, slot);
+    }
+  };
+
   return {
     el,
     update: (containers) => {
+      noteOpen([...containers].map(container => container.id));
       const sorted = [...containers].sort((a, b) => a.id - b.id);
       // replaceChildren resets the pane's scroll; a loot tick must not
       // yank the list back to the top mid-scroll.
@@ -178,6 +191,7 @@ export function createContainerPane(
       el.scrollTop = scrollTop;
     },
     destroy: () => {
+      noteOpen([]);
       clearWindowDrags();
       el.remove();
     },

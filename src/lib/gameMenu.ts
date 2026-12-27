@@ -5,6 +5,7 @@
  * Self-contained component (joystick.ts pattern).
  */
 import { createIcon, type IconShape } from './ui/icon';
+import { paneSlot } from './openPanes';
 import { onPadChange, padInput, padUsed, showHints, updateFade, watchFade, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
 
 export interface GameMenuItem {
@@ -178,12 +179,13 @@ export function createGameMenu(
     if (inside) show(null);
     arrange();
     drawHints();
-    pane.classList.add('open'); backdrop.classList.add('open');
+    pane.classList.add('open'); backdrop.classList.add('open'); slot.set(true);
     list.scrollTop = 0;
     updateFade(list);
     if (padUsed()) selectFirst(); // A finger or mouse needs no selected entry.
   };
-  const close = (): void => { pane.classList.remove('open'); backdrop.classList.remove('open'); };
+  const close = (): void => { pane.classList.remove('open'); backdrop.classList.remove('open'); slot.set(false); };
+  const slot = paneSlot(close);
 
   btn.addEventListener('click', () => { if (isOpen()) close(); else open(); });
   backdrop.addEventListener('click', close);
@@ -261,5 +263,5 @@ export function createGameMenu(
   }
   setItems(items);
 
-  return { el, open, close, setItems, destroy: () => { stopPad(); stopFade(); el.remove(); } };
+  return { el, open, close, setItems, destroy: () => { slot.set(false); stopPad(); stopFade(); el.remove(); } };
 }

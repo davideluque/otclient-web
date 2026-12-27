@@ -107,6 +107,23 @@ describe('Escape stop binding', () => {
     off();
   });
 
+  it('closes the small chat first, with one press also out of its field', () => {
+    const stop = vi.fn();
+    const protocol = new GameProtocol();
+    const chat = createChatPresentation({ chatManager: new ChatManager(), protocol, sendPacket: () => {}, drafts: createDrafts() });
+    const off = bindDesktopShortcuts(() => {}, () => {}, stop);
+    chat.openQuick(true);
+    document.activeElement!.dispatchEvent(esc());
+    expect([chat.mode, document.activeElement, stop.mock.calls.length]).toEqual(['glance', document.body, 0]);
+    chat.openQuick();
+    document.body.dispatchEvent(esc());
+    expect([chat.mode, stop.mock.calls.length]).toEqual(['glance', 0]);
+    document.body.dispatchEvent(esc());
+    expect(stop).toHaveBeenCalledTimes(1);
+    chat.destroy();
+    off();
+  });
+
   it('stops on a bare game screen', () => {
     const stop = vi.fn();
     const off = bindDesktopShortcuts(() => {}, () => {}, stop);

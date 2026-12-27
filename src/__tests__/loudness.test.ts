@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { percentOf, strengthOf } from '../lib/audio/loudness';
+import { percentOf, strengthOf } from '../lib/loudness';
 
 it('sounds half as loud at 50%, which is 10 dB less, and keeps both ends', () => {
   expect(20 * Math.log10(strengthOf(50) / strengthOf(100))).toBeCloseTo(-10);

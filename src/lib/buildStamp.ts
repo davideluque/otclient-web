@@ -8,8 +8,8 @@ export function buildLine(stamp: string): string {
   return 'Version of ' + when + ' · ' + commit.slice(0, 8);
 }
 
-/** The last line of Settings → Advanced, in builds that carry a stamp (scripts/tv-bundle.mjs). */
+/** The version in Settings → Advanced, in builds that carry a stamp (scripts/tv-bundle.mjs). */
 export function buildFact(): SettingsFact[] {
   const stamp = document.querySelector<HTMLMetaElement>('meta[name="tv-build"]')?.content;
-  return stamp ? [{ section: 'Advanced', last: true, text: () => buildLine(stamp) }] : [];
+  return stamp ? [{ section: 'Advanced', text: () => buildLine(stamp) }] : [];
 }

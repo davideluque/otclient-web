@@ -118,7 +118,7 @@ for (const party of [false,true]) test('on a phone everything has its own place,
 test('on a phone the fighting style, chasing and secure mode are in Settings, as on the TV',async({page}) => {
   await play(page);
   await openSettings(page);
-  await page.getByRole('tab',{name:'Combat'}).tap();
+  await page.getByRole('tab',{name:'Gameplay'}).tap();
   const secure = page.getByRole('switch',{name:'Secure mode',exact:true});
   await expect(secure).toHaveAttribute('aria-checked','true');
   await secure.tap();
@@ -144,7 +144,7 @@ test('a finger casts the hotkeys of the character, and turns to the next set',as
   await page.getByRole('button',{name:/^Set 4 of 4/}).tap();
   // An empty one asks what it should do.
   await button('Button 2: Empty').tap();
-  await expect(page.getByRole('heading',{name:'Hotkey for Button 2'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Button 2',exact:true})).toBeVisible();
   // The six groups in two even rows, and Back beside the title, so that the spells get the room.
   await page.setViewportSize({width:360,height:640});
   const groups = await page.locator('.pad-editor > .gp-tabs button').evaluateAll(all => all.map(one => { const b = one.getBoundingClientRect(); return [Math.round(b.top), one.scrollWidth <= Math.ceil(b.width)]; }));

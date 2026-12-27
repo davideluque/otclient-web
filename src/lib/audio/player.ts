@@ -1,5 +1,6 @@
 import { createSoundOutput } from '../jamera/soundOutput';
 import type { WirePosition } from '../net/common/types';
+import { strengthOf } from '../loudness';
 import { fade, moodAt, watchMood, type Mood, type Zone } from './music';
 
 /** The fade takes two seconds, and the timer that starts it looks four times a second. */
@@ -37,7 +38,7 @@ export function startMusic(position:() => WirePosition | null, volume:() => numb
   let disposed = false;
   function refreshVolume() {
     for (const c of channels) {
-      const value = volume()/100*c.level;
+      const value = strengthOf(volume())*c.level;
       if (c.gain) c.gain.gain.value = value;
       else c.el.volume = value;
     }

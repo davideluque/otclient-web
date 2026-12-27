@@ -1,3 +1,4 @@
+import { withKey } from './holdPress';
 import type { MousePress } from './mouseRules';
 
 const MOVE_PX = 5;
@@ -20,8 +21,8 @@ export function onMousePress(
     window.removeEventListener('pointermove', dragged, true);
   };
   const pointerdown = (event: PointerEvent): void => {
-    taken = false;
     mouse = event.pointerType === 'mouse';
+    taken = mouse && withKey(event); // Dragged away or without the key at the end, it is still no plain click.
     from = event.pointerType === 'mouse' ? { x: event.clientX, y: event.clientY, thing: what() } : null;
     both = false;
     if (from) window.addEventListener('pointermove', dragged, true);
@@ -40,9 +41,9 @@ export function onMousePress(
     taken ||= event.button === 0;
     run(press, event);
   };
-  // The left button also makes a click, which has had its answer.
+  // The left button also makes a click, which has had its answer, or shall have none.
   const click = (event: MouseEvent): void => {
-    if (!taken || !event.detail) return;
+    if (!event.detail || !taken && !(mouse && withKey(event))) return;
     taken = false;
     event.preventDefault();
     event.stopImmediatePropagation();

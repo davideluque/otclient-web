@@ -1,5 +1,6 @@
 import { ensureDragStyles } from './jamera/tapFeedback';
 import type { WirePosition } from './net/common/types';
+import { onMac } from './ui/mouseRules';
 import { containerSlotPosition, inventorySlotPosition } from './net/common/virtualPosition';
 
 /** As far as any press may shake (ui/holdPress.ts, jamera/interactions.ts): what is a drag is no press any more. */
@@ -46,7 +47,7 @@ export function bindItemDrag<T>(host: DragHost<T>): () => void {
     end();
     busy = false;
     // On a Mac, the left button with Ctrl can call itself the right one.
-    const thing = event.pointerType === 'mouse' && (event.button === 0 || event.button === 2 && event.ctrlKey) ? host.grab(event) : null;
+    const thing = event.pointerType === 'mouse' && (event.button === 0 || event.button === 2 && event.ctrlKey && onMac()) ? host.grab(event) : null;
     if (thing) from = { thing, x: event.clientX, y: event.clientY, pointer: event.pointerId, buttons: event.buttons };
   };
   const move = (event: PointerEvent): void => {

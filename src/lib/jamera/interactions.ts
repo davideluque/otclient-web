@@ -593,7 +593,8 @@ export function bindInteractions(
   let menu: ActionSheetHandle | null = null;
   function openMenu(press: TileMenuPress): void {
     menu?.close();
-    menu = opts.onMenu?.(tileMeant(press.x, press.y), press) ?? null;
+    const { x, y } = press;
+    menu = opts.onMenu?.(creatureMeant(x, y) === null ? useTileAtPointer(x, y) : tileMeant(x, y), press) ?? null;
   }
 
   /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
@@ -719,10 +720,10 @@ export function bindInteractions(
   function useTile(position: WirePosition, onContainer?: (id:number,itemId:number) => void, only?: Readonly<MapTileItem>): boolean {
     const way = ropeWay(position), target = way?.spot ?? directUseItem(position);
     if (!isWithinReach(position) || only && target?.item !== only) return false;
-    if (!way) return sendUseItem(target,onContainer);
-    const { rope, spot } = way;
-    return send(protocol.actions.buildUseItemWith(rope.position, rope.thingId, rope.stackPos, position, spot.thingId, spot.stackPos));
+    return way ? useRope(way) : sendUseItem(target,onContainer);
   }
+  const useRope = ({ rope, spot }: { spot: TileThing; rope: ThingRef }): boolean =>
+    send(protocol.actions.buildUseItemWith(rope.position, rope.thingId, rope.stackPos, spot.position, spot.thingId, spot.stackPos));
 
   function openTile(position: WirePosition, onContainer: (id:number,itemId:number) => void): boolean {
     if (!isWithinReach(position)) return false;
@@ -819,18 +820,31 @@ export function bindInteractions(
     return way.x !== position.x || way.y !== position.y || tileHasItem(position, id => opts.floorChangeIds?.has(id) ?? false);
   }
 
+  /**
+   * A door is opened and closed whoever stands in it: the server pushes them out. Nobody who only wants that may attack a player,
+   * so it counts for a player's picture above the doorway too. A monster seen there is still the monster.
+   */
+  function doorwayMeant(clientX: number, clientY: number, id: number | null): WirePosition | null {
+    const pointed = worldTileAtPointer(clientX, clientY), creature = id === null ? undefined : world.getCreature(id);
+    if (!creature || creature.x === pointed.x && creature.y === pointed.y) return creature && tileHasItem(pointed, isDoor) ? pointed : null;
+    if (protocol.creature.isMonsterId(creature.id)) return null;
+    const { x, y, z } = creature;
+    return [pointed, { x, y, z }].find(at => tileHasItem(at, isDoor)) ?? null;
+  }
+
   interface Seen { what: Pressed; id: number | null; tile: WirePosition }
   /** What a press here is for, in the words of mouseRules.ts: a creature first, then what the server would use on the tile. */
-  function seenAt(clientX: number, clientY: number): Seen {
+  function seenAt(clientX: number, clientY: number, press: MousePress = 'left'): Seen {
     const id = creatureMeant(clientX, clientY), { isMonsterId, isNpcId } = protocol.creature;
-    if (id !== null) return { what: isMonsterId(id) ? 'monster' : isNpcId(id) ? 'npc' : 'player', id, tile: tileMeant(clientX, clientY) };
-    const pointed = worldTileAtPointer(clientX, clientY), look = lookTargetItem(pointed, true);
-    if (isWayOn(pointed)) return { what: 'ground', id, tile: pointed };
-    if (look && opts.objectRoles?.distRead.has(look.thingId)) return { what: 'text', id, tile: pointed };
-    const tile = useTileAtPointer(clientX, clientY), target = clickTarget(tile);
+    const doorway = press === 'left' || press === 'right' ? doorwayMeant(clientX, clientY, id) : null;
+    if (id !== null && !doorway) return { what: isMonsterId(id) ? 'monster' : isNpcId(id) ? 'npc' : 'player', id, tile: tileMeant(clientX, clientY) };
+    const pointed = doorway ?? worldTileAtPointer(clientX, clientY), look = lookTargetItem(pointed, true);
+    if (isWayOn(pointed)) return { what: 'ground', id: null, tile: pointed };
+    if (look && opts.objectRoles?.distRead.has(look.thingId)) return { what: 'text', id: null, tile: pointed };
+    const tile = doorway ?? useTileAtPointer(clientX, clientY), target = clickTarget(tile);
     const what = target && isDoor(target.thingId) ? 'door' : ropeWay(tile) || target?.verb === 'Climb' ? 'climb'
       : tileAimItem(tile) ? 'aim' : target ? 'thing' : tileHasItem(tile, isDoor) ? 'door' : 'ground';
-    return { what, id, tile };
+    return { what, id: null, tile };
   }
 
   /** Does it. False when it is to walk, or when no use of what is there is certain. */
@@ -838,7 +852,10 @@ export function bindInteractions(
     if (deed === 'walk') return false;
     if (deed === 'use' && useAtOnce(tile)) return true;
     if (deed === 'use' && what !== 'door') return false;
-    if (deed === 'window') return id === null && isContainerItem(clickTarget(tile)?.thingId ?? 0) && useAtOnce(tile);
+    if (deed === 'window') {
+      const bag = id === null ? clickTarget(tile) : null;
+      return !!bag && isContainerItem(bag.thingId) && useThere(bag);
+    }
     if (deed === 'read') lookAtTile(tile);
     else if (deed === 'look') { if (id === null || !lookAtCreature(id)) lookAtTile(tileMeant(press.x, press.y)); }
     else if (deed === 'menu' || deed === 'use') openMenu(press); // Nobody walks into a door that something keeps open.
@@ -1050,6 +1067,7 @@ export function bindInteractions(
     if (Date.now() - lastTouchTapAt < SYNTHESIZED_CLICK_MS) return;
     const pointerType = (e as PointerEvent).pointerType;
     if (pointerType && pointerType !== 'mouse') return;
+    if (again?.done) return; // The first one did it: a second would close the door, stop the attack or aim a rune at itself.
     if (aiming()) {
       if (firstClick) firstClick.done = true;
       fireArmed(e.clientX, e.clientY);
@@ -1060,7 +1078,6 @@ export function bindInteractions(
       if (!again) smartTouchTap(e.clientX, e.clientY);
       return;
     }
-    if (again?.done) return; // The first one did it: a second would close the door or stop the attack again.
     // A second walk would lead past the body that the double-click opens, or out of the doorway again.
     if (again && tileHasItem(again.tile, id => isContainerItem(id) || isDoor(id))) {
       if (tileHasItem(again.tile, isDoor)) opts.onMouseNote?.('door');
@@ -1104,16 +1121,20 @@ export function bindInteractions(
 
   /** The server walks there first when it is farther away, and drops the use when the player goes elsewhere. */
   function useAtOnce(position: WirePosition): boolean {
-    const near = isWithinReach(position);
-    if (near && (ropeWay(position) ? useTile(position) : armTileUseWith(position))) return true;
+    const near = isWithinReach(position), way = ropeWay(position);
+    if (way) {
+      letServerWalk(position);
+      return useRope(way);
+    }
+    if (near && armTileUseWith(position)) return true;
     const target = clickTarget(position);
     if (!target || datIndex?.get(target.thingId)?.attrs.has(DatAttr.MultiUse)) return false;
-    if (target.verb === 'Eat' && near) eatFood(target);
-    else {
-      letServerWalk(position);
-      sendUseItem(target);
-    }
+    if (target.verb === 'Eat' && near) eatFood(target); else useThere(target);
     return true;
+  }
+  function useThere(target: ThingRef): boolean {
+    letServerWalk(target.position);
+    return sendUseItem(target);
   }
 
   /** Before a use from afar: the server walks there, so every route of our own ends. */
@@ -1131,7 +1152,7 @@ export function bindInteractions(
       // The right button is in it, also when both were pressed and it went up first.
       if (e.button === 2 || press === 'shift' && !e.shiftKey) disarm(); else fireArmed(x, y);
     } else if (inPlayArea(e)) {
-      const seen = seenAt(x, y), at = { by: 'mouse', x, y } as const;
+      const seen = seenAt(x, y, press), at = { by: 'mouse', x, y } as const;
       if (!act(deedOf(press, seen.what), seen, at)) openMenu(at);
     }
     pressed = null;
@@ -1156,7 +1177,7 @@ export function bindInteractions(
   // Touch: a press that stays (holdPress.ts) without wandering opens the menu. The press
   // is bound to one pointerId — a second finger (e.g. on the joystick)
   // must neither cancel the timer nor hijack the press position.
-  let stopHold: (() => void) | null = null;
+  let stopHold: ReturnType<typeof afterHold> | null = null;
   let pressX = 0;
   let pressY = 0;
   let activePointerId: number | null = null;
@@ -1236,12 +1257,12 @@ export function bindInteractions(
         dragStartY = e.clientY;
       }
     }
-    if (e.pointerType !== 'touch') return;
+    if (e.pointerType !== 'touch' && !opts.oneButton) return;
     if (activePointerId !== null) return; // a press is already in flight
     activePointerId = e.pointerId;
     pressX = e.clientX;
     pressY = e.clientY;
-    stopHold = afterHold(() => {
+    stopHold = afterHold(e, () => {
       stopHold = null;
       activePointerId = null;
       clearDrag();
@@ -1283,9 +1304,12 @@ export function bindInteractions(
   // walks via the click handler, which ignores synthesized post-touch
   // clicks by pointerType.)
   const onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerId === activePointerId && !dragging && inPlayArea(e)
+      && Math.abs(e.clientX - pressX) <= MOVE_TOLERANCE_PX && Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX) stopHold?.(e);
     if (e.pointerId === held) {
       held = null;
-      lastTouchTapAt = Date.now();
+      if (e.pointerType === 'touch') lastTouchTapAt = Date.now();
+      else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
       return;
     }
     if (!inPlayArea(e)) {
@@ -1309,6 +1333,7 @@ export function bindInteractions(
     }
     if (e.pointerId === dragPointerId) clearDrag();
     const wasTap =
+      e.pointerType === 'touch' &&
       e.pointerId === activePointerId &&
       stopHold !== null &&
       Math.abs(e.clientX - pressX) <= MOVE_TOLERANCE_PX &&
@@ -1318,7 +1343,9 @@ export function bindInteractions(
       if (aiming()) fireArmed(e.clientX, e.clientY);
       else smartTouchTap(e.clientX, e.clientY);
     }
-    cancelPress(e); // Last: the tap still asks what it went down on.
+    const was = pressed;
+    cancelPress(e); // Last: the tap still asks what it went down on, and so does the click of a TV's pointer.
+    if (e.pointerType !== 'touch') pressed = was;
   };
   const onPointerCancel = (e: PointerEvent): void => {
     if (e.pointerId === held) held = null;

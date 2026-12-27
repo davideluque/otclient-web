@@ -33,7 +33,7 @@ export const deedOf = (press: MousePress, what: Pressed): Deed => deedIn(classic
 /** A tap in the world does what a left click does today, whatever was chosen for the mouse. */
 export const deedOfTap = (what: Pressed): Deed => deedIn('today', 'left', what);
 
-const onMac = (): boolean => /^Mac/.test(navigator.platform);
+export const onMac = (): boolean => /^Mac/.test(navigator.platform);
 /** The key that does the same without the menu, as it is written on the keyboard. */
 function shortWay(deed: Deed): string | null {
   const key = (['shift', 'ctrl', 'alt'] as const).find(press => deedOf(press, 'ground') === deed);

@@ -110,6 +110,7 @@ describe('long-press pointer tracking', () => {
     onTapWalk?: () => void;
     onServerWalk?: () => void;
     oneButton?: boolean;
+    carried?: InteractionsOptions['carried'];
   }, protocol: GameProtocol | Protocol86 = new GameProtocol()) {
     const canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -1076,6 +1077,127 @@ describe('long-press pointer tracking', () => {
       expect(press(doorway(SWORD))).toEqual(protocol instanceof Protocol86 ? [[0x82, OPEN, 1]] : ['menu']);
       expect(press(doorway(1987))).toEqual([[0x82, 1987, 2]]); // A body in the doorway is opened.
       doorPictures = false;
+    });
+  });
+
+  describe('presses that are easily taken for another (#1127)', () => {
+    const OPEN = 1950, RAT = 0x40000077, ANNA = 0x10000077, SPOT = 386, ROPE = 3003, RUNE = 2268;
+    /** Things at some places, with ground everywhere else, and somebody at one of them. */
+    function scene(things: Record<string, number[]>, opts: Parameters<typeof mount>[1] = {}, who?: { id: number; x: number; y: number }) {
+      const onMenu = vi.fn(() => null), onCreatureTap = vi.fn(), m = mount(undefined, { sceneryIds: new Set([OPEN]), onMenu, onCreatureTap, ...opts });
+      const somebody = who && { ...who, z: 7, health: 100 };
+      Object.assign(m.world, {
+        getTile: (x: number, y: number) => {
+          const items = [200, ...things[`${x},${y}`] ?? []].map(id => ({ id })), here = somebody?.x === x && somebody.y === y;
+          return { x, y, z: 7, items, creatures: here ? [somebody] : [], things: [...items.map(item => ({ kind: 'item', item })), ...here ? [{ kind: 'creature', creature: somebody }] : []] };
+        },
+        getCreature: (id: number) => id === somebody?.id ? somebody : undefined,
+      });
+      return { ...m, onMenu, onCreatureTap };
+    }
+    const rope: InteractionsOptions['carried'] = () => [{ item: { id: ROPE }, from: { position: { x: 0xffff, y: 0x40, z: 2 }, thingId: ROPE, stackPos: 2, item: { id: ROPE } } }] as never;
+    const roles: ObjectRoles = { ...foodRoles, ropeSpots: new Set([SPOT]), ropes: new Set([ROPE]) };
+    /** The release, that many ms after the press as the hardware saw it. */
+    const late = (canvas: HTMLElement, after: number, pointerType: string) => {
+      const at = { pointerType, pointerId: 1, button: 0, isPrimary: true, clientX: 432, clientY: 300, bubbles: true }, events = ['pointerdown', 'pointerup'].map(type => new PointerEvent(type, at));
+      events.forEach((event, i) => Object.defineProperty(event, 'timeStamp', { value: 1000 + i * after }));
+      return { down: () => canvas.dispatchEvent(events[0]), up: () => canvas.dispatchEvent(events[1]) };
+    };
+    beforeEach(() => { doorPictures = true; });
+    afterEach(() => { doorPictures = false; });
+
+    it.each(['shiftKey', 'ctrlKey', 'metaKey', 'altKey'])('%s and a mouse that wandered or a key let go first is no plain click', key => {
+      const { canvas, onCreatureTap, handle, sent } = scene({}, {}, { id: ANNA, x: 101, y: 200 });
+      const at = { button: 0, detail: 1, clientX: 432, clientY: 300, bubbles: true, pointerType: 'mouse', pointerId: 1 }, held = { ...at, [key]: true };
+      const press = (away: boolean, end: typeof at) => {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...held, buttons: 1 }));
+        canvas.dispatchEvent(new MouseEvent('mousedown', { ...held, buttons: 1 }));
+        if (away) for (const clientX of [445, 432]) canvas.dispatchEvent(new PointerEvent('pointermove', { ...held, clientX, buttons: 1 }));
+        canvas.dispatchEvent(new PointerEvent('pointerup', end));
+        canvas.dispatchEvent(new MouseEvent('mouseup', end));
+        canvas.dispatchEvent(new MouseEvent('click', end));
+      };
+      press(true, held); press(true, at); press(false, at);
+      expect([onCreatureTap.mock.calls, sent]).toEqual([[], []]);
+      handle.destroy();
+    });
+
+    it.each([['left', 0, false], ['right, classic', 2, true]] as const)('closes a door whoever stands in it, and attacks nobody: %s', (_, button, isClassic) => {
+      if (isClassic) classic();
+      for (const id of [ANNA, RAT]) {
+        const { canvas, onCreatureTap, handle, sent } = scene({ '101,200': [OPEN] }, {}, { id, x: 101, y: 200 });
+        mouse(canvas, { x: 432, button });
+        expect([onCreatureTap.mock.calls, sent.map(p => [p[0], p[1], p[6] | p[7] << 8])]).toEqual([[], [[0x82, 101, OPEN]]]);
+        mouse(canvas, { x: 432, altKey: true });
+        expect(onCreatureTap.mock.calls).toEqual([[id]]); // That says who is meant.
+        handle.destroy();
+      }
+    });
+
+    it('a click on the picture above the doorway is for the door with a player in it, and for a monster', () => {
+      for (const id of [ANNA, RAT]) {
+        const { canvas, onCreatureTap, handle, sent } = scene({ '101,201': [OPEN] }, { creatureDrawnAt: () => id }, { id, x: 101, y: 201 });
+        mouse(canvas, { x: 432 });
+        expect([onCreatureTap.mock.calls, sent.map(p => [p[0], p[3]])]).toEqual(id === RAT ? [[[RAT]], []] : [[], [[0x82, 201]]]);
+        handle.destroy();
+      }
+    });
+
+    it('the menu is that of the door one sees, also beside its tile', () => {
+      const { canvas, onMenu, handle } = scene({ '101,200': [OPEN] });
+      mouse(canvas, { x: 400, button: 2 });
+      expect(onMenu.mock.calls.map(([position]: unknown[]) => position)).toEqual([{ x: 101, y: 200, z: 7 }]);
+      handle.destroy();
+    });
+
+    it('a finger lifted late from a hold ends the aim, and a short one on a slow page aims', () => {
+      for (const [after, codes] of [[510, []], [80, [0x83]]] as const) {
+        const { canvas, handle, sent, onMenu } = scene({ '101,200': [1987] });
+        handle.armUseWith({ position: { x: 0xffff, y: 0x40, z: 0 }, thingId: RUNE, stackPos: 0 });
+        const { down, up } = late(canvas, after, 'touch');
+        down();
+        vi.advanceTimersByTime(505); // The timer is over, and the pictures after it are still to come.
+        up();
+        expect([sent.map(p => p[0]), handle.useWithArmed, onMenu.mock.calls]).toEqual([codes, false, []]);
+        handle.destroy();
+      }
+    });
+
+    it('the second click of a double-click does not aim a rune at itself', () => {
+      const { canvas, handle, sent } = scene({ '101,200': [RUNE] });
+      mouse(canvas, { x: 432 }); mouse(canvas, { x: 432, detail: 2 });
+      expect([sent, handle.useWithArmed]).toEqual([[], true]);
+      handle.destroy();
+    });
+
+    it('uses the rope from afar too: the server walks there first', () => {
+      const onServerWalk = vi.fn(), { canvas, handle, sent, touch } = scene({ '103,200': [SPOT] }, { objectRoles: roles, carried: rope, onServerWalk });
+      mouse(canvas, { x: 496 });
+      touch('pointerdown', 1, 496, 300); touch('pointerup', 1, 496, 300);
+      expect(sent.map(p => [p[0], p[9]])).toEqual([[0x83, 103], [0x83, 103]]);
+      expect(onServerWalk).toHaveBeenCalledTimes(2);
+      handle.destroy();
+    });
+
+    it('Ctrl + click opens a bag that lies on a rope spot, and climbs nowhere', () => {
+      const { canvas, handle, sent } = scene({ '101,200': [1987, SPOT] }, { objectRoles: roles, carried: rope, useableIds: new Set([1987]), nextContainerId: () => 3 });
+      mouse(canvas, { x: 432, ctrlKey: true });
+      expect(sent.map(p => [p[0], p[6] | p[7] << 8, p[9]])).toEqual([[0x82, 1987, 3]]);
+      handle.destroy();
+    });
+
+    it('the pointer of a TV opens the menu when it is held, and its release does nothing more', () => {
+      const onTalk = vi.fn(), { canvas, handle, onMenu } = scene({}, { oneButton: true, onTalk }, { id: 0x80000077, x: 101, y: 200 });
+      const { down, up } = late(canvas, 700, 'mouse'), click = () => canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 432, clientY: 300, bubbles: true }));
+      down();
+      vi.advanceTimersByTime(540);
+      expect(onMenu).toHaveBeenCalledOnce();
+      up(); click();
+      expect(onTalk).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      mouse(canvas, { x: 432 });
+      expect(onTalk).toHaveBeenCalledOnce();
+      handle.destroy();
     });
   });
 

@@ -124,6 +124,7 @@ it.each<[string, PointerEventInit]>([
   ['the left button', { button: 0, buttons: 1, ctrlKey: true }],
   ['a left button that Ctrl makes the right one', { button: 2, buttons: 2, ctrlKey: true }],
 ])('on a Mac goes on with Ctrl held, though the browser asks for a menu: %s', (_, init) => {
+  vi.stubGlobal('navigator', { platform: 'MacIntel' });
   pointer('pointerdown', cell, 0, init);
   const asked = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ctrlKey: true });
   cell.dispatchEvent(asked);
@@ -132,4 +133,12 @@ it.each<[string, PointerEventInit]>([
   expect(ghost()).not.toBeNull();
   pointer('pointerup', game, 60, { button: init.button, ctrlKey: true });
   expect(host.drop).toHaveBeenCalledExactlyOnceWith('sword', expect.objectContaining({ ctrlKey: true }));
+  vi.unstubAllGlobals();
+});
+
+it('elsewhere the right button never drags, also with Ctrl', () => {
+  const init = { button: 2, buttons: 2, ctrlKey: true };
+  pointer('pointerdown', cell, 0, init); pointer('pointermove', game, 50, init); pointer('pointerup', game, 50, { button: 2 });
+  expect(host.grab).not.toHaveBeenCalled();
+  expect(host.drop).not.toHaveBeenCalled();
 });

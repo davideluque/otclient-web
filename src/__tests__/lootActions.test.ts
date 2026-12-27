@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindContainers } from '../lib/jamera/containerBinding';
 import { bindInventory } from '../lib/jamera/inventoryBinding';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
@@ -125,7 +125,7 @@ describe('container item tap → action sheet', () => {
     expect(document.querySelector('.action-sheet-backdrop')).toBeNull();
   });
 
-  it('Loot moves a stackable with its full count; Drop targets the player tile', () => {
+  it('Loot moves a stackable with its full count; Drop targets the player tile', async () => {
     const { client, dispatcher, sent } = makeClient();
     bindContainers(client, document.body, { playerPosition: () => ({ x: 100, y: 200, z: 7 }) });
     dispatcher.dispatch(openFrame(0, [{ id: STACKABLE_ID, count: 12 }, { id: BAG_ID }]));
@@ -138,16 +138,21 @@ describe('container item tap → action sheet', () => {
       0xd7, 0x0b,
       0x00,
       0xff, 0xff, 0x03, 0x00, 0x00,
-      12, // full stack, no split UI in v1
+      12, // the whole pile
     ]);
 
     containerCells()[1].click();
     sheetButton('Drop')!.click();
+    expect(sent).toHaveLength(1); // Its place is only certain after the answer to the first one.
+    const gone = new OutputPacket();
+    gone.addU8(0x72); gone.addU8(0); gone.addU8(0);
+    dispatcher.dispatch(new InputPacket(gone.toArrayBuffer()));
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toEqual([
       0x78,
-      0xff, 0xff, 0x40, 0x00, 0x01, // from: container 0, slot 1
+      0xff, 0xff, 0x40, 0x00, 0x00, // from: container 0, where it moved up to slot 0
       0x25, 0x0b,
-      0x01,
+      0x00,
       0x64, 0x00, 0xc8, 0x00, 0x07, // to: the tile under the player
       0x01,
     ]);

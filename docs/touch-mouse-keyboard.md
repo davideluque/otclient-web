@@ -15,12 +15,18 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | **Ctrl + click** it (or Cmd) |
 | Look | Hold a finger on it, then **Look** | **Shift + click**, or both buttons |
 | Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, or **Ctrl + click** it, then **Move** and click the place |
+| Take a thing from a dead body, the whole pile | Tap it | Click it |
+| See all you can do with a thing in a bag or on you: use, wear, move, drop, trade, look | Tap it. In a dead body, hold a finger on it | Click it. In a dead body, hold the left button on it |
+| Move a thing to another open bag or the depot | Open its menu, then **Move to …** | The same |
+| Move only a part of a pile | Open its menu, then **Only a part…**, how many and where to | The same |
 | Open the chat | Tap the chat button. On an upright phone it stands below the game already | Click the chat button, or press **Enter** |
 | Make the chat large, and small again | Tap ⛶ in the chat. On an upright phone, open **Chat** in the menu, and close it again | Click ⛶ in the chat |
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** stops the attack and the walk |
 
 The mouse works as in Tibia: the left button only walks, the right one uses. A right click on something farther away walks there first; going elsewhere meanwhile calls it off. A right click on a player opens their menu and never attacks. The pointer of an LG TV has no right button, so a click there does what a tap does.
+
+Two open bags of the same name are numbered, on their windows and in the menu. Tap or click as many things as you like: they go one after the other. When the server refuses one, the rest stays where it is. While a rune or a tool waits for its target, a tap in a dead body takes nothing, it opens the menu.
 
 To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The line above the field says who will read what you write: on an 8.60 server only the NPCs near you read what is written in **NPCs**, on a 7.6 server everybody around you. `bye`, walking away or closing the tab ends the talk.
 

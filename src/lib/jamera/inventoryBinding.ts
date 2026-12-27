@@ -1,8 +1,11 @@
-import { carriedItemMenu, openCarried, type CarriedItemOptions } from './carriedItemMenu';
+import { carriedItemMenu, openCarried, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import type { ItemMoves } from './itemMoves';
+import { itemAmount } from '../items/itemAmount';
+import type { Press } from '../ui/holdPress';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 
 /**
@@ -30,6 +33,10 @@ export interface InventoryBindingOptions extends InventoryPaneOptions, CarriedIt
    * Null when there is nothing to ask the server for.
    */
   nextContainerId?: (wornBackpack: boolean, itemId: number) => number | null;
+  /** Moves a worn thing when its turn comes. */
+  move?: ItemMoves['move'];
+  /** The open bags a worn thing can go to. */
+  bags?: CarriedPlace['bags'];
 }
 
 export function bindInventory(
@@ -60,6 +67,17 @@ export function bindInventory(
     ensurePane().setSlot(name,item?.id ?? null,item?.count);
     for (const listener of listeners) listener();
   };
+  const worn = (wireSlot: number, itemId: number) => ({ position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot });
+  const windowId = (wireSlot: number, itemId: number) => () => nextContainerId(wireSlot === PLAYER_BACKPACK_SLOT, itemId);
+  const openMenu = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null): void => {
+    selectedSlot = wireSlot;
+    const item = items.get(wireSlot), { move } = opts, mouse = press?.by === 'mouse' ? press : undefined;
+    const show = (menu: CarriedMenu): void => { sheet = showActionSheet({ ...menu, parent, mouse }); };
+    show(carriedItemMenu(client, opts, worn(wireSlot, itemId), itemAmount({ id: itemId, count }), {
+      ...move && item ? { move: send => { move(item, send); } } : {},
+      toBackpack: 'Unequip → backpack', windowId: windowId(wireSlot, itemId), bags: opts.bags, show,
+    }));
+  };
   let open = false;
   const ensurePane = (): InventoryPaneHandle => {
     if (!pane) {
@@ -70,17 +88,14 @@ export function bindInventory(
           open = false;
           pane?.setVisible(false);
         },
-        onSlotTap: (wireSlot, itemId, count) => {
+        onSlotTap: (wireSlot, itemId, count, press) => {
           sheet?.close();
-          const from = { position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot };
-          const backpack = wireSlot === PLAYER_BACKPACK_SLOT, windowId = () => nextContainerId(backpack, itemId);
-          if (backpack) {
-            openCarried(client, from, windowId);
+          const from = worn(wireSlot, itemId);
+          if (wireSlot === PLAYER_BACKPACK_SLOT) {
+            openCarried(client, from, windowId(wireSlot, itemId));
             return;
           }
-          if (opts.offerItem?.(from)) return;
-          selectedSlot = wireSlot;
-          sheet = showActionSheet({ ...carriedItemMenu(client, opts, from, count ?? 1, { toBackpack: 'Unequip → backpack', windowId }), parent });
+          if (!opts.offerItem?.(from)) openMenu(wireSlot, itemId, count, press);
         },
       });
       pane.setVisible(open);

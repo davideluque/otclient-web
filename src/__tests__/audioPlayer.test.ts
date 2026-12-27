@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { strengthOf } from '../lib/loudness';
 import { startMusic } from '../lib/audio/player';
 import { bindSoundSettings } from '../lib/jamera/soundSettings';
 import { createSettingsPane } from '../lib/settingsPane';
@@ -97,8 +98,18 @@ it('primes the reusable media element inside the enabling input handler',() => {
   } finally {settings.destroy();}
 });
 
+it('keeps a volume from before as loud as it was', () => {
+  localStorage.setItem('jamera.audio.v1',JSON.stringify({music:50,effects:0,mute:true}));
+  const settings = bindSoundSettings(false,position,world);
+  try {
+    const music = settings.entries.find(item => item.label === 'Music volume');
+    if (music?.kind !== 'slider') throw Error('Missing');
+    expect(strengthOf(music.get())).toBeCloseTo(.5,1);
+  } finally {settings.destroy();}
+});
+
 it('stays silent while muted, and moving the music volume switches it on',async () => {
-  localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:0,mute:true}));
+  localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:0,mute:true}));
   const settings = bindSoundSettings(false,position,world);
   try {
     const slider = (label:string) => {
@@ -109,11 +120,11 @@ it('stays silent while muted, and moving the music volume switches it on',async 
     slider('Effects volume').set(40);
     slider('Music volume').set(0);
     await vi.advanceTimersByTimeAsync(3200);
-    expect(JSON.parse(localStorage.getItem('jamera.audio.v1')!)).toEqual({music:0,effects:40,mute:true});
+    expect(JSON.parse(localStorage.getItem('jamera.audio.v2')!)).toEqual({music:0,effects:40,mute:true});
     expect(channels).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
     slider('Music volume').set(30);
-    expect(JSON.parse(localStorage.getItem('jamera.audio.v1')!)).toEqual({music:30,effects:40,mute:false});
+    expect(JSON.parse(localStorage.getItem('jamera.audio.v2')!)).toEqual({music:30,effects:40,mute:false});
     expect(channels).toHaveLength(1);
   } finally {settings.destroy();}
 });
@@ -236,7 +247,7 @@ it('tells once that the browser waits for a click, in Settings for as long as it
     press('click');
     await vi.advanceTimersByTimeAsync(3000);
     expect(playing()).toBe(true);
-    expect(channels.at(-1)).toHaveProperty('volume',.12);
+    expect(channels.at(-1)).toHaveProperty('volume',expect.closeTo(.12,2));
     expect(settings.nowPlaying.text()).toBe('Now playing: Missing');
   } finally {settings.destroy();}
 });
@@ -260,7 +271,7 @@ it('leaves time to sign in before it tells it on the login page, and takes it ba
 
 it.each(['a click before it was told','music off'])('says nothing after %s',async how => {
   vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async () => ({tracks:{login:manifest.tracks.wilderness}})})));
-  if (how === 'music off') localStorage.setItem('jamera.audio.v1',JSON.stringify({music:12,effects:0,mute:true}));
+  if (how === 'music off') localStorage.setItem('jamera.audio.v2',JSON.stringify({music:12,effects:0,mute:true}));
   const {press} = safari();
   const settings = bindSoundSettings(false,() => null,world);
   try {
@@ -337,12 +348,12 @@ it('fades out, changes the track and fades in, with one track at a time (#819)',
     await vi.advanceTimersByTimeAsync(3300);
     playing()[0].onplaying?.();
     await vi.advanceTimersByTimeAsync(30000);
-    expect(playing()[0].volume).toBeCloseTo(.5);
+    expect(playing()[0].volume).toBeCloseTo(strengthOf(50));
     // A step over the border and back changes nothing.
     at.z = 8; await vi.advanceTimersByTimeAsync(4000);
     at.z = 7; await vi.advanceTimersByTimeAsync(10000);
     expect(playing()[0].src).toContain('field.mp3');
-    expect(playing()[0].volume).toBeCloseTo(.5);
+    expect(playing()[0].volume).toBeCloseTo(strengthOf(50));
     at.z = 8; await vi.advanceTimersByTimeAsync(7300);
     expect(playing()).toHaveLength(1);
     expect(playing()[0].src).toContain('field.mp3');
@@ -355,7 +366,7 @@ it('fades out, changes the track and fades in, with one track at a time (#819)',
     expect(playing()[0].volume).toBeCloseTo(0,2);
     playing()[0].onplaying?.();
     await vi.advanceTimersByTimeAsync(2100);
-    expect(playing()[0].volume).toBeCloseTo(.5);
+    expect(playing()[0].volume).toBeCloseTo(strengthOf(50));
     // Back at once: the new music gets its time first.
     at.z = 7; await vi.advanceTimersByTimeAsync(15000);
     expect(playing()[0].src).toContain('cave.mp3');
@@ -398,7 +409,7 @@ it('goes on without a break when the place has the same track',async () => {
     for (const at of [position(),null]) {
       place.at = at; await vi.advanceTimersByTimeAsync(5000);
       expect(trackNow().src).toContain('song.mp3');
-      expect(trackNow().volume).toBeCloseTo(.5);
+      expect(trackNow().volume).toBeCloseTo(strengthOf(50));
     }
     expect(play).not.toHaveBeenCalled();
   } finally {music.destroy();}
@@ -410,7 +421,7 @@ it('loops on the login screen with a fade instead of a cut',async () => {
     const track = trackNow();
     track.duration = 100; track.currentTime = 90;
     await vi.advanceTimersByTimeAsync(1000);
-    expect(track.volume).toBeCloseTo(.5);
+    expect(track.volume).toBeCloseTo(strengthOf(50));
     const play = vi.spyOn(track,'play');
     track.currentTime = 97.8; await vi.advanceTimersByTimeAsync(1300);
     expect(track.volume).toBeLessThan(.5);
@@ -419,7 +430,7 @@ it('loops on the login screen with a fade instead of a cut',async () => {
     expect(play).toHaveBeenCalledOnce();
     expect(track.volume).toBeCloseTo(0,2);
     track.onplaying?.(); await vi.advanceTimersByTimeAsync(2100);
-    expect(track.volume).toBeCloseTo(.5);
+    expect(track.volume).toBeCloseTo(strengthOf(50));
   } finally {music.destroy();}
 });
 
@@ -431,7 +442,7 @@ it('still changes to the next track when a loop was starting while the player en
     place.at = position(); await vi.advanceTimersByTimeAsync(1100); // The loop fades out, then the world keeps the track.
     expect(track.src).toContain('song.mp3');
     await vi.advanceTimersByTimeAsync(2500);
-    expect(track.volume).toBeCloseTo(.5);
+    expect(track.volume).toBeCloseTo(strengthOf(50));
     track.onended?.();
     await vi.advanceTimersByTimeAsync(31000);
     expect(track.volume).toBeCloseTo(0,2); // The next one is starting.

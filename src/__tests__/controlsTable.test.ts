@@ -176,7 +176,7 @@ describe('the buttons do what the table says', () => {
   });
 
   it('a new player starts with what the table says', () => {
-    const start = defaultGestures(false), told = new Set<string>();
+    const start = defaultGestures(), told = new Set<string>();
     const named = new Map<string, string>(namedActions.map(({ id, action }) => [id, action]));
     for (const { buttons: [button], with: held, default: said, press, hold } of controlTable.controls) {
       if (!said) continue;

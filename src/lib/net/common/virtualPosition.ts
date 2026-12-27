@@ -29,6 +29,9 @@ export function containerSlotPosition(containerId: number, slot: number): WirePo
   return { x: 0xffff, y: 0x40 | containerId, z: slot };
 }
 
+/** "Wherever there is room" in an open container: the server takes this number for no slot in particular. */
+export const ANY_SLOT = 255;
+
 /**
  * Address an equipment slot (1 head … 10 ammo). The matching
  * `fromStackpos` byte is the `slot` value itself — the server's encode
@@ -37,6 +40,9 @@ export function containerSlotPosition(containerId: number, slot: number): WirePo
 export function inventorySlotPosition(slot: number): WirePosition {
   return { x: 0xffff, y: slot, z: 0 };
 }
+
+/** "The first one of this kind that the player carries", also in a closed bag. The stack byte says what a vial holds. */
+export const ANYWHERE_CARRIED: Readonly<WirePosition> = { x: 0xffff, y: 0, z: 0 };
 
 /** Whether a position addresses the worn backpack itself, not something inside it. */
 export function isWornBackpackPosition(position: WirePosition): boolean {

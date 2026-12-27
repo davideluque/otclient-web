@@ -2,7 +2,9 @@ import { createMapWalk } from './mapWalk';
 import { openMapScreen, type MapScreen } from './mapScreen';
 import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
-import { showActionSheet } from '../actionSheet';
+import { askFirst, type Question } from '../askFirst';
+import { deviceSetting, saveDeviceSetting } from '../deviceSettings';
+import { familyChoice, familyChoiceLabels, familyChoices, setFamilyChoice } from '../gamepad/buttonNames';
 import type { Controller } from '../gamepad/runtime';
 import { isBodyItem } from '../bodyItem';
 import { inUse } from '../firstTouch';
@@ -48,10 +50,14 @@ import type { PartyHost } from '../partyActions';
 import { bindBattleList, type BattleBindingHandle } from './battleBinding';
 import { bindOutfits, drawPortrait } from './outfitBinding';
 import { bindQuestLog, type QuestLogHandle } from '../questLog';
+import { createLetters, type Letters } from '../letters/binding';
+import { letterButtons } from '../letters/letters';
 import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import type { HotkeyOwner } from '../gamepad/hotkeyOwner';
+import { usePhrasesOf } from '../gamepad/quickWords';
 import { hotkeyOwnerId } from '../hotkeyStorage';
+import { bindCharacterStore, type CharacterStoreBinding } from './characterStoreBinding';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { bindTouchHotkeys, type TouchHotkeysBinding } from './touchHotkeysBinding';
@@ -60,9 +66,13 @@ import { bindCombatModes, type CombatModesBindingHandle } from './combatModesBin
 import { bindStatus, type StatusBindingHandle } from './statusBinding';
 import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBinding';
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
+import { pressHotkeyItem } from './pressHotkeyItem';
+import { setHotkeyItems } from '../items/hotkeyItems';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
 import { carriedThings } from './carriedThings';
+import { piecesOf } from './carriedItemMenu';
+import { bindItemDrag } from '../itemDrag';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
@@ -92,7 +102,9 @@ import { isDevServer } from '../devServer';
 import { createLogoutIntent, type LogoutIntent } from './logoutIntent';
 import { bindScreenWakeLock, loadKeepScreenAwake, type ScreenWakeLockHandle } from './screenWakeLock';
 import { startPlaytest } from '../playtest/session';
-import { padInput } from '../ui/gamePanel';
+import { padInput, padUsed } from '../ui/gamePanel';
+import { topSurface } from '../ui/openWindows';
+import { takesKeys } from '../typing';
 import { createProxyProbe, serverPart } from '../net/common/proxyProbe';
 import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
@@ -183,7 +195,7 @@ let teardownSelfRemoval: (() => void) | null = null;
 function tellLevel(): void {
   const level = teardownStats?.level;
   if (!level) return;
-  const text = controller ? controller.level(level) : characterHotkeys.level(level);
+  const text = characterHotkeys.level(level);
   if (text) teardownChat?.showGameMessage('statusSmall', text);
 }
 function sayPhrase(text: string): void {
@@ -212,7 +224,7 @@ function loadController(firstPad?: number) {
       const toNpc = chat.buildSayToNpc?.(text);
       login.client.send(toNpc ?? chat.buildSay(text));
       if (toNpc) teardownChat?.manager.recordOwnToNpc(text);
-    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
+    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, letters, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();
@@ -457,6 +469,8 @@ const login = mountLoginScreen(root, {
     bindPadWorld = null;
     teardownRenderer?.();
     teardownRenderer = null;
+    stopItemDrag?.();
+    stopItemDrag = null;
     teardownInteractions?.destroy();
     teardownInteractions = null;
     teardownCombat?.destroy();
@@ -476,6 +490,8 @@ const login = mountLoginScreen(root, {
     outfits?.destroy(); outfits = null;
     questLog?.destroy(); questLog = null;
     choiceWindows?.destroy(); choiceWindows = null;
+    characterStore?.destroy(); characterStore = null;
+    letters.leave();
     touchHotkeys?.destroy();
     touchHotkeys = null;
     teardownCombatModes = null;
@@ -534,19 +550,30 @@ const login = mountLoginScreen(root, {
     });
     bindMovementInput(client, world);
     teardownCombat?.destroy();
+    const characterId = character ? hotkeyOwnerId(server.selected, activeVersion.profileVersion, character) : undefined;
     teardownCombatModes = bindCombatModes(client, () => {
       teardownChat?.showGameMessage('consoleOrange','Chase paused while you walk.');
       settingsPane?.refresh();
-    }, () => readManualDirection() !== null, on => { teardownStatus?.bar.setSecureOff(!on); settingsPane?.refresh(); });
+    }, () => readManualDirection() !== null, on => { teardownStatus?.bar.setSecureOff(!on); settingsPane?.refresh(); }, characterId);
     teardownCombat = bindCombat(client, world, () => controller?.padUsed ?? false, teardownCombatModes, channelLists, () => mapWalk?.stop(),
       text => teardownChat?.showGameMessage('statusSmall', text));
-    hotkeyOwner = character ? {
-      id: hotkeyOwnerId(server.selected, activeVersion.profileVersion, character),
+    hotkeyOwner = characterId ? {
+      id: characterId,
       level: () => teardownStats?.level ?? null,
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;
     characterHotkeys.enter(hotkeyOwner);
     controller?.enter(teardownCombat, hotkeyOwner);
+    usePhrasesOf(hotkeyOwner?.id);
+    characterStore?.destroy();
+    characterStore = hotkeyOwner && bindCharacterStore(client, world, hotkeyOwner, {
+      // An open Hotkeys page shows the old ones: its next change would go to the wrong preset.
+      changed() { characterHotkeys.changed(); controller?.choicesChanged(); touchHotkeys?.closePage(); },
+      vocation: tellLevel,
+      food: seconds => teardownStatus?.food(seconds),
+      fight: teardownCombatModes.kept,
+      letters: letters.kept,
+    });
     touchHotkeys?.destroy();
     touchHotkeys = bindTouchHotkeys({
       combat: () => teardownCombat, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
@@ -561,7 +588,7 @@ const login = mountLoginScreen(root, {
       world.getAllCreatures(), client.getProtocol().creature.isNpcId);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
-      onSmallStatus: text => controller?.refuseLoot(text),
+      onSmallStatus: text => { controller?.refuseLoot(text); teardownContainers?.refused(); },
       onHitBy: attacker => controller?.hitBy(attacker),
       isNpc: name => world.getAllCreatures().some(c => c.name === name && client.getProtocol().creature.isNpcId(c.id)),
       isSelf: name => name === character?.name,
@@ -572,6 +599,7 @@ const login = mountLoginScreen(root, {
       },
       channelLists,
       npcNear: () => npcsAround().length > 0,
+      npcTalk: { hears: name => npcsAround().includes(name), hasOpenedShop: name => teardownShop?.hasOpened(name) === true },
       buttonName: () => controller?.buttonName ?? null,
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
@@ -590,6 +618,7 @@ const login = mountLoginScreen(root, {
     const itemMenu = {
       ...itemKinds,
       isRotatable: (id: number) => itemAttr(id, DatAttr.Rotatable) === true,
+      isStackable: (id: number) => itemAttr(id, DatAttr.Stackable) === true,
       armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
       armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
@@ -597,6 +626,7 @@ const login = mountLoginScreen(root, {
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
+      bags: () => teardownContainers?.bags() ?? [],
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
         return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));
@@ -616,8 +646,18 @@ const login = mountLoginScreen(root, {
       // Drop target: the tile under the player, read at selection time.
       playerPosition: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
       isWorn: slot => teardownInventory?.items.has(slot) === true,
+      isBody,
+      isQuiver: id => quiver?.isQuiver(id) === true,
     });
     teardownContainers.closeLeftovers();
+    stopItemDrag?.();
+    stopItemDrag = bindItemDrag({
+      carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
+      tileAt: event => teardownInteractions?.tileUnder(event) ?? null,
+      move: ({ from: { position, thingId, stackPos }, item }, to) => {
+        if (client.getState() === 'in_game') client.send(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, to, piecesOf(itemMenu, item.id, item.count)));
+      },
+    });
     quiver?.destroy();
     const sendUnasked = (packet: Parameters<typeof client.send>[0]) => { try { client.send(packet, false); } catch { /* The connection is gone. */ } };
     quiver = bindQuiver({
@@ -642,7 +682,7 @@ const login = mountLoginScreen(root, {
     teardownMinimap?.destroy();
     const mapWorld = exploredMapKey(server.url, character);
     teardownMinimap = bindMinimap(world, () => assetPipeline.atlas?.datIndex ?? null, document.body, mapWorld,
-      () => assetPipeline.floorChangeIds ?? undefined);
+      () => assetPipeline.floorChangeIds ?? undefined, openMap);
     bindMapWalk(client, world, teardownMinimap.memory);
     teardownBattle?.destroy();
     const partyHost = makePartyHost(client, world);
@@ -650,7 +690,10 @@ const login = mountLoginScreen(root, {
       (id, press, lookFirst) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press, lookFirst); });
     teardownBattle.setVisible(false); // opt-in from the menu
     teardownVip?.destroy();
-    teardownVip = bindVip(client);
+    teardownVip = bindVip(client, document.body, name => {
+      teardownChat?.manager.openPrivateChannel(name, true);
+      teardownChat?.presentation.openQuick(true);
+    });
     outfits?.destroy();
     outfits = bindOutfits(client, () => assetPipeline.atlas, () => controller?.buttonName ?? null);
     questLog?.destroy();
@@ -677,31 +720,36 @@ const login = mountLoginScreen(root, {
     // through the teardownCombat reference keeps them pointing at the
     // current session even across re-logins.
     settingsPane?.destroy();
+    /** The question is about the controller in use now: a second one may be picked up before the answer. */
+    const askAboutPad = (question: Question) => {
+      const about = controller?.device;
+      askFirst({ ...question, still: () => controller?.device === about });
+    };
     // Every option explains itself in one sentence or is marked obvious (ExplainedSettingsEntry).
     const settingsEntries: ExplainedSettingsEntry[] = [
       ...[
-        { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style',
+        { kind: 'choice' as const, section:'Gameplay' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style',
           hint: 'Offensive hits harder, Defensive blocks more.',
           options:[{value:1,label:'Offensive'},{value:2,label:'Balanced'},{value:3,label:'Defensive'}],
           get: () => teardownCombatModes?.modes.state.fightMode ?? 2,
           set: (value: number) => teardownCombatModes?.update({fightMode: value === 1 || value === 3 ? value : 2}) },
-        { kind: 'toggle' as const, section: 'Combat' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent',
+        { kind: 'toggle' as const, section: 'Gameplay' as const, group: 'Fighting', defaultValue:false, label: 'Chase opponent',
           hint: 'You walk after the monster you attack.', get: () => teardownCombatModes?.modes.state.chase ?? false,
           set: (on: boolean) => teardownCombatModes?.update({chase:on}) },
       ],
-      {kind:'toggle', section:'Combat', group:'Fighting', defaultValue:true, label:'Stop chasing when you walk',
+      {kind:'toggle', section:'Gameplay', group:'Fighting', defaultValue:true, label:'Stop chasing when you walk',
         hint:'Choose a target again to chase it.',
         get:()=>teardownCombatModes?.overrideEnabled ?? true,
         set:on=>teardownCombatModes?.setOverrideEnabled(on)},
       {
         kind: 'toggle',
-        section: 'Combat', group: 'Fighting', defaultValue: false, label: 'Attack the next monster',
+        section: 'Gameplay', group: 'Fighting', defaultValue: false, label: 'Attack the next monster',
         hint: 'When a monster dies, you attack the nearest one.',
         get: () => teardownCombat?.attacking ?? false,
         set: (on) => teardownCombat?.setAttacking(on),
       },
       {
-        kind: 'toggle', section: 'Combat', group: 'Safety', defaultValue: true, label: 'Secure mode',
+        kind: 'toggle', section: 'Gameplay', group: 'Safety', defaultValue: true, label: 'Secure mode',
         getHint: () => secureModeHint(teardownCombatModes?.modes.state.secure ?? true, client.getProtocol().player.secureSparesPlayers ?? false),
         get: () => teardownCombatModes?.modes.state.secure ?? true,
         set: on => teardownCombatModes?.update({secure:on}),
@@ -711,23 +759,57 @@ const login = mountLoginScreen(root, {
       ...soundSettings.entries,
       {
         kind: 'toggle',
-        section: 'Advanced' as const, group: 'Performance', defaultValue:false, label: 'Show FPS and ping',
-        hint: 'Ping: to the server and back. Busy: how long this device keeps you waiting. The second number is the recent worst.',
+        section: 'Display' as const, group: 'Screen', defaultValue:false, label: 'Show FPS and ping',
+        hint: 'FPS: pictures per second. Ping: the time to the server and back. The second number is the recent worst.',
         get: () => metricsOverlay !== null,
         set: (on) => launchMetrics.setByPlayer(on),
       },
       {
-        kind:'action', section:'Advanced', group:'Diagnostics', label:'Save diagnostics',
-        hint:'A report to send when something goes wrong.',
+        kind: 'choice', section: 'Display', group: 'Screen', label: 'Button names', defaultValue: 0, visible: () => controller?.hasDevice ?? false,
+        hint: 'Automatic uses the names on your controller.',
+        options: familyChoices.map((id, value) => ({ label: familyChoiceLabels[id], value })),
+        get: () => familyChoices.indexOf(familyChoice()),
+        set: value => setFamilyChoice(familyChoices[value] ?? 'auto'),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Controller', label: 'Calibrate controller', visible: () => controller?.hasDevice ?? false,
+        hint: 'When a button or a stick does the wrong thing: press each one once.',
+        run: button => askAboutPad({ title: 'Calibrate the controller?', note: 'You press each button once.', yes: 'Start', run: () => controller?.startCalibration(button) }),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Controller', label: 'Restore standard controls', visible: () => controller?.hasDevice ?? false,
+        hint: 'Undoes a calibration. Your hotkeys stay.',
+        run: () => askAboutPad({ title: 'Use the standard controls again?', yes: 'Restore', run: () => controller?.useStandard(), done: 'The standard controls are back.' }),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Controller', label: 'Forget this controller', visible: () => controller?.hasDevice ?? false,
+        hint: 'Its calibration is removed from this device. Your hotkeys stay.',
+        run: () => askAboutPad({ title: 'Forget this controller?', note: 'Its next press starts the calibration.', yes: 'Forget it', run: () => controller?.forgetCurrent(), done: 'The controller is forgotten.' }),
+      },
+      {
+        kind: 'action', section: 'Advanced', group: 'Map', label: 'Forget explored map',
+        hint: 'Removes the map you explored in this world from this device.',
+        run: () => askFirst({ title: 'Forget the explored map of this world?', note: 'You explore it again by walking.', yes: 'Forget it', run: () => teardownMinimap?.forget(), done: 'The explored map is forgotten. It starts again where you stand.', failed: 'The map could not be removed from this device.' }),
+      },
+      {
+        kind: 'toggle', section: 'Advanced', group: 'For testers', defaultValue: false, label: 'Show Busy beside the ping', visible: () => metricsShown === 'simple',
+        hint: 'How long this device keeps the game waiting.',
+        get: () => deviceSetting('showBusy'),
+        set: on => saveDeviceSetting('showBusy', on),
+      },
+      {
+        kind:'action', section:'Advanced', group:'For testers', label:'Save diagnostics',
+        hint:'A small file about errors on this device, to send when something goes wrong. It asks first.',
         getValue:() => {
           const count = diagnosticsCount();
           return count + (count === 1 ? ' entry' : ' entries');
         },
-        run:saveDiagnostics,
+        run: () => askFirst({ title: 'Save a file with the last errors?', note: 'It has their names and times. No password, no chat and no name of a character.',
+          yes: 'Save the file', run: saveDiagnostics, done: 'The file is with your downloads.' }),
       },
       ...(tvMode ? [] : [{
         kind: 'toggle' as const,
-        section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk',
+        section: 'Gameplay' as const, group: 'Movement', defaultValue:true, label: 'Tap to walk', visible: () => !padUsed(),
         hint: 'Off: walk with the joystick. A tap still opens and uses things.',
         get: () => loadTapToWalk(),
         set: (on: boolean) => saveTapToWalk(on),
@@ -746,17 +828,18 @@ const login = mountLoginScreen(root, {
       },
       {
         kind: 'slider',
-        section: 'Display' as const, group: 'Lighting', defaultValue:100, label: 'Night darkness',
-        getLabel: () => loadLightMode() === 'follow' ? 'Night darkness' : 'Brightness',
-        getHint: () => loadLightMode() === 'follow' ? 'Also in caves. Lower it to see monsters better.'
+        section: 'Display' as const, group: 'Lighting', get defaultValue() { return loadLightMode() === 'follow' ? 0 : 100; }, label: 'Brightness at night',
+        getLabel: () => loadLightMode() === 'follow' ? 'Brightness at night' : 'Brightness',
+        getHint: () => loadLightMode() === 'follow' ? 'Also in caves. 0% is as dark as the game wants it.'
           : '',
         min: 0,
         max: 100,
         step: 5,
         unit: '%',
-        get: () => loadBrightness(),
+        // What is saved is how dark a night may get, so a choice from before looks the same (#963).
+        get: () => loadLightMode() === 'follow' ? 100 - loadBrightness() : loadBrightness(),
         set: (pct) => {
-          saveBrightness(pct);
+          saveBrightness(loadLightMode() === 'follow' ? 100 - pct : pct);
           window.dispatchEvent(new Event(LIGHT_PREF_EVENT));
         },
       },
@@ -781,18 +864,7 @@ const login = mountLoginScreen(root, {
         get: chatStaysInView,
         set: (on) => { keepChatInView(on); if (teardownChat) teardownChat.presentation.setMode(teardownChat.presentation.mode); },
       },
-      // Last in Display: a rare, destructive action stays out of the way of everyday choices.
       battleSideSetting(),
-      {
-        kind: 'action', section: 'Display' as const, group: 'Map and chat', label: 'Clear explored map',
-        hint: 'Removes the map you explored in this world from this device.',
-        run: () => {
-          const sheet = showActionSheet({title:'Clear the explored map of this world?',actions:[
-            {label:'Clear map',onSelect:() => teardownMinimap?.forget()},
-          ]});
-          sheet.el.querySelector<HTMLButtonElement>('.cancel')?.focus();
-        },
-      },
     ];
     settingsPane = createSettingsPane(settingsEntries, document.body, {
       buttonName: () => controller?.buttonName ?? null, facts: [soundSettings.nowPlaying, ...buildFact()],
@@ -817,6 +889,7 @@ const login = mountLoginScreen(root, {
       { label: 'Inventory', group: 'character', icon: BAG, onSelect: () => { if (controller?.padUsed) controller.showInventory(); else teardownInventory?.toggle(); } },
       { label: 'Map', group: 'character', onSelect: () => openMap() },
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
+      { label: 'Letters', group: 'character', mark: letters.mark, onSelect: letters.open },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);
         controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
@@ -844,6 +917,7 @@ const login = mountLoginScreen(root, {
         group: 'game',
         onSelect: () => {
           try {
+            characterStore?.flush();
             client.send(client.getProtocol().actions.buildLogout());
             touchHotkeys?.release();
             logoutIntent?.request();
@@ -859,10 +933,15 @@ const login = mountLoginScreen(root, {
       if (stats.level !== levelSeen) { levelSeen = stats.level; login.characterSeen({ level: stats.level }); tellLevel(); }
       noticeOutfit();
       controller?.health(stats.health, stats.maxHealth); controller?.mana(stats.mana); teardownShop?.refresh();
+      letters.health(stats.health, stats.maxHealth);
     }, () => controller?.buttonName ?? null, close => controller?.paneToggled(close), [
       { label: 'Look at yourself', onSelect: () => teardownInteractions?.lookAtSelf() },
       { label: 'Outfit', onSelect: () => outfits?.request() },
     ]);
+    const { isMonsterId, isNpcId } = client.getProtocol().creature;
+    letters.enter({ world, targetId: () => teardownCombat?.targetId ?? 0, interactions: () => teardownInteractions, isMonster: isMonsterId, isNpc: isNpcId,
+      isBody: id => assetPipeline.atlas && isBodyItem(itemAttr(id, DatAttr.LyingCorpse) === true, itemKinds.nameOf(id)),
+      itemName: itemKinds.nameOf, level: () => teardownStats?.level ?? null });
     playtest?.enterGame({
       world,
       chat: teardownChat,
@@ -1204,6 +1283,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         },
       })
       : null;
+    if (client) bindHotkeyItems(client, world);
     const unbindRenderer = bindRenderer(
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
@@ -1211,7 +1291,6 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       client ? (root, selfMoving) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
-          const isBody = (id: number) => isBodyItem(atlas.datIndex.get(id)?.attrs.has(DatAttr.LyingCorpse) === true, assetPipeline.itemNames?.get(id) ?? null);
           controller.mana(teardownStats?.mana ?? null);
           controller.bindChat(world,client.getProtocol().creature.isNpcId,
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
@@ -1281,6 +1360,9 @@ const itemKinds: ItemKinds = {
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
 
+/** Null when the files do not say. */
+const isBody = (id: number): boolean | null => isBodyItem(itemAttr(id, DatAttr.LyingCorpse) === true, itemKinds.nameOf(id));
+
 /** What the menus of tiles and creatures act on; null while the game is not up. */
 function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
   const interactions = teardownInteractions, combat = teardownCombat, chat = teardownChat, inventory = teardownInventory;
@@ -1306,6 +1388,28 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
       trade: (id, name) => { inventory.show(); interactions.armPartner(id, name, () => inventory.visible); },
     },
   };
+}
+
+/** What items on hotkeys (#465) need from the game. */
+function bindHotkeyItems(client: GameClient, world: GameWorld): void {
+  setHotkeyItems({
+    kinds: itemKinds,
+    picture: (id, subType) => {
+      const { atlas } = assetPipeline;
+      if (atlas?.stream) return atlas.stream.thumbnail(id, subType);
+      return atlas ? renderItemThumbnail(id, atlas.datIndex, atlas.layout, atlas.atlasPages, subType) : null;
+    },
+    holdsFluid: id => itemAttr(id, DatAttr.FluidContainer) === true,
+    special: (id, count) => !!client.getProtocol().actions.useOnItself?.(id, count),
+    carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
+    use: item => {
+      const interactions = teardownInteractions;
+      if (interactions && client.getState() === 'in_game') pressHotkeyItem(item, {
+        actions: client.getProtocol().actions, send: packet => { client.send(packet); }, interactions,
+        selfId: world.playerCreatureId, targetId: teardownCombat?.fairTargetId ?? 0, notice: showPopup,
+      });
+    },
+  });
 }
 
 function useOnSelf(world: GameWorld, from: ThingRef): void {
@@ -1571,6 +1675,7 @@ let teardownShop: ShopBindingHandle | null = null;
 
 // Per-session canvas interactions (look/use), replaced with the renderer.
 let teardownInteractions: InteractionsHandle | null = null;
+let stopItemDrag: (() => void) | null = null;
 
 // Per-session combat controls (spell circles + auto-attack).
 let readManualDirection: () => WalkDirection | null = () => null;
@@ -1623,12 +1728,21 @@ function loadedPart(world: GameWorld, route: WalkDirection[]): WalkDirection[] {
   });
   return end < 0 ? route : route.slice(0, end);
 }
+/** The letters with tips for new players, for the way they play now. */
+const letters: Letters = createLetters({
+  way: () => padInput() ? 'pad' : showsJoystick() ? 'touch' : 'keys',
+  buttons: way => letterButtons(way, characterHotkeys.words, controller?.letterButtons ?? null),
+  buttonName: () => padInput() ? controller?.buttonName ?? null : null,
+  free: () => !topSurface() && !takesKeys(document.activeElement) && !controller?.occupied && !teardownInteractions?.armed,
+});
+characterHotkeys.onLearned = letters.spellsCame;
 let teardownBattle: BattleBindingHandle | null = null;
 let teardownTextWindows: TextWindowBindingHandle | null = null;
 let teardownTrade: TradeBindingHandle | null = null;
 let quiver: QuiverHandle | null = null;
 let outfits: ReturnType<typeof bindOutfits> | null = null;
 let questLog: QuestLogHandle | null = null;
+let characterStore: CharacterStoreBinding | null = null;
 let choiceWindows: ReturnType<typeof bindChoiceWindows> | null = null;
 let teardownVip: VipBindingHandle | null = null;
 let touchHotkeys: TouchHotkeysBinding | null = null;

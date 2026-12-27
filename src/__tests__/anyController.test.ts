@@ -258,7 +258,7 @@ it('the binding editor redraws with the new names at once, and stops when closed
   const { defaultGestures } = await import('../lib/gamepad/gestures');
   const { resetButtonNames, setDetectedPad } = await import('../lib/gamepad/buttonNames');
   setDetectedPad('054c-0ce6-DualSense Wireless Controller');
-  const panel = openBindings(Array<string>(24).fill(''), () => {}, { gestures: defaultGestures(false) });
+  const panel = openBindings(Array<string>(24).fill(''), () => {}, { gestures: defaultGestures() });
   const first = () => panel.el.querySelector('.pad-spot')?.getAttribute('aria-label');
   expect(first()).toBe('✕: Empty');
   expect(panel.el.querySelector('[data-spot=touchpad]')).not.toBeNull();

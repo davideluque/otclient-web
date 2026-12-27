@@ -43,20 +43,20 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await page.setViewportSize({width,height});
     await enterGame(page,true);
     const settings = await openWithPad(page);
-    // The first setting is selected at once, with its explanation, and Back as the only other hint.
-    await expect(tab(settings,'Combat')).toHaveAttribute('aria-selected','true');
+    // The first setting is selected at once, with its explanation.
+    await expect(tab(settings,'Gameplay')).toHaveAttribute('aria-selected','true');
     await expect(selected(settings)).toContainText('Fighting style');
     await expect(settings.locator('.settings-help')).toContainText('Offensive hits harder');
-    await expect(settings.locator('.gp-hints')).toHaveText('○Back');
+    await expect(settings.locator('.gp-hints')).toHaveText('L2R2Change○Back');
     await expect(page.locator('.tv-button-guide')).toBeHidden();
     await expect(settings.locator('.settings-tabs > :first-child')).toHaveText('L1');
     await expect(settings.locator('.settings-tabs > :last-child')).toHaveText('R1');
     await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
     await fits(settings);
-    await page.screenshot({path:info.outputPath('settings-combat-'+width+'.png')});
+    await page.screenshot({path:info.outputPath('settings-gameplay-'+width+'.png')});
     await tap(page,15);
     await expect(selected(settings).locator('.settings-choice button:visible')).toHaveText('Defensive');
-    await expect(settings.locator('.gp-hints')).toHaveText('△Reset○Back');
+    await expect(settings.locator('.gp-hints')).toHaveText('L2R2Change△Reset○Back');
     await tap(page,3);
     await expect(selected(settings).locator('.settings-choice button:visible')).toHaveText('Balanced');
     await tapStick(page,13);
@@ -65,30 +65,42 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await expect(chase).toHaveAttribute('aria-checked','true');
     await tap(page,14);
     await expect(chase).toHaveAttribute('aria-checked','false');
+    await tap(page,7);
+    await expect(chase).toHaveAttribute('aria-checked','true');
+    await tap(page,6);
+    await expect(chase).toHaveAttribute('aria-checked','false');
 
     await tap(page,5);
     await expect(tab(settings,'Display')).toHaveAttribute('aria-selected','true');
     await expect(selected(settings)).toContainText('Interface size');
-    await expect(settings.locator('.settings-group:visible')).toHaveText(['UI size','Character stats','Lighting','Map and chat']);
-    for (let i=0; i<12 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
+    await expect(settings.locator('.settings-group:visible')).toHaveText(['Size','Character stats','Screen','Lighting','Map and chat']);
+    for (let i=0; i<16 && !(await selected(settings).textContent()).startsWith('Day and night'); i++) await tapStick(page,13);
     await expect(selected(settings)).toContainText('Day and night');
     await expect(settings.locator('.settings-help')).toContainText('Nights are dark');
     await tapStick(page,13);
-    const darkness = settings.getByRole('slider',{name:'Night darkness'});
-    await expect(darkness).toHaveValue('100');
-    await tap(page,14);
-    await expect(darkness).toHaveValue('95');
-    // Holding left goes on to the end and stays there.
-    await press(page,14,true);
-    await expect(darkness).toHaveValue('0',{timeout:15000});
-    await press(page,14,false);
-    await expect(selected(settings)).toContainText('Night darkness');
+    const brightness = settings.getByRole('slider',{name:'Brightness at night'});
+    await expect(brightness).toHaveValue('0');
+    await tap(page,15);
+    await expect(brightness).toHaveValue('5');
+    // Holding right goes on to the end and stays there.
+    await press(page,15,true);
+    await expect(brightness).toHaveValue('100',{timeout:15000});
+    await press(page,15,false);
+    await expect(selected(settings)).toContainText('Brightness at night');
     await tap(page,3);
-    await expect(darkness).toHaveValue('100');
+    await expect(brightness).toHaveValue('0');
     await page.evaluate(() => document.fonts.ready);
     await fits(settings);
     await page.screenshot({path:info.outputPath('settings-display-'+width+'.png')});
-    for (let i=0; i<5 && !(await selected(settings).textContent()).startsWith('Clear explored map'); i++) await tapStick(page,13);
+
+    await tap(page,5);
+    await expect(selected(settings)).toContainText('Play music');
+    await page.screenshot({path:info.outputPath('settings-sound-'+width+'.png')});
+    await tap(page,5);
+    await expect(selected(settings)).toContainText('Calibrate controller');
+    await fits(settings);
+    await page.screenshot({path:info.outputPath('settings-advanced-'+width+'.png')});
+    for (let i=0; i<5 && !(await selected(settings).textContent()).startsWith('Forget explored map'); i++) await tapStick(page,13);
     await expect(settings.locator('.gp-hints')).toHaveText('○Back✕Open');
     await tap(page,0);
     await expect(page.locator('.action-sheet')).toBeVisible();
@@ -96,14 +108,6 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
     await tap(page,1);
     await expect(page.locator('.action-sheet')).toHaveCount(0);
     await expect(settings).toBeVisible();
-
-    await tap(page,5);
-    await expect(selected(settings)).toContainText('Play music');
-    await page.screenshot({path:info.outputPath('settings-sound-'+width+'.png')});
-    await tap(page,5);
-    await expect(selected(settings)).toContainText('Show FPS and ping');
-    await fits(settings);
-    await page.screenshot({path:info.outputPath('settings-advanced-'+width+'.png')});
     await tap(page,1);
     await expect(settings).toBeHidden();
     await expect(page.locator('.game-menu-pane.open')).toHaveCount(0);
@@ -123,9 +127,10 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     const settings = page.locator('.settings-pane');
     await expect(settings).toBeVisible();
     await expect(tab(settings,'Gameplay')).toHaveAttribute('aria-selected','true');
-    await expect(settings.getByRole('switch',{name:'Tap to walk'})).toBeFocused();
+    await expect(selected(settings)).toContainText('Fighting style');
+    await expect(settings.getByRole('switch',{name:'Tap to walk'})).toBeVisible(); // Not there with a controller.
     await expect(settings.locator('.gp-key')).toHaveCount(0);
-    for (const name of ['Combat','Sound','Advanced','Display']) { await tab(settings,name).click(); await fits(settings); }
+    for (const name of ['Gameplay','Sound','Advanced','Display']) { await tab(settings,name).click(); await fits(settings); }
     // Ten skills do not fit side by side: one is in view, with a step to either side.
     const skill = settings.locator('.settings-row',{hasText:'First skill'});
     await skill.getByRole('button',{name:'Next'}).click();
@@ -138,7 +143,7 @@ for (const [width, height] of [[1280,800], [390,844], [844,390]]) {
     await day.getByRole('button',{name:'Fixed',exact:true}).click();
     await expect(settings.getByRole('slider',{name:'Brightness',exact:true})).toBeVisible();
     await day.getByRole('button',{name:'Follow the game'}).click();
-    await expect(settings.getByRole('slider',{name:'Night darkness'})).toBeVisible();
+    await expect(settings.getByRole('slider',{name:'Brightness at night'})).toBeVisible();
     await expect(settings.locator('.settings-help')).toContainText('Nights are dark');
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({path:info.outputPath('display-'+width+'x'+height+'.png')});
@@ -283,7 +288,7 @@ test('every explanation fits its two lines on the TV and at each interface size'
   for (const size of ['tv','small','medium','large']) {
     await page.evaluate(size => { if (size !== 'tv') document.documentElement.dataset.uiSize = size; }, size);
     const seen = new Set();
-    for (const section of ['Combat','Display','Sound','Advanced']) {
+    for (const section of ['Gameplay','Display','Sound','Advanced']) {
       await expect(tab(settings,section)).toHaveAttribute('aria-selected','true');
       const rows = await settings.locator('.settings-row:visible').count();
       for (let i=0;i<rows;i++) {
@@ -312,7 +317,7 @@ test('a pad calibrated without shoulder buttons reaches every section with the D
   await expect(settings.locator('.settings-tabs .gp-key')).toHaveCount(0);
   await expect(settings.locator('.settings-step')).toHaveText(['‹','›']);
   await tapStick(page,12);
-  await expect(tab(settings,'Combat')).toBeFocused();
+  await expect(tab(settings,'Gameplay')).toBeFocused();
   for (const name of ['Display','Sound']) { await tapStick(page,15); await expect(tab(settings,name)).toBeFocused(); }
   await tapStick(page,13);
   await expect(selected(settings).locator(':focus')).toHaveCount(1);
@@ -379,8 +384,8 @@ for (const width of [390,320]) {
     await page.screenshot({path:info.outputPath('spells-pad-'+width+'.png')});
     await slot.click();
     const picker = page.locator('.pad-editor');
-    await expect(picker.getByRole('tab')).toHaveCount(6);
-    for (const name of ['Attack','Healing','Support','Conjure','Actions','Custom']) {
+    await expect(picker.getByRole('tab')).toHaveCount(7);
+    for (const name of ['Attack','Healing','Support','Conjure','Items','Actions','Custom']) {
       const group = tab(picker,name);
       await expect(group).toBeInViewport({ratio:.99});
       await group.click();

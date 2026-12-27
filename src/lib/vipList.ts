@@ -14,6 +14,8 @@ export interface VipEntry {
 export interface VipListOptions {
   onAdd(name: string): void;
   onRemove(guid: number): void;
+  /** Writes to somebody who is online. */
+  onMessage?(name: string): void;
 }
 
 export interface VipListHandle {
@@ -43,6 +45,8 @@ function ensureStyles(): void {
     .vip-list .row.online .dot { background: #00bc00; }
     .vip-list .row .name { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .vip-list .row.online .name { color: #fff; }
+    .vip-list .row .message { display: flex; flex: 1; align-items: center; align-self: stretch; min-width: 0; padding: 0; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .vip-list .row .message .what { flex: none; margin-left: calc(8*var(--px)); color: var(--gp-soft); }
     .vip-list .row .remove { flex: none; padding: 2px calc(10*var(--px)); background: none; border: none; color: var(--gp-soft); }
     :where(html:not(.pad-input)) .vip-list .row .remove:hover { color: #fff; }
     .vip-list .add-row { display: flex; flex: none; padding-top: calc(10*var(--gp-u)); }
@@ -101,7 +105,17 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
       remove.textContent = '✕';
       remove.setAttribute('aria-label', `Remove ${entry.name}`);
       remove.addEventListener('click', () => opts.onRemove(entry.guid));
-      row.append(dot, name, remove);
+      if (entry.online && opts.onMessage) {
+        const message = document.createElement('button');
+        message.type = 'button';
+        message.className = 'message';
+        const what = document.createElement('span');
+        what.className = 'what';
+        what.textContent = 'Message';
+        message.append(name, what);
+        message.addEventListener('click', () => opts.onMessage?.(entry.name));
+        row.append(dot, message, remove);
+      } else row.append(dot, name, remove);
       rowsEl.appendChild(row);
     }
   };

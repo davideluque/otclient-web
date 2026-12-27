@@ -1,3 +1,4 @@
+import { parseHotkey } from '../hotkey';
 import { FIRST_SPELLS } from '../spells';
 import { firstBindings, hasOwnBindings, hasPresets, VOCATION_LEVEL } from './bindings';
 import { hotkeyName } from './hotkeyArt';
@@ -25,10 +26,15 @@ function createCharacterHotkeys() {
     const before = firstBindings(FIRST_SPELLS.none);
     // One that never had hotkeys gets them as if it had begun here.
     if (!presets.beginner) words.splice(0, words.length, ...before);
-    const names = presets.learn(before, firstBindings(FIRST_SPELLS[vocation])).map(hotkeyName);
+    const names = presets.learn(before, firstBindings(FIRST_SPELLS[vocation]))
+      // The names of items may still be loading.
+      .map(word => parseHotkey(word).item ? 'a potion' : hotkeyName(word));
+    if (names.length) hotkeys.onLearned?.();
     return names.length ? 'New hotkeys: ' + names.join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : null;
   }
-  return {
+  const hotkeys = {
+    /** The first spells of the vocation have just come, however it became known. */
+    onLearned: null as (() => void) | null,
     /** The ones in use, and with which of them the game repeats. The arrays stay the same ones. */
     words, repeat, presets,
     get owner() { return owner; },
@@ -50,9 +56,12 @@ function createCharacterHotkeys() {
       presets.begin();
       return null;
     },
+    /** The server had other hotkeys than this browser (#965). */
+    changed(): void { presets.load(owner?.id); },
     /** The vocation has just become known. */
     vocationChosen: (): string | null => waits() ? learn() : null,
   };
+  return hotkeys;
 }
 
 export const characterHotkeys = createCharacterHotkeys();

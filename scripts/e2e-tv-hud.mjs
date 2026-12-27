@@ -26,8 +26,6 @@ async function enter(page, width, height, query = 'tv=1') {
   await page.addInitScript(fakeController);
   await page.addInitScript(words => {
     localStorage.setItem('jamera.controllerSpells', JSON.stringify(words));
-    localStorage.setItem('jamera.controller.spellSetsTip', 'seen');
-    localStorage.setItem('jamera.controller.attackTip', 'seen');
     const Pad = window.WebSocket;
     window.WebSocket = class extends Pad {
       constructor(url, protocols) { super(url, protocols); if (new URL(url).pathname === '/game') window.gameSocket = this; }
@@ -285,7 +283,17 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await hear(page, ...stats({hp:20}));
     await hear(page, 0xaa, ...str('Other player'), 1, ...u16(100), ...u16(100), 7, ...str('Anyone for a hunt? The bridge north of town is full of trolls again.'));
     await server(0x16,'You see a very long description of a sword, which nobody could read in two seconds.');
-    await expect(chat).toContainText('You see a very long');
+    // What you look at is green in the middle, and not in the lines of the chat (#952).
+    const look = page.locator('.look-text .message');
+    await expect(look).toContainText('You see a very long');
+    await expect(chat).not.toContainText('You see a very long');
+    const middle = await look.boundingBox();
+    expect(Math.abs(middle.x + middle.width / 2 - width / 2)).toBeLessThan(2);
+    expect(Math.abs(middle.y + middle.height / 2 - height / 2)).toBeLessThan(2);
+    await server(0x16,'You see a book.\nYou read: ' + 'Long ago a king lived in these hills. '.repeat(45));
+    await expect(look).toContainText('Long ago a king');
+    expect(await look.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:info.outputPath('look-book-' + width + '.png')});
     await expect(notice).toHaveCount(0);
     const longest = 'You cannot put any more objects in here, says Sam Li';
     expect(longest).toHaveLength(52);
@@ -297,13 +305,14 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const {b, cut, others} = await page.evaluate(() => {
       const plain = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
       const line = document.querySelector('.game-message-overlay .message');
-      return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3','.controller-hud-tip']
+      return {b:plain(line), cut:line.scrollWidth - line.clientWidth, others:['.hud','.minimap','.controller-hud','.chat-glance-stack','.controller-world-action','.controller-r3']
         .map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length).map(plain)};
     });
     expect(cut).toBeLessThanOrEqual(0);
     expect(b.height).toBeLessThan(height * .07);
     expect(b.y).toBeGreaterThan(height * .6);
     for (const other of others) expect(overlap(b,other)).toBe(false);
+    expect(Math.abs(b.x + b.width / 2 - width / 2)).toBeLessThan(2);
     await expect(notice).toHaveCount(0,{timeout:4000});
     await page.waitForTimeout(2100); // after that a repeat is news again
     await page.evaluate(() => {

@@ -15,6 +15,7 @@ import type { ObjectRoles } from './objectRoles';
 import type { ActionSheetHandle } from '../actionSheet';
 import type { TileMenuPress } from './tileMenu';
 import type { CarriedThing } from './carriedThings';
+import { dropPlace, swallowClick } from '../itemDrag';
 
 /**
  * World-interaction input on the game canvas:
@@ -78,6 +79,8 @@ export interface InteractionsHandle {
   useWithCreature(creatureId: number): boolean;
   /** True while crosshair use-with is waiting for a target. */
   readonly useWithArmed: boolean;
+  /** The next tap says where or with whom: using, moving or trading. */
+  readonly armed: boolean;
   /** The item id that waits for a target, or null. */
   readonly useWithItem: number | null;
   /**
@@ -100,6 +103,8 @@ export interface InteractionsHandle {
   offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
+  /** The tile under the pointer, or null beside the game or over a window. */
+  tileUnder(event: MouseEvent): WirePosition | null;
   /** Nothing waits for a target any more, whatever it was. */
   cancelArmed(): void;
   /** Says that what a menu or an aim was opened for is gone, covered or out of reach. */
@@ -295,7 +300,9 @@ export function bindInteractions(
     const stackPos = tile ? world.topDownItemStackPos(tile) : null;
     const thing = stackPos === null ? undefined : tile!.things[stackPos];
     if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
-    return { position, thingId: thing.item.id, stackPos: stackPos!, count: thing.item.count ?? 1, item: thing.item };
+    // A vial's number says what it holds.
+    const count = datIndex?.get(thing.item.id)?.attrs.has(DatAttr.FluidContainer) ? 1 : Math.max(1, thing.item.count ?? 1);
+    return { position, thingId: thing.item.id, stackPos: stackPos!, count, item: thing.item };
   }
 
   function isContainerItem(id: number): boolean {
@@ -554,7 +561,7 @@ export function bindInteractions(
   }
 
   /** What the finger or the mouse button went down on, until its release: a creature may walk away in between. */
-  let pressed: { x: number; y: number; creature: number | null; useWith: number | null; aiming: boolean } | null = null;
+  let pressed: { x: number; y: number; creature: number | null; useWith: number | null; armed: Armed | null } | null = null;
   /** The creature this release is meant for: the one it went down on, else the one there now. */
   function creatureMeant(clientX: number, clientY: number, kind: 'creature' | 'useWith' = 'creature'): number | null {
     const near = pressed && Math.abs(clientX - pressed.x) <= MOVE_TOLERANCE_PX && Math.abs(clientY - pressed.y) <= MOVE_TOLERANCE_PX;
@@ -856,7 +863,9 @@ export function bindInteractions(
   }
 
   /** Is this press for what waits for a target? Once begun like that it stays so: when the thing is gone meanwhile, it does nothing at all. */
-  const aiming = (): boolean => armed !== null || pressed?.aiming === true;
+  const aiming = (): boolean => armed !== null || !!pressed?.armed;
+  /** A hotkey can arm an item while a finger is on the way up: that press was never for it, and does nothing. */
+  const meantForArmed = (): boolean => !pressed || pressed.armed === armed;
 
   /** The tap or click that says what the armed item is for. */
   function fireArmed(clientX: number, clientY: number): void {
@@ -944,7 +953,6 @@ export function bindInteractions(
     if (e.button !== 0 || !inPlayArea(e)) return;
     const again = e.detail === 2 ? firstClick : null;
     if (e.detail < 2) firstClick = { tile: worldTileAtPointer(e.clientX, e.clientY), done: false };
-    if (Date.now() < suppressClickUntil) return;
     // Legacy browsers synthesize a click after a touch tap WITHOUT a
     // pointerType for the guard below to catch. For plain walking that
     // duplicate was benign (same route); with use-with it would walk the
@@ -955,7 +963,7 @@ export function bindInteractions(
     if (pointerType && pointerType !== 'mouse') return;
     if (aiming()) {
       if (firstClick) firstClick.done = true;
-      fireArmed(e.clientX, e.clientY);
+      if (meantForArmed()) fireArmed(e.clientX, e.clientY);
       return;
     }
     if (e.shiftKey) {
@@ -1029,9 +1037,8 @@ export function bindInteractions(
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartY = 0;
-  let dragItem: (ThingRef & { count: number }) | null = null;
+  let dragItem: FloorItem | null = null;
   let dragging = false;
-  let suppressClickUntil = 0;
   let dragMarker: HTMLElement | null = null;
   let dropMarker: HTMLElement | null = null;
 
@@ -1071,13 +1078,22 @@ export function bindInteractions(
     activePointerId = null;
     pressed = null;
   };
+  const capture = (pointerId: number): void => { try { canvas.setPointerCapture(pointerId); } catch { /* unsupported in test/old WebKit */ } };
+  /** Only what was picked up: something else may lie there by now. */
+  const dropDragged = (e: PointerEvent, to: WirePosition | null): void => {
+    const now = to && topMoveableItemAtTile(dragItem!.position);
+    if (now?.item === dragItem!.item) moveItem(now!, to!);
+    if (e.pointerType === 'touch') lastTouchTapAt = Date.now(); else swallowClick();
+    clearDrag();
+    cancelPress(e);
+  };
   const onPointerDown = (e: PointerEvent): void => {
     if (e.isPrimary) held = null; // Whatever became of the last one, this is a new first finger.
     if (activePointerId === null) pressed = null; // A second finger leaves the first one alone.
     if (e.button !== 0 || !inPlayArea(e)) return;
     if (activePointerId === null) {
       const { clientX: x, clientY: y } = e;
-      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), aiming: armed !== null };
+      pressed = { x, y, creature: creatureAtPointer(x, y), useWith: useWithCreatureAt(x, y), armed };
     }
     if (!armed && dragPointerId === null) {
       dragItem = topMoveableItemAtTile(worldTileAtPointer(e.clientX, e.clientY));
@@ -1085,6 +1101,8 @@ export function bindInteractions(
         dragPointerId = e.pointerId;
         dragStartX = e.clientX;
         dragStartY = e.clientY;
+        // From here on: the mouse can be over a window at its next move, and is let go there.
+        if (e.pointerType === 'mouse') capture(e.pointerId);
       }
     }
     if (e.pointerType !== 'touch') return;
@@ -1104,6 +1122,7 @@ export function bindInteractions(
     }, LONG_PRESS_MS);
   };
   const onPointerMove = (e: PointerEvent): void => {
+    if (e.pointerId === dragPointerId && e.pointerType === 'mouse' && !(e.buttons & 1)) clearDrag(); // Let go outside the page.
     if (e.pointerId === dragPointerId && dragItem) {
       const moved = Math.abs(e.clientX - dragStartX) > MOVE_TOLERANCE_PX
         || Math.abs(e.clientY - dragStartY) > MOVE_TOLERANCE_PX;
@@ -1118,7 +1137,7 @@ export function bindInteractions(
         dropMarker.className = 'world-item-drop';
         document.body.append(dragMarker, dropMarker);
         canvas.style.cursor = 'grabbing';
-        try { canvas.setPointerCapture(e.pointerId); } catch { /* unsupported in test/old WebKit */ }
+        capture(e.pointerId);
       }
       if (dragging) {
         e.preventDefault();
@@ -1141,23 +1160,20 @@ export function bindInteractions(
       lastTouchTapAt = Date.now();
       return;
     }
+    // From the ground into a window that stands over the game or beside it.
+    const place = e.pointerId === dragPointerId && dragItem && dragging ? dropPlace(e.clientX, e.clientY) : undefined;
+    if (dragItem && place !== undefined) {
+      dropDragged(e, place);
+      return;
+    }
     if (!inPlayArea(e)) {
       if (e.pointerId === dragPointerId) clearDrag();
       cancelPress(e);
       return;
     }
     if (e.pointerId === dragPointerId && dragItem && dragging) {
-      const item = dragItem;
-      const destination = worldTileAtPointer(e.clientX, e.clientY);
-      if (destination.x !== item.position.x
-        || destination.y !== item.position.y
-        || destination.z !== item.position.z) {
-        moveItem(item, destination);
-      }
-      if (e.pointerType === 'touch') lastTouchTapAt = Date.now();
-      else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
-      clearDrag();
-      cancelPress(e);
+      const { x, y, z } = dragItem.position, to = worldTileAtPointer(e.clientX, e.clientY);
+      dropDragged(e, to.x === x && to.y === y && to.z === z ? null : to);
       return;
     }
     if (e.pointerId === dragPointerId) clearDrag();
@@ -1168,8 +1184,8 @@ export function bindInteractions(
       Math.abs(e.clientY - pressY) <= MOVE_TOLERANCE_PX;
     if (wasTap) {
       lastTouchTapAt = Date.now();
-      if (aiming()) fireArmed(e.clientX, e.clientY);
-      else smartTouchTap(e.clientX, e.clientY);
+      if (!aiming()) smartTouchTap(e.clientX, e.clientY);
+      else if (meantForArmed()) fireArmed(e.clientX, e.clientY);
     }
     cancelPress(e); // Last: the tap still asks what it went down on.
   };
@@ -1191,6 +1207,7 @@ export function bindInteractions(
   return {
     describeTile, useVerbOf, useTile, openTile, containersOn, openThing, lookAtTile, lookAtCreature, lookAtSelf, walkRoute, floorItem: pickupItem, moveFloorItem, rotateTile, useWithTile, useWithCreature, useWithBattleTarget,
     get useWithArmed() { return armed?.kind === 'use'; },
+    get armed() { return armed !== null; },
     get useWithItem() { return armed?.kind === 'use' ? armed.from.thingId : null; },
     armUseWith, armTileUseWith,
     cancelUseWith,
@@ -1198,6 +1215,7 @@ export function bindInteractions(
     cancelTrade,
     armMove,
     cancelArmed: disarm,
+    tileUnder: event => event.target === canvas && inPlayArea(event) ? worldTileAtPointer(event.clientX, event.clientY) : null,
     tooLate,
     armPartner,
     offerItem,

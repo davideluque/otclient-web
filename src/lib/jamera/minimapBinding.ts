@@ -39,7 +39,8 @@ export interface MinimapBindingHandle {
   readonly minimap: MinimapHandle;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
-  forget(): void;
+  /** False when what is stored on this device could not be removed. */
+  forget(): Promise<boolean>;
   destroy(): void;
 }
 
@@ -55,6 +56,7 @@ export function bindMinimap(
   parent: HTMLElement = document.body,
   worldKey?: string,
   floorChangeIds: () => Set<number> | undefined = () => undefined,
+  onOpen?: () => void,
 ): MinimapBindingHandle {
   const colorCache = new Map<number, number | null>();
   let visible = true;
@@ -83,6 +85,7 @@ export function bindMinimap(
   };
 
   const minimap = createMinimap({
+    onOpen,
     // Settings' "Show minimap" row reads `visible` back live, so the ✕
     // and the toggle stay in sync through the same flag.
     onClose: () => {
@@ -176,14 +179,15 @@ export function bindMinimap(
       visible = v;
       minimap.setVisible(v);
     },
-    forget: () => {
+    forget: async () => {
       pending.clear();
-      if (storage) void storage.forget();
-      else explored.clear();
-      if (walkStorage) void walkStorage.forget(); else walkable.clear();
+      const stored = [storage?.forget(), walkStorage?.forget()];
+      if (!storage) explored.clear();
+      if (!walkStorage) walkable.clear();
       captureViewport();
       capture();
       minimap.refresh();
+      return (await Promise.all(stored)).every(gone => gone !== false);
     },
     destroy: () => {
       document.removeEventListener('visibilitychange',hidden);

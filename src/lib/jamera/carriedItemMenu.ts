@@ -1,9 +1,9 @@
-import type { ActionSheetAction } from '../actionSheet';
+import type { ActionSheetAction, ActionSheetOptions } from '../actionSheet';
 import { debugConsole } from '../debugConsole';
 import { itemTitle, itemUses, wearSlot, type ItemKinds } from '../items/itemVerb';
 import type { GameClient } from '../net/common/GameClient';
 import type { WirePosition } from '../net/common/types';
-import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { ThingRef } from './interactions';
 
 /** What the menu needs from the game. What is absent (tests) is not offered; without the kinds an item is just an item. */
@@ -17,18 +17,34 @@ export interface CarriedItemOptions extends Partial<ItemKinds> {
   offerItem?: (from: ThingRef) => boolean;
   /** Whether the .dat marks an item id Rotatable. */
   isRotatable?: (itemId: number) => boolean;
+  /** Whether several lie on one pile. */
+  isStackable?: (itemId: number) => boolean;
 }
 
 /** Where the item lies, which decides what else can be done with it. */
 export interface CarriedPlace {
-  /** The label of the move into the worn backpack. */
-  toBackpack: string;
+  /** The label of the move into the worn backpack, or null where it already is. */
+  toBackpack: string | null;
   /** The number of the window a bag opens in, asked for only when the player opens it. */
   windowId(): number | null;
   /** Whether something is worn in a slot; absent for what is worn already. */
   isWorn?(slot: number): boolean;
   /** The tile under the player, read when Drop is selected. */
   playerPosition?(): WirePosition;
+  /** The open bags it can go to, asked for when the menu opens. `here`: it lies in this one. `open`: its window is still that bag's. */
+  bags?(): readonly { id: number; name: string; here: boolean; open(): boolean }[];
+  /** Shows a second menu in the place of this one. */
+  show?(menu: CarriedMenu): void;
+}
+export type CarriedMenu = Pick<ActionSheetOptions, 'title' | 'actions' | 'amount'>;
+
+/** How many pieces a move takes: a vial has a number too, for what it holds. */
+export const piecesOf = ({ isStackable }: Pick<CarriedItemOptions, 'isStackable'>, id: number, count: number | undefined): number =>
+  isStackable?.(id) === false ? 1 : Math.max(1, count ?? 1);
+
+/** Puts it into the worn backpack: a move to its slot goes inside. */
+export function takeIntoBackpack(client: GameClient, { position, thingId, stackPos }: ThingRef, count: number): void {
+  sendOf(client)(client.getProtocol().actions.buildMoveThing(position, thingId, stackPos, inventorySlotPosition(PLAYER_BACKPACK_SLOT), count));
 }
 
 function sendOf(client: GameClient): (packet: Parameters<GameClient['send']>[0]) => void {
@@ -48,7 +64,7 @@ export function openCarried(client: GameClient, from: ThingRef, windowId: () => 
 /** The menu of one item in a bag or on the player, for mouse and touch: what is done most often comes first. */
 export function carriedItemMenu(
   client: GameClient, opts: CarriedItemOptions, from: ThingRef, count: number, place: CarriedPlace,
-): { title: string; actions: ActionSheetAction[] } {
+): CarriedMenu {
   const { actions } = client.getProtocol();
   const { position, thingId: id, stackPos } = from;
   const { armUseWith, useOnSelf, armTrade } = opts;
@@ -57,7 +73,8 @@ export function carriedItemMenu(
     isContainer: () => false, needsTarget: () => false, useVerb: () => null, wornIn: () => null, nameOf: () => null, ...opts,
   };
   const send = sendOf(client);
-  const moveTo = (to: WirePosition) => send(actions.buildMoveThing(position, id, stackPos, to, count));
+  const pieces = piecesOf(opts, id, count);
+  const moveTo = (to: WirePosition, amount = pieces) => send(actions.buildMoveThing(position, id, stackPos, to, amount));
 
   const run = {
     use: () => openCarried(client, from, kinds.isContainer(id) ? place.windowId : () => 0),
@@ -79,12 +96,29 @@ export function carriedItemMenu(
     const slot = wornNow();
     if (slot !== null) moveTo(inventorySlotPosition(slot));
   } });
-  // The move goes to the backpack's slot: the server puts the item inside the worn backpack.
-  list.push({ label: place.toBackpack, onSelect: () => moveTo(inventorySlotPosition(PLAYER_BACKPACK_SLOT)) }, ...rare);
+  const bags = place.bags?.() ?? [];
+  const toBags = (amount: () => number): ActionSheetAction[] => bags.filter(bag => !bag.here).map(bag =>
+    ({ label: 'Move to ' + bag.name, onSelect: () => { if (bag.open()) moveTo(containerSlotPosition(bag.id, ANY_SLOT), amount()); } }));
+  const toBackpack = (amount: () => number): ActionSheetAction[] =>
+    place.toBackpack === null ? [] : [{ label: place.toBackpack, onSelect: () => takeIntoBackpack(client, from, amount()) }];
+  list.push(...toBackpack(() => pieces), ...toBags(() => pieces), ...rare);
   if (playerPosition) list.push({ label: 'Drop', onSelect: () => moveTo(playerPosition()) });
+  const { show } = place;
+  if (show && count > 1 && opts.isStackable?.(id)) list.push({ label: 'Only a part…', onSelect: () => {
+    let amount = Math.floor(count / 2);
+    const here = bags.find(bag => bag.here);
+    show({
+      title: itemTitle(kinds, id), amount: { value: amount, max: count - 1, changed: value => { amount = value; } },
+      actions: [
+        ...toBackpack(() => amount), ...toBags(() => amount),
+        ...here ? [{ label: 'A pile of its own, here', onSelect: () => { if (here.open()) moveTo(containerSlotPosition(here.id, ANY_SLOT), amount); } }] : [],
+        ...playerPosition ? [{ label: 'Drop', onSelect: () => moveTo(playerPosition(), amount) }] : [],
+      ],
+    });
+  } });
   if (armTrade) list.push({ label: 'Trade with…', onSelect: () => armTrade(from) });
   if (opts.isRotatable?.(id)) list.push({ label: 'Rotate', onSelect: () => send(actions.buildRotateItem(position, id, stackPos)) });
-  // The "You see …" answer lands in the chat.
+  // The "You see …" answer stands in the middle of the game.
   list.push({ label: 'Look', onSelect: () => send(actions.buildLookAt(position, id, stackPos)) });
   return { title: itemTitle(kinds, id), actions: list };
 }

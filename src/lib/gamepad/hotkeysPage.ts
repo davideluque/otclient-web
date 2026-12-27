@@ -1,4 +1,5 @@
 import { oncePerPress, parseHotkey } from '../hotkey';
+import { hotkeyItemUse } from '../items/hotkeyItems';
 import { keyBadge, type Hint, type PadInputDetail } from '../ui/gamePanel';
 import { namedAction } from './actions';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
@@ -21,7 +22,7 @@ export interface PageOptions {
   pick(edge?: Edge): void;
   directions(): void;
   loot?: { name(): string; open(): void };
-  presets?: { names(): string[]; active(): number; use(index: number): void; next(): void; add(): boolean; edit(): void; without(): readonly string[]; putFirst(slot: number): void; dropFirst(): void };
+  presets?: { names(): string[]; active(): number; use(index: number): void; next(): void; add(): boolean; edit(): void };
   controller?: { holdMs(): number; setHoldMs(ms: number): void; tips(): void; test(returnTo: HTMLElement, holdChanged: () => void): void; trouble(): void };
   change(): void;
   /** The round buttons on the screen are meant, not a controller. */
@@ -162,8 +163,8 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
       const repeats = repeatSlots?.[at] && repeatable(binding);
       const label = spot(placeOf(key), key, String(at), () => !chosen.gesture && chosen.slot === slot,
         () => { chosen.slot = slot; chosen.gesture = null; }, () => options.pick());
-      const { spell, text } = parseHotkey(binding);
-      name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
+      const { spell, text, item } = parseHotkey(binding);
+      name(label, binding, hotkeyName(binding) || 'Empty', wrong ?? ((spell ? spell.words : item ? hotkeyItemUse(item) : text !== undefined ? 'Your words' : '') + (repeats ? ' ↻' : '')));
       label.classList.toggle('empty', !binding);
       label.classList.toggle('low', !!wrong);
       label.setAttribute('aria-label', nameOf(slot) + ': ' + (hotkeyName(binding) || 'Empty') + (repeats ? ' · repeats' : '') + (wrong ? ' · ' + wrong : ''));
@@ -258,14 +259,6 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
         act('Repeat while held', repeat, 'triangle').setAttribute('aria-pressed', String(repeatSlots[index()]));
       }
     }
-    map.querySelector('.pad-without')?.remove();
-    const without = presets?.without() ?? [];
-    if (!gesture && without.length) {
-      const waits = button('pad-without', map, () => { presets!.putFirst(index()); draw(true); });
-      make('small', '', waits, 'Without a button' + (without.length > 1 ? ' (' + without.length + ')' : ''));
-      make('b', '', waits, hotkeyName(without[0]) || without[0]);
-      waits.addEventListener('focus', hint);
-    }
     hint();
   }
   /** The mark is on something else on the page: Square and Triangle must not change the chosen button from there. */
@@ -273,12 +266,10 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     const at = document.activeElement;
     return !!at && el.contains(at) && !at.closest('.pad-card, .pad-spot');
   };
-  const waiting = () => !!document.activeElement?.classList.contains('pad-without');
   const edgeInFocus = () => (document.activeElement as HTMLElement | null)?.dataset.edge as Edge | undefined;
   const onSet = () => !!document.activeElement?.classList.contains('pad-set');
   /** Only what a press does now: a gesture is cleared at its press or its hold. */
   function hint() {
-    if (waiting()) { panel.setHints([[['circle'], 'Back'], [['cross'], 'Put it on ' + nameOf(chosen.slot)], [['square'], 'Delete it']]); return; }
     if (onSet()) { panel.setHints([[['circle'], 'Back'], [['cross'], 'Show this set']]); return; }
     if (tabs?.contains(document.activeElement)) {
       const at = [...tabs.children].indexOf(document.activeElement!);
@@ -296,10 +287,10 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   }
   function about(binding: string): string {
     if (!binding) return 'Nothing on this button yet.';
-    const { spell, text, tag } = parseHotkey(binding), wrong = problem(binding);
+    const { spell, text, tag, item } = parseHotkey(binding), wrong = problem(binding);
     const tooLow = !!spell?.level && wrong === 'Level ' + spell.level;
     const facts = spell ? [spell.words + (tag ? ' "' + tag + '"' : ''), spell.level ? (tooLow ? 'needs level ' : 'level ') + spell.level : '', spell.mana ? spell.mana + ' mana' : '']
-      : [text !== undefined ? 'You say: ' + text : ''];
+      : [item ? hotkeyItemUse(item) : text !== undefined ? 'You say: ' + text : ''];
     return [...facts, wrong && !tooLow ? wrong + '.' : ''].filter(Boolean).join(' · ');
   }
 
@@ -329,7 +320,6 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     const { input } = (event as CustomEvent<PadInputDetail>).detail;
     const inTabs = !!tabs?.contains(document.activeElement);
     if (input === 'r1' && presets) { if (presets.names().length > 1) turnPreset(() => presets.next(), inTabs); }
-    else if (waiting() && input === 'square') { presets!.dropFirst(); draw(true); }
     else if (input === 'square' || input === 'triangle') { if (!elsewhere()) (input === 'square' ? clear : repeat)(); }
     // Only a pointer on the line of hints gets here with these: the shoulders are held, not pressed (runtime.ts).
     else if (input === 'back') el.querySelector<HTMLElement>('[data-pad-back]')?.click();

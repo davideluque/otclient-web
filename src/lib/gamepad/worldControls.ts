@@ -357,12 +357,9 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     if (position) chosen.position.set(position.x * TILE_SIZE, position.y * TILE_SIZE);
     world.onChange?.();
   }
-  const monsterInView = () => world.getAllCreatures().some(creature => isMonster(creature.id) && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature));
-  /** What a press does now is an attack on a new target. */
-  const offersAttack = () => { const next = decide(); return next?.method === 'attack' && next.monsterId !== combat.targetId; };
   /** A press attacks somebody now, or goes on with it. */
   const attacks = () => decide()?.method === 'attack';
   /** A press leads up or down now: nothing else may take it. */
   const climbs = () => decide()?.verb === 'Climb';
-  return {canHear,personMenu,listWith(run: () => boolean) { anybody = run; },monsterInView,offersAttack,attacks,climbs,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
+  return {canHear,personMenu,listWith(run: () => boolean) { anybody = run; },attacks,climbs,release,resumeWith(run: (thing: OpenableThing) => boolean) { resume = run; },moveWith(run: (item: FloorItem) => void) { mover = run; },press,use,options,update,settledFacing,health,inFight,enemyInView,bodies,markBody,destroy() { bodies.destroy(); sheet?.close(); if (!pulse.destroyed) pulse.destroy(); if (!chosen.destroyed) chosen.destroy(); }};
 }

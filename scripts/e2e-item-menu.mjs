@@ -55,7 +55,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
 
     // The 7.6 files have no names, so the menu never offers to use an unknown thing on you.
     await press(cells.nth(1));
-    await offers('Item',['Use with…','Loot','Drop','Trade with…','Look']);
+    await offers('Item',['Use with…','Drop','Trade with…','Look']);
     if (touch) {
       // At the bottom, where the thumb is. Turning the phone does nothing by itself, and the menu still fits.
       const bottom = async () => { const box = await sheet.boundingBox(); return box.y + box.height; };
@@ -73,7 +73,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     // Into the bag, which the server refuses to use within 200 ms of the backpack.
     await page.waitForTimeout(250);
     await press(cells.nth(2));
-    await offers('Bag',['Open','Loot','Drop','Trade with…','Look']);
+    await offers('Bag',['Open','Drop','Trade with…','Look']);
     await choose('Open');
     await expect(cells).toHaveCount(1);
 
@@ -87,7 +87,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     expect([move.readUInt16LE(8), move.readUInt16LE(11), move.readUInt16LE(13)]).toEqual([LOOSE, 0xffff, 6]);
     // Slot 6 of the wire, the left hand.
     await press(page.locator('.inventory-pane .slot').nth(5));
-    await offers('Item',['Unequip → backpack','Use with…','Trade with…','Look']);
+    await offers('Item',['Unequip → backpack','Move to bag','Use with…','Trade with…','Look']);
     await choose('Unequip → backpack');
     await expect(worn).toHaveCount(1);
   });
@@ -123,7 +123,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await press(page.locator('.container-pane .cell.filled').nth(1));
     const sheet = page.locator('.action-sheet');
     await expect(sheet.locator('.title')).toHaveText('Health potion');
-    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Loot','Drop','Trade with…','Look','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(['Use on yourself','Use with…','Drop','Trade with…','Look','Cancel']);
     await press(sheet.getByRole('button',{name:'Use on yourself',exact:true}));
     // The server heard of the potion, on the player's own tile, and no crosshair stays.
     await page.waitForFunction(() => window.jameraChat.manager.speechBubbles.some(bubble => bubble.text.includes('Used 107 at 100, 100, 7.')));

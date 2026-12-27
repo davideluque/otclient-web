@@ -13,6 +13,8 @@ export interface MinimapOptions {
   tileColor(x: number, y: number, z: number): number | null;
   /** Current center (the player). */
   getCenter(): { x: number; y: number; z: number };
+  /** A tap or click on the picture. */
+  onOpen?: () => void;
   /** Called when the corner \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -106,6 +108,12 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   closeBtn.setAttribute('aria-label', 'Close minimap');
   closeBtn.addEventListener('click', () => opts.onClose?.());
   el.appendChild(closeBtn);
+  if (opts.onOpen) {
+    el.style.cursor = 'pointer';
+    el.title = 'Large map';
+    // On the whole of it: the cross in the middle belongs to no element of its own.
+    el.addEventListener('click', event => { if (event.target !== closeBtn) opts.onOpen?.(); });
+  }
   parent.appendChild(el);
 
   // Keep this small putImageData canvas in CPU memory. A GPU-backed 2D canvas

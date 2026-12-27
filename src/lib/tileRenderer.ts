@@ -3,6 +3,7 @@ import { Container, Sprite, Texture, BufferImageSource, Rectangle } from 'pixi.j
 import type { ResolvedTile } from './tileMap';
 import type { AnimationTiming, DatFile, ThingType, FrameGroup } from './dat';
 import { liesFlat, risesUp } from './render/flatThings';
+import { raise } from './render/elevation';
 import { loopingPhaseAt } from './animationPhase';
 import { DatAttr } from './dat';
 import { SPRITE_SIZE } from './spr';
@@ -348,9 +349,6 @@ function hasLaterPhase(spriteIds: ArrayLike<number>, first: number, stride: numb
   return false;
 }
 
-/** Things never stand further up and to the left than this, however high the pile below them. */
-export const MAX_ELEVATION = 24;
-
 export function renderTile(
   tile: ResolvedTile,
   container: Container,
@@ -442,9 +440,6 @@ export function renderTile(
       }
     }
 
-    const itemElevation = thingType.attrs.get(DatAttr.Elevation);
-    if (!onTop && typeof itemElevation === 'number') {
-      elevation = Math.min(elevation + itemElevation, MAX_ELEVATION);
-    }
+    elevation = raise(elevation, thingType);
   }
 }

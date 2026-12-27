@@ -3,6 +3,7 @@ import type { ThingType } from '../dat';
 import type { MapTile } from '../net/common/types';
 import type { FloorTileSource } from './floorVisibility';
 import { tilePositionKey } from '../../constants';
+import { raise } from './elevation';
 
 /**
  * Cascading FullGround occlusion in SCREEN space: a tile is hidden when
@@ -76,7 +77,7 @@ export function buildOcclusionSets(
 
 /**
  * True when every screen cell any of the tile's item sprites paint —
- * anchor plus the up-left extent of >1-tile frames — is covered. The
+ * anchor plus the up-left extent of >1-tile frames and of raised things — is covered. The
  * caller has already verified the anchor cell (sx, sy), so 1×1 items
  * (the vast majority) need no lookup at all and bigger frames skip the
  * anchor.
@@ -87,10 +88,14 @@ function allSpriteCellsCovered(
   covered: Set<number>,
   sx: number, sy: number,
 ): boolean {
+  let elevation = 0;
   for (const item of tile.items) {
-    const frame = datIndex.get(item.id)?.frameGroup;
-    const w = frame?.width ?? 1;
-    const h = frame?.height ?? 1;
+    const type = datIndex.get(item.id);
+    // What stands on something reaches up to 24 pixels further up and to the left.
+    const reach = elevation && !type?.attrs.has(DatAttr.OnTop) ? 1 : 0;
+    elevation = raise(elevation, type);
+    const w = (type?.frameGroup?.width ?? 1) + reach;
+    const h = (type?.frameGroup?.height ?? 1) + reach;
     if (w === 1 && h === 1) continue;
     for (let i = 0; i < w; i++) {
       for (let j = 0; j < h; j++) {

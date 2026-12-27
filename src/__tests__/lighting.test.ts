@@ -107,6 +107,12 @@ describe('gatherLights', () => {
     expect(lights[1]).toMatchObject({ x: 6, y: 5, intensity: 3, color: tibiaColorToHex(215) });
   });
 
+  it('lets a lamp on a table glow where it is drawn', () => {
+    const table = new Map(datIndex).set(202, thing(202, new Map([[DatAttr.Elevation, 16]])));
+    const tm = makeTileMap([{ x: 5, y: 5, serverIds: [102, 100] }]);
+    expect([...gatherLights(tm, table, 0, 0, 10, 10, 7)]).toMatchObject([{ x: 4.5, y: 4.5 }]);
+  });
+
   it('skips non-emitting items and items with zero intensity', () => {
     const zeroIntensityIndex = new Map(datIndex);
     zeroIntensityIndex.set(200, thing(200, new Map([[DatAttr.Light, { intensity: 0, color: 100 }]])));

@@ -23,7 +23,12 @@ const FULL_GROUND = 100; // solid dirt/rock — occludes
 const GROUND = 200;      // walkable ground without FullGround — never occludes
 const STAIRS_2X2 = 300;  // a 64×64 sprite leaning one tile up-left of its anchor
 
+const COUNTER = 400, BOX = 500;
+const counter = makeDatItem(COUNTER, []);
+counter.attrs.set(DatAttr.Elevation, 16);
+
 const datIndex = new Map<number, ThingType>([
+  [COUNTER, counter], [BOX, makeDatItem(BOX, [])],
   [FULL_GROUND, makeDatItem(FULL_GROUND, [DatAttr.Ground, DatAttr.FullGround])],
   [GROUND, makeDatItem(GROUND, [DatAttr.Ground])],
   [STAIRS_2X2, makeDatItem(STAIRS_2X2, [], { w: 2, h: 2 })],
@@ -50,6 +55,15 @@ function makeSource(tiles: MapTile[]): FloorTileSource {
 const CAM_Z = 7;
 
 describe('buildOcclusionSets', () => {
+  it('keeps a box on a counter that reaches out from under the floor above', () => {
+    const hidden = (...cells: [number, number][]) => {
+      const source = makeSource([...cells.map(([x, y]) => tile(x, y, 7, [FULL_GROUND])), tile(4, 4, 8, [COUNTER, BOX])]);
+      return buildOcclusionSets(source, datIndex, 0, 0, 10, 10, [7, 8], CAM_Z).get(8)!.has(tilePositionKey(4, 4));
+    };
+    expect(hidden([5, 5])).toBe(false);
+    expect(hidden([5, 5], [4, 5], [5, 4], [4, 4])).toBe(true);
+  });
+
   it('covers the deeper tile one north-west per level — the same screen cell', () => {
     // FullGround at screen (5,5). Floor 8 world (4,4) and floor 9 world
     // (3,3) render at that same screen cell and are hidden behind it.

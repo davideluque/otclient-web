@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { bindItemDrag, dropPlace, markBagCell, markWornCell } from '../lib/itemDrag';
+import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest';
+import { bindItemDrag, dropPlace, markBagCell, markWornCell, type DragHost } from '../lib/itemDrag';
 import type { CarriedThing } from '../lib/jamera/carriedThings';
 import { containerSlotPosition, inventorySlotPosition } from '../lib/net/common/virtualPosition';
 
 const SWORD = { id: 10 }, HAM = { id: 14, count: 5 };
 const tile = { x: 100, y: 200, z: 7 };
-let under: Element | null, carried: CarriedThing[], move: ReturnType<typeof vi.fn>, stop: () => void;
+let under: Element | null, carried: CarriedThing[], move: Mock<DragHost['move']>, stop: () => void;
 const at = (item: { id: number }, position: CarriedThing['from']['position']): CarriedThing => ({ item, from: { position, thingId: item.id, stackPos: 0 } });
 
 /** A bag with two places, a head, and the game behind them. */
@@ -19,7 +19,7 @@ beforeEach(() => {
   markBagCell(el.first, 2, 0); markBagCell(el.second, 2, 1); markWornCell(el.head, 1);
   document.elementFromPoint = () => under;
   carried = [at(SWORD, containerSlotPosition(2, 0)), at(HAM, containerSlotPosition(2, 1))];
-  move = vi.fn();
+  move = vi.fn<DragHost['move']>();
   stop = bindItemDrag({ carried: () => carried, tileAt: event => event.target === el.game ? tile : null, move });
 });
 afterEach(() => { stop(); vi.runAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); });

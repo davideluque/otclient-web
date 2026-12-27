@@ -104,6 +104,8 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       await openMenu(page);
       for (const name of names) await page.locator('.game-menu-pane').getByRole('button',{name,exact:true}).click();
     };
+    // The hotkeys show no keys while somebody types, and notice within 100 ms that it is over.
+    const typed = () => expect(page.locator('.touch-hotkeys.typing')).toHaveCount(0);
     const fixture = async name => {
       await menu('Chat');
       await page.evaluate(name => {
@@ -111,6 +113,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
         document.querySelector('.full-chat-input-row button').click();
         document.querySelector('.full-chat-close').click();
       }, name);
+      await typed();
     };
     await menu('Battle'); await menu('Character','Skills');
     await compare(page,'game',shot);
@@ -138,6 +141,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       else if (await close.count()) await close.first().click();
       else await page.keyboard.press('Escape');
       await expect(page.locator(selector).first(), name).toBeHidden();
+      await typed();
     }
     await menu('Inventory');
     await expect(page.locator('.inventory-pane')).toBeVisible();

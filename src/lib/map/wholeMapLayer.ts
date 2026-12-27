@@ -32,10 +32,16 @@ interface Floor {
 /** `folder`: where the graphics are, with a slash at the end. */
 export function createWholeMap(folder: string): WholeMap {
   let files: ReadonlyMap<number, string> | null = null;
+  /** One question at a time: an older answer must not take the place of a newer one. */
+  let asking: Promise<boolean> | null = null;
 
   async function find(): Promise<boolean> {
     if (files) return true;
     if (typeof createImageBitmap !== 'function') return false;
+    asking ??= ask().finally(() => { asking = null; });
+    return asking;
+  }
+  async function ask(): Promise<boolean> {
     try {
       const answer = await fetch(folder + WHOLE_MAP, { cache: 'no-cache' });
       if (answer.ok) files = readWholeMap(await answer.json());
@@ -62,6 +68,7 @@ export function createWholeMap(folder: string): WholeMap {
     function drop(): void {
       floor?.request.abort();
       floor?.decoded.forEach(picture => picture.close());
+      floor?.parts.clear(); // A picture still on its way must not hold the whole file.
       floor = null;
     }
     async function start(mine: Floor): Promise<void> {
@@ -103,7 +110,7 @@ export function createWholeMap(folder: string): WholeMap {
     return {
       view(z, keys) {
         wanted = keys;
-        if (floor?.z === z) { void decode(floor); return; }
+        if (floor?.z === z) { trim(floor.decoded); void decode(floor); return; }
         drop();
         floor = { z, request: new AbortController(), parts: new Map(), decoded: new Map(), decoding: false };
         void start(floor);

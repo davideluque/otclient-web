@@ -64,6 +64,15 @@ it('is there only where the host has the files, and asks again until it has', as
   expect(await createWholeMap('/set/').find()).toBe(false);
 });
 
+it('asks for the list of files once at a time, however often the map opens', async () => {
+  const list = later<unknown>(), map = createWholeMap('/set/');
+  files['whole-map.json'] = list.promise;
+  const both = [map.find(), map.find()];
+  list.arrive(index);
+  expect(await Promise.all(both)).toEqual([true, true]);
+  expect(asked).toEqual(['whole-map.json']);
+});
+
 it('gets only the floor in view and decodes only the parts in view', async () => {
   layer = createWholeMap('/set/').open(changed, failed);
   await settle();
@@ -144,6 +153,9 @@ it('keeps a limited number of decoded parts, but always those in view', async ()
   layer.view(7, many);
   await settle();
   expect(decode).toHaveBeenCalledTimes(done); // It does not go round and round.
+  layer.view(7, many.slice(0, 2)); // Closer: nothing new is decoded, and what is too much goes all the same.
+  expect(pictures.filter(picture => !picture.closed)).toHaveLength(MAX_DECODED);
+  expect([shown(0, 7), shown(1, 7)]).toEqual([7, 7]);
 });
 
 it('says once that a floor does not load, and tries again on the next visit', async () => {

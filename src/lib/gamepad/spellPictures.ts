@@ -22,6 +22,9 @@ const inks: Record<Element, [string, string]> = {
 };
 const elementWords: Record<string, Element> = { flam: 'fire', frigo: 'ice', tera: 'earth', pox: 'earth', vis: 'energy', mort: 'death', san: 'holy' };
 
+/** The words for a vocation, and the colour it gets. */
+const vocationWords: Record<string, Element> = { eq: 'physical', ico: 'physical', sac: 'holy', san: 'holy', dru: 'ice', ven: 'energy', tio: 'earth', mon: 'earth' };
+
 const both = (...shapes: Shape[]): Shape => (x, y) => Math.max(...shapes.map(shape => shape(x, y)));
 const scaled = (shape: Shape, by: number): Shape => (x, y) => shape(MID + (x - MID) / by, MID + (y - MID) / by) * by;
 
@@ -45,34 +48,51 @@ const house: Sign = { main: all(line(9.5, 17.5, MID, 10, 1.6), line(MID, 10, 27.
 const paw = all(dot(MID, 22.5, 5), dot(11, 16, 2.5), dot(15.8, 11, 2.5), dot(21.2, 11, 2.5), dot(26, 16, 2.5));
 const bubble: Sign = { main: all(box(MID, 16, 11, 7.5), box(13, 25.5, 2.5, 3)), over: all(line(MID, 11.5, MID, 16, 1.1), dot(MID, 20, 1.3)), overLight: '#26345c', overDark: '#26345c' };
 
+/** What stands around a sign: a ring for an area, an arc for a wave, a floor for what lies on the ground, two walls for a wall, dots for the stronger ones. */
+function around(has: (word: string) => boolean, onGround: boolean): Shape[] {
+  const wall = has('grav') && has('mas'), marks: Shape[] = [];
+  if (wall) marks.push(box(4, MID, 1, 9), box(33, MID, 1, 9));
+  else if (has('mas')) marks.push(ring(MID, MID, 15.5, .9));
+  else if (has('hur') || has('ulus')) marks.push((x, y) => Math.max(ring(13, MID, 17.5, 1.1)(x, y), 25 - x));
+  // The dots stand below the sign, or in the corners outside a ring.
+  const below = has('max') ? [13.5, MID, 23.5] : has('gran') || has('amp') ? [16, 21] : has('med') ? [10, 27] : has('infir') || has('min') || has('dis') ? [MID] : [];
+  if (has('mas') && !wall) marks.push(...[[5, 5], [32, 5], [5, 32]].slice(0, below.length).map(([x, y]) => dot(x, y, 1.6)));
+  else marks.push(...below.map(x => dot(x, 33.5, 1.3)));
+  if (onGround) marks.push(box(MID, 33.5, 9, .9));
+  return marks;
+}
+
 function signOf({ words, group }: SpellDef): [Sign, Tint] {
   const said = words.split(' '), has = (word: string) => said.includes(word);
+  const vocation = said.map(word => vocationWords[word]).filter(Boolean).pop();
   const element = said.map(word => elementWords[word]).filter(Boolean).pop() ?? 'physical', drawn = shapes[element];
   if (group === 'conjure') {
-    if (has('res')) return [{ main: paw }, tints.support];
-    if (has('con')) return [{ main: spear }, tints[element]];
+    if (has('res')) return [{ main: paw }, tints[vocation ?? 'support']];
+    if (has('con')) return [{ main: all(spear, ...around(has, false)) }, tints[element]];
     const [overLight, overDark] = inks[element];
-    return [{ main: box(MID, MID, 8.5, 11), over: words === 'adori blank' ? undefined : scaled(drawn.main, .62), overLight, overDark }, tints[element]];
+    return [{ main: all(box(MID, MID, 8.5, 11), ...around(has, said[0] === 'adevo')), over: words === 'adori blank' ? undefined : scaled(drawn.main, .62), overLight, overDark }, tints[element]];
   }
-  if (group === 'healing') return [{ main: has('mas') || said[0] === 'utura' ? all(scaled(cross, .8), ring(MID, MID, 12.5, 1)) : cross }, said[0] === 'exana' ? tints[element] : tints.healing];
+  if (group === 'healing') {
+    const sign = has('sio') ? people : said[0] === 'utura' ? all(scaled(cross, .8), ring(MID, MID, 12.5, 1)) : cross;
+    return [{ main: all(sign, ...around(has, false)) }, said[0] === 'exana' ? tints[element] : tints[vocation ?? 'healing']];
+  }
   if (group === 'support') {
     if (/^al/.test(words)) return [house, tints.support];
     if (has('sio') || has('other')) return [{ main: people }, tints.support];
     if (has('vid') || said[0] === 'exiva') return [eye, tints.support];
-    if (said[0] === 'uteta') return [shapes.holy, tints.support];
-    return [{ main: said[0] === 'utamo' || has('res') ? shield : upward }, tints.support];
+    if (said[0] === 'uteta') return [{ ...drawn, main: all(scaled(drawn.main, .8), ring(MID, MID, 14, 1)) }, tints[vocation ?? element]];
+    return [{ main: all(said[0] === 'utamo' || has('res') ? shield : upward, ...around(has, false)) }, tints[vocation ?? 'support']];
   }
   const sign = has('pug') || has('nia') ? { main: fist } : has('con') || has('sonu') ? { main: spear } : drawn;
-  // A ring for an area, an arc for a wave, and dots for the stronger ones.
-  const more: Shape | null = has('mas') ? ring(MID, MID, 15.5, .9) : has('hur') || has('ulus') ? (x, y) => Math.max(ring(13, MID, 17.5, 1.1)(x, y), 25 - x)
-    : has('max') ? all(dot(13.5, 33, 1.3), dot(MID, 33, 1.3), dot(23.5, 33, 1.3)) : has('gran') || has('amp') ? all(dot(16, 33, 1.3), dot(21, 33, 1.3)) : null;
-  return [more ? { ...sign, main: all(sign.main, more) } : sign, tints[element]];
+  // "utori" stays on the monster for a while, like what lies on the ground.
+  return [{ ...sign, main: all(sign.main, ...around(has, said[0] === 'utori')) }, tints[element]];
 }
 
 const drawn = new Map<string, string>();
 const once = (id: string, draw: () => string): string => {
   let url = drawn.get(id);
-  if (url === undefined) drawn.set(id, url = draw());
+  // A browser without room for a canvas now may have it later.
+  if (!url && (url = draw())) drawn.set(id, url);
   return url;
 };
 export const paintedSpellUrl = (spell: SpellDef): string => once(spell.group + spell.words, () => paint(...signOf(spell)));

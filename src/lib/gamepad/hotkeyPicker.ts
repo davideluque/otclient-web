@@ -65,9 +65,12 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
     const { words, name, parameter } = spell;
     const icon = document.createElement('span');
     icon.className = 'pad-choice-icon';
-    const image = icon.appendChild(document.createElement('img'));
-    image.src = spellIconUrl(spell) ?? paintedSpellUrl(spell);
-    image.alt = '';
+    const url = spellIconUrl(spell) ?? paintedSpellUrl(spell);
+    if (url) {
+      const image = icon.appendChild(document.createElement('img'));
+      image.src = url;
+      image.alt = '';
+    } else icon.textContent = '•';
     const missing = whyNot(words, null, owner?.level() ?? null);
     const detail = [words, missing ?? '', spell.mana ? spell.mana + ' mana' : ''].filter(Boolean).join(' · ');
     const button = choice(name, detail, words, () => {

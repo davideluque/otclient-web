@@ -295,9 +295,9 @@ While somebody types, or a window is open, every key belongs to that. The number
 | 1–6 | Your hotkeys, as on the round buttons (F1–F6 too) | The numbers lie beside WASD, so the left hand walks and heals. F1 to F6 are further away, but everybody knows them from the original game, and they are the same six. A number in the chat is only a number: whether one types or plays is always to be seen. | 2026-11-28, #430: F1 to F6 cast the hotkeys<br>2026-12-27, #1045: 1 to 6 as well, in the order of the round buttons: healing, attack, light |
 | Shift + 1–6 | The hotkeys of the second set | Six more without turning to another set. Not with Ctrl, Cmd or Alt, because browsers change their tabs with those and a number. | 2026-12-27, #1045: The second set |
 | Q | Next set of hotkeys | Beside W, and in no other use. Pressed by accident it changes nothing for somebody with only one filled set. Everybody else sees at once which set is on. | 2026-12-27, #1045: The next set |
-| E | Attack the next monster | Beside W, as Q is on the other side: changing the target is the most urgent thing after a hotkey, and the left hand stays where it walks. | 2026-12-27, #1067: The next monster |
-| I | Inventory | The first letter, as in most games. Away from the walking keys, because nobody needs it in a hurry. The same key closes it. | 2026-12-27, #1067: Opens and closes the inventory |
-| M | Large map | The first letter, as in most games. Inside the map the same key sets a marker. | 2026-12-27, #1067: Opens the large map |
+| E | Attack the next monster | Beside W, as Q is on the other side: changing the target is the most urgent thing after a hotkey, and the left hand stays where it walks. | 2026-12-27, #1070: The next monster |
+| I | Inventory | The first letter, as in most games. Away from the walking keys, because nobody needs it in a hurry. The same key closes it. | 2026-12-27, #1070: Opens and closes the inventory |
+| M | Large map | The first letter, as in most games. Inside the map the same key sets a marker. | 2026-12-27, #1070: Opens the large map |
 | Enter | Open chat | As in the original game and nearly every other one. | 2026-11-28, #430: Opens the chat |
 | Esc | Stop attacking, following and walking | It closes an open window first, and only without one it stops everything. | 2026-12-10, #643: Stops everything<br>2026-12-13, #663: Closing a window with it no longer stops the attack |
 | F10 | Show controls | F11 and F12 belong to the browser, F1 to F6 are hotkeys. | 2026-11-28, #430: Shows all keys |

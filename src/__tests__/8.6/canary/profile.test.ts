@@ -68,8 +68,9 @@ describe('the Canary profile', () => {
     expect(said('saved fight 1790000000007')).toEqual({ kind: 'saved', name: 'fight', number: 1790000000007 });
     expect([said('refused fight wait'), said('refused fight size')]).toEqual([{ kind: 'refused', name: 'fight', wait: true }, { kind: 'refused', name: 'fight', wait: false }]);
     expect([said('end 4'), said('vocation 9'), said('end 77')]).toEqual([{ kind: 'end', vocation: 'knight' }, { kind: 'vocation', vocation: 'monk' }, { kind: 'end', vocation: undefined }]);
+    expect(said('food 300')).toEqual({ kind: 'food', seconds: 300 });
     // Something newer, a broken number, and a message that is not for the store.
-    expect([said('food 300'), said(''), said('saved fight x'), said('end 4', 71)]).toEqual([null, null, null, null]);
+    expect([said('drink 300'), said(''), said('saved fight x'), said('end 4', 71)]).toEqual([null, null, null, null]);
   });
 
   it('knows who hit the player, also with a critical hit', () => {

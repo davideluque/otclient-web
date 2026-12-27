@@ -27,7 +27,7 @@ function numbers(seed: number): () => number {
  * Piles of the same gold, each of another size: the server knows a wrong one only by its size. It moves what lies in the place
  * that it is told, and says so in two packets, like a real one: first what left, then what came.
  */
-function start(random = () => 0) {
+function start(random = () => 0, eats = false) {
   const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), onLost = vi.fn(), used: number[] = [];
   const body = [40, 41, 42, 43, 44, 45], pack = [50, 51, 52], floor: number[] = [], wrong: string[] = [];
   let packets = 0, bodyOpen = true;
@@ -44,7 +44,11 @@ function start(random = () => 0) {
         // Up from the body: another bag comes under its number, with one pile in it.
         if (p[0] === 0x88) { bodyOpen = false; tell(0x6e, p[1], BAG & 255, BAG >> 8, 1, 0, 65, 20, 0, 1, GOLD & 255, GOLD >> 8, 99); return; }
         if (!(p[3] & 0x0f) && !bodyOpen) { wrong.push('something from the body that is closed'); return; }
-        if (p[0] === 0x82) { used.push((p[3] & 0x0f ? pack : body)[p[5]]); return; }
+        if (p[0] === 0x82) {
+          used.push((p[3] & 0x0f ? pack : body)[p[5]]);
+          if (eats) { pack.splice(p[5], 1); tell(0x72, 1, p[5]); }
+          return;
+        }
         const window = p[3] & 0x0f, slot = p[5], list = window ? pack : body, amount = p[14], there = list[slot];
         if (there !== amount) { wrong.push(`${amount} meant, ${there} in place ${slot} of window ${window}`); return; }
         list.splice(slot, 1);
@@ -133,4 +137,24 @@ it('uses the pile that was meant: at once, after the move under way, or not at a
   vi.advanceTimersByTime(1000);
   expect(used).toEqual([51, 51]);
   expect(onLost).toHaveBeenCalledOnce();
+});
+
+it('a move right after a use waits until the use has emptied its pile', () => {
+  const game = start(undefined, true);
+  game.choose(50, 'Use');
+  game.choose(51, 'Drop');
+  vi.advanceTimersByTime(3000);
+  expect([game.used, game.wrong, game.floor, game.pack]).toEqual([[50], [], [51], [52]]);
+});
+
+it('a move after a use that changes nothing waits half a second, and a second use does not wait', () => {
+  const game = start();
+  game.choose(50, 'Use');
+  game.choose(50, 'Use');
+  expect(game.packets()).toBe(2);
+  game.choose(51, 'Drop');
+  vi.advanceTimersByTime(400);
+  expect(game.packets()).toBe(2);
+  vi.advanceTimersByTime(3000);
+  expect([game.wrong, game.floor]).toEqual([[], [51]]);
 });

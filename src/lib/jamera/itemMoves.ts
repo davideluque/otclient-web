@@ -9,6 +9,8 @@ import type { ThingRef } from './interactions';
 const ANSWER_MS = 8000;
 /** The server first says what left a place, then what came to another one: only after both the places are certain. */
 const SETTLE_MS = 20;
+/** A use can empty a pile, and then the others move up. Nothing says so when it did not, so a move waits this long at most. */
+const USE_MS = 500;
 
 /** Sends the move from where the thing lies now. False when it cannot go, or the packet did not leave. */
 export type SendMove = (from: ThingRef) => boolean;
@@ -16,7 +18,7 @@ export type SendMove = (from: ThingRef) => boolean;
 export interface ItemMoves {
   /** One that is on its way already is not moved twice. */
   move(item: Readonly<MapTileItem>, send: SendMove): void;
-  /** Any other use of the thing: at once, or after what is under way, from where it lies then. Nothing waits for it. */
+  /** Any other use of the thing: at once, or after what is under way, from where it lies then. A move after it waits a moment. */
   use(item: Readonly<MapTileItem>, run: (from: ThingRef) => void): void;
   /** Something changed in a bag or on the player. */
   follow(): void;
@@ -39,9 +41,12 @@ export function createItemMoves(
   let underWay: Readonly<MapTileItem> | null = null;
   /** Runs until the answer, and after it until the next one may go. */
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** A move does not go before this: the last use may still change something. */
+  let settled = 0;
   const stop = (): void => {
     waiting = [];
     underWay = null;
+    settled = 0;
     clearTimeout(timer);
     timer = undefined;
   };
@@ -54,7 +59,12 @@ export function createItemMoves(
     timer = undefined;
     let failed = false;
     while (waiting.length && !underWay) {
-      const { item, send, answered } = waiting[0], from = placeOf(item);
+      const { item, send, answered } = waiting[0], early = settled - performance.now();
+      if (answered && early > 0) {
+        timer = setTimeout(next, early);
+        break;
+      }
+      const from = placeOf(item);
       let sent = false;
       try { sent = from !== null && send(from); } catch (e) {
         debugConsole?.warn('[jamera] item move failed:', e instanceof Error ? e.message : e);
@@ -77,8 +87,9 @@ export function createItemMoves(
     move(item, send) {
       if (!waiting.some(one => one.answered && one.item === item)) add({ item, send, answered: true });
     },
-    use(item, run) { add({ item, send: from => { run(from); return true; }, answered: false }); },
+    use(item, run) { add({ item, send: from => { run(from); settled = performance.now() + USE_MS; return true; }, answered: false }); },
     follow() {
+      settled = Math.min(settled, performance.now() + SETTLE_MS);
       if (!underWay || isThere(underWay)) return;
       underWay = null;
       waiting.shift();

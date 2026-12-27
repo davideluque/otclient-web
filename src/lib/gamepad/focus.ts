@@ -3,19 +3,11 @@ import { keepInView, onPadChange, showHints, watchFade, type Hint, type PadInput
 import { markSyntheticBack } from '../syntheticBack';
 import { buttonName, onFamilyChange } from './buttonNames';
 import { textEntry } from './textKeyboard';
+import { dialogs, topSurface, visible } from '../ui/openWindows';
 
-const dialogs = [
-  'dialog[open]', '[data-pad-dialog]', '[role="dialog"]',
-  '.settings-pane', '.changelog-pane', '.vip-list', '.spell-customizer', '.death-dialog',
-  '.action-sheet-backdrop', '.full-chat',
-  '.text-window', '.shop-pane', '.trade-pane',
-].join(',');
+export { topSurface };
 const selectable = 'button:enabled,input:enabled,textarea:enabled,select:enabled,[tabindex="0"]';
-function visible(el: HTMLElement): boolean {
-  return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-}
 const surfaces = dialogs + ',.jamera-login,.game-menu-pane';
-const openSurfaces = dialogs + ',.jamera-login:not([hidden]),.game-menu-pane.open';
 export function observeSurfaces(changed: () => void) {
   const roots = new Set<Element>(document.querySelectorAll(surfaces));
   function discover(node: Node) {
@@ -52,20 +44,6 @@ export function observeSurfaces(changed: () => void) {
   });
   observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden','role','open','data-pad-dialog']});
   return observer;
-}
-
-export function topSurface(): HTMLElement | null {
-  let best: HTMLElement | null = null;
-  let height = -Infinity;
-  for (const el of document.querySelectorAll<HTMLElement>(openSurfaces)) {
-    if (!visible(el)) continue;
-    let node: HTMLElement | null = el;
-    let z = 0;
-    while (node && !z) { z = Number.parseInt(getComputedStyle(node).zIndex) || 0; node = node.parentElement; }
-    if (el.matches('dialog[open]')) z = Infinity; // Native modal dialogs occupy the browser's top layer.
-    if (z >= height) { height = z; best = el; }
-  }
-  return best;
 }
 
 /** Directional search in CSS pixels. Prefer the same row/column where possible. */

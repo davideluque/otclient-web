@@ -30,6 +30,8 @@ export const StatusIcon = {
   Bleeding: 1 << 15,
   /** Not from the server: the player can hit players who did nothing. */
   SecureOff: 1 << 16,
+  /** The client's own: a server that tells how long the food lasts sends no icon for it (#954). */
+  Hungry: 1 << 17,
 } as const;
 
 /** How long a new condition shows its name before only the icon stays. */
@@ -72,6 +74,8 @@ const CHIPS: ReadonlyArray<{ bit: number; color: string; name: string; title?: s
   { bit: StatusIcon.Dazzled, name: 'Dazzled', color: '#ffe27a', icon: [{ d: 'M12 7.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9z' }, { d: 'M12 1.500v3M12 19.500v3M1.500 12h3M19.500 12h3M4.600 4.600l2.100 2.100M17.300 17.300l2.100 2.100M19.400 4.600l-2.100 2.100M6.700 17.300l-2.100 2.100', line: 2 }] },
   { bit: StatusIcon.Cursed, name: 'Cursed', color: '#b79ad6', icon: [{ d: 'M12 2.500a7.500 7.500 0 0 0-7.500 7.500v11.500l2.500-2 2.500 2 2.500-2 2.500 2 2.500-2 2.500 2V10A7.500 7.500 0 0 0 12 2.500zM9 9a1.600 1.600 0 1 1 0 3.200A1.600 1.600 0 0 1 9 9zm6 0a1.600 1.600 0 1 1 0 3.200A1.600 1.600 0 0 1 15 9z', evenOdd: true }] },
   { bit: StatusIcon.Strengthened, name: 'Strengthened', color: '#a7e07a', icon: [{ d: 'M12 21V5M5 11.500l7-7 7 7', line: 3 }] },
+  { bit: StatusIcon.Hungry, name: 'Hungry', title: 'Hungry: eat something', color: '#e8b27a',
+    icon: [{ d: 'M7 2v6.500M4 2v5.500a3 3 0 0 0 6 0V2M7 10.500V22M17 13V22', line: LINE }, { d: 'M16 2c3 1.500 4 5 4 8.500V14h-5V3z' }] },
 ];
 
 export interface StatusBarHandle {

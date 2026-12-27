@@ -3,8 +3,10 @@ import { gestureFrame, defaultGestures, pollGesture } from '../lib/gamepad/gestu
 import { DEFAULT_HOLD_MS, RING_MS } from '../lib/holdTime';
 import type { Snapshot, Button } from '../lib/gamepad/mapping';
 
-function driver(classic = false) {
-  const bindings = defaultGestures(classic);
+/** `picks`: a player who put the next target on R3 and stop on L3, without a hold. */
+function driver(picks = false) {
+  const bindings = defaultGestures();
+  if (picks) Object.assign(bindings, { r3: { press: 'action:next', hold: '' }, l3: { press: 'action:stop', hold: '' } });
   let state: ReturnType<typeof gestureFrame> | undefined;
   function frame(time: number, pressed: Button[] = [], right: Snapshot['right'] = [0,0], enabled = true) {
     state = gestureFrame(state, {pressed:new Set(pressed), left:[0,0], right}, enabled, bindings, time);
@@ -45,7 +47,7 @@ it('cancels an armed hold across a menu change, modifier change or disconnect', 
   expect(reconnected(800)).toEqual([]);
 });
 
-it('classic sticks select and stop immediately on their previous physical buttons', () => {
+it('sticks without a hold select and stop immediately', () => {
   const {frame} = driver(true);
   expect(frame(0,['r3'])).toEqual(['action:next']);
   expect(frame(60,['r3'])).toEqual([]);
@@ -77,8 +79,8 @@ it('supports the optional touchpad and L1 chords without an extra unmodified pre
 });
 
 it('opens the inventory with a short touchpad press and the map by holding it', () => {
-  for (const classic of [false,true]) {
-    const {frame} = driver(classic);
+  for (const picks of [false,true]) {
+    const {frame} = driver(picks);
     expect(frame(0,['touchpad'])).toEqual([]);
     expect(frame(100)).toEqual(['action:inventory']);
     frame(200,['touchpad']);
@@ -87,7 +89,7 @@ it('opens the inventory with a short touchpad press and the map by holding it', 
   }
 });
 
-it('The R3-picks-the-target layout preserves targeting on modifier layers and stop wins simultaneous stick clicks', () => {
+it('the next target on R3 works in every set, and stop wins simultaneous stick clicks', () => {
   const {frame}=driver(true);
   expect(frame(10,['l1','r3'])).toEqual(['action:next']);
   frame(20);

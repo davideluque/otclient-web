@@ -1,6 +1,6 @@
 import { createSoundOutput } from '../jamera/soundOutput';
 import type { WirePosition } from '../net/common/types';
-import { strengthOf } from './loudness';
+import { strengthOf } from '../loudness';
 import { fade, moodAt, watchMood, type Mood, type Zone } from './music';
 
 /** The fade takes two seconds, and the timer that starts it looks four times a second. */

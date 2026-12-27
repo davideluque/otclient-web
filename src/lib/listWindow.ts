@@ -4,13 +4,15 @@ const KEYS: Readonly<Record<string, PadInput>> = {
   ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', Enter: 'activate', ' ': 'activate', Escape: 'back',
 };
 
-export interface ListWindowRow { label: string; /** Small text at the right end. */ note?: string }
+export interface ListWindowRow { label: string; /** Small text at the right end. */ note?: string; /** The address of a small one, before the label. */ picture?: string }
 export interface ListWindowButton { label: string; press: () => void }
 
 /** A window with a text, rows to choose from, parts to read, and buttons. Every part but the title may be absent. */
 export interface ListWindowContent {
   title: string;
   text?: string;
+  /** Fills the text itself, for pictures and buttons in it. Called again when the player takes another controller or none. */
+  write?: (el: HTMLElement) => void;
   rows?: readonly ListWindowRow[];
   selected?: number;
   sections?: ReadonlyArray<{ title: string; text: string }>;
@@ -39,6 +41,9 @@ function ensureStyles(): void {
     .list-window .text { flex: none; max-height: calc(260*var(--gp-u)); padding: calc(10*var(--gp-u)) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .list-window .gp-row { height: auto; min-height: calc(48*var(--gp-u)); padding: calc(6*var(--gp-u)) calc(12*var(--gp-u)); }
     .list-window .gp-label { white-space: normal; }
+    .list-window .gp-row img { flex: none; width: calc(40*var(--gp-u)); height: calc(40*var(--gp-u)); margin: calc(-4*var(--gp-u)) calc(12*var(--gp-u)) calc(-4*var(--gp-u)) 0; }
+    .list-window .text > img { float: left; width: calc(130*var(--gp-u)); margin: 0 calc(16*var(--gp-u)) calc(6*var(--gp-u)) 0; }
+    .list-window .text::after { content: ''; display: block; clear: both; }
     .list-window .gp-row .gp-soft { margin-left: calc(12*var(--gp-u)); }
     .list-window h3 { margin: calc(12*var(--gp-u)) 0 0; color: var(--gp-gold); font-size: 1em; }
     .list-window .gp-list p { margin: calc(2*var(--gp-u)) 0 calc(10*var(--gp-u)); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -75,8 +80,11 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   close.addEventListener('click', content.back);
   head.append(element('h2', 'gp-title', content.title), close);
   card.append(head);
-  if (content.text) {
+  let write = (): void => {};
+  if (content.text || content.write) {
     const text = element('div', 'text gp-list', content.text);
+    write = () => content.write?.(text);
+    write();
     text.dataset.padScroll = 'stick'; // The d-pad goes through the rows.
     card.append(text);
   }
@@ -88,6 +96,11 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
   const rowEls = rows.map((row, i) => {
     const line = element('div', 'gp-row');
     line.setAttribute('role', 'option');
+    if (row.picture) {
+      const picture = line.appendChild(document.createElement('img'));
+      picture.src = row.picture;
+      picture.alt = '';
+    }
     line.append(element('span', 'gp-label', row.label));
     if (row.note) line.append(element('span', 'gp-soft', row.note));
     line.addEventListener('click', () => { select(i); if (!buttons.length) content.open?.(i); });
@@ -165,7 +178,7 @@ export function openListWindow(content: ListWindowContent, buttonName: () => Pan
 
   parent.append(el);
   const stops = [...card.querySelectorAll<HTMLElement>('.gp-list')].map(list => watchFade(list));
-  stops.push(onPadChange(drawHints));
+  stops.push(onPadChange(() => { write(); drawHints(); }));
   select(selected);
   mark(marked);
   el.focus({ preventScroll: true });

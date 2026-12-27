@@ -1,6 +1,6 @@
 import type { WirePosition } from '../net/common/types';
 import type { Explained, ExplainedSettingsEntry, SettingsFact, SettingsSlider, SettingsToggle } from '../settingsPane';
-import { percentOf } from '../audio/loudness';
+import { percentOf } from '../loudness';
 import { createSoundOutput, volumeKnown } from './soundOutput';
 import { hidePopup, showPopup } from '../ui/popup';
 import type { startMusic } from '../audio/player';

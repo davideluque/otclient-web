@@ -35,9 +35,9 @@ export function loadBindings(who?: string): string[] {
 }
 /** From this level on a character can have a vocation, and then the spells of a beginner stop working. */
 export const VOCATION_LEVEL = 8;
-/** The first hotkeys: ✕ heals, □ attacks, △ makes light, for every vocation on the same button (#909, #965), and two zoom the small map. */
-export function firstBindings({ healing, attack, light = '' }: FirstSpells): string[] {
-  const words: Partial<Record<Button, string>> = { cross: healing, square: attack, triangle: light };
+/** The first hotkeys: ✕ heals, □ attacks, △ makes light, ○ drinks a potion, for every vocation on the same button (#909, #965), and two zoom the small map. */
+export function firstBindings({ healing, attack, light = '', drink = '' }: FirstSpells): string[] {
+  const words: Partial<Record<Button, string>> = { cross: healing, square: attack, triangle: light, circle: drink };
   return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => words[slots[i]] ?? minimapZoom(i));
 }
 export function hasPresets(who: string): boolean {

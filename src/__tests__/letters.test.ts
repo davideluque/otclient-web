@@ -53,6 +53,17 @@ describe('letters kept with the character', () => {
     expect(tv.kept.read()).toEqual(text);
   });
 
+  it('leave the screen when the server says late that they were read on another device', () => {
+    const tv = browser();
+    tv.read(letter('welcome'), 'pad');
+    const phone = browser(), postman = createPostman(phone);
+    const look = (now: number) => postman.look({ now, way: 'pad', buttons: all, facts: calm, free: () => true })?.id ?? null;
+    look(0);
+    expect(look(QUIET_MS)).toBe('welcome');
+    over(tv, phone);
+    expect(look(QUIET_MS + 250)).toBeNull();
+  });
+
   it('stay unread everywhere after "show them again"', () => {
     vi.useFakeTimers();
     const phone = browser(), tv = browser();

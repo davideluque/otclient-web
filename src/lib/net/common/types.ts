@@ -41,6 +41,8 @@ export interface CreatureMarkers {
    * one reason why (the real client blinks that shield).
    */
   sharedExp?: 'Active' | 'Inactive' | 'Ineligible';
+  /** In the player's own guild; 8.x only. Said when the creature comes into view. */
+  guildmate?: boolean;
 }
 
 export interface CreatureMarkerUpdate {

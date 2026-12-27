@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
 import type { GameWorld } from '../lib/GameWorld';
-import { CombatTextRenderer, TEXT_RISE_PX, textJitterPx, textMotionAt, textSide } from '../lib/jamera/combatText';
+import { CombatTextRenderer, TEXT_RISE_PX, textMotionAt, textPlace, type View } from '../lib/jamera/combatText';
 import { missilePattern, shotProgressAt } from '../lib/render/effects';
 import { ANIMATED_TEXT_TTL_MS, DISTANCE_SHOT_TTL_MS } from '../lib/GameWorld';
 
@@ -13,24 +13,6 @@ vi.mock('../lib/render/worldText', async (original) => {
     text.addChild(new Graphics().rect(0, 0, 20, 16).fill(0xffffff));
     return text;
   } };
-});
-
-describe('textJitterPx', () => {
-  it('is deterministic for a given start stamp', () => {
-    expect(textJitterPx(5000)).toBe(textJitterPx(5000));
-  });
-
-  it('stays within ±6 px', () => {
-    for (let startedAt = 0; startedAt < 40; startedAt += 1.7) {
-      const j = textJitterPx(startedAt);
-      expect(j).toBeGreaterThanOrEqual(-6);
-      expect(j).toBeLessThanOrEqual(6);
-    }
-  });
-
-  it('spreads nearby stamps apart', () => {
-    expect(textJitterPx(5000)).not.toBe(textJitterPx(5003));
-  });
 });
 
 describe('textMotionAt', () => {
@@ -54,35 +36,30 @@ describe('textMotionAt', () => {
   });
 });
 
-describe('textSide', () => {
+describe('the side of a number', () => {
   // A creature on tile (10, 10), its number 20 by 16 px; names are 11 px high.
   const centerX = 10.5 * 32, tileY = 10 * 32;
   const name = (tileX: number, tileYy: number, width: number) =>
     ({ x: (tileX + 0.5) * 32 - width / 2, y: tileYy * 32 - 26, width, height: 16 });
 
   it('is the right side, where even a very long name above stays free', () => {
-    expect(textSide(centerX, tileY, 16, 20, 16, [name(10, 10, 160)])).toBe(1);
+    expect(textPlace(centerX, tileY, 20, 16, [name(10, 10, 160)]).side).toBe(1);
   });
 
   it('is the left side when a name stands on the right', () => {
-    expect(textSide(centerX, tileY, 16, 20, 16, [name(10, 10, 40), name(11, 11, 40)])).toBe(-1);
-    expect(textSide(centerX, tileY, 16, 20, 16, [name(9, 11, 40)])).toBe(1);
+    expect(textPlace(centerX, tileY, 20, 16, [name(10, 10, 40), name(11, 11, 40)]).side).toBe(-1);
+    expect(textPlace(centerX, tileY, 20, 16, [name(9, 11, 40)]).side).toBe(1);
   });
 });
 
-describe('textSide at the edges', () => {
+describe('the side of a number at the edges', () => {
   const centerX = 10.5 * 32, tileY = 10 * 32;
   it('points inwards where the other side would leave the picture', () => {
-    const all = { left: 0, right: 11 * 32 };
-    expect(textSide(centerX, tileY, 16, 20, 16, [], all)).toBe(-1);
-    expect(textSide(centerX, tileY, 16, 20, 16, [], { left: 10 * 32, right: 20 * 32 })).toBe(1);
+    const all = { left: 0, right: 11 * 32, bottom: Infinity };
+    expect(textPlace(centerX, tileY, 20, 16, [], [], 0, all).side).toBe(-1);
+    expect(textPlace(centerX, tileY, 20, 16, [], [], 0, { left: 10 * 32, right: 20 * 32, bottom: Infinity }).side).toBe(1);
     // Even next to a name: a number out of the picture says nothing.
-    expect(textSide(centerX, tileY, 16, 20, 16, [{ x: 9 * 32, y: tileY, width: 30, height: 16 }], all)).toBe(-1);
-  });
-  it('counts the outward jitter', () => {
-    const near = [{ x: 11 * 32 + 23, y: tileY, width: 30, height: 16 }];
-    expect(textSide(centerX, tileY, 16, 20, 16, near)).toBe(1);
-    expect(textSide(centerX, tileY, 22, 20, 16, near)).toBe(-1);
+    expect(textPlace(centerX, tileY, 20, 16, [{ x: 9 * 32, y: tileY, width: 30, height: 16 }], [], 0, all).side).toBe(-1);
   });
 });
 
@@ -98,6 +75,81 @@ describe('CombatTextRenderer', () => {
     const drawn = texts.getContainer().children;
     expect(drawn).toHaveLength(3);
     for (const text of drawn) expect(text.x).toBeLessThan(10 * 32 + 1);
+  });
+});
+
+describe('numbers that are there together (#1056)', () => {
+  interface Hit { x?: number; y?: number; at: number; text?: string }
+  /** Draws the hits every 20 ms, and gives their boxes in each picture; a number is 20 by 16 pixels here. */
+  function pictures(hits: Hit[], view?: View) {
+    const entries = hits.map(({ x = 10, y = 10, at, text = '25' }) => ({ x, y, z: 7, color: 180, text, startedAt: 1000 + at }));
+    const world = { playerZ: 7, animatedTexts: [] as typeof entries }, texts = new CombatTextRenderer();
+    const all: { id: number; left: number; bottom: number }[][] = [];
+    for (let now = 1000; now < 1000 + ANIMATED_TEXT_TTL_MS + Math.max(...hits.map(hit => hit.at)); now += 20) {
+      world.animatedTexts = entries.filter(entry => entry.startedAt <= now && now < entry.startedAt + ANIMATED_TEXT_TTL_MS);
+      texts.update(world as unknown as GameWorld, now, [], view);
+      all.push(world.animatedTexts.map((entry, i) => {
+        const { x, y } = texts.getContainer().children[i];
+        return { id: entries.indexOf(entry), left: x > (entry.x + .5) * 32 ? x : x - 20, bottom: y };
+      }));
+    }
+    return all;
+  }
+  /** Every two that lie on each other in some picture. */
+  const covered = (all: ReturnType<typeof pictures>) => new Set(all.flatMap(shown => shown.flatMap((a, i) => shown.slice(i + 1)
+    .filter(b => Math.abs(a.left - b.left) < 19.9 && Math.abs(a.bottom - b.bottom) < 15.9).map(b => a.id + ' and ' + b.id))));
+
+  it.each<[string, Hit[]]>([
+    ['two of one hit', [{ at: 0 }, { at: 0 }]],
+    ['six at once', Array.from({ length: 6 }, () => ({ at: 0 }))],
+    ['one shortly after the other', [{ at: 0 }, { at: 100 }, { at: 220 }, { at: 400 }]],
+    ['a fight with many', Array.from({ length: 12 }, (_, i) => ({ at: i * 170 }))],
+    ['two creatures one above the other', [{ at: 0, y: 11 }, { at: 500 }, { at: 600, y: 11 }, { at: 900 }]],
+  ])('never cover each other: %s', (_name, hits) => {
+    expect([...covered(pictures(hits))]).toEqual([]);
+  });
+
+  it('never cover each other on the tile between two creatures', () => {
+    // At the right edge of the picture the second one can only point left.
+    const all = pictures([{ at: 0 }, { x: 12, at: 0 }], { left: 0, right: 13 * 32, bottom: Infinity });
+    expect(all[0][1].left).toBeLessThan(12 * 32);
+    expect([...covered(all)]).toEqual([]);
+  });
+
+  it('take the other side first, and stay close to their creature', () => {
+    const first = pictures(Array.from({ length: 6 }, () => ({ at: 0 })))[0], right = first[0].left;
+    expect(first[1].left).toBeLessThan(right);
+    expect(first[1].bottom).toBe(first[0].bottom);
+    // Two lines lower at most.
+    expect(Math.max(...first.map(({ bottom }) => bottom)) - first[0].bottom).toBeLessThanOrEqual(32);
+  });
+
+  it('stay in the picture and near their creature when too many come at once', () => {
+    const many = Array.from({ length: 40 }, () => ({ at: 0 }));
+    // In the corner at the bottom right, on the last row that shows.
+    for (const { left, bottom } of pictures(many, { left: 0, right: 11 * 32, bottom: 11 * 32 })[0]) {
+      expect(left).toBeLessThan(10 * 32 + 1);
+      expect(bottom).toBeLessThanOrEqual(11 * 32);
+    }
+    const free = pictures(many)[0];
+    expect(Math.max(...free.map(({ bottom }) => bottom)) - free[0].bottom).toBeLessThanOrEqual(4 * 16);
+    // The newest one lies in the usual place.
+    expect(free[39]).toMatchObject({ left: free[0].left, bottom: free[0].bottom });
+  });
+
+  it('only rise, whatever comes and goes around them', () => {
+    const last = new Map<number, { left: number; bottom: number }>();
+    for (const shown of pictures(Array.from({ length: 12 }, (_, i) => ({ at: i * 130 })))) for (const { id, left, bottom } of shown) {
+      const before = last.get(id);
+      if (before) { expect(left).toBe(before.left); expect(bottom).toBeLessThan(before.bottom); }
+      last.set(id, { left, bottom });
+    }
+  });
+
+  it('do not care about numbers elsewhere', () => {
+    const alone = pictures([{ at: 0 }])[0][0], [, near] = pictures([{ x: 14, at: 0 }, { at: 0 }])[0];
+    expect(near.left).toBe(alone.left);
+    expect(near.bottom).toBe(alone.bottom);
   });
 });
 

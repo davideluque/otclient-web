@@ -61,7 +61,7 @@ describe('the L1 and L2 tags at rest', () => {
 
 describe('what a slot shows', () => {
   const none = new Set<never>();
-  const free = {mana: 100, manaCost: () => 0, pressed: none};
+  const free = {mana: 100, manaCost: () => 0, pressed: none, taken: none};
   it('counts the seconds of a cooldown, sweeps over its whole length and glows once when ready', () => {
     const hud = createControllerHUD();
     const words = loadBindings();
@@ -161,6 +161,24 @@ describe('the R3 line', () => {
     expect(line.hidden).toBe(false);
     hud.r3('');
     expect(line.hidden).toBe(true);
+    hud.destroy();
+  });
+});
+
+describe('a held button without a picture on the screen (#950)', () => {
+  it('stands after the line of R3 in the same corner, also when that line comes later', () => {
+    const hud = createControllerHUD(), line = hud.el.querySelector<HTMLElement>('.controller-r3')!, corner = line.parentElement!;
+    const shown = () => [...corner.children].filter(el => !(el as HTMLElement).hidden).map(el => el.textContent);
+    const map = hud.holdHint({ name: 'Touchpad', label: 'Map' });
+    expect(map.badge.dataset.hold).toBe('Touchpad');
+    expect(shown()).toEqual(['TouchpadMap']);
+    hud.r3('R3 · Open');
+    expect(shown()).toEqual(['R3 · Open', 'TouchpadMap']);
+    const stop = hud.holdHint({ name: 'L3', label: 'Stop attacking' });
+    expect(shown()).toEqual(['R3 · Open', 'TouchpadMap', 'L3Stop attacking']);
+    expect(hud.el.querySelector('.controller-hud-notes')!.textContent).not.toMatch(/Map|Stop/);
+    map.remove(); stop.remove();
+    expect(shown()).toEqual(['R3 · Open']);
     hud.destroy();
   });
 });

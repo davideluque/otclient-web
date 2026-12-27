@@ -1,8 +1,9 @@
 import { parseHotkey } from '../hotkey';
-import { spellIconUrl, spellSymbol } from '../spells';
+import { spellIconUrl } from '../spells';
 import { actionIconUrl } from './actionIcons';
 import { bindingLabel, namedAction } from './actions';
 import type { Button } from './mapping';
+import { ownWordsUrl, paintedSpellUrl } from './spellPictures';
 import { turnBindings } from './gestures';
 
 const stroke = 'fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
@@ -27,7 +28,7 @@ export function drawHotkey(art: HTMLElement, binding: string): void {
   art.replaceChildren();
   if (!binding) return;
   const command = namedAction(binding), hotkey = command ? undefined : parseHotkey(binding);
-  const src = command ? actionIconUrl(command.id) : hotkey?.spell && spellIconUrl(hotkey.spell);
+  const src = command ? actionIconUrl(command.id) : hotkey?.spell ? spellIconUrl(hotkey.spell) ?? paintedSpellUrl(hotkey.spell) : hotkey?.text !== undefined && ownWordsUrl();
   if (src) {
     const image = art.appendChild(document.createElement('img'));
     image.src = src;
@@ -36,7 +37,7 @@ export function drawHotkey(art: HTMLElement, binding: string): void {
     const glyph = art.appendChild(document.createElement('span'));
     glyph.className = 'glyph';
     glyph.setAttribute('aria-hidden', 'true');
-    glyph.dataset.glyph = hotkey?.spell ? spellSymbol(hotkey.spell) : hotkey?.text !== undefined ? '💬' : '•';
+    glyph.dataset.glyph = '•';
   }
   // Who a spell is for, or the short name of the player's own words.
   if (hotkey?.tag) {

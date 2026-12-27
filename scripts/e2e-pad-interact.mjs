@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { walkthrough } from './controller-walkthrough.mjs';
-import { fakeController, openMenu, press, select, tap } from './controller-flow.mjs';
+import { boxesInHold, fakeController, holdForTile, openMenu, press, select, tap } from './controller-flow.mjs';
 import { mockAssets } from './mock-assets.mjs';
 
 async function enter(page,width,height,fixture,checkpoint) {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
-  await page.goto('/jamera.html?' + (width === 390 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/jamera.html?' + (width < 900 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -52,11 +52,11 @@ async function shortInteract(page,button = 11) {
   }),button);
 }
 async function sheet(page) {
-  await press(page,11);
-  try { await expect(page.locator('.action-sheet')).toBeVisible(); }
-  finally { await press(page,11,false); }
+  await holdForTile(page);
   return page.locator('.action-sheet');
 }
+/** With somebody in the Battle list the menu of the tile is one press further. */
+const pickUpLine = /^Hold R3 · (then \S+: )?Pick up$/;
 const line = page => page.locator('.controller-r3 .action').first();
 for (const [width, height] of [[1280,720], [390,844]]) {
   test('R3 marks the tile it tried only for a moment, and its line never moves, at ' + width, async ({page}, info) => {
@@ -112,7 +112,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await page.waitForFunction(() => window.jameraWorld.getTile(100,101,7).items.some(i => i.id === 112));
     checkpoint('Face north and await the underfoot prompt');
     await face(page,0); // Another player is north. The corpse underfoot wins.
-    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: more$/);
+    await expect(page.locator('.controller-r3')).toHaveText(/^R3 · Open\s*Hold: (more|Battle list)$/);
     checkpoint('Hold R3 and check the tile actions');
     const actions = await sheet(page);
     await expect(actions.getByRole('button',{name:'Attack'})).toHaveCount(0);
@@ -146,7 +146,7 @@ test('controller reads a sign with Look and eats berries from an empty bush one 
   await face(page,1);
   await expect(prompt).toHaveText('R3 · Read');
   await shortInteract(page);
-  await expect(page.locator('.game-message-overlay .message.reading')).toContainText('You read: Welcome to the mock town.');
+  await expect(page.locator('.look-text .message')).toContainText('You read: Welcome to the mock town.');
   await face(page,2);
   await expect(prompt).toHaveText('R3 · Eat');
   for (const left of [2,1,0]) {
@@ -166,7 +166,7 @@ test('controller reads a sign with Look and eats berries from an empty bush one 
 test('controller picks up an available ground item from tile actions', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await expect(page.locator('.controller-r3')).toHaveText('Hold R3 · Pick up'); // A press alone does nothing here.
+  await expect(page.locator('.controller-r3')).toHaveText(pickUpLine); // A press alone does nothing here.
   const actions = await sheet(page);
   await expect(actions.getByRole('button',{name:'Pick up'})).toBeVisible();
   await expect(actions.getByRole('button',{name:'Use',exact:true})).toHaveCount(0);
@@ -189,7 +189,7 @@ test('controller picks up an available ground item from tile actions', async ({p
 test('Move asks where a ground item goes, and square puts it in the backpack', async ({page}) => {
   await enter(page,1280,720,'fixture world pickup');
   await face(page,0);
-  await expect(page.locator('.controller-r3')).toHaveText('Hold R3 · Pick up');
+  await expect(page.locator('.controller-r3')).toHaveText(pickUpLine);
   await sheet(page);
   await select(page,'.action-sheet-backdrop','Move');
   const aim = page.locator('.use-with-aim');
@@ -247,7 +247,7 @@ const letGoAtRing = (page, button) => page.evaluate(button => new Promise((done,
     const ring = document.querySelector('.hold-ring');
     if (!ring && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
     const badge = ring && ring.parentElement, a = ring && ring.getBoundingClientRect(), b2 = badge && badge.getBoundingClientRect();
-    const around = ring && Math.abs(a.x - b2.x) < 4 && Math.abs(a.y - b2.y) < 4 && Math.abs(a.width - b2.width) < 8;
+    const around = ring && ['x','y','width','height'].every(side => Math.abs(a[side] - b2[side]) < .6);
     const hint = ring && badge.textContent + '|' + badge.parentElement.textContent + (around ? '' : ' (the ring is elsewhere)');
     b.value = 0; b.pressed = false;
     if (!ring) failed(Error('no ring'));
@@ -268,7 +268,14 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   expect(await door()).toBe(closed);
   // L3 has no hint on the screen: one shows while it is held.
   expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
-  await expect(page.locator('.controller-hud-notes')).not.toContainText('Stop attacking');
+  await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
+  // The ring lies on the frame of the button at the other sizes too (#950).
+  for (const size of ['small','large']) {
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
+    expect(await letGoAtRing(page,11)).not.toContain('elsewhere');
+    expect(await letGoAtRing(page,10)).toBe('L3|L3Stop attacking');
+  }
+  await page.evaluate(() => { delete document.documentElement.dataset.uiSize; });
   // A tap and a full hold right after it still work.
   await expect(line(page)).toHaveText('R3 · Open');
   await shortInteract(page);
@@ -276,4 +283,150 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
   const actions = await sheet(page);
   await expect(actions).toBeVisible();
   await page.screenshot({path:info.outputPath('after-hold.png')});
+});
+
+for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
+  test('R3 and the held touchpad both say their whole text beside each other, also with a long name, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
+    await page.addInitScript(() => { localStorage.setItem('jamera.pad.holdMs', '1000'); localStorage.setItem('jamera.controller.attackTip', 'seen'); localStorage.setItem('jamera.controller.spellSetsTip', 'seen'); });
+    await enter(page,width,height,'fixture world use');
+    await page.evaluate(size => {
+      document.documentElement.dataset.uiSize = size;
+      const w = window.jameraWorld, me = w.getCreature(w.playerCreatureId);
+      w.creatures.set(0x40000100,{...me,id:0x40000100,name:'Priestess of the Burning Flame',x:w.playerX + 1,y:w.playerY - 1,health:80,direction:2,skull:undefined,shield:undefined,fromX:undefined,fromY:undefined,lastMoveAt:undefined});
+      w.creatureRevision++;
+      w.onChange();
+    },size);
+    await expect(line(page)).toHaveText('R3 · Attack: Priestess of the Burning Flame');
+    const whole = async () => {
+      const {before,during,hint,cut} = await boxesInHold(page,17,['.controller-r3','.controller-hud','.controller-hud-notes']), [r3,hotkeys,notes] = during;
+      expect(cut).toEqual([]);
+      expect(r3).toEqual(before[0]);
+      expect(hint.x).toBeGreaterThan(r3.x + r3.width);
+      expect(Math.abs(hint.y - r3.y)).toBeLessThan(1);
+      expect(hint.x + hint.width).toBeLessThan(hotkeys.x);
+      expect(notes.y + notes.height).toBeLessThanOrEqual(hint.y);
+      return r3;
+    };
+    const alone = await whole();
+    // A tip or another note stands above that line and takes nothing from it.
+    await page.evaluate(() => { const tip = document.querySelector('.controller-hud-tip'); tip.textContent = 'Press L3 to attack the nearest monster.'; tip.hidden = false; });
+    expect(await whole()).toEqual(alone);
+    await page.screenshot({path:info.outputPath('long-name-' + width + '.png')});
+  });
+}
+
+for (const [width,height,size] of [[1280,720,'small'],[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium'],[580,900,'medium'],[640,360,'medium']]) {
+  const upright = width < height;
+  test('the touchpad says what holding it does beside the line of R3, which stays where it is, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
+    await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000'));
+    await enter(page,width,height,'fixture world use');
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
+    await face(page,1);
+    await expect(line(page)).toHaveText('R3 · Open');
+    await page.screenshot({path:info.outputPath('no-hold-' + width + '-' + size + '.png')});
+    const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
+    const parts = ['.controller-r3','.controller-corner','.chat-glance-stack','.controller-hud ul'];
+    const {before,during,hint,ring,text,cut} = await boxesInHold(page,17,parts), [r3,corner,...others] = during;
+    expect(text).toMatch(/^Touchpad./);
+    expect(cut).toEqual([]);
+    expect(r3).toEqual(before[0]);
+    if (upright) expect(hint.y + hint.height).toBeLessThanOrEqual(r3.y);
+    else {
+      expect(hint.x).toBeGreaterThan(r3.x + r3.width);
+      expect(Math.abs(hint.y - r3.y)).toBeLessThan(1);
+    }
+    for (const other of others) if (other) expect(apart(corner,other)).toBe(true);
+    // The whole ring is inside the frame, which is 2 pixels wide and cuts off what lies on it.
+    expect(ring.y).toBeGreaterThanOrEqual(hint.y + 1.9);
+    expect(ring.y + ring.height).toBeLessThanOrEqual(hint.y + hint.height - 1.9);
+    await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
+    expect(await page.locator('.controller-r3').boundingBox()).toEqual(before[0]);
+    // L3 is held as well: upright these are three lines.
+    const both = await boxesInHold(page,[10,17],parts);
+    expect(both.during[0]).toEqual(before[0]);
+    for (const other of both.during.slice(2)) if (other) expect(apart(both.during[1],other)).toBe(true);
+    // Where R3 has nothing to say, the held button stands in its place.
+    await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
+    await page.evaluate(() => { document.querySelector('.controller-r3').hidden = true; });
+    const alone = await boxesInHold(page,17,['.controller-r3']);
+    expect(alone.during).toEqual([null]);
+    expect(Math.abs(alone.hint.x - r3.x)).toBeLessThan(1);
+    expect(Math.abs(alone.hint.y - r3.y)).toBeLessThan(1);
+  });
+}
+
+test('holding R3 gives the D-pad to the battle list, and holding cross attacks a player (#946)', async ({page}, info) => {
+  test.setTimeout(120_000);
+  const sent = [];
+  let game;
+  await page.routeWebSocket(/\/game(\?|$)/, route => {
+    const server = route.connectToServer();
+    game = route;
+    route.onMessage(message => {
+      if (Buffer.isBuffer(message) && (message[2] === 0xa0 || message[2] === 0xa1)) sent.push([...message.subarray(2)]);
+      server.send(message);
+    });
+  });
+  await enter(page,1280,720,'fixture world use');
+  await face(page,1);
+  const list = page.locator('.battle-list'), hints = page.locator('.battle-pick .gp-hints');
+  await expect(list).toBeHidden();
+  await press(page,11);
+  try { await expect(hints).toBeVisible(); } finally { await press(page,11,false); }
+  for (let i = 0; i < 8 && await list.locator('.marked').filter({hasText:'Other player'}).count() === 0; i++) await tap(page,13);
+  await expect(list.locator('.marked')).toHaveText(/Other player/);
+  await expect(hints).toContainText('Hold: Attack');
+  // Everything of the list fits in it.
+  const box = await list.boundingBox(), foot = await hints.boundingBox();
+  expect(foot.x + foot.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  expect(foot.y + foot.height).toBeLessThanOrEqual(box.y + box.height + 1);
+  // At every size a button and its word stand on one line, R3 offers no attack on somebody else, and the four hotkeys are dim.
+  const before = await page.evaluate(() => document.documentElement.dataset.uiSize);
+  for (const size of ['small','large','medium']) {
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; }, size);
+    const apart = await hints.evaluate(line => [...line.children].filter(hint => {
+      const [key,word] = [hint.firstElementChild,hint.lastElementChild].map(el => el.getBoundingClientRect()), all = line.getBoundingClientRect();
+      return word.left < key.right || Math.abs(word.top + word.height / 2 - key.top - key.height / 2) > key.height / 2 || word.right > all.right + 1;
+    }).map(hint => hint.textContent));
+    expect(apart, size).toEqual([]);
+    await info.attach('battle list ' + size, {body: await page.screenshot(), contentType: 'image/png'});
+  }
+  await page.evaluate(size => { if (size) document.documentElement.dataset.uiSize = size; else delete document.documentElement.dataset.uiSize; }, before);
+  await expect(line(page)).not.toContainText('Attack');
+  await expect(page.locator('.controller-hud ul.on li[data-taken=true]')).toHaveCount(4);
+  sent.length = 0;
+  await shortInteract(page,0);
+  await expect(page.locator('.battle-say')).toContainText('Hold to attack');
+  expect(sent).toEqual([]);
+  await press(page,0);
+  try { await expect.poll(() => sent.map(([op]) => op)).toEqual([0xa0,0xa1]); } finally { await press(page,0,false); }
+  expect(sent[0].slice(-1)).toEqual([0]);
+  expect(Buffer.from(sent[1]).readUInt32LE(1)).toBe(0x10000002);
+  await expect(list).toBeHidden();
+  const off = page.locator('.status-bar .chip.on').filter({hasText:'Secure mode off'});
+  await expect(off).toHaveCount(1);
+  await info.attach('fight', {body: await page.screenshot(), contentType: 'image/png'});
+
+  // The line breaks in the middle of the fight: back in the game secure mode is on.
+  sent.length = 0;
+  game.close({code:3000,reason:'the line broke'});
+  await expect.poll(() => sent.find(([op]) => op === 0xa0)?.at(-1), {timeout:20_000}).toBe(1);
+  await page.waitForFunction(() => window.jameraWorld?.getCreature(0x10000002));
+  await expect(page.locator('.jamera-login')).toBeHidden();
+  await expect(off).toHaveCount(0);
+
+  // I die in a fight: it goes on again at once.
+  await neutral(page);
+  await press(page,11);
+  try { await expect(hints).toBeVisible(); } finally { await press(page,11,false); }
+  for (let i = 0; i < 8 && await list.locator('.marked').filter({hasText:'Other player'}).count() === 0; i++) await tap(page,13);
+  await expect(list.locator('.marked')).toHaveText(/Other player/);
+  await press(page,0);
+  try { await expect(off).toHaveCount(1); } finally { await press(page,0,false); }
+  sent.length = 0;
+  const words = 'You are dead.', payload = [0xb4,0x13,words.length,0,...Buffer.from(words)];
+  game.send(Buffer.from([payload.length,0,...payload]));
+  await expect(page.locator('.death-dialog')).toBeVisible();
+  await expect.poll(() => sent.filter(([op]) => op === 0xa0).at(-1)?.at(-1)).toBe(1);
+  await expect(off).toHaveCount(0);
 });

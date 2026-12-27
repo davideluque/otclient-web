@@ -207,7 +207,7 @@ test('the cog on the login page works with the controller, and the game keeps wh
   await expect.poll(() => uiSize(page)).toBe('small');
   await expect.poll(names).toBe(0);
   await settings.getByRole('tab',{name:'Sound'}).click();
-  await expect(settings.getByRole('switch',{name:'Play music'})).toHaveText('Off');
+  await expect(settings.getByRole('switch',{name:'Play music'})).toHaveAttribute('aria-checked','false');
 });
 
 test('a TV has the same setting, on its login page too, and keeps its margins', async ({page}) => {
@@ -296,11 +296,11 @@ test('music plays from the first press on, and its volume can be heard to change
   await settings.getByRole('tab',{name:'Sound'}).click();
   const volume = settings.getByRole('slider',{name:'Music volume'});
   await volume.fill('60');
-  await expect.poll(music,{timeout:15000}).toBeCloseTo(.6,2);
+  await expect.poll(music,{timeout:15000}).toBeCloseTo(.6 ** 1.661,2);
   await settings.getByRole('switch',{name:'Play music'}).click();
   await expect.poll(music).toBe(null);
   // Moving the volume says that the player wants to hear it.
   await volume.fill('30');
-  await expect(settings.getByRole('switch',{name:'Play music'})).toHaveText('On');
-  await expect.poll(music,{timeout:15000}).toBeCloseTo(.3,2);
+  await expect(settings.getByRole('switch',{name:'Play music'})).toHaveAttribute('aria-checked','true');
+  await expect.poll(music,{timeout:15000}).toBeCloseTo(.3 ** 1.661,2);
 });

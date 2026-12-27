@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container, type Application } from 'pixi.js';
 import { TILE_SIZE } from '../constants';
 import { DatAttr, type ThingType } from '../lib/dat';
@@ -7,7 +7,7 @@ import { bindControllerWorld } from '../lib/gamepad/worldControls';
 import { GameWorld, type WorldCreature } from '../lib/GameWorld';
 import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
 import { bindInteractions } from '../lib/jamera/interactions';
-import { openTileMenu } from '../lib/jamera/tileMenu';
+import { openCreatureMenu, openTileMenu } from '../lib/jamera/tileMenu';
 import type { GameClient } from '../lib/net/common/GameClient';
 import type { OutputPacket } from '../lib/net/common/OutputPacket';
 import type { MapCreature, MapTile } from '../lib/net/common/types';
@@ -219,4 +219,61 @@ it.each(['touch', 'mouse'])('a press by %s that began as aiming does nothing whe
   release();
   expect(t.attacked).toHaveBeenCalledExactlyOnceWith(0x40000001);
   t.api.destroy();
+});
+
+describe('a trade that begins with the player', () => {
+  const carried = { position: { x: 0xffff, y: 0x40, z: 0 }, thingId: ROPE, stackPos: 0 };
+  function begin() {
+    const t = setup();
+    t.stand(SAM, 51, 50);
+    let open = true;
+    t.api.armPartner(SAM, 'Sam', () => open);
+    vi.advanceTimersByTime(1000);
+    expect(t.hint()).not.toBeNull();
+    return { ...t, close: () => { open = false; } };
+  }
+
+  it('is off, without a word, once the inventory is closed, however that happened', () => {
+    const t = begin();
+    t.close();
+    vi.advanceTimersByTime(200);
+    expect(t.hint()).toBeNull();
+    expect(t.onTooLate).not.toHaveBeenCalled();
+    expect(t.api.offerItem(carried)).toBe(false);
+    t.api.destroy();
+    // Also when an item is tapped before the next look at it.
+    const atOnce = begin();
+    atOnce.close();
+    expect(atOnce.api.offerItem(carried)).toBe(false);
+    expect(atOnce.sent).toEqual([]);
+    atOnce.api.destroy();
+  });
+
+  it('is off when the player goes out of sight, also when they come back', () => {
+    const t = begin(), sam = t.people.get(SAM)!;
+    sam.x = 90;
+    vi.advanceTimersByTime(200);
+    sam.x = 51;
+    expect(t.hint()).toBeNull();
+    expect(t.onTooLate).toHaveBeenCalledOnce();
+    expect(t.api.offerItem(carried)).toBe(false);
+    expect(t.sent).toEqual([]);
+    t.api.destroy();
+  });
+
+  it('does not begin with somebody who has gone', () => {
+    const t = setup(), trade = vi.fn(), talk = vi.fn();
+    t.stand(SAM, 51, 50);
+    const people = { isNpc: () => true, isPlayer: () => true, talk, trade, message: vi.fn() };
+    for (const label of ['Trade…', 'Talk']) {
+      t.people.get(SAM)!.x = 51;
+      openCreatureMenu({ world: t.world, interactions: t.api, combat: t.combat, isMonster: () => false, people }, SAM, { by: 'mouse', x: 1, y: 1 });
+      t.people.get(SAM)!.x = 90;
+      t.choose(label);
+    }
+    expect(trade).not.toHaveBeenCalled();
+    expect(talk).not.toHaveBeenCalled();
+    expect(t.onTooLate).toHaveBeenCalledTimes(2);
+    t.api.destroy();
+  });
 });

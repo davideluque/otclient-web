@@ -93,6 +93,10 @@ export interface InteractionsHandle {
   /** Arm trade mode: the next creature tap offers `from` to that player. */
   armTrade(from: ThingRef): void;
   cancelTrade(): void;
+  /** The other way round: the player is chosen, and the next carried item that is picked goes to them, while `choosing` says that one can be picked. */
+  armPartner(playerId: number, name: string, choosing?: () => boolean): void;
+  /** Offers a carried item to the player chosen before; false when nobody is. */
+  offerItem(from: ThingRef): boolean;
   /** Arm move mode: the next canvas tap says where the thing on the floor goes. */
   armMove(item: FloorItem): void;
   /** Nothing waits for a target any more, whatever it was. */
@@ -174,6 +178,8 @@ export interface InteractionsOptions {
   onManualRoute?: () => void;
   /** Attacks a tapped or clicked monster through the combat binding. Never called for a player or an NPC. */
   onCreatureTap?: (creatureId: number) => void;
+  /** Opens the menu of a player or an NPC that was tapped or clicked. Without it such a tap walks there. */
+  onPerson?: (creatureId: number, press: TileMenuPress) => ActionSheetHandle | null;
   /** Opens the menu of a tile: a finger was held on it, or the right mouse button pressed. */
   onMenu?: (position: WirePosition, press: TileMenuPress) => ActionSheetHandle | null;
   /** What was chosen in a menu, or waited for a target, is no longer possible. */
@@ -204,6 +210,12 @@ const MOVE_TOLERANCE_PX = 12;
 /** How long after a touch tap a (legacy, pointerType-less) synthesized
  *  click is still attributed to that tap and dropped. */
 const SYNTHESIZED_CLICK_MS = 500;
+
+/** Is this creature still there to do something with? The world also keeps the dead and those out of view for a moment. */
+export function inSight(world: GameWorld, id: number): boolean {
+  const creature = world.getCreature(id);
+  return !!creature && creature.z === world.playerZ && creature.health > 0 && world.canSee(creature);
+}
 
 export function bindInteractions(
   client: GameClient,
@@ -247,37 +259,40 @@ export function bindInteractions(
     };
   }
 
+  /** What an item is used on: the newest loose item, else a creature, else the last of what is fixed there. Servers go by the place. */
+  function useWithTarget(position: WirePosition): ThingRef | null {
+    const tile = world.getTile(position.x, position.y, position.z);
+    const stackPos = tile ? world.topDownItemStackPos(tile) : null;
+    const thing = stackPos === null ? undefined : tile!.things[stackPos];
+    return thing?.kind === 'item' ? { position, thingId: thing.item.id, stackPos: stackPos! } : topStackThingAtTile(position);
+  }
+
+  /**
+   * The item that lies on top: the newest of those lying loose, which the server lists first,
+   * else the last of what is fixed there.
+   */
   function topStackItemAtTile(
     position: WirePosition,
     accept?: (itemId: number) => boolean,
   ): ThingRef | null {
-    const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile || tile.items.length === 0) return null;
-
-    for (let stackPos = tile.things.length - 1; stackPos >= 0; stackPos--) {
-      const thing = tile.things[stackPos];
-      if (thing.kind === 'item' && (!accept || accept(thing.item.id))) {
-        return { position, thingId: thing.item.id, stackPos };
-      }
+    const things = world.getTile(position.x, position.y, position.z)?.things ?? [];
+    let fixed: ThingRef | null = null;
+    for (const [stackPos, thing] of things.entries()) {
+      if (thing.kind !== 'item' || accept && !accept(thing.item.id)) continue;
+      const found = { position, thingId: thing.item.id, stackPos };
+      if (orderOf(thing.item.id) >= 4) return found;
+      fixed = found;
     }
-    return null;
+    return fixed;
   }
 
-  function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number }) | null {
+  /** The newest loose thing there: servers move only that one, whatever place is sent. Null when it cannot be moved. */
+  function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number; item: Readonly<MapTileItem> }) | null {
     const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile || !opts.moveableIds) return null;
-    for (let stackPos = tile.things.length - 1; stackPos >= 0; stackPos--) {
-      const thing = tile.things[stackPos];
-      if (thing.kind === 'item' && opts.moveableIds.has(thing.item.id)) {
-        return {
-          position,
-          thingId: thing.item.id,
-          stackPos,
-          count: thing.item.count ?? 1,
-        };
-      }
-    }
-    return null;
+    const stackPos = tile ? world.topDownItemStackPos(tile) : null;
+    const thing = stackPos === null ? undefined : tile!.things[stackPos];
+    if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
+    return { position, thingId: thing.item.id, stackPos: stackPos!, count: thing.item.count ?? 1, item: thing.item };
   }
 
   function isContainerItem(id: number): boolean {
@@ -337,7 +352,18 @@ export function bindInteractions(
   }
 
   function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean): boolean {
-    return sendUseItem(topStackItemAtTile(position, accept));
+    const tile = world.getTile(position.x, position.y, position.z);
+    if (!tile) return false;
+    if (protocol.actions.usesSentStack) {
+      // Leaving wins on every input. A body on the way up or down is in the menu of the tile.
+      const climb = climbStackPos(tile), way = tile.things[climb];
+      return sendUseItem(way?.kind === 'item' ? { position, thingId: way.item.id, stackPos: climb } : topStackItemAtTile(position, accept));
+    }
+    // Here the server picks the item itself, and refuses the use when another one is named.
+    const picked = world.groundUseStackPos(tile, hasServerAction);
+    const thing = picked === null ? undefined : tile.things[picked];
+    if (thing?.kind !== 'item' || accept && !accept(thing.item.id)) return false;
+    return sendUseItem({ position, thingId: thing.item.id, stackPos: picked! });
   }
 
   function sendUseItem(target: ThingRef | null, onContainer?: (id:number,itemId:number) => void): boolean {
@@ -534,6 +560,15 @@ export function bindInteractions(
     return kind === 'creature' ? creatureAtPointer(clientX, clientY) : useWithCreatureAt(clientX, clientY);
   }
 
+  /** A player or an NPC gets their menu. */
+  function openPerson(press: TileMenuPress): boolean {
+    const id = opts.onPerson ? creatureMeant(press.x, press.y) : null;
+    if (id === null || protocol.creature.isMonsterId(id)) return false;
+    menu?.close();
+    menu = opts.onPerson!(id, press);
+    return true;
+  }
+
   /** Only a monster: a tap or click on a player or an NPC attacks nothing, so the present target stays (#976). */
   function monsterAtPointer(clientX: number, clientY: number): number | null {
     const id = opts.onCreatureTap ? creatureMeant(clientX, clientY) : null;
@@ -585,16 +620,7 @@ export function bindInteractions(
     return true;
   }
 
-  function pickupItem(position: WirePosition): (ThingRef & {count: number; item: Readonly<MapTileItem>}) | null {
-    if (!opts.moveableIds || !isWithinReach(position)) return null;
-    const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile) return null;
-    const stackPos = world.topDownItemStackPos(tile);
-    if (stackPos === null) return null;
-    const thing = tile.things[stackPos];
-    if (thing.kind !== 'item' || !opts.moveableIds.has(thing.item.id)) return null;
-    return {position, thingId: thing.item.id, stackPos, count: thing.item.count ?? 1, item: thing.item};
-  }
+  const pickupItem = (position: WirePosition) => isWithinReach(position) ? topMoveableItemAtTile(position) : null;
 
   function describeTile(position: WirePosition): TileActions {
     const useable = directUseItem(position);
@@ -708,6 +734,7 @@ export function bindInteractions(
       opts.onCreatureTap?.(monsterId);
       return;
     }
+    if (openPerson({ by: 'finger', x: clientX, y: clientY })) return;
     const floorTarget = datIndex
       ? floorChangeTileAtPointer(world, datIndex, pointed, opts.floorChangeIds)
       : pointed;
@@ -729,10 +756,11 @@ export function bindInteractions(
       // OTB useables (doors, corpses, levers) keep use-in-place; a
       // ForceUse travel item out of reach walks toward it first — the
       // next tap on it climbs.
-      if (tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
+      const tile = world.getTile(pointed.x, pointed.y, pointed.z);
+      const climbs = !!tile && climbStackPos(tile) >= 0;
+      if (!climbs && tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
         || isWithinReach(pointed)) {
-        showTapFeedback(clientX, clientY, 'use');
-        useItemAtTile(pointed, isTapUseable);
+        if (useItemAtTile(pointed, isTapUseable)) showTapFeedback(clientX, clientY, 'use');
         return;
       }
       showTapFeedback(clientX, clientY, 'walk');
@@ -748,7 +776,7 @@ export function bindInteractions(
   // Crosshair (use-with) mode: armed from an action sheet, consumed by
   // the next tap/click. A miss (empty tile) still disarms — the tap was
   // the player's one answer to "on what?".
-  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem };
+  type Armed = { kind: 'use' | 'trade'; from: ThingRef } | { kind: 'move'; from: FloorItem } | { kind: 'partner'; playerId: number; choosing(): boolean };
   let armed: Armed | null = null;
   let lastTouchTapAt = 0;
   let hint: HTMLElement | null = null;
@@ -759,15 +787,17 @@ export function bindInteractions(
    * What waits for a target, at its place now. Null when it lay on the floor and is gone, covered or out of reach,
    * as after a change of floor. The controller's own Move ends in the same way (moveAim.ts).
    */
-  function armedThing({ kind, from }: Armed): ThingRef | null {
+  function armedThing({ kind, from }: Exclude<Armed, { kind: 'partner' }>): ThingRef | null {
     if (kind === 'trade' || from.position.x === 0xffff) return from; // Carried.
     const now = kind === 'move' ? pickupItem(from.position) : tileUseWithSource(from.position);
     return now?.item === (from as Partial<TileThing>).item ? now : null;
   }
   function checkArmed(): void {
-    if (!armed || armedThing(armed)) return;
+    if (!armed || (armed.kind === 'partner' ? armed.choosing() && inSight(world, armed.playerId) : armedThing(armed))) return;
+    // Whoever closed the inventory knows that the trade is off.
+    const closed = armed.kind === 'partner' && !armed.choosing();
     disarm();
-    tooLate();
+    if (!closed) tooLate();
   }
 
   function disarm(): void {
@@ -803,6 +833,17 @@ export function bindInteractions(
   const armTrade = (from: ThingRef): void => arm({ kind: 'trade', from }, 'Tap a player to trade…', 'Cancel trade');
   const armMove = (from: FloorItem): void => arm({ kind: 'move', from }, 'Tap where to put it…', 'Cancel move');
 
+  const armPartner = (playerId: number, name: string, choosing = () => true): void => arm({ kind: 'partner', playerId, choosing }, `Choose an item to trade with ${name}…`, 'Cancel trade');
+
+  function offerItem(from: ThingRef): boolean {
+    checkArmed();
+    if (armed?.kind !== 'partner') return false;
+    const { playerId } = armed;
+    disarm();
+    send(protocol.actions.buildRequestTrade(from.position, from.thingId, from.stackPos, playerId));
+    return true;
+  }
+
   /** Is this press for what waits for a target? Once begun like that it stays so: when the thing is gone meanwhile, it does nothing at all. */
   const aiming = (): boolean => armed !== null || pressed?.aiming === true;
 
@@ -814,7 +855,7 @@ export function bindInteractions(
       const { from } = armed, to = worldTileAtPointer(clientX, clientY);
       disarm();
       if ((to.x !== from.position.x || to.y !== from.position.y) && !moveFloorItem(from, to)) tooLate();
-    }
+    } else disarm(); // It waits for an item, not for a place.
   }
 
   function fireTrade(from: ThingRef, clientX: number, clientY: number): void {
@@ -847,7 +888,7 @@ export function bindInteractions(
   }
 
   function useWithTile(position: WirePosition): boolean {
-    return consumeUseWith(topStackThingAtTile(position));
+    return consumeUseWith(useWithTarget(position));
   }
 
   function useWithAtPointer(clientX: number, clientY: number): void {
@@ -918,6 +959,10 @@ export function bindInteractions(
     if (monsterId !== null) {
       if (firstClick) firstClick.done = true;
       opts.onCreatureTap?.(monsterId);
+      return;
+    }
+    if (!again && openPerson({ by: 'mouse', x: e.clientX, y: e.clientY })) {
+      if (firstClick) firstClick.done = true;
       return;
     }
     // FIXED direct-use objects (ladders, levers, closed doors, harvest
@@ -1142,6 +1187,8 @@ export function bindInteractions(
     armMove,
     cancelArmed: disarm,
     tooLate,
+    armPartner,
+    offerItem,
     destroy: () => {
       disarm();
       menu?.close();

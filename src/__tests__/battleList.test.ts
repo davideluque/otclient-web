@@ -14,12 +14,13 @@ describe('createBattleList', () => {
     const onSelect = vi.fn();
     const list = createBattleList({ onSelect });
     list.setEntries([
-      { id: 7, name: 'Rat', healthPercent: 100, targeted: false },
+      { id: 7, name: 'Rat', healthPercent: 100, targeted: false, followed: true },
       { id: 9, name: 'Rotworm', healthPercent: 15, targeted: true },
     ]);
     const entries = [...document.querySelectorAll('.battle-list .entry')];
     expect(entries).toHaveLength(2);
     expect(entries[1].classList.contains('targeted')).toBe(true);
+    expect([...entries].map(entry => entry.classList.contains('followed'))).toEqual([true, false]);
     (entries[0] as HTMLButtonElement).click();
     expect(onSelect).toHaveBeenCalledWith(7);
     list.destroy();
@@ -28,7 +29,7 @@ describe('createBattleList', () => {
   it('says for a controller how many creatures do not fit, also those beyond the longest list', () => {
     const list = createBattleList({onSelect: vi.fn()});
     const entries = list.el.querySelector<HTMLElement>('.entries')!, more = list.el.querySelector<HTMLElement>('.more')!;
-    // Rows of 30, the third one taller for its skull.
+    // Rows of 30, the third one taller.
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { const i = [...entries.children].indexOf(this); return i * 30 + (i > 2 ? 20 : 0); });
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return entries.children[2] === this ? 50 : 30; });
     Object.defineProperty(entries, 'clientHeight', {value: 145, configurable: true});
@@ -144,6 +145,81 @@ describe('createBattleList', () => {
     at('pointerdown', 7, 10);
     at('click', 7, 14, 1);
     expect(onSelect).toHaveBeenLastCalledWith(7);
+    list.destroy();
+  });
+
+  describe('with two fingers', () => {
+    const open = (onContext?: (id: number) => boolean) => {
+      const onSelect = vi.fn(), list = createBattleList({onSelect, onContext});
+      list.setEntries([7, 9].map(id => ({id, name: 'Rat', healthPercent: 100, targeted: false})));
+      const at = (id: number) => list.el.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
+      const finger = (type: string, id: number, pointerId: number) =>
+        at(id).dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId, bubbles: true}));
+      const click = (id: number) => at(id).dispatchEvent(new MouseEvent('click', {detail: 1, bubbles: true}));
+      return {onSelect, list, finger, click};
+    };
+
+    it.each([['first', [1, 2]], ['second', [2, 1]]] as const)('only the first counts, when the %s goes up first', (_, order) => {
+      const {onSelect, list, finger, click} = open(), row = {1: 7, 2: 9};
+      finger('pointerdown', 7, 1);
+      finger('pointerdown', 9, 2);
+      for (const pointer of order) { finger('pointerup', row[pointer], pointer); click(row[pointer]); }
+      expect(onSelect.mock.calls.map(([id]) => id)).toEqual([7]);
+      // The next tap is a first one again, also with a number that was the second before.
+      finger('pointerdown', 9, 2);
+      finger('pointerup', 9, 2);
+      click(9);
+      expect(onSelect.mock.calls.map(([id]) => id)).toEqual([7, 9]);
+      list.destroy();
+    });
+
+    it('the second neither stops nor takes over a long press', () => {
+      vi.useFakeTimers();
+      const onContext = vi.fn(() => true), {list, finger} = open(onContext);
+      finger('pointerdown', 7, 1);
+      vi.advanceTimersByTime(300);
+      finger('pointerdown', 9, 2);
+      finger('pointerup', 9, 2);
+      vi.advanceTimersByTime(200);
+      expect(onContext.mock.calls.map(([id]: unknown[]) => id)).toEqual([7]);
+      list.destroy();
+      vi.useRealTimers();
+    });
+
+    it('a first one whose release was lost does not block the next', () => {
+      const {onSelect, list, finger, click} = open();
+      finger('pointerdown', 7, 1);
+      list.setVisible(false);
+      list.setVisible(true);
+      finger('pointerdown', 9, 2);
+      finger('pointerup', 9, 2);
+      click(9);
+      expect(onSelect.mock.calls.map(([id]) => id)).toEqual([9]);
+      list.destroy();
+    });
+  });
+
+  it('a creature that is gone while its row is pressed is not selected', () => {
+    const onSelect = vi.fn(), list = createBattleList({onSelect});
+    const rat = {id: 7, name: 'Rat', healthPercent: 100, targeted: false};
+    list.setEntries([rat]);
+    const row = list.el.querySelector<HTMLElement>('.entry')!;
+    row.dispatchEvent(new PointerEvent('pointerdown', {pointerType: 'mouse', bubbles: true}));
+    list.setEntries([{...rat, gone: true}]);
+    // The row is hidden, so the click lands on what is around it.
+    list.el.querySelector('.entries')!.dispatchEvent(new MouseEvent('click', {detail: 1, bubbles: true}));
+    expect(onSelect).not.toHaveBeenCalled();
+    list.destroy();
+  });
+
+  it('skull and shield stand on the line of the name, so that a row keeps its height', () => {
+    const list = createBattleList({onSelect: vi.fn()});
+    list.setEntries([{id: 7, name: 'Friend', healthPercent: 100, targeted: false, skull: 'Red', shield: 'Member'}]);
+    const markers = list.el.querySelector<HTMLElement>('.markers')!, line = markers.parentElement!;
+    expect(line).toBe(list.el.querySelector('.name')!.parentElement);
+    expect(getComputedStyle(line).display).toBe('flex');
+    expect(getComputedStyle(markers).whiteSpace).toBe('nowrap');
+    expect(markers.title).toBe('☠ Red ⛨ Member'); // It can be too long for the line.
     list.destroy();
   });
 

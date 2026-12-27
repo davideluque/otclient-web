@@ -147,7 +147,9 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
   test('one size for everything with the controller at ' + width, async ({page}, info) => {
     test.setTimeout(150_000);
     const shot = name => process.env.PICTURES && page.screenshot({path:info.outputPath('pad-' + name + '-' + width + '.png')});
-    await open(page,width,height);
+    // As many presets as there can be, with the longest names.
+    const list = [1,2,3,4,5].map(i => ({name:'WWWWWWWWWWWW ' + i, words:Array(24).fill(''), repeat:Array(24).fill(false)}));
+    await open(page,width,height,{'jamera.controllerPresets':JSON.stringify({active:4,list})});
     await enterGame(page);
     await tap(page,CIRCLE);
     await expect(page.locator('html.pad-input')).toHaveCount(1);
@@ -159,14 +161,44 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
         await page.locator('.game-menu-pane').getByRole('button',{name:label,exact:true}).evaluate(el => el.click());
       }
     };
-    for (const [name, selector, entry] of [['menu','.game-menu-pane'],['inventory','.inventory-screen','Inventory'],['hotkeys','[data-pad-dialog]','Hotkeys'],['settings','.settings-panel','Settings'],['chat','.full-chat-card','Chat'],['outfit','.outfit-dialog','Outfit']]) {
+    for (const [name, selector, entry] of [['menu','.game-menu-pane'],['inventory','.inventory-screen','Inventory'],['settings','.settings-panel','Settings'],['chat','.full-chat-card','Chat'],['outfit','.outfit-dialog','Outfit']]) {
       if (entry) await menu(entry); else await tap(page,OPTIONS);
       await expect(page.locator(selector).first(), name).toBeVisible();
       await compare(page,name,shot);
       for (let i = 0; i < 3 && await page.locator(selector).first().isVisible(); i++) await tap(page,CIRCLE);
       await expect(page.locator(selector).first(), name).toBeHidden();
     }
+    await menu('Hotkeys');
+    await expect(page.locator('.pad-hotkeys')).toBeVisible();
+    await fits(page,'.pad-hotkeys',shot);
+    await tap(page,CIRCLE);
+    await expect(page.locator('.pad-hotkeys')).toBeHidden();
   });
+}
+
+/** The picture of the controller needs the whole screen, so Large cannot make all of it larger: it has to fit, and no part of it may be smaller than in Medium. */
+async function fits(page, selector, shot) {
+  let before = {text:0, width:0};
+  for (const size of SIZES) {
+    await choose(page,size);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const got = await page.locator(selector).evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const outside = [...el.querySelectorAll('.pad-spot,.pad-set,.pad-side button,.pad-presets button,.pad-presets small,.gp-hints .gp-key')].filter(part => {
+        const at = part.getBoundingClientRect();
+        return at.left < box.left - 1 || at.right > box.right + 1 || at.top < box.top - 1 || at.bottom > box.bottom + 1;
+      }).map(part => part.getAttribute('aria-label') || part.textContent);
+      // The names of what the sticks do are ours, so they have to fit; a spell's name may be longer.
+      const cut = [...el.querySelectorAll('[data-spot=l3] b,[data-spot=r3] b,[data-spot=l3] small,[data-spot=r3] small')].filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent);
+      return {outside, cut, scrolls: el.scrollHeight > el.clientHeight + 1, width: el.querySelector('.pad-map').getBoundingClientRect().width, inView: box.top >= innerHeight * .05 - 1 && box.bottom <= innerHeight * .95 + 1 && box.left >= innerWidth * .05 - 1 && box.right <= innerWidth * .95 + 1,
+        text: Math.min(...[...el.querySelectorAll('.pad-spot-text > *')].map(part => parseFloat(getComputedStyle(part).fontSize)))};
+    });
+    await shot?.('hotkeys-' + size);
+    expect(got, size).toMatchObject({outside:[], cut:[], scrolls:false, inView:true});
+    expect(got.text, size).toBeGreaterThanOrEqual(Math.max(11, before.text - .01));
+    expect(got.width, size).toBeGreaterThanOrEqual(before.width - .5);
+    before = got;
+  }
 }
 
 test('what was saved for the old sizes changes nothing, on a computer and on a TV', async ({browser}) => {

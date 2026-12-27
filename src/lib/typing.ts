@@ -8,8 +8,11 @@ const covering = 'dialog[open],[data-pad-dialog],.full-chat.open,.death-dialog,.
 /** So do these. The focus says nothing about them: Safari on a Mac gives a button none when it is clicked. */
 const opened = '.settings-pane.open,.shop-pane:not([hidden]),.trade-pane,.text-window.open,.changelog-pane.open,.list-window.open,.map-screen';
 
+/** The chat leaves the focus on its own button when it closes. Nobody writes there any more, so the game has the keys. */
+const shut = '.quick-chat:not(.open),.full-chat:not(.open)';
+
 const within = (el: Element | null): boolean => !!document.querySelector(covering)
-  || el instanceof HTMLElement && (el.isContentEditable || el.matches('textarea,input,select') || !!el.closest(windows));
+  || el instanceof HTMLElement && !el.closest(shut) && (el.isContentEditable || el.matches('textarea,input,select') || !!el.closest(windows));
 
 /** Something on top of everything, that closes by itself with Escape. */
 export const covered = (): boolean => !!document.querySelector(covering);

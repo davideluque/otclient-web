@@ -102,4 +102,12 @@ describe('keys while a window is open and the focus is outside it', () => {
     add('trade-pane'); send('keydown', 'Escape');
     expect(did).toEqual(['stop']);
   });
+
+  it('gives the keys back when the chat closes with the focus still on its button', () => {
+    const { add } = start(), chat = add('quick-chat open'), send = chat.appendChild(document.createElement('button'));
+    chat.setAttribute('role', 'dialog');
+    expect(takesKeys(send)).toBe(true);
+    chat.classList.remove('open');
+    expect(takesKeys(send)).toBe(false);
+  });
 });

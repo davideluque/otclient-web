@@ -60,7 +60,7 @@ function setup() {
     return true;
   };
   const useTile = (position: WirePosition, asked: (id: number, itemId: number) => void) => open(at(position)[0], asked);
-  const interactions = { containersOn: at, openThing: open, useTile, useVerbOf: () => null,
+  const interactions = { useWithArmed: false, cancelUseWith: vi.fn(), containersOn: at, openThing: open, useTile, useVerbOf: () => null,
     describeTile: (position: WirePosition) => ({ inReach: true, sceneryPrompt: true, creatureId: null,
       ...at(position)[0] ? { use: 'open', useVerb: 'Open', useTarget: at(position)[0] } : { use: null } }) } as unknown as InteractionsHandle;
   control.enter(combat as unknown as CombatBindingHandle);
@@ -99,7 +99,7 @@ function setup() {
   const selected = () => document.querySelector('.loot-row [aria-current=true]')?.getAttribute('aria-label') ?? null;
   const ops = () => sent.map(packet => packet[0]);
   tap(L1);
-  return { control, manager, armUseWith, combat, creatures, world, used, sent, ops, tick, button, press, release, tap, put, kill, reply, monster, says, on, selected, pad };
+  return { interactions: interactions as unknown as { useWithArmed: boolean; cancelUseWith: ReturnType<typeof vi.fn> }, control, manager, armUseWith, combat, creatures, world, used, sent, ops, tick, button, press, release, tap, put, kill, reply, monster, says, on, selected, pad };
 }
 /** Two items in one open body, the first selected. */
 function looting() {
@@ -214,7 +214,9 @@ describe('using and dropping right there (#947)', () => {
   it('triangle eats the food in the body, again and again, and never casts its hotkey', () => {
     const t = opened(FOOD, SWORD);
     expect([t.says('triangle'), t.says('square')]).toEqual(['Eat', 'Drop']);
-    t.tap(TRIANGLE); t.tap(TRIANGLE);
+    t.tap(TRIANGLE);
+    t.manager.updateItem(0, 0, { id: FOOD, count: 1 }); t.tick();
+    t.tap(TRIANGLE);
     expect(t.sent.map(bytes)).toEqual([0, 1].map(() => [0x82, ...slotOf(0), FOOD, 0, 0, 0]));
     t.tap(RIGHT);
     expect([t.selected(), t.says('triangle'), t.on('triangle').dataset.useless]).toEqual(['Sword', 'Use', 'true']);
@@ -239,6 +241,19 @@ describe('using and dropping right there (#947)', () => {
     bag.manager.open({ containerId: 1, containerItemId: CHEST, name: 'bag', capacity: 8, hasParent: true, items: [{ id: SWORD }] });
     bag.tick();
     expect(document.querySelector('.inventory-screen')).not.toBeNull();
+  });
+  it('puts a rope away when it is no longer where it was, before it can be used on something', () => {
+    const t = opened(GOLD, ROPE);
+    t.armUseWith.mockImplementation(() => { t.interactions.useWithArmed = true; });
+    t.tap(RIGHT); t.tap(TRIANGLE); t.tick();
+    expect(t.interactions.cancelUseWith).not.toHaveBeenCalled();
+    t.manager.removeItem(0, 0); t.tick(); // Somebody else took the gold: the rope moved up.
+    expect(t.interactions.cancelUseWith).toHaveBeenCalledOnce();
+  });
+  it('leaves square and triangle their hotkeys while the body is still opening', () => {
+    const t = setup();
+    t.kill(101); t.tick(400); t.tap(X);
+    expect([t.says('cross'), t.says('triangle'), t.says('square')]).toEqual(['Take', 'hotkey', 'hotkey']);
   });
   it('both are hotkeys again in a fight and after the last item', () => {
     const t = opened(FOOD);

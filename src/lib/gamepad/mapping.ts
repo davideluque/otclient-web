@@ -26,7 +26,7 @@ export interface LootPad {
   press: 'none' | 'loot' | 'take';
   /** Bodies are open, so the D-pad moves over their items instead of walking. */
   dpad: boolean;
-  /** With an item selected: what using it right there does, or null when it has no use. */
+  /** What using the selected item right there does, or null when it has no use. Missing while no item is selected. */
   use?: string | null;
 }
 /** Closes the bodies: circle, unless circle is the loot button itself. */
@@ -281,7 +281,8 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   if (mode === 'game' && loot && loot.press !== 'none' && layer === 0 && !pressed.has('options')) {
     // One press at a time: the item under the next one may already be another.
     const jobs: Array<[Button, Action]> = loot.press === 'loot' ? [[loot.button, 'loot']]
-      : [[loot.button, 'loot-take'], [lootCloseButton(loot.button), 'loot-close'], [lootUseButton(loot.button), 'loot-use'], [lootDropButton(loot.button), 'loot-drop']];
+      : [[loot.button, 'loot-take'], [lootCloseButton(loot.button), 'loot-close'],
+        ...loot.use === undefined ? [] : [[lootUseButton(loot.button), 'loot-use'], [lootDropButton(loot.button), 'loot-drop']] as Array<[Button, Action]>];
     const pressedNow = jobs.filter(([b]) => edge(b));
     for (const [b] of pressedNow) lootPresses.add(b);
     if (pressedNow.length) lootActions.push(pressedNow[0][1]);

@@ -157,7 +157,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   let aim: UseWithAim | null = null;
   let aimDone: (() => void) | null = null;
   let aimAt: { root: Parameters<typeof bindControllerWorld>[0]; world: GameWorld; interactions: Parameters<typeof bindControllerWorld>[2]; reach(): Reach } | null = null;
+  /** Aiming an item that still lies in a body: true while it is where it was. */
+  let lootAim: (() => boolean) | null = null;
   function followAim() {
+    if (lootAim && !aimAt?.interactions.useWithArmed) lootAim = null;
+    if (lootAim && !lootAim()) { lootAim = null; aimAt?.interactions.cancelUseWith(); }
     aim?.update();
     moving?.update();
     if (aimDone && !aim && !aimAt?.interactions.useWithArmed) { const done = aimDone; aimDone = null; done(); }
@@ -832,17 +836,23 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     return inventoryHost?.isContainer(item.id) ? 'Bag' : verb === 'Eat' ? 'Food' : verb === 'Read' ? 'Something to read' : 'Item';
   }
   /** What cross does with an item in the inventory, done with one that still lies in a body (#947). */
-  function useLoot(host: InventoryHost, from: ThingRef, item: MapTileItem, count: number) {
+  function useLoot(host: InventoryHost, id: number, index: number, item: MapTileItem, count: number) {
+    const from: ThingRef = { position: containerSlotPosition(id, index), thingId: item.id, stackPos: index };
     const { actions } = host.client.getProtocol(), { position, thingId, stackPos } = from;
     if (host.isContainer(item.id)) {
-      const id = host.containers.nextFreeId();
-      if (id === null) return;
-      host.client.send(actions.buildUseItem(position, thingId, stackPos, id));
-      chest = { id, until: performance.now() + CHEST_MS };
+      const bag = host.containers.nextFreeId();
+      if (bag === null || host.containers.get(bag)) return; // Every number is taken.
+      host.client.send(actions.buildUseItem(position, thingId, stackPos, bag));
+      chest = { id: bag, until: performance.now() + CHEST_MS };
     } else if (actions.useOnItself?.(item.id, count)) host.client.send(actions.buildUseItemWith(position, thingId, stackPos, position, thingId, stackPos));
     else if (!host.needsTarget(item.id)) host.client.send(actions.buildUseItem(position, thingId, stackPos, 0));
     else if (helpsYou(host.nameOf(item.id))) host.useOnSelf(from);
-    else host.armUseWith(from, () => {});
+    else {
+      // It is addressed by its place: gone or moved up by then, another item would be used.
+      const { containers } = host;
+      host.armUseWith(from, () => { lootAim = null; });
+      lootAim = () => containers.get(id)?.items[index] === item;
+    }
   }
   function bindLooting(host: InventoryHost, leaveOut: (ids: ReadonlySet<number>) => void) {
     looting?.destroy(); lootRow?.destroy();
@@ -869,7 +879,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       take: (id, index, item) => send(protocol.actions.buildMoveThing(containerSlotPosition(id, index), item.id, index,
         inventorySlotPosition(PLAYER_BACKPACK_SLOT), amount(item))),
       drop: (id, index, item) => send(protocol.actions.buildMoveThing(containerSlotPosition(id, index), item.id, index, host.player(), amount(item))),
-      use: (id, index, item) => useLoot(host, { position: containerSlotPosition(id, index), thingId: item.id, stackPos: index }, item, amount(item)),
+      use: (id, index, item) => useLoot(host, id, index, item, amount(item)),
       useOf: item => {
         const itself = protocol.actions.useOnItself?.(item.id, amount(item));
         const verb = itself ? itself.plain ? itself.label : null : tapVerb(host, item.id);

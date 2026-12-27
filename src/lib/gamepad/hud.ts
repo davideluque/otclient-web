@@ -119,12 +119,12 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     lootShown = shown;
     const does = new Map<string, string>();
     if (press === 'loot') does.set(pad!.button, 'Loot');
-    if (press === 'take') does.set(pad!.button, 'Take').set(lootCloseButton(pad!.button), 'Close')
-      .set(lootUseButton(pad!.button), pad!.use ?? 'Use').set(lootDropButton(pad!.button), 'Drop');
+    if (press === 'take') does.set(pad!.button, 'Take').set(lootCloseButton(pad!.button), 'Close');
+    if (press === 'take' && pad!.use !== undefined) does.set(lootUseButton(pad!.button), pad!.use ?? 'Use').set(lootDropButton(pad!.button), 'Drop');
     slots.sets[0].slots.forEach((slot, i) => {
       const text = does.get(slotButtons[i]) ?? '';
       flag(slot.el, 'loots', !!text);
-      flag(slot.el, 'useless', press === 'take' && !pad!.use && slotButtons[i] === lootUseButton(pad!.button));
+      flag(slot.el, 'useless', press === 'take' && pad!.use === null && slotButtons[i] === lootUseButton(pad!.button));
       slot.el.querySelector('.pad-does')!.textContent = text;
     });
   },

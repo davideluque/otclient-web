@@ -11,6 +11,8 @@ const SETTLE_MS = 300;
 const RECALL_MS = 2500;
 /** The server answers well within this, or not at all. */
 const ANSWER_MS = 5000;
+/** Many uses change nothing in the body, so no answer comes: after this the next press has its turn. */
+const USE_MS = 1000;
 /** A press that comes while the first body is still opening waits this long for something to take. */
 const OPENING_MS = 1000;
 /** How long an empty body stays, to see that it was empty. */
@@ -90,6 +92,8 @@ export function createLooting(host: LootingHost) {
   /** In the order of the presses; the first one is with the server. A use waits its turn too: a take before it moves the items. */
   let takes: Array<{ window: LootWindow; item: MapTileItem; does: 'take' | 'drop' | 'use' }> = [];
   let sentAt: number | null = null;
+  /** The place in its body the first one was sent with. */
+  let sentFrom = 0;
   let fighting = false;
   let calmSince = -Infinity;
   let health = 1;
@@ -180,7 +184,7 @@ export function createLooting(host: LootingHost) {
       const index = window.open?.items.indexOf(item) ?? -1;
       if (index >= 0 && window.id !== null) {
         if (does === 'use') host.use(window.id, index, item);
-        else if (host[does](window.id, index, item)) { sentAt = now; return; }
+        if (does === 'use' || host[does](window.id, index, item)) { sentAt = now; sentFrom = index; return; }
       }
       takes.shift();
       dirty = true;
@@ -221,7 +225,14 @@ export function createLooting(host: LootingHost) {
       if (cursor?.window === window) cursor = { window, item: renew(cursor.item) };
     }
     const first = takes[0];
-    if (first && sentAt !== null && first.window.open && !first.window.open.items.includes(first.item)) {
+    if (first?.does === 'use' && sentAt !== null && first.window.open && !first.window.open.items.includes(first.item)) {
+      // One of a pile was used: what is left of it lies in the same place.
+      const rest = first.window.open.items[sentFrom];
+      const same = rest && !seen.has(rest) && rest.id === first.item.id ? rest : null;
+      takes = takes.slice(1).map(take => same && take.item === first.item ? { ...take, item: same } : take);
+      if (same && cursor?.item === first.item) cursor = { window: first.window, item: same };
+      sentAt = null;
+    } else if (first && sentAt !== null && first.window.open && !first.window.open.items.includes(first.item)) {
       const { items } = first.window.open;
       // A smaller pile in its place: the rest did not fit.
       const rest = items.find(item => !seen.has(item) && item.id === first.item.id && (item.count ?? 1) < (first.item.count ?? 1));
@@ -284,7 +295,8 @@ export function createLooting(host: LootingHost) {
     /** Once per frame, before the buttons are read: what looting asks of them now. */
     update(now: number, button: LootPad['button']): LootPad {
       const danger = bodies.danger(now);
-      if (danger && !fighting) drop();
+      // Whatever is still waiting its turn must not be used or dropped in the middle of a fight.
+      if (danger && !fighting) { drop(); takes = takes.filter((take, at) => take.does === 'take' || at === 0 && sentAt !== null); }
       if (fighting && !danger) calmSince = now;
       fighting = danger;
       if (inHand && fighting && now - handUsed >= RECALL_MS) drop();
@@ -297,7 +309,8 @@ export function createLooting(host: LootingHost) {
         else if (window.open && !window.filled && !window.open.items.length && now - window.emptySince >= EMPTY_MS) shut(window, true);
       }
       unwanted = unwanted.filter(other => now < other.until);
-      if (sentAt !== null && now - sentAt >= ANSWER_MS) { stopTaking(); host.notice('The server did not answer.'); }
+      if (sentAt !== null && takes[0]?.does === 'use') { if (now - sentAt >= USE_MS) { takes.shift(); sentAt = null; } }
+      else if (sentAt !== null && now - sentAt >= ANSWER_MS) { stopTaking(); host.notice('The server did not answer.'); }
       openNext(now);
       sendTake(now);
       flush();
@@ -309,7 +322,7 @@ export function createLooting(host: LootingHost) {
       const offers = calm && !inHand && !heals && now - bodies.lastKill >= SETTLE_MS
         && (windows.some(window => left(window).length) || ready.some(body => !windows.some(window => window.body === body)));
       return { button, press: selected() || opening ? 'take' : offers ? 'loot' : 'none', dpad: windows.length > 0,
-        use: selected() ? host.useOf(selected()!.item) : null };
+        ...selected() && { use: host.useOf(selected()!.item) } };
     },
     /** Opens every own body within reach and gives the selection back. */
     loot(now: number) {

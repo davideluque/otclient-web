@@ -20,7 +20,7 @@ function setup() {
   let bodies: Fallen[] = [], known: Body[] = [], lastKill = -Infinity, danger = false, nextId = 0, heal = false;
   let full = false;
   const asked: Array<{ id: number; body: Fallen }> = [], moves: Array<{ id: number; item: MapTileItem }> = [];
-  const drops: Array<{ id: number; item: MapTileItem }> = [], uses: Array<{ id: number; index: number; item: MapTileItem }> = [];
+  const drops: Array<{ id: number; index: number; item: MapTileItem }> = [], uses: Array<{ id: number; index: number; item: MapTileItem }> = [];
   const closed: number[] = [], notices: string[] = [];
   let view: LootView = { windows: [], selected: null, taking: new Set() };
   const near = (p: WirePosition) => Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y)) <= 1;
@@ -48,7 +48,7 @@ function setup() {
     },
     close: id => { closed.push(id); containers.markClosing(id); },
     take: (id, _index, item) => { moves.push({ id, item }); return true; },
-    drop: (id, _index, item) => { drops.push({ id, item }); return true; },
+    drop: (id, index, item) => { drops.push({ id, index, item }); return true; },
     use: (id, index, item) => { uses.push({ id, index, item }); },
     useOf: item => item.id === SWORD ? null : 'Eat',
     buttonHeals: () => heal,
@@ -418,20 +418,55 @@ it('uses and drops in the order of the presses, each at the place the item has b
   t.containers.removeItem(0, 0);
   expect(t.uses.map(({ index, item }) => [index, item.count])).toEqual([[0, 3]]);
   expect(t.item).toBe(GOLD); // Still there, for the next bite.
-  t.looting.take(now, 'drop');
-  expect([t.drops.map(({ item }) => item.count), t.item]).toEqual([[3], SWORD]);
+  t.looting.take(now, 'drop'); // Waits: the use may take the pile away, and then this place has the sword.
+  expect(t.drops).toEqual([]);
+  t.containers.updateItem(0, 0, { id: GOLD, count: 2 }); // One of the three was used.
+  expect([t.drops.map(({ index, item }) => [index, item.count]), t.item]).toEqual([[[0, 2]], SWORD]);
   t.looting.take(now, 'use'); // A sword has no use.
   t.containers.removeItem(0, 0);
-  expect([t.uses.length, t.moves.length, t.drops.length]).toEqual([1, 1, 1]);
+  expect([t.uses.length, t.moves.length, t.drops.length, t.notices]).toEqual([1, 1, 1, []]);
+});
+
+it('eats one after the other, each press after the answer to the last one', () => {
+  const t = setup();
+  t.kill(101, [GOLD, 3], [SWORD]);
+  t.frame(400);
+  t.looting.loot(now); t.answer();
+  for (let i = 0; i < 3; i++) t.looting.take(now, 'use');
+  expect(t.uses).toHaveLength(1);
+  t.containers.updateItem(0, 0, { id: GOLD, count: 2 });
+  t.containers.updateItem(0, 0, { id: GOLD, count: 1 });
+  expect(t.uses.map(({ index, item }) => [index, item.count])).toEqual([[0, 3], [0, 2], [0, 1]]);
+  t.containers.removeItem(0, 0);
+  expect([t.item, t.notices]).toEqual([SWORD, []]);
+});
+
+it('goes on after a second when a use changes nothing in the body', () => {
+  const t = setup();
+  t.kill(101, [GOLD, 1], [SWORD]);
+  t.frame(400);
+  t.looting.loot(now); t.answer();
+  t.looting.take(now, 'use'); t.looting.take(now, 'drop');
+  t.frame(900);
+  expect(t.drops).toHaveLength(0);
+  t.frame(200);
+  expect([t.drops.length, t.notices]).toEqual([1, []]);
+});
+
+it('uses and drops nothing that still waits when a fight begins', () => {
+  const t = setup();
+  t.kill(101, [GOLD, 5], [GOLD, 3], [GOLD, 2]);
+  t.frame(400);
+  t.looting.loot(now); t.answer();
+  t.looting.take(now); t.looting.take(now, 'use'); t.looting.take(now, 'drop');
+  t.fight(true); t.frame();
+  t.containers.removeItem(0, 0); t.frame(2000);
+  expect([t.moves.length, t.uses.length, t.drops.length]).toEqual([1, 0, 0]);
 });
 
 it('asks of the buttons what the table of all controls says, in a fight too', () => {
   const t = setup();
-  const says = (...now: string[]) => {
-    const { use, ...asks } = t.frame();
-    expect(asks, now.join(' + ')).toEqual(lootPadIn(new Set(now)));
-    expect(use !== null, now.join(' + ')).toBe(now.includes('items'));
-  };
+  const says = (...now: string[]) => expect(t.frame(), now.join(' + ')).toEqual(lootPadIn(new Set(now)));
   t.kill(101, [GOLD, 5], [SWORD]);
   t.frame(400);
   says('kill');

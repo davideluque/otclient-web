@@ -68,12 +68,11 @@ test('a tap attacks a creature where it is drawn while it walks late steps', asy
 });
 
 test('a tap on an NPC attacks nothing and keeps the target', async ({page}) => {
-  const attacks = [], walks = [];
+  const attacks = [];
   await page.routeWebSocket(/\/game(\?|$)/, route => {
     const server = route.connectToServer();
     route.onMessage(message => {
       if (Buffer.isBuffer(message) && message.length === 7 && message[2] === 0xa1) attacks.push(message.readUInt32LE(3));
-      if (Buffer.isBuffer(message) && message[2] === 0x64) walks.push(message);
       server.send(message);
     });
   });
@@ -106,7 +105,7 @@ test('a tap on an NPC attacks nothing and keeps the target', async ({page}) => {
   await tapOn('Rat');
   await expect.poll(() => attacks).toEqual([0x40000001]);
   await tapOn('Sam');
-  await expect.poll(() => walks.length).toBeGreaterThan(0); // The tap did arrive: it walks to Sam, as a mouse click does.
+  await expect(page.locator('.action-sheet .title')).toHaveText('Sam'); // The tap did arrive.
   await page.waitForTimeout(500);
   expect(attacks).toEqual([0x40000001]);
 });

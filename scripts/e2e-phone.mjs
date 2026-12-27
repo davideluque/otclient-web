@@ -110,7 +110,7 @@ test('a finger casts the hotkeys of the character, and turns to the next set',as
   await page.getByRole('button',{name:/^Set 4 of 4/}).tap();
   // An empty one asks what it should do.
   await button('Button 2: Empty').tap();
-  await expect(page.getByRole('heading',{name:'Hotkey for Button 2'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Button 2',exact:true})).toBeVisible();
   // The six groups in two even rows, and Back beside the title, so that the spells get the room.
   await page.setViewportSize({width:360,height:640});
   const groups = await page.locator('.pad-editor > .gp-tabs button').evaluateAll(all => all.map(one => { const b = one.getBoundingClientRect(); return [Math.round(b.top), one.scrollWidth <= Math.ceil(b.width)]; }));

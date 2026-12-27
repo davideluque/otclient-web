@@ -25,7 +25,10 @@ export function ensureDragStyles(): void {
       border: 2px solid #ffd45a; background: rgb(255 212 90 / 22%);
       box-shadow: 0 2px 10px rgb(0 0 0 / 55%);
     }
+    .world-item-drag canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
     .world-item-drop { border: 2px dashed rgb(255 255 255 / 80%); }
+    .item-dragging * { cursor: grabbing !important; }
+    .item-drop-cell { outline: 2px dashed rgb(255 255 255 / 80%); }
   `;
   document.head.appendChild(style);
 }

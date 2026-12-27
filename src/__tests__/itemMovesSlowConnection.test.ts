@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
+import type { Application } from 'pixi.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { bindContainers } from '../lib/jamera/containerBinding';
-import { DatAttr, ThingCategory, type DatFile } from '../lib/dat';
+import { bindDragItems } from '../lib/jamera/dragItems';
+import { bindInteractions } from '../lib/jamera/interactions';
+import { DatAttr, ThingCategory, type DatFile, type ThingType } from '../lib/dat';
+import { GameWorld } from '../lib/GameWorld';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { InputPacket } from '../lib/net/common/InputPacket';
@@ -9,14 +13,17 @@ import { resetItemWireFlags, setItemWireFlags } from '../lib/net/common/itemFlag
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import { PacketDispatcher } from '../lib/net/common/PacketDispatcher';
 
-const BODY = 100, BAG = 200, GOLD = 302, DELAY_MS = 150;
-const attrs = (id: number) => new Map(id === GOLD ? [[DatAttr.Stackable, true]] : []);
+const BODY = 100, BAG = 200, GOLD = 302, GROUND = 400, DELAY_MS = 150;
+const datIndex = new Map([BODY, BAG, GOLD, GROUND].map(id => [id, { id, category: ThingCategory.Item,
+  attrs: new Map<DatAttr, number | boolean>(id === GOLD ? [[DatAttr.Stackable, true]] : id === GROUND ? [[DatAttr.Ground, 150]] : []) } as unknown as ThingType]));
 
+/** Ends the game before, whose drags would hear the mouse too. */
+let stop = () => {};
 beforeEach(() => {
   vi.useFakeTimers();
-  setItemWireFlags({ items: [BODY, BAG, GOLD].map(id => ({ id, category: ThingCategory.Item, attrs: attrs(id) })) } as unknown as DatFile);
+  setItemWireFlags({ items: [...datIndex.values()] } as unknown as DatFile);
 });
-afterEach(() => { vi.useRealTimers(); resetItemWireFlags(); document.body.replaceChildren(); });
+afterEach(() => { stop(); stop = () => {}; vi.useRealTimers(); resetItemWireFlags(); document.body.replaceChildren(); });
 
 /** Always the same "random" numbers. */
 function numbers(seed: number): () => number {
@@ -25,13 +32,15 @@ function numbers(seed: number): () => number {
 
 /**
  * Piles of the same gold, each of another size: the server knows a wrong one only by its size. It moves what lies in the place
- * that it is told, and says so in two packets, like a real one: first what left, then what came.
+ * that it is told, and says so in two packets, like a real one: first what left, then what came. It moves whole piles, and
+ * splits off no more than two pieces. The floor is the tile under the player, its newest pile last.
  */
-function start(random = () => 0, eats = false, again = false) {
+function start(random = () => 0, eats = false, again = false, delay = DELAY_MS) {
+  stop();
   const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), onLost = vi.fn(), used: number[] = [];
-  const body = [40, 41, 42, 43, 44, 45], pack = [50, 51, 52], floor: number[] = [], wrong: string[] = [];
+  const body = [40, 41, 42, 43, 44, 45], pack = [50, 51, 52], floor: number[] = [], wrong: string[] = [], moved: [number, number][] = [];
   let packets = 0, bodyOpen = true;
-  const later = (run: () => void) => { setTimeout(run, DELAY_MS); };
+  const later = (run: () => void) => { setTimeout(run, delay); };
   const tell = (...bytes: number[]) => later(() => dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer)));
   /** Some servers (Canary) describe both windows once more after every move, in the same message. */
   const windows = () => !again ? [] : [[1, BAG, 'Bag', pack], [0, BODY, 'Dead Rat', body]].flatMap(([id, item, name, piles]) => id === 0 && !bodyOpen ? [] : [
@@ -41,28 +50,43 @@ function start(random = () => 0, eats = false, again = false) {
     getProtocol: () => protocol, getDispatcher: () => dispatcher,
     send: (packet: OutputPacket) => {
       const p = [...packet.toUint8Array()];
-      if (![0x78, 0x82, 0x87, 0x88].includes(p[0])) throw new Error('unknown here');
+      if (![0x78, 0x82, 0x87, 0x88].includes(p[0])) { wrong.push('packet ' + p[0]); return; }
       packets++;
       later(() => {
         if (p[0] === 0x87) { bodyOpen = false; tell(0x6f, p[1]); return; }
         // Up from the body: another bag comes under its number, with one pile in it.
         if (p[0] === 0x88) { bodyOpen = false; tell(0x6e, p[1], BAG & 255, BAG >> 8, 1, 0, 65, 20, 0, 1, GOLD & 255, GOLD >> 8, 99); return; }
-        if (!(p[3] & 0x0f) && !bodyOpen) { wrong.push('something from the body that is closed'); return; }
+        const carried = p[1] === 0xff;
+        if (carried && !(p[3] & 0x0f) && !bodyOpen) { wrong.push('something from the body that is closed'); return; }
         if (p[0] === 0x82) {
           used.push((p[3] & 0x0f ? pack : body)[p[5]]);
           if (eats) { pack.splice(p[5], 1); tell(0x72, 1, p[5]); }
           return;
         }
-        const window = p[3] & 0x0f, slot = p[5], list = window ? pack : body, amount = p[14], there = list[slot];
-        if (there !== amount) { wrong.push(`${amount} meant, ${there} in place ${slot} of window ${window}`); return; }
-        list.splice(slot, 1);
-        const inBag = p[9] === 0xff;
-        if (inBag) pack.unshift(amount); else floor.push(amount);
-        tell(0x72, window, slot, ...inBag ? [0x70, 1, GOLD & 255, GOLD >> 8, amount] : [], ...windows());
+        const window = p[3] & 0x0f, list = !carried ? floor : window ? pack : body, slot = carried ? p[5] : floor.length - p[8], amount = p[14], there = list[slot];
+        if (there === undefined || there !== amount && (amount > 2 || there < amount)) {
+          wrong.push(`${amount} meant, ${there} in place ${slot} of ${carried ? 'window ' + window : 'the floor'}`);
+          return;
+        }
+        moved.push([there, amount]);
+        const rest = there - amount, pile = (count: number) => [GOLD & 255, GOLD >> 8, count], to = p[9] === 0xff ? p[11] & 0x0f : null;
+        if (rest) list[slot] = rest; else list.splice(slot, 1);
+        const left = carried ? [rest ? 0x71 : 0x72, window, slot] : [rest ? 0x6b : 0x6c, 1, 0, 2, 0, 7, p[8]];
+        if (to === null) floor.push(amount); else (to ? pack : body).unshift(amount);
+        tell(...left, ...rest ? pile(rest) : [], ...to === null ? [0x6a, 1, 0, 2, 0, 7] : [0x70, to ? 1 : 0], ...pile(amount), ...windows());
       });
     },
   } as unknown as GameClient;
-  const { manager, noteUse } = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost, useVerb: () => 'Use' });
+  const world = Object.assign(new GameWorld(protocol), { playerX: 1, playerY: 2, playerZ: 7 });
+  world.setDatIndex(datIndex);
+  world.registerHandlers(dispatcher);
+  dispatcher.dispatch(new InputPacket(new Uint8Array([0x69, 1, 0, 2, 0, 7, GROUND & 255, GROUND >> 8, 0, 0xff]).buffer));
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
+  const interactions = bindInteractions(client, world, { canvas, screen: { width: 800, height: 600 } } as unknown as Application, datIndex, { moveableIds: new Set([GOLD]) });
+  const bags = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost, useVerb: () => 'Use' }), { manager, noteUse } = bags;
+  const stopDrag = bindDragItems(client, { bags, worn: () => new Map(), floor: () => interactions, onRefused: () => { wrong.push('no place'); }, onLost });
+  stop = () => { stopDrag(); interactions.destroy(); };
   manager.open({ containerId: 0, containerItemId: BODY, name: 'Dead Rat', capacity: 20, hasParent: true, items: body.map(count => ({ id: GOLD, count })) });
   manager.open({ containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: pack.map(count => ({ id: GOLD, count })) });
   const at = { bubbles: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 10, clientY: 10 };
@@ -84,17 +108,45 @@ function start(random = () => 0, eats = false, again = false) {
     vi.advanceTimersByTime(ms);
     cell().dispatchEvent(new MouseEvent('mouseup', mouse));
   };
+  /** What the player meant, in this order: the size of the pile, and how many of it. */
+  const meant: [number, number][] = [];
   const tap = (window: number) => {
     const cells = document.querySelectorAll<HTMLElement>(`[data-container-id="${window}"] .cell.filled`);
-    const place = Math.floor(random() * cells.length);
+    const place = Math.floor(random() * cells.length), size = manager.get(window)!.items[place]?.count;
+    if (size) meant.push([size, size]);
     cells[place]?.dispatchEvent(new PointerEvent('pointerdown', at));
     vi.advanceTimersByTime(30);
     // The finger lifts from what is drawn there by then.
     document.querySelectorAll(`[data-container-id="${window}"] .cell.filled`)[place]?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   };
+  /** What the player sees on the floor, from the newest pile down. */
+  const seenFloor = () => world.getTile(1, 2, 7)!.items.slice(1).map(item => item.count!);
+  /** Drags any pile from anywhere to anywhere, all of it, one, or as many as the player says. */
+  const drag = () => {
+    const pick = <T>(all: readonly T[]) => all[Math.floor(random() * all.length)];
+    const mouse = (type: string, el: Element, init: PointerEventInit = {}) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, buttons: type === 'pointerup' ? 0 : 1, clientX: 400, clientY: 300, ...init }));
+    const cells = (filled: string) => [...document.querySelectorAll(`.container-pane .cell${filled}`)], from = pick([...cells('.filled'), canvas]);
+    const size = from === canvas ? seenFloor()[0] : Number(from.querySelector('.count')?.textContent ?? 1);
+    if (!size) return;
+    mouse('pointerdown', from);
+    vi.advanceTimersByTime(20);
+    mouse('pointermove', document.body, { clientX: 100 });
+    vi.advanceTimersByTime(random() * 200);
+    const key = pick(['shiftKey', 'ctrlKey', 'ctrlKey', 'none']);
+    mouse('pointerup', random() < 0.3 ? canvas : pick(cells('')), { [key]: true });
+    let amount = key === 'shiftKey' ? 1 : size;
+    const slider = document.querySelector<HTMLInputElement>('.action-sheet input');
+    if (slider) {
+      vi.advanceTimersByTime(random() * 300);
+      if (random() < 0.5) { slider.value = String(amount = Math.min(2, size)); slider.dispatchEvent(new Event('input')); }
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    }
+    meant.push([size, amount]);
+  };
   const menu = () => [...document.querySelectorAll('.action-sheet button')].map(button => button.textContent);
   const seen = (id: number) => manager.get(id)!.items.map(item => item.count);
-  return { noteUse, wrong, body, pack, floor, used, onLost, tap, rightClick, press, choose, menu, manager, seen, packets: () => packets };
+  return { drag, meant, moved, seenFloor, noteUse, wrong, body, pack, floor, used, onLost, tap, rightClick, press, choose, menu, manager, seen, packets: () => packets };
 }
 
 function play(seed: number, again: boolean) {
@@ -122,6 +174,32 @@ it.each([false, true])('moves what was meant, once, with quick taps and 150 ms e
     document.body.replaceChildren();
   }
 });
+
+it.each([100, 150, 200].flatMap(delay => [false, true].map(again => [delay, again] as const)))('drags what was meant, or nothing, among quick taps, with %s ms each way (windows described again: %s)', (delay, again) => {
+  let count = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const random = numbers(seed), game = start(random, false, again, delay), { body, pack, floor, moved, meant } = game;
+    for (let i = 0; i < 40; i++) {
+      if (random() < 0.7) game.drag();
+      else game.tap(0);
+      vi.advanceTimersByTime(random() * 120);
+    }
+    vi.advanceTimersByTime(30_000);
+    expect(game.wrong, `seed ${seed}`).toEqual([]);
+    // In the order in which they were meant. Some are left out: they had changed by then.
+    let next = 0;
+    for (const one of moved) {
+      const at = meant.findIndex((other, i) => i >= next && other.join() === one.join());
+      expect(at, `seed ${seed}: ${one.join(', ')} was not meant`).toBeGreaterThanOrEqual(0);
+      next = at + 1;
+    }
+    expect([...body, ...pack, ...floor].reduce((sum, size) => sum + size)).toBe(40 + 41 + 42 + 43 + 44 + 45 + 50 + 51 + 52);
+    expect([game.seen(0), game.seen(1), game.seenFloor()]).toEqual([body, pack, [...floor].reverse()]);
+    count += moved.length;
+    document.body.replaceChildren();
+  }
+  expect(count).toBeGreaterThan(6 * 10);
+}, 30_000);
 
 it.each(['Close', 'Up'])('drops the pile that was meant, or none, when the body goes away meanwhile (%s)', how => {
   for (const wait of [0, 100, 200, 310]) {

@@ -12,6 +12,7 @@ import { windowNames, type OpenContainer } from './containers';
 import type { MapTileItem } from './net/common/types';
 import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
+import { markBagCell } from './itemDrag';
 import { paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
 import { onMousePress, type MousePress } from './ui/mousePress';
@@ -128,11 +129,13 @@ export function createContainerPane(
     if (!item) {
       const empty = document.createElement('div');
       empty.className = 'cell';
+      markBagCell(empty, container.id, slot);
       return empty;
     }
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'cell filled';
+    markBagCell(cell, container.id, slot);
     // First: it keeps a click from the taps that has had its answer.
     if (opts.onItemMouse) onMousePress(cell, (press, event) => opts.onItemMouse?.(container.id, slot, item, press, event));
     onPress(cell, press => opts.onItemTap?.(container.id, slot, item, press), press => opts.onItemHold?.(container.id, slot, item, press));

@@ -7,7 +7,7 @@ import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
 import { isUprightPhone } from '../ui/phoneScreen';
 import { isBigScreen } from '../screenLayout';
-import { goToPlace, readingPlace, type ReadingPlace } from './readingPlace';
+import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readingPlace';
 import {
   bindVisualViewport,
   isLandscapeLayout,
@@ -45,12 +45,16 @@ export interface QuickChatViewHandle {
    */
   renderIncremental(): void;
   applyLayout(): void;
-  focusInput(): void;
+  /** With `caret`, what is marked in the field, or where the next letter goes. */
+  focusInput(caret?: Caret): void;
+  readonly caret: Caret;
   /** The cursor is in the field. */
   readonly writing: boolean;
   /** Where the player reads; null at the newest line. */
   readonly place: ReadingPlace | null;
   goTo(place: ReadingPlace | null): void;
+  /** How far the messages are scrolled: the same as before when nobody has moved them. */
+  readonly scrolled: number;
   /** Keeps the reading position; call it before the chat is hidden. */
   saveScroll(): void;
   destroy(): void;
@@ -399,7 +403,9 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     render,
     renderIncremental,
     applyLayout,
-    focusInput: () => inputEl.focus(),
+    focusInput: caret => { inputEl.focus(); if (caret) inputEl.setSelectionRange(...caret); },
+    get caret(): Caret { return [inputEl.selectionStart ?? inputEl.value.length, inputEl.selectionEnd ?? inputEl.value.length]; },
+    get scrolled() { return messagesEl.scrollTop; },
     get writing() { return document.activeElement === inputEl; },
     get place() { return readingPlace(messagesEl, rows, READING_PX); },
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },

@@ -3,7 +3,7 @@ import { buildMessageRow, makeSpan } from './chatDom';
 import { isLocalChannel, NPC_CHANNEL_ID, type ChatManager } from './ChatManager';
 import { createChannelPicker, type ChannelPickerHandle, type ChatChannelActions } from './channelPicker';
 import { newMessageNote } from '../ui/newMessage';
-import { goToPlace, readingPlace, type ReadingPlace } from './readingPlace';
+import { goToPlace, readingPlace, type Caret, type ReadingPlace } from './readingPlace';
 import { bindDraft, createDrafts, type ChatDrafts } from './drafts';
 import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { submitChatInput, type SendPacketFn } from './ChatUI';
@@ -20,6 +20,8 @@ export interface FullChatViewOptions {
   /** Text not sent yet; without it the view keeps its own. */
   drafts?: ChatDrafts;
   /** Called after close — host restores the previous presentation mode. */
+  /** Before it is hidden: only then can its place still be read. */
+  beforeClose?: () => void;
   onClose?: () => void;
   /** Leads to the small chat. Without it there is no button for that. */
   onSmaller?: () => void;
@@ -37,12 +39,16 @@ export interface FullChatViewHandle {
   close(): void;
   /** Without a word to the host, which changes to the small chat itself. */
   hide(): void;
-  focusInput(): void;
+  /** With `caret`, what is marked in the field, or where the next letter goes. */
+  focusInput(caret?: Caret): void;
+  readonly caret: Caret;
   /** The cursor is in the field. */
   readonly writing: boolean;
   /** Where the player reads; null at the newest line. */
   readonly place: ReadingPlace | null;
   goTo(place: ReadingPlace | null): void;
+  /** How far the messages are scrolled: the same as before when nobody has moved them. */
+  readonly scrolled: number;
   destroy(): void;
 }
 
@@ -388,6 +394,7 @@ export function createFullChatView(
     document.removeEventListener('keydown', onKeyDown);
   };
   const close = (): void => {
+    viewOpts.beforeClose?.();
     hide();
     viewOpts.onClose?.();
   };
@@ -405,7 +412,9 @@ export function createFullChatView(
     openChannels,
     close,
     hide,
-    focusInput: () => inputEl.focus(),
+    focusInput: caret => { inputEl.focus(); if (caret) inputEl.setSelectionRange(...caret); },
+    get caret(): Caret { return [inputEl.selectionStart ?? inputEl.value.length, inputEl.selectionEnd ?? inputEl.value.length]; },
+    get scrolled() { return messagesEl.scrollTop; },
     get writing() { return document.activeElement === inputEl; },
     get place() { return readingPlace(messagesEl, rows, READING_PX); },
     goTo: place => { if (!place || !goToPlace(messagesEl, rows, place)) news.toNewest(); },

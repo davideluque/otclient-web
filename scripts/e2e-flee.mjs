@@ -122,6 +122,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   await page.getByRole('button',{name:/Trinity/}).click();
   await openMenu(page);
   await page.getByRole('button',{name:'Chat',exact:true}).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await page.locator('.full-chat-input-row input').fill('fixture target loss');
   await page.locator('.full-chat-input-row button').click();
   await page.keyboard.press('Escape');

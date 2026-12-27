@@ -52,6 +52,7 @@ async function login860(page) {
 async function openFullChat(page) {
   await openMenu(page);
   await page.locator('.game-menu-pane').getByRole('button', { name: 'Chat', exact: true }).click();
+  if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
   await expect(page.locator('.full-chat.open')).toBeVisible();
 }
 

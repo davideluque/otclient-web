@@ -4,10 +4,11 @@ import type { NpcChatContext } from './npcContext';
 import { createGlanceChatOverlay } from './GlanceChatOverlay';
 import { createQuickChatView, type EmergencySpellAction } from './QuickChatView';
 import { createFullChatView, type FullChatViewHandle } from './FullChatView';
+import type { ReadingPlace } from './readingPlace';
 import type { SendPacketFn } from './ChatUI';
 import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
-import type { PanelButtonName } from '../ui/gamePanel';
+import { padUsed, type PanelButtonName } from '../ui/gamePanel';
 import { isBigScreen, LAYOUT_EVENT } from '../screenLayout';
 import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
 
@@ -38,6 +39,8 @@ export interface ChatPresentationHandle {
   readonly mode: ChatPresentationMode;
   setMode(mode: ChatPresentationMode): void;
   openQuick(focusInput?: boolean): void;
+  /** Small, so that the character stays in view. A controller and the TV's remote only find their way in the big one. */
+  openFromMenu(): void;
   openFull(): void;
   /** Open full chat on the channel list. */
   openChannels(): void;
@@ -48,7 +51,6 @@ export interface ChatPresentationHandle {
 export function createChatPresentation(opts: ChatPresentationOptions): ChatPresentationHandle {
   const { chatManager, protocol, sendPacket, drafts = createDrafts() } = opts;
   const padInUse = (): boolean => document.documentElement.classList.contains('pad-input');
-  let modeBeforeFull: ChatPresentationMode = 'glance';
   let heldBeforeFull = '';
   /** How the phone is held, and by which hands. */
   const held = (): string => isUprightPhone() ? padInUse() ? 'upright with a controller' : 'upright' : 'sideways';
@@ -56,6 +58,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
 
   const applyVisibility = (): void => {
     const mode = chatManager.presentationMode;
+    document.documentElement.classList.toggle('chat-full', mode === 'full');
     glance.render();
     glance.el.style.display = mode === 'glance' ? '' : 'none';
     // On a phone the button stays where it is and hides the chat again.
@@ -69,6 +72,8 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
 
   const setMode = (mode: ChatPresentationMode): void => {
     if (chatManager.presentationMode === 'quick') quick.saveScroll();
+    // The focus would stay on the hidden close button, and the next Enter would press that instead of opening the chat.
+    if (mode === 'glance' && quick.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     chatManager.setPresentationMode(mode);
     applyVisibility();
   };
@@ -92,13 +97,35 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     if (focusInput) quick.focusInput();
   };
 
+  type Sized = Pick<FullChatViewHandle, 'place' | 'goTo' | 'scrolled'>;
+  /**
+   * Where somebody read before the size changed. All that follows may fit in the big one, which then stands at its
+   * end: whoever has not moved it since reads on in the small one where they were.
+   */
+  let carried: { view: Sized; place: ReadingPlace | null; scrolled: number; tab: number } | null = null, leaving: ReadingPlace | null = null;
+  const placeIn = (view: Sized): ReadingPlace | null =>
+    carried?.view === view && carried.scrolled === view.scrolled && carried.tab === chatManager.activeChannelId ? carried.place : view.place;
+  const carryTo = (view: Sized, place: ReadingPlace | null): void => {
+    view.goTo(place);
+    carried = { view, place, scrolled: view.scrolled, tab: chatManager.activeChannelId };
+  };
+
   const openFull = (): void => {
-    modeBeforeFull = chatManager.presentationMode;
     quickWasOpen = chatManager.presentationMode === 'quick';
+    const place = quickWasOpen ? placeIn(quick) : null, caret = quickWasOpen && quick.writing ? quick.caret : null;
     heldBeforeFull = held();
     chatManager.setPresentationMode('full');
     applyVisibility();
     fullView.open();
+    if (place) carryTo(fullView, place);
+    if (caret) fullView.focusInput(caret);
+  };
+  const makeSmall = (): void => {
+    const place = placeIn(fullView), caret = fullView.writing ? fullView.caret : null;
+    fullView.hide();
+    openQuick();
+    if (caret) quick.focusInput(caret);
+    carryTo(quick, place);
   };
 
   const openChannels = (): void => {
@@ -129,11 +156,14 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     drafts,
     channelActions: opts.channelActions,
     buttonName: opts.buttonName,
+    onSmaller: makeSmall,
+    beforeClose: () => { leaving = placeIn(fullView); },
     onClose: () => {
-      const restore = quickWasOpen ? 'quick' : modeBeforeFull;
+      // Closing closes both sizes. Only upright the small chat has a place of its own and goes on.
+      const restore = quickWasOpen && isUprightPhone() ? 'quick' : 'glance';
       chatManager.setPresentationMode(restore);
       applyVisibility();
-      if (restore === 'quick') quick.render();
+      if (restore === 'quick') carryTo(quick, leaving);
       if (held() !== heldBeforeFull) settle(); // Turned, or a controller taken up, behind the full chat.
     },
   });
@@ -190,6 +220,11 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     get mode() { return chatManager.presentationMode; },
     setMode,
     openQuick,
+    openFromMenu: () => {
+      const computer = document.documentElement.classList.contains('computer');
+      // Upright the small one is on the screen already.
+      if (padUsed() || isUprightPhone() || isBigScreen() && !computer) openFull(); else openQuick(computer);
+    },
     openFull,
     openChannels,
     setNpcContext: (ctx) => chatManager.setNpcContext(ctx),
@@ -202,6 +237,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
       window.removeEventListener('pointercancel', up, true);
       document.removeEventListener('pad-input-changed', inputChanged);
       setPhoneChatOpen(false);
+      document.documentElement.classList.remove('chat-full');
       unsubMessages();
       unsubChannels();
       unsubState();

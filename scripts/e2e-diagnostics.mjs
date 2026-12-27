@@ -16,6 +16,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     await page.getByRole('button',{name:/Trinity/}).click();
     await openMenu(page);
     await page.getByRole('button',{name:'Chat',exact:true}).click();
+    if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
     await page.locator('.full-chat-input-row input').fill('fixture diagnostics warning');
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
@@ -38,6 +39,7 @@ for (const [width,height] of [[1280,720],[390,844]]) {
     await expect(page.getByRole('link',{name:'Save diagnostics'})).toBeVisible();
     await openMenu(page);
     await page.getByRole('button',{name:'Chat',exact:true}).click();
+    if (await page.locator('.quick-chat-expand').isVisible()) await page.locator('.quick-chat-expand').click(); // Without a controller it opens small.
     const header = page.locator('.full-chat-card .gp-tabs'); // The chat's top row: tabs, + and #.
     await expect(header).toBeVisible();
     expect(await header.evaluate(el => {

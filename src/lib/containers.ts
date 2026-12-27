@@ -23,7 +23,7 @@ export interface OpenContainer {
    */
   hasParent: boolean;
   /** What the server said, for when `onFloor` is not certain any more. */
-  serverSaysParent: boolean;
+  serverSaysParent?: boolean;
   /** Absent when it is carried, or nobody knows. */
   onFloor?: OnFloor;
   items: MapTileItem[];
@@ -339,7 +339,7 @@ export class ContainerManager {
     for (const window of this.containers.values()) {
       if (!gone(window.onFloor)) continue;
       delete window.onFloor;
-      window.hasParent = window.serverSaysParent;
+      window.hasParent = window.serverSaysParent ?? window.hasParent;
       this.notify(window.id);
     }
   }

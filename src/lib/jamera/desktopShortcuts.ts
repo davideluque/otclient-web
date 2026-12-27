@@ -1,7 +1,6 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { covered, takesKeys } from '../typing';
 import { closeLastPane } from '../openPanes';
-import { back, topSurface } from '../gamepad/focus';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -44,8 +43,9 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     }
     // The Hotkeys page and its choices go one step back. With a controller the game has done it before this is asked.
     if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing || e.defaultPrevented) && !isSyntheticBack(e)) {
-      const page = topSurface();
-      if (page?.matches('[data-pad-dialog]')) { e.preventDefault(); if (!e.repeat) back(page); return; }
+      const pages = document.querySelectorAll('[data-pad-dialog]');
+      const step = pages[pages.length - 1]?.querySelector<HTMLElement>('[data-pad-back],button[aria-label^="Close" i]');
+      if (step && !document.querySelector('dialog[open],.death-dialog,.action-sheet-backdrop')) { e.preventDefault(); if (!e.repeat) step.click(); return; }
     }
     // Before anything else, and also from a field or a button of a pane: always the one that was opened last.
     if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented)

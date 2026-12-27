@@ -49,7 +49,7 @@ One button for what is around you. A second press within 0.6 seconds after climb
 - 2026-12-26, #1026: Climbs first at a ladder, also in a fight
 - 2026-12-26, #1013: The same in every set
 - 2026-12-27, #1038: Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody
-- 2026-12-27, #1062: Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag
+- 2026-12-27, #1063: Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag
 
 ### L3 (the same with L1 or L2 held)
 

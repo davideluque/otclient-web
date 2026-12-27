@@ -156,7 +156,8 @@ export function createChatUI(
 
   sendBtn.addEventListener('click', handleSend);
   inputEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') handleSend();
+    // A key still held from choosing something else must not send what was written before.
+    if (e.key === 'Enter' && !e.repeat) handleSend();
   });
 
   // Re-render when messages arrive; channel open/close packets refresh tabs.

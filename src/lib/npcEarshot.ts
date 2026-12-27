@@ -1,6 +1,13 @@
 import type { WirePosition } from './net/common/types';
 
-/** The farthest any NPC hears: Lua NPCs, see TALK_RANGE in gamepad/npcNearby.ts. */
+/**
+ * Where an NPC hears "hi". Jamera's XML NPCs answer within 2 tiles on each
+ * axis (`talkRadius = 2`, npc.cpp Npc::onCreatureSay); its Lua NPCs within
+ * 5 tiles straight-line (npchandler.lua isInRange). The client cannot tell
+ * the two apart, so Talk only greets where both hear.
+ */
+export const TALK_RANGE = 2;
+/** The farthest any NPC hears: Lua NPCs, see TALK_RANGE. */
 const EARSHOT = 5;
 
 type Spot = { id: number; name: string } & WirePosition;

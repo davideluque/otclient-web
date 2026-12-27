@@ -1,12 +1,6 @@
 import type { WirePosition } from '../net/common/types';
+import { TALK_RANGE } from '../npcEarshot';
 
-/**
- * Where an NPC hears "hi". Jamera's XML NPCs answer within 2 tiles on each
- * axis (`talkRadius = 2`, npc.cpp Npc::onCreatureSay); its Lua NPCs within
- * 5 tiles straight-line (npchandler.lua isInRange). The client cannot tell
- * the two apart, so Talk is only offered where both hear.
- */
-export const TALK_RANGE = 2;
 /** The prompt appears from this far; beyond TALK_RANGE it asks to move closer. */
 export const PROMPT_RANGE = 3;
 /** A change of the nearby NPC must hold this long before the prompt follows it. */

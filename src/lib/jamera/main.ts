@@ -29,18 +29,18 @@ import { initTelemetry, telemetry } from './telemetry';
 import { renderItemThumbnail } from '../itemThumbnail';
 import { createChangelogPane, type ChangelogPaneHandle } from '../changelogPane';
 import { createWalkController } from './walkController';
-import { looksSolid } from '../movement/solidAhead';
+import { createSolidAhead } from '../movement/solidAhead';
 import { draftsFor, forgetSent } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import { leaveDeadGame, showDeathDialog } from '../deathDialog';
-import type { ChatManager } from '../chat/ChatManager';
+import { NPC_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
 import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
 import { sayAloud } from '../chat/ChatUI';
-import { npcsInEarshot } from '../npcEarshot';
+import { npcsInEarshot, TALK_RANGE } from '../npcEarshot';
 import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
@@ -62,7 +62,8 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
-import { openTileMenu } from './tileMenu';
+import { carriedThings } from './carriedThings';
+import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
@@ -211,7 +212,7 @@ function loadController(firstPad?: number) {
       const toNpc = chat.buildSayToNpc?.(text);
       login.client.send(toNpc ?? chat.buildSay(text));
       if (toNpc) teardownChat?.manager.recordOwnToNpc(text);
-    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap});
+    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();
@@ -550,6 +551,7 @@ const login = mountLoginScreen(root, {
       combat: () => teardownCombat, mana: () => teardownStats?.mana ?? null, say: sayPhrase,
       actions: {
         inventory: () => teardownInventory?.toggle(), map: () => openMap(),
+        'minimap-in': () => teardownMinimap?.minimap.zoom(1), 'minimap-out': () => teardownMinimap?.minimap.zoom(-1),
         'full-chat': () => teardownChat?.presentation.openFull(), 'quick-chat': () => teardownChat?.presentation.openQuick(true),
       },
     });
@@ -590,6 +592,7 @@ const login = mountLoginScreen(root, {
       armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
       armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
+      offerItem: (from: ThingRef) => teardownInteractions?.offerItem(from) === true,
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
@@ -813,7 +816,7 @@ const login = mountLoginScreen(root, {
       { label: 'Quest log', group: 'character', visible: () => questLog !== null, onSelect: () => questLog?.request() },
       { label: 'Battle', group: 'panes', on: () => teardownBattle?.visible ?? false, onSelect: () => {
         teardownBattle?.setVisible(!teardownBattle.visible);
-        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null);
+        controller?.paneToggled(teardownBattle?.visible ? () => teardownBattle?.setVisible(false) : null, false);
       } },
       { label: 'Close containers', group: 'panes', visible: withPad, onSelect: () => teardownContainers?.closeAll() },
       { label: 'Chat', group: 'people', onSelect: () => teardownChat?.presentation.openFull() },
@@ -1167,10 +1170,9 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         moveableIds: assetPipeline.moveableIds ?? undefined,
         objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.attackTarget(id),
-        onMenu: (position, press) => teardownInteractions && teardownCombat && openTileMenu({
-          world, interactions: teardownInteractions, combat: teardownCombat,
-          isMonster: client.getProtocol().creature.isMonsterId, party: makePartyHost(client, world),
-        }, position, press, itemKinds.nameOf),
+        carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
+        onMenu: (position, press) => { const host = menuHost(client, world); return host && openTileMenu(host, position, press, itemKinds.nameOf); },
+        onPerson: (id, press) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press); },
         onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
@@ -1273,6 +1275,33 @@ const itemKinds: ItemKinds = {
   },
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
+
+/** What the menus of tiles and creatures act on; null while the game is not up. */
+function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
+  const interactions = teardownInteractions, combat = teardownCombat, chat = teardownChat, inventory = teardownInventory;
+  if (!interactions || !combat || !chat || !inventory) return null;
+  const protocol = client.getProtocol();
+  const { isMonsterId, isNpcId, isPlayerId } = protocol.creature;
+  return {
+    world, interactions, combat, isMonster: isMonsterId, party: makePartyHost(client, world),
+    people: {
+      isNpc: isNpcId, isPlayer: isPlayerId,
+      talk: ({ id, name }) => {
+        const npc = world.getCreature(id);
+        if (!npc || npc.z !== world.playerZ || Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) > TALK_RANGE) {
+          chat.showGameMessage('statusSmall', 'Move closer to talk to ' + name + '.');
+          return;
+        }
+        chat.manager.addChannel(NPC_CHANNEL_ID, 'NPCs', true);
+        chat.presentation.openQuick();
+        sayAloud(chat.manager, protocol, packet => { client.send(packet); }, 'hi');
+      },
+      // Open at once, without asking the server: what is typed next must go nowhere else.
+      message: name => { chat.manager.openPrivateChannel(name, true); chat.presentation.openQuick(true); },
+      trade: (id, name) => { inventory.show(); interactions.armPartner(id, name, () => inventory.visible); },
+    },
+  };
+}
 
 function useOnSelf(world: GameWorld, from: ThingRef): void {
   teardownInteractions?.armUseWith(from);
@@ -1446,6 +1475,9 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     if (settingsPane?.el.classList.contains('open')) return null;
     return joystickDir ?? keyboard.heldDirection ?? (controller?.blocksMovement ? null : controller?.heldDirection ?? null);
   };
+  const ahead = createSolidAhead(() => ({
+    world, dat: assetPipeline.atlas?.datIndex, floorChangeIds: assetPipeline.floorChangeIds ?? undefined, now: performance.now(),
+  }));
   const walker = createWalkController({
     client,
     world,
@@ -1481,9 +1513,8 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       // The walk ends a tap-to-walk route on the server, drawn or not.
       else leaveRoute(selfPrewalk);
     },
-    solidAhead: to => looksSolid({
-      world, dat: assetPipeline.atlas?.datIndex, floorChangeIds: assetPipeline.floorChangeIds ?? undefined, now: performance.now(),
-    }, to),
+    solidAhead: ahead.solid,
+    onRefused: ahead.refused,
     facing: () => world.getCreature(world.playerCreatureId)?.direction,
     // Paces the first lookahead so a tap is one step (#449).
     stepMs: destination => selfStepMsInto(world, destination, false),
@@ -1497,7 +1528,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   // the server already confirmed keeps playing, since 0xB5 also aborts
   // routes and a jump back would move the camera (#688 review).
   world.onCancelWalk = (dir) => {
-    walker.cancel(dir as WalkDirection);
+    walker.cancel(dir as WalkDirection, teardownChat?.afterSmallStatus());
     cancelPrewalk(selfPrewalk);
     mapWalk?.refused(); // Last: it may send a new route, with steps of its own to show.
   };

@@ -8,7 +8,7 @@ import type { SendPacketFn } from './ChatUI';
 import { createDrafts, type ChatDrafts } from './drafts';
 import type { ChatChannelActions } from './channelPicker';
 import type { PanelButtonName } from '../ui/gamePanel';
-import { isBigScreen } from '../screenLayout';
+import { isBigScreen, LAYOUT_EVENT } from '../screenLayout';
 import { isUprightPhone, setPhoneChatOpen } from '../ui/phoneScreen';
 
 /** An upright phone has a place of its own for the chat, so it is open there until the player hides it. Sideways it would cover the game. */
@@ -159,6 +159,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     settle();
   };
   window.addEventListener('resize', turned);
+  window.addEventListener(LAYOUT_EVENT, turned);
   /** Upright a controller hides the chat, which has no button for it there, and a finger brings it back. */
   let fingerDown = false, waiting = false;
   const settleUpright = (): void => { if (upright) settle(); };
@@ -194,6 +195,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     setNpcContext: (ctx) => chatManager.setNpcContext(ctx),
     destroy: () => {
       window.removeEventListener('resize', turned);
+      window.removeEventListener(LAYOUT_EVENT, turned);
       waiting = false;
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('pointerup', up, true);

@@ -35,7 +35,7 @@ export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot ==
 export const lootUseButton = (loot: LootButton): 'triangle' | 'cross' => loot === 'triangle' ? 'cross' : 'triangle';
 export const lootDropButton = (loot: LootButton): 'square' | 'cross' => loot === 'square' ? 'cross' : 'square';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
-  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | { lootMove: Direction }
+  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | 'minimap-in' | 'minimap-out' | { lootMove: Direction }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   uiPress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;

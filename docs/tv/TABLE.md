@@ -138,6 +138,7 @@ Who holds L1 or L2 wants a hotkey: looting never takes these. With "Repeat while
 | Otherwise | Its hotkey | – |
 
 - 2026-11-28, #427: Three more sets with L1, L2 and both
+- 2026-12-27, #1055: L1 with R1 and R2 zooms the small map, until you choose something else
 
 ### L1 L2
 

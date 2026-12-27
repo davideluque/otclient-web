@@ -4,7 +4,7 @@ import type { WirePosition } from '../net/common/types';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import { partyActionsFor, partySheetActions, selfPartyActions, type PartyHost } from '../partyActions';
 import type { CombatBindingHandle } from './combatBinding';
-import type { FloorItem, InteractionsHandle, OpenableThing, TileActions } from './interactions';
+import { inSight, type FloorItem, type InteractionsHandle, type OpenableThing, type TileActions } from './interactions';
 
 export interface TileMenuHost {
   world: GameWorld;
@@ -12,7 +12,17 @@ export interface TileMenuHost {
   combat: Pick<CombatBindingHandle, 'targetId' | 'attackTarget' | 'followTarget'>;
   isMonster(id: number): boolean;
   party?: PartyHost;
+  /** For touch and mouse; a controller talks in its own window. */
+  people?: {
+    isNpc(id: number): boolean;
+    isPlayer(id: number): boolean;
+    talk(npc: { id: number; name: string }): void;
+    message(name: string): void;
+    trade(playerId: number, name: string): void;
+  };
 }
+
+const capital = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1);
 
 /** What the controller does in its own way: it goes on with bodies that are open already, and has its own aim. */
 export interface TileMenuWays {
@@ -33,12 +43,10 @@ const entry = ({ interactions }: TileMenuHost, label: string, run: () => boolean
 
 /** What can be done with a creature. It may walk on while the menu is open, but not out of view or to another floor. */
 function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
-  const { world, combat, isMonster, party } = host;
+  const { world, combat, isMonster, party, people } = host;
   const entries: ActionSheetAction[] = [];
-  const still = (): boolean => {
-    const now = world.getCreature(id);
-    return !!now && now.z === world.playerZ && now.health > 0 && world.canSee(now);
-  };
+  const still = (): boolean => inSight(world, id);
+  const person = (label: string, run: () => void) => entries.push(entry(host, label, () => { if (!still()) return false; run(); return true; }));
   if (isMonster(id)) {
     const stop = combat.targetId === id;
     entries.push(entry(host, stop ? 'Stop attack' : 'Attack', () => {
@@ -49,14 +57,34 @@ function creatureEntries(host: TileMenuHost, id: number): ActionSheetAction[] {
       return true;
     }));
   }
-  entries.push(entry(host, 'Follow', () => still() && combat.followTarget(id)));
   const creature = world.getCreature(id);
+  if (creature && people?.isNpc(id)) person('Talk', () => people.talk({ id, name: creature.name }));
+  entries.push(entry(host, 'Follow', () => still() && combat.followTarget(id)));
   if (party && creature) {
     for (const { label, onSelect } of partySheetActions(party, partyActionsFor(creature, party.selfShield(), party.isPlayerId(id)))) {
-      entries.push(entry(host, label, () => { if (!still()) return false; onSelect(); return true; }));
+      person(label, onSelect);
     }
   }
+  if (creature && people?.isPlayer(id)) {
+    person('Trade…', () => people.trade(id, creature.name));
+    // A message also reaches somebody who has left.
+    entries.push({ label: 'Message', onSelect: () => people.message(creature.name) });
+  }
   return entries;
+}
+
+/** The menu of a creature, wherever it is opened from (the map, a list); null once it is gone. */
+export function creatureMenu(host: TileMenuHost, id: number): { title: string; actions: ActionSheetAction[] } | null {
+  const { world, interactions } = host;
+  const name = world.getCreature(id)?.name;
+  if (name === undefined) return null;
+  return { title: capital(name), actions: [...creatureEntries(host, id), entry(host, 'Look', () => interactions.lookAtCreature(id))] };
+}
+
+/** For a tap or a click on a player or an NPC. */
+export function openCreatureMenu(host: TileMenuHost, id: number, press: TileMenuPress): ActionSheetHandle | null {
+  const menu = creatureMenu(host, id);
+  return menu && showActionSheet({ ...menu, finger: press.by === 'finger' ? press : undefined });
 }
 
 /** What can be done with a tile, for the controller, touch and mouse alike: what is done most often comes first, Look last. */
@@ -93,7 +121,7 @@ export function tileEntries(host: TileMenuHost, position: WirePosition, tile: Ti
   return entries;
 }
 
-/** How the menu was asked for: by a finger (`pointer`) that is still down, or with the right mouse button. */
+/** How the menu was asked for: by a finger, whose release can still count as a click (`pointer` while it is down), or with the mouse. */
 export interface TileMenuPress { by: 'finger' | 'mouse'; x: number; y: number; pointer?: number }
 
 /** The menu for touch and mouse; null where there is nothing to do. */
@@ -110,7 +138,7 @@ export function openTileMenu(host: TileMenuHost, position: WirePosition, press: 
   const thing = tile.useTarget?.thingId ?? interactions.floorItem(position)?.thingId ?? tile.lookTarget?.thingId;
   const name = tile.creatureId !== null ? world.getCreature(tile.creatureId)?.name : thing === undefined ? null : itemName(thing);
   return showActionSheet({
-    title: name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Tile actions',
+    title: name ? capital(name) : 'Tile actions',
     actions, finger: press.by === 'finger' ? press : undefined,
   });
 }

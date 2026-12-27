@@ -132,7 +132,8 @@ export function bindMinimap(
   const timer = setInterval(() => inSpan('minimap', () => {
     capture();
     if (storage && visible) {
-      for (const x of [world.playerX-28,world.playerX+28]) for (const y of [world.playerY-28,world.playerY+28]) {
+      const { radius } = minimap;
+      for (const x of [world.playerX-radius,world.playerX+radius]) for (const y of [world.playerY-radius,world.playerY+radius]) {
         if (x >= 0 && y >= 0 && x <= 65535 && y <= 65535) void storage.load(chunkKey(x,y,world.playerZ));
       }
     }

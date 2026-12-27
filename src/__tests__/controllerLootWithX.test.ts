@@ -393,6 +393,16 @@ it('circle that closes a panel does nothing to the bodies', () => {
   expect(t.ops()).toEqual([MOVE]);
 });
 
+it('says that circle closes the skills just opened, but writes nothing for the battle list (#948)', () => {
+  const t = setup(), close = vi.fn(), says = () => document.querySelector('.controller-world-action')!.textContent;
+  t.press(X); t.tick(400); t.control.paneToggled(close); t.tick();
+  expect(says()).toBe('○ Close');
+  t.control.paneToggled(close, false); t.tick();
+  expect(says()).toBe('');
+  t.tap(CIRCLE); // It works all the same.
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it('says why something was not taken and keeps the body open', () => {
   const t = looting();
   t.tap(X);

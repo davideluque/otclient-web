@@ -540,7 +540,7 @@ export function bindRenderer(
     // call — including ones the tile short-circuit below skips.
     let bubblesActive = false;
     if (chatManager && bubbles) {
-      bubbles.update(chatManager, 0, 0, 1, Date.now());
+      bubbles.update(chatManager, world.playerZ, z => drawnBelow.includes(z) || drawnAbove.includes(z), Date.now());
       bubblesActive = chatManager.speechBubbles.length > 0;
     }
     const poseKey = movingIds.length > 0

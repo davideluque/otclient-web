@@ -115,6 +115,8 @@ export async function tap(page, index) {
   }), index);
 }
 export const tapStick = tap;
+/** The hotkeys themselves are the same for a finger, the mouse and the keys: these files belong to every player. */
+export const hotkeyFiles = /\/gamepad\/(characterHotkeys|hotkeySlots|hotkeyOwner|hotkeyArt|presets|bindings|actions|actionIcons|buttonNames|touchNames|gestures|mapping)\.ts$|\/gamepad\/hud\.css$/;
 /** Hotkeys in the game menu. */
 export async function openHotkeys(page) {
   await tap(page,9);
@@ -327,21 +329,28 @@ export async function verifyHatRoll(page) {
 }
 
 /**
- * Holds a button that has no picture on the screen until its ring shows, and lets go in that same frame.
- * Gives the boxes of `others` before and during the hold, and of the words for this button (null: not on the screen).
+ * Holds a button without a picture on the screen, or several together, until each ring shows, and lets go in that same frame.
+ * Gives the boxes of `others` before and during the hold, of the words for the last button and of its ring (null: not on the screen),
+ * and in `cut` every text in that corner that is not shown whole.
  */
 export const boxesInHold = (page, button, others) => page.evaluate(([button, others]) => new Promise((done, failed) => {
   const box = selector => {
     const r = [...document.querySelectorAll(selector)].find(el => el.getClientRects().length)?.getBoundingClientRect();
     return r ? {x:r.x, y:r.y, width:r.width, height:r.height} : null;
   };
-  const b = window.testPad.buttons[button], since = performance.now(), before = others.map(box);
-  b.value = 1; b.pressed = true;
+  const rings = () => document.querySelectorAll('.controller-hud-hold .hold-ring').length;
+  // What the letters need, to a part of a pixel: scrollWidth is rounded, and less than a pixel already cuts one off.
+  const needs = el => { const text = document.createRange(); text.selectNodeContents(el); return text.getBoundingClientRect().width; };
+  const cutTexts = () => [...document.querySelectorAll('.controller-corner .action')]
+    .filter(el => el.getClientRects().length && (el.scrollWidth > el.clientWidth || needs(el) > el.getBoundingClientRect().width + .02)).map(el => el.textContent);
+  const down = [].concat(button).map(index => window.testPad.buttons[index]), since = performance.now(), before = others.map(box);
+  for (const b of down) { b.value = 1; b.pressed = true; }
   requestAnimationFrame(function look() {
-    const ring = document.querySelector('.controller-hud-hold .hold-ring');
+    const ring = rings() === down.length;
     if (!ring && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
-    const seen = {before, during:others.map(box), hint:box('.controller-hud-hold'), text:document.querySelector('.controller-hud-hold')?.textContent};
-    b.value = 0; b.pressed = false;
+    const mine = '.controller-hud-hold:last-child';
+    const seen = {before, during:others.map(box), hint:box(mine), ring:box(mine + ' .hold-ring'), text:document.querySelector(mine)?.textContent, cut:cutTexts()};
+    for (const b of down) { b.value = 0; b.pressed = false; }
     if (ring) requestAnimationFrame(() => requestAnimationFrame(() => done(seen)));
     else failed(Error('no ring'));
   });

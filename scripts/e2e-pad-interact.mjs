@@ -7,7 +7,7 @@ async function enter(page,width,height,fixture,checkpoint) {
   await page.setViewportSize({width,height});
   await page.addInitScript(fakeController);
   for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name, r => r.fulfill({body}));
-  await page.goto('/jamera.html?' + (width === 390 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.goto('/jamera.html?' + (width < 900 ? 'tv=0&gamepad=1' : 'tv=1') + '&autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
   await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0);
   await tap(page,9);
   await page.getByLabel('Account number',{exact:true}).fill('1');
@@ -287,7 +287,7 @@ test('a ring shows a hold; letting go early does neither the hold nor the tap (#
 
 for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
   test('R3 and the held touchpad both say their whole text beside each other, also with a long name, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
-    await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000'));
+    await page.addInitScript(() => { localStorage.setItem('jamera.pad.holdMs', '1000'); localStorage.setItem('jamera.controller.attackTip', 'seen'); localStorage.setItem('jamera.controller.spellSetsTip', 'seen'); });
     await enter(page,width,height,'fixture world use');
     await page.evaluate(size => {
       document.documentElement.dataset.uiSize = size;
@@ -297,32 +297,26 @@ for (const [width,height,size] of [[1280,720,'large'],[1920,1080,'medium']]) {
       w.onChange();
     },size);
     await expect(line(page)).toHaveText('R3 · Attack: Priestess of the Burning Flame');
-    const {before,during,hint} = await boxesInHold(page,17,['.controller-r3','.controller-hud']), [r3,hotkeys] = during;
-    expect(r3).toEqual(before[0]);
-    expect(hint.x).toBeGreaterThan(r3.x + r3.width);
-    expect(Math.abs(hint.y - r3.y)).toBeLessThan(1);
-    expect(hint.x + hint.width).toBeLessThan(hotkeys.x);
-    // As wide as without a limit: a part of a pixel less already cuts off a letter.
-    const [shown,whole] = await page.evaluate(() => new Promise((done, failed) => {
-      const button = window.testPad.buttons[17], since = performance.now();
-      button.value = 1; button.pressed = true;
-      requestAnimationFrame(function look() {
-        const held = document.querySelector('.controller-hud-hold');
-        if (!held && performance.now() - since < 10000) { requestAnimationFrame(look); return; }
-        const corner = document.querySelector('.controller-corner'), width = () => corner.getBoundingClientRect().width, shown = width();
-        corner.style.maxWidth = 'none';
-        const whole = width();
-        corner.style.maxWidth = '';
-        button.value = 0; button.pressed = false;
-        if (held) done([shown,whole]); else failed(Error('no hint'));
-      });
-    }));
-    expect(shown).toBe(whole);
+    const whole = async () => {
+      const {before,during,hint,cut} = await boxesInHold(page,17,['.controller-r3','.controller-hud','.controller-hud-notes']), [r3,hotkeys,notes] = during;
+      expect(cut).toEqual([]);
+      expect(r3).toEqual(before[0]);
+      expect(hint.x).toBeGreaterThan(r3.x + r3.width);
+      expect(Math.abs(hint.y - r3.y)).toBeLessThan(1);
+      expect(hint.x + hint.width).toBeLessThan(hotkeys.x);
+      expect(notes.y + notes.height).toBeLessThanOrEqual(hint.y);
+      return r3;
+    };
+    const alone = await whole();
+    // A tip or another note stands above that line and takes nothing from it.
+    await page.evaluate(() => { const tip = document.querySelector('.controller-hud-tip'); tip.textContent = 'Press L3 to attack the nearest monster.'; tip.hidden = false; });
+    expect(await whole()).toEqual(alone);
     await page.screenshot({path:info.outputPath('long-name-' + width + '.png')});
   });
 }
 
-for (const [width,height,size] of [[1280,720,'small'],[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium']]) {
+for (const [width,height,size] of [[1280,720,'small'],[1280,720,'large'],[1920,1080,'medium'],[390,844,'medium'],[580,900,'medium'],[640,360,'medium']]) {
+  const upright = width < height;
   test('the touchpad says what holding it does beside the line of R3, which stays where it is, at ' + width + ' ' + size + ' (#950)', async ({page}, info) => {
     await page.addInitScript(() => localStorage.setItem('jamera.pad.holdMs', '1000'));
     await enter(page,width,height,'fixture world use');
@@ -330,24 +324,33 @@ for (const [width,height,size] of [[1280,720,'small'],[1280,720,'large'],[1920,1
     await face(page,1);
     await expect(line(page)).toHaveText('R3 · Open');
     await page.screenshot({path:info.outputPath('no-hold-' + width + '-' + size + '.png')});
-    const {before,during,hint,text} = await boxesInHold(page,17,['.controller-r3','.chat-glance-stack']), [r3,chat] = during;
+    const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
+    const parts = ['.controller-r3','.controller-corner','.chat-glance-stack','.controller-hud ul'];
+    const {before,during,hint,ring,text,cut} = await boxesInHold(page,17,parts), [r3,corner,...others] = during;
     expect(text).toMatch(/^Touchpad./);
+    expect(cut).toEqual([]);
     expect(r3).toEqual(before[0]);
-    if (width === 390) expect(hint.y + hint.height).toBeLessThanOrEqual(r3.y);
+    if (upright) expect(hint.y + hint.height).toBeLessThanOrEqual(r3.y);
     else {
       expect(hint.x).toBeGreaterThan(r3.x + r3.width);
       expect(Math.abs(hint.y - r3.y)).toBeLessThan(1);
     }
-    if (chat) expect(hint.y).toBeGreaterThanOrEqual(chat.y + chat.height - 1);
+    for (const other of others) if (other) expect(apart(corner,other)).toBe(true);
+    // The whole ring is inside the frame, which is 2 pixels wide and cuts off what lies on it.
+    expect(ring.y).toBeGreaterThanOrEqual(hint.y + 1.9);
+    expect(ring.y + ring.height).toBeLessThanOrEqual(hint.y + hint.height - 1.9);
     await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
     expect(await page.locator('.controller-r3').boundingBox()).toEqual(before[0]);
-    // While L1 is down R3 has nothing to say: the held button stands in its place.
-    await press(page,4);
-    await expect(line(page)).toBeHidden();
+    // L3 is held as well: upright these are three lines.
+    const both = await boxesInHold(page,[10,17],parts);
+    expect(both.during[0]).toEqual(before[0]);
+    for (const other of both.during.slice(2)) if (other) expect(apart(both.during[1],other)).toBe(true);
+    // Where R3 has nothing to say, the held button stands in its place.
+    await expect(page.locator('.controller-hud-hold')).toHaveCount(0);
+    await page.evaluate(() => { document.querySelector('.controller-r3').hidden = true; });
     const alone = await boxesInHold(page,17,['.controller-r3']);
     expect(alone.during).toEqual([null]);
     expect(Math.abs(alone.hint.x - r3.x)).toBeLessThan(1);
     expect(Math.abs(alone.hint.y - r3.y)).toBeLessThan(1);
-    await press(page,4,false);
   });
 }

@@ -9,7 +9,8 @@ import type { GameClient } from '../net/common/GameClient';
 import type { TextMessageKind } from '../net/common/types';
 import { routeServerText } from '../chat/serverTextRouting';
 import { createGameMessageOverlay } from './gameMessageOverlay';
-import { loadSpellSlots, spellByWords } from '../spells';
+import { characterHotkeys } from '../gamepad/characterHotkeys';
+import { spellByWords } from '../spells';
 import type { PanelButtonName } from '../ui/gamePanel';
 
 /**
@@ -37,6 +38,12 @@ export interface ChatBindingHandle {
   setNpcContext(ctx: NpcChatContext | null): void;
   /** Show a short line in the on-screen game-message overlay. */
   showGameMessage(messageClass: TextMessageKind, text: string): void;
+  /**
+   * In a packet handler: was the packet directly before it a small status text? With 0xB5 that means a refused
+   * step: the servers send the reason and then the cancel (Game::internalMoveCreature on 7.6, Creature::onWalk
+   * on 8.60). A route or chase that ends, or a character that may not move, gets the cancel alone.
+   */
+  afterSmallStatus(): boolean;
   destroy(): void;
 }
 
@@ -157,7 +164,8 @@ export function bindChat(
     channelActions,
     buttonName: opts.buttonName,
     drafts: opts.drafts,
-    getEmergencySpells: () => loadSpellSlots()
+    // The first spells among the hotkeys that need no name.
+    getEmergencySpells: () => characterHotkeys.words.filter(words => { const spell = spellByWords(words); return !!spell && !spell.parameter; })
       .slice(0, EMERGENCY_SPELL_LIMIT)
       .map((words) => {
         const def = spellByWords(words);
@@ -208,8 +216,10 @@ export function bindChat(
   // the server relays the channel to this player.
   for (const channel of protocol.chat.publicChannels) send(protocol.chat.buildOpenChannel(channel.id), false);
 
+  let lastTextKind: TextMessageKind | null = null;
   dispatcher.on(op.TextMessage, (p) => {
     const { messageClass, text } = protocol.chat.parseTextMessage(p);
+    lastTextKind = messageClass;
     const route = routeServerText(messageClass, text);
     if (route.notice) gameMessages.show(messageClass, text, true);
     if (opts.onSmallStatus && protocol.chat.isMoveRefusal(messageClass, text)) opts.onSmallStatus(text);
@@ -244,6 +254,7 @@ export function bindChat(
     presentation,
     setNpcContext: (ctx) => presentation.setNpcContext(ctx),
     showGameMessage: (messageClass, text) => gameMessages.show(messageClass, text),
+    afterSmallStatus: () => dispatcher.previousOpcode === op.TextMessage && lastTextKind === 'statusSmall',
     destroy: () => {
       dispatcher.off(op.CreatureSpeak);
       dispatcher.off(op.ChannelOpen);

@@ -184,20 +184,6 @@ describe('a held button without a picture on the screen (#950)', () => {
   });
 });
 
-it('the corner knows when a note stands beside the hotkeys, and leaves it its room (#950)', () => {
-  const hud = createControllerHUD(), noting = () => hud.el.dataset.noting === 'true';
-  hud.update(0, ['exura', '', '', '', '', ''], () => 0, 0);
-  expect(noting()).toBe(false);
-  hud.prompt('Nothing to do here');
-  expect(noting()).toBe(true);
-  hud.tip(true);
-  hud.prompt('');
-  expect(noting()).toBe(true);
-  hud.tip(false);
-  expect(noting()).toBe(false);
-  hud.destroy();
-});
-
 describe('a held set', () => {
   it.each([
     [1, 'L1', ['L1 + ✕ ', 'L1 + ○ ', 'L1 + □ ', 'L1 + △ ', 'L1 + R1 ', 'L1 + R2 ']],

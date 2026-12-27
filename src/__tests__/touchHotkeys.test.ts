@@ -1,0 +1,178 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { saveBindings } from '../lib/gamepad/bindings';
+import { characterHotkeys } from '../lib/gamepad/characterHotkeys';
+import type { HotkeyOwner } from '../lib/gamepad/hotkeyOwner';
+import { openBindings } from '../lib/gamepad/editor';
+import { createTouchHotkeys, type TouchHotkeysOptions } from '../lib/touchHotkeys';
+import { bindTouchHotkeys } from '../lib/jamera/touchHotkeysBinding';
+import type { CombatBindingHandle } from '../lib/jamera/combatBinding';
+
+const friend: HotkeyOwner = { id: 'server/Friend', level: () => 40, people: () => ({ party: [], nearby: [], vip: [] }) };
+const filled = (...at: [number, string][]) => { const words = Array<string>(24).fill(''); for (const [i, word] of at) words[i] = word; return words; };
+const shown = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('ul.on li')];
+const press = (el: HTMLElement) => { el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 })); el.click(); };
+
+beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); characterHotkeys.enter(null); });
+afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); localStorage.clear(); });
+
+function buttons(words: string[], more: Partial<TouchHotkeysOptions> = {}) {
+  const options: TouchHotkeysOptions = { words, press: vi.fn(), choose: vi.fn(), repeats: () => false, attack: vi.fn(), attacking: () => false,
+    cooldown: () => 0, state: { mana: 100, manaCost: () => 20 }, ...more };
+  return { options, touch: createTouchHotkeys(options) };
+}
+
+it('presses the hotkey on each round button, at once and one time', () => {
+  const { options, touch } = buttons(filled([0, 'exura'], [4, 'exori'], [5, 'action:map']));
+  const [cross, circle, , , r1, r2] = shown(touch.el);
+  cross.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+  expect(options.press).toHaveBeenCalledWith('exura', false);
+  expect(cross.dataset.pressed).toBe('true');
+  window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+  cross.click();
+  expect(cross.dataset.pressed).toBe('false');
+  expect(options.press).toHaveBeenCalledTimes(1);
+  press(r1);
+  expect(options.press).toHaveBeenLastCalledWith('exori', false);
+  // What opens something waits for the click, and comes once.
+  r2.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+  expect(options.press).toHaveBeenCalledTimes(2);
+  r2.click();
+  expect(options.press).toHaveBeenCalledTimes(3);
+  press(circle);
+  expect(options.choose).toHaveBeenCalledWith(1);
+  touch.destroy();
+});
+
+it('turns through the sets that have hotkeys, and the keys follow', () => {
+  const words = filled([0, 'exura'], [18, 'exori'], [22, 'utevo lux']);
+  const { options, touch } = buttons(words);
+  const turn = touch.el.querySelector<HTMLButtonElement>('.touch-set')!;
+  expect(turn.textContent).toBe('Set1/4');
+  touch.key(0);
+  expect(options.press).toHaveBeenLastCalledWith('exura', false);
+  turn.click();
+  expect(turn.textContent).toBe('Set4/4');
+  touch.key(0);
+  expect(options.press).toHaveBeenLastCalledWith('exori', false);
+  touch.key(4);
+  expect(options.press).toHaveBeenLastCalledWith('utevo lux', false);
+  // Another preset, without this set: the first one shows again, alone.
+  words.splice(0, 24, ...filled([0, 'exura']));
+  touch.update();
+  expect(shown(touch.el)[0].dataset.words).toBe('exura');
+  expect(turn.hidden).toBe(true);
+  touch.destroy();
+});
+
+it('repeats a held hotkey only where the player wants it, and only when it is ready', () => {
+  let until = 0;
+  const { options, touch } = buttons(filled([0, 'exura'], [1, 'exori']), { repeats: index => index === 0, cooldown: () => until });
+  const [cross, circle] = shown(touch.el);
+  cross.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 }));
+  until = Infinity;
+  const before = vi.mocked(options.press).mock.calls.length;
+  touch.update();
+  expect(options.press).toHaveBeenCalledTimes(before);
+  until = 0;
+  touch.update();
+  expect(options.press).toHaveBeenLastCalledWith('exura', true);
+  window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
+  circle.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 2 }));
+  const calls = vi.mocked(options.press).mock.calls.length;
+  touch.update();
+  expect(options.press).toHaveBeenCalledTimes(calls);
+  touch.destroy();
+});
+
+it('lets go of a held button when another preset has something else there, and when the fight is over', () => {
+  const words = filled([0, 'exura'], [6, 'exori']);
+  const { options, touch } = buttons(words, { repeats: () => true });
+  const hold = () => { shown(touch.el)[0].dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 })); vi.mocked(options.press).mockClear(); };
+  hold();
+  words[0] = 'exori gran';
+  touch.update();
+  touch.update();
+  expect(options.press).not.toHaveBeenCalled();
+  hold();
+  touch.update();
+  expect(options.press).toHaveBeenCalledWith('exori gran', true);
+  touch.release(); // Death, or logging out.
+  vi.mocked(options.press).mockClear();
+  touch.update();
+  expect(options.press).not.toHaveBeenCalled();
+  hold();
+  touch.el.querySelector<HTMLButtonElement>('.touch-set')!.click();
+  touch.update();
+  expect(options.press).not.toHaveBeenCalled();
+  touch.destroy();
+});
+
+it('takes the question for a name away with the game', async () => {
+  vi.useRealTimers();
+  saveBindings(filled([0, 'exura sio "?"']), friend.id);
+  characterHotkeys.enter(friend);
+  const touch = bindTouchHotkeys({ combat: () => null, mana: () => 50, say: vi.fn(), actions: {} });
+  press(shown(touch.el)[0]);
+  await vi.waitFor(() => expect(document.querySelector('.pad-names')).not.toBeNull(), 5000);
+  touch.destroy();
+  expect(document.querySelector('[data-pad-dialog]')).toBeNull();
+});
+
+it('fights with the same hotkeys in the game', () => {
+  saveBindings(filled([0, 'exura'], [1, '"hello'], [2, 'action:next']), friend.id);
+  characterHotkeys.enter(friend);
+  const combat = { attacking: false, cast: vi.fn(), setAttacking: vi.fn(), attackNextMonster: vi.fn(), cooldownUntil: () => 0, manaCost: () => 0 };
+  const map = vi.fn();
+  const touch = bindTouchHotkeys({ combat: () => combat as unknown as CombatBindingHandle, mana: () => 50, say: vi.fn(), actions: { map } });
+  const [cross, , square] = shown(touch.el);
+  press(cross);
+  expect(combat.cast).toHaveBeenCalledWith('exura');
+  press(square);
+  expect(combat.attackNextMonster).toHaveBeenCalledTimes(1);
+  touch.el.querySelector<HTMLButtonElement>('.touch-attack')!.click();
+  expect(combat.setAttacking).toHaveBeenCalledWith(true);
+  touch.destroy();
+  expect(document.querySelector('.touch-hotkeys')).toBeNull();
+});
+
+it('shows the Hotkeys page without a controller: six buttons, four sets, no names of pad buttons', () => {
+  const words = filled([0, 'exura'], [6, 'exori']);
+  const page = openBindings(words, vi.fn(), { touch: {} });
+  const names = () => [...page.el.querySelectorAll('.pad-spot')].map(spot => spot.getAttribute('aria-label'));
+  expect(names()).toEqual(['Key 1: Light Healing', 'Key 2: Empty', 'Key 3: Empty', 'Key 4: Empty', 'Key 5: Empty', 'Key 6: Empty']);
+  page.el.querySelector<HTMLButtonElement>('.pad-set[aria-label="Set 2"]')!.click();
+  expect(names()[5]).toMatch(/^Key 6 · set 2: /);
+  expect(page.el.textContent).not.toMatch(/L1|L2|R3|✕|Alone/);
+  page.close();
+});
+
+it('shows no keys on the buttons while somebody types', () => {
+  const touch = bindTouchHotkeys({ combat: () => null, mana: () => null, say: vi.fn(), actions: {} });
+  const field = document.body.appendChild(document.createElement('input'));
+  field.focus();
+  vi.advanceTimersByTime(100);
+  expect(touch.el.classList.contains('typing')).toBe(true);
+  field.blur();
+  vi.advanceTimersByTime(100);
+  expect(touch.el.classList.contains('typing')).toBe(false);
+  touch.destroy();
+});
+
+it('presses the second set with 7 to 12 whatever set is on, and turns only when another set has something', () => {
+  const words = filled([0, 'exura'], [6, 'exori'], [18, 'utevo lux']);
+  const { options, touch } = buttons(words);
+  touch.key(6);
+  expect(options.press).toHaveBeenLastCalledWith('exori', false);
+  expect([touch.nextSet(), touch.nextSet()]).toEqual([2, 4]);
+  touch.key(6);
+  expect(options.press).toHaveBeenLastCalledWith('exori', false);
+  touch.key(0);
+  expect(options.press).toHaveBeenLastCalledWith('utevo lux', false);
+  words.splice(0, 24, ...filled([0, 'exura']));
+  touch.update();
+  expect(touch.nextSet()).toBeNull();
+  touch.key(7);
+  expect(options.choose).toHaveBeenLastCalledWith(8); // Nothing there yet: the game asks what it should do.
+  touch.destroy();
+});

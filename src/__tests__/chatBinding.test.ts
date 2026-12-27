@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../lib/chat/ChatManager';
+import { keepChatInView } from '../lib/chat/GlanceChatOverlay';
 import { bindChat } from '../lib/jamera/chatBinding';
 import { submitChatInput } from '../lib/chat/ChatUI';
 import { resolveProtocolProfile } from '../lib/net/createProtocol';
@@ -12,6 +13,8 @@ import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { TextMessageClass } from '../lib/net/7.6/chatProtocol';
+
+afterEach(() => keepChatInView(true));
 
 function makeClient() {
   const protocol = new GameProtocol();
@@ -79,13 +82,14 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
   });
 
   it('keeps the order in which lines came, also within one moment', () => {
+    keepChatInView(false);
     vi.useFakeTimers();
     const t = setup();
     for (const [name, text] of [['Ann', 'one'], ['Ann', 'two'], ['Ann', 'three'], ['Trinity', 'hi'], ['Sam', 'Hello!']]) t.says(name, text);
     textMessage(t.dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
     const rows = () => [...document.querySelectorAll('.chat-glance-stack .text')].map(el => el.textContent).reverse();
     expect(rows()).toEqual(['hi', 'Hello!', 'You are poisoned.']);
-    document.documentElement.classList.add('tv-layout');
+    keepChatInView(true);
     t.says('Ann', 'four');
     expect(rows()).toEqual(['three', 'hi', 'Hello!', 'You are poisoned.', 'four']);
     document.documentElement.className = '';
@@ -94,6 +98,7 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
   });
 
   it('does not count own words as unread, and keeps what is said to an NPC alone', () => {
+    keepChatInView(false);
     const t = setup();
     t.says('Sam', 'Hello!');
     t.binding.manager.setActiveChannel(NPC_CHANNEL_ID);
@@ -262,6 +267,7 @@ describe('bindChat', () => {
   });
 
   it('does not let server lines push what people said out of the preview', () => {
+    keepChatInView(false);
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);
 
@@ -285,6 +291,29 @@ describe('bindChat', () => {
     expect(binding.manager.unreadCount).toBe(0);
     textMessage(dispatcher, TextMessageClass.StatusConsoleBlue, 'Task updated.');
     expect(binding.manager.unreadCount).toBe(1);
+    binding.destroy();
+  });
+
+  it('knows a refusal by the small text directly before it (#949)', () => {
+    const { client, dispatcher } = makeClient();
+    const binding = bindChat(client, document.body), heard: boolean[] = [];
+    dispatcher.on(0xb5, p => { p.getU8(); heard.push(binding.afterSmallStatus()); });
+    dispatcher.on(0xa3, () => {});
+    const packet = (...ops: Array<'refused' | 'hit' | 'no target' | 'cancel'>) => {
+      const out = new OutputPacket();
+      for (const op of ops) {
+        if (op === 'cancel') { out.addU8(0xb5); out.addU8(1); }
+        else if (op === 'no target') out.addU8(0xa3);
+        else { out.addU8(0xb4); out.addU8(op === 'hit' ? TextMessageClass.EventDefault : TextMessageClass.StatusSmall); out.addString('Sorry, not possible.'); }
+      }
+      dispatcher.dispatch(new InputPacket(out.toArrayBuffer()));
+    };
+    packet('refused', 'cancel');
+    packet('refused'); packet('cancel'); // Split over two frames.
+    packet('cancel'); // The end of a route.
+    packet('hit', 'cancel');
+    packet('refused', 'no target', 'cancel'); // The end of a chase on 7.6.
+    expect(heard).toEqual([true, true, false, false, false]);
     binding.destroy();
   });
 

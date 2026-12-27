@@ -32,6 +32,23 @@ describe('createVipList', () => {
     expect(onRemove).toHaveBeenCalledWith(2); // Alpha's guid
     vip.destroy();
   });
+
+  it('leaves Escape to the Hotkeys page while that is open over it, and hears one press once', () => {
+    const vip = createVipList({ onAdd: vi.fn(), onRemove: vi.fn() });
+    vip.open();
+    const page = document.createElement('div'), isOpen = () => document.querySelector('.vip-list')!.classList.contains('open');
+    page.setAttribute('data-pad-dialog', '');
+    document.body.append(page);
+    const escape = (repeat = false) => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', repeat, bubbles: true, cancelable: true }));
+    escape();
+    expect(isOpen()).toBe(true);
+    page.remove();
+    escape(true); // Still held.
+    expect(isOpen()).toBe(true);
+    escape();
+    expect(isOpen()).toBe(false);
+    vip.destroy();
+  });
 });
 
 describe('bindVip', () => {

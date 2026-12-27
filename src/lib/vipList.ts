@@ -118,7 +118,8 @@ export function createVipList(opts: VipListOptions, parent: HTMLElement = docume
   });
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape') return;
+    // The Hotkeys page can be opened over this list with a hotkey: that one goes first. And one press closes one thing.
+    if (e.key !== 'Escape' || e.repeat || document.querySelector('[data-pad-dialog]')) return;
     e.preventDefault(); // consumed: the Escape-to-stop shortcut must not also fire
     close();
   };

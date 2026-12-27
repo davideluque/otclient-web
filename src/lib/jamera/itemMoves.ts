@@ -15,15 +15,20 @@ const USE_MS = 500;
 /** Sends the move from where the thing lies now. False when it cannot go, or the packet did not leave. */
 export type SendMove = (from: ThingRef) => boolean;
 
+/** Where a thing lies that is not carried, as on the floor. `now`: null also when the server would take another one there. */
+export interface ItemPlace { now(): ThingRef | null; isThere(): boolean }
+
 export interface ItemMoves {
-  /** One that is on its way already is not moved twice. */
-  move(item: Readonly<MapTileItem>, send: SendMove): void;
+  /** One that is on its way already is not moved twice. `place`: for a thing that is not carried. */
+  move(item: Readonly<MapTileItem>, send: SendMove, place?: ItemPlace): void;
   /** Any other use of the thing: at once, or after what is under way, from where it lies then. A move after it waits a moment. */
   use(item: Readonly<MapTileItem>, run: (from: ThingRef) => void): void;
   /** Something carried was used in another way. */
   noteUse(): void;
   /** Something changed in a bag or on the player. */
   follow(): void;
+  /** Something changed elsewhere, as on the floor. False once nothing is under way. */
+  look(): boolean;
   /** Refused, or no answer: then nobody knows what lies where, so the rest waits for the player. */
   stop(): void;
 }
@@ -38,9 +43,9 @@ export interface ItemMoves {
 export function createItemMoves(
   placeOf: (item: Readonly<MapTileItem>) => ThingRef | null, isThere: (item: Readonly<MapTileItem>) => boolean, lost: () => void,
 ): ItemMoves {
-  let waiting: { item: Readonly<MapTileItem>; send: SendMove; answered: boolean }[] = [];
+  let waiting: { item: Readonly<MapTileItem>; send: SendMove; answered: boolean; place: ItemPlace }[] = [];
   /** The first one of `waiting`, once it is sent. */
-  let underWay: Readonly<MapTileItem> | null = null;
+  let underWay: typeof waiting[number] | null = null;
   /** Runs until the answer, and after it until the next one may go. */
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** A move does not go before this: the last use may still change something. */
@@ -61,18 +66,18 @@ export function createItemMoves(
     timer = undefined;
     let failed = false;
     while (waiting.length && !underWay) {
-      const { item, send, answered } = waiting[0], early = settled - performance.now();
+      const { send, answered, place } = waiting[0], early = settled - performance.now();
       if (answered && early > 0) {
         timer = setTimeout(next, early);
         break;
       }
-      const from = placeOf(item);
+      const from = place.now();
       let sent = false;
       try { sent = from !== null && send(from); } catch (e) {
         debugConsole?.warn('[jamera] item move failed:', e instanceof Error ? e.message : e);
       }
       if (sent && answered) {
-        underWay = item;
+        underWay = waiting[0];
         timer = setTimeout(noAnswer, ANSWER_MS);
       } else {
         waiting.shift();
@@ -86,12 +91,21 @@ export function createItemMoves(
     waiting.push(one);
     if (timer === undefined) next();
   };
+  const carried = (item: Readonly<MapTileItem>): ItemPlace => ({ now: () => placeOf(item), isThere: () => isThere(item) });
+  const look = (): boolean => {
+    if (!underWay || underWay.place.isThere()) return underWay !== null;
+    underWay = null;
+    waiting.shift();
+    clearTimeout(timer);
+    timer = setTimeout(next, SETTLE_MS);
+    return false;
+  };
   return {
-    move(item, send) {
-      if (!waiting.some(one => one.answered && one.item === item)) add({ item, send, answered: true });
+    move(item, send, place = carried(item)) {
+      if (!waiting.some(one => one.answered && one.item === item)) add({ item, send, answered: true, place });
     },
-    use(item, run) { add({ item, send: from => { run(from); noteUse(); return true; }, answered: false }); },
-    noteUse,
+    use(item, run) { add({ item, send: from => { run(from); noteUse(); return true; }, answered: false, place: carried(item) }); },
+    noteUse, look,
     follow() {
       const soon = performance.now() + SETTLE_MS;
       if (settled > soon) {
@@ -101,11 +115,7 @@ export function createItemMoves(
           timer = setTimeout(next, SETTLE_MS);
         }
       }
-      if (!underWay || isThere(underWay)) return;
-      underWay = null;
-      waiting.shift();
-      clearTimeout(timer);
-      timer = setTimeout(next, SETTLE_MS);
+      look();
     },
     stop,
   };

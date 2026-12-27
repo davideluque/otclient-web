@@ -2,8 +2,9 @@ import { carriedItemMenu, mouseOnItem, takeIntoBackpack, type CarriedItemOptions
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
-import { containerSlotPosition } from '../net/common/virtualPosition';
+import { ANY_SLOT, containerSlotOf, containerSlotPosition } from '../net/common/virtualPosition';
 import { carriedThings } from './carriedThings';
+import type { ThingRef } from './interactions';
 import { createItemMoves, type ItemMoves } from './itemMoves';
 import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
@@ -22,8 +23,12 @@ export interface ContainerBindingHandle {
   closeAll(): void;
   /** The bags in view that a thing can go to, never a dead body; `inside`: the number of the one it lies in. */
   bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
-  /** Moves a thing out of an open bag or off the player, after everything that is still under way. */
+  /** Moves a thing out of an open bag, off the player or from the floor, after everything that is still under way. */
   move: ItemMoves['move'];
+  /** Where a thing in an open bag or on the player lies now, or null. */
+  find(item: Readonly<MapTileItem>): ThingRef | null;
+  /** Keeps to a slot of a bag or of the player where something was let go: null once the bag, or what lay in the slot, is another one. */
+  hold(to: WirePosition): () => WirePosition | null;
   /** Uses such a thing at once, or after the moves that are under way. */
   use: ItemMoves['use'];
   noteUse: ItemMoves['noteUse'];
@@ -111,7 +116,25 @@ export function bindContainers(
     carriedThings({ list: windows, kept: undefined }, opts.worn?.() ?? new Map()).find(thing => thing.item === item)?.from ?? null;
   /** With the quiver that stays open in the background. */
   const allWindows = () => [...new Set([...manager.list, ...manager.kept ? [manager.kept] : []])];
-  const moves = createItemMoves(item => placeIn(allWindows().filter(isOpen), item), item => placeIn(allWindows(), item) !== null, () => opts.onLost?.());
+  const find = (item: Readonly<MapTileItem>) => placeIn(allWindows().filter(isOpen), item);
+  const moves = createItemMoves(find, item => placeIn(allWindows(), item) !== null, () => opts.onLost?.());
+  /** What lies elsewhere has its answer in any message, once that is read to its end. */
+  const watch = (): void => { dispatcher.nextFrame(() => { setTimeout(() => { if (moves.look()) watch(); }); }); };
+  const move: ItemMoves['move'] = (item, send, place) =>
+    moves.move(item, place ? from => { const sent = send(from); if (sent) watch(); return sent; } : send, place);
+  const hold = (to: WirePosition): () => WirePosition | null => {
+    const slot = containerSlotOf(to);
+    if (!slot) {
+      const worn = opts.worn?.().get(to.y);
+      return () => opts.worn?.().get(to.y) === worn ? to : null;
+    }
+    const window = manager.get(slot.id), there = window?.items[slot.slot];
+    return () => {
+      if (!window || !isOpen(window)) return null;
+      const now = there ? window.items.indexOf(there) : ANY_SLOT;
+      return now < 0 ? null : containerSlotPosition(window.id, now);
+    };
+  };
   const isBody = (id: number) => opts.isBody?.(manager.get(id)?.itemId ?? 0) ?? null;
   const bags = (inside?: number) => {
     const names = windowNames(drawn());
@@ -197,8 +220,7 @@ export function bindContainers(
   });
 
   return {
-    manager, bags,
-    move: moves.move,
+    manager, bags, move, find, hold,
     use: moves.use, noteUse: moves.noteUse,
     followMoves: moves.follow,
     refused() { moves.stop(); replaced = new WeakMap(); },

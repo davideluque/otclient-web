@@ -2,10 +2,11 @@
 export interface Press { by: 'finger' | 'mouse'; x: number; y: number; pointer?: number }
 
 const HOLD_MS = 500, SLACK_PX = 10;
+const withKey = ({ shiftKey, ctrlKey, metaKey, altKey }: MouseEvent): boolean => shiftKey || ctrlKey || metaKey || altKey;
 
 /**
  * A short press on `el`, and one that stays on it: with a finger, or with the left button, the only one that every pointer has.
- * With a key or a second button down it means something else (mousePress.ts) and does not stay.
+ * A mouse with a key or a second button down means something else (mousePress.ts): never a hold, and with a key never a tap.
  * The click of a press that stayed does nothing, nor does one that began before `el` was drawn: that was meant for something else.
  * `tap` gets null for a key. Without `hold` every press is a short one.
  */
@@ -17,11 +18,12 @@ export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hol
     held = true;
     hold!(press);
   };
-  el.addEventListener('pointerdown', ({ pointerType, pointerId, clientX: x, clientY: y, isPrimary, button, shiftKey, ctrlKey, metaKey, altKey }) => {
+  el.addEventListener('pointerdown', event => {
+    const { pointerType, pointerId, clientX: x, clientY: y, isPrimary, button } = event;
     clearTimeout(timer);
     held = false;
     press = pointerType === 'mouse' ? { by: 'mouse', x, y } : { by: 'finger', x, y, pointer: pointerId };
-    if (hold && isPrimary && button === 0 && !(shiftKey || ctrlKey || metaKey || altKey)) timer = setTimeout(stayed, HOLD_MS);
+    if (hold && isPrimary && button === 0 && !(press.by === 'mouse' && withKey(event))) timer = setTimeout(stayed, HOLD_MS);
   });
   el.addEventListener('mousedown', ({ buttons }) => { if (buttons & 2) clearTimeout(timer); });
   el.addEventListener('pointermove', ({ clientX, clientY }) => {
@@ -33,7 +35,7 @@ export function onPress(el: HTMLElement, tap: (press: Press | null) => void, hol
     if (press?.by === 'finger') stayed();
   });
   el.addEventListener('click', event => {
-    if (event.detail && (held || !press)) return;
+    if (event.detail && (held || !press || press.by === 'mouse' && withKey(event))) return;
     tap(event.detail ? press : null);
   });
 }

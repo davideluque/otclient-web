@@ -152,7 +152,10 @@ it('takes from a dead body with the left button only', () => {
   click(inBag, 2);
   click(inBag, 0, { altKey: true });
   expect(sent.map(packet => packet[0])).toEqual([0x8c, 0x8c, 0x82]);
+  for (const keys of [{ shiftKey: true }, { altKey: true }]) click(inBag, 0, { ...keys, moves: 6 }); // Too shaky for a look, and never a take.
+  expect(sent).toHaveLength(3);
   click(inBag, 0);
+  vi.advanceTimersByTime(500); // The use may still change something.
   expect(sent.slice(3).map(packet => packet[0])).toEqual([0x78]);
 });
 
@@ -221,4 +224,12 @@ it('a hold opens the menu of the worn backpack with a finger too', () => {
   slot(BACKPACK).dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true }));
   vi.advanceTimersByTime(500);
   expect(labels()).toEqual(['Open', 'Look', 'Cancel']);
+});
+
+it('a finger that stays opens the menu, also while a key is held', () => {
+  const { sent } = setup(FOOD, { kind: BODY });
+  inBag().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 10, clientY: 10, shiftKey: true }));
+  vi.advanceTimersByTime(600);
+  expect(labels()).toContain('Look');
+  expect(sent).toEqual([]);
 });

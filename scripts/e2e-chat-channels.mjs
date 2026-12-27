@@ -383,8 +383,12 @@ test.describe('on a phone', () => {
     expect(await list.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2);
 
     // The large chat has the same text and the same button.
-    await chat.getByRole('button', { name: 'Expand to full chat' }).tap();
+    // Upright its list of channels leads there.
+    await chat.getByRole('button', { name: 'Channels', exact: true }).tap();
     const full = page.locator('.full-chat.open');
+    await expect(full.locator('.chat-channel-picker')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(full.locator('.chat-channel-picker')).toHaveCount(0);
     await expect(full.locator('.full-chat-input-row input')).toHaveValue('anyone for a hunt?');
     await full.locator('.chat-earlier').tap();
     await expect(full.locator('.full-chat-input-row input')).toHaveValue('hello there');

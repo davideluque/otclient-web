@@ -83,7 +83,7 @@ export type Hint = readonly [buttons: readonly (PanelButton | 'rstick')[], label
 /** From the right edge: a button has the same place in every window, whatever else the window offers (#898). */
 const RIGHT: readonly PanelButton[] = ['triangle', 'square', 'circle', 'cross'];
 const rank = ([buttons]: Hint): number => (RIGHT as readonly string[]).indexOf(buttons[buttons.length - 1]);
-/** The panel's single line of button hints, at the bottom right; empty without a controller. */
+/** The panel's line of button hints, at the bottom right; empty without a controller. Where it breaks, a button keeps its word. */
 export function showHints(line: HTMLElement, name: PanelButtonName | null, hints: readonly Hint[]): void {
   line.replaceChildren();
   if (!name) return;
@@ -98,7 +98,10 @@ export function showHints(line: HTMLElement, name: PanelButtonName | null, hints
       return key;
     });
     pressOnClick(text, buttons[buttons.length - 1], !label);
-    line.append(...keys, text);
+    const hint = document.createElement('span');
+    hint.className = 'gp-hint';
+    hint.append(...keys, text);
+    line.append(hint);
   }
 }
 

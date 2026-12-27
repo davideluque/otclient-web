@@ -41,7 +41,8 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
     item.setAttribute('aria-label', touchName(index) + ': ' + (binding ? hotkeyName(binding) : 'Empty'));
   });
   let set = 0, drawn = '', held: { index: number; pointer: number; binding: string } | null = null;
-  const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(Boolean));
+  // Everybody starts with the zoom on the second set (#956). For that alone there is no button to turn with: the wheel does it too, and a finger opens the large map.
+  const filled = () => Array.from({ length: LAYER_COUNT }, (_, i) => i).filter(i => i === 0 || words.slice(i * SLOTS, (i + 1) * SLOTS).some(word => word && !word.startsWith('action:minimap-')));
 
   function release(pointer?: number): void {
     if (!held || pointer !== undefined && pointer !== held.pointer) return;

@@ -38,7 +38,7 @@ jobs:
           <!-- scheduled-npm-audit -->
           The high-severity audit failed for $GITHUB_SHA.
           [Inspect the audit output]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) for the advisory or registry error.
-          See the dependency audit instructions in the README. Close this issue after verifying a clean audit.
+          See the dependency audit instructions in docs/development.md. Close this issue after verifying a clean audit.
           EOF
           if [[ -n "$issue" ]]; then
             gh issue edit "$issue" --body-file "$body"

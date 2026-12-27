@@ -19,6 +19,8 @@ export interface ConversationHost {
   distance(id: number): number | null;
   /** So far away every NPC still hears the player. */
   hears?: number;
+  /** What the NPC said last in a talk that is open already: it goes on there, for a second greeting gets no answer. */
+  goOn?: string | null;
   /** Is a shop window on screen? */
   shopOpen?(): boolean;
   /**
@@ -246,7 +248,7 @@ export function openNpcConversation(npc: TalkTarget, host: ConversationHost): Co
     host.closed?.();
   }
   panel.el.focus({ preventScroll: true }); // Whatever had it.
-  say('hi');
+  if (host.goOn) hear(host.goOn); else say('hi');
   offer();
   return {
     npc,

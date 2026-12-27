@@ -58,6 +58,15 @@ describe('writing in the normal chat near an NPC', () => {
     expect(told).toEqual(['You are already talking with Naji.']);
   });
 
+  it('leaves the tab alone while a line is half written', () => {
+    const { manager, kinds } = chat('860-canary');
+    manager.recordOwnToNpc('hi');
+    manager.talk.answered('Naji');
+    manager.writing = () => true;
+    expect(kinds('hi')).toEqual([4]);
+    expect(manager.activeChannelId).toBe(DEFAULT_CHANNEL_ID);
+  });
+
   it('shows the normal chat after a line written in the server log', () => {
     const { manager, kinds } = chat('860-canary');
     manager.setActiveChannel(SERVER_LOG_CHANNEL_ID);
@@ -157,7 +166,9 @@ describe('the words beside the field', () => {
     expect(words()).toBe('Nearby · everyone can read this');
     openNpcs();
     expect(words()).toBe('To Naji and Benjamin · private');
-    manager.talk.answered('Naji');
+    manager.talk.answered('Naji'); // Benjamin hears it all the same.
+    expect(words()).toBe('To Naji and Benjamin · private');
+    place.near = ['Naji'];
     expect(words()).toBe('To Naji · private');
     place.near = [];
     expect(words()).toBe('No NPC is close enough');

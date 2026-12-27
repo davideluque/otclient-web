@@ -1249,7 +1249,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
             {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null,
               hasOpened: name => teardownShop?.hasOpened(name) === true, close: () => teardownShop?.close()},
-            names => teardownChat?.manager.setQuietSpeakers(names));
+            names => teardownChat?.manager.setQuietSpeakers(names),
+            name => teardownChat?.lastAnswer(name) ?? null);
           if (teardownInventory) {
             const interactions = teardownInteractions;
             controller.bindInventory({

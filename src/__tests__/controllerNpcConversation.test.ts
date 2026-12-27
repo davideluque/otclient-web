@@ -434,6 +434,15 @@ describe('a shop opened by another NPC (#720 review)', () => {
     expect(ended).toHaveBeenCalledWith('Nezil answered: this is Nezil\'s shop.');
   });
 
+  it('goes on with a talk that is open, without a greeting nobody answers', () => {
+    const said: string[] = [];
+    const talk = openNpcConversation({id:70, name:'Sam'}, {say: text => said.push(text), distance: () => 1, goOn: 'Do you want to {deposit} it?'});
+    expect(said).toEqual([]);
+    expect(talk.el.querySelector('.npc-talk-log')!.textContent).toContain('Do you want to deposit it?');
+    expect([...talk.el.querySelectorAll('.npc-talk-answers button')].map(b => b.textContent)).toContain('deposit');
+    talk.close();
+  });
+
   it('also ends when another NPC\'s shop replaces this NPC\'s, and never refocuses Trade', () => {
     const shop: {owner: string | null} = {owner:null};
     const talk = openNpcConversation({id:70, name:'Sam'}, {say: () => {}, distance: () => 1, shopOpen: () => shop.owner !== null, shopOwner: () => shop.owner});

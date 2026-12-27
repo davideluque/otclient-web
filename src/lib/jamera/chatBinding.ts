@@ -45,6 +45,8 @@ export interface ChatBindingHandle {
    * on 8.60). A route or chase that ends, or a character that may not move, gets the cancel alone.
    */
   afterSmallStatus(): boolean;
+  /** What this NPC said last, while the player talks with it. */
+  lastAnswer(name: string): string | null;
   destroy(): void;
 }
 
@@ -105,7 +107,7 @@ export function bindChat(
     tell: text => gameMessages.show('statusSmall', text),
   });
   /** A line is half written, in the field or on the controller's keyboard. */
-  const writing = (): boolean => !!drafts.get(manager.activeChannel) || !!document.querySelector('.pad-keyboard');
+  manager.writing = () => !!drafts.get(manager.activeChannel) || !!document.querySelector('.pad-keyboard');
   const drafts = opts.drafts ?? createDrafts();
 
   const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): void => {
@@ -167,6 +169,7 @@ export function bindChat(
       if (tabId === NPC_CHANNEL_ID) {
         if (protocol.chat.buildCloseNpcTalk) send(protocol.chat.buildCloseNpcTalk());
         talk.end();
+        manager.npcTabClosed = true;
       }
       manager.removeChannel(tabId);
     },
@@ -208,9 +211,9 @@ export function bindChat(
     if ((msg.messageType === 'monsterSay' || msg.messageType === 'monsterYell') && opts.isMonster?.(msg.senderName)) msg.onMapOnly = true;
     manager.handleMessage(msg);
     // The 7.6 server says everything aloud: there the answer is what comes after the greeting.
-    const answer = msg.toPlayer || !protocol.chat.buildSayToNpc && msg.fromNpc && talk.waiting;
+    const answer = msg.toPlayer || !protocol.chat.buildSayToNpc && msg.fromNpc && talk.waiting && talk.near.includes(msg.senderName);
     // As in OTClient the talk comes to the front, but never away from a line that is half written.
-    if (answer && talk.answered(msg.senderName) && !manager.talksElsewhere && !writing()) manager.bringToFront(NPC_CHANNEL_ID);
+    if (answer && talk.answered(msg.senderName)) manager.bringToFront(NPC_CHANNEL_ID);
   });
   // A talk from before a refresh or a lost connection may still be open, and no NPC answers a second greeting (#1093).
   if (protocol.chat.buildCloseNpcTalk) send(protocol.chat.buildCloseNpcTalk(), false);
@@ -278,6 +281,11 @@ export function bindChat(
     setNpcContext: (ctx) => presentation.setNpcContext(ctx),
     showGameMessage: (messageClass, text) => gameMessages.show(messageClass, text),
     afterSmallStatus: () => dispatcher.previousOpcode === op.TextMessage && lastTextKind === 'statusSmall',
+    lastAnswer: name => {
+      if (!talk.partners.includes(name)) return null;
+      const said = manager.getChannel(NPC_CHANNEL_ID)?.messages.filter(line => line.senderName === name) ?? [];
+      return said.length ? said[said.length - 1].text : null;
+    },
     destroy: () => {
       dispatcher.off(op.CreatureSpeak);
       dispatcher.off(op.ChannelOpen);

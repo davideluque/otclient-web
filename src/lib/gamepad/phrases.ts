@@ -8,7 +8,7 @@ const phrases = ['hi', 'trade', 'yes', 'no', 'bye'];
 /** What is said in the middle of a conversation: the next word mostly follows. */
 const toNpc = new Set(phrases);
 
-/** The closest NPC within two tiles on the player's floor, the range at which NPCs hear speech. */
+/** The closest NPC on the player's floor that surely hears what is said. */
 export function nearbyNpc(world: GameWorld, isNpc: (id: number) => boolean): string | null {
   let nearest: string | null = null;
   let distance = hearingOf(world).surely + 1;
@@ -23,9 +23,9 @@ export function nearbyNpc(world: GameWorld, isNpc: (id: number) => boolean): str
 /**
  * Quick phrases (#855): a small panel at the bottom, so the world, the NPC and
  * the chat stay visible. One row of phrases, and below it a field to say
- * something else or keep it. A word for an NPC leaves the panel open.
+ * something else or keep it. A word for an NPC leaves the panel open, and with one near only NPCs hear it (`tell`).
  */
-export function openQuickPhrases(say: (text: string) => void, npc: string | null): void {
+export function openQuickPhrases(say: (text: string) => void, npc: string | null, tell = say): void {
   document.querySelectorAll('.phrase-bar').forEach(closeDialog);
   const title = npc ? 'Talk to ' + npc : 'Quick phrases';
   const panel = dialog(title);
@@ -105,8 +105,9 @@ export function openQuickPhrases(say: (text: string) => void, npc: string | null
     for (const text of [...phrases, ...saved]) {
       const button = panel.button(text, () => {
         if (editing && saved.includes(text)) { takeOut(text); return; }
-        say(text);
-        if (!npc || !toNpc.has(text)) panel.close();
+        const answers = npc !== null && toNpc.has(text);
+        (answers ? tell : say)(text);
+        if (!answers) panel.close();
       }, row);
       button.addEventListener('focus', () => choose(text));
       if (text === focus) button.focus();

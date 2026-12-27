@@ -9,7 +9,8 @@ export function audience(manager: ChatManager, chat: Pick<ChatProtocol, 'buildSa
   if (!channel) return '';
   if (channel.privateWith !== undefined) return `To ${channel.privateWith} · private`;
   if (channel.id === NPC_CHANNEL_ID && chat.buildSayToNpc) {
-    const { near, partners } = talk, names = partners.length ? partners : [...new Set(near)];
+    // All of them hear it, also those the player does not talk with: the line has no receiver.
+    const names = [...new Set(talk.near)];
     if (!names.length) return 'No NPC is close enough';
     return names.length < 3 ? `To ${names.join(' and ')} · private` : 'To the NPCs near you · private';
   }

@@ -223,6 +223,24 @@ describe('a talk with an NPC on the 8.60 server (#1093)', () => {
     t.binding.destroy();
   });
 
+  it('puts a late answer in the normal chat when the player closed the tab', () => {
+    const t = enter();
+    t.write('hi');
+    t.answers('Hello!');
+    expect([t.binding.lastAnswer('Naji'), t.binding.lastAnswer('Benjamin')]).toEqual(['Hello!', null]);
+    t.binding.presentation.openFull();
+    document.querySelector<HTMLElement>('[aria-label="Leave NPCs"]')!.click();
+    expect(t.binding.lastAnswer('Naji')).toBeNull();
+    expect(t.sent.filter(p => p[0] === CLOSE_TALK)).toHaveLength(2);
+    t.answers('Good bye.');
+    expect(t.manager.getChannel(NPC_CHANNEL_ID)).toBeUndefined();
+    expect(t.manager.getChannel(DEFAULT_CHANNEL_ID)!.messages.map(m => m.text)).toContain('Good bye.');
+    t.manager.recordOwnToNpc('hi');
+    t.answers('Hello!');
+    expect(t.manager.getChannel(NPC_CHANNEL_ID)!.messages.map(m => m.text)).toEqual(['hi', 'Hello!']);
+    t.binding.destroy();
+  });
+
   it('never takes the tab away from a line that is half written', () => {
     const drafts = createDrafts(), t = enter(drafts);
     t.write('hi');

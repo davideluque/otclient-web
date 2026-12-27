@@ -292,9 +292,15 @@ export class ChatManager {
     }
   }
 
-  /** Shows this tab, also in a full chat that is open. */
+  /** Is a line half written? Then no tab comes to the front by itself. Set by the host. */
+  writing: () => boolean = () => false;
+
+  /** The player closed the tab of the NPCs: what they say now belongs to the normal chat, until the player talks to one. */
+  npcTabClosed = false;
+
+  /** Shows this tab because of something that happened, also in a full chat that is open. */
   bringToFront(id: number): void {
-    if (!this.channels.has(id) || this._activeChannelId === id) return;
+    if (!this.channels.has(id) || this._activeChannelId === id || this.talksElsewhere || this.writing()) return;
     this.activate(id);
     this.notifyChannelsChanged();
   }
@@ -343,7 +349,7 @@ export class ChatManager {
     if (quiet || msg.onMapOnly) msg.inPreview = false;
     const channelId = this.channelIdForMessage(msg);
     this.ensureChannelForMessage(msg, channelId);
-    if (channelId === NPC_CHANNEL_ID || msg.toNpc) this.addChannel(NPC_CHANNEL_ID, 'NPCs');
+    if (channelId === NPC_CHANNEL_ID || msg.toNpc) { this.npcTabClosed = false; this.addChannel(NPC_CHANNEL_ID, 'NPCs'); }
     const channel = this.channels.get(channelId);
 
     if (channel && !msg.onMapOnly) {
@@ -388,7 +394,7 @@ export class ChatManager {
 
   private channelIdForMessage(msg: ChatMessage): number {
     if (msg.system) return SERVER_LOG_CHANNEL_ID;
-    if (msg.fromNpc) return NPC_CHANNEL_ID;
+    if (msg.fromNpc) return this.npcTabClosed && !this.channels.has(NPC_CHANNEL_ID) ? DEFAULT_CHANNEL_ID : NPC_CHANNEL_ID;
     if (msg.channelId !== undefined && this.channels.has(msg.channelId)) {
       return msg.channelId;
     }

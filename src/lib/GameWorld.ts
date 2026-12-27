@@ -110,6 +110,8 @@ export class GameWorld {
    * The server nominates an identity to forget when its dictionary fills.
    */
   private knownCreatureNames = new Map<number, string>();
+  /** Said once, like the name. */
+  private knownGuildmates = new Set<number>();
 
   /** The local player's creature ID (set by SelfAppear). */
   playerCreatureId = 0;
@@ -662,7 +664,12 @@ export class GameWorld {
   }
 
   private rememberCreatureAt(creature: MapCreature, position: TilePosition): void {
-    if (creature.forgottenId) this.knownCreatureNames.delete(creature.forgottenId);
+    if (creature.forgottenId) {
+      this.knownCreatureNames.delete(creature.forgottenId);
+      this.knownGuildmates.delete(creature.forgottenId);
+    }
+    if (creature.guildmate) this.knownGuildmates.add(creature.id);
+    else if (creature.guildmate === false) this.knownGuildmates.delete(creature.id);
     const known = this.creatures.get(creature.id);
     const name = creature.name || known?.name || this.knownCreatureNames.get(creature.id) || '';
     if (creature.name) this.knownCreatureNames.set(creature.id, creature.name);
@@ -680,6 +687,7 @@ export class GameWorld {
       skull: creature.skull,
       shield: creature.shield,
       sharedExp: creature.sharedExp,
+      ...(this.knownGuildmates.has(creature.id) && { guildmate: true }),
       outfit: creature.outfit,
       lightLevel: creature.lightLevel,
       lightColor: creature.lightColor,

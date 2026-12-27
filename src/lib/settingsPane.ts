@@ -4,8 +4,8 @@ import {
 } from './ui/gamePanel';
 import './settings.css';
 
-export type SettingsSection = 'Gameplay' | 'Combat' | 'Display' | 'Sound' | 'Advanced';
-const sections: SettingsSection[] = ['Gameplay', 'Combat', 'Display', 'Sound', 'Advanced'];
+export type SettingsSection = 'Gameplay' | 'Display' | 'Sound' | 'Advanced';
+const sections: SettingsSection[] = ['Gameplay', 'Display', 'Sound', 'Advanced'];
 interface Entry {
   section: SettingsSection;
   /** Neighbours with the same group stand under one heading. */
@@ -64,8 +64,8 @@ function button(className: string, label: string) {
   node.type = 'button';
   return node;
 }
-/** A line above the settings of a section, or at its end, that only tells something. It cannot be selected. */
-export interface SettingsFact { section: SettingsSection; last?: true; text(): string }
+/** A line at the bottom right of a section, above the explanation, that only tells something. It cannot be selected. */
+export interface SettingsFact { section: SettingsSection; text(): string }
 export interface SettingsPaneOptions {
   facts?: readonly SettingsFact[];
   /** Names the buttons of the pad in use, or null without one. */
@@ -97,8 +97,8 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   const help = element('div','settings-help');
   help.id = 'settings-help';
   const hints = element('p','gp-hints');
-  const facts = (opts.facts ?? []).map(({section: of, text, last}) => ({of, text, last, node: element('p','settings-fact')}));
-  panel.append(head,tabs,...facts.filter(fact => !fact.last).map(({node}) => node),list,help,hints);
+  const facts = (opts.facts ?? []).map(({section: of, text}) => ({of, text, node: element('p','settings-fact')}));
+  panel.append(head,tabs,list,...facts.map(({node}) => node),help,hints);
   el.appendChild(panel);
   parent.appendChild(el);
 
@@ -143,7 +143,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     const chosen = current();
     for (const step of list.querySelectorAll('.settings-step')) step.remove();
     for (const [entry, {row, value, target}] of controls) {
-      const steps = pad ? entry === chosen : isLong(entry);
+      const steps = entry.kind !== 'toggle' && (pad ? entry === chosen : isLong(entry)); // On and off both stand there.
       row.classList.toggle('selected', entry === chosen);
       if (entry === chosen) target.setAttribute('aria-describedby', help.id); else target.removeAttribute('aria-describedby');
       if (!steps || !value) continue;
@@ -160,6 +160,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     explain(chosen);
     const line: Hint[] = [];
     if (chosen?.kind === 'action') line.push([['cross'],'Open']);
+    if (chosen && chosen.kind !== 'action' && padHas('l2') && padHas('r2')) line.push([['l2','r2'],'Change']);
     if (chosen?.kind === 'toggle') line.push([['cross'],chosen.get() ? 'Turn off' : 'Turn on']);
     if (chosen && chosen.kind !== 'action' && chosen.get() !== chosen.defaultValue) line.push([['triangle'],'Reset']);
     line.push([['circle'],'Back']);
@@ -192,10 +193,15 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
     resetSection.hidden = !shown.some(entry => entry.kind !== 'action');
     resetSection.textContent = 'Reset ' + section + ' to defaults';
     draw();
-    if (focused && !shown.includes(focused)) select(current());
+    if (focused && !shown.includes(focused)) {
+      // The press that hid the row was meant for it, not for the one that is selected now.
+      if (focused.section === section) { replaced = true; queueMicrotask(() => { replaced = false; }); }
+      select(current());
+    }
     else if (focusedTab) nav.get(section)?.focus();
     updateFade(list);
   }
+  let replaced = false;
   function select(entry: SettingsEntry | undefined) {
     if (!entry) { closeButton.focus(); return; }
     const control = controls.get(entry);
@@ -278,11 +284,15 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
       if (entry.kind === 'toggle') {
         const toggle = button('settings-switch','');
         toggle.setAttribute('role','switch');
-        toggle.addEventListener('click', () => { entry.set(!entry.get()); refresh(); });
-        update = () => {
-          toggle.setAttribute('aria-checked',String(entry.get()));
-          toggle.textContent = entry.get() ? 'On' : 'Off';
-        };
+        const off = element('span','off','Off'), on = element('span','on','On');
+        toggle.append(off,on);
+        toggle.addEventListener('click', event => {
+          // A pointer means the one it is on; a key turns it over.
+          const to = event.target === on ? true : event.target === off ? false : !entry.get();
+          if (to !== entry.get()) entry.set(to);
+          refresh();
+        });
+        update = () => toggle.setAttribute('aria-checked',String(entry.get()));
         target = toggle;
       } else if (entry.kind === 'slider') {
         const slider = element('input','');
@@ -349,7 +359,6 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   const resetSection = button('gp-button gp-touch settings-reset','');
   resetSection.addEventListener('click', () => { active().forEach(reset); refresh(); });
   list.append(element('div','settings-end'), resetSection);
-  list.append(...facts.filter(fact => fact.last).map(({node}) => node));
 
   function close() {
     el.classList.remove('open');
@@ -358,6 +367,7 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
   }
   /** One command from the controller, the TV remote or a keyboard. False when it means nothing here. */
   function navigate(input: PadInput, repeat: boolean, keys: boolean): boolean {
+    if (replaced && input !== 'back') return true;
     const onTab = tabs.contains(document.activeElement);
     const entry = current();
     const stepSection = (by: number) => {
@@ -379,9 +389,9 @@ export function createSettingsPane(entries: SettingsEntry[], parent: HTMLElement
         else if (!repeat) select(rows[at < 0 ? rows.length - 1 : 0]);
         break;
       }
-      case 'left': case 'right': {
-        const by = input === 'left' ? -1 : 1;
-        if (onTab) stepSection(by);
+      case 'left': case 'right': case 'l2': case 'r2': {
+        const by = input === 'left' || input === 'l2' ? -1 : 1;
+        if (onTab && (input === 'left' || input === 'right')) stepSection(by);
         else if (entry) change(entry, by, repeat);
         break;
       }

@@ -43,7 +43,7 @@ export function defaultGestures(): GestureBindings {
   // On every pad, and nothing anybody presses in a fight: a whole preset must not change by accident.
   result.l1Touchpad.press = result.l2Create.press = 'action:next-preset';
   result.touchpad = {press:'action:inventory', hold:'action:map'};
-  result.r3 = {press:'action:interact', hold:'action:tile-options'};
+  result.r3 = {press:'action:interact', hold:'action:battle'};
   result.l3 = {press:'action:next', hold:'action:stop'};
   return result;
 }

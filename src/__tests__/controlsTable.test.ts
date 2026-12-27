@@ -2,16 +2,18 @@
 // The table of all controls: nothing missing, nothing said twice, and the game does what it says.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import raw from '../lib/controls/controller.json?raw';
-import { controlTable, decided, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
+import { controlTable, decided, keyTable, type Cells, type Control, type ControlTable, type With } from '../lib/controls/table';
 import { namedActions } from '../lib/gamepad/actions';
 import { loadBindings } from '../lib/gamepad/bindings';
 import { defaultGestures, gestureKey, gestureNames, turnBindings } from '../lib/gamepad/gestures';
+import { DEFAULT_BINDINGS } from '../lib/keyboard';
+import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 import { buttons, idle, mapFrame, slots, type Button, type Mapping, type Mode, type Snapshot } from '../lib/gamepad/mapping';
 import type { OpenableThing, TileActions } from '../lib/jamera/interactions';
 import type { WorldCreature } from '../lib/GameWorld';
 import { controlName, controlsPage } from './helpers/controlsPage';
 import { lootPadIn } from './helpers/lootPad';
-import { door, endPlay, L1, ladder, L3, play, R3, RAT, startClock, WOLF } from './helpers/controllerPlay';
+import { ANNA, door, endPlay, L1, ladder, L3, play, R3, RAT, startClock, WOLF } from './helpers/controllerPlay';
 
 const everyWith: With[] = ['', 'l1', 'l2', 'l1+l2'];
 /** All there is on a controller; the D-pad and each stick count as one. */
@@ -82,7 +84,45 @@ describe('the table of all controls', () => {
   });
 
   it('has a page to read that is up to date', async () => {
-    await expect(controlsPage(controlTable)).toMatchFileSnapshot('../../docs/tv/TABLE.md');
+    await expect(controlsPage(controlTable, keyTable)).toMatchFileSnapshot('../../docs/tv/TABLE.md');
+  });
+});
+
+describe('the keys of the keyboard', () => {
+  const pressed = keyTable.keys.flatMap(row => row.keys.map(code => ({ code, held: row.with ?? '', row })));
+  const walks = (code: string) => DEFAULT_BINDINGS[code]?.type === 'move';
+  const shortcut = (code: string, held: string) => shortcutFor(code, held === 'ctrl', false, false, held === 'shift');
+
+  it('each do one thing, and there is no key without a line or a line without a key', () => {
+    const said = pressed.map(({ code, held }) => held + code);
+    expect(said.filter((one, i) => said.indexOf(one) !== i)).toEqual([]);
+    // Walking and the shortcuts are two listeners: a key in both would do two things at once.
+    const codes = [...new Set([...Object.keys(DEFAULT_BINDINGS), ...pressed.map(({ code }) => code),
+      ...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)), ...Array.from({ length: 10 }, (_, i) => 'Digit' + i),
+      ...Array.from({ length: 26 }, (_, i) => 'Key' + String.fromCharCode(65 + i)), 'Enter', 'Escape', 'Space', 'Tab', 'Backspace', 'NumpadEnter'])];
+    for (const code of codes) {
+      expect(walks(code) && shortcut(code, '') !== null, code).toBe(false);
+      expect(said.includes(code), code).toBe(walks(code) || shortcut(code, '') !== null);
+      expect(said.includes('shift' + code), 'Shift + ' + code).toBe(shortcut(code, 'shift') !== null);
+      expect(shortcut(code, 'ctrl'), 'Ctrl + ' + code).toBeNull();
+    }
+    expect(keyTable.keys.filter(row => !row.why || !row.history.length)).toEqual([]);
+  });
+
+  it('do what their line says', () => {
+    const results = (name: string) => { const row = keyTable.keys.find(one => one.name === name)!; return row.keys.map(code => shortcut(code, row.with ?? '')); };
+    expect(results('1–6')).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
+    expect(results('Shift + 1–6')).toEqual([6, 7, 8, 9, 10, 11]);
+    expect(['Q', 'Enter', 'Esc', 'F10'].flatMap(results)).toEqual(['set', 'chat', 'stop', 'help']);
+  });
+
+  it('all stand in the list behind F10', () => {
+    HTMLDialogElement.prototype.showModal ??= () => {};
+    const stop = bindDesktopShortcuts(() => {}, () => {});
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', cancelable: true }));
+    const lines = document.querySelector('dialog p')!.textContent.split('\n');
+    for (const { name, does } of keyTable.keys) expect(lines).toContain(name + '   ' + does);
+    stop();
   });
 });
 
@@ -117,7 +157,7 @@ function runs(button: string, held: With, now: Set<string>, long: boolean): stri
 
 describe('the buttons do what the table says', () => {
   // An item is selected or not, so these two are never true together.
-  const plain = subsets(['fight', 'items', 'bodies', 'kill']).filter(now => !now.has('items') || !now.has('bodies'));
+  const plain = subsets(['list', 'fight', 'items', 'bodies', 'kill']).filter(now => !now.has('items') || !now.has('bodies'));
   it.each(controlTable.controls.map(control => [controlName(control), control] as const))('%s', (_name, control) => {
     for (const button of control.buttons) for (const held of control.with) {
       if (held.split('+').includes(button)) continue;
@@ -179,9 +219,9 @@ describe('the buttons do what the table says', () => {
 });
 
 /** The situations around the character, made on the map. `pane` needs a screen: scripts/e2e-tv-hud.mjs tries that one. */
-const around = ['way', 'fight', 'kill', 'monster', 'thing', 'far'];
-/** Without a monster anywhere there is no fight here. */
-const possible = subsets(around).filter(now => !now.has('fight') || now.has('monster') || now.has('far'));
+const around = ['way', 'fight', 'kill', 'monster', 'thing', 'far', 'somebody'];
+/** Without a monster anywhere there is no fight here, and a monster is somebody. */
+const possible = subsets(around).filter(now => (!now.has('fight') || now.has('monster') || now.has('far')) && (now.has('somebody') || !now.has('monster') && !now.has('far')));
 function meet(now: Set<string>) {
   const tiles: Record<string, Partial<TileActions>> = {};
   if (now.has('way')) tiles['100,100'] = ladder();
@@ -190,6 +230,8 @@ function meet(now: Set<string>) {
   const [rat, wolf] = t.creatures;
   if (!now.has('fight')) rat.x = 98; // Two tiles away and calm; else right beside you.
   const there = [...now.has('monster') ? [rat] : [], ...now.has('far') ? [Object.assign(wolf, { x: 95 })] : []];
+  // Without a monster it is a player, where no button reaches them.
+  if (now.has('somebody') && !there.length) there.push(Object.assign(wolf, { id: ANNA, name: 'Anna', x: 95 }));
   t.creatures.splice(0, 2, ...there);
   t.world.creatureRevision++;
   if (now.has('kill')) {
@@ -202,6 +244,7 @@ function meet(now: Set<string>) {
   const cast = vi.spyOn(t.combat, 'cast');
   return { ...t, did(): string {
     const { climbed, combat, interactions } = t;
+    if (document.querySelector('.battle-pick')) return 'battle-list';
     if (document.querySelector('.action-sheet')) return 'tile-menu';
     if (climbed.length) return climbed[0] === '100,100,7' ? 'climb' : 'use';
     if (vi.mocked(interactions.openThing).mock.calls.length) return 'loot';

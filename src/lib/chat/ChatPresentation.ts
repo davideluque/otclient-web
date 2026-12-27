@@ -58,6 +58,8 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   let quickWasOpen = false;
   const slot = paneSlot(() => { quick.saveScroll(); choose('glance'); });
 
+  /** Upright the small chat is a part of the screen, which nothing closes. */
+  const noteOpen = (): void => slot.set(chatManager.presentationMode === 'quick' && !isUprightPhone());
   const applyVisibility = (): void => {
     const mode = chatManager.presentationMode;
     document.documentElement.classList.toggle('chat-full', mode === 'full');
@@ -69,7 +71,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     glance.buttonEl.setAttribute('aria-pressed', String(mode === 'quick'));
     if (mode !== 'full') setPhoneChatOpen(mode === 'quick'); // Behind the full chat nothing moves.
     quick.el.classList.toggle('open', mode === 'quick');
-    slot.set(mode === 'quick' && !isUprightPhone()); // Upright it is a part of the screen.
+    noteOpen();
     if (mode === 'quick') quick.render();
   };
 
@@ -189,6 +191,7 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   const turned = (): void => {
     if (upright === isUprightPhone()) return;
     upright = !upright;
+    noteOpen(); // Also while somebody writes, when the chat itself stays as it is.
     settle();
   };
   window.addEventListener('resize', turned);

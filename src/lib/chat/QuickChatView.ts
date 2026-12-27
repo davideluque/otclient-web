@@ -348,13 +348,11 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   // The cursor stays in the field: whoever writes goes on in the other size.
   expandBtn.addEventListener('mousedown', event => event.preventDefault());
   closeBtn.addEventListener('click', () => { saveScroll(); opts.onClose(); });
-  // With the cursor in the field, the key does not reach the game: this leaves the chat, and the hotkeys are on again.
+  // Upright the chat stays on the screen: the key only leaves the field. Elsewhere it closes the chat (openPanes.ts).
   inputEl.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.isComposing) return;
+    if (event.key !== 'Escape' || event.isComposing || !isUprightPhone()) return;
     event.preventDefault();
-    if (event.repeat) return;
-    inputEl.blur();
-    if (!isUprightPhone()) { saveScroll(); opts.onClose(); }
+    if (!event.repeat) inputEl.blur();
   });
   expandBtn.addEventListener('click', () => { saveScroll(); opts.onExpand(); });
 

@@ -22,3 +22,15 @@ it('leaves out what its own button closed, and keeps the order when something op
   closeLastPane();
   expect(closed).toEqual(['chat']);
 });
+
+it('asks a bag that did not go again later, and the pane before it until then', () => {
+  const chat = pane('chat'), bag = pane('bag');
+  chat.set(true); bag.set(true);
+  expect([closeLastPane(1000), closeLastPane(1200), closeLastPane(1300)]).toEqual([true, true, false]);
+  expect(closed).toEqual(['bag', 'chat']);
+  chat.set(false);
+  expect(closeLastPane(3000)).toBe(true);
+  expect(closed).toEqual(['bag', 'chat', 'bag']);
+  bag.set(false); bag.set(true); // Opened again: it goes at once.
+  expect(closeLastPane(3100)).toBe(true);
+});

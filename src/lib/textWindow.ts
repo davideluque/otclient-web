@@ -59,13 +59,6 @@ export function createTextWindow(parent: HTMLElement = document.body): TextWindo
 
   const close = (): void => { el.classList.remove('open'); slot.set(false); };
   const slot = paneSlot(close);
-  // While somebody writes in it, the key does not reach the game.
-  el.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) close();
-  });
   (head.querySelector('button') as HTMLButtonElement).addEventListener('click', close);
   cancel.addEventListener('click', close);
   save.addEventListener('click', () => {

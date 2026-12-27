@@ -1,5 +1,5 @@
 import { isSyntheticBack } from '../syntheticBack';
-import { takesKeys } from '../typing';
+import { covered, takesKeys } from '../typing';
 import { closeLastPane } from '../openPanes';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
@@ -28,6 +28,9 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       if (!e.repeat) close();
       return;
     }
+    // Before anything else, and also from a field or a button of a pane: always the one that was opened last.
+    if (e.code === 'Escape' && !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented)
+      && !isSyntheticBack(e) && !covered() && closeLastPane()) { e.preventDefault(); return; }
     const el = e.target instanceof HTMLElement ? e.target : null;
     const action = shortcutFor(e.code,e.ctrlKey || e.altKey || e.metaKey,e.repeat,takesKeys(el),e.shiftKey);
     // Escape belongs to an open sheet first; it only stops combat on a bare game screen.
@@ -36,7 +39,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
     e.preventDefault();
     if (typeof action === 'number') hotkey(action);
     else if (action === 'set') nextSet();
-    else if (action === 'stop') { if (!closeLastPane()) stop(); }
+    else if (action === 'stop') stop();
     else if (action === 'chat') chat();
     else {
       help = document.createElement('dialog');

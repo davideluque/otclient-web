@@ -915,6 +915,7 @@ export interface ServerOpcodes {
   readonly ShopOpen?: number;
   readonly ShopGoods?: number;
   readonly ShopClose?: number;
+  readonly CharacterStore?: number;
   readonly ChoiceWindow?: number;
   readonly QuestLog?: number;
   readonly QuestMissions?: number;
@@ -1041,7 +1042,30 @@ export interface QuestProtocol {
   parseQuest(packet: InputPacket): QuestMissions;
 }
 
+export type Vocation = 'none' | 'knight' | 'paladin' | 'druid' | 'sorcerer' | 'monk';
+/** What the server says about the choices it keeps for the character. */
+export type CharacterStoreEvent =
+  /** What it has under this name. Number 0 without text: nothing. */
+  | { kind: 'part'; name: string; number: number; text: string }
+  | { kind: 'saved'; name: string; number: number }
+  /** `wait`: too much at once, or it cannot save now. Otherwise it will never take this text. */
+  | { kind: 'refused'; name: string; wait: boolean }
+  /** `end`: every part has been told. `vocation`: it changed. */
+  | { kind: 'end' | 'vocation'; vocation?: Vocation };
+/** The server keeps some texts for each character, under fixed names. Each has a number, which grows with every change. */
+export interface CharacterStoreProtocol {
+  /** The longest text it takes: only ASCII from space to `~`. */
+  readonly maxText: number;
+  buildGet(): OutputPacket;
+  /** `number`: the one this client knows. With another one the server saves nothing and answers with its own part. */
+  buildPut(name: string, number: number, text: string): OutputPacket;
+  /** Null for what this client does not know. */
+  parse(packet: InputPacket): CharacterStoreEvent | null;
+}
+
 export interface GameProtocol {
+  /** Keeps what a player chose for each character; absent on servers that cannot. */
+  readonly characterStore?: CharacterStoreProtocol;
   /** Question windows; absent on servers that never ask one. */
   readonly choiceWindows?: ChoiceWindowProtocol;
   /** The quest log; absent on servers without one. */

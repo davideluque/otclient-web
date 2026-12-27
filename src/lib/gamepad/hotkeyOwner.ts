@@ -27,7 +27,14 @@ export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Voc
 const key = 'jamera.vocation';
 /** Holds the answer also where nothing can be saved. */
 const answers = new Map<string, Vocation>();
-/** The server never says it, so the player is asked once. */
+/** The characters whose vocation the server said: they are never asked. */
+const told = new Set<string>();
+export const vocationTold = (owner: HotkeyOwner | null): boolean => !!owner && told.has(owner.id);
+export function tellVocation(owner: HotkeyOwner, vocation: Vocation): void {
+  told.add(owner.id);
+  saveVocation(owner, vocation);
+}
+/** Where the server does not say it, the player is asked once. */
 export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   if (!owner) return null;
   const chosen = answers.get(owner.id);

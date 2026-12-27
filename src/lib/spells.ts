@@ -1,5 +1,8 @@
 import { resolveClientVersion } from './clientVersion';
+import type { Vocation } from './net/common/types';
 import { spellsOf } from './net/createProtocol';
+
+export type { Vocation };
 
 /**
  * What the spell bar, the hotkeys and the HUD know about spells. Each server
@@ -12,7 +15,6 @@ import { spellsOf } from './net/createProtocol';
 
 export type SpellGroup = 'attack' | 'healing' | 'support' | 'conjure';
 /** `none`: a character that has not chosen yet. */
-export type Vocation = 'none' | 'knight' | 'paladin' | 'druid' | 'sorcerer' | 'monk';
 
 export interface SpellDef {
   /** The incantation — also the unique id. Cast by saying these words. */

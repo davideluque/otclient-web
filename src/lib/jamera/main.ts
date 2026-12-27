@@ -52,6 +52,7 @@ import { bindChoiceWindows } from '../choiceWindow';
 import { bindQuiver, QUIVER_SLOT, type QuiverHandle } from '../quiver';
 import type { HotkeyOwner } from '../gamepad/hotkeyOwner';
 import { hotkeyOwnerId } from '../hotkeyStorage';
+import { bindCharacterStore, type CharacterStoreBinding } from './characterStoreBinding';
 import { playersFor } from '../playersFor';
 import { bindVip, type VipBindingHandle } from './vipBinding';
 import { createSpellCustomizer, type SpellCustomizerHandle } from '../spellCustomizer';
@@ -468,6 +469,7 @@ const login = mountLoginScreen(root, {
     outfits?.destroy(); outfits = null;
     questLog?.destroy(); questLog = null;
     choiceWindows?.destroy(); choiceWindows = null;
+    characterStore?.destroy(); characterStore = null;
     spellCustomizer?.destroy();
     spellCustomizer = null;
     teardownCombatModes?.destroy();
@@ -538,6 +540,8 @@ const login = mountLoginScreen(root, {
       people: () => playersFor(world, client.getProtocol().creature.isPlayerId, teardownVip?.people() ?? []),
     } : null;
     controller?.enter(teardownCombat, hotkeyOwner);
+    characterStore?.destroy();
+    characterStore = hotkeyOwner && bindCharacterStore(client, world, hotkeyOwner, () => controller?.choicesChanged());
     teardownChat?.destroy();
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
       world.getAllCreatures(), client.getProtocol().creature.isNpcId);
@@ -840,6 +844,7 @@ const login = mountLoginScreen(root, {
         group: 'game',
         onSelect: () => {
           try {
+            characterStore?.flush();
             client.send(client.getProtocol().actions.buildLogout());
             logoutIntent?.request();
           } catch (e) {
@@ -1620,6 +1625,7 @@ let teardownTrade: TradeBindingHandle | null = null;
 let quiver: QuiverHandle | null = null;
 let outfits: ReturnType<typeof bindOutfits> | null = null;
 let questLog: QuestLogHandle | null = null;
+let characterStore: CharacterStoreBinding | null = null;
 let choiceWindows: ReturnType<typeof bindChoiceWindows> | null = null;
 let teardownVip: VipBindingHandle | null = null;
 let spellCustomizer: SpellCustomizerHandle | null = null;

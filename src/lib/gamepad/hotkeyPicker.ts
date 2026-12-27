@@ -4,7 +4,7 @@ import { padUsed, type PadInputDetail } from '../ui/gamePanel';
 import { namedActions } from './actions';
 import { focusStart, type dialog } from './focus';
 import { turnBindings } from './gestures';
-import { canLearn, loadVocation, saveVocation, vocationName, vocations, whyNot, type HotkeyOwner } from './hotkeyOwner';
+import { canLearn, loadVocation, saveVocation, vocationName, vocations, vocationTold, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { savedPhrases } from './quickWords';
 
@@ -122,7 +122,7 @@ export function drawHotkeyPicker(panel: ReturnType<typeof dialog>, { owner, curr
       const spells = SPELLS.filter(spell => spell.group === group && canLearn(spell, vocation)).sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
       if (!spells.length) list.appendChild(document.createElement('p')).textContent = 'There are no spells like this for your vocation.';
       spells.forEach(spellChoice);
-      if (vocation) choice('Vocation: ' + vocationName(vocation), 'Change it', '', () => { list.replaceChildren(); askVocation(); list.querySelector('button')?.focus(); });
+      if (vocation && !vocationTold(owner)) choice('Vocation: ' + vocationName(vocation), 'Change it', '', () => { list.replaceChildren(); askVocation(); list.querySelector('button')?.focus(); });
     } else if (group === 'actions') {
       if (turns) for (const turn of turnBindings) choice(turn.label, '', turn.id);
       for (const entry of namedActions) choice(entry.label, '', entry.id);

@@ -61,12 +61,23 @@ describe('the Canary profile', () => {
     expect([...protocol.choiceWindows!.buildAnswer(7, 1, 2).toUint8Array()]).toEqual([0xf9, 7, 0, 0, 0, 1, 2]);
   });
 
+  it('reads what the server keeps for a character', () => {
+    const said = (text: string, kind = 70) => protocol.characterStore!.parse(read(kind, text.length, 0, ...[...text].map(c => c.charCodeAt(0))));
+    expect(said('part hotkeys 1790000000007 {"a": "b  c"}')).toEqual({ kind: 'part', name: 'hotkeys', number: 1790000000007, text: '{"a": "b  c"}' });
+    expect(said('part fight 0 ')).toEqual({ kind: 'part', name: 'fight', number: 0, text: '' });
+    expect(said('saved fight 1790000000007')).toEqual({ kind: 'saved', name: 'fight', number: 1790000000007 });
+    expect([said('refused fight wait'), said('refused fight size')]).toEqual([{ kind: 'refused', name: 'fight', wait: true }, { kind: 'refused', name: 'fight', wait: false }]);
+    expect([said('end 4'), said('vocation 9'), said('end 77')]).toEqual([{ kind: 'end', vocation: 'knight' }, { kind: 'vocation', vocation: 'monk' }, { kind: 'end', vocation: undefined }]);
+    // Something newer, a broken number, and a message that is not for the store.
+    expect([said('food 300'), said(''), said('saved fight x'), said('end 4', 71)]).toEqual([null, null, null, null]);
+  });
+
   it('knows who hit the player, also with a critical hit', () => {
     expect(damageAttacker('eventDefault', 'You lose 5 hitpoints due to an attack by a rat.')).toBe('a rat');
     expect(damageAttacker('eventDefault', 'You lose 9 hitpoints due to a critical attack by a rat.')).toBe('a rat');
   });
 
   it('leaves the 8.60 profile without what only Canary has', () => {
-    expect([plain.choiceWindows, plain.quests, plain.creature.stepBeatMs]).toEqual([undefined, undefined, undefined]);
+    expect([plain.characterStore, plain.choiceWindows, plain.quests, plain.creature.stepBeatMs]).toEqual([undefined, undefined, undefined, undefined]);
   });
 });

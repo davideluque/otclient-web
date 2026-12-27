@@ -74,3 +74,38 @@ it('does not bring back what a new character took away', async () => {
   expect(enter(2)).toBeNull();
   expect(words()).toEqual(none);
 });
+
+it('shows the hotkeys and buttons that the server has, also on a device that never saw the character (#965)', async () => {
+  const enter = await character();
+  enter(1);
+  const { bindCharacterStore } = await import('../lib/jamera/characterStoreBinding');
+  const { keptHotkeys } = await import('../lib/gamepad/keptHotkeys');
+  const { resolveProtocolProfile } = await import('../lib/net/createProtocol');
+  const { InputPacket } = await import('../lib/net/common/InputPacket');
+  const { loadVocation, vocationTold } = await import('../lib/gamepad/hotkeyOwner');
+  // What another device gave the server.
+  change(['utevo lux', ...Array<string>(23).fill('')]);
+  const texts = keptHotkeys('main:new', () => {}).read();
+  localStorage.clear();
+  enter(20);
+
+  vi.useFakeTimers();
+  let answer: (packet: InstanceType<typeof InputPacket>) => void = () => {};
+  const say = (text: string) => answer(new InputPacket(new Uint8Array([70, text.length & 255, text.length >> 8, ...[...text].map(c => c.charCodeAt(0))]).buffer));
+  const send = vi.fn(), owner = { id: 'main:new', level: () => 20, people: () => null } as unknown as HotkeyOwner;
+  const client = { getState: () => 'in_game', send, getProtocol: () => resolveProtocolProfile('860-canary').createGameProtocol(),
+    getDispatcher: () => ({ on: (_op: number, run: typeof answer) => { answer = run; }, off: vi.fn() }) };
+  const store = bindCharacterStore(client as never, { playerCreatureId: 7 }, owner, () => controller!.choicesChanged())!;
+  const shown = () => document.querySelector('.controller-hud')!.textContent;
+  press();
+  expect(shown()).not.toContain('utevo lux');
+  vi.advanceTimersByTime(1000);
+  expect(send).toHaveBeenCalledOnce();
+  for (const [name, text] of Object.entries(texts)) if (text) say(`part ${name} 1790000000000 ${text}`);
+  say('end 2');
+  press();
+  expect(words()[0]).toBe('utevo lux');
+  expect(shown()).toContain('utevo lux');
+  expect([loadVocation(owner), vocationTold(owner)]).toEqual(['druid', true]);
+  store.destroy();
+});

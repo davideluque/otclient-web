@@ -111,7 +111,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }, tv, window, escapeOfPad, { fixed: fixedPad, used: pad => { tookOver = pad; markPlaying(); if (!pad) reset(); } });
   const otherTab = (event: StorageEvent) => {
     presets.savedElsewhere(event.key);
-    if (gesturesSavedElsewhere(event.key)) Object.assign(gestures, loadGestures());
+    if (gesturesSavedElsewhere(event.key, owner?.id)) Object.assign(gestures, loadGestures(owner?.id));
   };
   window.addEventListener('storage', otherTab);
   const stopPlayStyle = onPlayStyle(() => { markPlaying(); input.refresh(); });
@@ -476,9 +476,16 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     worldHint = several ? 'Hotkeys: ' + presets.names()[presets.active] : 'You have one preset. Make more in Hotkeys.';
     hintUntil = now + 2000;
   }
+  /** What the player of this character chose. */
+  function loadChoices() {
+    vocation = loadVocation(owner);
+    presets.load(owner?.id);
+    lootButton = loadLootButton(owner?.id);
+    Object.assign(gestures, loadGestures(owner?.id));
+  }
   function showEditor(returnTo?: HTMLElement) {
     editor?.close();
-    editor = openBindings(words, () => { presets.save(); saveGestures(gestures); }, { repeatSlots, gestures, returnTo, owner, presets,
+    editor = openBindings(words, () => { presets.save(); saveGestures(gestures, owner?.id); }, { repeatSlots, gestures, returnTo, owner, presets,
       loot: { get: () => lootButton, set: button => { lootButton = button; saveLootButton(button, owner?.id); } },
       // Without a controller there is nothing to test or to forget.
       controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
@@ -900,13 +907,13 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      * can cast. Hotkeys never change by themselves after that: the text says when there are better ones (#909).
      */
     level: beginner,
+    /** The server had other hotkeys, or said the vocation. */
+    choicesChanged() { loadChoices(); },
     /** `who`: whose hotkeys to use. */
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
       owner = who;
       levelSeen = toldVocation = false;
-      vocation = loadVocation(who);
-      presets.load(who?.id);
-      lootButton = loadLootButton(who?.id);
+      loadChoices();
       combat = binding;
       hud?.destroy();
       hud = createControllerHUD(document.body, () => buttonFor('action:controls', words, gestures), 

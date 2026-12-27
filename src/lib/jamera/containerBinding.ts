@@ -1,4 +1,4 @@
-import { carriedItemMenu, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, mouseOnItem, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
@@ -52,8 +52,6 @@ export interface ContainerBindingOptions extends CarriedItemOptions {
   isBody?: (itemId: number) => boolean | null;
   /** Whether a kind of thing is a quiver, which is worn too but is not the backpack. */
   isQuiver?: (itemId: number) => boolean;
-  /** Whether something waits for a target: then a tap takes nothing, the target could be meant. */
-  isAiming?: () => boolean;
   /** Something that was to be moved is gone, or has nowhere to go. */
   onLost?: () => void;
 }
@@ -123,20 +121,25 @@ export function bindContainers(
   /** Two of the same name are numbered, and the numbers move up when one closes. */
   const bagNames = () => bags().map(({ id, name }) => `${id} ${name}`).join();
   const itemFrom = (cid: number, slot: number, item: MapTileItem) => ({ position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot });
-  const openMenu = (cid: number, slot: number, item: MapTileItem, press: Press | null, stayed = false) => {
-    const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
-    const show = (menu: CarriedMenu): void => { sheet = showActionSheet({ ...menu, parent, mouse }); };
-    closeSheet();
-    sheetItem = item;
-    sheetBags = bagNames();
-    sheet = showActionSheet({ ...carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
+  const answers = (cid: number, slot: number, item: MapTileItem, press: Press | null) =>
+    carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
       toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
       move: send => moves.move(item, send), use: run => moves.use(item, run),
       windowId: () => willBeReplaced(cid), isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
-      bags: () => bags(cid), show, now: () => placeIn(manager.shown, item),
-    }), parent, mouse, finger });
+      bags: () => bags(cid), show: menu => openMenu(item, menu, press), now: () => placeIn(manager.shown, item),
+    });
+  const openMenu = (item: MapTileItem, menu: CarriedMenu, press: Press | null, stayed = false): void => {
+    const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
+    closeSheet();
+    sheetItem = item;
+    sheetBags = bagNames();
+    sheet = showActionSheet({ ...menu, parent, mouse, finger });
   };
   const take = (item: MapTileItem): void => { moves.move(item, from => takeIntoBackpack(client, from, itemAmount(item))); };
+  const tapItem = (cid: number, slot: number, item: MapTileItem, press: Press | null): void => {
+    if (opts.offerItem?.(itemFrom(cid, slot, item))) return;
+    if (isBody(cid) && !opts.isAiming?.()) take(item); else openMenu(item, answers(cid, slot, item, press).menu, press);
+  };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
     if (manager.hideKept(id)) return;
@@ -147,11 +150,12 @@ export function bindContainers(
       renderThumb: opts.renderThumb,
       onClose: requestClose,
       onUp: (cid) => { if (send(protocol.containers.buildUp(cid))) willBeReplaced(cid); },
-      onItemTap: (cid, slot, item, press) => {
-        if (opts.offerItem?.(itemFrom(cid, slot, item))) return;
-        if (isBody(cid) && !opts.isAiming?.()) take(item); else openMenu(cid, slot, item, press);
+      onItemTap: tapItem,
+      onItemHold: (cid, slot, item, press) => openMenu(item, answers(cid, slot, item, press).menu, press, true),
+      onItemMouse: opts.oneButton ? undefined : (cid, slot, item, press, event) => {
+        const at = { by: 'mouse', x: event.clientX, y: event.clientY } as const, all = answers(cid, slot, item, at);
+        mouseOnItem(press, event, opts, all, () => tapItem(cid, slot, item, at), () => openMenu(item, all.menu, at));
       },
-      onItemHold: (cid, slot, item, press) => openMenu(cid, slot, item, press, true),
       note: ({ id }) => !isBody(id) ? null : (window.matchMedia?.('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' to take, hold for more',
     });
     unsubscribe = manager.subscribe(() => {

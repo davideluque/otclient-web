@@ -1,8 +1,9 @@
-import { carriedItemMenu, openCarried, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, mouseOnItem, openCarried, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { createInventoryPane, slotName, type InventoryPaneHandle, type InventoryPaneOptions } from '../inventoryPane';
 import type { MapTileItem } from '../net/common/types';
 import type { GameClient } from '../net/common/GameClient';
 import { inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
+import type { ThingRef } from './interactions';
 import type { ItemMoves } from './itemMoves';
 import { itemAmount } from '../items/itemAmount';
 import type { Press } from '../ui/holdPress';
@@ -71,14 +72,27 @@ export function bindInventory(
   };
   const worn = (wireSlot: number, itemId: number) => ({ position: inventorySlotPosition(wireSlot), thingId: itemId, stackPos: wireSlot });
   const windowId = (wireSlot: number, itemId: number) => () => nextContainerId(wireSlot === PLAYER_BACKPACK_SLOT, itemId);
-  const openMenu = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null): void => {
+  const useOf = (wireSlot: number, itemId: number) => (run: (from: ThingRef) => void): void => {
+    const item = items.get(wireSlot);
+    if (item && opts.use) opts.use(item, run); else run(worn(wireSlot, itemId));
+  };
+  const answers = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null) => {
+    const item = items.get(wireSlot), { move } = opts;
+    return carriedItemMenu(client, opts, worn(wireSlot, itemId), itemAmount({ id: itemId, count }), {
+      ...move && item ? { move: send => move(item, send) } : {}, use: useOf(wireSlot, itemId),
+      toBackpack: wireSlot === PLAYER_BACKPACK_SLOT ? null : 'Unequip → backpack',
+      windowId: windowId(wireSlot, itemId), bags: opts.bags, show: menu => openMenu(wireSlot, menu, press),
+    });
+  };
+  const openMenu = (wireSlot: number, menu: CarriedMenu, press: Press | null, stayed = false): void => {
+    const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
+    sheet?.close();
     selectedSlot = wireSlot;
-    const item = items.get(wireSlot), { move, use } = opts, mouse = press?.by === 'mouse' ? press : undefined;
-    const show = (menu: CarriedMenu): void => { sheet = showActionSheet({ ...menu, parent, mouse }); };
-    show(carriedItemMenu(client, opts, worn(wireSlot, itemId), itemAmount({ id: itemId, count }), {
-      ...move && item ? { move: send => move(item, send) } : {}, ...use && item ? { use: run => use(item, run) } : {},
-      toBackpack: 'Unequip → backpack', windowId: windowId(wireSlot, itemId), bags: opts.bags, show,
-    }));
+    sheet = showActionSheet({ ...menu, parent, mouse, finger });
+  };
+  const tapSlot = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null): void => {
+    if (wireSlot === PLAYER_BACKPACK_SLOT) useOf(wireSlot, itemId)(from => openCarried(client, from, windowId(wireSlot, itemId)));
+    else if (!opts.offerItem?.(worn(wireSlot, itemId))) openMenu(wireSlot, answers(wireSlot, itemId, count, press).menu, press);
   };
   let open = false;
   const ensurePane = (): InventoryPaneHandle => {
@@ -90,14 +104,11 @@ export function bindInventory(
           open = false;
           pane?.setVisible(false);
         },
-        onSlotTap: (wireSlot, itemId, count, press) => {
-          sheet?.close();
-          const from = worn(wireSlot, itemId);
-          if (wireSlot === PLAYER_BACKPACK_SLOT) {
-            openCarried(client, from, windowId(wireSlot, itemId));
-            return;
-          }
-          if (!opts.offerItem?.(from)) openMenu(wireSlot, itemId, count, press);
+        onSlotTap: tapSlot,
+        onSlotHold: (wireSlot, itemId, count, press) => openMenu(wireSlot, answers(wireSlot, itemId, count, press).menu, press, true),
+        onSlotMouse: opts.oneButton ? undefined : (wireSlot, itemId, count, press, event) => {
+          const at = { by: 'mouse', x: event.clientX, y: event.clientY } as const, all = answers(wireSlot, itemId, count, at);
+          mouseOnItem(press, event, opts, all, () => tapSlot(wireSlot, itemId, count, at), () => openMenu(wireSlot, all.menu, at));
         },
       });
       pane.setVisible(open);

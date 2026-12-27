@@ -13,6 +13,7 @@ import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { paneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
+import { onMousePress, type MousePress } from './ui/mousePress';
 
 export const INVENTORY_SLOTS = [
   'head', 'necklace', 'backpack', 'armor', 'right',
@@ -93,6 +94,10 @@ export interface InventoryPaneOptions {
    * (1 head … 10 ammo); `count` is present when the slot holds a stack; `press` is null for a key.
    */
   onSlotTap?: (wireSlot: number, itemId: number, count: number | undefined, press: Press | null) => void;
+  /** A press that stays, with a finger or the left button. */
+  onSlotHold?: (wireSlot: number, itemId: number, count: number | undefined, press: Press) => void;
+  /** The other presses of a mouse; without it there is only the left button. */
+  onSlotMouse?: (wireSlot: number, itemId: number, count: number | undefined, press: MousePress, event: MouseEvent) => void;
   /** Called when the header \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -120,7 +125,7 @@ export function createInventoryPane(
   dragHandle.append(spacer, title, closeBtn);
   el.appendChild(dragHandle);
 
-  interface SlotState { cell: HTMLElement; label: HTMLElement; count: HTMLElement; itemId: number | null; itemCount?: number }
+  interface SlotState { cell: HTMLElement; label: HTMLElement; count: HTMLElement; itemId: number | null; itemCount?: number; changes: number }
   const slots = new Map<InventorySlotName, SlotState>();
   for (const name of INVENTORY_SLOTS) {
     const [col, row] = SLOT_GRID[name];
@@ -135,10 +140,19 @@ export function createInventoryPane(
     count.className = 'count';
     cell.append(label, count);
     el.appendChild(cell);
-    const state: SlotState = { cell, label, count, itemId: null };
+    const state: SlotState = { cell, label, count, itemId: null, changes: 0 };
     const wireSlot = INVENTORY_SLOTS.indexOf(name) + 1;
+    // First: it keeps a click from the taps that has had its answer.
+    if (opts.onSlotMouse) onMousePress(cell, (press, event) => {
+      if (state.itemId !== null) opts.onSlotMouse?.(wireSlot, state.itemId, state.itemCount, press, event);
+    }, () => state.changes);
+    /** A press is meant for what lay there when it began. */
+    let began = 0;
+    cell.addEventListener('pointerdown', () => { began = state.changes; });
     onPress(cell, press => {
-      if (state.itemId !== null) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount, press);
+      if (state.itemId !== null && (!press || began === state.changes)) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount, press);
+    }, press => {
+      if (state.itemId !== null && began === state.changes) opts.onSlotHold?.(wireSlot, state.itemId, state.itemCount, press);
     });
     slots.set(name, state);
   }
@@ -151,6 +165,7 @@ export function createInventoryPane(
       const s = slots.get(slot);
       if (!s) return;
       s.itemId = itemId;
+      s.changes++;
       s.itemCount = count;
       s.cell.querySelector('canvas')?.remove();
       if (itemId === null) {

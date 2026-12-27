@@ -14,6 +14,7 @@ import { amountText } from './items/itemAmount';
 import { makeDraggable } from './draggable';
 import { paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
+import { onMousePress, type MousePress } from './ui/mousePress';
 
 export interface ContainerPaneOptions {
   /**
@@ -28,6 +29,8 @@ export interface ContainerPaneOptions {
   onItemTap?: (cid: number, slot: number, item: MapTileItem, press: Press | null) => void;
   /** A finger or the mouse button that stays on the item. */
   onItemHold?: (cid: number, slot: number, item: MapTileItem, press: Press) => void;
+  /** The other presses of a mouse; without it there is only the left button. */
+  onItemMouse?: (cid: number, slot: number, item: MapTileItem, press: MousePress, event: MouseEvent) => void;
   /** A line under the items, or nothing. */
   note?: (container: OpenContainer) => string | null;
 }
@@ -103,6 +106,7 @@ export function createContainerPane(
   el.className = 'container-pane';
   el.style.display = 'none';
   parent.appendChild(el);
+  el.addEventListener('contextmenu', event => event.preventDefault());
 
   const headerButton = (text: string, name: string, onTap: () => void): HTMLButtonElement => {
     const button = document.createElement('button');
@@ -129,6 +133,8 @@ export function createContainerPane(
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'cell filled';
+    // First: it keeps a click from the taps that has had its answer.
+    if (opts.onItemMouse) onMousePress(cell, (press, event) => opts.onItemMouse?.(container.id, slot, item, press, event));
     onPress(cell, press => opts.onItemTap?.(container.id, slot, item, press), press => opts.onItemHold?.(container.id, slot, item, press));
     const thumb = opts.renderThumb?.(item.id, item.count) ?? null;
     if (thumb) {

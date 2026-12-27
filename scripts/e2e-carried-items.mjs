@@ -4,7 +4,7 @@ import { mockAssets } from './mock-assets.mjs';
 for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv:true}, {way:'a finger',touch:true}]) test.describe(way, () => {
   test.use({hasTouch: !!touch});
   test('use food, open a nested bag and toggle the equipped backpack', async ({page}) => {
-    const press = locator => touch ? locator.tap() : locator.click();
+    const mouse = !tv && !touch, press = locator => touch ? locator.tap() : locator.click();
     await page.setViewportSize({width:1280,height:720});
     for (const [name, body] of Object.entries(mockAssets)) {
       await page.route('**/assets/760/' + name, route => route.fulfill({body}));
@@ -24,12 +24,16 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
 
     const cells = page.locator('.container-pane .cell.filled');
     await expect(cells).toHaveCount(2);
-    await press(cells.first());
     const sheet = page.locator('.action-sheet');
+    // As in Tibia the right button uses. These files do not say what the food is good for: then the menu opens.
+    if (mouse) await cells.first().click({button:'right'}); else await press(cells.first());
     await press(sheet.getByRole('button', {name:'Use',exact:true}));
     await expect(cells).toHaveCount(1);
-    await press(cells.first());
-    await press(sheet.getByRole('button', {name:'Open',exact:true}));
+    if (mouse) await cells.first().click({button:'right'});
+    else {
+      await press(cells.first());
+      await press(sheet.getByRole('button', {name:'Open',exact:true}));
+    }
     await expect(page.locator('.container-pane .window')).toHaveCount(1);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
     await menu.click();
@@ -45,9 +49,10 @@ for (const {way, tv, touch} of [{way:'the mouse'}, {way:'the pointer of a TV',tv
       return;
     }
     const backpackSlot = page.locator('.inventory-pane .slot.filled');
-    await press(backpackSlot);
+    if (mouse) await backpackSlot.click({button:'right'}); else await press(backpackSlot);
     const backpack = page.locator('.container-pane .name').filter({hasText:'My backpack'});
     await expect(backpack).toBeVisible();
+    await expect(sheet).toHaveCount(0);
     await press(backpackSlot);
     await expect(backpack).toHaveCount(0);
     await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');

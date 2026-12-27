@@ -62,7 +62,7 @@ function start(random = () => 0, eats = false, again = false) {
       });
     },
   } as unknown as GameClient;
-  const { manager, noteUse } = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost });
+  const { manager, noteUse } = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost, useVerb: () => 'Use' });
   manager.open({ containerId: 0, containerItemId: BODY, name: 'Dead Rat', capacity: 20, hasParent: true, items: body.map(count => ({ id: GOLD, count })) });
   manager.open({ containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: pack.map(count => ({ id: GOLD, count })) });
   const at = { bubbles: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 10, clientY: 10 };
@@ -76,6 +76,14 @@ function start(random = () => 0, eats = false, again = false) {
     press(document.querySelectorAll('[data-container-id="1"] .cell.filled')[manager.get(1)!.items.findIndex(item => item.count === size)]);
     press([...document.querySelectorAll('button')].find(button => button.textContent === label));
   };
+  /** The right button, from the press to the release. */
+  const rightClick = (window: number, size: number, ms = 60) => {
+    const place = manager.get(window)!.items.findIndex(item => item.count === size), mouse = { ...at, pointerType: 'mouse', button: 2 };
+    const cell = () => document.querySelectorAll(`[data-container-id="${window}"] .cell.filled`)[place];
+    cell().dispatchEvent(new PointerEvent('pointerdown', { ...mouse, buttons: 2 }));
+    vi.advanceTimersByTime(ms);
+    cell().dispatchEvent(new MouseEvent('mouseup', mouse));
+  };
   const tap = (window: number) => {
     const cells = document.querySelectorAll<HTMLElement>(`[data-container-id="${window}"] .cell.filled`);
     const place = Math.floor(random() * cells.length);
@@ -86,7 +94,7 @@ function start(random = () => 0, eats = false, again = false) {
   };
   const menu = () => [...document.querySelectorAll('.action-sheet button')].map(button => button.textContent);
   const seen = (id: number) => manager.get(id)!.items.map(item => item.count);
-  return { noteUse, wrong, body, pack, floor, used, onLost, tap, press, choose, menu, manager, seen, packets: () => packets };
+  return { noteUse, wrong, body, pack, floor, used, onLost, tap, rightClick, press, choose, menu, manager, seen, packets: () => packets };
 }
 
 function play(seed: number, again: boolean) {
@@ -227,4 +235,17 @@ it('another bag that was asked for is never taken for the one before, however of
   manager.awaitOther(1); // Refused: no answer comes.
   vi.advanceTimersByTime(16_000);
   expect(isNew(true)).toBe(false);
+});
+
+it('uses with the right button what was meant, right after a quick take from the same body or into the same bag', () => {
+  for (const [window, size] of [[0, 43], [1, 51]]) for (const wait of [0, 100, 200, 400]) {
+    const { used, wrong, tap, rightClick, onLost } = start();
+    tap(0); tap(0); // The second one is on its way already, or lies there by now.
+    vi.advanceTimersByTime(wait);
+    rightClick(window, size);
+    vi.advanceTimersByTime(3000);
+    expect({ window, wait, used, wrong }).toEqual({ window, wait, used: [size], wrong: [] });
+    expect(onLost).not.toHaveBeenCalled();
+    document.body.replaceChildren();
+  }
 });

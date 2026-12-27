@@ -58,7 +58,7 @@ it('opens the map while the touchpad is held, once', () => {
   expect(openMap).toHaveBeenCalledOnce();
 });
 
-it('moves the map with both sticks and the D-pad, and sends the shoulder buttons for the floors', async () => {
+it('moves the map with both sticks and the D-pad, and sends the shoulder buttons', async () => {
   const got = await map();
   pad.axes[0] = .5; pad.axes[1] = -.8;
   tick();

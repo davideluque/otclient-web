@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showActionSheet } from '../lib/actionSheet';
 
 afterEach(() => {
@@ -115,5 +115,91 @@ describe('a sheet opened by a finger that is still down', () => {
     vi.stubGlobal('innerHeight', 844);
     box(500);
     expect(showActionSheet({ actions: [], finger: { x: 100, y: 300 } }).el.querySelector<HTMLElement>('.action-sheet')!.style.bottom).toBe('');
+  });
+});
+
+describe('an entry that takes holding', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const setup = () => {
+    const onSelect = vi.fn();
+    showActionSheet({ actions: [{ label: 'Attack', onSelect, hold: { ms: 1000, text: () => 'Hold to attack' } }] });
+    return { onSelect, button: sheetButton('Attack') };
+  };
+  const key = (type: string, repeat = false) => new KeyboardEvent(type, { key: 'Enter', repeat, bubbles: true, cancelable: true });
+
+  it.each(['pointerup', 'pointercancel', 'pointerleave', 'blur'])('is called off by %s', end => {
+    const { onSelect, button } = setup();
+    button.dispatchEvent(new PointerEvent('pointerdown'));
+    vi.advanceTimersByTime(999);
+    expect(button.classList.contains('holding')).toBe(true);
+    button.dispatchEvent(new PointerEvent(end));
+    vi.advanceTimersByTime(3000);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect([button.classList.contains('holding'), button.textContent]).toEqual([false, 'Hold to attack']);
+  });
+
+  it('waits until the finger that opened the sheet is up', () => {
+    const onSelect = vi.fn();
+    showActionSheet({ actions: [{ label: 'Attack', onSelect, hold: { ms: 1000, text: () => 'Hold to attack' } }], finger: { x: 5, y: 5, pointer: 1 } });
+    const button = sheetButton('Attack');
+    const pointer = (type: string, pointerId: number, isPrimary: boolean) =>
+      button.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary, pointerType: 'touch', bubbles: true }));
+    pointer('pointerdown', 2, false);
+    vi.advanceTimersByTime(3000);
+    expect([onSelect.mock.calls.length, button.classList.contains('holding')]).toEqual([0, false]);
+    pointer('pointerup', 2, false);
+    pointer('pointerup', 1, true);
+    pointer('pointerdown', 3, true);
+    vi.advanceTimersByTime(1000);
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('takes a key at once, also where the mouse opened the sheet', () => {
+    const onSelect = vi.fn();
+    showActionSheet({ actions: [{ label: 'Attack', onSelect, hold: { ms: 1000, text: () => 'Hold to attack' } }], finger: { x: 5, y: 5 } });
+    sheetButton('Attack').dispatchEvent(key('keydown'));
+    vi.advanceTimersByTime(1000);
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('counts only the finger that started it', () => {
+    const { onSelect, button } = setup();
+    const pointer = (type: string, pointerId: number) => button.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch' }));
+    pointer('pointerdown', 1);
+    vi.advanceTimersByTime(600);
+    pointer('pointerdown', 2); // Does not begin it anew,
+    pointer('pointerup', 1); // nor go on for the first.
+    vi.advanceTimersByTime(3000);
+    expect(onSelect).not.toHaveBeenCalled();
+    pointer('pointerup', 2);
+    pointer('pointerdown', 3);
+    vi.advanceTimersByTime(600);
+    pointer('pointerdown', 4);
+    pointer('pointerup', 4); // Another finger calls nothing off either.
+    vi.advanceTimersByTime(400);
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('counts a key held down once, not its repeats', () => {
+    const { onSelect, button } = setup();
+    for (let i = 0; i < 5; i++) {
+      const press = key('keydown', i > 0);
+      button.dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+      vi.advanceTimersByTime(150);
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(250);
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(document.querySelector('.action-sheet')).toBeNull();
+  });
+
+  it('does nothing after the sheet closed', () => {
+    const { onSelect, button } = setup();
+    button.dispatchEvent(new PointerEvent('pointerdown'));
+    sheetButton('Cancel').click();
+    vi.advanceTimersByTime(3000);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

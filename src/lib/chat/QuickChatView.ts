@@ -184,11 +184,18 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   inputEl.placeholder = 'Type a message…';
   inputEl.autocomplete = 'off';
   inputEl.setAttribute('aria-label', 'Chat message');
+  /**
+   * After a finger the field stays ready, so the keyboard of a phone stays open for the next line. A mouse takes the
+   * focus out of the field, as everywhere: after it the arrow keys walk again.
+   */
+  let byFinger = false;
+  el.addEventListener('pointerdown', event => { byFinger = event.pointerType === 'touch'; }, true);
+  const keepKeyboard = (event: Event): void => { if (byFinger) event.preventDefault(); };
   const sendBtn = document.createElement('button');
   sendBtn.type = 'button';
   sendBtn.textContent = 'Send';
   sendBtn.setAttribute('aria-label', 'Send message');
-  sendBtn.addEventListener('mousedown', event => event.preventDefault()); // The keyboard of a phone stays open for the next line.
+  sendBtn.addEventListener('mousedown', keepKeyboard);
   inputRow.append(inputEl, sendBtn);
 
   const news = newMessageNote(messagesEl, READING_PX);
@@ -224,7 +231,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
       btn.textContent = channel.name;
       if (channel.unread) btn.dataset.unread = channel.unread > 99 ? '99+' : String(channel.unread);
       if (channel.id === activeChannelId) { btn.classList.add('active'); active = btn; }
-      btn.addEventListener('mousedown', event => event.preventDefault()); // The keyboard of a phone stays open.
+      btn.addEventListener('mousedown', keepKeyboard);
       btn.addEventListener('click', () => {
         saveScroll();
         opts.chatManager.setActiveChannel(channel.id);

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBindings } from '../lib/gamepad/editor';
 import { resetButtonNames, setDetectedPad, type FamilyChoice } from '../lib/gamepad/buttonNames';
 import { defaultGestures } from '../lib/gamepad/gestures';
@@ -36,7 +36,7 @@ it('clicking the picker Back hint returns to the slots without changing the hotk
   const change = vi.fn();
   const editor = openBindings(loadBindings(), change);
   spot(0).click();
-  const back = editor.el.querySelectorAll<HTMLElement>('.gp-hints span:not(.gp-key)')[1];
+  const back = editor.el.querySelectorAll<HTMLElement>('.gp-hint > :not(.gp-key)')[1];
   expect(back.textContent).toBe('Back');
   back.click();
   expect(editor.el.querySelector('.pad-map')).not.toBeNull();
@@ -370,4 +370,29 @@ it('has what belongs to the controller itself below the chosen button (#966)', (
   editor.el.querySelector<HTMLElement>('[data-pad-back]')!.click();
   expect(document.activeElement).toBe(spot(0));
   editor.close();
+});
+
+describe('every page of Hotkeys says what its buttons do', () => {
+  const more = (title: string) => Array.from(document.querySelectorAll<HTMLElement>('.pad-more button')).find(b => b.textContent!.startsWith(title))!.click();
+  const enter = (el: HTMLElement) => { el.focus(); el.click(); };
+  it.each<[string, () => void]>([
+    ['Right stick', () => enter(spot('stick'))],
+    ['Right stick → Press', () => { enter(spot('stick')); document.querySelector<HTMLElement>('.pad-gestures button')!.click(); }],
+    ['Hotkey for', () => enter(spot(1))],
+    ['Preset: Hunting', () => enter(document.querySelector<HTMLElement>('.pad-presets button')!)],
+    ['Loot button', () => more('Loot button')],
+    ['Controller', () => more('Fix a wrong button')],
+  ])('%s', (title, open) => {
+    const words: string[] = [], repeatSlots: boolean[] = [], presets = createPresets(words, repeatSlots);
+    const controller = { holdMs: () => 500, setHoldMs() {}, tips() {}, test() {}, names: () => 'auto' as FamilyChoice, setNames() {}, calibrate() {}, standard() {}, forget() {} };
+    const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(false), presets, controller, loot: { get: () => 'cross', set() {} } });
+    const hints = () => Array.from(editor.el.querySelectorAll('.gp-hint > :not(.gp-key)')).map(word => word.textContent);
+    expect(hints()).toContain('Back');
+    open();
+    expect(document.querySelector('.pad-editor .gp-title')!.textContent).toContain(title.split(' → ')[0]);
+    expect(hints()).toEqual(expect.arrayContaining(['Back', 'Select']));
+    editor.el.querySelector<HTMLElement>('[data-pad-back]')!.click();
+    expect(hints()).toContain('Back');
+    editor.close();
+  });
 });

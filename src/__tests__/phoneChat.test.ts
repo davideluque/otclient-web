@@ -6,6 +6,7 @@ import { createDrafts } from '../lib/chat/drafts';
 import { createChatPresentation } from '../lib/chat/ChatPresentation';
 import { bindViewportCover, getPlayArea } from '../lib/jamera/viewport';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
+import { showBigScreen } from '../lib/tv/bigScreen';
 
 const root = document.documentElement;
 const one = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
@@ -132,6 +133,19 @@ describe('the chat of an upright phone', () => {
     expect(list.scrollTop).toBeLessThan(5);
   });
 
+  it('has its place too when the window of a computer is made as narrow as a phone', () => {
+    showBigScreen('medium');
+    turn('sideways');
+    const { presentation } = chat();
+    turn('upright'); // A browser tells the new size first,
+    expect(presentation.mode).toBe('glance');
+    showBigScreen(null); // and then that there is no room any more for the view of a computer.
+    expect(presentation.mode).toBe('quick');
+    turn('sideways');
+    showBigScreen('medium');
+    expect(presentation.mode).toBe('glance');
+  });
+
   it('is the window of the big screen on a computer whose screen stands upright', () => {
     root.className = 'tv-layout';
     const { presentation } = chat();
@@ -192,6 +206,16 @@ describe('the world of an upright phone', () => {
     expect(root.classList.contains('phone-typing')).toBe(true);
     expect(scale.x).toBe(tile);
     expect(screen.height).toBeGreaterThan(290);
+  });
+
+  it.each(['Send message', 'Default'])('%s keeps the keyboard of a phone open, and after a mouse the arrow keys walk again', name => {
+    chat();
+    const button = [...document.querySelectorAll<HTMLElement>('.quick-chat button')].find(el => (el.getAttribute('aria-label') ?? el.textContent) === name)!;
+    const staysInField = (pointerType: string) => {
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType }));
+      return !button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    };
+    expect(['mouse', 'touch', 'mouse'].map(staysInField)).toEqual([false, true, false]);
   });
 
   it('leaves the TV and a computer alone', () => {

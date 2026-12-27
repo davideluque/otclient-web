@@ -1,0 +1,12 @@
+.battle-list .entry.marked { position: relative; border-color: #fff; background: rgba(255,255,255,.16); }
+/* What is held fills up behind the name. */
+.battle-list .battle-fill {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(255,59,48,.5);
+  transform: scaleX(0); transform-origin: left; pointer-events: none; animation: battle-hold linear both;
+}
+@keyframes battle-hold { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+.battle-list .entry.marked .name, .battle-list .entry.marked .markers, .battle-list .entry.marked .bar { position: relative; }
+.battle-pick { flex: none; }
+.battle-pick .battle-say { margin: calc(3*var(--gp-u)) 0 0; color: var(--gp-text); }
+.battle-pick .battle-say:empty { display: none; }
+.battle-pick .gp-hints { flex-wrap: wrap; justify-content: flex-start; margin: calc(3*var(--gp-u)) 0 0; }

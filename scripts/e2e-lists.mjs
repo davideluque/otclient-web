@@ -18,7 +18,8 @@ async function enterGame(page, tv) {
 /** No scrollbar anywhere on the page, and nothing that scrolls sideways. */
 const bars = page => page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => {
   const style = getComputedStyle(el);
-  if (!el.getClientRects().length || el.matches('textarea,input')) return false;
+  // A finger moves the tabs of the small chat sideways, and they have no scrollbar.
+  if (!el.getClientRects().length || el.matches('textarea,input,.quick-chat-tabs')) return false;
   // Headless Chromium hides every scrollbar, so look at the rule that hides it. The TV knows only this one.
   return /auto|scroll/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1
       && getComputedStyle(el, '::-webkit-scrollbar').display !== 'none'

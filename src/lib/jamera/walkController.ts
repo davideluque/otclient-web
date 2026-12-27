@@ -75,6 +75,8 @@ export interface WalkControllerOptions {
    * sent: the server alone knows. Only the drawing and the turn follow it.
    */
   solidAhead?: (to: { x: number; y: number; z: number }) => boolean;
+  /** The server refused the step onto this tile. */
+  onRefused?: (to: { x: number; y: number; z: number }) => void;
   /** Which way the character faces now, as on the wire (0–3). */
   facing?: () => number | undefined;
   /** The server's expected straight step duration (ms) on a tile. */
@@ -97,8 +99,11 @@ export interface WalkControllerHandle {
    * wall; without it the suppression falls back to the last sent
    * direction, which can be a newer lookahead the player already turned
    * to (and must not be stalled).
+   * `refused`: the server said no to a step. Without it the cancel may
+   * just as well have ended a route or a chase, or the character may not
+   * move at all, and says nothing about the tile ahead.
    */
-  cancel(dir?: WalkDirection | null): void;
+  cancel(dir?: WalkDirection | null, refused?: boolean): void;
 }
 
 /** Executing + one server-queued lookahead. Never more. */
@@ -302,8 +307,11 @@ export function createWalkController(opts: WalkControllerOptions): WalkControlle
 
   return {
     destroy: () => clearInterval(timer),
-    cancel: (dir?: WalkDirection | null) => {
+    cancel: (dir?: WalkDirection | null, refused = false) => {
       telemetry('walk-cancel', { outstanding: sent.length });
+      // Steps made in the same packet are still in the list: the tick has not seen them yet.
+      const { world } = opts, failed = refused && sent.find(({ expectedStep }) => expectedStep > world.selfSteps);
+      if (failed) opts.onRefused?.(stepDestination({ x: world.playerX, y: world.playerY, z: world.playerZ }, failed.dir));
       sent = [];
       owed = [];
       // 0xB5 carries the player's facing, always cardinal, so a rejected

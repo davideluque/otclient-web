@@ -26,6 +26,8 @@ export interface InventoryHost extends ItemKinds {
   useOnSelf(from: ThingRef): void;
   /** `done` runs when the item was used or put away. */
   armUseWith(from: ThingRef, done: () => void): void;
+  /** Opened to choose what this player is offered. */
+  offer?: { name: string; give(from: ThingRef): void };
   closed?(): void;
 }
 
@@ -84,7 +86,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     return created;
   };
   const head = make('div', 'gp-head', el);
-  make('h2', 'gp-title', head).textContent = 'Inventory';
+  make('h2', 'gp-title', head).textContent = host.offer ? 'Trade with ' + host.offer.name : 'Inventory';
   const capacity = make('span', 'gp-amount capacity', head);
   const tabs = make('div', 'gp-tabs', el);
   const body = make('div', 'inv-body', el);
@@ -288,8 +290,15 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
   const onItself = (item: Readonly<MapTileItem>) => protocol.actions.useOnItself?.(item.id, countOf(item)) ?? null;
   const changeIt = ({ position, thingId, stackPos }: ThingRef): void =>
     { send(protocol.actions.buildUseItemWith(position, thingId, stackPos, position, thingId, stackPos)); };
+  /** Cross still opens a bag, to look for something in it: the bag itself is offered in its menu. */
+  const offers = (item: Readonly<MapTileItem>): boolean => !!host.offer && !host.isContainer(item.id);
+  function give(ref: ThingRef): void {
+    close();
+    host.offer?.give(ref);
+  }
   /** What a tap on cross does with this item, or null for nothing. */
   function crossVerb(item: Readonly<MapTileItem>): string | null {
+    if (offers(item)) return 'Offer';
     const itself = onItself(item);
     return itself ? itself.plain ? itself.label : null : tapVerb(host, item.id);
   }
@@ -299,6 +308,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     const found = itemAt(cursor);
     if (!found) return;
     if (host.isContainer(found.item.id)) { openAt(cursor, true); return; }
+    if (offers(found.item)) { give(found.ref); return; }
     const itself = onItself(found.item);
     if (itself) { if (itself.plain) changeIt(found.ref); return; }
     if (host.needsTarget(found.item.id)) {
@@ -329,6 +339,7 @@ export function openInventoryScreen(host: InventoryHost, start?: StartAt): Inven
     if (found) {
       const { ref, item } = found, spot = cursor;
       const still = (run: () => void) => () => { if (stillThere(spot, found)) run(); };
+      if (host.offer) actions.push({ label: 'Offer to ' + host.offer.name, onSelect: still(() => give(ref)) });
       actions.push({ label: 'Look', onSelect: still(() => send(protocol.actions.buildLookAt(ref.position, ref.thingId, ref.stackPos))) });
       const run = { use, itself: () => changeIt(ref), self: () => host.useOnSelf(ref), with: () => useWith(spot, ref) };
       for (const { label, how } of itemUses(host, item.id, onItself(item), spot.place !== 'floor')) actions.push({ label, onSelect: still(run[how]) });

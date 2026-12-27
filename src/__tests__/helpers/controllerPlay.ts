@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { Container } from 'pixi.js';
+import { CanvasTextMetrics, Container, type Text } from 'pixi.js';
 import { ContainerManager } from '../../lib/containers';
 import { GameWorld } from '../../lib/GameWorld';
 import type { WorldCreature } from '../../lib/GameWorld';
@@ -29,6 +29,8 @@ export const ladder = (stackPos = 1): Partial<TileActions> => ({ use: 'use', use
 export const door: Partial<TileActions> = { use: 'use', useVerb: 'Open', useTarget: { thingId: 8, stackPos: 1 } };
 /** You at 100,100 looking east, a rat behind you and a wolf two tiles south. */
 export function play(start: Record<string, Partial<TileActions>>) {
+  // No canvas here to measure text with.
+  vi.spyOn(CanvasTextMetrics, 'measureText').mockImplementation(text => ({ width: text.length * 6, height: 13 }) as CanvasTextMetrics);
   let frame: FrameRequestCallback = () => {};
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -56,7 +58,9 @@ export function play(start: Record<string, Partial<TileActions>>) {
     player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }), floorItem: () => null, renderThumb: () => null, capacity: () => null,
     isContainer: () => true, isStackable: () => false, wornIn: () => null, nameOf: () => null, useVerb: () => null, needsTarget: () => false,
     useOnSelf: vi.fn(), armUseWith: vi.fn() }, { isBody: () => true, leaveOut: () => {} });
-  control.bindWorld(new Container(), world, interactions, protocol.creature.isMonsterId, combat, () => {}, undefined, undefined, protocol.creature.isPlayerId);
+  const root = new Container(), plates = new Map([SELF, RAT, WOLF].map(id => [id, new Container()]));
+  control.bindWorld(root, world, interactions, protocol.creature.isMonsterId, combat, () => {}, undefined, undefined, protocol.creature.isPlayerId,
+    undefined, undefined, id => plates.get(id) ?? null);
   const fight = combat, list = battle = bindBattleList(world, () => fight);
   list.setVisible(false);
   control.bindBattle(list, () => {});
@@ -65,6 +69,12 @@ export function play(start: Record<string, Partial<TileActions>>) {
   const tap = (index: number, ms = 80) => { hold(index, true); wait(ms); hold(index, false); };
   const change = (next: Record<string, Partial<TileActions>>) => { Object.assign(tiles, next); (world as { tileRevision: number }).tileRevision++; };
   const line = () => document.querySelector('.controller-r3')!.textContent;
+  /** The picture of a button in the world: its name, and the creature or the tile it is at. */
+  const picture = () => {
+    const drawn = (parent: Container) => parent.children.find(child => child.label === 'Controller button' && child.alpha > 0);
+    const [at, shown] = [...[...plates].map(([id, plate]) => [id, drawn(plate)] as const), ['', drawn(root)] as const].find(([, child]) => child) ?? [];
+    return shown ? (shown.children[1] as Text).text + ' at ' + (at || Math.floor(shown.x / 32) + ',' + Math.ceil(shown.y / 32)) : null;
+  };
   hold(4, true); hold(4, false); wait(700);
-  return { world, creatures, combat, interactions, climbed, tiles, bodies, wait, hold, tap, change, line, goTo(x: number, y: number, z = 7) { Object.assign(world, { playerX: x, playerY: y, playerZ: z }); } };
+  return { pad, root, plates, picture, world, creatures, combat, interactions, climbed, tiles, bodies, wait, hold, tap, change, line, goTo(x: number, y: number, z = 7) { Object.assign(world, { playerX: x, playerY: y, playerZ: z }); } };
 }

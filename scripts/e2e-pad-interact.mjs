@@ -89,6 +89,57 @@ for (const [width, height] of [[1280,720], [390,844]]) {
   });
 }
 
+/** The picture of a button in the world: its name, and whose name plate or which tile it is at. */
+const pictureInWorld = page => page.evaluate(() => window.pictureOfButton());
+test('the picture of R3 at a door, a body and a monster says what the line says, and goes with the mouse (#1117)', async ({page}, info) => {
+  await enter(page,844,600,'fixture world use');
+  await page.evaluate(() => {
+    const root = window.jameraPixi.stage.children[0];
+    window.pictureOfButton = () => {
+      const picture = root.getChildByLabel('Controller button',true);
+      if (!picture || !picture.alpha) return null;
+      const at = picture.parent === root ? [Math.floor(picture.x / 32),Math.ceil(picture.y / 32)].join() : picture.parent.children.find(child => child.text).text;
+      return picture.children.find(child => child.text).text + ' at ' + at;
+    };
+    // In every frame: where the picture is, the line names the same button and the same monster.
+    window.wrongPictures = [];
+    requestAnimationFrame(function look() {
+      const picture = window.pictureOfButton(), action = document.querySelector('.controller-r3 .action');
+      const [button,at] = picture ? picture.split(' at ') : [], says = action ? action.textContent : '';
+      if (picture && !(at === 'Rat' ? says === button + ' · Attack: Rat' : says === button + ' · Open' || says === button + ' · Close')) window.wrongPictures.push([picture,says]);
+      requestAnimationFrame(look);
+    });
+  });
+  await face(page,1);
+  await expect(line(page)).toHaveText('R3 · Open');
+  await expect.poll(() => pictureInWorld(page)).toBe('R3 at 101,100');
+  await info.attach('door', {body: await page.screenshot(), contentType: 'image/png'});
+  await face(page,2); // The lever: only the line.
+  await expect(line(page)).toHaveText('R3 · Use');
+  await expect.poll(() => pictureInWorld(page)).toBe(null);
+  await face(page,0); // The body underfoot.
+  await expect(line(page)).toHaveText('R3 · Open');
+  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Trinity');
+  await page.evaluate(() => {
+    const w = window.jameraWorld, me = w.getCreature(w.playerCreatureId);
+    w.creatures.set(0x40000100,{...me,id:0x40000100,name:'Rat',x:w.playerX + 1,y:w.playerY + 1,health:80,direction:2,skull:undefined,shield:undefined,fromX:undefined,fromY:undefined,lastMoveAt:undefined});
+    w.creatureRevision++;
+    w.onChange();
+  });
+  await expect(line(page)).toHaveText('R3 · Attack: Rat');
+  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Rat');
+  await info.attach('monster', {body: await page.screenshot(), contentType: 'image/png'});
+  await page.mouse.move(100,300); // A click would walk away.
+  await page.mouse.move(300,300,{steps:5});
+  await expect.poll(() => pictureInWorld(page)).toBe(null);
+  await tap(page,4);
+  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Rat');
+  await shortInteract(page); // Now it is the target, and the next press is for the body again.
+  await expect(line(page)).toHaveText('R3 · Open');
+  await expect.poll(() => pictureInWorld(page)).toBe('R3 at Trinity');
+  expect(await page.evaluate(() => window.wrongPictures)).toEqual([]);
+});
+
 for (const [width,height] of [[1280,720],[1920,1080]]) {
   walkthrough('controller uses the facing tile and underfoot corpse at ' + width, {tag:'@controller-walkthrough'}, async ({page,checkpoint}) => {
     checkpoint('Login and select the character');

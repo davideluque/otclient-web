@@ -1249,7 +1249,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
       world, atlas, app, chatManager,
       selfMotionMode === 'prewalk' ? selfPrewalk : undefined,
       () => teardownCombat?.targetId ?? 0,
-      client ? (root, selfMoving) => {
+      client ? (root, selfMoving, nameplateOf) => {
         bindPadWorld = () => {
           if (!controller || !teardownInteractions || !teardownCombat || !teardownContainers) return;
           const isBody = (id: number) => isBodyItem(atlas.datIndex.get(id)?.attrs.has(DatAttr.LyingCorpse) === true, assetPipeline.itemNames?.get(id) ?? null);
@@ -1275,7 +1275,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
           if (teardownStats?.health != null) controller.health(teardownStats.health, teardownStats.maxHealth ?? 0);
           controller.bindWorld(root,world,teardownInteractions,client.getProtocol().creature.isMonsterId,teardownCombat,
             (id,itemId,thing) => controller?.expectContainer(id,itemId,thing), selfMoving, makePartyHost(client, world),
-            client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null, isBody);
+            client.getProtocol().creature.isPlayerId, id => assetPipeline.itemNames?.get(id) ?? null, isBody, nameplateOf);
           if (teardownBattle) controller.bindBattle(teardownBattle, name => teardownChat?.manager.openPrivateChannel(name, true));
         };
         bindPadWorld();

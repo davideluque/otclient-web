@@ -34,7 +34,7 @@ describe('createChatPresentation', () => {
     presentation.destroy();
   });
 
-  it('transitions glance → quick → full → back to quick', () => {
+  it('opens small, goes to the big size and back, and closes from both', () => {
     const { presentation } = mountPresentation();
     presentation.openQuick();
     expect(presentation.mode).toBe('quick');
@@ -43,9 +43,31 @@ describe('createChatPresentation', () => {
     presentation.openFull();
     expect(document.querySelector('.full-chat.open')).not.toBeNull();
 
-    (document.querySelector('.full-chat-close') as HTMLButtonElement).click();
+    (document.querySelector('.full-chat-smaller') as HTMLButtonElement).click();
     expect(presentation.mode).toBe('quick');
     expect(document.querySelector('.quick-chat.open')).not.toBeNull();
+    expect(document.querySelector('.full-chat.open')).toBeNull();
+
+    (document.querySelector('.quick-chat-expand') as HTMLButtonElement).click();
+    expect(presentation.mode).toBe('full');
+    (document.querySelector('.full-chat-close') as HTMLButtonElement).click();
+    expect(presentation.mode).toBe('glance');
+    expect(document.querySelector('.quick-chat.open')).toBeNull();
+    presentation.destroy();
+  });
+
+  it('keeps the half-written line, the tab and the cursor when its size changes', () => {
+    const { presentation, manager } = mountPresentation();
+    manager.setActiveChannel(5);
+    presentation.openQuick(true);
+    const small = document.querySelector('.quick-chat-input-row input') as HTMLInputElement;
+    const big = document.querySelector('.full-chat-input-row input') as HTMLInputElement;
+    small.value = 'half'; small.dispatchEvent(new Event('input'));
+    (document.querySelector('.quick-chat-expand') as HTMLButtonElement).click();
+    expect([big.value, document.activeElement, manager.activeChannelId]).toEqual(['half', big, 5]);
+    big.value = 'half a line'; big.dispatchEvent(new Event('input'));
+    (document.querySelector('.full-chat-smaller') as HTMLButtonElement).click();
+    expect([small.value, document.activeElement, manager.activeChannelId]).toEqual(['half a line', small, 5]);
     presentation.destroy();
   });
 

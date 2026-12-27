@@ -255,6 +255,11 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
     await page.locator('.chat-open-btn').click();
     await expect(quick).toBeVisible();
     await apart(quick);
+    const small = await box(quick);
+    expect(small.x + small.width).toBeLessThan(width / 2 - 24); // The character stays in view,
+    for (const part of ['.hud','.minimap']) expect(overlap(small,await box(page.locator(part)))).toBe(false); // and so do these.
+    expect(small.y + small.height).toBeLessThanOrEqual(height);
+    expect((await box(quick.locator('.quick-chat-messages'))).height).toBeGreaterThan(60);
     await page.screenshot({path:info.outputPath('icons-small-chat-' + size + '-' + width + '.png')});
     await quick.getByRole('button',{name:'Expand to full chat',exact:true}).click();
     await expect(full).toBeVisible();
@@ -262,9 +267,10 @@ for (const size of ['medium','large']) test('the open chat leaves what is happen
     const above = await page.evaluate(() => getComputedStyle(document.querySelector('.status-bar')).zIndex);
     expect(Number(above)).toBeGreaterThan(60); // In front of the shade.
     await page.screenshot({path:info.outputPath('icons-full-chat-' + size + '-' + width + '.png')});
-    await full.locator('.full-chat-close').click();
+    await full.getByRole('button',{name:'Make the chat small',exact:true}).click();
     await expect(full).toBeHidden();
-    if (await quick.isVisible()) await quick.locator('.quick-chat-close').click();
+    await expect(quick).toBeVisible();
+    await quick.locator('.quick-chat-close').click();
     await expect(quick).toBeHidden();
   }
 });

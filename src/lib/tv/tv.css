@@ -59,5 +59,8 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 /* The chat is open while the game goes on: what is happening to the character stays readable above it (#1094). */
 html.tv-layout .full-chat.gp-shade {--card-room:calc(95vh - var(--under-bars));padding-top:var(--under-bars)}
 html.tv-layout.chat-full .status-bar {z-index:141}
-.tv-layout .quick-chat.landscape {box-sizing:border-box;top:var(--under-bars)!important;left:5vw!important;bottom:13vh!important;
-  height:auto!important;padding:.5rem;width:48vw;max-width:none}
+/* The small chat stands where its last lines stood, and leaves the character, the bars and the icons free. */
+.tv-layout .quick-chat.landscape {--above:calc(max(var(--game-inset-bottom,0px),20*var(--gp-u)) + 44*var(--gp-u));--low:max(var(--above),var(--keyboard,0px) + 8px);
+  top:auto;left:var(--glance-left);bottom:var(--low);width:calc(400*var(--px));min-width:0;max-width:none;max-height:calc(100vh - var(--under-bars) - var(--low));padding:0;border-width:2px}
+/* Eight lines. */
+.tv-layout .quick-chat.landscape .quick-chat-messages {flex:0 1 calc(164*var(--px))}

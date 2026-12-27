@@ -48,7 +48,6 @@ export interface ChatPresentationHandle {
 export function createChatPresentation(opts: ChatPresentationOptions): ChatPresentationHandle {
   const { chatManager, protocol, sendPacket, drafts = createDrafts() } = opts;
   const padInUse = (): boolean => document.documentElement.classList.contains('pad-input');
-  let modeBeforeFull: ChatPresentationMode = 'glance';
   let heldBeforeFull = '';
   /** How the phone is held, and by which hands. */
   const held = (): string => isUprightPhone() ? padInUse() ? 'upright with a controller' : 'upright' : 'sideways';
@@ -94,12 +93,20 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
   };
 
   const openFull = (): void => {
-    modeBeforeFull = chatManager.presentationMode;
     quickWasOpen = chatManager.presentationMode === 'quick';
+    const place = quickWasOpen ? quick.place : null, writing = quickWasOpen && quick.writing;
     heldBeforeFull = held();
     chatManager.setPresentationMode('full');
     applyVisibility();
     fullView.open();
+    if (place) fullView.goTo(place);
+    if (writing) fullView.focusInput();
+  };
+  const makeSmall = (): void => {
+    const { place, writing } = fullView;
+    fullView.hide();
+    openQuick(writing);
+    quick.goTo(place);
   };
 
   const openChannels = (): void => {
@@ -130,11 +137,12 @@ export function createChatPresentation(opts: ChatPresentationOptions): ChatPrese
     drafts,
     channelActions: opts.channelActions,
     buttonName: opts.buttonName,
+    onSmaller: makeSmall,
     onClose: () => {
-      const restore = quickWasOpen ? 'quick' : modeBeforeFull;
+      // Closing closes both sizes. Only upright the small chat has a place of its own and goes on.
+      const restore = quickWasOpen && isUprightPhone() ? 'quick' : 'glance';
       chatManager.setPresentationMode(restore);
       applyVisibility();
-      if (restore === 'quick') quick.render();
       if (held() !== heldBeforeFull) settle(); // Turned, or a controller taken up, behind the full chat.
     },
   });

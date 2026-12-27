@@ -2,5 +2,5 @@ import type { ChangelogEntry } from '..';
 
 export default {
   date: '2026-12-27',
-  text: 'The open chat begins below the icons for poison, haste and the like, so they no longer cover its first tab, and you see them while the big chat is open too.',
+  text: 'The chat opens as a small window at the bottom left, where its last lines stand, and leaves your character, the bars and the icons for poison or haste free. The button ⛶ makes it big and small again, and your half-written line stays.',
 } satisfies ChangelogEntry;

@@ -179,6 +179,8 @@ sudo install -g www-data -m 640 $NEW/manifest.json $LIVE/manifest.next &&
 sudo mv $LIVE/manifest.next $LIVE/manifest.json
 ```
 
+For the whole map in the game, run [one more command](assets-860.md#the-whole-map) on the new set before you copy it, and again after every change of the server's map.
+
 Players get the new graphics when they load the page again. The graphics must fit the `items.otb` of the game server.
 
 ## How to connect

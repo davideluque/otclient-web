@@ -20,6 +20,26 @@ For tests and for trying a server without its game files,
 `npm run assets:placeholder -- [<items.otb or server data dir>] <out dir>` writes flat-colour
 drawings in the same format.
 
+## The whole map
+
+```bash
+npm run assets:whole-map -- <converted set> <map .otbm> [items.otb]
+```
+
+This lets players see the whole map in the game, also where they have not been. It reads the map of
+the server and writes one file per floor into the converted set. They hold only the colour of each
+tile: no creatures, no things, no names. Without this step everything works as before, only without that.
+
+- Run it once when you set up the game, and again after every change of the map.
+- Give `items.otb` when the map uses the server's own item numbers. The command says so when it finds almost no ground.
+- The result is private like the graphics. The command refuses a folder that git watches, and `npm run check:public` refuses the files under any name.
+
+`whole-map.json` has a fixed name, so fetch it without long caching:
+`{"format": "otc-web-map-1", "floors": [{"z": 7, "file": "whole-map-7-<hash>.bin"}]}`. A floor file
+begins with `OTCWEBMAP1` and a u16 number of parts. Each part has u8 column, u8 row and u32 size in
+bytes; the PNG files follow in the same order. A PNG shows 256 by 256 tiles, one pixel each,
+see-through where the map has nothing. `src/lib/wholeMap.ts` reads and writes this.
+
 ## Serving the files in development
 
 Set `OTCLIENT_ASSETS_860=<out dir>` in `.env.local`, which git ignores. `npm run dev`

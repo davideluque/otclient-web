@@ -6,7 +6,6 @@
 import { keepInView, padInput, watchFade } from './ui/gamePanel';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
-import { makeDraggable } from './draggable';
 import { pointerKey, watchRelease } from './pressHold';
 
 export interface BattleEntry extends CreatureMarkers {
@@ -68,8 +67,8 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .battle-list {
-      position: fixed; left: calc(8*var(--px) + var(--minimap-clearance, 0px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); top: calc(122*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px)));
-      width: calc(132*var(--px)); max-height: 40vh; overflow: hidden;
+      /* Its places are in ui/phone.css and tv/tv.css. */
+      position: fixed; overflow: hidden;
       display: flex; flex-direction: column;
       background: var(--gp-surface); border: 1px solid var(--gp-frame);
       border-radius: calc(4*var(--px)); padding: calc(6*var(--px)); z-index: 30;
@@ -163,7 +162,6 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   dragHandle.append(moreEl);
   el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl);
   parent.appendChild(el);
-  const stopDragging = makeDraggable(el, dragHandle);
 
   let visible = true;
 
@@ -380,7 +378,6 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       stopFade();
       stopReleases();
       cancelLongPress();
-      stopDragging();
       el.remove();
     },
   };

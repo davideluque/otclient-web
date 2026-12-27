@@ -1,9 +1,11 @@
 import type { ChatManager } from './ChatManager';
-import type { GameProtocol } from '../net/common/types';
+import type { ChatMessage, GameProtocol } from '../net/common/types';
 import { sayAloud, submitChatInput, type SendPacketFn } from './ChatUI';
 import { buildMessageRow } from './chatDom';
+import { newMessageNote } from '../ui/newMessage';
 import { bindDraft, type ChatDrafts } from './drafts';
 import { resolveNpcReplies } from './npcContext';
+import { isUprightPhone } from '../ui/phoneScreen';
 import {
   bindVisualViewport,
   isLandscapeLayout,
@@ -42,10 +44,14 @@ export interface QuickChatViewHandle {
   renderIncremental(): void;
   applyLayout(): void;
   focusInput(): void;
+  /** Keeps the reading position; call it before the chat is hidden. */
+  saveScroll(): void;
   destroy(): void;
 }
 
 const STYLE_ID = 'quick-chat-style';
+/** Further from the newest message than this, the player reads the older ones. */
+const READING_PX = 24;
 /** The bars and the minimap end here. They lie over the chat. */
 const BELOW_HUD_PX = 208;
 
@@ -54,89 +60,57 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+    /* The look of the game's panels (ui/gamePanel.css), one size smaller. */
     .quick-chat {
-      position: fixed; z-index: 25;
+      position: fixed; z-index: 25; box-sizing: border-box;
       display: none; flex-direction: column;
-      background: rgba(12,12,12,0.96); color: #e0e0e0;
-      border: 1px solid #444; font-family: system-ui, sans-serif;
-      font-size: 0.78rem; touch-action: manipulation;
+      background: var(--gp-surface); color: var(--gp-text); border: 0 solid var(--gp-frame);
+      font: 500 calc(15*var(--px))/1.3 var(--gp-font); touch-action: manipulation;
     }
     .quick-chat.open { display: flex; }
-    .quick-chat.portrait {
-      left: 0; right: 0; z-index: 31; /* Over the fighting style buttons, which would cover the close button. */
-      border-radius: calc(14*var(--px)) calc(14*var(--px)) 0 0;
-      padding-bottom: var(--game-inset-bottom, env(safe-area-inset-bottom, 0px));
-    }
+    /* Upright it has its own part of the screen, between the world and the controls or the keyboard (ui/phoneScreen.ts). */
+    .quick-chat.portrait { left: 0; right: 0; top: var(--world-bottom, 60vh); height: calc(var(--chat-bottom, 100vh) - var(--world-bottom, 60vh)); border-width: 2px 0; }
     .quick-chat.landscape {
-      top: 0; bottom: 0;
-      border-radius: 0 calc(12*var(--px)) calc(12*var(--px)) 0;
+      top: 0; bottom: 0; border-width: 0 2px 0 0;
       padding: var(--game-inset-top, env(safe-area-inset-top, 0px)) 0 var(--game-inset-bottom, env(safe-area-inset-bottom, 0px)) var(--game-inset-left, env(safe-area-inset-left, 0px));
       width: 38vw; max-width: calc(420*var(--px)); min-width: calc(240*var(--px));
     }
-    .quick-chat-head {
-      display: flex; align-items: center;
-      padding: calc(6*var(--px)) calc(8*var(--px)); border-bottom: 1px solid #333; flex-shrink: 0;
-      touch-action: none;
-    }
-    /* Flex gap needs Chromium 84; the TV runs 79. Margin-right on all but the
-       last child keeps the spacing right when the drag hint is hidden. */
-    .quick-chat-head > :not(:last-child) { margin-right: calc(4*var(--px)); }
-    .quick-chat-drag { flex: 1; text-align: center; color: #666; font-size: 0.7rem; }
-    .quick-chat-tabs {
-      display: flex; overflow-x: auto; flex: 1; min-width: 0;
-    }
-    .quick-chat-tabs > * + * { margin-left: 2px; }
-    .quick-chat-tabs button {
-      background: #222; color: #aaa; border: 1px solid #444;
-      border-radius: calc(6*var(--px)); padding: calc(4*var(--px)) calc(10*var(--px)); cursor: pointer;
-      font-size: 0.72rem; white-space: nowrap; min-height: calc(32*var(--px));
-    }
-    .quick-chat-tabs button.active { background: #333; color: #fff; }
+    .quick-chat-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--gp-divider); flex-shrink: 0; }
+    .quick-chat-tabs { display: flex; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+    .quick-chat-tabs::-webkit-scrollbar { display: none; }
+    .quick-chat button { font: inherit; font-weight: 700; color: var(--gp-soft); background: none; border: 0; cursor: pointer; }
+    .quick-chat-tabs button { flex: none; padding: 0 calc(12*var(--px)); white-space: nowrap; min-height: calc(44*var(--px)); border-bottom: 3px solid transparent; }
+    .quick-chat-tabs button.active { color: #fff; border-bottom-color: var(--gp-selected); }
+    .quick-chat-tabs button[data-unread] { color: var(--gp-text); }
+    .quick-chat-tabs button[data-unread]::after { content: attr(data-unread); display: inline-block; box-sizing: border-box; min-width: 1.5em; margin-left: .4em; padding: 0 .4em;
+      background: var(--gp-gold); border-radius: .75em; color: var(--gp-outline); font-size: .8em; line-height: 1.5; text-align: center; }
     .quick-chat-head-actions { display: flex; flex-shrink: 0; }
-    .quick-chat-head-actions > * + * { margin-left: 2px; }
-    .quick-chat-head-actions button {
-      width: calc(44*var(--px)); height: calc(44*var(--px)); min-width: calc(44*var(--px)); min-height: calc(44*var(--px));
-      background: none; border: none; color: #aaa; font-size: 1rem;
-      cursor: pointer; border-radius: calc(8*var(--px));
-    }
-    .quick-chat-head-actions button:active { background: rgba(255,255,255,0.08); color: #fff; }
-    .quick-chat-messages {
-      flex: 1; overflow-y: auto; padding: calc(6*var(--px)) calc(10*var(--px)); min-height: 0;
-    }
-    .quick-chat-messages .msg { margin: 2px 0; line-height: 1.4; }
-    .quick-chat-messages .msg .timestamp { color: #555; font-size: max(var(--readable), .68rem); margin-right: calc(4*var(--px)); }
+    .quick-chat-head-actions button { width: calc(44*var(--px)); min-height: calc(44*var(--px)); padding: 0; font-size: 1.1em; }
+    .quick-chat-head-actions button:active { color: #fff; }
+    /* On a phone the chat button closes it too and never moves. Only the keyboard and a controller take its place. */
+    html:not(.tv-layout):not(.phone-typing):not(.pad-input) .quick-chat-close, .quick-chat.portrait .quick-chat-expand { display: none; }
+    .quick-chat-messages { flex: 1; overflow-y: auto; padding: calc(4*var(--px)) calc(10*var(--px)); min-height: 0; overscroll-behavior: contain; }
+    .quick-chat-messages .msg { margin: 2px 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    .quick-chat-messages .msg .timestamp { color: var(--gp-soft); font-size: max(var(--readable), .85em); margin-right: .4em; }
+    .quick-chat.portrait .msg .timestamp { display: none; }
     .quick-chat-npc {
       display: none; flex-wrap: wrap;
-      padding: 0 calc(10*var(--px)) calc(6*var(--px)) calc(4*var(--px)); border-top: 1px solid #333; flex-shrink: 0;
+      padding: 0 calc(10*var(--px)) calc(6*var(--px)) calc(4*var(--px)); border-top: 1px solid var(--gp-divider); flex-shrink: 0;
     }
     /* A 6px gap in both axes for wrapped chips: every chip carries the top and
        left spacing, and the padding above gives those 6px back, so the edges
        and the wrap points match a 6px gap with 6px 10px padding. */
     .quick-chat-npc > * { margin: calc(6*var(--px)) 0 0 calc(6*var(--px)); }
     .quick-chat-npc.visible { display: flex; }
-    .quick-chat-npc .npc-label {
-      width: 100%; color: #9a9a9a; font-size: max(var(--readable), .68rem);
-    }
-    .quick-chat-npc button {
-      background: #2a2a2a; color: #e0e0e0; border: 1px solid #555;
-      border-radius: calc(16*var(--px)); padding: calc(6*var(--px)) calc(12*var(--px)); font-size: 0.78rem;
-      min-height: calc(32*var(--px)); cursor: pointer;
-    }
-    .quick-chat-input-row {
-      display: flex; padding: calc(6*var(--px)) calc(10*var(--px)); flex-shrink: 0;
-      border-top: 1px solid #333;
-    }
+    .quick-chat-npc .npc-label { width: 100%; color: var(--gp-gold); font-size: max(var(--readable), .85em); }
+    .quick-chat-npc button { background: var(--gp-raised); color: var(--gp-text); border: 1px solid var(--gp-frame); border-radius: 3px; padding: calc(6*var(--px)) calc(12*var(--px)); min-height: calc(32*var(--px)); }
+    .quick-chat-input-row { display: flex; padding: calc(6*var(--px)) calc(8*var(--px)); flex-shrink: 0; }
     .quick-chat-input-row > * + * { margin-left: calc(6*var(--px)); }
-    .quick-chat-input-row input {
-      flex: 1; background: #111; color: #eee; border: 1px solid #444;
-      border-radius: calc(6*var(--px)); padding: calc(8*var(--px)) calc(10*var(--px)); font-size: calc(16*var(--px)); outline: none;
-    }
-    .quick-chat-input-row input:focus { border-color: #9a9a9a; }
-    .quick-chat-input-row button {
-      min-width: calc(44*var(--px)); min-height: calc(44*var(--px));
-      background: #2e2e2e; color: #fff; border: 1px solid #777; font-size: 0.85rem;
-      border-radius: calc(6*var(--px)); padding: 0 calc(14*var(--px)); cursor: pointer;
-    }
+    .quick-chat-input-row .chat-earlier { width: calc(44*var(--px)); margin-left: calc(-44*var(--px)); }
+    /* 16 px: with smaller text an iPhone zooms the page in. */
+    .quick-chat-input-row input { flex: 1; min-width: 0; padding: 0 calc(44*var(--px)) 0 calc(10*var(--px)); font-size: calc(16*var(--px)); outline: none; }
+    .quick-chat-input-row input:focus { border-color: var(--gp-selected); }
+    .quick-chat-input-row button { min-width: calc(44*var(--px)); min-height: calc(44*var(--px)); padding: 0 calc(14*var(--px)); background: var(--gp-raised); color: var(--gp-text); border: 2px solid var(--gp-frame); border-radius: 3px; }
     .quick-chat-emergency {
       display: none; position: fixed; z-index: 26;
       right: calc(8*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px)));
@@ -147,8 +121,8 @@ function ensureStyles(): void {
     .quick-chat-emergency.visible { display: flex; }
     .quick-chat-emergency button {
       width: calc(44*var(--px)); height: calc(44*var(--px)); border-radius: 50%;
-      background: rgba(22,22,22,0.92); color: #e0e0e0;
-      border: 2px solid #9a9a9a; font-size: max(var(--readable), .62rem);
+      background: var(--gp-surface); color: var(--gp-text);
+      border: 2px solid #d8cbb0; font-size: max(var(--readable), .62rem);
       cursor: pointer; touch-action: manipulation;
     }
   `;
@@ -161,25 +135,22 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
 
   const el = document.createElement('div');
   el.className = 'quick-chat';
-  el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'Quick chat');
 
   const head = document.createElement('div');
   head.className = 'quick-chat-head';
-  const dragHint = document.createElement('div');
-  dragHint.className = 'quick-chat-drag';
-  dragHint.textContent = '⌄';
-  dragHint.setAttribute('aria-hidden', 'true');
   const tabsEl = document.createElement('div');
   tabsEl.className = 'quick-chat-tabs';
   const headActions = document.createElement('div');
   headActions.className = 'quick-chat-head-actions';
   const expandBtn = document.createElement('button');
   expandBtn.type = 'button';
+  expandBtn.className = 'quick-chat-expand';
   expandBtn.setAttribute('aria-label', 'Expand to full chat');
   expandBtn.textContent = '⛶';
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
+  closeBtn.className = 'quick-chat-close';
   closeBtn.setAttribute('aria-label', 'Close chat');
   closeBtn.textContent = '✕';
   if (opts.onChannels) {
@@ -190,13 +161,13 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     channelsBtn.textContent = '#';
     const onChannels = opts.onChannels;
     channelsBtn.addEventListener('click', () => {
-      opts.chatManager.saveScrollPosition(quickScrollKey(opts.chatManager.activeChannelId), messagesEl.scrollTop);
+      saveScroll();
       onChannels();
     });
     headActions.append(channelsBtn);
   }
   headActions.append(expandBtn, closeBtn);
-  head.append(dragHint, tabsEl, headActions);
+  head.append(tabsEl, headActions);
 
   const messagesEl = document.createElement('div');
   messagesEl.className = 'quick-chat-messages';
@@ -209,16 +180,30 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   const inputEl = document.createElement('input');
   inputEl.dataset.padWords = '';
   inputEl.type = 'text';
+  inputEl.className = 'gp-field';
   inputEl.placeholder = 'Type a message…';
   inputEl.autocomplete = 'off';
   inputEl.setAttribute('aria-label', 'Chat message');
+  /**
+   * After a finger the field stays ready, so the keyboard of a phone stays open for the next line. A mouse takes the
+   * focus out of the field, as everywhere: after it the arrow keys walk again.
+   */
+  let byFinger = false;
+  el.addEventListener('pointerdown', event => { byFinger = event.pointerType === 'touch'; }, true);
+  const keepKeyboard = (event: Event): void => { if (byFinger) event.preventDefault(); };
   const sendBtn = document.createElement('button');
   sendBtn.type = 'button';
   sendBtn.textContent = 'Send';
   sendBtn.setAttribute('aria-label', 'Send message');
+  sendBtn.addEventListener('mousedown', keepKeyboard);
   inputRow.append(inputEl, sendBtn);
 
-  el.append(head, messagesEl, npcEl, inputRow);
+  const news = newMessageNote(messagesEl, READING_PX);
+  const newsPlace = document.createElement('div');
+  newsPlace.className = 'gp-new-place';
+  newsPlace.append(news.el);
+
+  el.append(head, messagesEl, newsPlace, npcEl, inputRow);
   parent.appendChild(el);
 
   const emergencyEl = document.createElement('div');
@@ -226,49 +211,69 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   parent.appendChild(emergencyEl);
 
   let inputFocused = false;
-  let swipeStartY = 0;
 
+  const quickScrollKey = (channelId: number): string => `quick-${channelId}`;
+  const atNewest = (): boolean => messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < READING_PX;
+  /** Where the player reads in this tab. At the newest line nothing (0) is kept: later it opens at the newest one again. */
+  const saveScroll = (): void => opts.chatManager.saveScrollPosition(quickScrollKey(opts.chatManager.activeChannelId), atNewest() ? 0 : Math.max(1, messagesEl.scrollTop));
+
+  let drawnTabs = '';
   const renderTabs = (): void => {
-    tabsEl.replaceChildren();
-    for (const channel of opts.chatManager.channelList) {
+    const { channelList, activeChannelId } = opts.chatManager;
+    const key = JSON.stringify([activeChannelId, channelList.map(({ id, name, unread }) => [id, name, unread])]);
+    if (key === drawnTabs) return; // A line in a fight changes no tab: a finger that moves them keeps its place.
+    drawnTabs = key;
+    const from = tabsEl.scrollLeft;
+    let active: HTMLElement | undefined;
+    tabsEl.replaceChildren(...channelList.map(channel => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = channel.name;
-      if (channel.id === opts.chatManager.activeChannelId) btn.classList.add('active');
+      if (channel.unread) btn.dataset.unread = channel.unread > 99 ? '99+' : String(channel.unread);
+      if (channel.id === activeChannelId) { btn.classList.add('active'); active = btn; }
+      btn.addEventListener('mousedown', keepKeyboard);
       btn.addEventListener('click', () => {
-        opts.chatManager.saveScrollPosition(
-          quickScrollKey(opts.chatManager.activeChannelId),
-          messagesEl.scrollTop,
-        );
+        saveScroll();
         opts.chatManager.setActiveChannel(channel.id);
         draft.show();
         renderTabs();
         renderMessages(true);
       });
-      tabsEl.appendChild(btn);
+      return btn;
+    }));
+    tabsEl.scrollLeft = from;
+    if (active) {
+      const left = active.offsetLeft - tabsEl.offsetLeft, right = left + active.offsetWidth;
+      if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = left;
+      else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = right - tabsEl.clientWidth;
     }
   };
 
-  const quickScrollKey = (channelId: number): string => `quick-${channelId}`;
-
+  /** The lines that stand there now. The chat can stay open in a fight, so only new ones are added. */
+  let rows: ChatMessage[] = [];
+  let drawnChannel: number | undefined;
   const renderMessages = (restoreChannelScroll = false): void => {
     const channel = opts.chatManager.activeChannel;
     if (!channel) return;
-    const prevScroll = messagesEl.scrollTop;
-    const atBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 24;
-    messagesEl.replaceChildren();
-    for (const msg of channel.messages) {
-      messagesEl.appendChild(buildMessageRow(msg));
-    }
-    const key = quickScrollKey(opts.chatManager.activeChannelId);
+    const { messages } = channel;
+    const before = rows[rows.length - 1], atEnd = atNewest();
+    const gone = drawnChannel === channel.id && messages.length ? rows.indexOf(messages[0]) : -1;
+    const kept = gone < 0 ? 0 : rows.length - gone;
+    if (kept && messages[kept - 1] === before) {
+      const prevHeight = messagesEl.scrollHeight, prevScroll = messagesEl.scrollTop;
+      for (let i = 0; i < gone; i++) messagesEl.firstElementChild?.remove();
+      if (gone && !atEnd) messagesEl.scrollTop = prevScroll - (prevHeight - messagesEl.scrollHeight);
+      messagesEl.append(...messages.slice(kept).map(msg => buildMessageRow(msg)));
+    } else messagesEl.replaceChildren(...messages.map(msg => buildMessageRow(msg)));
+    drawnChannel = channel.id;
+    rows = [...messages];
+    const newest = messages[messages.length - 1];
     if (restoreChannelScroll) {
-      const saved = opts.chatManager.getScrollPosition(key);
-      messagesEl.scrollTop = saved > 0 ? saved : messagesEl.scrollHeight;
-    } else if (atBottom) {
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    } else {
-      messagesEl.scrollTop = prevScroll;
-    }
+      const saved = opts.chatManager.getScrollPosition(quickScrollKey(channel.id));
+      news.el.hidden = true;
+      if (saved > 0) messagesEl.scrollTop = saved; else news.toNewest();
+    } else if (atEnd) news.toNewest();
+    else if (newest !== before && !newest?.own) news.el.hidden = false;
   };
 
   const renderNpc = (): void => {
@@ -319,11 +324,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     if (text) submitChatInput(opts.chatManager, opts.protocol, opts.sendPacket, text);
   };
 
-  sendBtn.addEventListener('click', handleSend);
-  inputEl.addEventListener('keydown', (e) => {
-    // A key still held from choosing something else must not send what was written before.
-    if (e.key === 'Enter' && !e.repeat) handleSend();
-  });
+  draft.sendWith(sendBtn, handleSend);
   inputEl.addEventListener('focus', () => {
     inputFocused = true;
     renderEmergency();
@@ -335,45 +336,15 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     applyLayout();
   });
 
-  closeBtn.addEventListener('click', () => {
-    opts.chatManager.saveScrollPosition(
-      quickScrollKey(opts.chatManager.activeChannelId),
-      messagesEl.scrollTop,
-    );
-    opts.onClose();
-  });
-  expandBtn.addEventListener('click', () => {
-    opts.chatManager.saveScrollPosition(
-      quickScrollKey(opts.chatManager.activeChannelId),
-      messagesEl.scrollTop,
-    );
-    opts.onExpand();
-  });
-
-  head.addEventListener('pointerdown', (e) => {
-    // A captured pointer would send the click to the head instead of the button.
-    if (e.button !== 0 || e.target instanceof Element && e.target.closest('button')) return;
-    swipeStartY = e.clientY;
-    head.setPointerCapture(e.pointerId);
-  });
-  head.addEventListener('pointerup', (e) => {
-    if (!head.hasPointerCapture(e.pointerId)) return; // A button was pressed: no swipe.
-    head.releasePointerCapture(e.pointerId);
-    if (e.clientY - swipeStartY > 48 && !isLandscapeLayout()) {
-      opts.onClose();
-    }
-  });
-  head.addEventListener('pointercancel', (e) => {
-    if (head.hasPointerCapture(e.pointerId)) {
-      head.releasePointerCapture(e.pointerId);
-    }
-  });
+  closeBtn.addEventListener('click', () => { saveScroll(); opts.onClose(); });
+  expandBtn.addEventListener('click', () => { saveScroll(); opts.onExpand(); });
 
   const applyLayout = (): void => {
-    const landscape = isLandscapeLayout();
+    const landscape = !isUprightPhone(); // Also a computer whose screen stands upright.
     el.classList.toggle('portrait', !landscape);
     el.classList.toggle('landscape', landscape);
-    dragHint.style.display = landscape ? 'none' : '';
+    // Upright it is a part of the screen beside the game, and sideways a window over it.
+    el.setAttribute('role', landscape ? 'dialog' : 'region');
 
     const vp = readVisualViewport();
     const kb = keyboardOverlapHeight();
@@ -392,13 +363,7 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
         messagesEl.style.maxHeight = '';
       }
     } else {
-      el.style.left = `${vp.offsetLeft}px`;
-      el.style.width = `${vp.width}px`;
-      const sheetFraction = kb > 0 ? 0.28 : 0.33;
-      const sheetHeight = Math.round(vp.height * sheetFraction);
-      el.style.height = `${sheetHeight}px`;
-      el.style.bottom = `${Math.max(0, kb)}px`;
-      el.style.top = 'auto';
+      el.style.cssText = ''; // The style sheet knows the places.
       messagesEl.style.maxHeight = '';
     }
     renderEmergency();
@@ -419,6 +384,9 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   };
 
   const unsubViewport = bindVisualViewport(applyLayout);
+  // The keyboard makes the list lower: who was at the newest line stays there.
+  const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (news.following) news.toNewest(); }) : null;
+  size?.observe(messagesEl);
 
   return {
     el,
@@ -426,8 +394,10 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
     renderIncremental,
     applyLayout,
     focusInput: () => inputEl.focus(),
+    saveScroll,
     destroy: () => {
       unsubViewport();
+      size?.disconnect();
       el.remove();
       emergencyEl.remove();
     },

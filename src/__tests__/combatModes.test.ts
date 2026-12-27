@@ -12,35 +12,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function btn(role: string): HTMLButtonElement {
-  return document.querySelector(`.combat-modes button[data-role="${role}"]`) as HTMLButtonElement;
-}
-
 describe('createCombatModes', () => {
-  it('cycles the stance and toggles chase/secure, reporting each change', () => {
-    const onChange = vi.fn();
-    const modes = createCombatModes({ onChange });
-    expect(modes.state).toEqual({ fightMode: 2, chase: false, secure: true });
-
-    btn('fight').click(); // 2 → 3
-    btn('fight').click(); // 3 → 1 (wraps)
-    btn('chase').click();
-    btn('secure').click();
-    expect(onChange).toHaveBeenCalledTimes(4);
-    expect(modes.state).toEqual({ fightMode: 1, chase: true, secure: false });
-    modes.destroy();
-  });
-
-  it('sanitizes invalid runtime state before rendering', () => {
-    const modes = createCombatModes({
-      initial: { fightMode: 0, chase: 'yes', secure: 'no' } as unknown as Partial<CombatModesState>,
-      onChange: vi.fn(),
-    });
+  it('sanitizes invalid runtime state ', () => {
+    const modes = createCombatModes({ fightMode: 0, chase: 'yes', secure: 'no' } as unknown as Partial<CombatModesState>);
     expect(modes.state).toEqual({ fightMode: 2, chase: false, secure: true });
 
     modes.setState({ fightMode: 99, chase: true, secure: false } as unknown as Partial<CombatModesState>);
     expect(modes.state).toEqual({ fightMode: 2, chase: true, secure: false });
-    modes.destroy();
   });
 });
 
@@ -61,9 +39,8 @@ describe('bindCombatModes', () => {
     // Login sync with defaults: balanced, no chase, secure on.
     expect(sent[0]).toEqual([0xa0, 2, 0, 1]);
 
-    btn('fight').click(); // → defensive
+    binding.update({ fightMode: 3 }); // → defensive
     expect(sent[1]).toEqual([0xa0, 3, 0, 1]);
-    binding.destroy();
 
     // A new session restores the persisted state and re-syncs it.
     const second = makeClient();
@@ -76,9 +53,8 @@ describe('bindCombatModes', () => {
     const send = vi.spyOn(client, 'send');
     const binding = bindCombatModes(client);
     expect(send).toHaveBeenLastCalledWith(expect.anything(), false);
-    btn('fight').click();
+    binding.update({ fightMode: 3 });
     expect(send).toHaveBeenLastCalledWith(expect.anything(), true);
-    binding.destroy();
   });
 
   it('falls back to safe defaults when persisted combat modes are invalid', () => {
@@ -89,6 +65,5 @@ describe('bindCombatModes', () => {
 
     expect(binding.modes.state).toEqual({ fightMode: 2, chase: false, secure: true });
     expect(sent[0]).toEqual([0xa0, 2, 0, 1]);
-    binding.destroy();
   });
 });

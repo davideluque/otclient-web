@@ -11,11 +11,11 @@
 .gp-popup p { margin:0; font-weight:500 }
 .gp-popup strong { color:var(--gp-gold) }
 @keyframes popup-in { from { opacity:0 } }
-/* A small window: across from the status bars, and clear of the menu button. */
+/* A phone: between the bars and the three buttons, or upright below the bars, beside the battle list. */
 @media (max-width:899px), (max-height:499px) {
-  .gp-panel.gp-popup { top:calc(8px + var(--game-inset-top,env(safe-area-inset-top,0px))); left:auto; right:56px; transform:none; max-width:min(440px,calc(100vw - 260px)); font-size:16px }
+  .gp-panel.gp-popup { top:var(--hud-top); left:auto; right:160px; transform:none; max-width:max(200px,min(440px,100vw - 456px)); font-size:16px }
 }
 @media (max-width:599px) {
-  .gp-panel.gp-popup { top:calc(56px + var(--game-inset-top,env(safe-area-inset-top,0px))); right:8px; max-width:calc(100vw - 212px) }
+  .gp-panel.gp-popup { top:calc(var(--hud-top) + 104px); left:var(--hud-left); right:auto; max-width:calc(100vw - 148px) }
 }
 @media (prefers-reduced-motion:reduce) { .gp-panel.gp-popup { animation:none } }

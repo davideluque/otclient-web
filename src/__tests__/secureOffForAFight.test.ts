@@ -42,10 +42,10 @@ function game(protocol: Protocol = new Protocol86(), pad = false) {
   const dispatcher = new PacketDispatcher(), link = { up: true };
   const client = { getProtocol: () => protocol, getDispatcher: () => dispatcher, getState: () => 'in_game',
     send: (p: OutputPacket) => { if (link.up) sent.push([...p.toUint8Array()]); return link.up; } } as unknown as GameClient;
-  const modes = bindCombatModes(client, document.body, undefined, () => false, on => { shown.push(on); });
+  const modes = bindCombatModes(client, undefined, () => false, on => { shown.push(on); });
   const combat = bindCombat(client, world, pad, modes, undefined, undefined, text => { said.push(text); });
   const attack = (id: number) => [...protocol.actions.buildAttack(id).toUint8Array()];
-  const leave = () => { combat.destroy(); modes.destroy(); };
+  const leave = () => { combat.destroy(); };
   cleanup.push(leave);
   const atLogin = sent.splice(0);
   return { link, atLogin, combat, modes, sent, said, shown, attack, leave, rat, world,

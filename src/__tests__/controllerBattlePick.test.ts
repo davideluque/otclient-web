@@ -49,7 +49,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
   const client = { getProtocol: () => protocol, getDispatcher: () => dispatcher, getState: () => 'in_game',
     send: (p: OutputPacket) => { sent.push([...p.toUint8Array()]); return true; } } as unknown as GameClient;
   const dispatcher = new PacketDispatcher();
-  const modes = bindCombatModes(client, document.body);
+  const modes = bindCombatModes(client);
   const combat = bindCombat(client, world, true, modes);
   const battle = bindBattleList(world, () => combat);
   battle.setVisible(open);
@@ -60,7 +60,7 @@ function play({ protocol = new Protocol86() as Protocol, tile = {} as Partial<Ti
   };
   const fullChat = vi.fn(), openPrivate = vi.fn();
   const control = mountController(false, vi.fn(), vi.fn(), fullChat, vi.fn(), vi.fn());
-  cleanup.push(() => modes.destroy(), () => combat.destroy(), () => battle.destroy(), () => control.destroy());
+  cleanup.push(() => combat.destroy(), () => battle.destroy(), () => control.destroy());
   control.enter(combat);
   const potion = { id: 266, count: 1 }, BAG = 1988, containers = new ContainerManager();
   containers.open({ containerId: 0, containerItemId: BAG, name: 'backpack', capacity: 20, hasParent: false, items: [potion] });

@@ -17,4 +17,6 @@ With a controller: [play-with-a-controller.md](play-with-a-controller.md).
 | Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
 | Close what you opened last: the chat, a bag, a trade, a book | Tap its ✕ | Click its ✕, or press **Esc**. With nothing open, **Esc** stops the attack and the walk |
 
+To talk to an NPC you can also write `hi` in the chat. When the NPC answers, the chat goes to the tab **NPCs**, unless you are writing something. The line above the field says who will read what you write: on an 8.60 server only the NPCs near you read what is written in **NPCs**, on a 7.6 server everybody around you. `bye`, walking away or closing the tab ends the talk.
+
 On the keyboard, **F10** shows all keys.

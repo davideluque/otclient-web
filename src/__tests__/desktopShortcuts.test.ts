@@ -16,9 +16,11 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('F1',true,false,false)).toBeNull();
     expect(['Digit1','Digit2','Digit6','Digit7','Digit0','Numpad1'].map(code => shortcutFor(code,false,false,false)))
       .toEqual([0,1,5,null,null,null]);
-    expect(['Digit1','Digit6','Digit7','F1','KeyQ','Enter'].map(code => shortcutFor(code,false,false,false,true)))
+    expect(['Digit1','Digit6','Digit7','F1','KeyR','Enter'].map(code => shortcutFor(code,false,false,false,true)))
       .toEqual([6,11,null,null,null,null]);
-    expect([shortcutFor('KeyQ',false,false,false), shortcutFor('KeyQ',false,true,false), shortcutFor('KeyQ',false,false,true)]).toEqual(['set',null,null]);
+    expect([shortcutFor('KeyR',false,false,false), shortcutFor('KeyR',false,true,false), shortcutFor('KeyR',false,false,true)]).toEqual(['set',null,null]);
+    expect(shortcutFor('KeyR',true,false,false)).toBeNull(); // Ctrl or Cmd + R loads the page again.
+    expect(shortcutFor('KeyQ',false,false,false)).toBeNull(); // It walks.
     expect(shortcutFor('Digit1',true,false,false,true)).toBeNull();
     expect(shortcutFor('Digit1',true,false,false)).toBeNull(); // Ctrl or Cmd + 1 is the browser's.
     expect(shortcutFor('Enter',false,true,false)).toBeNull();
@@ -30,6 +32,67 @@ describe('desktop shortcuts', () => {
     expect(shortcutFor('Escape',true,false,false)).toBeNull();
     expect(shortcutFor('Escape',false,true,false)).toBeNull();
     expect(shortcutFor('Escape',false,false,true)).toBeNull();
+  });
+});
+
+describe('Space', () => {
+  function start() {
+    const next = vi.fn(), off = bindDesktopShortcuts(() => {}, () => {}, undefined, undefined, next);
+    const send = (type: string, el: HTMLElement, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true, cancelable: true, ...init });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const add = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '') => {
+      const el = document.body.appendChild(document.createElement(tag));
+      el.className = className;
+      return el;
+    };
+    return { next, send, add, off: () => { off(); document.body.replaceChildren(); } };
+  }
+
+  it('attacks the next monster once for each press, without scrolling', () => {
+    const { next, send, off } = start();
+    expect(send('keydown', document.body)).toBe(true);
+    expect(send('keydown', document.body, { repeat: true })).toBe(true);
+    expect(send('keyup', document.body)).toBe(true);
+    expect(next).toHaveBeenCalledTimes(1);
+    send('keydown', document.body);
+    expect(next).toHaveBeenCalledTimes(2);
+    for (const keys of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) send('keydown', document.body, keys);
+    expect(next).toHaveBeenCalledTimes(2);
+    off();
+  });
+
+  it('is only a space while somebody types', () => {
+    const { next, send, add, off } = start(), field = add('input');
+    expect(send('keydown', field)).toBe(false);
+    expect(send('keydown', field, { repeat: true })).toBe(false);
+    expect(send('keyup', field)).toBe(false);
+    expect(next).not.toHaveBeenCalled();
+    off();
+  });
+
+  it('never presses a button that a click left in focus, but one the player went to with Tab', () => {
+    const { next, send, add, off } = start(), button = add('button');
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect([send('keydown', button), send('keyup', button)]).toEqual([true, true]);
+    expect(next).toHaveBeenCalledTimes(1);
+    button.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', bubbles: true }));
+    expect([send('keydown', button), send('keyup', button)]).toEqual([false, false]);
+    expect(next).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('belongs to a window, a question or the menu while one is open', () => {
+    const { next, send, add, off } = start();
+    for (const name of ['action-sheet-backdrop', 'death-dialog', 'full-chat open', 'game-menu-pane open']) {
+      const open = add('div', name), button = open.appendChild(document.createElement('button'));
+      expect(send('keydown', button), name).toBe(false);
+      open.remove();
+    }
+    expect(next).not.toHaveBeenCalled();
+    off();
   });
 });
 

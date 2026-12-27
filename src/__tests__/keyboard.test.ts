@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { createKeyboard, Diagonal } from '../lib/keyboard';
 import { Direction } from '../lib/player';
 import type { KeyboardHandle } from '../lib/keyboard';
@@ -18,14 +18,98 @@ describe('createKeyboard', () => {
 
   afterEach(() => kb?.destroy());
 
-  it('turns once per Ctrl-arrow press without holding a walk', () => {
-    const turns: Direction[] = [];
-    kb = createKeyboard({onTurn: d => turns.push(d)});
-    for (const repeat of [false,true]) {
-      window.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowLeft',ctrlKey:true,repeat}));
-    }
-    expect(turns).toEqual([Direction.West]);
-    expect(kb.heldDirection).toBeNull();
+  describe('turning on the spot', () => {
+    const send = (code: string, more: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { code, cancelable: true, ...more });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    let turns: Direction[];
+    beforeEach(() => {
+      turns = [];
+      kb = createKeyboard({ onTurn: d => turns.push(d) });
+    });
+
+    it('turns once per press with Ctrl or Cmd and an arrow, or Shift and W A S D, and walks nowhere', () => {
+      for (const [code, held, dir] of [
+        ['ArrowLeft', 'ctrlKey', Direction.West], ['ArrowUp', 'metaKey', Direction.North],
+        ['KeyW', 'shiftKey', Direction.North], ['KeyA', 'shiftKey', Direction.West],
+        ['KeyS', 'shiftKey', Direction.South], ['KeyD', 'shiftKey', Direction.East],
+      ] as const) {
+        turns.length = 0;
+        expect(send(code, { [held]: true })).toBe(true);
+        expect(send(code, { [held]: true, repeat: true })).toBe(true);
+        expect(turns, code).toEqual([dir]);
+        // Shift, Ctrl or Cmd came up first: the key that is still down does not walk.
+        expect(send(code, { repeat: true })).toBe(true);
+        expect(kb.heldDirection, code).toBeNull();
+        release(code);
+        expect(kb.takeTaps(), code).toEqual([]);
+        press(code);
+        expect(kb.heldDirection, code).toBe(dir);
+        release(code);
+        kb.takeTaps();
+      }
+    });
+
+    it('walks again with the next press, also when macOS never told of the end of the one that turned', () => {
+      send('ArrowUp', { metaKey: true });
+      expect(turns).toEqual([Direction.North]);
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'MetaLeft', key: 'Meta' }));
+      press('ArrowUp');
+      expect(kb.heldDirection).toBe(Direction.North);
+    });
+
+    it('goes on walking with a held letter when Shift comes down for the second set of hotkeys', () => {
+      press('KeyW');
+      send('KeyW', { shiftKey: true, repeat: true });
+      expect(turns).toEqual([]);
+      expect(kb.heldDirection).toBe(Direction.North);
+    });
+
+    it('leaves Shift with an arrow, the numpad or a diagonal letter a walk', () => {
+      for (const [code, dir] of [['ArrowLeft', Direction.West], ['Numpad4', Direction.West], ['KeyQ', Diagonal.NorthWest]] as const) {
+        send(code, { shiftKey: true });
+        expect(kb.heldDirection, code).toBe(dir);
+        release(code);
+      }
+      expect(turns).toEqual([]);
+    });
+
+    it('does nothing with Ctrl and W A S D, so that nobody gets used to the way to Ctrl + W', () => {
+      for (const code of ['KeyA', 'KeyS', 'KeyD']) {
+        expect(send(code, { ctrlKey: true }), code).toBe(true); // Nor is the page saved or bookmarked.
+        expect(kb.heldDirection, code).toBeNull();
+      }
+      expect(turns).toEqual([]);
+      press('KeyW');
+      send('KeyD', { ctrlKey: true });
+      expect(kb.heldDirection).toBe(Direction.North);
+    });
+
+    it('leaves copying and the like to the browser, and does not walk when Ctrl or Cmd is let go first', () => {
+      for (const code of ['KeyC', 'KeyZ', 'KeyE', 'KeyQ']) for (const held of ['ctrlKey', 'metaKey']) {
+        expect(send(code, { [held]: true }), code).toBe(false);
+        send(code, { repeat: true });
+        expect(kb.heldDirection, code).toBeNull();
+        release(code);
+        expect(kb.takeTaps(), code).toEqual([]);
+        press(code);
+        expect(kb.heldDirection, code).not.toBeNull();
+        release(code);
+        kb.takeTaps();
+      }
+      send('KeyD', { ctrlKey: true });
+      send('KeyD', { repeat: true });
+      expect(kb.heldDirection).toBeNull();
+    });
+
+    it('ends a walk with Cmd and an arrow, also when nobody told of Cmd itself', () => {
+      press('KeyW');
+      send('ArrowLeft', { metaKey: true });
+      expect(turns).toEqual([Direction.West]);
+      expect(kb.heldDirection).toBeNull();
+    });
   });
 
   it('arrow keys set heldDirection', () => {
@@ -134,6 +218,17 @@ describe('createKeyboard', () => {
     release('KeyD');
   });
 
+  it('Q E Z C walk diagonally', () => {
+    kb = createKeyboard();
+    for (const [code, dir] of [['KeyQ', Diagonal.NorthWest], ['KeyE', Diagonal.NorthEast],
+      ['KeyZ', Diagonal.SouthWest], ['KeyC', Diagonal.SouthEast]] as const) {
+      press(code);
+      expect(kb.heldDirection, code).toBe(dir);
+      release(code);
+      expect(kb.heldDirection, code).toBeNull();
+    }
+  });
+
   it('last-pressed wins when multiple held', () => {
     kb = createKeyboard();
     press('ArrowUp');
@@ -221,13 +316,13 @@ describe('createKeyboard', () => {
     });
   });
 
-  it('walks with Ctrl, Alt or Shift held as without, and changes the way with them', () => {
-    kb = createKeyboard({ onTurn: () => {} });
-    for (const held of ['ctrlKey', 'altKey', 'shiftKey']) {
+  it('walks with Alt held as without, and with Ctrl on the arrows of the map viewer', () => {
+    kb = createKeyboard();
+    for (const [held, code] of [['altKey', 'KeyD'], ['ctrlKey', 'ArrowRight'], ['shiftKey', 'KeyD']]) {
       press('KeyW');
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', [held]: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, [held]: true }));
       expect(kb.heldDirection, held).toBe(Direction.East);
-      release('KeyD');
+      release(code);
       release('KeyW');
       expect(kb.heldDirection, held).toBeNull();
     }

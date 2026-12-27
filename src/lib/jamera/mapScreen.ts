@@ -372,10 +372,15 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: true };
     move(-dx, -dy);
   });
-  const liftSecond = (event: PointerEvent) => { if (event.pointerId === second?.id) second = null; };
+  /** Of two fingers one is gone: the other one goes on, and is no tap on a place any more. True when that was all. */
+  const oneOfTwo = (event: PointerEvent): boolean => {
+    if (!drag || !second || event.pointerId !== drag.id && event.pointerId !== second.id) return false;
+    if (event.pointerId === drag.id) drag = { ...second, moved: true };
+    second = null;
+    return true;
+  };
   view.addEventListener('pointerup', event => {
-    liftSecond(event);
-    if (event.pointerId !== drag?.id) return;
+    if (oneOfTwo(event) || event.pointerId !== drag?.id) return;
     clearTimeout(longTouch);
     const clicked = !drag.moved;
     drag = null;
@@ -383,7 +388,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     // The player may have taken a step since the picture was drawn: what was clicked is what it showed.
     void walkTo(...placeAt(event));
   });
-  view.addEventListener('pointercancel', event => { liftSecond(event); if (event.pointerId === drag?.id) { clearTimeout(longTouch); drag = null; } });
+  view.addEventListener('pointercancel', event => { if (!oneOfTwo(event) && event.pointerId === drag?.id) { clearTimeout(longTouch); drag = null; } });
   // By distance: a busy page gets several turns of a wheel as one event, and a trackpad sends many small ones.
   let turned = 0;
   view.addEventListener('wheel', event => {

@@ -1,6 +1,7 @@
 // Refuses an asset directory that would break the live game: an unreadable
 // manifest, a missing or empty file, or an 8.60 file name without a content
 // hash (nginx lets browsers keep those files for a year).
+// Says "Good", or what a usable set still lacks.
 //   node scripts/check-asset-dir.ts <directory> <860|760>
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,6 +43,21 @@ export function assetProblems(dir: string, set: string): string[] {
   return problems;
 }
 
+/** What is wrong inside a set whose files are all there. */
+export function assetGaps(dir: string): string[] {
+  const read = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as Record<string, unknown>;
+  const { format, items } = read('manifest.json');
+  if (format !== 'otc-web-1') return [];
+  let roles: Record<string, unknown>;
+  try {
+    roles = read(String(items));
+  } catch {
+    return [`${String(items)} is not valid JSON, so the game cannot start`];
+  }
+  const known = (field: string) => Array.isArray(roles[field]) && roles[field].length > 0;
+  return known('ropeSpots') && known('ropes') ? [] : [`${String(items)} knows no rope spots, so nobody climbs with a rope. A newer items file is needed`];
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [dir, set] = process.argv.slice(2);
   const problems = assetProblems(dir, set);
@@ -51,4 +67,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (problems.length > 10) console.error(`- and ${problems.length - 10} more`);
     process.exit(1);
   }
+  const gaps = assetGaps(dir);
+  console.log(gaps.length ? `Not complete: ${dir}\n- ${gaps.join('\n- ')}` : `Good. ${dir} is complete.`);
 }

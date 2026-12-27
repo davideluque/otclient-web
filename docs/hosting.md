@@ -72,6 +72,14 @@ sudo nano /etc/otclient/proxy.env
 
 Then run the last line of step 5 again. If something else is missing, the script says what. You can run it as often as you like.
 
+Then ask whether the graphics are complete:
+
+```sh
+sudo /opt/node-24/bin/node /srv/otclient/current/server/check-asset-dir.ts /srv/otclient/shared/assets/860 860
+```
+
+It has to say "Good". Otherwise it says what is missing. The game also runs with an older items file, but nobody can climb with a rope then ([a newer one](assets-860.md#items)).
+
 **6. Look.** Open `https://game.example/`, give the password, log in and walk.
 
 ## Update

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assetProblems } from '../../scripts/check-asset-dir';
+import { assetGaps, assetProblems } from '../../scripts/check-asset-dir';
 
 describe('asset directory check before a deploy', () => {
   let dir: string;
@@ -21,6 +21,22 @@ describe('asset directory check before a deploy', () => {
     manifest(converted);
     for (const name of [converted.things, converted.items, converted.sheets.files[0]]) put(name);
     expect(assetProblems(dir, '860')).toEqual([]);
+  });
+
+  it('says when a set cannot climb with a rope, without refusing it', () => {
+    manifest(converted);
+    for (const name of [converted.things, converted.sheets.files[0]]) put(name);
+    for (const old of [{}, { ropeSpots: [], ropes: [3003] }, { ropeSpots: [386], ropes: [] }]) {
+      put(converted.items, JSON.stringify(old));
+      expect(assetProblems(dir, '860')).toEqual([]);
+      expect(assetGaps(dir)).toEqual([expect.stringContaining('knows no rope spots')]);
+    }
+    put(converted.items, 'x');
+    expect(assetGaps(dir)).toEqual([expect.stringContaining('not valid JSON')]);
+    put(converted.items, JSON.stringify({ ropeSpots: [386, [21965, 21968]], ropes: [3003] }));
+    expect(assetGaps(dir)).toEqual([]);
+    manifest({ files: { dat: 'Tibia.dat', spr: 'Tibia.spr', otb: 'items.otb' } });
+    expect(assetGaps(dir)).toEqual([]);
   });
 
   it('refuses a missing manifest and one without files', () => {

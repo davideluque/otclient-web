@@ -13,10 +13,6 @@ export interface MinimapOptions {
   tileColor(x: number, y: number, z: number): number | null;
   /** Current center (the player). */
   getCenter(): { x: number; y: number; z: number };
-  /** Half-extent in tiles around the center (default 28). */
-  radius?: number;
-  /** Canvas pixels per tile (default 3). */
-  scale?: number;
   /** Called when the corner \u2715 is tapped — the owner flips its open state. */
   onClose?: () => void;
 }
@@ -26,6 +22,10 @@ export interface MinimapHandle {
   /** Repaint from the current world state. */
   refresh(): void;
   setVisible(visible: boolean): void;
+  /** Tiles from the player to the edge of the picture. */
+  readonly radius: number;
+  /** A step nearer (1) or further away (-1); it stays so on this device. */
+  zoom(by: 1 | -1): void;
   destroy(): void;
 }
 
@@ -39,6 +39,14 @@ export function minimapIndexToRgb(index: number): number {
   const g = Math.floor(i / 6) % 6 * 51;
   const b = (i % 6) * 51;
   return (r << 16) | (g << 8) | b;
+}
+
+/** From near to far, in tiles to each side. */
+const RADII = [10, 14, 20, 28, 40, 56, 80];
+const USUAL = 28;
+const zoomKey = 'jamera.minimap.radius';
+function savedRadius(): number {
+  try { return RADII.find(radius => radius === Number(localStorage.getItem(zoomKey))) ?? USUAL; } catch { return USUAL; }
 }
 
 const STYLE_ID = 'minimap-style';
@@ -88,18 +96,14 @@ function ensureStyles(): void {
 
 export function createMinimap(opts: MinimapOptions, parent: HTMLElement = document.body): MinimapHandle {
   ensureStyles();
-  const radius = opts.radius ?? 28;
-  const scale = opts.scale ?? 3;
-  const side = 2 * radius + 1;
+  let radius = savedRadius(), side = 2 * radius + 1;
 
   const el = document.createElement('div');
   el.className = 'minimap';
   const canvas = document.createElement('canvas');
-  canvas.width = side;
-  canvas.height = side;
   // Render 1px per tile, upscale via CSS (pixelated) — the ImageData
   // stays tiny regardless of the on-screen size.
-  const size = side * scale / 2;
+  const size = 85.5; // On a phone; a TV has its own in the style above.
   canvas.style.width = canvas.style.height = `calc(${size}*var(--px))`;
   el.appendChild(canvas);
   const closeBtn = document.createElement('button');
@@ -115,7 +119,13 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   // shares the GPU with the WebGL world, and Chrome may block the page until
   // all queued world frames finish before it accepts the next canvas frame.
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const image = ctx ? ctx.createImageData(side, side) : null;
+  let image: ImageData | null = null;
+  function measure(): void {
+    side = 2 * radius + 1;
+    canvas.width = canvas.height = side;
+    image = ctx?.createImageData(side, side) ?? null;
+  }
+  measure();
 
   const refresh = (): void => {
     if (!ctx || !image) return;
@@ -138,6 +148,22 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
     ctx.putImageData(image, 0, 0);
   };
 
+  function zoom(by: 1 | -1): void {
+    const next = RADII[RADII.indexOf(radius) - by];
+    if (!next) return;
+    radius = next;
+    try { localStorage.setItem(zoomKey, String(radius)); } catch { /* This session only. */ }
+    measure();
+    refresh();
+  }
+  // By distance, as on the large map: a trackpad sends many small turns.
+  let turned = 0;
+  el.addEventListener('wheel', event => {
+    event.preventDefault();
+    turned += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / 100 : event.deltaY / 3;
+    for (; Math.abs(turned) >= 1; turned -= Math.sign(turned)) zoom(turned < 0 ? 1 : -1);
+  }, { passive: false });
+
   function setVisible(visible: boolean) {
     el.style.display = visible ? 'block' : 'none';
     // Reserve the canvas, its two border pixels, and an 8px gap for the adjacent HUD pane.
@@ -153,6 +179,8 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
     el,
     refresh,
     setVisible,
+    get radius() { return radius; },
+    zoom,
     destroy: () => {
       parent.style.removeProperty('--minimap-clearance');
       el.remove();

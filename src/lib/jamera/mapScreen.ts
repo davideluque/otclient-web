@@ -56,7 +56,7 @@ function floorName(z: number): string {
 /**
  * Everything the player explored, on one large map (#777). It opens on the
  * player and follows them until it is moved. Both sticks and the D-pad move it
- * (through `pad-stick`), L2 and R2 zoom, L1 and R1 change the floor, square
+ * (through `pad-stick`), L1 and L2 go a floor up and down, R1 and R2 zoom in and out, square
  * goes back to the player, cross walks to the middle and, held, sets or edits
  * a mark there (#856). A mouse drags, turns its wheel, clicks, and marks with
  * its right button; a keyboard has arrows, + and −, Page Up, Page Down and M.
@@ -285,9 +285,9 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
       case 'left': if (keys) move(-step, 0); break;
       case 'right': if (keys) move(step, 0); break;
       case 'l1': changeFloor(-1); break;
-      case 'r1': changeFloor(1); break;
-      case 'l2': changeZoom(-1); break;
-      case 'r2': changeZoom(1); break;
+      case 'l2': changeFloor(1); break;
+      case 'r1': changeZoom(1); break;
+      case 'r2': changeZoom(-1); break;
       case 'square': toMe(); break;
       case 'activate': if (!repeat) walkToMiddle(); break;
       case 'hold-cross': markMiddle(); break;
@@ -373,7 +373,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
 
   function drawHints(): void {
     const name = host.buttonName();
-    const lines: readonly Hint[] = [[['cross'], 'Walk here', aimed ? 'Edit marker' : 'Marker'], [['l2', 'r2'], 'Zoom'], [['l1', 'r1'], 'Floor'], [['square'], 'Center'], [['circle'], 'Close']];
+    const lines: readonly Hint[] = [[['cross'], 'Walk here', aimed ? 'Edit marker' : 'Marker'], [['l1', 'l2'], 'Floor up, down'], [['r1', 'r2'], 'Zoom in, out'], [['square'], 'Center'], [['circle'], 'Close']];
     el.dataset.padHoldWord = aimed ? 'Edit marker' : 'Marker';
     showHints(hints, name, lines);
   }

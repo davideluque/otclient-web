@@ -37,6 +37,43 @@ describe('createMinimap', () => {
   });
 });
 
+describe('the zoom of the minimap', () => {
+  afterEach(() => localStorage.clear());
+  const make = () => createMinimap({ getCenter: () => ({ x: 0, y: 0, z: 7 }), tileColor: () => null });
+  const turn = (el: HTMLElement, deltaY: number) => {
+    const event = new WheelEvent('wheel', { deltaY, cancelable: true, bubbles: true });
+    el.dispatchEvent(event);
+    return event;
+  };
+
+  it('goes nearer and further with the wheel, stops at both ends, and is remembered', () => {
+    const map = make(), first = map.radius;
+    expect(turn(map.el, -100).defaultPrevented).toBe(true);
+    expect(map.radius).toBeLessThan(first);
+    for (let i = 0; i < 20; i++) turn(map.el, -100);
+    const nearest = map.radius;
+    expect(nearest).toBe(10);
+    for (let i = 0; i < 20; i++) map.zoom(-1);
+    expect(map.radius).toBe(80);
+    expect(map.el.querySelector('canvas')!.width).toBe(161);
+    map.destroy();
+    expect(make().radius).toBe(80);
+  });
+
+  it('adds up the small turns of a trackpad', () => {
+    const map = make(), first = map.radius;
+    for (let i = 0; i < 9; i++) turn(map.el, 10);
+    expect(map.radius).toBe(first);
+    turn(map.el, 15);
+    expect(map.radius).toBeGreaterThan(first);
+  });
+
+  it('starts as usual when what was saved is no zoom it has', () => {
+    localStorage.setItem('jamera.minimap.radius', '9999');
+    expect(make().radius).toBe(28);
+  });
+});
+
 describe('bindMinimap', () => {
   it('binds against a world + lazy datIndex and tears down its timer', () => {
     const world = { playerX: 10, playerY: 20, playerZ: 7, knownTiles: () => [], getTile: () => undefined } as unknown as GameWorld;

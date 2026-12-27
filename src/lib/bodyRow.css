@@ -1,0 +1,43 @@
+/* The bodies a finger loots on a phone (#969): one low row that lies under nothing. Upright it stands where the last lines of the
+   chat stand, sideways between the joystick and the hotkeys. The places of both are in ui/phone.css. */
+html:not(.tv-layout) { --row-top:min(calc((var(--world-bottom) + var(--chat-bottom) - 82px)/2),calc(var(--chat-bottom) - 90px)) }
+html.phone-chat:not(.tv-layout) { --row-top:calc(var(--world-bottom) + 6px) }
+.body-row { position:fixed; z-index:31; box-sizing:border-box; display:flex; height:82px; max-width:560px; margin:0 auto; padding:6px; background:var(--gp-surface); color:var(--gp-text);
+  border:2px solid var(--gp-frame); border-radius:4px; box-shadow:0 0 0 1px var(--gp-outline),var(--gp-shadow); font:700 15px/20px var(--gp-font); font-feature-settings:"lnum","tnum";
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+.body-row[hidden] { display:none }
+@media (orientation:portrait) { .body-row { top:var(--row-top); left:var(--corner-left); right:var(--corner-right) } }
+@media (orientation:landscape) {
+  .body-row { bottom:calc(var(--game-inset-bottom) + 10px); left:var(--glance-left); right:calc(var(--corner-right) + 286*var(--touch-u) + 16px); margin-left:0 }
+  .body-row.beside-chat { left:calc(max(240px,min(38vw,420px)) + 8px) }
+}
+.body-row button { padding:0; color:inherit; font:inherit; background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; cursor:pointer; touch-action:manipulation }
+.body-row > .close { flex:none; width:52px; margin-left:8px; font-size:22px }
+.body-row .up { flex:none; width:46px; margin-right:8px; font-size:26px }
+/* A finger swipes it sideways. */
+.body-row .bodies { position:relative; flex:1; display:flex; min-width:0; overflow-x:auto; overflow-y:hidden; overscroll-behavior:contain; scrollbar-width:none }
+.body-row .bodies::-webkit-scrollbar { display:none }
+.body-row .window { flex:none; display:flex }
+.body-row .window + .window { margin-left:9px; padding-left:9px; border-left:1px solid var(--gp-divider) }
+/* The name stays in view beside the hint while its things go by. --name: the room beside the hint (bodyRow.ts). */
+.body-row .name { position:sticky; left:0; width:-webkit-fit-content; width:fit-content; max-width:max(0px,var(--name,120px)); overflow:hidden; color:var(--gp-gold); text-overflow:ellipsis; white-space:nowrap }
+.body-row .things { display:flex; height:46px; line-height:46px }
+.body-row .things > * + * { margin-left:4px }
+.body-row .empty { color:var(--gp-soft) }
+.body-row .cell { position:relative; flex:none; box-sizing:border-box; width:46px; height:46px; background:var(--gp-sunken); border:2px solid var(--gp-divider); touch-action:pan-x; line-height:1.2; overflow:hidden }
+/* The page lets no finger pan a canvas, and the picture of a thing is one. */
+.body-row .cell canvas { touch-action:pan-x }
+.body-row .cell:active { border-color:var(--gp-gold) }
+.body-row .count { position:absolute; right:2px; bottom:0; color:#fff; text-shadow:0 0 3px #000,0 1px 2px #000 }
+/* What does not fit beside the name goes to a second line, out of sight. */
+.body-row .hint { position:absolute; top:6px; right:66px; height:20px; padding-left:8px; overflow:hidden; background:var(--gp-surface); color:var(--gp-soft); text-align:right; pointer-events:none }
+.body-row .hint span { display:inline-block; white-space:pre }
+
+html.body-open:not(.tv-layout) .chat-glance-stack.chat-glance-stack { visibility:hidden }
+/* The open chat makes room at its upper end. While somebody writes, the keyboard has the place of the row too. */
+html.body-open.phone-chat:not(.phone-typing) .quick-chat.portrait { top:calc(var(--world-bottom) + 92px); height:calc(var(--chat-bottom) - var(--world-bottom) - 92px) }
+@media (max-height:719px) { html.body-open.phone-chat:not(.phone-typing) .quick-chat-head { display:none } }
+html.phone-typing .body-row { visibility:hidden }
+/* Short news stands above the row. */
+html.body-open.phone-strip .game-message-overlay { top:calc(min(var(--world-bottom),var(--row-top)) - 8px) }
+@media (orientation:landscape) { html.body-open:not(.tv-layout) .game-message-overlay { bottom:calc(var(--game-inset-bottom) + 98px) } }

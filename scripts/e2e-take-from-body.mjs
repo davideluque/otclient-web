@@ -43,9 +43,10 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     // The use of the body that lies under the player: its tile, 118, stack position 2, window 0.
     server.send(Buffer.from([10, 0, 0x82, 100, 0, 100, 0, 7, 118, 0, 2, 0]));
 
-    const cells = page.locator('.container-pane .cell.filled'), sheet = page.locator('.action-sheet');
+    // On a phone a body is a low row.
+    const pane = page.locator(touch ? '.body-row' : '.container-pane'), cells = pane.locator('.cell.filled'), sheet = page.locator('.action-sheet');
     await expect(cells).toHaveCount(3);
-    await expect(page.locator('.container-pane .note')).toHaveText((touch ? 'Tap' : 'Click') + ' to take, hold for more');
+    await expect(pane.locator(touch ? '.hint' : '.note')).toHaveText((touch ? 'Tap' : 'Click') + ' to take, hold for more');
     const press = locator => touch ? locator.tap() : locator.click();
     const spots = (await cells.evaluateAll(all => all.map(cell => cell.getBoundingClientRect().toJSON()))).map(box => ({x: box.x + box.width / 2, y: box.y + box.height / 2}));
     const at = ({x, y}) => touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
@@ -100,6 +101,6 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     await page.waitForTimeout(4 * DELAY_MS);
     expect(moves[0]).toEqual([STACK,3]);
     expect(moves.slice(1).sort()).toEqual([[BAG,1],[FOOD,1],[STACK,2]]);
-    await expect(page.locator('.container-pane .window')).toHaveCount(1);
+    await expect(pane.locator('.window')).toHaveCount(touch ? 0 : 1); // The empty row closes by itself.
   });
 });

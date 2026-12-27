@@ -38,7 +38,8 @@ export interface ContainerPaneOptions {
 
 export interface ContainerPaneHandle {
   readonly el: HTMLElement;
-  update(containers: OpenContainer[]): void;
+  /** `names`: what stands above each, by the number of its window. */
+  update(containers: readonly OpenContainer[], names?: ReadonlyMap<number, string>): void;
   destroy(): void;
 }
 
@@ -97,6 +98,44 @@ function ensureStyles(): void {
   document.head.appendChild(style);
 }
 
+/** One place in a bag, with what lies in it and what a press on that does. */
+export function createBagCell(container: OpenContainer, slot: number, opts: ContainerPaneOptions): HTMLElement {
+  const item = container.items[slot];
+  if (!item) {
+    const empty = document.createElement('div');
+    empty.className = 'cell';
+    markBagCell(empty, container.id, slot);
+    return empty;
+  }
+  const cell = document.createElement('button');
+  cell.type = 'button';
+  cell.className = 'cell filled';
+  markBagCell(cell, container.id, slot);
+  // First: it keeps a click from the taps that has had its answer.
+  if (opts.onItemMouse) onMousePress(cell, (press, event) => opts.onItemMouse?.(container.id, slot, item, press, event));
+  // Drawn a moment ago, it can lie further up by now, or be gone.
+  const now = (then: (at: number) => void): void => {
+    const at = container.items.indexOf(item);
+    if (at >= 0) then(at);
+  };
+  onPress(cell, press => now(at => opts.onItemTap?.(container.id, at, item, press)), press => now(at => opts.onItemHold?.(container.id, at, item, press)));
+  const thumb = opts.renderThumb?.(item.id, item.count) ?? null;
+  if (thumb) {
+    thumb.style.cssText = 'position:absolute;top: 2px; right: 2px; bottom: 2px; left: 2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;image-rendering:pixelated;';
+    cell.appendChild(thumb);
+  } else {
+    cell.textContent = `#${item.id}`;
+  }
+  const amount = amountText(item);
+  if (amount) {
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = amount;
+    cell.appendChild(count);
+  }
+  return cell;
+}
+
 export function createContainerPane(
   parent: HTMLElement = document.body,
   opts: ContainerPaneOptions = {},
@@ -124,38 +163,6 @@ export function createContainerPane(
     stopWindowDrags = [];
   };
 
-  const renderCell = (container: OpenContainer, slot: number): HTMLElement => {
-    const item = container.items[slot];
-    if (!item) {
-      const empty = document.createElement('div');
-      empty.className = 'cell';
-      markBagCell(empty, container.id, slot);
-      return empty;
-    }
-    const cell = document.createElement('button');
-    cell.type = 'button';
-    cell.className = 'cell filled';
-    markBagCell(cell, container.id, slot);
-    // First: it keeps a click from the taps that has had its answer.
-    if (opts.onItemMouse) onMousePress(cell, (press, event) => opts.onItemMouse?.(container.id, slot, item, press, event));
-    onPress(cell, press => opts.onItemTap?.(container.id, slot, item, press), press => opts.onItemHold?.(container.id, slot, item, press));
-    const thumb = opts.renderThumb?.(item.id, item.count) ?? null;
-    if (thumb) {
-      thumb.style.cssText = 'position:absolute;top: 2px; right: 2px; bottom: 2px; left: 2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;image-rendering:pixelated;';
-      cell.appendChild(thumb);
-    } else {
-      cell.textContent = `#${item.id}`;
-    }
-    const amount = amountText(item);
-    if (amount) {
-      const count = document.createElement('span');
-      count.className = 'count';
-      count.textContent = amount;
-      cell.appendChild(count);
-    }
-    return cell;
-  };
-
   const renderWindow = (container: OpenContainer, title: string): HTMLElement => {
     const win = document.createElement('div');
     win.className = 'window';
@@ -178,7 +185,7 @@ export function createContainerPane(
     // moves); render every item, then pad with dimmed empties.
     const cells = Math.max(container.capacity, container.items.length);
     for (let slot = 0; slot < cells; slot++) {
-      grid.appendChild(renderCell(container, slot));
+      grid.appendChild(createBagCell(container, slot, opts));
     }
     win.append(head, grid);
     const text = opts.note?.(container);
@@ -203,15 +210,15 @@ export function createContainerPane(
 
   return {
     el,
-    update: (containers) => {
+    update: (containers, names) => {
       noteOpen([...containers].map(container => container.id));
       const sorted = [...containers].sort((a, b) => a.id - b.id);
       // replaceChildren resets the pane's scroll; a loot tick must not
       // yank the list back to the top mid-scroll.
       const scrollTop = el.scrollTop;
       clearWindowDrags();
-      const names = windowNames(sorted);
-      el.replaceChildren(...sorted.map(container => renderWindow(container, names.get(container.id)!)));
+      const titles = names ?? windowNames(sorted);
+      el.replaceChildren(...sorted.map(container => renderWindow(container, titles.get(container.id) ?? container.name)));
       el.style.display = sorted.length > 0 ? 'flex' : 'none';
       el.scrollTop = scrollTop;
     },

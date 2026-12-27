@@ -123,6 +123,14 @@ describe('findWalkRoute', () => {
     expect(route!.every((dir) => dir <= 3)).toBe(true);
   });
 
+  it('finds the way through slow ground beside a wide field of fast ground, and ends every search', () => {
+    const field = Array.from({ length: 60 }, () => '='.repeat(60)), row = (cells: string) => cells.padEnd(60, '#');
+    const grid = [row('.' + '~'.repeat(11) + '.'), row('.###########'), ...field];
+    const { world, datIndex } = makeWorld(grid, 0, 0);
+    expect(findWalkRoute(world, datIndex, 12, 0)).toEqual(Array(12).fill(1));
+    expect(findWalkRoute(world, datIndex, 40, 30)).toBeNull(); // Farther than one can click.
+  });
+
   it('reaches every tile beside the player in one step, also diagonally', () => {
     const { world, datIndex } = makeWorld(['...', '...', '...'], 1, 1);
     expect([[1, 0], [2, 1], [1, 2], [0, 1], [2, 0], [2, 2], [0, 2], [0, 0]].map(([x, y]) => findWalkRoute(world, datIndex, x, y)))

@@ -37,8 +37,8 @@ const DIAGONAL_FACTOR = 3;
 /** Ground without a speed counts like this, as in OTClient. */
 const DEFAULT_GROUND_SPEED = 100;
 
-/** Search cap — the visible window is 18×14, anything past this is junk taps. */
-const MAX_EXPANDED_NODES = 1024;
+/** How far from the player a way may lead, in every direction: room for a detour, and an end to every search. */
+const REACH = 15;
 
 interface RouteNode {
   readonly x: number;
@@ -101,11 +101,11 @@ function floorTileKey(x: number, y: number): string {
   return `${x}:${y}`;
 }
 
-/** The lowest price of a step around the player, for an estimate that is never above the real price there. */
+/** The lowest price of a step within reach, for an estimate that is never above the real price. */
 function cheapestStep(world: GameWorld, datIndex: Map<number, ThingType>): number {
   let cheapest = DEFAULT_GROUND_SPEED;
-  for (let y = world.playerY - 7; y <= world.playerY + 7; y++) {
-    for (let x = world.playerX - 9; x <= world.playerX + 9; x++) cheapest = Math.min(cheapest, groundCost(world, datIndex, x, y, world.playerZ));
+  for (let y = world.playerY - REACH; y <= world.playerY + REACH; y++) {
+    for (let x = world.playerX - REACH; x <= world.playerX + REACH; x++) cheapest = Math.min(cheapest, groundCost(world, datIndex, x, y, world.playerZ));
   }
   return cheapest;
 }
@@ -194,12 +194,10 @@ export function findWalkRoute(
   });
   bestCostToTile.set(startKey, 0);
 
-  let expanded = 0;
-  while (openNodes.size > 0 && expanded < MAX_EXPANDED_NODES) {
+  while (openNodes.size > 0) {
     const current = takeLowestCostNode(openNodes);
     if (!current) break;
     visitedTiles.add(current.key);
-    expanded++;
 
     if (current.node.x === goalX && current.node.y === goalY) {
       return buildWalkRoute(cameFrom, startKey, current.key);
@@ -209,7 +207,7 @@ export function findWalkRoute(
       const nextX = current.node.x + dx;
       const nextY = current.node.y + dy;
       const nextKey = floorTileKey(nextX, nextY);
-      if (visitedTiles.has(nextKey)) continue;
+      if (visitedTiles.has(nextKey) || Math.abs(nextX - sx) > REACH || Math.abs(nextY - sy) > REACH) continue;
       if (!isWorldTileWalkable(world, datIndex, nextX, nextY, z, floorChangeIds)) continue;
 
       // Creatures block intermediate steps but not the goal tile itself

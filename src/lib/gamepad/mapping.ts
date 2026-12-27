@@ -33,7 +33,7 @@ export type PickButton = typeof pickButtons[number];
 /** Closes the bodies: circle, unless circle is the loot button itself. */
 export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot === 'circle' ? 'cross' : 'circle';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
-  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | 'battle' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
+  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | 'minimap-in' | 'minimap-out' | 'battle' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   uiPress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;

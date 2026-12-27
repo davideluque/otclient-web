@@ -56,8 +56,16 @@ export function assetGaps(dir: string): string[] {
   if (format !== 'otc-web-1') return [];
   const roles = read(String(items)), known = (field: string) => Array.isArray(roles[field]) && roles[field].length > 0;
   if (roles.format !== 'otc-web-items-1' || !roles.names) return [`${String(items)} is no items file, so the game cannot start`];
+  const gaps: string[] = [];
   const unknown = [!known('ropeSpots') && 'rope spots', !known('ropes') && 'ropes'].filter(Boolean);
-  return unknown.length ? [`${String(items)} knows no ${unknown.join(' and no ')}, so nobody climbs with a rope. A newer items file is needed`] : [];
+  if (unknown.length) gaps.push(`${String(items)} knows no ${unknown.join(' and no ')}, so nobody climbs with a rope. A newer items file is needed`);
+  const { floors } = read('whole-map.json');
+  if (!Array.isArray(floors) || !floors.length) gaps.push('whole-map.json is missing or empty, so players see the map only where they have been. Make it with assets:whole-map');
+  else for (const floor of floors as ({ file?: unknown } | null)[]) {
+    const name = String(floor?.file);
+    if (!/^[\w.-]+$/.test(name) || !statSync(join(dir, name), { throwIfNoEntry: false })?.size) gaps.push(`${name}, a floor of the whole map, is missing or empty`);
+  }
+  return gaps;
 }
 
 // On a server it is started through the link "current".

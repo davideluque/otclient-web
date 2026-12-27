@@ -27,6 +27,9 @@ describe('asset directory check before a deploy', () => {
   it('says when a set cannot climb with a rope, without refusing it', () => {
     manifest(converted);
     for (const name of [converted.things, converted.sheets.files[0]]) put(name);
+    const floor = 'whole-map-7-0123456789ab.bin';
+    put('whole-map.json', JSON.stringify({ format: 'otc-web-map-1', floors: [{ z: 7, file: floor }] }));
+    put(floor);
     const items = (more: object) => put(converted.items, JSON.stringify({ format: 'otc-web-items-1', names: {}, ...more }));
     for (const [old, lacks] of [[{}, 'no rope spots and no ropes,'], [{ ropeSpots: [], ropes: [3003] }, 'no rope spots,'], [{ ropeSpots: [386], ropes: [] }, 'no ropes,']] as const) {
       items(old);
@@ -39,6 +42,19 @@ describe('asset directory check before a deploy', () => {
     }
     items({ ropeSpots: [386, [21965, 21968]], ropes: [3003] });
     expect(assetGaps(dir)).toEqual([]);
+    // The whole map: without it, with a floor missing, and with something else in its place.
+    rmSync(join(dir, floor));
+    expect(assetGaps(dir)).toEqual([expect.stringContaining(floor)]);
+    for (const other of ['{"floors":[]}', '{"floors":"x"}', 'x']) {
+      put('whole-map.json', other);
+      expect(assetGaps(dir)).toEqual([expect.stringContaining('whole-map.json is missing')]);
+    }
+    for (const other of ['[null]', '[{"file":"../manifest.json"}]']) {
+      put('whole-map.json', `{"floors":${other}}`);
+      expect(assetGaps(dir)).toHaveLength(1);
+    }
+    put('whole-map.json', JSON.stringify({ floors: [{ z: 7, file: floor }] }));
+    put(floor);
     // As on a server, where the folder "current" is a link.
     mkdirSync(join(dir, 'release'));
     copyFileSync('scripts/check-asset-dir.ts', join(dir, 'release/check-asset-dir.ts'));

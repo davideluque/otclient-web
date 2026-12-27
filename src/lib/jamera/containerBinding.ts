@@ -82,10 +82,10 @@ export function bindContainers(
   let elsewhere: ReadonlySet<number> = new Set();
   const drawn = () => manager.shown.filter(container => !elsewhere.has(container.id));
   const drawPane = () => pane?.update(drawn());
-  let sheet: ActionSheetHandle | null = null;
+  let sheet: ActionSheetHandle | null = null, sheetItem: Readonly<MapTileItem> | null = null;
   const closeSheet = (): void => {
     sheet?.close();
-    sheet = null;
+    sheet = sheetItem = null;
   };
   const send = (packet: Parameters<GameClient['send']>[0], fromPlayer = true): boolean => {
     try {
@@ -124,11 +124,12 @@ export function bindContainers(
     const mouse = press?.by === 'mouse' ? press : undefined, finger = stayed && !mouse ? press! : undefined;
     const show = (menu: CarriedMenu): void => { sheet = showActionSheet({ ...menu, parent, mouse }); };
     closeSheet();
+    sheetItem = item;
     sheet = showActionSheet({ ...carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
       toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
       move: send => moves.move(item, send), use: run => moves.use(item, run),
       windowId: () => willBeReplaced(cid), isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
-      bags: () => bags(cid), show,
+      bags: () => bags(cid), show, now: () => placeIn(manager.shown, item),
     }), parent, mouse, finger });
   };
   const take = (item: MapTileItem): void => { moves.move(item, from => takeIntoBackpack(client, from, itemAmount(item))); };
@@ -151,9 +152,8 @@ export function bindContainers(
     });
     unsubscribe = manager.subscribe(() => {
       drawPane();
-      // Container updates can prepend/remove items and shift stack positions.
-      // Force the player to tap the freshly rendered slot before sending.
-      closeSheet();
+      // What the menu does follows its thing to a new place. Changed, gone or behind a closed window, it is not the thing that was tapped.
+      if (sheetItem && !placeIn(manager.shown.filter(isOpen), sheetItem)) closeSheet();
       moves.follow();
     });
     stopKept = manager.subscribeKept(moves.follow);

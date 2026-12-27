@@ -79,8 +79,9 @@ function start(random = () => 0, eats = false) {
     // The finger lifts from what is drawn there by then.
     document.querySelectorAll(`[data-container-id="${window}"] .cell.filled`)[place]?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   };
+  const menu = () => [...document.querySelectorAll('.action-sheet button')].map(button => button.textContent);
   const seen = (id: number) => manager.get(id)!.items.map(item => item.count);
-  return { noteUse, wrong, body, pack, floor, used, onLost, tap, press, choose, seen, packets: () => packets };
+  return { noteUse, wrong, body, pack, floor, used, onLost, tap, press, choose, menu, manager, seen, packets: () => packets };
 }
 
 function play(seed: number) {
@@ -169,4 +170,31 @@ it('a move waits in the same way after a rune or a tool was used on something', 
   expect(game.packets()).toBe(0);
   vi.advanceTimersByTime(3000);
   expect(game.floor).toEqual([51]);
+});
+
+it('a menu stays open while something else moves, and does what it says to its own pile', () => {
+  const game = start();
+  game.choose(50, 'Drop');
+  game.press(document.querySelectorAll('[data-container-id="1"] .cell.filled')[1]); // 51, which moves up now.
+  vi.advanceTimersByTime(1000);
+  expect(game.seen(1)).toEqual([51, 52]);
+  expect(game.menu()).toContain('Drop');
+  game.press([...document.querySelectorAll('button')].find(button => button.textContent === 'Drop'));
+  vi.advanceTimersByTime(1000);
+  expect([game.floor, game.wrong, game.seen(1)]).toEqual([[50, 51], [], [52]]);
+});
+
+it('a menu closes when its own pile changes or leaves, or when its bag closes', () => {
+  for (const change of [
+    (game: ReturnType<typeof start>) => game.manager.updateItem(1, 1, { id: GOLD, count: 7 }),
+    (game: ReturnType<typeof start>) => game.manager.removeItem(1, 1),
+    (game: ReturnType<typeof start>) => game.manager.close(1),
+  ]) {
+    const game = start();
+    game.press(document.querySelectorAll('[data-container-id="1"] .cell.filled')[1]);
+    expect(game.menu()).toContain('Drop');
+    change(game);
+    expect(game.menu()).toEqual([]);
+    document.body.replaceChildren();
+  }
 });

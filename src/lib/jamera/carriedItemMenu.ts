@@ -38,6 +38,8 @@ export interface CarriedPlace {
   bags?(): readonly { id: number; name: string; here: boolean; open(): boolean }[];
   /** Shows a second menu in the place of this one. */
   show?(menu: CarriedMenu): void;
+  /** Where it lies now, while its menu is open. */
+  now?(): ThingRef | null;
 }
 export type CarriedMenu = Pick<ActionSheetOptions, 'title' | 'actions' | 'amount'>;
 
@@ -69,7 +71,7 @@ export function carriedItemMenu(
   client: GameClient, opts: CarriedItemOptions, from: ThingRef, count: number, place: CarriedPlace,
 ): CarriedMenu {
   const { actions } = client.getProtocol();
-  const { position, thingId: id, stackPos } = from;
+  const { thingId: id } = from;
   const { armUseWith, useOnSelf, armTrade } = opts;
   const { isWorn, playerPosition } = place;
   const kinds: ItemKinds = {
@@ -129,6 +131,6 @@ export function carriedItemMenu(
   if (armTrade) list.push({ label: 'Trade with…', onSelect: () => use(armTrade) });
   if (opts.isRotatable?.(id)) list.push({ label: 'Rotate', onSelect: () => use(now => { send(actions.buildRotateItem(now.position, id, now.stackPos)); }) });
   // The "You see …" answer stands in the middle of the game.
-  list.push({ label: 'Look', onSelect: () => send(actions.buildLookAt(position, id, stackPos)) });
+  list.push({ label: 'Look', onSelect: () => { const now = place.now?.() ?? from; send(actions.buildLookAt(now.position, id, now.stackPos)); } });
   return { title: itemTitle(kinds, id), actions: list };
 }

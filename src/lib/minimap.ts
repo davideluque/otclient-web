@@ -47,25 +47,19 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+    /* In the top right corner, under every open panel (#693). */
     .minimap {
-      /* Left column, under the HUD (top 8, ~50px tall) and the
-         status-bar condition row (top 86) — keeps top-right free. */
-      position: fixed; top: calc(112*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); left: calc(8*var(--px) + var(--game-inset-left, env(safe-area-inset-left, 0px)));
-      border: 1px solid #555; border-radius: calc(8*var(--px));
-      background: #000; z-index: 35; overflow: hidden;
-      opacity: 0.92;
+      position: fixed; top: var(--map-top); right: max(var(--game-inset-right, 0px), var(--edge)); z-index: 18;
+      background: #000; border: 2px solid var(--gp-frame); border-radius: 3px; box-shadow: 0 0 0 1px var(--gp-outline), var(--gp-shadow);
     }
-    .minimap canvas { display: block; image-rendering: pixelated; }
+    .minimap canvas { display: block; width: var(--map); height: var(--map); image-rendering: pixelated; }
+    /* A phone switches the map off in the menu: this is too small for a finger. */
+    html:not(.tv-layout) .minimap .close-btn { display: none; }
     .minimap .close-btn {
       position: absolute; top: 2px; right: 2px;
       background: rgba(22,22,22,0.7); border: none; border-radius: calc(4*var(--px));
       color: #ccc; font-size: 0.75rem; line-height: 1;
       padding: 2px calc(4*var(--px)); cursor: pointer;
-    }
-    /* Big screen (#693): larger, framed, at the right, and under every open panel. */
-    .tv-layout .minimap {
-      top: max(var(--game-inset-top, 0px), calc(20 * var(--gp-u))); left: auto; right: max(var(--game-inset-right, 0px), calc(20 * var(--gp-u)));
-      z-index: 18; overflow: visible; opacity: 1; border: 2px solid var(--gp-frame); border-radius: 3px; box-shadow: 0 0 0 1px var(--gp-outline), var(--gp-shadow);
     }
     /* Without a controller the menu button has the corner. Where that can change, the map stays put. */
     html.tv-layout:not(.pad-playing) .minimap, html.tv-layout.computer .minimap { right: calc(56*var(--px) + max(var(--game-inset-right, 0px), 20 * var(--gp-u))); }
@@ -73,13 +67,11 @@ function ensureStyles(): void {
     @media (max-width: 600px) {
       html.tv-layout .minimap, html.tv-layout:not(.pad-playing) .minimap, html.tv-layout.computer .minimap { top: calc(56*var(--px) + var(--game-inset-top, 0px)); right: max(var(--game-inset-right, 0px), 8*var(--px)); }
     }
-    /* Three pixels a tile on a 1280 wide page. */
-    .tv-layout .minimap canvas { width: calc(171 * var(--gp-u)) !important; height: calc(171 * var(--gp-u)) !important; }
     /* You are here: a white cross with a dark edge. */
-    .tv-layout .minimap::after {
-      content: ""; position: absolute; left: 50%; top: 50%; width: calc(24 * var(--gp-u)); height: calc(24 * var(--gp-u)); margin: calc(-12 * var(--gp-u)) 0 0 calc(-12 * var(--gp-u));
-      background: linear-gradient(#fff,#fff) 50% 50%/calc(20 * var(--gp-u)) calc(4 * var(--gp-u)) no-repeat, linear-gradient(#fff,#fff) 50% 50%/calc(4 * var(--gp-u)) calc(20 * var(--gp-u)) no-repeat,
-        linear-gradient(#000,#000) 50% 50%/100% calc(8 * var(--gp-u)) no-repeat, linear-gradient(#000,#000) 50% 50%/calc(8 * var(--gp-u)) 100% no-repeat;
+    .minimap::after {
+      content: ""; position: absolute; left: 50%; top: 50%; width: calc(24 * var(--cross-u)); height: calc(24 * var(--cross-u)); margin: calc(-12 * var(--cross-u)) 0 0 calc(-12 * var(--cross-u));
+      background: linear-gradient(#fff,#fff) 50% 50%/calc(20 * var(--cross-u)) calc(4 * var(--cross-u)) no-repeat, linear-gradient(#fff,#fff) 50% 50%/calc(4 * var(--cross-u)) calc(20 * var(--cross-u)) no-repeat,
+        linear-gradient(#000,#000) 50% 50%/100% calc(8 * var(--cross-u)) no-repeat, linear-gradient(#000,#000) 50% 50%/calc(8 * var(--cross-u)) 100% no-repeat;
     }
   `;
   document.head.appendChild(style);
@@ -94,8 +86,6 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
   const canvas = document.createElement('canvas');
   // Render 1px per tile, upscale via CSS (pixelated) — the ImageData
   // stays tiny regardless of the on-screen size.
-  const size = 85.5; // On a phone; a TV has its own in the style above.
-  canvas.style.width = canvas.style.height = `calc(${size}*var(--px))`;
   el.appendChild(canvas);
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -159,9 +149,6 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
 
   function setVisible(visible: boolean) {
     el.style.display = visible ? 'block' : 'none';
-    // Reserve the canvas, its two border pixels, and an 8px gap for the adjacent HUD pane.
-    if (visible) parent.style.setProperty('--minimap-clearance', `calc(${size + 8}*var(--px) + 2px)`);
-    else parent.style.removeProperty('--minimap-clearance');
     document.documentElement.classList.toggle('no-minimap', !visible);
   }
 
@@ -174,9 +161,6 @@ export function createMinimap(opts: MinimapOptions, parent: HTMLElement = docume
     setVisible,
     get radius() { return radius; },
     zoom,
-    destroy: () => {
-      parent.style.removeProperty('--minimap-clearance');
-      el.remove();
-    },
+    destroy: () => { el.remove(); },
   };
 }

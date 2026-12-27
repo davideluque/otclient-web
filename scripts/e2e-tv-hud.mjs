@@ -112,7 +112,8 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     }))).toEqual([[4000,true],[4000,true],[4000,true]]);
     await shot('spells-cooling');
     await press(page,L2);
-    await expect(page.locator('.controller-hud-empty')).toHaveText('No hotkeys here yet. Options → Hotkeys');
+    await expect(page.locator('.controller-hud ul.on li[data-empty=true]')).toHaveCount(6);
+    await expect(page.locator('.controller-hud')).not.toContainText('No hotkeys');
     await shot('spells-empty-set');
     await press(page,L2,false);
   });
@@ -202,19 +203,22 @@ test('a phone with a pad shows every spell button and the notes, wide and tall',
   const hud = page.locator('.controller-hud');
   for (const [width,height] of [[844,390],[390,844]]) {
     await page.setViewportSize({width,height});
-    await press(page,L1); await press(page,L2); // The empty set has a note.
-    const note = page.locator('.controller-hud-empty');
+    await press(page,L1); await press(page,L2);
+    // Nothing to say here right now: only its place counts.
+    const note = page.locator('.controller-world-action');
+    await note.evaluate(el => { el.textContent = 'This object is too heavy for you to carry.'; el.hidden = false; });
     await expect(note).toBeVisible();
     await page.waitForTimeout(300);
     await page.screenshot({path:info.outputPath('phone-pad-' + width + '.png')});
-    const modes = await box(page.locator('.combat-modes'));
+    // Only the controller's buttons show; what a finger needs comes back with the first touch.
+    await expect(page.locator('.touch-hotkeys:visible,.game-menu-btn:visible,.chat-open-btn:visible,.menu-quick-btn:visible')).toHaveCount(0);
+    const ours = await Promise.all((await page.locator('.minimap:visible,.hud:visible,.battle-list:visible').all()).map(box));
     for (const part of [note, ...await hud.locator('ul.on li').all()]) {
       const b = await box(part);
       expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.y + b.height).toBeLessThanOrEqual(height);
-      expect(overlap(b,modes)).toBe(false);
+      for (const button of ours) expect(overlap(b,button)).toBe(false);
     }
-    expect(overlap(await box(note), await box(page.locator('.game-menu-btn')) ?? {x:-9,y:-9,width:0,height:0})).toBe(false);
     await press(page,L1,false); await press(page,L2,false);
   }
 });
@@ -281,7 +285,17 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     await hear(page, ...stats({hp:20}));
     await hear(page, 0xaa, ...str('Other player'), 1, ...u16(100), ...u16(100), 7, ...str('Anyone for a hunt? The bridge north of town is full of trolls again.'));
     await server(0x16,'You see a very long description of a sword, which nobody could read in two seconds.');
-    await expect(chat).toContainText('You see a very long');
+    // What you look at is green in the middle, and not in the lines of the chat (#952).
+    const look = page.locator('.look-text .message');
+    await expect(look).toContainText('You see a very long');
+    await expect(chat).not.toContainText('You see a very long');
+    // It slides in from a little below.
+    const offMiddle = async () => { const box = await look.boundingBox(); return Math.max(Math.abs(box.x + box.width / 2 - width / 2), Math.abs(box.y + box.height / 2 - height / 2)); };
+    await expect.poll(offMiddle).toBeLessThan(2);
+    await server(0x16,'You see a book.\nYou read: ' + 'Long ago a king lived in these hills. '.repeat(45));
+    await expect(look).toContainText('Long ago a king');
+    expect(await look.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:info.outputPath('look-book-' + width + '.png')});
     await expect(notice).toHaveCount(0);
     const longest = 'You cannot put any more objects in here, says Sam Li';
     expect(longest).toHaveLength(52);
@@ -300,6 +314,7 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     expect(b.height).toBeLessThan(height * .07);
     expect(b.y).toBeGreaterThan(height * .6);
     for (const other of others) expect(overlap(b,other)).toBe(false);
+    expect(Math.abs(b.x + b.width / 2 - width / 2)).toBeLessThan(2);
     await expect(notice).toHaveCount(0,{timeout:4000});
     await page.waitForTimeout(2100); // after that a repeat is news again
     await page.evaluate(() => {
@@ -499,7 +514,9 @@ test('circle closes a pane only right after it was opened', async ({page}) => {
     const before = await said();
     await toggle(true);
     await expect(pane.locator('button:not(.entry):visible')).toHaveCount(0); // No ✕ to click with a controller.
-    await expect(page.locator('.controller-hud')).toContainText('○ Close');
+    // The battle list says nothing about its button (#948).
+    const says = expect(page.locator('.controller-hud'));
+    await (name === 'Skills' ? says : says.not).toContainText('○ Close');
     await tap(page,1);
     await expect(pane).toBeHidden();
     await settle();
@@ -516,7 +533,7 @@ test('circle closes a pane only right after it was opened', async ({page}) => {
     await toggle(false);
     // So does walking with a keyboard or the remote.
     await toggle(true);
-    await expect(page.locator('.controller-hud')).toContainText('○ Close');
+    await (name === 'Skills' ? says : says.not).toContainText('○ Close');
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.controller-hud')).not.toContainText('○ Close');
     await toggle(false);

@@ -161,7 +161,8 @@ test('the popup leaves the character and the bars in view on a phone', async ({p
     await disconnect(page);
     await expect(popup(page)).toContainText('disconnected');
     const gone = await popup(page).boundingBox(), menu = await page.locator('.game-menu-btn').boundingBox();
-    expect(gone.x + gone.width <= menu.x || gone.y >= menu.y + menu.height).toBe(true);
+    // Upright the button is at the bottom, below the popup.
+    expect(gone.x + gone.width <= menu.x || gone.y >= menu.y + menu.height || gone.y + gone.height <= menu.y).toBe(true);
     await page.evaluate(() => { window.testPad.connected = true; });
   }
 });

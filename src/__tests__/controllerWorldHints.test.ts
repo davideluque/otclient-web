@@ -72,6 +72,18 @@ it('names the attack R3 will make on a monster', () => {
   controls.destroy();
 });
 
+it.each([[{canPickUp:true}, 'Hold R3 · then Top: Pick up'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: Battle list']] as const)(
+  'with somebody around, holding opens the Battle list, and the menu of the tile is one press further', (tile, line) => {
+  const {controls} = setup(tile as Partial<TileActions>);
+  let anybody = true;
+  controls.listWith(() => anybody);
+  const bound = (binding: string) => binding === 'action:tile-options' ? '' : withHold(binding);
+  expect(controls.update(true, bound, false, 1000)).toBe(line);
+  anybody = false;
+  expect(controls.update(true, bound, false, 1100)).toBe(line.replace('then Top: ', '').replace('Battle list', 'more'));
+  controls.destroy();
+});
+
 it.each([[{canPickUp:true}, 'Hold R3 · Pick up'], [{canUseWith:true}, 'Hold R3 · Use with…'], [{use:'use', useVerb:'Climb'}, 'R3 · Climb\nHold: more']] as const)(
   'says what a long press does', (tile, line) => {
   const {controls} = setup(tile as Partial<TileActions>);

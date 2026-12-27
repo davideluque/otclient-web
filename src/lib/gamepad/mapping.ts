@@ -22,15 +22,23 @@ export type LootButton = typeof lootButtons[number];
 /** What looting asks of the pad right now. Everything it does not name keeps its job. */
 export interface LootPad {
   button: LootButton;
-  /** What a new press of that button does. With `take`, another button closes the bodies. */
-  press: 'none' | 'loot' | 'take';
-  /** Bodies are open, so the D-pad moves over their items instead of walking. */
+  /** What a new press of that button does. With `take`, another button closes the bodies.
+   *  `pick`: somebody is chosen in the Battle list (#946), and the four face buttons belong to it. */
+  press: 'none' | 'loot' | 'take' | 'pick';
+  /** Bodies or the Battle list have the D-pad: it moves over their items or names instead of walking. */
   dpad: boolean;
+  /** What using the selected item right there does, or null when it has no use. Missing while no item is selected. */
+  use?: string | null;
 }
+export const pickButtons = ['cross', 'circle', 'square', 'triangle'] as const;
+export type PickButton = typeof pickButtons[number];
 /** Closes the bodies: circle, unless circle is the loot button itself. */
 export const lootCloseButton = (loot: LootButton): 'circle' | 'cross' => loot === 'circle' ? 'cross' : 'circle';
+/** Uses the selected item where it lies, and drops it on the floor (#947): the loot button itself comes first. */
+export const lootUseButton = (loot: LootButton): 'triangle' | 'cross' => loot === 'triangle' ? 'cross' : 'triangle';
+export const lootDropButton = (loot: LootButton): 'square' | 'cross' => loot === 'square' ? 'cross' : 'square';
 export type Action = 'activate' | 'back' | 'menu' | 'interact' | 'tile-options' | 'full-chat' | 'next-preset' | 'sheet' | 'next' | 'stop'
-  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | { lootMove: Direction }
+  | 'hold-cross' | 'hold-circle' | 'previous' | 'loot' | 'loot-take' | 'loot-use' | 'loot-drop' | 'loot-close' | 'quick-chat' | 'inventory' | 'map' | 'minimap-in' | 'minimap-out' | 'battle' | { lootMove: Direction; repeat?: true } | { pick: PickButton }
   | { turn: Direction } | { cast: string } | { focus: Direction; repeat?: true };
 export interface Mapping {
   uiPress?: Partial<Record<'cross'|'circle',GestureDown<string>>>;
@@ -274,9 +282,14 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
   const lootPresses = new Set([...prev.lootPresses ?? []].filter(b => pressed.has(b)));
   const lootActions: Action[] = [];
   if (mode === 'game' && loot && loot.press !== 'none' && layer === 0 && !pressed.has('options')) {
-    const closes = lootCloseButton(loot.button);
-    if (edge(loot.button)) { lootPresses.add(loot.button); lootActions.push(loot.press === 'loot' ? 'loot' : 'loot-take'); }
-    else if (loot.press === 'take' && edge(closes)) { lootPresses.add(closes); lootActions.push('loot-close'); }
+    // One press at a time: the item under the next one may already be another.
+    const jobs: Array<[Button, Action]> = loot.press === 'pick' ? pickButtons.map(b => [b, { pick: b }])
+      : loot.press === 'loot' ? [[loot.button, 'loot']]
+      : [[loot.button, 'loot-take'], [lootCloseButton(loot.button), 'loot-close'],
+        ...loot.use === undefined ? [] : [[lootUseButton(loot.button), 'loot-use'], [lootDropButton(loot.button), 'loot-drop']] as Array<[Button, Action]>];
+    const pressedNow = jobs.filter(([b]) => edge(b));
+    for (const [b] of pressedNow) lootPresses.add(b);
+    if (pressedNow.length) lootActions.push(pressedNow[0][1]);
   }
   const gesturePad = {...pad, right: stickConsumed ? CENTRE : right};
   const gestureState = gestureFrame(prev.gestures, gesturePad, allowGesture, gestures, now, rightStick !== null && rightStick.job !== 'aim', holdMs, lootPresses.has('r3'), slowTap);
@@ -327,9 +340,9 @@ export function mapFrame(prev: Mapping, pad: Snapshot | null, mode: Mode, bindin
       // A D-pad that was walking when the bodies opened moves nothing before a new press.
       const step = dpad as Direction, fresh = cardinals.some(edge);
       // When a fight took the selection away, only a new press brings it back.
-      if (fresh || prev.lootStep === step && loot.press === 'take') lootStep = step;
+      if (fresh || prev.lootStep === step && (loot.press === 'take' || loot.press === 'pick')) lootStep = step;
       if (fresh || lootStep !== null && now >= repeatAt) {
-        actions.push({ lootMove: step });
+        actions.push(loot.press === 'pick' && !fresh ? { lootMove: step, repeat: true } : { lootMove: step });
         repeatAt = now + (fresh ? 350 : 130);
       }
     }

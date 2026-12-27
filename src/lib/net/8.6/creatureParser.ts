@@ -77,6 +77,9 @@ export function partyShieldAt(code: number): { shield: CreatureMarkers['shield']
   return { shield, sharedExp };
 }
 
+/** GUILDEMBLEM_ALLY and GUILDEMBLEM_MEMBER. Which of them means the player's own guild depends on the server and on a guild war. */
+const OWN_GUILD: readonly number[] = [1, 4];
+
 /** 0x90 sendCreatureSkull (:3561): `U32 id, U8 skull`. */
 export function parseSkull(packet: InputPacket): CreatureMarkerUpdate {
   return { creatureId: packet.getU32(), markers: { skull: skullAt(packet.getU8()) } };
@@ -122,7 +125,8 @@ export function createCreatureReaders(readOutfit: (packet: InputPacket) => Outfi
     const speed = packet.getU16();
     const skull = skullAt(packet.getU8());
     const { shield, sharedExp } = partyShieldAt(packet.getU8());
-    if (isNew) packet.getU8(); // guild emblem; not drawn yet
+    // A known creature comes without its emblem: it stays as it was.
+    const emblem = isNew ? packet.getU8() : undefined;
     const walkthrough = packet.getU8() === 0;
 
     return {
@@ -132,6 +136,7 @@ export function createCreatureReaders(readOutfit: (packet: InputPacket) => Outfi
       skull,
       shield,
       ...(sharedExp && { sharedExp }),
+      ...(emblem !== undefined && { guildmate: OWN_GUILD.includes(emblem) }),
       health,
       direction,
       outfit,

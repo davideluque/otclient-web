@@ -40,7 +40,8 @@ export interface MinimapBindingHandle {
   readonly minimap: MinimapHandle;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
-  forget(): void;
+  /** False when what is stored on this device could not be removed. */
+  forget(): Promise<boolean>;
   destroy(): void;
 }
 
@@ -176,14 +177,15 @@ export function bindMinimap(
       visible = v;
       minimap.setVisible(v);
     },
-    forget: () => {
+    forget: async () => {
       pending.clear();
-      if (storage) void storage.forget();
-      else explored.clear();
-      if (walkStorage) void walkStorage.forget(); else walkable.clear();
+      const stored = [storage?.forget(), walkStorage?.forget()];
+      if (!storage) explored.clear();
+      if (!walkStorage) walkable.clear();
       captureViewport();
       capture();
       minimap.refresh();
+      return (await Promise.all(stored)).every(gone => gone !== false);
     },
     destroy: () => {
       document.removeEventListener('visibilitychange',hidden);

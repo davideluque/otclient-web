@@ -6,7 +6,6 @@
 import { keepInView, padInput, watchFade } from './ui/gamePanel';
 import type { CreatureMarkers } from './net/common/types';
 import { creatureMarkerLabel } from './creatureLabel';
-import { makeDraggable } from './draggable';
 import { pointerKey, watchRelease } from './pressHold';
 
 export interface BattleEntry extends CreatureMarkers {
@@ -23,11 +22,13 @@ export interface BattleEntry extends CreatureMarkers {
 }
 
 
+/** Where a row was pressed, and with what; `pointer` while the finger is still down. */
+export interface RowPress { by: 'finger' | 'mouse'; x: number; y: number; pointer?: number }
+
 export interface BattleListOptions {
-  onSelect(id: number): void;
-  /** Right-click or touch long-press on a row (the party actions menu). */
-  /** Context actions for a row; returns true when something was shown. */
-  onContext?(id: number): boolean;
+  onSelect(id: number, press: RowPress): void;
+  /** Right-click or touch long-press on a row; returns true when something was shown. */
+  onContext?(id: number, press: RowPress): boolean;
   /** The "Leave party" button, shown while setInParty(true). */
   onLeaveParty?: () => void;
   /** The shared-experience switch, shown while setSharedExpLabel(label). */
@@ -66,8 +67,8 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .battle-list {
-      position: fixed; left: calc(8*var(--px) + var(--minimap-clearance, 0px) + var(--game-inset-left, env(safe-area-inset-left, 0px))); top: calc(122*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px)));
-      width: calc(132*var(--px)); max-height: 40vh; overflow: hidden;
+      /* Its places are in ui/phone.css and tv/tv.css. */
+      position: fixed; overflow: hidden;
       display: flex; flex-direction: column;
       background: var(--gp-surface); border: 1px solid var(--gp-frame);
       border-radius: calc(4*var(--px)); padding: calc(6*var(--px)); z-index: 30;
@@ -161,7 +162,6 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   dragHandle.append(moreEl);
   el.append(dragHandle, sharedExpBtn, leaveBtn, entriesEl);
   parent.appendChild(el);
-  const stopDragging = makeDraggable(el, dragHandle);
 
   let visible = true;
 
@@ -191,6 +191,8 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
   let pressedId: number | null = null;
   let pressX = 0;
   let pressY = 0;
+  let pressedBy: RowPress['by'] = 'mouse';
+  let finger: number | undefined;
   // A pointer that travels further than this is a drag, not a tap.
   const DRAG_CANCEL_PX = 12;
   const entryId = (target: EventTarget | null): number | null => {
@@ -229,6 +231,8 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     pressedId = entryId(e.target);
     pressX = e.clientX;
     pressY = e.clientY;
+    pressedBy = e.pointerType === 'touch' ? 'finger' : 'mouse';
+    finger = pressedBy === 'finger' ? e.pointerId : undefined;
   });
   entriesEl.addEventListener('pointercancel', (e) => { if (isFirst(e)) pressedId = null; });
 
@@ -244,8 +248,10 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       const id = entryId(e.target);
       if (!isThere(id)) return;
       e.preventDefault();
+      if (longPressed) return; // Some phones send this for the same long press.
       cancelLongPress();
-      opts.onContext?.(id);
+      const shown = opts.onContext?.(id, { by: pressedBy, x: e.clientX, y: e.clientY, pointer: finger }) === true;
+      longPressed = shown && finger !== undefined;
     });
     entriesEl.addEventListener('pointerdown', (e) => {
       longPressed = false;
@@ -256,7 +262,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       pressTimer = setTimeout(() => {
         pressTimer = null;
         // Only a long-press that opened actions replaces the tap.
-        longPressed = isThere(id) && opts.onContext?.(id) === true;
+        longPressed = isThere(id) && opts.onContext?.(id, { by: 'finger', x: pressX, y: pressY, pointer: finger }) === true;
       }, LONG_PRESS_MS);
     });
     for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
@@ -273,7 +279,7 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
     const dragged = pressed && Math.hypot(e.clientX - pressX, e.clientY - pressY) > DRAG_CANCEL_PX;
     const id = dragged ? null : pressed ? pressedId : entryId(e.target);
     pressedId = null;
-    if (isThere(id)) opts.onSelect(id);
+    if (isThere(id)) opts.onSelect(id, { by: e.detail > 0 ? pressedBy : 'mouse', x: e.clientX, y: e.clientY });
   });
 
   const outOfView = (row: HTMLElement): boolean => {
@@ -372,7 +378,6 @@ export function createBattleList(opts: BattleListOptions, parent: HTMLElement = 
       stopFade();
       stopReleases();
       cancelLongPress();
-      stopDragging();
       el.remove();
     },
   };

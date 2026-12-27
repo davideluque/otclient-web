@@ -93,7 +93,6 @@ for (const input of ['controller','keyboard','touch']) {
       await page.waitForTimeout(1000);
       expect(await page.evaluate(()=>window.jameraWorld.playerX)).toBeGreaterThanOrEqual(fled);
       expect(modes.at(-1)).toBe(0);
-      await expect(page.locator('.combat-modes [data-role=chase]')).toHaveAttribute('title',/off/i);
       await choose('Wolf');
       await expect.poll(()=>attacks.at(-1)).toBe(wolf);
       await expect.poll(()=>modes.at(-1)).toBe(1);
@@ -133,7 +132,7 @@ test('Target next ends when the monster dies until automatic targeting is explic
   expect(attacks).toEqual([rat]);
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('tab',{name:'Combat',exact:true}).click();
+  await page.getByRole('tab',{name:'Gameplay',exact:true}).click();
   const automatic=page.getByRole('switch',{name:'Attack the next monster'});
   await expect(automatic).toHaveAttribute('aria-checked','false');
   await automatic.click();

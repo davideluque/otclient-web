@@ -25,10 +25,10 @@ export function gestureLabel(gesture: Gesture): string {
     case 'l1Create': return combo('l1','create');
     case 'l2Create': return combo('l2','create');
     case 'l1Touchpad': return combo('l1','touchpad');
-    case 'stickNorth': return 'Right stick ' + arrows.up;
-    case 'stickEast': return 'Right stick ' + arrows.right;
-    case 'stickSouth': return 'Right stick ' + arrows.down;
-    case 'stickWest': return 'Right stick ' + arrows.left;
+    case 'stickNorth': return buttonName('rstick') + ' ' + arrows.up;
+    case 'stickEast': return buttonName('rstick') + ' ' + arrows.right;
+    case 'stickSouth': return buttonName('rstick') + ' ' + arrows.down;
+    case 'stickWest': return buttonName('rstick') + ' ' + arrows.left;
     default: return buttonName(gesture);
   }
 }
@@ -47,7 +47,7 @@ export function defaultGestures(classic: boolean): GestureBindings {
     result.r3.press = 'action:next';
     result.l3.press = 'action:stop';
   } else {
-    result.r3 = {press:'action:interact', hold:'action:tile-options'};
+    result.r3 = {press:'action:interact', hold:'action:battle'};
     result.l3 = {press:'action:next', hold:'action:stop'};
   }
   return result;

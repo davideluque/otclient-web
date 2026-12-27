@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CHANNEL_ID, NPC_CHANNEL_ID, SERVER_LOG_CHANNEL_ID } from '../lib/chat/ChatManager';
+import { keepChatInView } from '../lib/chat/GlanceChatOverlay';
 import { bindChat } from '../lib/jamera/chatBinding';
 import { submitChatInput } from '../lib/chat/ChatUI';
 import { resolveProtocolProfile } from '../lib/net/createProtocol';
@@ -12,6 +13,8 @@ import { InputPacket } from '../lib/net/common/InputPacket';
 import { OutputPacket } from '../lib/net/common/OutputPacket';
 import type { GameClient } from '../lib/net/common/GameClient';
 import { TextMessageClass } from '../lib/net/7.6/chatProtocol';
+
+afterEach(() => keepChatInView(true));
 
 function makeClient() {
   const protocol = new GameProtocol();
@@ -79,13 +82,14 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
   });
 
   it('keeps the order in which lines came, also within one moment', () => {
+    keepChatInView(false);
     vi.useFakeTimers();
     const t = setup();
     for (const [name, text] of [['Ann', 'one'], ['Ann', 'two'], ['Ann', 'three'], ['Trinity', 'hi'], ['Sam', 'Hello!']]) t.says(name, text);
     textMessage(t.dispatcher, TextMessageClass.EventDefault, 'You are poisoned.');
     const rows = () => [...document.querySelectorAll('.chat-glance-stack .text')].map(el => el.textContent).reverse();
     expect(rows()).toEqual(['hi', 'Hello!', 'You are poisoned.']);
-    document.documentElement.classList.add('tv-layout');
+    keepChatInView(true);
     t.says('Ann', 'four');
     expect(rows()).toEqual(['three', 'hi', 'Hello!', 'You are poisoned.', 'four']);
     document.documentElement.className = '';
@@ -94,6 +98,7 @@ describe('a tab for each kind of message, as in Tibia (#951)', () => {
   });
 
   it('does not count own words as unread, and keeps what is said to an NPC alone', () => {
+    keepChatInView(false);
     const t = setup();
     t.says('Sam', 'Hello!');
     t.binding.manager.setActiveChannel(NPC_CHANNEL_ID);
@@ -256,12 +261,14 @@ describe('bindChat', () => {
     expect(noticeText()).toBe(long + ' Now.');
     expect(glanceText()).not.toContain('Now.');
     textMessage(dispatcher, TextMessageClass.InfoDescription, 'You see a sign.\nYou read: North to the harbour.');
-    expect(noticeText()).toContain('North to the harbour.');
+    expect(document.querySelector('.look-text')!.textContent).toContain('North to the harbour.');
+    expect(binding.manager.getChannel(SERVER_LOG_CHANNEL_ID)!.messages.map(m => m.text)).toContain('You see a sign.\nYou read: North to the harbour.');
     expect(glanceText()).not.toContain('North to the harbour.');
     binding.destroy();
   });
 
   it('does not let server lines push what people said out of the preview', () => {
+    keepChatInView(false);
     const { client, dispatcher } = makeClient();
     const binding = bindChat(client);
 

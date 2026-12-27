@@ -99,8 +99,9 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
     `width:${BASE_SIZE_PX}px`,
     `height:${BASE_SIZE_PX}px`,
     'border-radius:50%',
-    'background:rgba(60,60,60,0.35)',
-    'border:2px solid rgba(255,255,255,0.4)',
+    'background:rgba(18,12,8,.4)',
+    'border:2px solid #d8cbb0',
+    'box-shadow:0 0 0 2px var(--gp-outline)',
     // Block native scroll/zoom gestures from interfering with the knob.
     'touch-action:none',
     'z-index:50',
@@ -116,7 +117,9 @@ export function createJoystick(opts: JoystickOptions): JoystickHandle {
     'left:50%',
     'top:50%',
     'border-radius:50%',
-    'background:rgba(255,255,255,0.65)',
+    'background:radial-gradient(circle at 50% 35%,#b5a184,#7d6b52)',
+    'border:2px solid var(--gp-outline)',
+    'box-sizing:border-box',
     'pointer-events:none',
     'transform:translate(-50%,-50%)',
   ].join(';');

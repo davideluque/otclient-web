@@ -1,0 +1,155 @@
+import {expect,test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+
+test.use({hasTouch:true,isMobile:true,viewport:{width:844,height:390}});
+
+async function play(page) {
+  for (const [file,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + file,r => r.fulfill({body}));
+  await page.goto('/jamera.html?autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('mock');
+  await page.getByRole('button',{name:'Log in'}).tap();
+  await page.getByRole('button',{name:/Trinity/}).tap();
+  await page.waitForFunction(() => window.jameraWorld?.playerCreatureId && !document.querySelector('.login-backdrop'));
+}
+const openSettings = async page => {
+  await page.locator('.game-menu-btn').tap();
+  await page.getByRole('button',{name:'Settings',exact:true}).tap();
+};
+
+test('on a phone everything has its own place, and every button is big enough for a finger',async({page}) => {
+  // A hotkey in another set: the button that turns the sets is there.
+  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','exori','utevo lux','','','',...Array(17).fill(''),'exura vita'])));
+  await play(page);
+  if (!await page.locator('.battle-list').isVisible()) {
+    await page.locator('.game-menu-btn').tap();
+    await page.getByRole('button',{name:'Battle',exact:true}).tap();
+  }
+  await expect(page.locator('.battle-list .entry').first()).toBeVisible();
+  // Left, right, top, bottom: what an iPhone, and an Android phone with a camera in the screen, keep free.
+  const none = [0,0,0,0], iPhone = [47,47,0,21], upright = [0,0,47,34];
+  const looks = [[844,390,none],[667,375,none],[640,360,none],[640,360,[0,0,0,21]],[844,390,[0,0,0,21]],[390,844,none],[360,640,none],
+    [844,390,iPhone],[812,375,iPhone],[780,360,[32,0,0,0]],[390,844,upright],[375,812,upright],[360,780,[0,0,32,0]]];
+  for (const [width,height,kept] of looks) {
+    await page.setViewportSize({width,height});
+    for (const talk of height > width ? [true,false] : [false]) {
+    await page.evaluate(([left,right,top,bottom]) => {
+      const free = {left,right,top,bottom};
+      for (const side in free) document.documentElement.style.setProperty('--game-inset-' + side,free[side] + 'px','important');
+      window.dispatchEvent(new Event('resize'));
+    },kept);
+    const chat = page.locator('.quick-chat');
+    if (await chat.isVisible() !== talk) await page.locator('.chat-open-btn').tap();
+    await expect(chat).toBeVisible({visible:talk});
+    await page.waitForTimeout(100); // Two frames after a resize the world has its new place.
+    const found = await page.evaluate(([[left,right,top,bottom],talk]) => {
+      const free = {left,right,top,bottom};
+      // The longest numbers a player gets to see for a long time.
+      document.querySelector('.hud .hp .num').firstChild.textContent = '4850';
+      document.querySelector('.hud .hp .num small').textContent = '/ 4850';
+      const parts = {bars:'.hud',numbers:'.hud .hp .num',map:'.minimap',battle:'.battle-list',menu:'.game-menu-btn',chat:'.chat-open-btn',bag:'.menu-quick-btn',joystick:'.joystick',attack:'.touch-attack',set:'.touch-set',...talk && {talk:'.quick-chat'}};
+      const spells = [...document.querySelectorAll('.touch-hotkeys ul.on li')];
+      const boxes = [...Object.entries(parts).map(([name,selector]) => [name,document.querySelector(selector)]),...spells.map((el,i) => ['spell ' + i,el])]
+        .map(([name,el]) => ({name,el,box:el?.getBoundingClientRect(),round:/spell|attack|set/.test(name)}));
+      const problems = [];
+      if (innerHeight > innerWidth) {
+        // From top to bottom without a black strip: the world, the chat or its last lines, the controls.
+        const world = window.jameraPixi.canvas.getBoundingClientRect(), lines = document.querySelector('.chat-glance-stack'), strip = document.documentElement.classList.contains('phone-strip');
+        const controls = innerHeight - bottom - 212, next = talk ? document.querySelector('.quick-chat').getBoundingClientRect().top : strip ? controls - lines.offsetHeight : controls;
+        if (world.top !== 0 || Math.abs(world.bottom - next) > 3) problems.push('between the world (' + world.bottom + ') and what follows (' + next + ') is a gap');
+        if (window.jameraPixi.stage.scale.x * 32 * 11 < innerWidth - 1) problems.push('the world is too small');
+        if (document.querySelector('.battle-list').getBoundingClientRect().bottom > world.bottom) problems.push('the battle list leaves the world');
+      }
+      for (const {name,el,box} of boxes) {
+        if (!box?.width) { problems.push(name + ' is missing'); continue; }
+        if (box.left < free.left || box.top < free.top || box.right > innerWidth - free.right || box.bottom > innerHeight - free.bottom) problems.push(name + ' sticks out');
+        if (/menu|chat|bag|joystick|attack|set|spell/.test(name) && Math.min(box.width,box.height) < 44) problems.push(name + ' is too small');
+        if (/menu|chat|bag|attack|set|spell/.test(name) && !el.contains(document.elementFromPoint(box.x + box.width/2,box.y + box.height/2))) problems.push(name + ' cannot be reached');
+      }
+      for (const [i,a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+        if (!a.box?.width || !b.box?.width || a.name === 'bars' && b.name === 'numbers') continue;
+        const over = a.box.left < b.box.right && b.box.left < a.box.right && a.box.top < b.box.bottom && b.box.top < a.box.bottom;
+        const apart = a.round && b.round && Math.hypot(a.box.x + a.box.width/2 - b.box.x - b.box.width/2,a.box.y + a.box.height/2 - b.box.y - b.box.height/2) >= (a.box.width + b.box.width)/2;
+        if (over && !apart) problems.push(a.name + ' covers ' + b.name);
+      }
+      const list = document.querySelector('.battle-list .entries'), row = list.querySelector('.entry').getBoundingClientRect().height;
+      if (list.clientHeight % row > 1 && list.clientHeight % row < row - 1) problems.push('the list cuts a row');
+      return problems;
+    },[kept,talk]);
+    expect(found,`${width}x${height}, kept free: ${kept}, chat ${talk ? 'open' : 'hidden'}`).toEqual([]);
+    }
+  }
+});
+
+test('on a phone the fighting style, chasing and secure mode are in Settings, as on the TV',async({page}) => {
+  await play(page);
+  await openSettings(page);
+  await page.getByRole('tab',{name:'Gameplay'}).tap();
+  const secure = page.getByRole('switch',{name:'Secure mode',exact:true});
+  await expect(secure).toHaveAttribute('aria-checked','true');
+  await secure.tap();
+  await expect(secure).toHaveAttribute('aria-checked','false');
+  await page.getByRole('switch',{name:'Chase opponent',exact:true}).tap();
+  // The arrows of a choice: from Balanced to Defensive.
+  const style = page.locator('.settings-row').filter({hasText:'Fighting style'});
+  await style.locator('button').last().tap();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.combatModes')))).toMatchObject({secure:false,chase:true,fightMode:3});
+});
+
+test('a finger casts the hotkeys of the character, and turns to the next set',async({page}) => {
+  await page.addInitScript(() => localStorage.setItem('jamera.controllerSpells',JSON.stringify(['exura','','','','','',...Array(17).fill(''),'utevo lux'])));
+  await play(page);
+  await page.evaluate(() => { window.__said = []; window.jameraChat.manager.subscribe(m => window.__said.push(m.text)); });
+  const button = name => page.locator('.touch-hotkeys ul.on').getByRole('button',{name});
+  await button(/Light Healing/).tap();
+  await expect.poll(() => page.evaluate(() => window.__said)).toContain('exura');
+  await expect(button(/Light Healing/)).toHaveAttribute('data-cooling','true');
+  await page.getByRole('button',{name:/^Set 1 of 4/}).tap();
+  await button(/: Light$/).tap();
+  await expect.poll(() => page.evaluate(() => window.__said)).toContain('utevo lux');
+  await page.getByRole('button',{name:/^Set 4 of 4/}).tap();
+  // An empty one asks what it should do.
+  await button('Button 2: Empty').tap();
+  await expect(page.getByRole('heading',{name:'Button 2',exact:true})).toBeVisible();
+  // The six groups in two even rows, and Back beside the title, so that the spells get the room.
+  await page.setViewportSize({width:360,height:640});
+  const groups = await page.locator('.pad-editor > .gp-tabs button').evaluateAll(all => all.map(one => { const b = one.getBoundingClientRect(); return [Math.round(b.top), one.scrollWidth <= Math.ceil(b.width)]; }));
+  expect(new Set(groups.map(([top]) => top)).size).toBe(2);
+  expect(groups.every(([,fits]) => fits)).toBe(true);
+  const back = await page.locator('.pad-editor > .gp-touch').boundingBox(), title = await page.locator('.pad-editor > .gp-title').boundingBox();
+  expect(back.y).toBeLessThan(title.y + title.height);
+  expect(back.height).toBeGreaterThanOrEqual(44);
+  expect(back.x + back.width).toBeLessThanOrEqual(360);
+});
+
+test('upright the chat has its place below the game: write, hide it with one tap, turn the phone',async({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await play(page);
+  const chat = page.locator('.quick-chat'), field = chat.getByRole('textbox',{name:'Chat message'}), button = page.locator('.chat-open-btn');
+  await expect(chat).toBeVisible();
+  const place = await button.boundingBox();
+  await field.fill('fixture npc');
+  await chat.getByRole('button',{name:'Send message'}).tap();
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused(); // The keyboard of the phone stays open.
+  await field.fill('half a sentence');
+  await page.setViewportSize({width:844,height:390});
+  await expect(chat).toBeVisible();
+  await expect(field).toHaveValue('half a sentence');
+  await page.setViewportSize({width:390,height:844});
+  await expect(field).toHaveValue('half a sentence');
+  await button.tap();
+  await expect(chat).toBeHidden();
+  expect(await button.boundingBox()).toEqual(place);
+  // Hidden it counts what is new, and the last lines stay below the world.
+  await page.evaluate(() => window.jameraChat.manager.handleMessage({senderName:'Eldrin',messageType:'say',text:'Where are you?',timestamp:Date.now()}));
+  await expect(button.locator('.badge')).toHaveText('1');
+  await expect(page.locator('.chat-glance-stack')).toContainText('Where are you?');
+  // The strip is there for these lines, so they do not fade as they do on the world.
+  await page.locator('.chat-glance-stack').evaluate(lines => lines.classList.add('idle'));
+  await expect(page.locator('.chat-glance-stack')).toHaveCSS('visibility','visible');
+  await expect(page.locator('.chat-glance-stack')).toHaveCSS('opacity','1');
+  await button.tap();
+  await expect(chat).toContainText('Where are you?');
+  await expect(field).toHaveValue('half a sentence');
+});

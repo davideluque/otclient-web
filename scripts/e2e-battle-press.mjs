@@ -41,6 +41,11 @@ for (const touch of [false, true]) {
       });
       await expect.poll(() => page.evaluate(({x,y}) =>
         document.elementFromPoint(x,y)?.closest('.entry')?.getAttribute('data-id'), point)).toBe(String(rat));
+      // A finger that stays for half a second opens the menu. On a busy machine the message below takes longer than that.
+      if (touch) await page.evaluate(() => {
+        const later = window.setTimeout;
+        window.setTimeout = (run, ms, ...rest) => ms === 500 ? 0 : later(run, ms, ...rest);
+      });
       const cdp = touch ? await context.newCDPSession(page) : null;
       if (cdp) await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
       else {

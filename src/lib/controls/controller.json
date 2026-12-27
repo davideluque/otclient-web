@@ -4,7 +4,8 @@
   "situations": [
     { "id": "panel", "name": "A panel or menu is open", "why": "Nothing you press in a panel may reach the game behind it." },
     { "id": "pane", "name": "You have just opened Skills or Battle, no monster is within three tiles, and nothing hurt you for five seconds", "why": "Only the very next press can close it again; after that every button is itself." },
-    { "id": "way", "name": "A free ladder or sewer grate in front of you or under you", "why": "Leaving may save a life. With a creature on it you could not get there, so that one comes first." },
+    { "id": "list", "name": "The Battle list has the D-pad, after holding R3", "why": "Who opened it wants to choose somebody. Walking with the stick, the shoulder buttons and every set with L1 or L2 go on." },
+    { "id": "way", "name": "A free ladder or sewer grate, or with a rope at hand a rope spot, in front of you or under you", "why": "Leaving may save a life. With a creature on it you could not get there, so that one comes first." },
     { "id": "items", "name": "Bodies are open and an item is selected", "why": "A fight that begins takes the selection away at once. Only a press on the D-pad brings it back, and in a fight it goes again after 2.5 seconds." },
     { "id": "bodies", "name": "Bodies are open and nothing is selected", "why": "Only the D-pad has a job here: it brings the selection back." },
     { "id": "fight", "name": "A fight: you have a target, something attacks you, or a monster stands right beside you", "why": "In a fight every hotkey is a hotkey." },
@@ -12,6 +13,7 @@
     { "id": "monster", "name": "Another monster than your target within three tiles", "why": "The fight comes before doors, bodies and talking." },
     { "id": "thing", "name": "Something to use, open, read or eat in front of you or under you, or somebody to talk to near you", "why": "What you look at comes before a monster far away." },
     { "id": "far", "name": "A monster further away", "why": "Better than doing nothing." },
+    { "id": "somebody", "name": "Anybody the Battle list shows: a monster, a player or an NPC", "why": "The list needs somebody to choose." },
     { "id": "nothing", "name": "None of these", "why": "What the button always does." }
   ],
   "actions": {
@@ -22,11 +24,21 @@
     "attack": { "name": "Attack the nearest one, with every further press the next one", "runs": "interact" },
     "use": { "name": "Use, open, read, eat or talk", "runs": "interact" },
     "show-tile": { "name": "Look at the tile, or show for a moment which one it tried", "runs": "interact" },
-    "tile-menu": { "name": "Everything you can do on that tile", "runs": "tile-options" },
+    "tile-menu": { "name": "Everything you can do on that tile", "runs": "battle" },
+    "battle-list": { "name": "Battle list: choose somebody with the D-pad", "runs": "battle" },
+    "end-list": { "name": "Close the list, or give the D-pad back", "runs": "battle" },
+    "in-list": { "name": "Climb, use, open, read, eat or talk as always, but attack nobody: ✕ attacks the chosen one", "runs": "interact" },
+    "choose-name": { "name": "Choose the name above or below", "runs": "lootMove" },
+    "attack-name": { "name": "Attack the chosen one. A player who did nothing to you takes holding it for a second", "runs": "pick" },
+    "leave-list": { "name": "Back to the game", "runs": "pick" },
+    "more-name": { "name": "Everything else you can do with the chosen one", "runs": "pick" },
+    "list-tile": { "name": "Everything you can do on the tile in front of you or under you", "runs": "pick" },
     "next-target": { "name": "Next target", "runs": "next" },
     "stop": { "name": "Stop attacking, following and walking", "runs": "stop" },
     "loot": { "name": "Open your kills around you", "runs": "loot" },
     "take": { "name": "Take the selected item", "runs": "loot-take" },
+    "use-item": { "name": "Use the selected item where it lies, for example eat it", "runs": "loot-use" },
+    "drop-item": { "name": "Drop the selected item on the floor", "runs": "loot-drop" },
     "close-bodies": { "name": "Close the bodies", "runs": "loot-close" },
     "choose-item": { "name": "Choose the item, or bring the selection back", "runs": "lootMove" },
     "hotkey": { "name": "Its hotkey", "runs": "cast" },
@@ -44,21 +56,23 @@
   "controls": [
     {
       "buttons": ["r3"], "with": ["", "l1", "l2", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "climb", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "attack", "thing": "use", "far": "attack", "nothing": "show-tile" },
-      "hold": { "panel": "panel", "pane": "-", "way": "tile-menu", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "tile-menu", "thing": "tile-menu", "far": "tile-menu", "nothing": "tile-menu" },
-      "default": { "gesture": "r3", "press": "action:interact", "hold": "action:tile-options" },
-      "why": "One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press.",
+      "press": { "panel": "panel", "pane": "-", "list": "in-list", "way": "climb", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "attack", "thing": "use", "far": "attack", "somebody": "-", "nothing": "show-tile" },
+      "hold": { "panel": "panel", "pane": "-", "list": "end-list", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "battle-list", "nothing": "tile-menu" },
+      "default": { "gesture": "r3", "press": "action:interact", "hold": "action:battle" },
+      "why": "One button for what is around you. A second press within 0.6 seconds after climbing does nothing, so it never leads straight back. A closed door beside a monster opens only through the menu, never by a nervous press. Held, it leads to the Battle list, where a player can be chosen without aiming, and from there △ leads to the tile. While the list is open R3 attacks nobody: two buttons that attack different ones would hit the wrong one.",
       "history": [
         { "date": "2026-12-23", "pr": 713, "what": "One rule for climbing, reading, eating and talking" },
         { "date": "2026-12-26", "pr": 990, "what": "Attacks the nearest monster first, then each other one in turn" },
         { "date": "2026-12-26", "pr": 1026, "what": "Climbs first at a ladder, also in a fight" },
-        { "date": "2026-12-26", "pr": 1013, "what": "The same in every set" }
+        { "date": "2026-12-26", "pr": 1013, "what": "The same in every set" },
+        { "date": "2026-12-27", "pr": 1038, "what": "Hold for the Battle list; the menu of the tile comes with △ there, or at once when nobody is around. With the list open a press attacks nobody" },
+        { "date": "2026-12-27", "pr": 1063, "what": "Climbs at a rope spot too, with a rope that is worn, in a hand or in an open bag" }
       ]
     },
     {
       "buttons": ["l3"], "with": ["", "l1", "l2", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "next-target", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "next-target", "thing": "-", "far": "next-target", "nothing": "next-target" },
-      "hold": { "panel": "panel", "pane": "-", "way": "stop", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "stop", "thing": "-", "far": "stop", "nothing": "stop" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "next-target", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "next-target", "thing": "-", "far": "next-target", "somebody": "-", "nothing": "next-target" },
+      "hold": { "panel": "panel", "pane": "-", "list": "-", "way": "stop", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "stop", "thing": "-", "far": "stop", "somebody": "-", "nothing": "stop" },
       "default": { "gesture": "l3", "press": "action:next", "hold": "action:stop" },
       "why": "Always the fight, so that you can stay on a ladder and fight there while R3 leaves.",
       "history": [
@@ -69,27 +83,51 @@
     },
     {
       "buttons": ["cross"], "with": [""],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "take", "bodies": "-", "fight": "hotkey", "kill": "loot", "monster": "-", "thing": "-", "far": "-", "nothing": "hotkey" },
+      "press": { "panel": "panel", "pane": "-", "list": "attack-name", "way": "-", "items": "take", "bodies": "-", "fight": "hotkey", "kill": "loot", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
       "why": "The loot button. Another one can be chosen in Hotkeys. Right after a fight it heals first if a healing spell is on it and you are hurt.",
       "history": [
         { "date": "2026-12-24", "pr": 789, "what": "Loots kills with a hotkey button" },
-        { "date": "2026-12-25", "pr": 920, "what": "Opens every kill around you, and never costs a hotkey in a fight" }
+        { "date": "2026-12-25", "pr": 920, "what": "Opens every kill around you, and never costs a hotkey in a fight" },
+        { "date": "2026-12-27", "pr": 1038, "what": "Attacks who is chosen in the Battle list" }
       ]
     },
     {
       "buttons": ["circle"], "with": [""],
-      "press": { "panel": "panel", "pane": "close-pane", "way": "-", "items": "close-bodies", "bodies": "-", "fight": "hotkey", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "hotkey" },
+      "press": { "panel": "panel", "pane": "close-pane", "list": "leave-list", "way": "-", "items": "close-bodies", "bodies": "-", "fight": "hotkey", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
       "why": "Circle goes back wherever there is something to go back from.",
       "history": [
         { "date": "2026-12-24", "pr": 789, "what": "Closes the bodies" },
-        { "date": "2026-12-24", "pr": 829, "what": "Closes Skills or Battle right after you opened them" }
+        { "date": "2026-12-24", "pr": 829, "what": "Closes Skills or Battle right after you opened them" },
+        { "date": "2026-12-27", "pr": 1038, "what": "Leaves the Battle list" }
       ]
     },
     {
-      "buttons": ["square", "triangle", "r1", "r2"], "with": [""],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "hotkey" },
+      "buttons": ["square"], "with": [""],
+      "press": { "panel": "panel", "pane": "-", "list": "more-name", "way": "-", "items": "drop-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
+      "hold": "once",
+      "why": "While an item in a body is selected it goes to the floor under you, the whole pile. While you choose somebody in the Battle list it opens the menu of that one. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "history": [
+        { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
+        { "date": "2026-12-27", "pr": 1038, "what": "Opens the menu of who is chosen in the Battle list" },
+        { "date": "2026-12-27", "pr": 1051, "what": "Drops the selected item of a body" }
+      ]
+    },
+    {
+      "buttons": ["triangle"], "with": [""],
+      "press": { "panel": "panel", "pane": "-", "list": "list-tile", "way": "-", "items": "use-item", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
+      "hold": "once",
+      "why": "While an item in a body is selected it is used right there, without taking it first. An item without a use does nothing, so a quick second press never casts a spell. While you choose somebody in the Battle list it leads to the menu of the tile. Otherwise a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
+      "history": [
+        { "date": "2026-11-28", "pr": 427, "what": "Six hotkeys on the pad" },
+        { "date": "2026-12-27", "pr": 1038, "what": "Leads from the Battle list to the menu of the tile" },
+        { "date": "2026-12-27", "pr": 1051, "what": "Uses the selected item in a body" }
+      ]
+    },
+    {
+      "buttons": ["r1", "r2"], "with": [""],
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
       "why": "Always a hotkey, at once. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
       "history": [
@@ -98,16 +136,17 @@
     },
     {
       "buttons": ["cross", "circle", "square", "triangle", "r1", "r2"], "with": ["l1", "l2", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "hotkey" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "hotkey" },
       "hold": "once",
       "why": "Who holds L1 or L2 wants a hotkey: looting never takes these. With \"Repeat while held\" on, a spell goes on while the button is down. An empty one does nothing.",
       "history": [
-        { "date": "2026-11-28", "pr": 427, "what": "Three more sets with L1, L2 and both" }
+        { "date": "2026-11-28", "pr": 427, "what": "Three more sets with L1, L2 and both" },
+        { "date": "2026-12-27", "pr": 1055, "what": "L1 with R1 and R2 zooms the small map, until you choose something else" }
       ]
     },
     {
       "buttons": ["l1", "l2"], "with": ["", "l1", "l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "set" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "set" },
       "hold": "goes on",
       "why": "They only choose the set. A press alone does nothing.",
       "history": [
@@ -117,17 +156,18 @@
     },
     {
       "buttons": ["dpad"], "with": ["", "l1", "l2", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "choose-item", "bodies": "choose-item", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "walk" },
+      "press": { "panel": "panel", "pane": "-", "list": "choose-name", "way": "-", "items": "choose-item", "bodies": "choose-item", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "walk" },
       "hold": "goes on",
-      "why": "Two directions together walk diagonally. While items are selected the left stick still walks.",
+      "why": "Two directions together walk diagonally. While it chooses items or names the left stick still walks.",
       "history": [
         { "date": "2026-12-23", "pr": 745, "what": "Walks diagonally with two directions" },
-        { "date": "2026-12-25", "pr": 920, "what": "Moves over the items of open bodies" }
+        { "date": "2026-12-25", "pr": 920, "what": "Moves over the items of open bodies" },
+        { "date": "2026-12-27", "pr": 1038, "what": "Chooses a name in the Battle list" }
       ]
     },
     {
       "buttons": ["leftStick"], "with": ["", "l1", "l2", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "walk" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "walk" },
       "hold": "goes on",
       "why": "Always walks in four directions, except while L3 is pressed or the right stick walks diagonally.",
       "history": [
@@ -136,7 +176,7 @@
     },
     {
       "buttons": ["rightStick"], "with": ["", "l1"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "turn" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "turn" },
       "hold": "once",
       "default": { "gesture": "stick", "press": "turn", "hold": "" },
       "why": "One turn for each push or new direction. While walking it remembers where to look when you stop.",
@@ -147,7 +187,7 @@
     },
     {
       "buttons": ["rightStick"], "with": ["l2", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "diagonal" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "diagonal" },
       "hold": "goes on",
       "why": "Hold L2 first. A flick is one step.",
       "history": [
@@ -156,8 +196,8 @@
     },
     {
       "buttons": ["create"], "with": [""],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "chat" },
-      "hold": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "phrases" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "chat" },
+      "hold": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "phrases" },
       "default": { "gesture": "create", "press": "action:chat", "hold": "action:quick-chat" },
       "why": "Talking.",
       "history": [
@@ -166,7 +206,7 @@
     },
     {
       "buttons": ["create"], "with": ["l1", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "inventory" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "inventory" },
       "hold": "once",
       "default": { "gesture": "l1Create", "press": "action:inventory", "hold": "" },
       "why": "For controllers without a touchpad.",
@@ -176,7 +216,7 @@
     },
     {
       "buttons": ["create"], "with": ["l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "next-preset" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "next-preset" },
       "hold": "once",
       "default": { "gesture": "l2Create", "press": "action:next-preset", "hold": "" },
       "why": "On every controller, and nothing anybody presses in a fight: a whole preset must not change by accident. With only one preset the game says so.",
@@ -186,8 +226,8 @@
     },
     {
       "buttons": ["touchpad"], "with": ["", "l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "inventory" },
-      "hold": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "map" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "inventory" },
+      "hold": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "map" },
       "default": { "gesture": "touchpad", "press": "action:inventory", "hold": "action:map" },
       "why": "The two largest screens on the largest button. With an item of a body selected, the inventory opens on that item.",
       "history": [
@@ -197,7 +237,7 @@
     },
     {
       "buttons": ["touchpad"], "with": ["l1", "l1+l2"],
-      "press": { "panel": "panel", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "next-preset" },
+      "press": { "panel": "panel", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "next-preset" },
       "hold": "once",
       "default": { "gesture": "l1Touchpad", "press": "action:next-preset", "hold": "" },
       "why": "The second way to the next preset, beside L2 + Create.",
@@ -207,7 +247,7 @@
     },
     {
       "buttons": ["options"], "with": ["", "l1", "l2", "l1+l2"],
-      "press": { "panel": "close-all", "pane": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "nothing": "menu" },
+      "press": { "panel": "close-all", "pane": "-", "list": "-", "way": "-", "items": "-", "bodies": "-", "fight": "-", "kill": "-", "monster": "-", "thing": "-", "far": "-", "somebody": "-", "nothing": "menu" },
       "hold": "once",
       "why": "Always the way to the menu and back to the game.",
       "history": [

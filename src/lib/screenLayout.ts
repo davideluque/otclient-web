@@ -30,6 +30,8 @@ export function saveInterfaceSize(size: InterfaceSize): void {
   try { localStorage.setItem(SIZE_KEY, size); } catch { /* Session only. */ }
 }
 
+/** On window: the page has changed between the view of a TV or computer and that of a phone. It comes after `resize`. */
+export const LAYOUT_EVENT = 'jamera:layout';
 export const isBigScreen = (): boolean => document.documentElement.classList.contains('tv-layout');
 /** A controller in use hides the touch and combat bars, except in a small window (controller.css, tv.css). */
 export const hidesTouchControls = (): boolean => document.documentElement.classList.contains('pad-input')
@@ -38,7 +40,7 @@ export const hidesTouchControls = (): boolean => document.documentElement.classL
 /** Settings → Display → Interface size. The login page offers the same choice. */
 export function interfaceSizeSetting(get: () => InterfaceSize, set: (size: InterfaceSize) => void, visible = hasSizes): Explained<SettingsChoice> {
   return {
-    kind: 'choice', section: 'Display', group: 'UI size', label: 'Interface size', defaultValue: INTERFACE_SIZES.indexOf(DEFAULT_INTERFACE_SIZE),
+    kind: 'choice', section: 'Display', group: 'Size', label: 'Interface size', defaultValue: INTERFACE_SIZES.indexOf(DEFAULT_INTERFACE_SIZE),
     hint: 'Everything on the screen together.',
     visible,
     options: ['Small', 'Medium', 'Large'].map((label, value) => ({ label, value })),

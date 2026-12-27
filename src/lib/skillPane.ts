@@ -43,7 +43,8 @@ function ensureStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .skill-pane {
-      position: fixed; top: 50%; right: calc(12*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px))); transform: translateY(-50%);
+      /* Its places are in ui/phone.css, and below for a big screen. */
+      position: fixed;
       width: calc(190*var(--px)); padding: calc(10*var(--px)) calc(12*var(--px));
       background: var(--gp-surface); color: var(--gp-text);
       border: 1px solid var(--gp-frame); border-radius: calc(4*var(--px));

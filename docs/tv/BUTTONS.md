@@ -12,7 +12,7 @@ PlayStation names; other controllers use the button in the same place. Details a
 | L1, L2, or both + one of these | Hotkey of that set, at once | – |
 | L1 / L2 alone | – | Choose the set |
 | L3 | Next target | Stop attacking |
-| R3 | On a ladder, or in front of one: climb, in a fight too. Elsewhere: attack the nearest monster, again for the next one. Without a monster near: use, open or talk to what is in front of you, or attack one further away when there is nothing | Everything you can do on that tile. Next to a monster only this opens a closed door, and that comes first there |
+| R3 | On a ladder, or in front of one: climb, in a fight too, and with a rope at a rope spot as well. Elsewhere: attack the nearest monster, again for the next one. Without a monster near: use, open or talk to what is in front of you, or attack one further away when there is nothing | Battle list: choose with the D-pad, ✕ attacks, △ opens everything you can do on that tile. With nobody around that menu opens at once. Next to a monster only this menu opens a closed door, and that comes first there |
 | Touchpad | Inventory | Large map |
 | L2 + Create, or L1 + touchpad | Next preset of hotkeys | – |
 | Create | Chat | Quick phrases |
@@ -22,11 +22,12 @@ PlayStation names; other controllers use the button in the same place. Details a
 | Right stick | Turn | – |
 | L2 + right stick | One diagonal step | Walk diagonally |
 
-Two things change while you play:
+Three things change while you play:
 
 | When | Button | Tap | Hold |
 |---|---|---|---|
 | Your kill lies next to you and no fight goes on (the button says **Loot**) | ✕ | Open your kills around you | – |
+| R3 was held and the battle list has the D-pad | ✕ □ △ ○ | Attack, more, this tile, back. Their hotkeys are dim, and R3 attacks nobody | ✕: attack a player who did nothing to you |
 | You have just opened Skills or Battle | ○ | Close it again | – |
 
 ## Bodies are open and an item is selected (gold border)
@@ -34,11 +35,13 @@ Two things change while you play:
 | Button | Tap | Hold |
 |---|---|---|
 | ✕ (the button says **Take**) | Take the item, the whole pile | – |
+| △ (the button says **Use**, **Eat** or **Open**) | Use it right there | – |
+| □ (the button says **Drop**) | Drop it on the floor under you, the whole pile | – |
 | ○ (the button says **Close**) | Close the bodies | – |
 | D-pad | Choose the item | Keep going |
 | Touchpad | Inventory, on this item | – |
 
-Everything else works as always: walking with the left stick, turning, targeting, and every other hotkey. An attack makes ✕, ○ and the D-pad normal again at once; a press on the D-pad goes back to the items. ✕ can be another button: **Hotkeys → Loot button**.
+Everything else works as always: walking with the left stick, turning, targeting, and every other hotkey. An attack makes ✕, ○, △, □ and the D-pad normal again at once; a press on the D-pad goes back to the items. ✕ can be another button: **Hotkeys → Loot button**.
 
 ## Inventory
 

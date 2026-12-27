@@ -1,0 +1,58 @@
+import { FIRST_SPELLS } from '../spells';
+import { firstBindings, hasOwnBindings, hasPresets, VOCATION_LEVEL } from './bindings';
+import { hotkeyName } from './hotkeyArt';
+import { loadVocation, type HotkeyOwner } from './hotkeyOwner';
+import { createPresets } from './presets';
+
+/** The hotkeys of the character in the game: one place for the controller, the keys, the mouse and a finger. */
+function createCharacterHotkeys() {
+  const words: string[] = [], repeat: boolean[] = [];
+  const presets = createPresets(words, repeat);
+  let owner: HotkeyOwner | null = null;
+  /** In this session: a beginner was seen, and the first spells of the vocation were given. Holds also where nothing can be saved. */
+  let levelSeen = false, learned = false;
+  /** Whether this character still has to get the first spells of its vocation. */
+  const waits = (): boolean => !learned && !!owner && (owner.level() ?? 0) >= VOCATION_LEVEL && (presets.beginner || !hasOwnBindings(owner.id));
+  function learn(): string | null {
+    const vocation = loadVocation(owner);
+    if (!FIRST_SPELLS || !vocation || vocation === 'none') return null;
+    // Another tab can have changed them, or done this already.
+    if (hasPresets(owner!.id)) {
+      presets.load(owner!.id);
+      if (!presets.beginner) return null;
+    }
+    learned = true;
+    const before = firstBindings(FIRST_SPELLS.none);
+    // One that never had hotkeys gets them as if it had begun here.
+    if (!presets.beginner) words.splice(0, words.length, ...before);
+    const names = presets.learn(before, firstBindings(FIRST_SPELLS[vocation])).map(hotkeyName);
+    return names.length ? 'New hotkeys: ' + names.join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : null;
+  }
+  return {
+    /** The ones in use, and with which of them the game repeats. The arrays stay the same ones. */
+    words, repeat, presets,
+    get owner() { return owner; },
+    enter(who: HotkeyOwner | null): void {
+      owner = who;
+      levelSeen = learned = false;
+      presets.load(who?.id);
+    },
+    /**
+     * The first hotkeys (#909, #965): a beginner gets the two spells everybody can cast, and from level 8 on those of
+     * the vocation, once it is known. Nobody is asked for it: until then nothing changes. Returns what to tell the player.
+     */
+    level(level: number): string | null {
+      if (!owner || !FIRST_SPELLS) return null;
+      if (level >= VOCATION_LEVEL) return waits() ? learn() : null;
+      if (levelSeen || hasOwnBindings(owner.id)) return null;
+      levelSeen = true;
+      words.splice(0, words.length, ...firstBindings(FIRST_SPELLS.none));
+      presets.begin();
+      return null;
+    },
+    /** The vocation has just become known. */
+    vocationChosen: (): string | null => waits() ? learn() : null,
+  };
+}
+
+export const characterHotkeys = createCharacterHotkeys();

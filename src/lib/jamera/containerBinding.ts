@@ -2,7 +2,8 @@ import { carriedItemMenu, takeIntoBackpack, type CarriedItemOptions, type Carrie
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
-import { containerSlotPosition, inventorySlotPosition } from '../net/common/virtualPosition';
+import { containerSlotPosition } from '../net/common/virtualPosition';
+import { carriedThings } from './carriedThings';
 import { createItemMoves, type ItemMoves } from './itemMoves';
 import { ContainerManager, windowNames, type OpenContainer } from '../containers';
 import { closeLeftoverContainers } from '../leftoverContainers';
@@ -23,6 +24,8 @@ export interface ContainerBindingHandle {
   bags(inside?: number): ReturnType<NonNullable<CarriedPlace['bags']>>;
   /** Moves a thing out of an open bag or off the player, after everything that is still under way. */
   move: ItemMoves['move'];
+  /** Uses such a thing at once, or after the moves that are under way. */
+  use: ItemMoves['use'];
   /** What the player wears has changed. */
   followMoves(): void;
   /** The server refused something, perhaps what was being taken: nothing more is taken by itself. */
@@ -74,7 +77,7 @@ export function bindContainers(
   const manager = new ContainerManager();
 
   let pane: ContainerPaneHandle | null = null;
-  let unsubscribe: (() => void) | null = null;
+  let unsubscribe: (() => void) | null = null, stopKept: (() => void) | null = null;
   let elsewhere: ReadonlySet<number> = new Set();
   const drawn = () => manager.shown.filter(container => !elsewhere.has(container.id));
   const drawPane = () => pane?.update(drawn());
@@ -103,12 +106,12 @@ export function bindContainers(
   /** Neither closed, on its way out, nor another bag under the same number. */
   const isOpen = (window: OpenContainer): boolean =>
     manager.get(window.id) === window && !manager.isClosing(window.id) && !((replaced.get(window) ?? 0) > performance.now());
-  const moves = createItemMoves(item => {
-    const window = manager.list.find(one => isOpen(one) && one.items.includes(item));
-    if (window) return itemFrom(window.id, window.items.indexOf(item), item);
-    for (const [slot, one] of opts.worn?.() ?? []) if (one === item) return { position: inventorySlotPosition(slot), thingId: item.id, stackPos: slot };
-    return null;
-  }, () => opts.onLost?.());
+  /** Where a thing lies in one of these windows or on the player. */
+  const placeIn = (windows: OpenContainer[], item: Readonly<MapTileItem>) =>
+    carriedThings({ list: windows, kept: undefined }, opts.worn?.() ?? new Map()).find(thing => thing.item === item)?.from ?? null;
+  /** With the quiver that stays open in the background. */
+  const allWindows = () => [...new Set([...manager.list, ...manager.kept ? [manager.kept] : []])];
+  const moves = createItemMoves(item => placeIn(allWindows().filter(isOpen), item), item => placeIn(allWindows(), item) !== null, () => opts.onLost?.());
   const isBody = (id: number) => opts.isBody?.(manager.get(id)?.itemId ?? 0) ?? null;
   const bags = (inside?: number) => {
     const names = windowNames(drawn());
@@ -122,7 +125,7 @@ export function bindContainers(
     closeSheet();
     sheet = showActionSheet({ ...carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
       toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
-      move: send => { moves.move(item, send); },
+      move: send => moves.move(item, send), use: run => moves.use(item, run),
       windowId: () => willBeReplaced(cid), isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
       bags: () => bags(cid), show,
     }), parent, mouse, finger });
@@ -152,6 +155,7 @@ export function bindContainers(
       closeSheet();
       moves.follow();
     });
+    stopKept = manager.subscribeKept(moves.follow);
   }
 
   dispatcher.on(op.ContainerOpen, (p) => {
@@ -177,6 +181,7 @@ export function bindContainers(
   return {
     manager, bags,
     move: moves.move,
+    use: moves.use,
     followMoves: moves.follow,
     refused() { moves.stop(); replaced = new WeakMap(); },
     closeLeftovers() {
@@ -200,6 +205,7 @@ export function bindContainers(
       // The handle exposes `manager` — dropping the subscription keeps a
       // retained manager from pinning the destroyed pane's DOM.
       unsubscribe?.();
+      stopKept?.();
       closeSheet();
       pane?.destroy();
       manager.clear();

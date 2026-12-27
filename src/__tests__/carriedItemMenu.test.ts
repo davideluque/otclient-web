@@ -71,6 +71,16 @@ it('uses a potion on the player in one step, and still aims it with "Use with…
   expect(t.armUseWith).toHaveBeenCalledExactlyOnceWith({ position, thingId: POTION, stackPos: 2 });
 });
 
+it('uses, aims, trades and turns it from where it lies when its turn comes', () => {
+  const turn: Parameters<NonNullable<CarriedPlace['use']>>[0][] = [], armTrade = vi.fn(), now = { position: slot(65), thingId: POTION, stackPos: 0 };
+  const t = setup(POTION, 1, { armTrade, isRotatable: () => true, useVerb: () => 'Use' }, { use: run => { turn.push(run); } });
+  const calls = () => [t.useOnSelf, t.armUseWith, armTrade].map(call => call.mock.calls);
+  for (const label of ['Use on yourself', 'Use with…', 'Trade with…', 'Rotate']) t.choose(label);
+  expect([...calls(), t.sent]).toEqual([[], [], [], []]);
+  for (const run of turn) run(now);
+  expect([...calls(), t.sent]).toEqual([[[now]], [[now]], [[now]], [['rotate', now.position, POTION, 0]]]);
+});
+
 it('never offers an attack rune, a tool or an item without a name on the player, wherever it lies', () => {
   for (const id of [RUNE, ROPE, UNNAMED]) {
     for (const place of [{}, { isWorn: undefined, playerPosition: undefined }]) {

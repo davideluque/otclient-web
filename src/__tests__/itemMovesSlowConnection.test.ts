@@ -27,19 +27,24 @@ function numbers(seed: number): () => number {
  * Piles of the same gold, each of another size: the server knows a wrong one only by its size. It moves what lies in the place
  * that it is told, and says so in two packets, like a real one: first what left, then what came.
  */
-function play(seed: number) {
-  const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), random = numbers(seed);
+function start(random = () => 0) {
+  const protocol = new GameProtocol(), dispatcher = new PacketDispatcher(), onLost = vi.fn(), used: number[] = [];
   const body = [40, 41, 42, 43, 44, 45], pack = [50, 51, 52], floor: number[] = [], wrong: string[] = [];
-  let packets = 0;
+  let packets = 0, bodyOpen = true;
   const later = (run: () => void) => { setTimeout(run, DELAY_MS); };
   const tell = (...bytes: number[]) => later(() => dispatcher.dispatch(new InputPacket(new Uint8Array(bytes).buffer)));
   const client = {
     getProtocol: () => protocol, getDispatcher: () => dispatcher,
     send: (packet: OutputPacket) => {
       const p = [...packet.toUint8Array()];
-      if (p[0] !== 0x78) throw new Error('only moves here');
+      if (![0x78, 0x82, 0x87, 0x88].includes(p[0])) throw new Error('unknown here');
       packets++;
       later(() => {
+        if (p[0] === 0x87) { bodyOpen = false; tell(0x6f, p[1]); return; }
+        // Up from the body: another bag comes under its number, with one pile in it.
+        if (p[0] === 0x88) { bodyOpen = false; tell(0x6e, p[1], BAG & 255, BAG >> 8, 1, 0, 65, 20, 0, 1, GOLD & 255, GOLD >> 8, 99); return; }
+        if (!(p[3] & 0x0f) && !bodyOpen) { wrong.push('something from the body that is closed'); return; }
+        if (p[0] === 0x82) { used.push((p[3] & 0x0f ? pack : body)[p[5]]); return; }
         const window = p[3] & 0x0f, slot = p[5], list = window ? pack : body, amount = p[14], there = list[slot];
         if (there !== amount) { wrong.push(`${amount} meant, ${there} in place ${slot} of window ${window}`); return; }
         list.splice(slot, 1);
@@ -48,10 +53,20 @@ function play(seed: number) {
       });
     },
   } as unknown as GameClient;
-  const { manager } = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }) });
-  manager.open({ containerId: 0, containerItemId: BODY, name: 'Dead Rat', capacity: 20, hasParent: false, items: body.map(count => ({ id: GOLD, count })) });
+  const { manager } = bindContainers(client, document.body, { isBody: id => id === BODY, playerPosition: () => ({ x: 1, y: 2, z: 7 }), onLost });
+  manager.open({ containerId: 0, containerItemId: BODY, name: 'Dead Rat', capacity: 20, hasParent: true, items: body.map(count => ({ id: GOLD, count })) });
   manager.open({ containerId: 1, containerItemId: BAG, name: 'Bag', capacity: 20, hasParent: false, items: pack.map(count => ({ id: GOLD, count })) });
   const at = { bubbles: true, pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 10, clientY: 10 };
+  const press = (el: Element | null | undefined) => {
+    if (!el) throw new Error('nothing to press');
+    el.dispatchEvent(new PointerEvent('pointerdown', at));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+  };
+  /** Opens the menu of the pile of this size in the bag, and chooses in it. */
+  const choose = (size: number, label: string) => {
+    press(document.querySelectorAll('[data-container-id="1"] .cell.filled')[manager.get(1)!.items.findIndex(item => item.count === size)]);
+    press([...document.querySelectorAll('button')].find(button => button.textContent === label));
+  };
   const tap = (window: number) => {
     const cells = document.querySelectorAll<HTMLElement>(`[data-container-id="${window}"] .cell.filled`);
     const place = Math.floor(random() * cells.length);
@@ -60,6 +75,12 @@ function play(seed: number) {
     // The finger lifts from what is drawn there by then.
     document.querySelectorAll(`[data-container-id="${window}"] .cell.filled`)[place]?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   };
+  const seen = (id: number) => manager.get(id)!.items.map(item => item.count);
+  return { wrong, body, pack, floor, used, onLost, tap, press, choose, seen, packets: () => packets };
+}
+
+function play(seed: number) {
+  const random = numbers(seed), game = start(random), { tap } = game;
   for (let i = 0; i < 40; i++) {
     if (random() < 0.7) tap(0);
     else {
@@ -69,8 +90,7 @@ function play(seed: number) {
     vi.advanceTimersByTime(random() * 120);
   }
   vi.advanceTimersByTime(30_000);
-  const seen = (id: number) => manager.get(id)!.items.map(item => item.count);
-  return { wrong, packets, body, pack, floor, seen };
+  return { ...game, packets: game.packets() };
 }
 
 it('moves what was meant, once, with quick taps and 150 ms each way', () => {
@@ -82,4 +102,35 @@ it('moves what was meant, once, with quick taps and 150 ms each way', () => {
     expect([seen(0), seen(1)]).toEqual([body, pack]);
     document.body.replaceChildren();
   }
+});
+
+it.each(['Close', 'Up'])('drops the pile that was meant, or none, when the body goes away meanwhile (%s)', how => {
+  for (const wait of [0, 100, 200, 310]) {
+    const { wrong, floor, body, pack, tap, press, choose, onLost } = start();
+    tap(0);
+    choose(51, 'Drop');
+    vi.advanceTimersByTime(wait);
+    press(document.querySelector(`[data-container-id="0"] [aria-label="${how}"]`));
+    vi.advanceTimersByTime(20_000);
+    expect({ wait, wrong, floor, body, pack }).toEqual({ wait, wrong: [], floor: [51], body: [41, 42, 43, 44, 45], pack: [40, 50, 52] });
+    expect(onLost).not.toHaveBeenCalled();
+    document.body.replaceChildren();
+  }
+});
+
+it('uses the pile that was meant: at once, after the move under way, or not at all when it is gone', () => {
+  const { used, packets, tap, choose, onLost } = start();
+  choose(51, 'Use');
+  expect(packets()).toBe(1);
+  vi.advanceTimersByTime(1000);
+  tap(0); // It comes first in the bag, and the others move on.
+  choose(51, 'Use');
+  expect(packets()).toBe(2);
+  vi.advanceTimersByTime(1000);
+  expect(used).toEqual([51, 51]);
+  choose(51, 'Drop');
+  choose(51, 'Use');
+  vi.advanceTimersByTime(1000);
+  expect(used).toEqual([51, 51]);
+  expect(onLost).toHaveBeenCalledOnce();
 });

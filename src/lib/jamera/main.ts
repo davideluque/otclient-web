@@ -606,6 +606,7 @@ const login = mountLoginScreen(root, {
       ...itemMenu,
       bags: () => teardownContainers?.bags() ?? [],
       move: (item, send) => teardownContainers?.move(item, send),
+      use: (item, run) => teardownContainers?.use(item, run),
       nextContainerId: (wornBackpack, itemId) => {
         const manager = teardownContainers?.manager;
         return !manager || manager.showKept(itemId) !== null ? null : manager.nextFreeId(false, wornBackpack || quiver?.isQuiver(itemId));

@@ -24,13 +24,15 @@ export interface CarriedItemOptions extends Partial<ItemKinds> {
 export interface CarriedPlace {
   /** Sends a move when its turn comes, from where the thing lies then. Without it the move goes at once. */
   move?(send: SendMove): void;
+  /** The same for a use of it, also one that then waits for a target. */
+  use?(run: (from: ThingRef) => void): void;
   /** The label of the move into the worn backpack, or null where it already is. */
   toBackpack: string | null;
   /** The number of the window a bag opens in, asked for only when the player opens it. */
   windowId(): number | null;
   /** Whether something is worn in a slot; absent for what is worn already. */
   isWorn?(slot: number): boolean;
-  /** The tile under the player, read when Drop is selected. */
+  /** The tile under the player, read when the thing goes: a Drop that had to wait lands where they stand then. */
   playerPosition?(): WirePosition;
   /** The open bags it can go to, asked for when the menu opens. `here`: it lies in this one. `open`: its window is still that bag's. */
   bags?(): readonly { id: number; name: string; here: boolean; open(): boolean }[];
@@ -74,7 +76,7 @@ export function carriedItemMenu(
     isContainer: () => false, needsTarget: () => false, useVerb: () => null, wornIn: () => null, nameOf: () => null, ...opts,
   };
   const send = sendOf(client);
-  const move = place.move ?? (sendNow => { sendNow(from); });
+  const move = place.move ?? (sendNow => { sendNow(from); }), use = place.use ?? (run => { run(from); });
   /** `to` is asked when the move goes out; null: that place is gone. */
   const moveTo = (to: () => WirePosition | null, amount = count) => move(now => {
     const there = to();
@@ -83,10 +85,10 @@ export function carriedItemMenu(
   const intoBag = (bag: { id: number; open(): boolean }) => () => bag.open() ? containerSlotPosition(bag.id, ANY_SLOT) : null;
 
   const run = {
-    use: () => openCarried(client, from, kinds.isContainer(id) ? place.windowId : () => 0),
-    itself: () => send(actions.buildUseItemWith(position, id, stackPos, position, id, stackPos)),
-    self: useOnSelf && (() => useOnSelf(from)),
-    with: armUseWith && (() => armUseWith(from)),
+    use: () => use(now => openCarried(client, now, kinds.isContainer(id) ? place.windowId : () => 0)),
+    itself: () => use(now => { send(actions.buildUseItemWith(now.position, id, now.stackPos, now.position, id, now.stackPos)); }),
+    self: useOnSelf && (() => use(useOnSelf)),
+    with: armUseWith && (() => use(armUseWith)),
   };
   const uses: ActionSheetAction[] = [], rare: ActionSheetAction[] = [];
   for (const { label, how } of itemUses(kinds, id, actions.useOnItself?.(id, count) ?? null)) {
@@ -124,8 +126,8 @@ export function carriedItemMenu(
       ],
     });
   } });
-  if (armTrade) list.push({ label: 'Trade with…', onSelect: () => armTrade(from) });
-  if (opts.isRotatable?.(id)) list.push({ label: 'Rotate', onSelect: () => send(actions.buildRotateItem(position, id, stackPos)) });
+  if (armTrade) list.push({ label: 'Trade with…', onSelect: () => use(armTrade) });
+  if (opts.isRotatable?.(id)) list.push({ label: 'Rotate', onSelect: () => use(now => { send(actions.buildRotateItem(now.position, id, now.stackPos)); }) });
   // The "You see …" answer stands in the middle of the game.
   list.push({ label: 'Look', onSelect: () => send(actions.buildLookAt(position, id, stackPos)) });
   return { title: itemTitle(kinds, id), actions: list };

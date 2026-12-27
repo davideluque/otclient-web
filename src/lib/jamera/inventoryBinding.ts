@@ -35,6 +35,8 @@ export interface InventoryBindingOptions extends InventoryPaneOptions, CarriedIt
   nextContainerId?: (wornBackpack: boolean, itemId: number) => number | null;
   /** Moves a worn thing when its turn comes. */
   move?: ItemMoves['move'];
+  /** The same for a use of it. */
+  use?: ItemMoves['use'];
   /** The open bags a worn thing can go to. */
   bags?: CarriedPlace['bags'];
 }
@@ -71,10 +73,10 @@ export function bindInventory(
   const windowId = (wireSlot: number, itemId: number) => () => nextContainerId(wireSlot === PLAYER_BACKPACK_SLOT, itemId);
   const openMenu = (wireSlot: number, itemId: number, count: number | undefined, press: Press | null): void => {
     selectedSlot = wireSlot;
-    const item = items.get(wireSlot), { move } = opts, mouse = press?.by === 'mouse' ? press : undefined;
+    const item = items.get(wireSlot), { move, use } = opts, mouse = press?.by === 'mouse' ? press : undefined;
     const show = (menu: CarriedMenu): void => { sheet = showActionSheet({ ...menu, parent, mouse }); };
     show(carriedItemMenu(client, opts, worn(wireSlot, itemId), itemAmount({ id: itemId, count }), {
-      ...move && item ? { move: send => { move(item, send); } } : {},
+      ...move && item ? { move: send => move(item, send) } : {}, ...use && item ? { use: run => use(item, run) } : {},
       toBackpack: 'Unequip → backpack', windowId: windowId(wireSlot, itemId), bags: opts.bags, show,
     }));
   };

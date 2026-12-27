@@ -188,7 +188,7 @@ export function openBindings(words: string[], change: () => void, { repeatSlots,
     clear();
     const target = selectedGesture, slot = chosen.set * slotButtons.length + chosen.slot;
     const title = () => {
-      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : 'Hotkey for ' + (touch ? touchPlace(chosen.set * slotButtons.length + chosen.slot) : slotCombo(chosen.set, chosen.slot));
+      panel.heading.textContent = target ? gestureLabel(target.name) + ' · ' + target.edge : touch ? touchPlace(chosen.set * slotButtons.length + chosen.slot) : 'Hotkey for ' + slotCombo(chosen.set, chosen.slot);
     };
     view = title;
     title();

@@ -151,6 +151,7 @@ export function createLetters(host: LettersHost) {
     /** For the entry in the menu. */
     mark: () => { const count = box.unread(); return { picture: pictureUrl(count ? 'sealed-letter' : 'open-letter'), count }; },
     again: box.again,
+    kept: box.kept,
     destroy(): void { this.leave(); window.removeEventListener('storage', otherTab); },
   };
 }

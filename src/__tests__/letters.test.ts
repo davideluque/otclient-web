@@ -32,6 +32,48 @@ function game(way: Way = 'keys', buttons = all) {
   };
 }
 
+describe('letters kept with the character', () => {
+  /** What one browser gives the other through the server. */
+  const over = (from: ReturnType<typeof createLetterBox>, to: ReturnType<typeof createLetterBox>) => to.kept.write(from.kept.read());
+  const browser = () => { localStorage.clear(); return createLetterBox(); };
+
+  it('are read on every device once they were read on one', () => {
+    const phone = browser(), tv = browser();
+    expect(phone.kept.read()).toEqual({ letters: '' });
+    phone.read(letter('welcome'), 'touch'); phone.arrived(letter('attack'));
+    tv.read(letter('attack'), 'pad'); tv.arrived(letter('loot'));
+    over(phone, tv); over(tv, phone);
+    for (const box of [phone, tv]) {
+      expect(['welcome', 'attack', 'loot'].map(id => box.isRead(letter(id)))).toEqual([true, true, false]);
+      expect(box.unread()).toBe(1);
+    }
+    // Then the two agree, and nothing goes back and forth.
+    const text = tv.kept.read();
+    over(phone, tv);
+    expect(tv.kept.read()).toEqual(text);
+  });
+
+  it('stay unread everywhere after "show them again"', () => {
+    vi.useFakeTimers();
+    const phone = browser(), tv = browser();
+    phone.read(letter('welcome'), 'touch');
+    over(phone, tv);
+    vi.advanceTimersByTime(1000);
+    tv.again();
+    over(phone, tv);
+    expect(tv.isRead(letter('welcome'))).toBe(false);
+    over(tv, phone);
+    expect(phone.isRead(letter('welcome'))).toBe(false);
+  });
+
+  it('leaves what is here when the server has nonsense', () => {
+    const box = browser();
+    box.read(letter('welcome'), 'keys');
+    for (const letters of ['', '{', '[null, 3]', '{"a":1}']) box.kept.write({ letters });
+    expect(box.isRead(letter('welcome'))).toBe(true);
+  });
+});
+
 describe('when a letter comes', () => {
   it('is the first quiet moment, and two minutes after the last one', () => {
     const play = game();

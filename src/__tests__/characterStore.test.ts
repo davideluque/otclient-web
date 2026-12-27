@@ -81,6 +81,19 @@ it('shows what the server has, also on a device that has something else', () => 
   expect(server.puts).toEqual([]);
 });
 
+it('joins the two copies where neither may be lost, and gives the server both', () => {
+  server.parts.set('a', { number: 1_790_000_000_000, text: 'x' });
+  const mine = { a: 'x y' }, store = createCharacterStore({
+    protocol, id: 'two', inWorld: () => true, send: packet => server.hear(packet), onVocation() {}, notice() {}, onFood() {},
+    parts: [{ joins: true, read: () => ({ ...mine }), write({ a }) { mine.a = [...new Set([...mine.a.split(' '), ...a.split(' ')])].join(' '); } }],
+  });
+  open.push(store);
+  server.to = store;
+  vi.advanceTimersByTime(10_000);
+  expect(mine.a).toBe('x y');
+  expect(server.puts).toEqual(['put a 1790000000000 x y']);
+});
+
 it('gives the server what only the browser has', () => {
   login({ a: 'mine', b: '' });
   vi.advanceTimersByTime(10_000);

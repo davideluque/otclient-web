@@ -564,6 +564,7 @@ const login = mountLoginScreen(root, {
       vocation: tellLevel,
       food: seconds => teardownStatus?.food(seconds),
       fight: teardownCombatModes.kept,
+      letters: letters.kept,
     });
     touchHotkeys?.destroy();
     touchHotkeys = bindTouchHotkeys({

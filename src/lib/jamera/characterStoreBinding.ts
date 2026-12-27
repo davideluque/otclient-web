@@ -17,6 +17,8 @@ export interface CharacterStoreHost {
   food(seconds: number): void;
   /** The fighting style, which lives where it is used. */
   fight?: KeptParts | null;
+  /** Which letters were read. */
+  letters?: KeptParts;
 }
 
 /** Null on a server that keeps nothing: there the browser's copy is all there is. */
@@ -28,7 +30,7 @@ export function bindCharacterStore(client: GameClient, world: Pick<GameWorld, 'p
     protocol, id: owner.id,
     send: packet => { if (client.getState() === 'in_game') client.send(packet, false); },
     inWorld: () => client.getState() === 'in_game' && world.playerCreatureId !== 0,
-    parts: [keptHotkeys(owner.id, host.changed), keptPhrases(owner.id), keptMarkers(owner.id), ...host.fight ? [host.fight] : []],
+    parts: [keptHotkeys(owner.id, host.changed), keptPhrases(owner.id), keptMarkers(owner.id), ...[host.fight, host.letters].flatMap(part => part ?? [])],
     onVocation: vocation => { tellVocation(owner, vocation); host.vocation(); },
     onFood: host.food,
     notice: text => showPopup(text, { ms: 8000 }),

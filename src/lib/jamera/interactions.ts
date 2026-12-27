@@ -259,37 +259,40 @@ export function bindInteractions(
     };
   }
 
+  /** What an item is used on: the newest loose item, else a creature, else the last of what is fixed there. Servers go by the place. */
+  function useWithTarget(position: WirePosition): ThingRef | null {
+    const tile = world.getTile(position.x, position.y, position.z);
+    const stackPos = tile ? world.topDownItemStackPos(tile) : null;
+    const thing = stackPos === null ? undefined : tile!.things[stackPos];
+    return thing?.kind === 'item' ? { position, thingId: thing.item.id, stackPos: stackPos! } : topStackThingAtTile(position);
+  }
+
+  /**
+   * The item that lies on top: the newest of those lying loose, which the server lists first,
+   * else the last of what is fixed there.
+   */
   function topStackItemAtTile(
     position: WirePosition,
     accept?: (itemId: number) => boolean,
   ): ThingRef | null {
-    const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile || tile.items.length === 0) return null;
-
-    for (let stackPos = tile.things.length - 1; stackPos >= 0; stackPos--) {
-      const thing = tile.things[stackPos];
-      if (thing.kind === 'item' && (!accept || accept(thing.item.id))) {
-        return { position, thingId: thing.item.id, stackPos };
-      }
+    const things = world.getTile(position.x, position.y, position.z)?.things ?? [];
+    let fixed: ThingRef | null = null;
+    for (const [stackPos, thing] of things.entries()) {
+      if (thing.kind !== 'item' || accept && !accept(thing.item.id)) continue;
+      const found = { position, thingId: thing.item.id, stackPos };
+      if (orderOf(thing.item.id) >= 4) return found;
+      fixed = found;
     }
-    return null;
+    return fixed;
   }
 
-  function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number }) | null {
+  /** The newest loose thing there: servers move only that one, whatever place is sent. Null when it cannot be moved. */
+  function topMoveableItemAtTile(position: WirePosition): (ThingRef & { count: number; item: Readonly<MapTileItem> }) | null {
     const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile || !opts.moveableIds) return null;
-    for (let stackPos = tile.things.length - 1; stackPos >= 0; stackPos--) {
-      const thing = tile.things[stackPos];
-      if (thing.kind === 'item' && opts.moveableIds.has(thing.item.id)) {
-        return {
-          position,
-          thingId: thing.item.id,
-          stackPos,
-          count: thing.item.count ?? 1,
-        };
-      }
-    }
-    return null;
+    const stackPos = tile ? world.topDownItemStackPos(tile) : null;
+    const thing = stackPos === null ? undefined : tile!.things[stackPos];
+    if (thing?.kind !== 'item' || !opts.moveableIds?.has(thing.item.id)) return null;
+    return { position, thingId: thing.item.id, stackPos: stackPos!, count: thing.item.count ?? 1, item: thing.item };
   }
 
   function isContainerItem(id: number): boolean {
@@ -349,7 +352,18 @@ export function bindInteractions(
   }
 
   function useItemAtTile(position: WirePosition, accept?: (id: number) => boolean): boolean {
-    return sendUseItem(topStackItemAtTile(position, accept));
+    const tile = world.getTile(position.x, position.y, position.z);
+    if (!tile) return false;
+    if (protocol.actions.usesSentStack) {
+      // Leaving wins on every input. A body on the way up or down is in the menu of the tile.
+      const climb = climbStackPos(tile), way = tile.things[climb];
+      return sendUseItem(way?.kind === 'item' ? { position, thingId: way.item.id, stackPos: climb } : topStackItemAtTile(position, accept));
+    }
+    // Here the server picks the item itself, and refuses the use when another one is named.
+    const picked = world.groundUseStackPos(tile, hasServerAction);
+    const thing = picked === null ? undefined : tile.things[picked];
+    if (thing?.kind !== 'item' || accept && !accept(thing.item.id)) return false;
+    return sendUseItem({ position, thingId: thing.item.id, stackPos: picked! });
   }
 
   function sendUseItem(target: ThingRef | null, onContainer?: (id:number,itemId:number) => void): boolean {
@@ -606,16 +620,7 @@ export function bindInteractions(
     return true;
   }
 
-  function pickupItem(position: WirePosition): (ThingRef & {count: number; item: Readonly<MapTileItem>}) | null {
-    if (!opts.moveableIds || !isWithinReach(position)) return null;
-    const tile = world.getTile(position.x, position.y, position.z);
-    if (!tile) return null;
-    const stackPos = world.topDownItemStackPos(tile);
-    if (stackPos === null) return null;
-    const thing = tile.things[stackPos];
-    if (thing.kind !== 'item' || !opts.moveableIds.has(thing.item.id)) return null;
-    return {position, thingId: thing.item.id, stackPos, count: thing.item.count ?? 1, item: thing.item};
-  }
+  const pickupItem = (position: WirePosition) => isWithinReach(position) ? topMoveableItemAtTile(position) : null;
 
   function describeTile(position: WirePosition): TileActions {
     const useable = directUseItem(position);
@@ -751,10 +756,11 @@ export function bindInteractions(
       // OTB useables (doors, corpses, levers) keep use-in-place; a
       // ForceUse travel item out of reach walks toward it first — the
       // next tap on it climbs.
-      if (tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
+      const tile = world.getTile(pointed.x, pointed.y, pointed.z);
+      const climbs = !!tile && climbStackPos(tile) >= 0;
+      if (!climbs && tileHasItem(pointed, (id) => opts.useableIds?.has(id) ?? false)
         || isWithinReach(pointed)) {
-        showTapFeedback(clientX, clientY, 'use');
-        useItemAtTile(pointed, isTapUseable);
+        if (useItemAtTile(pointed, isTapUseable)) showTapFeedback(clientX, clientY, 'use');
         return;
       }
       showTapFeedback(clientX, clientY, 'walk');
@@ -882,7 +888,7 @@ export function bindInteractions(
   }
 
   function useWithTile(position: WirePosition): boolean {
-    return consumeUseWith(topStackThingAtTile(position));
+    return consumeUseWith(useWithTarget(position));
   }
 
   function useWithAtPointer(clientX: number, clientY: number): void {

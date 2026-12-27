@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameWorld } from '../lib/GameWorld';
 import type { InteractionsHandle, TileActions } from '../lib/jamera/interactions';
-import { openTileMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
+import { creatureMenu, openCreatureMenu, openTileMenu, type TileMenuHost } from '../lib/jamera/tileMenu';
 import type { PartyHost } from '../lib/partyActions';
 
 afterEach(() => document.body.replaceChildren());
@@ -28,7 +28,7 @@ function setup(tile: Partial<TileActions>, by: 'finger' | 'mouse' = 'finger') {
   const host: TileMenuHost = { world, interactions: interactions as unknown as InteractionsHandle, combat, isMonster: id => id === RAT, party: party as unknown as PartyHost };
   const sheet = openTileMenu(host, at, { by, x: 1, y: 1 }, id => id === 8 ? 'dead rat' : null);
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('.action-sheet .gp-list button')];
-  return { sheet, now, interactions, combat, party, creature, item, title: document.querySelector('.action-sheet .title')?.textContent,
+  return { host, sheet, now, interactions, combat, party, creature, item, title: document.querySelector('.action-sheet .title')?.textContent,
     labels: buttons.map(button => button.textContent), choose: (label: string) => buttons.find(button => button.textContent === label)!.click() };
 }
 
@@ -63,6 +63,35 @@ it('attacks only monsters; players get Follow and party', () => {
   expect(friend.labels).toEqual(['Follow', 'Invite to party', 'Look']);
   friend.choose('Invite to party');
   expect(friend.party.send).toHaveBeenCalledWith(['invite', FRIEND]);
+  // An attack on a player is never offered here.
+  expect(friend.labels.join()).not.toContain('ttack');
+});
+
+it('gives a player and an NPC what goes with people, also from their tile', () => {
+  const { host, creature } = setup({ creatureId: FRIEND, canLook: true });
+  document.body.replaceChildren();
+  const people = { isNpc: (id: number) => id === SAM, isPlayer: (id: number) => id === FRIEND, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
+  const labels = (id: number) => creatureMenu({ ...host, people }, id)!.actions.map(action => action.label);
+  expect(labels(FRIEND)).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Look']);
+  expect(labels(SAM)).toEqual(['Talk', 'Follow', 'Look']);
+  expect(labels(RAT)).toEqual(['Attack', 'Follow', 'Look']);
+  // The tile has the same entries, with its own Look last.
+  const tile = openTileMenu({ ...host, people }, at, { by: 'finger', x: 1, y: 1 }, () => null)!;
+  expect([...tile.el.querySelectorAll('.gp-list button')].map(button => button.textContent)).toEqual(labels(FRIEND));
+  tile.close();
+
+  creature.name = 'Alice';
+  const choose = (id: number, label: string) => {
+    openCreatureMenu({ ...host, people }, id, { by: 'mouse', x: 1, y: 1 });
+    expect(document.querySelector('.action-sheet .title')?.textContent).toBe('Alice');
+    [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(button => button.textContent === label)!.click();
+  };
+  choose(FRIEND, 'Trade…');
+  expect(people.trade).toHaveBeenCalledExactlyOnceWith(FRIEND, 'Alice');
+  choose(FRIEND, 'Message');
+  expect(people.message).toHaveBeenCalledExactlyOnceWith('Alice');
+  choose(SAM, 'Talk');
+  expect(people.talk).toHaveBeenCalledExactlyOnceWith({ id: SAM, name: 'Alice' });
 });
 
 it('means the creature it was opened on, also after a step, but not on another floor', () => {

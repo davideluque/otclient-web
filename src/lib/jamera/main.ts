@@ -35,13 +35,13 @@ import { draftsFor } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import { leaveDeadGame, showDeathDialog } from '../deathDialog';
-import type { ChatManager } from '../chat/ChatManager';
+import { NPC_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
 import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
 import { sayAloud } from '../chat/ChatUI';
-import { npcsInEarshot } from '../npcEarshot';
+import { npcsInEarshot, TALK_RANGE } from '../npcEarshot';
 import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
@@ -63,7 +63,7 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
-import { openTileMenu } from './tileMenu';
+import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
@@ -580,6 +580,7 @@ const login = mountLoginScreen(root, {
       armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
       armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
+      offerItem: (from: ThingRef) => teardownInteractions?.offerItem(from) === true,
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
@@ -1201,10 +1202,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         moveableIds: assetPipeline.moveableIds ?? undefined,
         objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.attackTarget(id),
-        onMenu: (position, press) => teardownInteractions && teardownCombat && openTileMenu({
-          world, interactions: teardownInteractions, combat: teardownCombat,
-          isMonster: client.getProtocol().creature.isMonsterId, party: makePartyHost(client, world),
-        }, position, press, itemKinds.nameOf),
+        onMenu: (position, press) => { const host = menuHost(client, world); return host && openTileMenu(host, position, press, itemKinds.nameOf); },
+        onPerson: (id, press) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press); },
         onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
@@ -1307,6 +1306,33 @@ const itemKinds: ItemKinds = {
   },
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
+
+/** What the menus of tiles and creatures act on; null while the game is not up. */
+function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
+  const interactions = teardownInteractions, combat = teardownCombat, chat = teardownChat, inventory = teardownInventory;
+  if (!interactions || !combat || !chat || !inventory) return null;
+  const protocol = client.getProtocol();
+  const { isMonsterId, isNpcId, isPlayerId } = protocol.creature;
+  return {
+    world, interactions, combat, isMonster: isMonsterId, party: makePartyHost(client, world),
+    people: {
+      isNpc: isNpcId, isPlayer: isPlayerId,
+      talk: ({ id, name }) => {
+        const npc = world.getCreature(id);
+        if (!npc || npc.z !== world.playerZ || Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) > TALK_RANGE) {
+          chat.showGameMessage('statusSmall', 'Move closer to talk to ' + name + '.');
+          return;
+        }
+        chat.manager.addChannel(NPC_CHANNEL_ID, 'NPCs', true);
+        chat.presentation.openQuick();
+        sayAloud(chat.manager, protocol, packet => { client.send(packet); }, 'hi');
+      },
+      // Open at once, without asking the server: what is typed next must go nowhere else.
+      message: name => { chat.manager.openPrivateChannel(name, true); chat.presentation.openQuick(true); },
+      trade: (id, name) => { inventory.show(); interactions.armPartner(id, name, () => inventory.visible); },
+    },
+  };
+}
 
 function useOnSelf(world: GameWorld, from: ThingRef): void {
   teardownInteractions?.armUseWith(from);

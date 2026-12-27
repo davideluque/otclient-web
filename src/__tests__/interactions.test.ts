@@ -97,6 +97,7 @@ describe('long-press pointer tracking', () => {
     creatureDrawnAt?: (x: number, y: number) => number | null;
     objectRoles?: ObjectRoles;
     onMenu?: InteractionsOptions['onMenu'];
+    onPerson?: InteractionsOptions['onPerson'];
   }) {
     const canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -524,9 +525,9 @@ describe('long-press pointer tracking', () => {
       handle.destroy();
     });
 
-    it.each([['a player', 0x10000077], ['an NPC', 0x80000077]])('a tap or a click on %s walks there and never attacks (#976)', (_, id) => {
-      const onCreatureTap = vi.fn();
-      const { handle, world, canvas, touch, sent } = mountRat({ onCreatureTap, creatureDrawnAt: () => null });
+    it.each([['a player', 0x10000077], ['an NPC', 0x80000077]])('a tap or a click on %s opens their menu and never attacks or walks (#976)', (_, id) => {
+      const onCreatureTap = vi.fn(), onPerson = vi.fn(() => null);
+      const { handle, world, canvas, touch, sent } = mountRat({ onCreatureTap, onPerson, creatureDrawnAt: () => null });
       const ratTile = world.getTile(102, 200, 7)!, person = { ...rat, id };
       const tile = { ...ratTile, things: [ratTile.things[0], { kind: 'creature' as const, creature: person }], creatures: [person] };
       const { getTile } = world;
@@ -534,11 +535,12 @@ describe('long-press pointer tracking', () => {
       for (const old of document.querySelectorAll('.world-tap-feedback')) old.remove(); // Of the tests before.
       touch('pointerdown', 1, 400 + 64, 300);
       touch('pointerup', 1, 400 + 64, 300);
-      expect(document.querySelector('.world-tap-feedback')?.className).toBe('world-tap-feedback walk');
+      expect(document.querySelector('.world-tap-feedback')).toBeNull();
       vi.advanceTimersByTime(1000); // Past the click a browser adds after a touch.
       canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400 + 64, clientY: 300, bubbles: true }));
+      expect(onPerson.mock.calls).toEqual([[id, { by: 'finger', x: 464, y: 300 }], [id, { by: 'mouse', x: 464, y: 300 }]]);
       expect(onCreatureTap).not.toHaveBeenCalled();
-      expect(sent.map(packet => packet[0])).toEqual([0x64, 0x64]);
+      expect(sent).toEqual([]);
       handle.destroy();
     });
 

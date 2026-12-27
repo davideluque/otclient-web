@@ -1,5 +1,5 @@
 import { oncePerPress, parseHotkey } from '../hotkey';
-import { keyBadge, type Hint, type PadInputDetail } from '../ui/gamePanel';
+import { keyBadge, watchFade, type Hint, type PadInputDetail } from '../ui/gamePanel';
 import { namedAction } from './actions';
 import { buttonName, hasTouchpad, layerButtons, layerNames, slotButtons, slotCombo } from './buttonNames';
 import type { dialog } from './focus';
@@ -59,7 +59,8 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
     return part;
   };
   const { presets } = options, tabs = presets && make('div', 'gp-tabs pad-presets', el);
-  const page = make('div', 'pad-page', el), map = make('div', 'pad-map', page), column = make('div', 'pad-column', page), side = make('div', 'pad-side', column);
+  // Without a controller the page is a list. In a low window it scrolls, and the title, the tabs and Close stay.
+  const listed = el.classList.contains('no-pad'), page = make('div', listed ? 'pad-page gp-list' : 'pad-page', el), map = make('div', 'pad-map', page), column = make('div', 'pad-column', page), side = make('div', 'pad-side', column);
   const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   picture.setAttribute('viewBox', `0 0 ${PICTURE.width} ${PICTURE.height}`);
   picture.setAttribute('aria-hidden', 'true');
@@ -346,7 +347,9 @@ export function drawHotkeysPage(panel: ReturnType<typeof dialog>, options: PageO
   drawTabs();
   drawController();
   draw(true);
+  const stopFade = listed ? watchFade(page) : null;
   return () => {
+    stopFade?.();
     delete el.dataset.padInput;
     delete el.dataset.padLayer;
     el.removeEventListener('pad-input', input);

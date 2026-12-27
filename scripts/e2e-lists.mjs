@@ -130,6 +130,23 @@ for (const [width, height] of [[1280,800], [390,844]]) {
     await expect.poll(() => page.locator('.changelog-list').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
     await open('Hotkeys');
+    // In a low window only the middle scrolls: the way out is whole from the start and stays where it is.
+    await page.setViewportSize({width,height:560});
+    const way = page.locator('.pad-hotkeys > .gp-touch'), middle = page.locator('.pad-hotkeys .pad-page');
+    const whole = async () => {
+      const button = await way.boundingBox(), panel = await page.locator('.pad-hotkeys').boundingBox();
+      expect(button.y).toBeGreaterThan(panel.y);
+      expect(button.y + button.height).toBeLessThanOrEqual(panel.y + panel.height);
+      return button.y;
+    };
+    const before = await whole();
+    await expect(middle).toHaveClass(/more-below/);
+    await middle.hover();
+    await page.mouse.wheel(0,2000);
+    await expect(middle).not.toHaveClass(/more-below/);
+    expect(await whole()).toBeCloseTo(before,0);
+    await page.screenshot({path:info.outputPath('hotkeys-low-'+width+'.png')});
+    await page.setViewportSize({width,height});
     await page.locator('.pad-hotkeys .pad-card').getByRole('button',{name:/^(Change|Choose)…$/}).click();
     if (width === 1280) await page.locator('.pad-choices').evaluate(el => { el.style.maxHeight = '120px'; }); // All of it fits there.
     await expect(page.locator('.pad-choices')).toHaveClass(/more-below/);

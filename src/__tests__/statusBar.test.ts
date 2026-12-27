@@ -43,9 +43,11 @@ describe('8.60 icons (#820)', () => {
 });
 
 describe('condition names', () => {
-  it('name the protection zone only the first three times on this device, and every other one always (#954)', () => {
-    const named = (times: number, bit: number) => {
-      const bar = createStatusBar(), seen: boolean[] = [];
+  it('name the protection zone only the first three times on this device, and every other one always (#954)', async () => {
+    /** Loads the page anew, then the condition comes and goes. */
+    const named = async (times: number, bit: number) => {
+      vi.resetModules();
+      const bar = (await import('../lib/statusBar')).createStatusBar(), seen: boolean[] = [];
       for (let i = 0; i < times; i++) {
         bar.setIcons(bit);
         const chip = bar.el.querySelector(`[data-bit="${bit}"]`)!;
@@ -56,10 +58,14 @@ describe('condition names', () => {
       bar.destroy();
       return seen;
     };
-    expect(named(2, StatusIcon.ProtectionZone)).toEqual([true, true]);
-    expect(named(3, StatusIcon.ProtectionZone)).toEqual([true, false, false]); // After a new login it goes on counting.
-    expect(named(5, StatusIcon.Poison)).toEqual([true, true, true, true, true]);
-    expect(named(5, StatusIcon.ZoneBlocked)).toEqual([true, true, true, true, true]);
+    expect(await named(2, StatusIcon.ProtectionZone)).toEqual([true, true]);
+    expect(await named(3, StatusIcon.ProtectionZone)).toEqual([true, false, false]);
+    expect(await named(5, StatusIcon.Poison)).toEqual([true, true, true, true, true]);
+    expect(await named(5, StatusIcon.ZoneBlocked)).toEqual([true, true, true, true, true]);
+    // A browser without room left reads the old number and keeps no new one.
+    vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => { throw new Error('full'); }, clear: () => {} });
+    expect(await named(4, StatusIcon.ProtectionZone)).toEqual([true, true, false, false]);
+    vi.unstubAllGlobals();
   });
 
   it('show for about two seconds when a condition starts, and again when it returns', () => {

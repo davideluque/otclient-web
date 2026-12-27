@@ -36,10 +36,10 @@ const NAME_FADE_MS = 300;
 /** The dove comes and goes with every step into a town, so soon everybody knows it: then it needs no name (#954). */
 const DOVE_NAMED = 3;
 const doveKey = 'jamera.doveNamed';
-let doveNamed = 0; // For a browser that saves nothing.
+let doveNamed = 0; // For a browser that saves nothing, or has no room left.
 function namesDove(): boolean {
   let seen = doveNamed;
-  try { seen = Number(localStorage.getItem(doveKey)) || 0; } catch { /* Counted while the page is open. */ }
+  try { seen = Math.max(seen, Number(localStorage.getItem(doveKey)) || 0); } catch { /* Counted while the page is open. */ }
   if (seen >= DOVE_NAMED) return false;
   doveNamed = seen + 1;
   try { localStorage.setItem(doveKey, String(doveNamed)); } catch { /* As above. */ }

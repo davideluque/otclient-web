@@ -123,7 +123,7 @@ for (const [width, height] of [[1280,720], [1920,1080]]) {
       ['map','.map-screen',() => menu('Map')],
       ['vip','.vip-list .card',() => menu('VIP')],
       ['changelog','.changelog-card',() => menu('Changelog')],
-      ['spells','.spell-customizer',() => menu('Touch spells')],
+      ['hotkeys','.pad-hotkeys',() => menu('Hotkeys')],
       ['shop','.shop-pane',() => fixture('shop')],
       ['trade','.trade-pane',() => fixture('trade')],
       ['letter','.text-window .card',() => fixture('letter')],

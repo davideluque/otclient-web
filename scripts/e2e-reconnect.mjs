@@ -138,6 +138,31 @@ test('a first login turned away at a connection limit shows only the reason and 
   await expect(page.getByRole('button',{name:/Trinity/})).toBeVisible();
 });
 
+test('earlier chat messages survive a reconnect, and are gone when the player gives it up', async ({page}) => {
+  const gate = await gateLogins(page);
+  await enter(page);
+  await drop(page);
+  await inGame(page);
+  const openChat = async () => {
+    await openMenu(page);
+    await page.locator('.game-menu-pane').getByRole('button',{name:'Chat',exact:true}).click();
+  };
+  const message = page.locator('.full-chat-input-row input'), earlier = page.locator('.full-chat .chat-earlier');
+  await openChat();
+  await earlier.click();
+  await expect(message).toHaveValue('fixture drop session');
+  gate.mode = LIMIT;
+  await page.locator('.full-chat-input-row button').click();
+  await expect(lost(page)).toBeVisible();
+  await page.getByRole('button',{name:'Return to login'}).click();
+  gate.mode = 'pass';
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await inGame(page);
+  await openChat();
+  await expect(earlier).toBeHidden();
+});
+
 test('a final login refusal stops at the form with the server text', async ({page}) => {
   const gate = await gateLogins(page);
   await enter(page,'46803');

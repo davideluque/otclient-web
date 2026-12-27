@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
-test('a saved argument spell is disabled until replaced in Hotkeys', async ({ page }) => {
+test('the mouse fills an empty hotkey, and its key casts it', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('jamera.spellSlots', JSON.stringify(['exura sio', 'utevo lux', 'exori']));
+    localStorage.setItem('jamera.controllerSpells', JSON.stringify(['', '', '', 'utevo lux', ...Array(20).fill('')]));
   });
   for (const [name, body] of Object.entries(mockAssets)) {
     await page.route('**/assets/760/' + name, route => route.fulfill({ body }));
@@ -14,14 +14,14 @@ test('a saved argument spell is disabled until replaced in Hotkeys', async ({ pa
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('button', { name: /Trinity/ }).click();
 
-  await expect(page.locator('.spell-bar button[title*="player name"]')).toBeDisabled();
-  await page.locator('.game-menu-btn').click();
-  await page.getByRole('button', { name: 'Touch spells', exact: true }).click();
-  const editor = page.locator('.spell-customizer');
-  await editor.locator('.slot').first().click();
-  await expect(editor.locator('.pick').filter({ hasText: 'Heal Friend' })).toBeDisabled();
-  await editor.locator('.pick').filter({ has: page.getByText('exura', { exact: true }) }).click();
-  await editor.getByRole('button', { name: 'Close' }).click();
+  const button = name => page.locator('.touch-hotkeys ul.on').getByRole('button',{name});
+  await expect(button(/^Key 3: Light$/)).toBeVisible();
+  await button('Key 1: Empty').click();
+  await expect(page.getByRole('heading',{name:'Hotkey for Key 1'})).toBeVisible();
+  await page.getByRole('tab',{name:'Healing',exact:true}).click();
+  await page.locator('.pad-choice').filter({hasText:'Light Healing'}).first().click();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(button('Key 1: Light Healing')).toBeVisible();
   // Capture the cast echo and its bubble as they arrive: the bubble is short-lived and
   // can expire before a poll sees it when the host is under load.
   await page.evaluate(() => {
@@ -31,8 +31,7 @@ test('a saved argument spell is disabled until replaced in Hotkeys', async ({ pa
       for (const b of window.jameraChat.manager.speechBubbles) window.__castEcho.bubbles.push(b.text);
     });
   });
-  await page.keyboard.press('F1');
+  await page.keyboard.press('1');
   await page.waitForFunction(() => window.__castEcho.messages.includes('exura'));
   expect(await page.evaluate(() => window.__castEcho.bubbles.some(t => t.split('\n').includes('exura')))).toBe(true);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('jamera.spellSlots'))[0])).toBe('exura');
 });

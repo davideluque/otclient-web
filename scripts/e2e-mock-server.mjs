@@ -48,7 +48,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     await page.locator('.full-chat-input-row input').fill('fixture target loss');
     await page.locator('.full-chat-input-row button').click();
     await page.keyboard.press('Escape');
-    const attack = page.locator('.spell-bar button.anchor');
+    const attack = page.locator('.touch-attack');
     // Each message shows for a moment only, and the second takes the place of the first: note them as they come.
     await page.evaluate(() => {
       const seen = window.targetsSeen = new Set();
@@ -58,9 +58,9 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
     });
     await attack.click();
     await expect.poll(() => page.evaluate(() => [...window.targetsSeen])).toEqual(['Target 1073741825','Target 1073741826']);
-    await expect(attack).toHaveText('✋');
+    await expect(attack).toHaveAttribute('aria-pressed','true');
     await attack.click();
-    await expect(attack).toHaveText('⚔');
+    await expect(attack).toHaveAttribute('aria-pressed','false');
 
     await openMenu(page);
     await page.getByRole('button',{name:'Character',exact:true}).click();
@@ -119,7 +119,7 @@ test('login, render the mock world, walk east and exchange chat', async ({ page 
         for (const b of window.jameraChat.manager.speechBubbles) window.__castEcho.bubbles.push(b.text);
       });
     });
-    await page.keyboard.press('F1');
+    await page.keyboard.press('1');
     await page.waitForFunction(() => window.__castEcho.messages.includes('exura'));
     expect(await page.evaluate(() => window.__castEcho.bubbles.some(t => t.split('\n').includes('exura')))).toBe(true);
     await page.keyboard.press('Enter');

@@ -32,9 +32,10 @@ import { buttons, idle, mapFrame, pickButtons, STICK_REST, type Button, type Loo
 import { back, closeDialog, dialog, focusAction, focusStart, hasChoices, leaveAside, observeSurfaces, padInputTo, selectAndBack, topSurface } from './focus';
 import { keyboardFrame, releaseKeyboard, textEntry } from './textKeyboard';
 import { padUsed, setMissingButtons, showHints, type PadInputDetail } from '../ui/gamePanel';
-import { hasOwnBindings, loadLootButton, saveLootButton, starterBindings, VOCATION_LEVEL } from './bindings';
-import { createPresets } from './presets';
-import { createControllerHUD, type HudState } from './hud';
+import { loadLootButton, saveLootButton } from './bindings';
+import { characterHotkeys } from './characterHotkeys';
+import { createControllerHUD } from './hud';
+import type { HudState } from './hotkeySlots';
 import { followInput, padUseEdges } from './inputSource';
 import { DEAD_ZONE_FRACTION } from '../joystick';
 import { openInputTester } from './inputTester';
@@ -46,7 +47,6 @@ import { buttonFor, openBindings } from './editor';
 import { loadVocation, whyNot, type HotkeyOwner } from './hotkeyOwner';
 import { openNamePicker } from './namePicker';
 import { parseHotkey, withName } from '../hotkey';
-import type { Vocation } from '../spells';
 import { createHoldRing, type HoldHint } from './holdRing';
 import { fixedPad, onPlayStyle } from '../playStyle';
 import { loadHoldMs, saveHoldMs, type Holding } from '../holdTime';
@@ -68,6 +68,8 @@ export interface ControllerOptions {
   /** Speech meant for the NPC in the talk panel. */
   sayToNpc?: (text: string) => void;
   openMap?: () => void;
+  /** The small map one step nearer or further. */
+  zoomMinimap?: (by: 1 | -1) => void;
   /** Closes the large map. False when it was not open. */
   closeMap?: () => boolean;
 }
@@ -128,12 +130,11 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   // A computer has mouse and keyboard, and a popup when a controller connects: there nothing is added to the page.
   if (tv) document.querySelector('.jamera-login')?.appendChild(hint);
   /** The hotkeys in use, and with which of them the game repeats. */
-  const words: string[] = [], repeatSlots: boolean[] = [];
-  const presets = createPresets(words, repeatSlots);
+  const { words, repeat: repeatSlots, presets } = characterHotkeys;
+  // A controller connected in the game uses what the player has there, also what could not be saved.
+  if (!document.documentElement.classList.contains('in-game')) characterHotkeys.enter(null);
   let owner: HotkeyOwner | null = null;
-  let vocation: Vocation | null = null;
-  /** In this session: a beginner was seen, and the player was told about the vocation. */
-  let levelSeen = false, toldVocation = false, levelKnown = false;
+  let levelKnown = false;
   // A look applied when a walk stops can be overridden by the last step
   // the server still had queued; it is re-sent once that step settles.
   let pendingFace: { direction: Direction; until: number; retryAt: number } | null = null;
@@ -305,7 +306,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
   }
   const holdRing = createHoldRing(hold => hud?.holdHint(hold) ?? null);
   const hudState: HudState = {mana: null, manaCost: words => combat?.manaCost(words) ?? 0,
-    usable: binding => whyNot(binding, vocation, owner?.level() ?? null) === null, pressed: new Set(), taken: new Set()};
+    usable: binding => whyNot(binding, loadVocation(owner), owner?.level() ?? null) === null, pressed: new Set(), taken: new Set()};
   const listButtons: ReadonlySet<Button> = new Set(pickButtons), noButtons: ReadonlySet<Button> = new Set();
   function showPrompt(ui: HTMLElement | null, now: number) {
     if (now < hintUntil && worldHint) hud?.prompt(worldHint);
@@ -488,21 +489,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     retry.dataset.padBack = '';
     retry.focus();
   }
-  function beginner(level: number): string | null {
-    const starter = owner && starterBindings();
-    if (!starter) return null;
-    if (level < VOCATION_LEVEL) {
-      if (levelSeen || hasOwnBindings(owner!.id)) return null;
-      levelSeen = true;
-      words.splice(0, words.length, ...starter);
-      presets.begin();
-      return null;
-    }
-    if (toldVocation) return null;
-    toldVocation = true;
-    return words.every((word, i) => word === starter[i])
-      ? 'Your vocation has better spells. Choose them in ' + buttonName('options') + ' → Hotkeys.' : null;
-  }
   /**
    * Hotkeys on buttons that are gone move to free ones, and the player hears it once (#966). It waits for the level,
    * and for the controller: a browser shows it only after a press, and without it the buttons have no names.
@@ -532,7 +518,6 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       // Without a controller there is nothing to test or to forget.
       controller: id === null ? undefined : { holdMs: () => holdMs, setHoldMs: ms => { holdMs = ms; saveHoldMs(ms); }, tips: () => { spellTip.showAgain(); attackTip.showAgain(); }, test: showTester,
         names: familyChoice, setNames: setFamilyChoice, calibrate: startCalibration, standard: useStandard, forget: forgetCurrent } });
-    editor.onClose(() => { vocation = loadVocation(owner); });
   }
   function showSheet() {
     if (editor?.el.isConnected) editor.close();
@@ -745,6 +730,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
       else if (action === 'sheet') showSheet();
       else if (action === 'inventory') { if (!ui) showInventory(selectedLoot()); }
       else if (action === 'map') { if (!ui) showMap(); }
+      else if (action === 'minimap-in' || action === 'minimap-out') { if (!ui) options.zoomMinimap?.(action === 'minimap-in' ? 1 : -1); }
       else if (action === 'full-chat') { if (!ui) fullChat(); }
       else if (action === 'quick-chat') { if (!ui) openQuickPhrases(say,chatWorld ? nearbyNpc(chatWorld.world,chatWorld.isNpc) : null); }
     }
@@ -843,8 +829,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
         remoteKeys.set(e.key, performance.now());
       }
       // Keep native horizontal caret movement. Vertical remote keys can leave a login field
-      // even when every enumerated gamepad is still idle or unconfigured.
-      if (e.target instanceof HTMLTextAreaElement || (direction === 1 || direction === 3)
+      // even when every enumerated gamepad is still idle or unconfigured. A remote has no Shift: that is a keyboard.
+      if (e.target instanceof HTMLTextAreaElement || (e.shiftKey || direction === 1 || direction === 3)
         && e.target instanceof HTMLInputElement && ['text','password','search','number'].includes(e.target.type)) return;
       const rangeOK = e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'range';
       const surface = direction >= 0 || rangeOK ? currentScope() : null;
@@ -960,7 +946,7 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
      * can cast. Hotkeys never change by themselves after that: the text says when there are better ones (#909).
      */
     level(level: number): string | null {
-      const text = beginner(level);
+      const text = characterHotkeys.level(level);
       levelKnown = true;
       if (id !== null) settleHotkeys();
       return text;
@@ -969,9 +955,8 @@ export function mountController(tv: boolean, cancelCharacterSelect: () => void, 
     enter(binding: CombatBindingHandle, who: HotkeyOwner | null = null) {
       pick?.close();
       owner = who;
-      levelSeen = toldVocation = levelKnown = false;
-      vocation = loadVocation(who);
-      presets.load(who?.id);
+      levelKnown = false;
+      if (!who || characterHotkeys.owner !== who) characterHotkeys.enter(who);
       lootButton = loadLootButton(who?.id);
       combat = binding;
       hud?.destroy();

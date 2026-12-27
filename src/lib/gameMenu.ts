@@ -4,6 +4,7 @@
  * screen; on a small phone the list fades out where it goes on.
  * Self-contained component (joystick.ts pattern).
  */
+import { createIcon, type IconShape } from './ui/icon';
 import { onPadChange, padInput, padUsed, showHints, updateFade, watchFade, type PadInputDetail, type PanelButtonName } from './ui/gamePanel';
 
 export interface GameMenuItem {
@@ -15,6 +16,8 @@ export interface GameMenuItem {
   visible?: () => boolean;
   /** For a pane that stays open: draws a switch that shows whether it is. */
   on?: () => boolean;
+  /** A phone also has a button of its own for this entry. */
+  icon?: readonly IconShape[];
   /** Neighbours with the same group stay together; a thin line separates groups. */
   group?: string;
 }
@@ -28,6 +31,14 @@ export interface GameMenuHandle {
 }
 
 const STYLE_ID = 'game-menu-style';
+const BARS = [{ d: 'M4 6h16M4 12h16M4 18h16', line: 2.4 }];
+/** A backpack. */
+export const BAG: readonly IconShape[] = [
+  { d: 'M9.5 4.5V3.2h5v1.3', line: 1.8 },
+  // The body with its flap, and a pocket with a buckle below.
+  { d: 'M7.5 4.5h9a3 3 0 0 1 3 3V11h-15V7.5a3 3 0 0 1 3-3zM4.5 12.5h15V20a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2zM8 15v4.5h8V15h-2.5v1.8h-3V15z', evenOdd: true },
+  { d: 'M2.6 13v6M21.4 13v6', line: 1.8 },
+];
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -38,9 +49,15 @@ function ensureStyles(): void {
       position: fixed; top: calc(8*var(--px) + var(--game-inset-top, env(safe-area-inset-top, 0px))); right: calc(8*var(--px) + var(--game-inset-right, env(safe-area-inset-right, 0px)));
       width: calc(40*var(--px)); height: calc(40*var(--px)); border-radius: calc(4*var(--px));
       background: var(--gp-raised); color: var(--gp-text);
-      border: 2px solid var(--gp-frame); font-size: 1.1rem;
+      border: 2px solid var(--gp-frame); padding: 0;
       z-index: 41; cursor: pointer; touch-action: manipulation;
     }
+    .menu-quick-btn {
+      position: fixed; z-index: 19; padding: 0; border-radius: calc(4*var(--px)); background: var(--gp-raised); color: var(--gp-text);
+      border: 2px solid var(--gp-frame); cursor: pointer; touch-action: manipulation;
+    }
+    .tv-layout .menu-quick-btn { display: none; }
+    .button-icon { display: block; width: 58%; height: 58%; margin: auto; }
     /* The look is ui/gamePanel.css. */
     .game-menu-pane.gp-panel {
       display: none; top: 0; right: 0; bottom: 0; width: min(75vw, 280*var(--px)); z-index: 40;
@@ -110,7 +127,8 @@ export function createGameMenu(
   const btn = document.createElement('button');
   btn.className = 'game-menu-btn';
   btn.type = 'button';
-  btn.textContent = '☰';
+  btn.setAttribute('aria-label', 'Menu');
+  btn.append(createIcon(BARS, 'button-icon'));
 
   const backdrop = document.createElement('div');
   backdrop.className = 'game-menu-backdrop';
@@ -227,7 +245,20 @@ export function createGameMenu(
     }));
     arrange();
   }
-  function setItems(next: GameMenuItem[]): void { main = next; show(null); }
+  function setItems(next: GameMenuItem[]): void {
+    main = next;
+    for (const old of el.querySelectorAll('.menu-quick-btn')) old.remove();
+    for (const item of next) if (item.icon) {
+      const quick = document.createElement('button');
+      quick.type = 'button';
+      quick.className = 'menu-quick-btn';
+      quick.setAttribute('aria-label', item.label);
+      quick.append(createIcon(item.icon, 'button-icon'));
+      quick.addEventListener('click', () => item.onSelect?.());
+      el.append(quick);
+    }
+    show(null);
+  }
   setItems(items);
 
   return { el, open, close, setItems, destroy: () => { stopPad(); stopFade(); el.remove(); } };

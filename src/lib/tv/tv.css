@@ -1,6 +1,6 @@
 html.tv-layout {font-size:min(var(--size)*(12px + .5vw),1.8vw,3.2vh);--hud-u:var(--gp-u)}
 /* Touch controls give way only to a controller in use (#707). */
-.tv-layout.pad-input:not(.own-joystick) .joystick,.tv-layout.pad-input .spell-bar,.tv-layout.pad-input .chat-open-btn {display:none!important}
+.tv-layout.pad-input:not(.own-joystick) .joystick,.tv-layout.pad-input .chat-open-btn {display:none!important}
 /* Level, life, mana and experience stay in view (#775): over every dimmed screen, and each large panel starts
    below them. --below-status is their lower edge, --panel-room what is left above the bottom margin. */
 html.tv-layout {
@@ -19,7 +19,7 @@ html.tv-modal-open .hud::before {height:calc(168*var(--hud-u))}
 @media (min-width:900px) and (min-height:500px) {
   html.tv-layout .settings-panel,html.tv-layout .inventory-screen,html.tv-layout .outfit-dialog,html.tv-layout .gp-card {--gp-u:var(--list-u)}
   html.tv-layout .pad-keyboard.with-words {--gp-u:var(--layout-u)}
-  html.tv-layout .pad-hotkeys {--gp-u:var(--page-u)}
+  html.tv-layout .pad-hotkeys:not(.no-pad) {--gp-u:var(--page-u)}
   .tv-layout .settings-panel {top:var(--panel-middle);height:min(calc(648*var(--gp-u)),var(--panel-room))}
 }
 @media (max-width:899px), (max-height:499px) {
@@ -39,7 +39,6 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 .tv-layout .game-metrics.simple {font-size:calc(18*var(--gp-u))!important}
 .tv-render-error {position:fixed;z-index:145;top:10%;left:10%;right:10%;padding:1em;color:white;background:#602d24}
 
-.tv-layout.pad-input .combat-modes {display:none!important}
 .tv-layout {--under-bars:calc(max(var(--game-inset-top),20*var(--gp-u)) + (134 + var(--hud-line,0))*var(--hud-u))}
 /* Under the map and above the hotkeys (282 units of their own), or at the left under the bars, but not while the skills are there (#897).
    Their places are fixed here, also after somebody dragged them in a small window. */
@@ -52,7 +51,6 @@ html.tv-layout .gp-shade {--card-room:var(--panel-room);padding:var(--below-stat
 .tv-layout.metrics-shown .battle-list {--map-height:0;margin-right:calc(183*var(--gp-u))!important}
 .tv-layout.battle-left:not(.skills-open) .battle-list {--top:var(--under-bars);right:auto!important;margin-right:0!important;left:max(var(--game-inset-left),20*var(--gp-u))!important;
   max-height:max(96*var(--gp-u),100vh - var(--top) - max(var(--game-inset-bottom),12*var(--gp-u)) - 190*var(--gp-u))}
-.tv-layout.hud-has-facts {--hud-line:27}
 
 .tv-modal-open .game-metrics {display:none!important}
 .tv-resume-status {position:fixed;z-index:142;top:8vh;left:50%;transform:translateX(-50%);padding:.7em 1em;color:#fff;background:#272833;font:1rem system-ui}

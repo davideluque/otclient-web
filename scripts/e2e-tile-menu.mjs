@@ -110,11 +110,11 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
       await picture('sideways');
       await choose('Cancel');
       await page.setViewportSize({width:390,height:844});
-      await page.locator('.chat-open-btn').tap();
+      await expect(page.locator('.quick-chat')).toBeVisible(); // Upright it is open again.
       await open(0,0);
       await picture('chat open');
       await choose('Cancel');
-      await page.locator('.quick-chat').getByRole('button',{name:'Close chat'}).tap();
+      await page.getByRole('button',{name:'Close chat',exact:true}).tap();
       await open(0,3);
       await picture('three tiles below');
       await choose('Look');

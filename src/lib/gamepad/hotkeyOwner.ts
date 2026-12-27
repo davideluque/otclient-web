@@ -25,17 +25,19 @@ export const vocations: readonly Vocation[] = (Object.keys(vocationNames) as Voc
   .filter(vocation => SPELLS.some(spell => spell.vocations?.includes(vocation)));
 
 const key = 'jamera.vocation';
-/** Holds the answer also where nothing can be saved. */
-const answers = new Map<string, Vocation>();
+/** Holds the answer also where nothing can be saved, and spares reading it for every picture. */
+const answers = new Map<string, Vocation | null>();
 /** The server never says it, so the player is asked once. */
 export function loadVocation(owner: HotkeyOwner | null): Vocation | null {
   if (!owner) return null;
-  const chosen = answers.get(owner.id);
-  if (chosen) return chosen;
+  let vocation = answers.get(owner.id);
+  if (vocation !== undefined) return vocation;
   try {
     const saved = readHotkeySetting(key, owner.id);
-    return vocations.find(vocation => vocation === saved) ?? null;
-  } catch { return null; }
+    vocation = vocations.find(one => one === saved) ?? null;
+  } catch { vocation = null; }
+  answers.set(owner.id, vocation);
+  return vocation;
 }
 export function saveVocation(owner: HotkeyOwner, vocation: Vocation): void {
   answers.set(owner.id, vocation);

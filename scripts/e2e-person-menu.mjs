@@ -93,7 +93,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await expect(chat.locator('.quick-chat-tabs button.active')).toHaveText('Other player');
     await expect(chat.getByRole('textbox',{name:'Chat message'})).toBeFocused();
     expect(packets('say').length).toBe(said);
-    await press(chat.getByRole('button',{name:'Close chat'}));
+    await press(page.getByRole('button',{name:'Close chat',exact:true})); // On a phone the button that opens it.
 
     // Sam stands three tiles away, too far to hear.
     fixture('fixture npc');

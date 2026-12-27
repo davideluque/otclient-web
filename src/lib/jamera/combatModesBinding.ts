@@ -6,7 +6,7 @@ import type { GameClient } from '../net/common/GameClient';
 /**
  * Live combat modes: every change sends 0xA0 (fight/chase/secure) and
  * persists to localStorage; the saved state is restored and re-sent on
- * every login so the server matches what the buttons show.
+ * every login so the server matches what Settings shows.
  */
 export interface CombatModesBindingHandle {
   update(next: Partial<CombatModesState>): void;
@@ -25,7 +25,6 @@ export interface CombatModesBindingHandle {
   restoreSecure(): void;
   /** Secure mode is on by choice, but off for a fight. */
   readonly secureLifted: boolean;
-  destroy(): void;
 }
 
 const STORAGE_KEY = 'jamera.combatModes';
@@ -38,7 +37,7 @@ function load(): Partial<CombatModesState> {
   }
 }
 
-export function bindCombatModes(client: GameClient, parent: HTMLElement = document.body, onManualOverride?: () => void, readHeld?: () => boolean,
+export function bindCombatModes(client: GameClient, onManualOverride?: () => void, readHeld?: () => boolean,
   /** Told whenever secure mode really goes on or off. */
   onSecure?: (on: boolean) => void): CombatModesBindingHandle {
   const send = (state: CombatModesState, fromPlayer = true): void => {
@@ -79,10 +78,7 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
     send(modes.state);
     if (choseSecure) onSecure?.(modes.state.secure);
   }
-  const modes = createCombatModes({
-    initial: load(),
-    onChange: (state, changed) => commit(state, changed === 'chase', changed === 'secure'),
-  }, parent);
+  const modes = createCombatModes(load());
   send(modes.state, false);
 
   function setSecure(on: boolean): void {
@@ -154,6 +150,5 @@ export function bindCombatModes(client: GameClient, parent: HTMLElement = docume
       secureLifted = false;
       setSecure(true);
     },
-    destroy: () => modes.destroy(),
   };
 }

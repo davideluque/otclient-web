@@ -3,7 +3,7 @@ import { checkLayout, checkPanels } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
-import {controllerFlow, fakeController, openMenu, press, select, tap, tapStick, verifyHatRoll, openPhrases} from './controller-flow.mjs';
+import {controllerFlow, fakeController, hotkeyFiles, openMenu, press, select, tap, tapStick, verifyHatRoll, openPhrases} from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -59,7 +59,7 @@ test('flags off leave controller and TV modules unloaded', async ({page}) => {
   await expect(page.locator('.hud')).toBeVisible();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await page.evaluate(() => window.padPolls)).toBe(0);
-  expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p) && !/\/tv\/(bigScreen\.ts|tv\.css)$/.test(p) || /\/assets\/(?:lazy-)?(?:runtime|setup|logs)-/.test(p))).toEqual([]);
+  expect(paths.filter(p => /\/lib\/(gamepad|tv)\//.test(p) && !/\/tv\/(bigScreen\.ts|tv\.css)$/.test(p) && !hotkeyFiles.test(p) || /\/assets\/(?:lazy-)?(?:runtime|setup|logs)-/.test(p))).toEqual([]);
   await expect(page.locator('.pad-active,.controller-hud,[data-pad-dialog]')).toHaveCount(0);
 });
 
@@ -384,7 +384,7 @@ test('TV battle list clears the minimap and combat modes are available in Settin
     await page.screenshot({path:info.outputPath('battle-' + width + '.png')});
   }
   await page.setViewportSize({width:1280,height:720});
-  await expect(page.locator('.combat-modes')).toBeHidden();
+  await expect(page.locator('.touch-hotkeys')).toBeHidden();
   await openMenu(page);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   // Settings opens on the first setting of Combat.

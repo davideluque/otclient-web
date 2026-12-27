@@ -705,7 +705,7 @@ describe('long-press pointer tracking', () => {
     };
     const { canvas, handle, sent } = mount(itemTile, { moveableIds: new Set([3031]) });
     const mouse = (type: string, x: number) => canvas.dispatchEvent(new PointerEvent(type, {
-      pointerType: 'mouse', pointerId: 1, button: 0, clientX: x, clientY: 300, bubbles: true,
+      pointerType: 'mouse', pointerId: 1, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: 300, bubbles: true,
     }));
     mouse('pointerdown', 400);
     mouse('pointermove', 432);
@@ -717,6 +717,53 @@ describe('long-press pointer tracking', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0][0]).toBe(0x78);
     handle.destroy();
+  });
+
+  describe('dragging from the ground into a bag', () => {
+    const COIN = 3031;
+    // The click after the drag did not come here, so it is still waited for.
+    afterEach(() => { vi.runOnlyPendingTimers(); vi.restoreAllMocks(); });
+    const ground = () => {
+      const coin = { id: COIN, count: 4 };
+      return { x: 100, y: 200, z: 7, things: [{ kind: 'item', item: { id: 100 } }, { kind: 'item', item: coin }], items: [{ id: 100 }, coin], creatures: [] } as unknown as MapTile;
+    };
+    /** A bag stands over the game from 420 on, with its third place there. */
+    function start() {
+      const tile = ground(), mounted = mount(tile, { moveableIds: new Set([COIN]) });
+      const cell = document.body.appendChild(document.createElement('div'));
+      cell.dataset.place = '2:3';
+      vi.spyOn(document, 'elementFromPoint').mockImplementation(x => x < 420 ? mounted.canvas : cell);
+      const mouse = (type: string, clientX: number, buttons = type === 'pointerup' ? 0 : 1) =>
+        mounted.canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse', pointerId: 1, button: 0, buttons, clientX, clientY: 300, bubbles: true }));
+      return { ...mounted, tile, mouse };
+    }
+
+    it('puts the whole pile there', () => {
+      const { handle, sent, mouse } = start();
+      mouse('pointerdown', 400); mouse('pointermove', 432); mouse('pointerup', 432);
+      expect(sent).toEqual([[0x78, 100, 0, 200, 0, 7, 0xd7, 0x0b, 1, 0xff, 0xff, 0x42, 0, 3, 4]]);
+      handle.destroy();
+    });
+
+    it('moves nothing when something else lies there by now', () => {
+      const { handle, sent, mouse, tile } = start();
+      mouse('pointerdown', 400); mouse('pointermove', 432);
+      const other = { id: COIN, count: 4 };
+      Object.assign(tile, { things: [tile.things[0], { kind: 'item', item: other }], items: [tile.items[0], other] });
+      mouse('pointerup', 432);
+      expect(sent).toEqual([]);
+      handle.destroy();
+    });
+
+    it('ends when the button came up outside the page', () => {
+      const { handle, sent, mouse } = start();
+      mouse('pointerdown', 400);
+      mouse('pointermove', 432, 0);
+      expect(document.querySelector('.world-item-drag')).toBeNull();
+      mouse('pointermove', 460, 0); mouse('pointerup', 460);
+      expect(sent).toEqual([]);
+      handle.destroy();
+    });
   });
 
   it('never drags an item absent from the OTB Moveable set', () => {

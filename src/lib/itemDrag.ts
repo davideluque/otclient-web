@@ -23,6 +23,13 @@ export function dropPlace(x: number, y: number): WirePosition | null | undefined
   return document.elementFromPoint(x, y)?.closest(PANES) ? null : undefined;
 }
 
+/** The click that follows the end of a drag is part of it, wherever it goes. */
+export function swallowClick(): void {
+  const swallow = (click: MouseEvent): void => { click.preventDefault(); click.stopImmediatePropagation(); };
+  window.addEventListener('click', swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('click', swallow, true));
+}
+
 export interface DragHost {
   carried(): readonly CarriedThing[];
   /** The tile in the game under the pointer, or null beside the game. */
@@ -83,10 +90,7 @@ export function bindItemDrag(host: DragHost): () => void {
     const { item } = from, dragged = !!ghost, place = dropPlace(event.clientX, event.clientY);
     end();
     if (!dragged) return;
-    // The click that follows is part of the drag.
-    const swallow = (click: MouseEvent): void => { click.preventDefault(); click.stopImmediatePropagation(); };
-    window.addEventListener('click', swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener('click', swallow, true));
+    swallowClick();
     // The bag can have changed meanwhile: the item is where it is now, or gone.
     const thing = host.carried().find(one => one.item === item), to = place === undefined ? host.tileAt(event) : place;
     if (thing && to && !same(thing.from.position, to)) host.move(thing, to);

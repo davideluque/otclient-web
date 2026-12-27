@@ -15,7 +15,7 @@ import type { ObjectRoles } from './objectRoles';
 import type { ActionSheetHandle } from '../actionSheet';
 import type { TileMenuPress } from './tileMenu';
 import type { CarriedThing } from './carriedThings';
-import { dropPlace } from '../itemDrag';
+import { dropPlace, swallowClick } from '../itemDrag';
 
 /**
  * World-interaction input on the game canvas:
@@ -949,7 +949,6 @@ export function bindInteractions(
     if (e.button !== 0 || !inPlayArea(e)) return;
     const again = e.detail === 2 ? firstClick : null;
     if (e.detail < 2) firstClick = { tile: worldTileAtPointer(e.clientX, e.clientY), done: false };
-    if (Date.now() < suppressClickUntil) return;
     // Legacy browsers synthesize a click after a touch tap WITHOUT a
     // pointerType for the guard below to catch. For plain walking that
     // duplicate was benign (same route); with use-with it would walk the
@@ -1034,9 +1033,8 @@ export function bindInteractions(
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartY = 0;
-  let dragItem: (ThingRef & { count: number }) | null = null;
+  let dragItem: FloorItem | null = null;
   let dragging = false;
-  let suppressClickUntil = 0;
   let dragMarker: HTMLElement | null = null;
   let dropMarker: HTMLElement | null = null;
 
@@ -1076,6 +1074,15 @@ export function bindInteractions(
     activePointerId = null;
     pressed = null;
   };
+  const capture = (pointerId: number): void => { try { canvas.setPointerCapture(pointerId); } catch { /* unsupported in test/old WebKit */ } };
+  /** Only what was picked up: something else may lie there by now. */
+  const dropDragged = (e: PointerEvent, to: WirePosition | null): void => {
+    const now = to && topMoveableItemAtTile(dragItem!.position);
+    if (now?.item === dragItem!.item) moveItem(now!, to!);
+    if (e.pointerType === 'touch') lastTouchTapAt = Date.now(); else swallowClick();
+    clearDrag();
+    cancelPress(e);
+  };
   const onPointerDown = (e: PointerEvent): void => {
     if (e.isPrimary) held = null; // Whatever became of the last one, this is a new first finger.
     if (activePointerId === null) pressed = null; // A second finger leaves the first one alone.
@@ -1090,6 +1097,8 @@ export function bindInteractions(
         dragPointerId = e.pointerId;
         dragStartX = e.clientX;
         dragStartY = e.clientY;
+        // From here on: the mouse can be over a window at its next move, and is let go there.
+        if (e.pointerType === 'mouse') capture(e.pointerId);
       }
     }
     if (e.pointerType !== 'touch') return;
@@ -1109,6 +1118,7 @@ export function bindInteractions(
     }, LONG_PRESS_MS);
   };
   const onPointerMove = (e: PointerEvent): void => {
+    if (e.pointerId === dragPointerId && e.pointerType === 'mouse' && !(e.buttons & 1)) clearDrag(); // Let go outside the page.
     if (e.pointerId === dragPointerId && dragItem) {
       const moved = Math.abs(e.clientX - dragStartX) > MOVE_TOLERANCE_PX
         || Math.abs(e.clientY - dragStartY) > MOVE_TOLERANCE_PX;
@@ -1123,7 +1133,7 @@ export function bindInteractions(
         dropMarker.className = 'world-item-drop';
         document.body.append(dragMarker, dropMarker);
         canvas.style.cursor = 'grabbing';
-        try { canvas.setPointerCapture(e.pointerId); } catch { /* unsupported in test/old WebKit */ }
+        capture(e.pointerId);
       }
       if (dragging) {
         e.preventDefault();
@@ -1149,10 +1159,7 @@ export function bindInteractions(
     // From the ground into a window that stands over the game or beside it.
     const place = e.pointerId === dragPointerId && dragItem && dragging ? dropPlace(e.clientX, e.clientY) : undefined;
     if (dragItem && place !== undefined) {
-      if (place) moveItem(dragItem, place);
-      if (e.pointerType === 'touch') lastTouchTapAt = Date.now(); else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
-      clearDrag();
-      cancelPress(e);
+      dropDragged(e, place);
       return;
     }
     if (!inPlayArea(e)) {
@@ -1161,17 +1168,8 @@ export function bindInteractions(
       return;
     }
     if (e.pointerId === dragPointerId && dragItem && dragging) {
-      const item = dragItem;
-      const destination = worldTileAtPointer(e.clientX, e.clientY);
-      if (destination.x !== item.position.x
-        || destination.y !== item.position.y
-        || destination.z !== item.position.z) {
-        moveItem(item, destination);
-      }
-      if (e.pointerType === 'touch') lastTouchTapAt = Date.now();
-      else suppressClickUntil = Date.now() + SYNTHESIZED_CLICK_MS;
-      clearDrag();
-      cancelPress(e);
+      const { x, y, z } = dragItem.position, to = worldTileAtPointer(e.clientX, e.clientY);
+      dropDragged(e, to.x === x && to.y === y && to.z === z ? null : to);
       return;
     }
     if (e.pointerId === dragPointerId) clearDrag();

@@ -20,6 +20,8 @@ export interface NpcTalkHost {
  */
 export function followNpcTalk(manager: ChatManager, host: NpcTalkHost): () => void {
   let npc = '', said = '', banks = false, heard: string[] = [], talkedAt = -Infinity;
+  /** The player's own name, small, and whether the NPC spoke to this player for certain. */
+  let me = '', sure = false;
   /** The talk is over: what the NPC still says, like its farewell, starts no new one. The player's next word may. */
   let over = false;
   /** Since when the answer to "trade" is there. The shop itself comes after it. */
@@ -44,7 +46,7 @@ export function followNpcTalk(manager: ChatManager, host: NpcTalkHost): () => vo
   const check = (): void => {
     if (Date.now() - talkedAt >= FORGOTTEN_MS || !host.hears(npc)) { end(); return; }
     if (tradeSince !== null && Date.now() - tradeSince >= CHECK_MS) { withoutShop.add(npc); tradeSince = null; }
-    offer(); // A shop can have opened meanwhile.
+    if (heard.length) offer(); // A shop can have opened meanwhile.
   };
   const stop = manager.subscribe(message => {
     if (message.own && message.toNpc) {
@@ -52,6 +54,7 @@ export function followNpcTalk(manager: ChatManager, host: NpcTalkHost): () => vo
       heard = [];
       tradeSince = null;
       if (said === 'bye' || GREETING.test(said)) end(); // After a greeting, whoever answers is the one.
+      me = message.senderName.toLowerCase();
       over = said === 'bye';
       talkedAt = Date.now();
       return;
@@ -59,8 +62,12 @@ export function followNpcTalk(manager: ChatManager, host: NpcTalkHost): () => vo
     const { senderName, text } = message;
     if (!message.fromNpc || over) return;
     // On 7.6 an NPC says everything aloud, to others too: then only the one the player greeted counts, and it keeps nothing going.
-    if (!message.toPlayer && (Date.now() - talkedAt >= FORGOTTEN_MS || (npc ? senderName !== npc : !GREETING.test(said)))) return;
-    if (senderName !== npc) { npc = senderName; heard = []; banks = false; }
+    // Another one may have called out its goods before the answer came: whoever then says the player's name is the one.
+    const toMe = message.toPlayer || text.toLowerCase().includes(me);
+    const answers = senderName === npc || GREETING.test(said) && (!npc || !sure && toMe);
+    if (!message.toPlayer && (!answers || Date.now() - talkedAt >= FORGOTTEN_MS)) return;
+    if (senderName !== npc) { npc = senderName; heard = []; banks = sure = false; }
+    sure ||= toMe;
     if (message.toPlayer) talkedAt = Date.now();
     heard.push(text);
     banks ||= isBanker(text);

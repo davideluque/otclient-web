@@ -36,6 +36,7 @@ it('stops offering trade to one who has no shop', () => {
   const t = talk();
   t.say('hi'); t.npc('Tom', 'Hello.');
   t.say('trade'); t.npc('Tom', 'I have nothing to sell.');
+  vi.advanceTimersByTime(2000);
   expect(t.words).toEqual(['bye']);
   // Said with words, and the shop opened all the same.
   t.shops.add('Tom');
@@ -62,9 +63,47 @@ it('does not take what an NPC says aloud to others for an answer', () => {
   t.say('hi'); t.npc('Tom', 'Hello, Bob.', true);
   t.npc('Ann', 'Fresh {bread}!', true);
   expect(t.manager.npcContext?.npcName).toBe('Tom');
-  // Then I greet the other one.
-  t.say('hi'); t.npc('Ann', 'Hello, Bob.', true);
+  // Then I greet the other one, who takes a moment.
+  t.say('hi'); vi.advanceTimersByTime(2500); t.npc('Ann', 'Hello, Bob.', true);
   expect(t.manager.npcContext?.npcName).toBe('Ann');
+});
+
+it('keeps offering trade when the shop opens after the answer', () => {
+  const t = talk();
+  t.say('hi'); t.npc('Tom', 'Hello.');
+  t.say('trade'); t.npc('Tom', 'Of course, just browse through my wares.');
+  t.shops.add('Tom');
+  vi.advanceTimersByTime(3000);
+  expect(t.words).toEqual(['trade', 'bye']);
+});
+
+it('brings it back when the shop was slow', () => {
+  const t = talk();
+  t.say('hi'); t.npc('Tom', 'Hello.');
+  t.say('trade'); t.npc('Tom', 'Of course.');
+  vi.advanceTimersByTime(2000);
+  t.shops.add('Tom');
+  vi.advanceTimersByTime(1000);
+  expect(t.words).toEqual(['trade', 'bye']);
+});
+
+it('is over after bye, whatever the NPC says to it, until the player speaks again', () => {
+  const t = talk();
+  t.say('hi'); t.npc('Tom', 'Hello.');
+  t.say('bye'); t.npc('Tom', 'Good bye, Bob.');
+  expect(t.words).toBeNull();
+  expect(vi.getTimerCount()).toBe(0);
+  t.say('hi'); t.npc('Tom', 'Hello again.');
+  expect(t.words).not.toBeNull();
+});
+
+it('takes no talk between players near an NPC for a greeting, and is not kept going by what the NPC calls out', () => {
+  const t = talk();
+  t.say('did you see that dragon?'); t.npc('Tom', 'Fresh {bread}!', true);
+  expect(t.words).toBeNull();
+  t.say('hi'); t.npc('Tom', 'Hello, Bob.', true);
+  for (let i = 0; i < 13; i++) { vi.advanceTimersByTime(5000); t.npc('Tom', 'Fresh {bread}!', true); }
+  expect(t.words).toBeNull();
 });
 
 it('leaves nothing behind', () => {

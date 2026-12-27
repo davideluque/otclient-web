@@ -34,7 +34,7 @@
     {
       "name": "R", "does": "Next set of hotkeys",
       "keys": ["KeyR"],
-      "why": "Beside E, on the first letter there that does not walk. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on.",
+      "why": "Beside E, on the first letter there that does not walk. It goes round the first set and every other one with something in it, so for somebody who only uses the first it changes nothing. Everybody else sees at once which set is on. Whoever uses a controller in between is back on the first set.",
       "history": [{ "date": "2026-12-27", "pr": 1045, "what": "The next set, on Q" }, { "date": "2026-12-27", "pr": 1086, "what": "On R, because Q walks diagonally" }]
     },
     {

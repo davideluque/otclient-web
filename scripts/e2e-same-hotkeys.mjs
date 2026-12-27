@@ -1,0 +1,79 @@
+import {expect, test} from '@playwright/test';
+import {mockAssets} from './mock-assets.mjs';
+import {fakeController, press} from './controller-flow.mjs';
+
+/** The hotkeys on the screen, whatever they are for: which one is where, and how large. */
+const shown = page => page.evaluate(() => {
+  const all = [...document.querySelectorAll('.touch-hotkeys,.controller-hud')].filter(hud => getComputedStyle(hud).display !== 'none' && getComputedStyle(hud).visibility === 'visible');
+  return all.map(hud => [...hud.querySelectorAll('ul.on li')].map(li => {
+    const box = li.getBoundingClientRect();
+    return [li.dataset.key, li.dataset.words, Math.round(box.x), Math.round(box.y), Math.round(box.width)].join(' ');
+  }));
+});
+const names = page => page.locator('.controller-hud,.touch-hotkeys').filter({visible:true}).locator('ul.on .pad-key').allTextContents();
+
+const SPELLS = ['exori vis','exura vita','utevo lux','exana pox','utamo vita','utani hur','exura',...Array(17).fill('')];
+/** In the game, with a controller that is still switched off. */
+async function play(page, query = '') {
+  await page.addInitScript(fakeController);
+  await page.addInitScript(spells => {
+    window.testPad.connected = false;
+    localStorage.setItem('jamera.controllerSpells',JSON.stringify(spells));
+  },SPELLS);
+  for (const [name,body] of Object.entries(mockAssets)) await page.route('**/assets/760/' + name,r => r.fulfill({body}));
+  await page.goto('/jamera.html?' + query + 'autologin=0&telemetry=0&proxy=ws://127.0.0.1:18090');
+  await page.getByLabel('Account number',{exact:true}).fill('1');
+  await page.getByLabel('Password',{exact:true}).fill('1');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await page.waitForFunction(() => window.jameraWorld?.playerCreatureId && !document.querySelector('.login-backdrop'));
+  await expect(page.locator('.touch-hotkeys')).toBeVisible();
+}
+/** Uses the controller. The browser tells the page about it only now, with the button down. */
+async function usePad(page) {
+  await page.evaluate(() => {
+    Object.assign(window.testPad.buttons[13],{pressed:true,value:1});
+    if (window.testPad.connected) return;
+    window.testPad.connected = true;
+    window.dispatchEvent(Object.assign(new Event('gamepadconnected'),{gamepad:window.testPad}));
+  });
+  await expect(page.locator('html')).toHaveClass(/pad-input/);
+  await press(page,13,false);
+}
+
+test('the controller and the keyboard show the same hotkeys, also when it is connected in the game and after another set', async ({page}) => {
+  await play(page,'tv=0&');
+  const html = page.locator('html'), [first] = await shown(page);
+  expect(first[0]).toMatch(/^cross exori vis /);
+  expect(await names(page)).toEqual(['1','4','2','3','5','6']);
+
+  // The keyboard is on another set when the controller comes.
+  await page.keyboard.press('r');
+  await expect.poll(async () => (await shown(page))[0][0]).toMatch(/^cross exura /);
+  await usePad(page);
+  await expect.poll(() => shown(page)).toEqual([first]);
+  expect(await names(page)).toEqual(['✕','○','□','△','R1','R2']);
+
+  // A set that is only held on the controller is over with it, too.
+  await press(page,4);
+  await expect.poll(async () => (await shown(page))[0][0]).toMatch(/^cross exura /);
+  await press(page,4,false);
+  await page.keyboard.press('ArrowLeft');
+  await expect(html).not.toHaveClass(/pad-input/);
+  await expect.poll(() => shown(page)).toEqual([first]);
+});
+
+test.describe('on a phone', () => {
+  test.use({hasTouch:true,isMobile:true,viewport:{width:844,height:390}});
+  test('the hotkeys stay where they are when a controller is used, at every size', async ({page}) => {
+    await play(page);
+    for (const [width,height] of [[844,390],[390,844],[320,640],[1180,820]]) {
+      await page.setViewportSize({width,height});
+      await page.touchscreen.tap(5,5);
+      await expect(page.locator('html')).not.toHaveClass(/pad-input/);
+      const [finger] = await shown(page);
+      await usePad(page);
+      await expect.poll(() => shown(page),{message:width + ' x ' + height}).toEqual([finger]);
+    }
+  });
+});

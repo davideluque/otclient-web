@@ -17,9 +17,10 @@
 .hotkey-slots > * { --gp-u:var(--pad-u) }
 /* But the words beside it keep their size, and make room when the buttons are large (Settings). */
 .controller-hud > .controller-hud-notes, .controller-hud > .controller-corner { --gp-u:var(--note-u) }
-/* On a phone the controller's buttons have the corner; the touch buttons are gone while it is in use (controller.css). */
-/* They fit under the map, and upright beside the chat lines. */
-@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud { --pad-u:min(.8px,(100vh - 172px) / 282,100vw / 640); --note-u:var(--pad-u); right:max(var(--game-inset-right,0px),8px); bottom:calc(12px + var(--game-inset-bottom,0px)) } }
+/* On a phone the controller's buttons have the corner; the touch buttons are gone while it is in use (controller.css).
+   They have the same size and place as those (touchHotkeys.css, ui/phone.css). */
+.pad-active:not(.tv-layout) .controller-hud { --pad-u:var(--touch-u); right:max(var(--game-inset-right,0px),8px); bottom:calc(12px + var(--game-inset-bottom,0px)) }
+@media (max-width:899px), (max-height:499px) { .pad-active:not(.tv-layout) .controller-hud { --note-u:var(--pad-u) } }
 
 /* The four sets lie on top of each other; the held one shows. */
 .hotkey-slots ul { position:absolute; top:0; left:0; width:100%; height:100%; margin:0; padding:0; list-style:none;

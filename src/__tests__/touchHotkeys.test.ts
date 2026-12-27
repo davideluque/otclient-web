@@ -65,6 +65,20 @@ it('turns through the sets that have hotkeys, and the keys follow', () => {
   touch.destroy();
 });
 
+it('is back on the first set when the controller comes or goes, and then stays on the set one turns to', () => {
+  const { options, touch } = buttons(filled([0, 'exura'], [6, 'exori']));
+  touch.nextSet();
+  expect(shown(touch.el)[0].dataset.words).toBe('exori');
+  touch.firstSet();
+  expect(shown(touch.el)[0].dataset.words).toBe('exura');
+  touch.key(0);
+  expect(options.press).toHaveBeenLastCalledWith('exura', false);
+  touch.nextSet();
+  touch.update();
+  expect(shown(touch.el)[0].dataset.words).toBe('exori');
+  touch.destroy();
+});
+
 it('repeats a held hotkey only where the player wants it, and only when it is ready', () => {
   let until = 0;
   const { options, touch } = buttons(filled([0, 'exura'], [1, 'exori']), { repeats: index => index === 0, cooldown: () => until });

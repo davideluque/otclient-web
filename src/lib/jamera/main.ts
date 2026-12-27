@@ -218,7 +218,7 @@ function loadController(firstPad?: number) {
       const { client } = login, protocol = client.getProtocol();
       if (teardownChat) tellNpc(teardownChat.manager, protocol, packet => client.send(packet), text);
       else client.send(protocol.chat.buildSay(text));
-    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
+    }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); touchHotkeys?.firstSet(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
     login.refresh();

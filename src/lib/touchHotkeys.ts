@@ -125,6 +125,13 @@ export function createTouchHotkeys(options: TouchHotkeysOptions, parent: HTMLEle
   update();
   return {
     el, update, nextSet,
+    /** The controller begins with the first set and holds a button for the others: whoever changes to it or back finds the same hotkeys. */
+    firstSet(): void {
+      if (!set) return;
+      set = 0;
+      release();
+      update();
+    },
     /** Lets go of a held button: from here on only a new press counts. */
     release: () => release(),
     /** The keys 1 to 6: the buttons of the set on screen. From 6 on, with Shift: those of the second set. */

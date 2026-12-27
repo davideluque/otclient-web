@@ -48,14 +48,14 @@ let server: Server;
 const open: CharacterStore[] = [];
 /** One device: its browser's copy is what `localStorage` and `mine` hold. */
 function login(mine: Record<string, string>, { answers = true, inWorld = () => true, last, saves = true }: { answers?: boolean; inWorld?: () => boolean; last?: string; saves?: boolean } = {}) {
-  const written: Record<string, string>[] = [], vocations: string[] = [], notices: string[] = [];
+  const written: Record<string, string>[] = [], vocations: string[] = [], notices: string[] = [], food: number[] = [];
   const store = createCharacterStore({
-    protocol, id: 'one', inWorld, send: packet => server.hear(packet), onVocation: v => vocations.push(v), notice: text => notices.push(text),
+    protocol, id: 'one', inWorld, send: packet => server.hear(packet), onVocation: v => vocations.push(v), notice: text => notices.push(text), onFood: seconds => food.push(seconds),
     parts: [{ last, tooLong: 'Too long.', read: () => ({ ...mine }), write(texts) { written.push(texts); if (saves) Object.assign(mine, texts); } }],
   });
   open.push(store);
   if (answers) server.to = store;
-  return { store, written, vocations, notices };
+  return { store, written, vocations, notices, food };
 }
 beforeEach(() => { vi.useFakeTimers(); server = new Server(); });
 afterEach(() => { for (const store of open.splice(0)) store.destroy(); vi.unstubAllGlobals(); localStorage.clear(); vi.useRealTimers(); });
@@ -273,6 +273,14 @@ it('stays below the server\'s limit with everything to send', () => {
   expect(server.puts.length).toBeLessThanOrEqual(11);
   vi.advanceTimersByTime(10_000);
   expect(server.parts.size).toBe(13);
+});
+
+it('hears how long the food lasts, at the start and after a meal', () => {
+  const { food } = login({ a: '' });
+  vi.advanceTimersByTime(1000);
+  server.say('food 1260');
+  server.say('food soon');
+  expect(food).toEqual([300, 1260]);
 });
 
 it('hears of a new vocation', () => {

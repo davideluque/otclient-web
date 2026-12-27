@@ -555,6 +555,7 @@ const login = mountLoginScreen(root, {
       // An open Hotkeys page shows the old ones: its next change would go to the wrong preset.
       changed() { characterHotkeys.changed(); controller?.choicesChanged(); touchHotkeys?.closePage(); },
       vocation: tellLevel,
+      food: seconds => teardownStatus?.food(seconds),
     });
     touchHotkeys?.destroy();
     touchHotkeys = bindTouchHotkeys({

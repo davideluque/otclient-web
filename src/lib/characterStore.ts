@@ -29,6 +29,7 @@ export interface CharacterStoreOptions {
   id: string;
   parts: readonly KeptParts[];
   onVocation(vocation: Vocation): void;
+  onFood(seconds: number): void;
   notice(text: string): void;
   now?: () => number;
 }
@@ -44,7 +45,7 @@ const CONFLICTS = 5;
 export const asciiJson = (value: unknown): string =>
   JSON.stringify(value).replace(/[\u007f-\uffff]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
 
-export function createCharacterStore({ protocol, send, inWorld, id, parts, onVocation, notice, now = () => performance.now() }: CharacterStoreOptions) {
+export function createCharacterStore({ protocol, send, inWorld, id, parts, onVocation, onFood, notice, now = () => performance.now() }: CharacterStoreOptions) {
   const key = 'jamera.kept:' + id;
   let known: Record<string, Known> = {};
   try {
@@ -154,6 +155,7 @@ export function createCharacterStore({ protocol, send, inWorld, id, parts, onVoc
           else if (sent !== undefined) refused.set(event.name, sent);
           return;
         }
+        case 'food': onFood(event.seconds); return;
         case 'end':
           if (state === 'asking') { asks = 0; settle(); }
           if (event.vocation) onVocation(event.vocation);

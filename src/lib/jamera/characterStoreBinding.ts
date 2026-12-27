@@ -13,6 +13,8 @@ export interface CharacterStoreHost {
   changed(): void;
   /** The server said the vocation. */
   vocation(): void;
+  /** How many seconds the food still lasts. */
+  food(seconds: number): void;
 }
 
 /** Null on a server that keeps nothing: there the browser's copy is all there is. */
@@ -26,6 +28,7 @@ export function bindCharacterStore(client: GameClient, world: Pick<GameWorld, 'p
     inWorld: () => client.getState() === 'in_game' && world.playerCreatureId !== 0,
     parts: [keptHotkeys(owner.id, host.changed), keptPhrases(owner.id), keptMarkers(owner.id)],
     onVocation: vocation => { tellVocation(owner, vocation); host.vocation(); },
+    onFood: host.food,
     notice: text => showPopup(text, { ms: 8000 }),
   });
   dispatcher.on(op, packet => { const event = protocol.parse(packet); if (event) store.receive(event); });

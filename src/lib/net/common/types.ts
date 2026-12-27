@@ -1051,6 +1051,8 @@ export type CharacterStoreEvent =
   | { kind: 'saved'; name: string; number: number }
   /** `wait`: too much at once, or it cannot save now. Otherwise it will never take this text. */
   | { kind: 'refused'; name: string; wait: boolean }
+  /** How long the food still lasts, at the start and after every meal. */
+  | { kind: 'food'; seconds: number }
   /** `end`: every part has been told. `vocation`: it changed. */
   | { kind: 'end' | 'vocation'; vocation?: Vocation };
 /** The server keeps some texts for each character, under fixed names. Each has a number, which grows with every change. */

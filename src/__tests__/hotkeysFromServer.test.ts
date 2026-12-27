@@ -75,7 +75,7 @@ it('shows the hotkeys and buttons that the server has, also on a device that nev
   const client = { getState: () => 'in_game', send, getProtocol: () => resolveProtocolProfile('860-canary').createGameProtocol(),
     getDispatcher: () => ({ on: (_op: number, run: typeof answer) => { answer = run; }, off: vi.fn() }) };
   const store = bindCharacterStore(client as never, { playerCreatureId: 7 }, owner, {
-    changed() { characterHotkeys.changed(); controller!.choicesChanged(); }, vocation,
+    changed() { characterHotkeys.changed(); controller!.choicesChanged(); }, vocation, food: vi.fn(),
   })!;
   const shown = () => document.querySelector('.controller-hud')!.textContent;
   press();

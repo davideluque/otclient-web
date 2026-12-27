@@ -28,6 +28,7 @@ export function parseCharacterStore(packet: InputPacket): CharacterStoreEvent | 
   if (word === 'part' && number !== null) return { kind: 'part', name, number, text: said.slice(word.length + name.length + third.length + 3) };
   if (word === 'saved' && number !== null) return { kind: 'saved', name, number };
   if (word === 'refused') return { kind: 'refused', name, wait: third === 'wait' };
+  if (word === 'food' && /^\d{1,7}$/.test(name)) return { kind: 'food', seconds: Number(name) };
   if (word === 'end' || word === 'vocation') return { kind: word, vocation: VOCATIONS[name] };
   return null;
 }

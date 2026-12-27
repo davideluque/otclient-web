@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTROLS_PX, SMALLEST_STRIP_PX, sharePhoneScreen } from '../lib/ui/phoneScreen';
+import { CONTROLS_PX, SMALLEST_STRIP_PX, battleRows, rowFits, rowsLost, sharePhoneScreen } from '../lib/ui/phoneScreen';
 
 const PHONES: [string, number, number, number, number][] = [
   ['small Android', 360, 640, 0, 0],
@@ -51,6 +51,39 @@ describe('an upright phone', () => {
       });
     });
   }
+  it('has room for four in the battle list, and for three on a small phone or beside the open chat', () => {
+    const rows = ([, w, h, top, bottom]: typeof PHONES[number], open: boolean) => battleRows(share(w, h, top, bottom, open).worldBottom, top, open);
+    expect(PHONES.map(phone => [phone[0], rows(phone, false), rows(phone, true)])).toEqual([
+      ['small Android', 3, 2],
+      ['Android with a browser bar', 3, 2],
+      ['tall Android', 4, 3],
+      ['iPhone', 4, 3],
+      ['iPhone in Safari', 3, 2],
+      ['large iPhone', 4, 3],
+      ['smallest iPhone', 3, 1],
+      ['tablet', 4, 3],
+    ]);
+  });
+  it('ends the battle list, with the line for the others, above the lower end of the world', () => {
+    for (const [, w, h, top, bottom] of PHONES) for (const open of [false, true]) {
+      const { worldBottom } = share(w, h, top, bottom, open), rows = battleRows(worldBottom, top, open);
+      if (rows > 1) expect(top + 8 + 88 + 12 + rows * 44 + 16).toBeLessThanOrEqual(worldBottom - 8);
+    }
+  });
+  it('gives up rows of the battle list for the buttons of a party, but never the last one', () => {
+    // 844x390 with 21 px kept free below: three rows and the line fit in 178 px, with one button and without.
+    expect([0, 26, 65].map(above => rowsLost(3, 178, above))).toEqual([0, 0, 1]);
+    // 640x360 with the same: two rows.
+    expect([0, 26, 65].map(above => rowsLost(2, 148, above))).toEqual([0, 0, 1]);
+    // 360x640 with the chat open: 126 px.
+    expect([0, 26, 65].map(above => rowsLost(2, 126, above))).toEqual([0, 1, 1]);
+    expect(rowsLost(1, 84, 65)).toBe(0);
+    // 360x620 with the chat open: one row and "Leave party", but not the other button too.
+    expect([26, 65].map(above => rowFits(114, above))).toEqual([true, false]);
+    expect(rowFits(NaN, 65)).toBe(true);
+    // With a controller it may only not get higher than without them.
+    expect([0, 26, 65].map(above => rowsLost(3, NaN, above))).toEqual([0, 1, 2]);
+  });
   it('takes the address bar of a browser for no keyboard', () => {
     expect(share(390, 844, 0, 0, true, 790).keyboard).toBe(false);
   });

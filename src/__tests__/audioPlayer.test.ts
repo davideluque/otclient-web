@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { strengthOf } from '../lib/audio/loudness';
+import { strengthOf } from '../lib/loudness';
 import { startMusic } from '../lib/audio/player';
 import { bindSoundSettings } from '../lib/jamera/soundSettings';
 import { createSettingsPane } from '../lib/settingsPane';

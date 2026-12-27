@@ -13,4 +13,5 @@
   background:var(--gp-raised); border:2px solid var(--gp-frame); border-radius:3px; pointer-events:none }
 .map-note[hidden] { display:none }
 .map-tools { position:absolute; right:calc(8*var(--px)); top:calc(8*var(--px)); display:flex; flex-direction:column }
+.map-whole { position:absolute; top:calc(8*var(--px)); left:calc(8*var(--px)) }
 .map-tools .gp-button { min-width:calc(44*var(--px)); margin-bottom:calc(6*var(--px)); padding:0 calc(10*var(--px)) }

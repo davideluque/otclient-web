@@ -5,6 +5,7 @@ import { showHints, onPadChange, type Hint, type PadInputDetail, type PanelButto
 import type { WirePosition } from '../net/common/types';
 import type { MapMemory } from './minimapBinding';
 import { drawMarker } from '../map/markerIcons';
+import type { WholeMap, WholeMapLayer } from '../map/wholeMapLayer';
 import { markerNear, type MapMarker, type MarkerStore } from '../map/markers';
 
 const SIDE = 256;
@@ -34,10 +35,18 @@ const MARK_SIZE = 26, MARK_REACH = 17;
 const WORDS_FROM = 8;
 /** A finger that stays this long wants a mark. */
 const LONG_TOUCH_MS = 550;
+/** How bright the whole map is beside what the player explored. */
+const WHOLE_MAP_LIGHT = .55;
+const WHOLE_MAP_KEY = 'jamera.map.whole';
+function savedWholeMap(): boolean {
+  try { return localStorage.getItem(WHOLE_MAP_KEY) === '1'; } catch { return false; }
+}
 
 export interface MapScreenHost {
   memory: MapMemory;
   markers: MarkerStore;
+  /** The map of the server (#957). Left out where there is none, or where the device cannot show it. */
+  wholeMap?: WholeMap;
   player(): WirePosition;
   /** Starts walking to a tile. Returns why not, or null when on the way. */
   walkTo(position: WirePosition): Promise<string | null>;
@@ -58,7 +67,8 @@ function floorName(z: number): string {
  * player and follows them until it is moved. Both sticks and the D-pad move it
  * (through `pad-stick`), L1 and L2 go a floor up and down, R1 and R2 zoom in and out, square
  * goes back to the player, cross walks to the middle and, held, sets or edits
- * a mark there (#856). A mouse drags, turns its wheel, clicks, and marks with
+ * a mark there (#856). Where the host has the whole map, triangle shows it
+ * under what was explored (#957). A mouse drags, turns its wheel, clicks, and marks with
  * its right button; a keyboard has arrows, + and −, Page Up, Page Down and M.
  */
 export function openMapScreen(host: MapScreenHost): MapScreen {
@@ -74,11 +84,13 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   el.innerHTML = `
     <div class="gp-head"><h2 class="gp-title">Map</h2><span class="gp-amount" role="status"></span><button type="button" class="gp-close" aria-label="Close map">✕</button></div>
     <div class="map-view"><canvas></canvas><div class="map-aim"></div><div class="map-note" role="status" hidden></div>
+      <button type="button" class="gp-button gp-touch map-whole" data-do="whole" aria-pressed="false" hidden>Show whole map</button>
       <div class="map-tools gp-touch"><button type="button" class="gp-button" data-do="in" aria-label="Zoom in">+</button><button type="button" class="gp-button" data-do="out" aria-label="Zoom out">−</button>
         <button type="button" class="gp-button" data-do="up" aria-label="Floor up">▲</button><button type="button" class="gp-button" data-do="down" aria-label="Floor down">▼</button><button type="button" class="gp-button" data-do="me">Center</button></div></div>
     <p class="gp-hints"></p>`;
   const find = <T extends HTMLElement>(selector: string) => el.querySelector(selector) as T;
   const floor = find('.gp-amount'), view = find('.map-view'), note = find('.map-note'), hints = find('.gp-hints');
+  const wholeButton = find<HTMLButtonElement>('.map-whole');
   const canvas = find<HTMLCanvasElement>('canvas');
   const context = canvas.getContext('2d');
   // The first putImageData to a canvas on the graphics card makes Chrome read back from the card, and so wait
@@ -95,6 +107,8 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   /** The mark in the middle, that cross means. */
   let aimed: MapMarker | null = null;
   let editor: { close(): void } | null = null;
+  /** The whole map, while it is switched on. */
+  let whole: WholeMapLayer | null = null;
   let pushed = 0, pushedAt = -Infinity;
   let frame = 0;
   let drawn = '';
@@ -153,11 +167,17 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const key = chunkKey(x * SIDE, y * SIDE, z);
       keys.push(key);
-      const part = picture(key);
+      const part = picture(key), under = whole?.part(key);
+      if (under) {
+        context.globalAlpha = WHOLE_MAP_LIGHT;
+        context.drawImage(under, left + x * SIDE * tile, top + y * SIDE * tile, SIDE * tile, SIDE * tile);
+        context.globalAlpha = 1;
+      }
       if (part) context.drawImage(part, left + x * SIDE * tile, top + y * SIDE * tile, SIDE * tile, SIDE * tile);
     }
     memory.view(new Set(keys));
     void memory.need(keys);
+    whole?.view(z, keys);
     // You are here: the white cross of the small map, paler on another floor.
     const u = pagePixel();
     drawMarks(context, left, top, tile, u);
@@ -205,6 +225,18 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     if (following) { move(0, 0); z = host.player().z; }
     z = Math.min(LOWEST_FLOOR, Math.max(0, z + by));
     redraw();
+  }
+  function showWhole(on: boolean): void {
+    whole?.close();
+    whole = on ? host.wholeMap?.open(redraw, () => say('The whole map did not load.')) ?? null : null;
+    wholeButton.setAttribute('aria-pressed', String(on));
+    drawHints();
+    redraw();
+  }
+  function toggleWhole(): void {
+    if (wholeButton.hidden) return;
+    showWhole(!whole);
+    try { localStorage.setItem(WHOLE_MAP_KEY, whole ? '1' : '0'); } catch { /* Then the choice lasts until the map closes. */ }
   }
   function toMe(): void { following = true; redraw(); }
   function say(text: string): void {
@@ -290,6 +322,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
       case 'r1': if (!repeat) changeZoom(1); break;
       case 'r2': if (!repeat) changeZoom(-1); break;
       case 'square': toMe(); break;
+      case 'triangle': if (!repeat) toggleWhole(); break;
       case 'activate': if (!repeat) walkToMiddle(); break;
       case 'hold-cross': markMiddle(); break;
       case 'back': close();
@@ -368,13 +401,16 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     turned += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / 100 : event.deltaY / 3;
     for (; Math.abs(turned) >= 1; turned -= Math.sign(turned)) changeZoom(turned < 0 ? 1 : -1);
   }, { passive: false });
-  const tools: Record<string, () => void> = { in: () => changeZoom(1), out: () => changeZoom(-1), up: () => changeFloor(-1), down: () => changeFloor(1), me: toMe };
+  const tools: Record<string, () => void> = { in: () => changeZoom(1), out: () => changeZoom(-1), up: () => changeFloor(-1), down: () => changeFloor(1), me: toMe, whole: toggleWhole };
   for (const button of el.querySelectorAll<HTMLButtonElement>('[data-do]')) button.addEventListener('click', () => tools[button.dataset.do as string]());
   find('.gp-close').addEventListener('click', () => close());
 
   function drawHints(): void {
     const name = host.buttonName();
-    const lines: readonly Hint[] = [[['cross'], 'Walk here', aimed ? 'Edit marker' : 'Marker'], [['l1', 'l2'], 'Floor up, down'], [['r1', 'r2'], 'Zoom in, out'], [['square'], 'Center'], [['circle'], 'Close']];
+    // With one button more, the long words do not fit on a TV with large text.
+    const more = !wholeButton.hidden;
+    const lines: readonly Hint[] = [[['cross'], 'Walk here', aimed ? 'Edit marker' : 'Marker'], [['l1', 'l2'], more ? 'Floor' : 'Floor up, down'], [['r1', 'r2'], more ? 'Zoom' : 'Zoom in, out'],
+      ...more ? [[['triangle'], whole ? 'Hide whole map' : 'Show whole map'] as const] : [], [['square'], 'Center'], [['circle'], 'Close']];
     el.dataset.padHoldWord = aimed ? 'Edit marker' : 'Marker';
     showHints(hints, name, lines);
   }
@@ -390,6 +426,7 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
     clearTimeout(noteTimer);
     clearTimeout(longTouch);
     editor?.close();
+    whole?.close();
     cancelAnimationFrame(frame);
     stopNames();
     memory.hold('map', false);
@@ -401,5 +438,10 @@ export function openMapScreen(host: MapScreenHost): MapScreen {
   document.body.appendChild(el);
   el.focus({ preventScroll: true });
   draw();
+  void host.wholeMap?.find().then(there => {
+    if (!open || !there) return;
+    wholeButton.hidden = false;
+    showWhole(savedWholeMap());
+  });
   return { el, close };
 }

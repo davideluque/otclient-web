@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openMapScreen, type MapScreen } from '../lib/jamera/mapScreen';
+import type { PanelButtonName } from '../lib/ui/gamePanel';
 import type { MapMemory } from '../lib/jamera/minimapBinding';
 import { openMarkers } from '../lib/map/markers';
+import type { WholeMap } from '../lib/map/wholeMapLayer';
 
 let map: MapScreen, now = 0;
 const walkTo = vi.fn<(to: { x: number; y: number; z: number }) => Promise<string | null>>(async () => 'There is no way.');
@@ -16,9 +18,9 @@ beforeEach(() => {
   localStorage.clear();
   open();
 });
-function open(chunk: { cells: Uint8Array; revision: number } | null = null): void {
+function open(chunk: { cells: Uint8Array; revision: number } | null = null, wholeMap?: WholeMap, buttonName: PanelButtonName | null = null): void {
   const memory = { chunk: () => chunk, revision: () => 0, ground: () => 0, seen: () => true, need: async () => {}, ready: () => true, hold: () => {}, view: () => {} } as unknown as MapMemory;
-  map = openMapScreen({ memory, markers: openMarkers('here/Trinity'), player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => null, closed });
+  map = openMapScreen({ memory, markers: openMarkers('here/Trinity'), player: () => ({ x: 100, y: 100, z: 7 }), walkTo, buttonName: () => buttonName, closed, wholeMap });
 }
 afterEach(() => { map.close(); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); });
 
@@ -211,4 +213,112 @@ it('writes the pieces of the map in a small canvas in main memory, never on the 
   for (const { pixels, memory } of written) { expect(pixels).toBeLessThan(128 * 129); expect(memory).toBe(true); }
   expect(written.slice(0, 4).map(({ top }) => top)).toEqual([0, 64, 128, 192]);
   expect(copied.slice(0, 4)).toEqual([0, 64, 128, 192]);
+});
+
+/** A host with the whole map, and what the large map asks of it. */
+function wholeMapHost(there: boolean | Promise<boolean> = true) {
+  const picture = {} as ImageBitmap, layers: { floors: number[]; closed: boolean; changed(): void; failed(): void }[] = [];
+  const wholeMap: WholeMap = {
+    find: async () => there,
+    open(changed, failed) {
+      const layer = { floors: [] as number[], closed: false, changed, failed };
+      layers.push(layer);
+      return { view: z => { layer.floors.push(z); }, part: () => picture, close: () => { layer.closed = true; } };
+    },
+  };
+  return { wholeMap, layers, picture };
+}
+const wholeButton = () => map.el.querySelector<HTMLButtonElement>('[data-do=whole]')!;
+const hint = () => map.el.querySelector('.gp-hints')!.textContent;
+const names = ((button: string) => button) as PanelButtonName;
+
+it('has the button for the whole map only where the host has the files', async () => {
+  expect(wholeButton().hidden).toBe(true); // This host cannot have it at all.
+  for (const there of [false, true]) {
+    const { wholeMap, layers } = wholeMapHost(there);
+    map.close();
+    open(null, wholeMap, names);
+    expect(wholeButton().hidden).toBe(true); // Not known yet.
+    press('triangle');
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    expect(wholeButton().hidden).toBe(!there);
+    expect(hint()!.includes('Show whole map')).toBe(there);
+    expect(layers).toHaveLength(0);
+    press('triangle');
+    expect(layers).toHaveLength(there ? 1 : 0);
+  }
+});
+
+it('switches the whole map with triangle or the button, and remembers the choice', async () => {
+  const { wholeMap, layers } = wholeMapHost();
+  const reopen = async () => { map.close(); open(null, wholeMap, names); await vi.waitFor(() => expect(wholeButton().hidden).toBe(false)); };
+  await reopen();
+  expect(wholeButton().getAttribute('aria-pressed')).toBe('false');
+  press('triangle');
+  expect([layers.length, wholeButton().getAttribute('aria-pressed')]).toEqual([1, 'true']);
+  expect(hint()).toContain('Hide whole map');
+  map.close();
+  expect(layers[0].closed).toBe(true);
+  await reopen();
+  expect([layers.length, wholeButton().getAttribute('aria-pressed')]).toEqual([2, 'true']);
+  wholeButton().click();
+  expect([layers[1].closed, wholeButton().getAttribute('aria-pressed')]).toEqual([true, 'false']);
+  await reopen();
+  expect([layers.length, wholeButton().getAttribute('aria-pressed')]).toEqual([2, 'false']);
+  // Not while a marker is being edited.
+  press('hold-cross');
+  await panel();
+  press('triangle'); wholeButton().click();
+  expect(layers).toHaveLength(2);
+});
+
+it('says that the whole map did not load, and goes on', async () => {
+  const { wholeMap, layers } = wholeMapHost();
+  map.close();
+  open(null, wholeMap);
+  await vi.waitFor(() => expect(wholeButton().hidden).toBe(false));
+  wholeButton().click();
+  layers[0].failed();
+  expect(map.el.querySelector('.map-note')!.textContent).toBe('The whole map did not load.');
+  press('l1');
+  expect(middle().z).toBe(6);
+});
+
+it('does nothing when the host answers after the map closed', async () => {
+  localStorage.setItem('jamera.map.whole', '1');
+  let answer!: (there: boolean) => void;
+  const { wholeMap, layers } = wholeMapHost(new Promise(done => { answer = done; }));
+  map.close();
+  open(null, wholeMap);
+  map.close();
+  answer(true);
+  await new Promise(done => setTimeout(done, 10));
+  expect(layers).toHaveLength(0);
+});
+
+it('draws the whole map darker and under what was explored, on the floor in view', async () => {
+  map.close();
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+  const { wholeMap, layers, picture } = wholeMapHost();
+  let light = 1, drawn: [what: string, light: number][] = [];
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => new Proxy({} as Record<string, unknown>, {
+    get: (_, name) => name === 'drawImage' ? (from: unknown, ...at: number[]) => { if (at.length === 4) drawn.push([from === picture ? 'whole' : 'explored', light]); }
+      : name === 'createImageData' ? (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }) : () => {},
+    set: (_, name, value) => { if (name === 'globalAlpha') light = value as number; return true; },
+  })) as never);
+  let paint = () => {};
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => { paint = run; return 1; });
+  open({ cells: new Uint8Array(256 * 256), revision: 1 }, wholeMap);
+  await vi.waitFor(() => expect(wholeButton().hidden).toBe(false));
+  const repaint = () => { drawn = []; paint(); return [...drawn]; };
+  expect(new Set(repaint().map(([what]) => what))).toEqual(new Set(['explored']));
+  press('triangle');
+  const both = repaint();
+  expect(both.slice(0, 2).map(([what]) => what)).toEqual(['whole', 'explored']);
+  expect(both[0][1]).toBeLessThan(.8);
+  expect(both[1][1]).toBe(1);
+  press('l1');
+  repaint();
+  expect(layers[0].floors).toEqual([7, 6]);
 });

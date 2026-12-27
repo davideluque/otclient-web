@@ -1,6 +1,8 @@
 import {expect, test} from '@playwright/test';
 import {mockAssets} from './mock-assets.mjs';
 import {fakeController, press, select, tap} from './controller-flow.mjs';
+import {encodePalettePng} from './lib/webAssets.ts';
+import {packFloor} from '../src/lib/wholeMap.ts';
 
 const X = 0, CIRCLE = 1, SQUARE = 2, TRIANGLE = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, OPTIONS = 9, RIGHT = 15, TOUCHPAD = 17;
 
@@ -173,4 +175,126 @@ test('a held cross marks a place for this character, also after the map closed',
   await tap(page,TRIANGLE);
   await expect(editor).toHaveCount(0);
   await expect.poll(saved).toEqual([['Trinity',[]]]);
+});
+
+/** A made-up map: one colour a floor, on 256 by 256 tiles around the player. */
+async function wholeMapFiles() {
+  const floor = async (red,green,blue) => Buffer.from(packFloor([{column:0,row:0,png:await encodePalettePng(256,256,new Uint8Array(65536),Uint8Array.of(red,green,blue,0,0,0),1)}]));
+  return {
+    'whole-map.json': JSON.stringify({format:'otc-web-map-1',floors:[{z:6,file:'six.bin'},{z:7,file:'seven.bin'},{z:8,file:'eight.bin'}]}),
+    'seven.bin': await floor(0,204,0), 'eight.bin': await floor(0,0,204),
+  };
+}
+/** The 8.60 mock behind its own proxy, with these files beside the small asset set. Returns what was asked for of them. */
+async function enterWithMap(page, controller, files) {
+  const asked = [];
+  await page.setViewportSize({width:1280,height:720});
+  if (controller) await page.addInitScript(fakeController);
+  await page.route('**/assets/860/*', async route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    if (/map|\.bin$/.test(name)) asked.push(name);
+    if (name === 'manifest.json') return route.fulfill({json:{files:{dat:'Tibia.dat',spr:'Tibia.spr',otb:'items.otb'}}});
+    const body = await (files[name] ?? mockAssets[name]);
+    return body ? route.fulfill({body}) : route.fulfill({status:404});
+  });
+  await page.goto('/jamera.html?version=860&autologin=0&telemetry=0&debug=1&' + (controller ? 'tv=1' : 'tv=0&gamepad=0') + '&proxy=ws://127.0.0.1:28090');
+  if (controller) { await expect.poll(() => page.evaluate(() => window.padPolls)).toBeGreaterThan(0); await tap(page,OPTIONS); }
+  await page.getByLabel('Account name',{exact:true}).fill('mockaccount');
+  await page.getByLabel('Password',{exact:true}).fill('secret');
+  await page.getByRole('button',{name:'Log in'}).click();
+  await page.getByRole('button',{name:/Trinity/}).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await page.waitForFunction(() => window.jameraWorld?.getTile(100,100,7));
+  await page.waitForTimeout(900);
+  return asked;
+}
+/** What the picture shows some tiles to the right of its middle. */
+const shownAt = (page, tiles) => page.locator('.map-view').evaluate((view,tiles) => {
+  const canvas = view.querySelector('canvas'), tile = Number(view.dataset.shows.split(' at ')[1]);
+  const [red,green,blue,strength] = canvas.getContext('2d').getImageData(canvas.width/2 + tiles*tile,canvas.height/2 + 3*tile,1,1).data;
+  const colour = green > 150 && red + blue < 40 ? 'green' : blue > 150 && red + green < 40 ? 'blue' : red + green + blue === 0 ? 'black' : [red,green,blue].join();
+  return strength === 0 ? 'nothing' : strength === 255 ? colour : strength > 60 && strength < 230 ? 'darker ' + colour : colour + ' at ' + strength;
+},tiles);
+
+test('the controller shows the whole map under what was explored, one floor at a time', async ({page}, info) => {
+  test.setTimeout(150_000);
+  const files = await wholeMapFiles(), eight = files['eight.bin'];
+  let arrive;
+  files['eight.bin'] = new Promise(done => { arrive = () => done(eight); });
+  const asked = await enterWithMap(page,true,files);
+  expect(asked).toEqual([]); // Nothing before the map opens.
+  const map = page.getByRole('dialog',{name:'Map'}), hints = map.locator('.gp-hints'), note = map.locator('.map-note');
+  const openMap = async () => { await tap(page,OPTIONS); await select(page,'.game-menu-pane','Map'); await expect(map).toBeVisible(); };
+  await openMap();
+  await expect(hints).toContainText('Show whole map');
+  expect(asked).toEqual(['whole-map.json']);
+  await expect.poll(() => shownAt(page,3)).toEqual('black');
+  await expect.poll(() => shownAt(page,30)).toEqual('nothing');
+
+  await tap(page,TRIANGLE);
+  await expect(hints).toContainText('Hide whole map');
+  await expect.poll(() => shownAt(page,30)).toEqual('darker green');
+  expect(await shownAt(page,3)).toEqual('black'); // Explored: as before, and on top.
+  await page.screenshot({path:info.outputPath('whole-map.png')});
+  for (const size of ['large','medium']) {
+    await page.evaluate(size => { document.documentElement.dataset.uiSize = size; },size);
+    expect(await hints.evaluate(line => line.firstElementChild.getBoundingClientRect().left >= line.getBoundingClientRect().left - 1),'the hints fit at ' + size).toBe(true);
+  }
+
+  // The floor below is slow. Back on the first one its late answer changes nothing.
+  await tap(page,L2);
+  await expect.poll(() => asked).toContain('eight.bin');
+  await expect.poll(() => shownAt(page,30)).toEqual('nothing');
+  await tap(page,L1);
+  await expect.poll(() => shownAt(page,30)).toEqual('darker green');
+  arrive();
+  await page.waitForTimeout(500);
+  expect(await shownAt(page,30)).toEqual('darker green');
+  await tap(page,L2);
+  await expect.poll(() => shownAt(page,30)).toEqual('darker blue');
+  // The file of the floor above is missing: the map says so and goes on.
+  await tap(page,SQUARE);
+  await expect(map.locator('.gp-amount')).toHaveText('Ground floor');
+  await tap(page,L1);
+  await expect(note).toHaveText('The whole map did not load.');
+  await tap(page,SQUARE);
+  await expect.poll(() => shownAt(page,30)).toEqual('darker green');
+
+  // Seen on the whole map is not seen by the player: no way there.
+  await stick(page,1,0);
+  const start = await at(page);
+  await expect.poll(async () => parseInt(await map.locator('.map-view').getAttribute('data-shows')) - start[0],{timeout:30_000}).toBeGreaterThan(25);
+  await stick(page,0,0);
+  await tap(page,X);
+  await expect(note).toHaveText('You have not been there yet.');
+  await tap(page,CIRCLE);
+  await expect(map).toBeHidden();
+  await openMap();
+  await expect(hints).toContainText('Hide whole map');
+  await tap(page,TRIANGLE);
+  await expect(hints).toContainText('Show whole map');
+  await expect.poll(() => shownAt(page,30)).toEqual('nothing');
+});
+
+test('the mouse has a button for the whole map, only where the host has the files', async ({page}) => {
+  test.setTimeout(90_000);
+  const files = await wholeMapFiles(), index = files['whole-map.json'];
+  delete files['whole-map.json'];
+  const asked = await enterWithMap(page,false,files);
+  const map = page.getByRole('dialog',{name:'Map'}), button = map.getByRole('button',{name:'Show whole map'});
+  const openMap = async () => { await page.locator('.game-menu-btn').click(); await page.locator('.game-menu-pane').getByText('Map',{exact:true}).click(); await expect(map).toBeVisible(); };
+  await openMap();
+  await expect.poll(() => asked).toEqual(['whole-map.json']);
+  await expect(button).toBeHidden();
+  await map.getByRole('button',{name:'Close map'}).click();
+  files['whole-map.json'] = index;
+  await openMap();
+  await expect(button).toHaveAttribute('aria-pressed','false');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','true');
+  await expect.poll(() => shownAt(page,30)).toEqual('darker green');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','false');
+  await expect.poll(() => shownAt(page,30)).toEqual('nothing');
+  await expect(map).toBeVisible();
 });

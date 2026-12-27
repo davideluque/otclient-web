@@ -26,7 +26,8 @@ drawings in the same format.
 npm run assets:whole-map -- <converted set> <map .otbm> [items.otb]
 ```
 
-This lets players see the whole map in the game, also where they have not been. It reads the map of
+This lets players see the whole map in the game, also where they have not been: the large map then has
+the button **Show whole map**. It reads the map of
 the server and writes one file per floor into the converted set. They hold only the colour of each
 tile: no creatures, no things, no names. Without this step everything works as before, only without that.
 

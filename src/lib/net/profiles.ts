@@ -24,6 +24,8 @@ export interface ProfileInfo {
   readonly accountKind: AccountKind;
   /** The asset set comes with a picture of a place for the login screen (converted sets only). */
   readonly loginScene?: true;
+  /** The host can add the colours of the whole map to the asset set (converted sets only). */
+  readonly wholeMap?: true;
   /** Items this server sends with an amount although the asset set does not call them stackable. */
   readonly alsoStackable?: readonly number[];
   /** Items this server has and the asset set only counts past: they show the placeholder. */
@@ -39,9 +41,9 @@ export interface ProfileInfo {
 export const PROFILE_INFO: Readonly<Record<string, ProfileInfo>> = {
   '760': { wireVersion: 760, assetsDir: 'assets/760', datVersion: 760, accountKind: 'number' },
   '761': { wireVersion: 761, assetsDir: 'assets/760', datVersion: 760, accountKind: 'number' },
-  '860': { wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true },
+  '860': { wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true, wholeMap: true },
   '860-canary': {
-    wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true,
+    wireVersion: 860, assetsDir: 'assets/860', datVersion: 860, accountKind: 'name', loginScene: true, wholeMap: true,
     alsoStackable: [51380], // painted arrow
     quivers: [35562, 35848, 35849],
     ammunition: [761, 762, 763, 774, 3446, 3447, 3448, 3449, 3450, 6528, 7363, 7364, 7365, 14251, 14252, 15792, 15793,

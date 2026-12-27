@@ -1,5 +1,6 @@
 import { createMapWalk } from './mapWalk';
 import { openMapScreen, type MapScreen } from './mapScreen';
+import { createWholeMap } from '../map/wholeMapLayer';
 import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
 import { showActionSheet } from '../actionSheet';
@@ -1572,6 +1573,9 @@ let mapWalk: ReturnType<typeof createMapWalk> | null = null;
 let mapScreen: MapScreen | null = null;
 let openMapFor: ((memory: MapMemory) => MapScreen) | null = null;
 
+/** Without it the large map has no button for it. */
+const wholeMap = PROFILE_INFO[profileVersion].wholeMap ? createWholeMap(import.meta.env.BASE_URL + activeVersion.assetsDir + '/') : undefined;
+
 function bindMapWalk(client: GameClient, world: GameWorld, memory: MapMemory): void {
   mapWalk?.stop();
   mapWalk = createMapWalk({
@@ -1588,6 +1592,7 @@ function bindMapWalk(client: GameClient, world: GameWorld, memory: MapMemory): v
   openMapFor = memory => openMapScreen({
     memory,
     markers: openMarkers(hotkeyOwner?.id ?? ''),
+    wholeMap,
     player: () => ({ x: world.playerX, y: world.playerY, z: world.playerZ }),
     walkTo: position => mapWalk?.start(position) ?? Promise.resolve(null),
     buttonName: () => padInput() ? controller?.buttonName ?? null : null,

@@ -7,6 +7,13 @@ import { ParseError } from './parseError';
 export const WHOLE_MAP = 'whole-map.json';
 export const WHOLE_MAP_FORMAT = 'otc-web-map-1';
 export interface WholeMapFile { format: typeof WHOLE_MAP_FORMAT; floors: { z: number; file: string }[] }
+/** The file of each floor, or null where this is no whole map. */
+export function readWholeMap(value: unknown): Map<number, string> | null {
+  const { format, floors } = (value ?? {}) as Partial<WholeMapFile>;
+  if (format !== WHOLE_MAP_FORMAT || !Array.isArray(floors)) return null;
+  const files = new Map(floors.filter(floor => typeof floor?.z === 'number' && typeof floor.file === 'string').map(({ z, file }) => [z, file]));
+  return files.size ? files : null;
+}
 
 /** What a floor file begins with. scripts/check-public-files.ts refuses it under any name. */
 export const FLOOR_MARK = 'OTCWEBMAP1';

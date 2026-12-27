@@ -7,6 +7,8 @@
 [data-pad-dialog] .gp-title { flex:none; margin-bottom:calc(6*var(--gp-u)); white-space:normal }
 [data-pad-dialog] > .gp-hints { order:9 }
 [data-pad-dialog] > .gp-button { margin-top:calc(6*var(--gp-u)) }
+/* Where a low window makes the whole panel scroll, its way out stays in view. */
+[data-pad-dialog] > .gp-touch { position:-webkit-sticky; position:sticky; bottom:0; z-index:1; flex:none }
 [data-pad-dialog] output { display:block; flex:none; min-height:1.5em; color:var(--gp-soft); overflow-wrap:break-word; overflow-wrap:anywhere }
 [data-pad-dialog] p { flex:none }
 .pad-actions { display:flex; flex:none; flex-wrap:wrap; margin:calc(8*var(--gp-u)) calc(-8*var(--gp-u)) 0 0 }
@@ -112,7 +114,7 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 .pad-editor .gp-tabs { flex-wrap:wrap }
 /* On a phone Back and Close stand beside the title, not in a row of their own; upright the groups stand in two even rows. */
 @media (pointer:coarse) {
-  html:not(.computer) .pad-editor > .gp-button.gp-touch { position:absolute; top:12px; right:12px; min-height:44px; margin:0; padding:0 16px }
+  html:not(.computer) .pad-editor > .gp-button.gp-touch { position:absolute; top:12px; right:12px; bottom:auto; min-height:44px; margin:0; padding:0 16px }
   html:not(.computer) .pad-editor > .gp-title { box-sizing:border-box; min-height:36px; padding-right:96px }
 }
 @media (max-width:560px) { .pad-editor > .gp-tabs:not(.pad-presets) button { flex:1 0 33% } }
@@ -157,7 +159,7 @@ html:not(.pad-input) .pad-side .gp-button .gp-key { display:none }
 [data-pad-dialog].pad-hotkeys.no-pad { width:min(94vw,640*var(--px)); --hk:var(--gp-u) }
 .pad-hotkeys.no-pad .gp-title { position:static }
 .no-pad .pad-presets { margin-left:0; flex-wrap:wrap !important }
-.no-pad .pad-page { display:block }
+.no-pad .pad-page { display:block; flex:0 1 auto }
 .no-pad .pad-map { display:flex; flex-wrap:wrap; width:auto; height:auto }
 .no-pad .pad-sets { position:static; flex:1 0 100%; margin-bottom:6px }
 .no-pad .pad-spot { position:static; flex:0 0 50%; flex-direction:row !important; width:50% !important; text-align:left }

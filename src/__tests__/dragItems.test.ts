@@ -59,7 +59,7 @@ function start(version = '760') {
   const mouse = (type: string, [el, clientX, clientY]: Spot, init: PointerEventInit = {}) =>
     el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, buttons: type === 'pointerup' ? 0 : 1, clientX, clientY, ...init }));
   const grab = (from: Spot) => { mouse('pointerdown', from); mouse('pointermove', [document.body, 300, 100]); };
-  const drop = (to: Spot, keys: PointerEventInit = {}) => { mouse('pointermove', to); mouse('pointerup', to, keys); vi.advanceTimersByTime(1); };
+  const drop = (to: Spot, keys: PointerEventInit = ASK) => { mouse('pointermove', to); mouse('pointerup', to, keys); vi.advanceTimersByTime(1); };
   const drag = (from: Spot, to: Spot, keys?: PointerEventInit) => { grab(from); drop(to, keys); };
   /** Something new comes into an open bag, in front of all that lies there. */
   const comes = (window: number, id: number, ...count: number[]) => { say(0x70, window, id & 255, id >> 8, ...count); };
@@ -70,7 +70,7 @@ const inBag = (id: number, slot: number) => at(0xffff, 0x40 | id, slot), onYou =
 const move = (from: number[], id: number, stack: number, to: number[], count: number) => [0x78, ...from, id & 255, id >> 8, stack, ...to, count];
 const enter = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 const question = () => document.querySelector('.action-sheet output')?.textContent;
-const ALL = { ctrlKey: true }, ONE = { shiftKey: true }, ANY = 255;
+const ALL = {}, ONE = { shiftKey: true }, ASK = { ctrlKey: true }, ANY = 255;
 
 describe.each(['760', '860', '860-canary'])('drags with the mouse, %s', version => {
   type Game = ReturnType<typeof start>;
@@ -431,14 +431,14 @@ it('drags nothing while something waits for a target', () => {
   expect([sent, question()]).toEqual([[], undefined]);
 });
 
-it('a finger drags nothing out of a bag, and holding the left button still opens the menu', () => {
+it('a finger drags nothing out of a bag, and however long the left button is held first, it drags and opens no menu', () => {
   const { cell, tile, mouse, sent } = start(), finger = { pointerType: 'touch', pointerId: 5, isPrimary: true };
   mouse('pointerdown', cell(1, 2), finger); mouse('pointermove', tile(100), finger); mouse('pointerup', tile(100), finger);
   expect(sent).toEqual([]);
   mouse('pointerdown', cell(1, 2), { isPrimary: true });
-  vi.advanceTimersByTime(600);
-  const sheet = document.querySelector('.action-sheet-backdrop')!;
-  expect(sheet).not.toBeNull();
-  mouse('pointermove', [sheet, 300, 100]); mouse('pointerup', tile(100));
-  expect([sent, document.querySelector('.world-item-drag')]).toEqual([[], null]);
+  vi.advanceTimersByTime(700);
+  expect(document.querySelector('.action-sheet-backdrop')).toBeNull();
+  mouse('pointermove', [document.body, 300, 100]); mouse('pointermove', tile(100)); mouse('pointerup', tile(100));
+  vi.advanceTimersByTime(1);
+  expect(sent).toEqual([move(inBag(1, 2), SWORD, 2, onFloor(100), 1)]);
 });

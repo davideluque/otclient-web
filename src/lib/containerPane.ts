@@ -15,7 +15,8 @@ import { makeDraggable } from './draggable';
 import { markBagCell } from './itemDrag';
 import { paneSlot, type PaneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
-import { onMousePress, type MousePress } from './ui/mousePress';
+import { onMousePress } from './ui/mousePress';
+import type { MousePress } from './ui/mouseRules';
 
 export interface ContainerPaneOptions {
   /**
@@ -28,7 +29,7 @@ export interface ContainerPaneOptions {
   onUp?: (cid: number) => void;
   /** `press` is null for a key. */
   onItemTap?: (cid: number, slot: number, item: MapTileItem, press: Press | null) => void;
-  /** A finger or the mouse button that stays on the item. */
+  /** A press that stays, with a finger or a pointer that has only one button. */
   onItemHold?: (cid: number, slot: number, item: MapTileItem, press: Press) => void;
   /** The other presses of a mouse; without it there is only the left button. */
   onItemMouse?: (cid: number, slot: number, item: MapTileItem, press: MousePress, event: MouseEvent) => void;
@@ -118,7 +119,7 @@ export function createBagCell(container: OpenContainer, slot: number, opts: Cont
     const at = container.items.indexOf(item);
     if (at >= 0) then(at);
   };
-  onPress(cell, press => now(at => opts.onItemTap?.(container.id, at, item, press)), press => now(at => opts.onItemHold?.(container.id, at, item, press)));
+  onPress(cell, press => now(at => opts.onItemTap?.(container.id, at, item, press)), press => now(at => opts.onItemHold?.(container.id, at, item, press)), !opts.onItemMouse);
   const thumb = opts.renderThumb?.(item.id, item.count) ?? null;
   if (thumb) {
     thumb.style.cssText = 'position:absolute;top: 2px; right: 2px; bottom: 2px; left: 2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain;image-rendering:pixelated;';

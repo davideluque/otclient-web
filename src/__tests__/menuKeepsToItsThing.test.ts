@@ -53,7 +53,7 @@ function setup(protocol: Protocol76 | Protocol86 = new Protocol86(), ...ids: num
     { moveableIds: new Set([ROPE, BAG, CHAIR, COIN]), nextContainerId: () => 3, onTooLate, onCreatureTap: attacked });
   const combat = { targetId: 0, attackTarget: vi.fn(() => true), followTarget: vi.fn(() => true), nextMonster: () => null, attackNeeds: () => 'never' as const, fight: vi.fn(() => true) };
   const menu = () => openTileMenu({ world, interactions: api, combat, isMonster: () => false }, at, { by: 'mouse', x: 1, y: 1 }, () => null);
-  const choose = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent === label)!.click();
+  const choose = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.action-sheet button')].find(b => b.textContent!.replace(/ \(.*/, '') === label)!.click(); // Without its key.
   const bytes = (p: OutputPacket) => [...p.toUint8Array()];
   /** The player's tile is in the middle of the canvas. */
   const click = (dx: number, dy: number) => canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400 + dx * TILE_SIZE, clientY: 300 + dy * TILE_SIZE, bubbles: true }));
@@ -217,9 +217,8 @@ it.each(['touch', 'mouse'])('a press by %s that began as aiming does nothing whe
   vi.advanceTimersByTime(1000);
   press('pointerdown');
   release();
-  // A finger attacks, the left mouse button walks there.
-  expect(t.attacked.mock.calls).toEqual(by === 'touch' ? [[0x40000001]] : []);
-  expect(t.sent.map(([op]) => op)).toEqual(by === 'touch' ? [] : [0x64]);
+  expect(t.attacked.mock.calls).toEqual([[0x40000001]]);
+  expect(t.sent).toEqual([]);
   t.api.destroy();
 });
 

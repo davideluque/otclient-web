@@ -18,6 +18,8 @@ export function attackNeeds(creature: Pick<WorldCreature, 'skull' | 'shield' | '
 }
 
 export const SECURE_OFF_TEXT = 'Secure mode is off for this fight';
+export const SECURE_HOLDS_TEXT = 'Turn off Secure mode in the Settings to attack a player.';
+export const NOT_YOUR_OWN_TEXT = 'You do not attack your own party or guild.';
 
 const TOLD = 'jamera.toldAboutSkull';
 /** What a short press says. It speaks of the skull until the player has held once. */

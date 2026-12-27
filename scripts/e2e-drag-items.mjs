@@ -74,13 +74,15 @@ test('drag things with the mouse', async ({page}, info) => {
   await expect(filled.first()).toHaveText('39');
   expect(moves()).toEqual([[LOOSE,0xffff,HAND,0,1],[STACK,0xffff,0x40,2,1]]);
 
-  // A pile asks how many.
+  // A pile asks how many when Ctrl is down at the end.
   await grab(first);
   await over(tile);
   await expect(ghost).toBeVisible();
   await expect(page.locator('.world-item-drop')).toBeVisible();
   await shot('drag');
+  await page.keyboard.down('Control');
   await page.mouse.up();
+  await page.keyboard.up('Control');
   await expect(sheet.locator('.title')).toHaveText('How many?');
   await expect(sheet.locator('output')).toHaveText('39');
   await expect(ghost).toHaveCount(0);
@@ -92,9 +94,9 @@ test('drag things with the mouse', async ({page}, info) => {
   await expect(filled.first()).toHaveClass(/filled/);
   expect(moves().slice(2)).toEqual([[STACK,101,100,7,38]]);
 
-  // All of it back with Ctrl, and right behind it, before any answer, the food: each one waits for its turn.
+  // All of it back, and right behind it, before any answer, the food: each one waits for its turn.
   held = []; // Nothing reaches the server until both drags are done, however slow this machine is.
-  await drag(tile, free, 'Control');
+  await drag(tile, free);
   await drag(second, tile);
   expect(moves()).toHaveLength(4);
   held.forEach(message => server.send(message));
@@ -102,6 +104,15 @@ test('drag things with the mouse', async ({page}, info) => {
   await expect.poll(floor).toEqual([[FOOD]]);
   expect(moves().slice(3)).toEqual([[STACK,0xffff,0x40,ANY,38],[FOOD,101,100,7,1]]);
   await expect(filled).toHaveCount(3);
+
+  // Held for a while on a page that stands still: it is still a drag, and no menu opens.
+  await grab(first);
+  await page.evaluate(() => { const end = performance.now() + 700; while (performance.now() < end); });
+  await over(tile);
+  await expect(ghost).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
 
   // Called off, or let go where nothing can lie: nothing is sent, and nothing else happens either.
   const before = sent.filter(message => message[2] !== 0x1e).length;

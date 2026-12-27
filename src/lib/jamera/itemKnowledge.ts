@@ -72,6 +72,9 @@ export function parseItemKnowledge(text: string): WireData {
   const walkOnTransitions = new Map<number, string>();
   ids.ladders.forEach((id) => walkOnTransitions.set(id, 'ladder'));
   ids.stairs.forEach((id) => walkOnTransitions.set(id, 'stairs'));
+  const itemNames = new Map(Object.entries(json.names as Record<string, string>).map(([id, name]) => [Number(id), name]));
+  // "lit torch" and "torch": whatever has a lit form is a light.
+  const lit = new Set([...itemNames.values()].filter(name => name.startsWith('lit ')));
   return {
     walkOnTransitions,
     sceneryIds: ids.doors,
@@ -81,8 +84,9 @@ export function parseItemKnowledge(text: string): WireData {
     objectRoles: {
       food: ids.food, scripted: ids.scripted, closedDoors: ids.closedDoors, doors: ids.doors,
       distRead: ids.distRead, useRead: ids.useRead,
+      lights: new Set([...itemNames].filter(([, name]) => lit.has(name) || lit.has('lit ' + name)).map(([id]) => id)),
       ropeSpots: readIds(json.ropeSpots ?? [], 'ropeSpots'), ropes: readIds(json.ropes ?? [], 'ropes'),
     },
-    itemNames: new Map(Object.entries(json.names as Record<string, string>).map(([id, name]) => [Number(id), name])),
+    itemNames,
   };
 }

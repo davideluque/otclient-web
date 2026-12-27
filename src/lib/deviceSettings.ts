@@ -1,5 +1,5 @@
 /** Device-local booleans. Separate keys let tabs change different options independently. */
-const defaults = { tapToWalk: true, showMetrics: false, showBusy: false };
+export const defaults = { tapToWalk: true, classicControls: false, showMetrics: false, showBusy: false };
 type Setting = keyof typeof defaults;
 
 const legacyKeys: Partial<Record<Setting,string>> = { tapToWalk: 'jamera.tapToWalk' };

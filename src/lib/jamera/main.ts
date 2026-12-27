@@ -3,7 +3,7 @@ import { openMapScreen, type MapScreen } from './mapScreen';
 import { openMarkers } from '../map/markers';
 import { bindSoundSettings } from './soundSettings';
 import { askFirst, type Question } from '../askFirst';
-import { deviceSetting, saveDeviceSetting } from '../deviceSettings';
+import { defaults as deviceDefaults, deviceSetting, saveDeviceSetting } from '../deviceSettings';
 import { familyChoice, familyChoiceLabels, familyChoices, setFamilyChoice } from '../gamepad/buttonNames';
 import type { Controller } from '../gamepad/runtime';
 import { isBodyItem } from '../bodyItem';
@@ -603,6 +603,7 @@ const login = mountLoginScreen(root, {
     // The atlas and the interactions may come later than the panes: everything here is read when a menu opens.
     const itemMenu = {
       ...itemKinds,
+      isLight: (id: number) => assetPipeline.objectRoles?.lights?.has(id) === true,
       isRotatable: (id: number) => itemAttr(id, DatAttr.Rotatable) === true,
       armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
@@ -795,6 +796,12 @@ const login = mountLoginScreen(root, {
         hint: 'Off: walk with the joystick. A tap still opens and uses things.',
         get: () => loadTapToWalk(),
         set: (on: boolean) => saveTapToWalk(on),
+      }, {
+        kind: 'toggle' as const,
+        section: 'Gameplay' as const, group: 'Controls', defaultValue: deviceDefaults.classicControls, label: 'Classic controls', visible: () => !showsJoystick(),
+        hint: 'For the mouse: left click only walks, right click uses and attacks. Ctrl + click opens the menu.',
+        get: () => deviceSetting('classicControls'),
+        set: (on: boolean) => saveDeviceSetting('classicControls', on),
       }]),
       playStyleSetting(() => !tvMode),
       {
@@ -1227,7 +1234,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         useableIds: assetPipeline.useableIds ?? undefined,
         moveableIds: assetPipeline.moveableIds ?? undefined,
         objectRoles: assetPipeline.objectRoles ?? undefined,
-        onCreatureTap: (id) => teardownCombat?.attackTarget(id),
+        onCreatureTap: (id) => teardownCombat?.clickOn(id),
         carried: () => teardownContainers && teardownInventory ? carriedThings(teardownContainers.manager, teardownInventory.items) : [],
         onMenu: (position, press) => { const host = menuHost(client, world); return host && openTileMenu(host, position, press, itemKinds.nameOf); },
         onPerson: (id, press) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press); },
@@ -1525,7 +1532,11 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
   });
   const stopShortcuts = bindDesktopShortcuts(number => touchHotkeys?.key(number),
     () => teardownChat?.presentation.openQuick(true),
-    () => teardownCombat?.stopAll(),
+    () => {
+      const chat = teardownChat?.manager;
+      if (chat?.talk.partners.length) tellNpc(chat, client.getProtocol(), packet => client.send(packet), 'bye');
+      else teardownCombat?.stopAll();
+    },
     () => touchHotkeys?.nextSet(),
     () => teardownCombat?.attackNextMonster(),
     toggleInventory, openMap);

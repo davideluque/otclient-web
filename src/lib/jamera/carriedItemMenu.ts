@@ -6,7 +6,7 @@ import type { WirePosition } from '../net/common/types';
 import { ANY_SLOT, containerSlotPosition, inventorySlotPosition, PLAYER_BACKPACK_SLOT } from '../net/common/virtualPosition';
 import type { ThingRef } from './interactions';
 import type { SendMove } from './itemMoves';
-import type { MousePress } from '../ui/mousePress';
+import { deedOf, type MousePress } from '../ui/mouseRules';
 
 /** What the menu needs from the game. What is absent (tests) is not offered; without the kinds an item is just an item. */
 export interface CarriedItemOptions extends Partial<ItemKinds> {
@@ -23,6 +23,8 @@ export interface CarriedItemOptions extends Partial<ItemKinds> {
   cancelAim?: () => void;
   /** The pointer has one button, as on a TV: a click does what a tap does, and holding it opens the menu. */
   oneButton?: boolean;
+  /** A torch or a lamp, which Use lights and puts out. */
+  isLight?: (itemId: number) => boolean;
   /** Whether the .dat marks an item id Rotatable. */
   isRotatable?: (itemId: number) => boolean;
 }
@@ -37,6 +39,8 @@ export interface CarriedPlace {
   toBackpack: string | null;
   /** The number of the window a bag opens in, asked for only when the player opens it. */
   windowId(): number | null;
+  /** The number of a window of its own for it; absent where a bag opens in one anyway. */
+  newWindowId?(): number | null;
   /** Whether something is worn in a slot; absent for what is worn already. */
   isWorn?(slot: number): boolean;
   /** The tile under the player, read when the thing goes: a Drop that had to wait lands where they stand then. */
@@ -49,8 +53,8 @@ export interface CarriedPlace {
   now?(): ThingRef | null;
 }
 export type CarriedMenu = Pick<ActionSheetOptions, 'title' | 'actions' | 'amount'>;
-/** `use`: what the right button does at once, null where that is not certain: then the menu opens. */
-export interface ItemAnswers { menu: CarriedMenu; look(): void; use: (() => void) | null }
+/** `use`, and `window` for a bag: what one click does at once, null where that is not certain: then the menu opens. */
+export interface ItemAnswers { menu: CarriedMenu; look(): void; use: (() => void) | null; window: (() => void) | null }
 
 /** Puts it into the worn backpack: a move to its slot goes inside. */
 export function takeIntoBackpack(client: GameClient, { position, thingId, stackPos }: ThingRef, count: number): boolean {
@@ -109,7 +113,9 @@ export function carriedItemMenu(
     if (onSelect) (how === 'with' && !kinds.needsTarget(id) ? rare : uses).push({ label, onSelect });
   }
 
-  const list = uses;
+  const list = uses, { newWindowId } = place;
+  const inNewWindow = kinds.isContainer(id) ? newWindowId ? () => use(now => openCarried(client, now, newWindowId)) : run.use : null;
+  if (inNewWindow && newWindowId) list.push({ label: 'Open in new window', onSelect: inNewWindow, deed: 'window' });
   // Asked again when chosen: a quiver taken off meanwhile takes no arrows.
   const wornNow = () => isWorn ? wearSlot(kinds, id, isWorn) : null;
   if (wornNow() !== null) list.push({ label: 'Wear', onSelect: () => {
@@ -142,24 +148,30 @@ export function carriedItemMenu(
   if (opts.isRotatable?.(id)) list.push({ label: 'Rotate', onSelect: () => use(now => { send(actions.buildRotateItem(now.position, id, now.stackPos)); }) });
   // The "You see …" answer stands in the middle of the game.
   const look = () => { const now = place.now?.() ?? from; send(actions.buildLookAt(now.position, id, now.stackPos)); };
-  list.push({ label: 'Look', onSelect: look });
+  list.push({ label: 'Look', onSelect: look, deed: 'look' });
   // A target is always asked for, for a potion too, as in Tibia. What fills a backpack with coins is only in the menu.
   const certain = itself ? itself.label && itself.plain ? run.itself : null
-    : kinds.isContainer(id) ? run.use : kinds.needsTarget(id) ? run.with : kinds.useVerb(id) ? run.use : null;
-  return { menu: { title: itemTitle(kinds, id), actions: list }, look, use: certain ?? null };
+    : kinds.isContainer(id) ? run.use : opts.isLight?.(id) ? run.use : kinds.needsTarget(id) ? run.with : kinds.useVerb(id) ? run.use : null;
+  return { menu: { title: itemTitle(kinds, id), actions: list }, look, use: certain ?? null, window: inNewWindow };
 }
+
+/** Whether a plain left click uses the thing at once. Otherwise it opens the menu, as a tap does. */
+export const leftUses = (opts: CarriedItemOptions, { use }: ItemAnswers): boolean =>
+  use !== null && !opts.oneButton && !opts.isAiming?.() && deedOf('left', 'thing') === 'use';
 
 /**
  * The mouse on a carried thing, as in the world (interactions.ts): what waits for a target comes first, the right button calls it off.
  * `tap`: what the plain left button does. `show`: opens the menu.
  */
 export function mouseOnItem(
-  press: MousePress, event: MouseEvent, opts: CarriedItemOptions, { use, look }: ItemAnswers, tap: () => void, show: () => void,
+  press: MousePress, event: MouseEvent, opts: CarriedItemOptions, { use, look, window }: ItemAnswers, tap: () => void, show: () => void,
 ): void {
-  if (press === 'attack') return; // Monsters only.
+  const deed = deedOf(press, 'thing');
+  if (deed === 'attack') return; // Creatures only.
   if (opts.isAiming?.()) {
-    if (event.button === 2 || press === 'look' && !event.shiftKey) opts.cancelAim?.(); else tap();
-  } else if (press === 'look') look();
-  else if (press === 'use' && use) use();
+    if (event.button === 2 || press === 'shift' && !event.shiftKey) opts.cancelAim?.(); else tap();
+  } else if (deed === 'look') look();
+  else if (deed === 'use' && use) use();
+  else if (deed === 'window' && window) window();
   else show();
 }

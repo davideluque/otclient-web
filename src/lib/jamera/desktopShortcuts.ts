@@ -1,6 +1,7 @@
 import { isSyntheticBack } from '../syntheticBack';
 import { behindWindow, closeLargeWindow, covered, takesEscape, takesKeys } from '../typing';
 import { closeLastPane } from '../openPanes';
+import { classicControls } from '../ui/mouseRules';
 
 /** What a key does. A number is a hotkey: 0 to 5 in the set on screen, 6 to 11 in the second one. */
 export function shortcutFor(code: string, modified: boolean, repeat: boolean, editing: boolean, shift = false) {
@@ -21,6 +22,11 @@ export function shortcutFor(code: string, modified: boolean, repeat: boolean, ed
     default: return null;
   }
 }
+
+const MOUSE = {
+  today: 'Click   Walk, use, open or close, attack, talk\nRight-click   Menu of a tile or an item\nCtrl or Cmd + click   Open a bag in a new window',
+  classic: 'Click   Walk there\nRight-click   Use, open or close, attack, talk\nCtrl or Cmd + click   Menu of a tile or an item',
+};
 
 export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () => void, stop: () => void = () => {}, nextSet: () => void = () => {}, nextMonster: () => void = () => {},
   inventory: () => void = () => {}, map: () => void = () => {}) {
@@ -87,7 +93,7 @@ export function bindDesktopShortcuts(hotkey: (number: number) => void, chat: () 
       heading.textContent = 'Keyboard controls';
       const keys = document.createElement('p');
       keys.style.whiteSpace = 'pre-wrap';
-      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\nClick   Walk there\nRight-click   Use, open or close, attack, talk\nCtrl or Cmd + click   Menu of a tile or an item\nShift + click   Look at once\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what you opened last, or stop attacking, following and walking\nF10   Show controls';
+      const lines = 'Arrows or W A S D   Walk\nQ E Z C   Walk diagonally (numpad 7 9 1 3 too)\nShift + W A S D   Turn in place (Ctrl or Cmd + arrow too)\n' + MOUSE[classicControls() ? 'classic' : 'today'] + '\nShift + click   Look at once\nAlt + click   Attack\nDrag   Move the whole pile (Shift: one, Ctrl or Cmd: asks how many)\n1–6   Your hotkeys, as on the round buttons (F1–F6 too)\nShift + 1–6   The hotkeys of the second set\nR   Next set of hotkeys\nSpace   Attack the next monster\nI   Open and close your inventory\nM   Open the large map\nEnter   Open chat\nEsc   Close what you opened last, end a talk with an NPC, or stop attacking, following and walking\nF10   Show controls';
       lines.split('\n').forEach((line, i) => {
         const [key, does] = line.split('   '), name = document.createElement('b');
         name.style.cssText = 'color:var(--gp-gold);margin-right:.5em';

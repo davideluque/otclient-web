@@ -62,10 +62,10 @@
       "history": [{ "date": "2026-11-28", "pr": 430, "what": "Opens the chat" }]
     },
     {
-      "name": "Esc", "does": "Close what you opened last, or stop attacking, following and walking",
+      "name": "Esc", "does": "Close what you opened last, end a talk with an NPC, or stop attacking, following and walking",
       "keys": ["Escape"],
-      "why": "One thing with each press: first the window on top, then the chat, bag, trade or other pane that was opened last, wherever the focus is. Only when nothing is open does it stop everything. A walking key that is still held goes on.",
-      "history": [{ "date": "2026-12-10", "pr": 643, "what": "Stops everything" }, { "date": "2026-12-13", "pr": 663, "what": "Closing a window with it no longer stops the attack" }, { "date": "2026-12-27", "pr": 1102, "what": "Closes what was opened last" }]
+      "why": "One thing with each press: first the window on top, then the chat, bag, trade or other pane that was opened last, wherever the focus is. With nothing open it says goodbye to an NPC you talk with, and only then does it stop everything. A walking key that is still held goes on.",
+      "history": [{ "date": "2026-12-10", "pr": 643, "what": "Stops everything" }, { "date": "2026-12-13", "pr": 663, "what": "Closing a window with it no longer stops the attack" }, { "date": "2026-12-27", "pr": 1102, "what": "Closes what was opened last" }, { "date": "2026-12-27", "pr": 1127, "what": "Ends a talk with an NPC" }]
     },
     {
       "name": "F10", "does": "Show controls",

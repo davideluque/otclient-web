@@ -46,11 +46,13 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     // On a phone a body is a low row.
     const pane = page.locator(touch ? '.body-row' : '.container-pane'), cells = pane.locator('.cell.filled'), sheet = page.locator('.action-sheet');
     await expect(cells).toHaveCount(3);
-    await expect(pane.locator(touch ? '.hint' : '.note')).toHaveText((touch ? 'Tap' : 'Click') + ' to take, hold for more');
+    await expect(pane.locator(touch ? '.hint' : '.note')).toHaveText(touch ? 'Tap to take, hold for more' : way === 'mouse' ? 'Click to take, right click for more' : 'Click to take, hold for more');
     const press = locator => touch ? locator.tap() : locator.click();
     const spots = (await cells.evaluateAll(all => all.map(cell => cell.getBoundingClientRect().toJSON()))).map(box => ({x: box.x + box.width / 2, y: box.y + box.height / 2}));
     const at = ({x, y}) => touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+    /** Opens the menu: with the right button of a mouse, and by holding where there is only one. */
     const hold = async ({x, y}) => {
+      if (way === 'mouse') { await page.mouse.click(x, y, {button:'right'}); return; }
       if (!touch) {
         await page.mouse.move(x, y);
         await page.mouse.down();
@@ -70,7 +72,7 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     };
 
     await hold(spots[0]);
-    await expect(sheet.locator('button')).toHaveText(['Use','Loot','Use with…','Drop','Only a part…','Trade with…','Look','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(['Use','Loot','Use with…','Drop','Only a part…','Trade with…',way === 'mouse' ? 'Look (Shift)' : 'Look','Cancel']);
     await shot('menu');
     expect(moves).toEqual([]); // Letting go neither took it nor chose anything.
     await press(sheet.getByRole('button',{name:'Only a part…',exact:true}));
@@ -81,9 +83,10 @@ for (const [way, {tv, use}] of Object.entries(ways)) test.describe(way, () => {
     await press(sheet.getByRole('button',{name:'Loot',exact:true}));
 
     if (way === 'mouse') {
-      // The right button right after a quick take, before any answer: the bag is opened where it lies by then, one place further up.
+      // The menu right after a quick take, before any answer: the bag is opened where it lies by then, one place further up.
       await at(spots[1]);
-      await page.mouse.click(spots[2].x, spots[2].y, {button:'right'});
+      await hold(spots[2]);
+      await sheet.getByRole('button',{name:'Open',exact:true}).click();
       expect(uses).toEqual([]);
       await expect(page.locator('.container-pane .name')).toHaveText('Nested bag');
       expect(uses).toEqual([[BAG,1]]);

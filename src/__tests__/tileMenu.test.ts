@@ -33,11 +33,26 @@ function setup(tile: Partial<TileActions>, by: 'finger' | 'mouse' = 'finger') {
     labels: buttons.map(button => button.textContent), choose: (label: string) => buttons.find(button => button.textContent === label)!.click() };
 }
 
-it('puts what is done most first and Look last for a finger, and Look first for the mouse', () => {
+it('puts what is done most first and Look last for a finger, and Look first for the mouse, with its key', () => {
   const rest = ['Climb', 'Open', 'Pick up', 'Move', 'Use with…', 'Rotate'];
   expect(setup(everything).labels).toEqual([...rest, 'Look']);
   document.body.replaceChildren();
-  expect(setup(everything, 'mouse').labels).toEqual(['Look', ...rest]);
+  expect(setup(everything, 'mouse').labels).toEqual(['Look (Shift)', ...rest]);
+});
+
+it('names the key for an attack only where the key does it', () => {
+  expect(setup({ creatureId: RAT, canLook: true }, 'mouse').labels).toEqual(['Look (Shift)', 'Attack (Alt)', 'Follow']);
+  document.body.replaceChildren();
+  const { host, combat } = setup({ creatureId: FRIEND, canLook: true });
+  const people = { isNpc: () => false, isPlayer: () => true, talk: vi.fn(), message: vi.fn(), trade: vi.fn() };
+  const labels = () => {
+    document.body.replaceChildren();
+    const { el } = openTileMenu({ ...host, people }, at, { by: 'mouse', x: 1, y: 1 }, () => null)!;
+    return [...el.querySelectorAll('.gp-list button')].map(button => button.textContent).filter(label => label?.startsWith('Attack'));
+  };
+  expect(labels()).toEqual(['Attack']); // Secure mode is on: only holding this does it.
+  combat.attackNeeds.mockReturnValue('press');
+  expect(labels()).toEqual(['Attack (Alt)']);
 });
 
 it('says what it is about', () => {
@@ -160,7 +175,7 @@ it('offers an attack on a player on its own, never first, held while secure mode
   const open = (lookFirst = false) => {
     openCreatureMenu({ ...host, people }, FRIEND, { by: 'mouse', x: 1, y: 1 }, lookFirst);
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('.action-sheet .gp-list button')];
-    return { labels: buttons.map(button => button.textContent), attack: buttons.find(button => button.textContent === 'Attack')! };
+    return { labels: buttons.map(button => button.textContent), attack: buttons.find(button => button.textContent?.startsWith('Attack'))! };
   };
   const shown = open();
   expect(shown.labels).toEqual(['Follow', 'Invite to party', 'Trade…', 'Message', 'Attack', 'Look']);
@@ -182,7 +197,7 @@ it('offers an attack on a player on its own, never first, held while secure mode
   expect(open(true).labels).toEqual(['Look', 'Follow', 'Invite to party', 'Trade…', 'Message', 'Attack']);
   document.body.replaceChildren();
   combat.attackNeeds.mockReturnValue('never');
-  expect(open().labels).not.toContain('Attack');
+  expect(open().labels.join()).not.toContain('Attack');
   document.body.replaceChildren();
   combat.targetId = FRIEND;
   expect(open().labels[0]).toBe('Stop attack');

@@ -7,6 +7,7 @@
  */
 
 import { watchFade } from './ui/gamePanel';
+import type { Deed } from './ui/mouseRules';
 import { zIndex } from './ui/tokens';
 
 export interface ActionSheetAction {
@@ -14,6 +15,8 @@ export interface ActionSheetAction {
   onSelect(): void;
   /** It takes holding the entry this long, while it fills. A short press does nothing but show `text`. */
   hold?: { ms: number; text(): string };
+  /** What it does, where a key and a click of the mouse can do the same: a menu for the mouse names the key (ui/mouseRules.ts). */
+  deed?: Deed;
 }
 
 export interface ActionSheetOptions {

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockAssets } from './mock-assets.mjs';
 
-// #976: a tap on a player or an NPC opens their menu, and so does the right mouse button on a player. A monster is attacked at once: e2e-creature-tap.mjs.
+// #976, #1127: a tap on a player opens their menu, and so does a finger held on an NPC, or the right mouse button. A tap or a click talks to an NPC.
 
 const OPCODES = {say:0x96, trade:0x7d, follow:0xa2, attack:0xa1, walk:0x64};
 const FRIEND = 0x10000002, STACK = 114;
@@ -32,8 +32,10 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     const press = locator => touch ? locator.tap() : locator.click();
     const sheet = page.locator('.action-sheet'), chat = page.locator('.quick-chat');
     const choose = name => press(sheet.getByRole('button',{name,exact:true}));
+    /** The mouse's menu names the key that does the same. */
+    const look = touch ? 'Look' : 'Look (Shift)';
     /** Taps or clicks the middle of the tile below this name. */
-    const open = async name => {
+    const middleOf = async name => {
       const at = await page.waitForFunction(name => {
         const app = window.jameraPixi;
         let plate = null;
@@ -43,11 +45,19 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
         const box = app.canvas.getBoundingClientRect(), bounds = plate.getBounds();
         return {x:box.x + bounds.x + bounds.width / 2, y:box.y + bounds.y + bounds.height + 32 * app.stage.scale.x * .6};
       }, name).then(handle => handle.jsonValue());
-      if (touch) await page.touchscreen.tap(at.x, at.y); else if (name === 'Sam') { // The right button talks to an NPC at once.
-        await page.keyboard.down('Control');
-        await page.mouse.click(at.x, at.y);
-        await page.keyboard.up('Control');
-      } else await page.mouse.click(at.x, at.y, {button:'right'});
+      return at;
+    };
+    const at = async name => { const {x, y} = await middleOf(name); await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); };
+    const cdp = touch ? await page.context().newCDPSession(page) : null;
+    const open = async name => {
+      const at = await middleOf(name);
+      if (!touch) await page.mouse.click(at.x, at.y, {button:'right'});
+      else if (name !== 'Sam') await page.touchscreen.tap(at.x, at.y);
+      else {
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:at.x,y:at.y}]});
+        await expect(sheet).toBeVisible();
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+      }
       await expect(sheet.locator('.title')).toHaveText(name);
       // The click that a browser adds after a tap chooses nothing.
       await page.waitForTimeout(400);
@@ -62,7 +72,7 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     };
 
     await open('Other player');
-    await expect(sheet.locator('button')).toHaveText(['Follow','Invite to party','Trade…','Message','Attack','Look','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(touch ? ['Follow','Invite to party','Trade…','Message','Attack',look,'Cancel'] : [look,'Follow','Invite to party','Trade…','Message','Attack','Cancel']);
     await choose('Follow');
     await expect.poll(() => packets('follow').map(message => message.readUInt32LE(3))).toContain(FRIEND);
 
@@ -89,6 +99,15 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     await press(page.getByRole('button',{name:'Close inventory'}));
     await press(page.locator('.container-pane').getByRole('button',{name:'Close',exact:true}));
 
+    if (!touch) {
+      // Secure mode is on for a new character, and no click ever turns it off: the player is not attacked, and one line says why.
+      await at('Other player');
+      await expect(page.getByText('Turn off Secure mode in the Settings to attack a player.')).toBeVisible();
+      expect(packets('attack').filter(message => message.readUInt32LE(3) !== 0)).toHaveLength(0);
+      expect(sent.filter(message => message[2] === 0xa0 && message[5] === 0)).toHaveLength(0);
+      await expect(sheet).toHaveCount(0);
+    }
+
     // Straight to the private tab, ready to type; nothing is sent by itself.
     const said = packets('say').length;
     await open('Other player');
@@ -102,17 +121,25 @@ for (const touch of [true, false]) test.describe(touch ? 'touch' : 'mouse', () =
     // Sam stands three tiles away, too far to hear.
     fixture('fixture npc');
     await open('Sam');
-    await expect(sheet.locator('button')).toHaveText(touch ? ['Talk','Follow','Look','Cancel'] : ['Look','Talk','Follow','Cancel']);
+    await expect(sheet.locator('button')).toHaveText(touch ? ['Talk','Follow',look,'Cancel'] : [look,'Talk','Follow','Cancel']);
     await choose('Talk');
     await expect(page.getByText('Move closer to talk to Sam.')).toBeVisible();
     expect(packets('say').length).toBe(said);
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => window.jameraWorld.playerX === 101);
     await page.waitForTimeout(400); // Until the step has been drawn.
-    await open('Sam');
-    await choose('Talk');
+    await at('Sam'); // Near enough now, and without the menu.
     await expect(chat.locator('.quick-chat-tabs button.active')).toHaveText('NPCs');
     await expect(chat).toContainText('Hello, Trinity!');
+    if (!touch) {
+      // Esc closes the chat first, and ends the talk with the next press.
+      const words = () => packets('say').map(message => message.toString('latin1', 6));
+      await page.keyboard.press('Escape');
+      await expect(chat).toBeHidden();
+      expect(words()).not.toContain('bye');
+      await page.keyboard.press('Escape');
+      await expect.poll(words).toContain('bye');
+    }
     expect(packets('attack').filter(message => message.readUInt32LE(3) !== 0)).toHaveLength(0);
     expect(packets('walk')).toHaveLength(0);
   });

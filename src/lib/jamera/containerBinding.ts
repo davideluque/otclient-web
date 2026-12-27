@@ -1,4 +1,4 @@
-import { carriedItemMenu, mouseOnItem, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
+import { carriedItemMenu, leftUses, mouseOnItem, takeIntoBackpack, type CarriedItemOptions, type CarriedMenu, type CarriedPlace } from './carriedItemMenu';
 import { debugConsole } from '../debugConsole';
 import type { GameClient } from '../net/common/GameClient';
 import type { MapTileItem, WirePosition } from '../net/common/types';
@@ -13,6 +13,7 @@ import { createContainerPane, type ContainerPaneHandle, type ContainerPaneOption
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import { itemAmount } from '../items/itemAmount';
 import type { Press } from '../ui/holdPress';
+import { deedOf, withShortWays } from '../ui/mouseRules';
 
 /** Where a thing from the floor goes to: the window of a bag, or a slot of the player. `isBag`: onto a bag, and so into it. */
 export interface CarriedTarget { window: number | null; slot: number | null; isBag: boolean }
@@ -78,7 +79,7 @@ const EMPTY_MS = 900;
  * override the discard consumers per opcode. With a `parent`, a container
  * pane renders the manager: ✕ sends 0x87, ⬆ sends 0x88, a tap on an item
  * takes it from a dead body and opens its action sheet anywhere else, and a
- * press that stays opens the sheet everywhere; without one the binding
+ * finger that stays opens the sheet everywhere; without one the binding
  * stays wire → state only (node-env tests).
  */
 export function bindContainers(
@@ -221,7 +222,8 @@ export function bindContainers(
     carriedItemMenu(client, opts, itemFrom(cid, slot, item), itemAmount(item), {
       toBackpack: isBackpack(cid) ? null : isBody(cid) === false ? 'To backpack' : 'Loot',
       move: send => moves.move(item, send), use: run => moves.use(item, run),
-      windowId: () => { manager.awaitOther(cid, true); return cid; }, isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
+      windowId: () => { manager.awaitOther(cid, true); return cid; }, newWindowId: () => manager.nextFreeId(false, false, containerSlotPosition(cid, slot)),
+      isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
       bags: () => bags(cid), show: menu => openMenu(item, menu, press), now: () => placeIn(manager.shown, item),
     });
   const openMenu = (item: MapTileItem, menu: CarriedMenu, press: Press | null, stayed = false): void => {
@@ -229,12 +231,14 @@ export function bindContainers(
     closeSheet();
     sheetItem = item;
     sheetBags = bagNames();
-    sheet = showActionSheet({ ...menu, parent, mouse, finger });
+    sheet = showActionSheet({ ...menu, actions: mouse && !opts.oneButton ? withShortWays(menu.actions) : menu.actions, parent, mouse, finger });
   };
   const take = (item: MapTileItem): void => { moves.move(item, from => takeIntoBackpack(client, from, itemAmount(item))); };
   const tapItem = (cid: number, slot: number, item: MapTileItem, press: Press | null): void => {
     if (opts.offerItem?.(itemFrom(cid, slot, item))) return;
-    if ((isBody(cid) || low.has(cid)) && !opts.isAiming?.()) take(item); else openMenu(item, answers(cid, slot, item, press).menu, press);
+    if ((isBody(cid) || low.has(cid)) && !opts.isAiming?.()) { take(item); return; }
+    const all = answers(cid, slot, item, press);
+    if (press?.by === 'mouse' && leftUses(opts, all)) all.use!(); else openMenu(item, all.menu, press);
   };
   let leftovers: ReturnType<typeof closeLeftoverContainers> | null = null;
   const requestClose = (id: number) => {
@@ -255,7 +259,8 @@ export function bindContainers(
         const at = { by: 'mouse', x: event.clientX, y: event.clientY } as const, all = answers(cid, slot, item, at);
         mouseOnItem(press, event, opts, all, () => tapItem(cid, slot, item, at), () => openMenu(item, all.menu, at));
       },
-      note: ({ id }) => !isBody(id) ? null : (window.matchMedia?.('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' to take, hold for more',
+      note: ({ id }) => !isBody(id) ? null : window.matchMedia?.('(pointer: coarse)').matches ? 'Tap to take, hold for more'
+        : 'Click to take, ' + (opts.oneButton ? 'hold' : deedOf('right', 'thing') === 'menu' ? 'right click' : 'Ctrl + click') + ' for more',
     };
     pane = createContainerPane(parent, inWindows);
     row = createBodyRow(parent, inWindows);

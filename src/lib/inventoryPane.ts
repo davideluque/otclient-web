@@ -14,7 +14,8 @@ import { makeDraggable } from './draggable';
 import { markWornCell } from './itemDrag';
 import { paneSlot } from './openPanes';
 import { onPress, type Press } from './ui/holdPress';
-import { onMousePress, type MousePress } from './ui/mousePress';
+import { onMousePress } from './ui/mousePress';
+import type { MousePress } from './ui/mouseRules';
 
 export const INVENTORY_SLOTS = [
   'head', 'necklace', 'backpack', 'armor', 'right',
@@ -95,7 +96,7 @@ export interface InventoryPaneOptions {
    * (1 head … 10 ammo); `count` is present when the slot holds a stack; `press` is null for a key.
    */
   onSlotTap?: (wireSlot: number, itemId: number, count: number | undefined, press: Press | null) => void;
-  /** A press that stays, with a finger or the left button. */
+  /** A press that stays, with a finger or a pointer that has only one button. */
   onSlotHold?: (wireSlot: number, itemId: number, count: number | undefined, press: Press) => void;
   /** The other presses of a mouse; without it there is only the left button. */
   onSlotMouse?: (wireSlot: number, itemId: number, count: number | undefined, press: MousePress, event: MouseEvent) => void;
@@ -155,7 +156,7 @@ export function createInventoryPane(
       if (state.itemId !== null && (!press || began === state.changes)) opts.onSlotTap?.(wireSlot, state.itemId, state.itemCount, press);
     }, press => {
       if (state.itemId !== null && began === state.changes) opts.onSlotHold?.(wireSlot, state.itemId, state.itemCount, press);
-    });
+    }, !opts.onSlotMouse);
     slots.set(name, state);
   }
   parent.appendChild(el);

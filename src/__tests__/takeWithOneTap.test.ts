@@ -60,7 +60,7 @@ it('takes from a body with one tap, and opens the menu in a bag', () => {
 it('opens the menu of a thing in a body when the finger stays, and takes nothing', () => {
   open([BODY, BAG]);
   finger('pointerdown', cell(0));
-  vi.advanceTimersByTime(500);
+  vi.advanceTimersByTime(540);
   expect(labels()).toEqual(['Use', 'Loot', 'Move to Bag', 'Look', 'Cancel']);
   lift(cell(0));
   expect(sent).toEqual([]);
@@ -87,18 +87,15 @@ const mouse = (el: HTMLElement, stays = 0) => {
   el.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
 };
 
-it('takes from a body with a click, and opens the menu beside the mouse in a bag, or where the button stays down', () => {
+it('takes from a body with a click, however long the button stays down, and opens the menu beside the mouse in a bag', () => {
   open([BODY, BAG]);
   mouse(cell(1));
   expect(labels()).toContain('To backpack');
   expect(document.querySelector('.at-mouse')).not.toBeNull();
   document.querySelector<HTMLElement>('.action-sheet .cancel')!.click();
-  mouse(cell(0), 500);
-  expect(labels()).toContain('Loot');
-  expect(document.querySelector('.at-mouse')).not.toBeNull();
   expect(sent).toEqual([]);
-  document.querySelector<HTMLElement>('.action-sheet .cancel')!.click();
-  mouse(cell(0));
+  mouse(cell(0), 900);
+  expect(labels()).toEqual([]);
   expect(sent).toEqual(taken);
 });
 
@@ -232,7 +229,7 @@ it('does nothing when the bag was drawn again under the finger', () => {
   open([BODY]);
   finger('pointerdown', cell(0));
   document.querySelector('.container-pane')!.replaceChildren();
-  vi.advanceTimersByTime(500);
+  vi.advanceTimersByTime(540);
   expect(labels()).toEqual([]);
 });
 
@@ -253,7 +250,7 @@ it('gives the tapped thing to the player chosen for a trade first', () => {
 
 it('says how in the window of a body, and lists the bags a thing can go to', () => {
   const binding = open([BODY, BAG]);
-  expect([...document.querySelectorAll('.container-pane .note')].map(note => note.textContent)).toEqual(['Click to take, hold for more']);
+  expect([...document.querySelectorAll('.container-pane .note')].map(note => note.textContent)).toEqual(['Click to take, right click for more']);
   expect(binding.bags()).toEqual([{ id: 1, name: 'Bag', here: false, open: expect.any(Function) }]);
   expect(binding.bags(1)[0].here).toBe(true);
   expect(binding.bags(0).some(bag => bag.here)).toBe(false); // Nobody makes a new pile in a dead body.

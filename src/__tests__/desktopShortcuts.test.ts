@@ -7,6 +7,7 @@ import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { createVipList } from '../lib/vipList';
 import { back } from '../lib/gamepad/focus';
 import { paneSlot } from '../lib/openPanes';
+import { saveDeviceSetting } from '../lib/deviceSettings';
 import { bindDesktopShortcuts, shortcutFor } from '../lib/jamera/desktopShortcuts';
 
 describe('desktop shortcuts', () => {
@@ -157,6 +158,17 @@ describe('the number keys', () => {
     battle.remove();
     off();
   });
+});
+
+it.each([[false, 'Click   Walk, use, open or close, attack, talk', 'Right-click   Menu of a tile or an item'],
+  [true, 'Click   Walk there', 'Ctrl or Cmd + click   Menu of a tile or an item']])('F10 says what the mouse does, classic %s', (classic, ...lines) => {
+  saveDeviceSetting('classicControls', classic);
+  const off = bindDesktopShortcuts(() => {}, () => {});
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', key: 'F10' }));
+  const text = document.querySelector('dialog')!.textContent!.split('\n');
+  expect(text).toEqual(expect.arrayContaining([...lines, 'Drag   Move the whole pile (Shift: one, Ctrl or Cmd: asks how many)']));
+  off();
+  saveDeviceSetting('classicControls', false);
 });
 
 describe('Escape stop binding', () => {

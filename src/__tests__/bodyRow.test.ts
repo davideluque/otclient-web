@@ -62,7 +62,7 @@ it('takes with a tap, and opens the menu when the finger stays', () => {
   tap(cells()[1]);
   expect(t.taken()).toEqual([[SHIELD, 1]]);
   down(cells()[0]);
-  vi.advanceTimersByTime(500);
+  vi.advanceTimersByTime(540);
   expect([...document.querySelectorAll('.action-sheet button')].map(one => one.textContent)).toContain('Loot');
   up(cells()[0]);
   expect(t.taken()).toHaveLength(1);
@@ -130,7 +130,7 @@ it('shows a bag in a body in its place, takes from it too, and leads back', () =
   t.shows(0, BODY, 'Dead Rat', [BAG]);
   expect(button('Up')).toBeNull();
   down(cells()[0]);
-  vi.advanceTimersByTime(500);
+  vi.advanceTimersByTime(540);
   // Look into it, or take it as it is.
   const offered = [...document.querySelectorAll('button')].map(one => one.textContent);
   expect(offered).toEqual(expect.arrayContaining(['Open', 'Loot']));
@@ -139,7 +139,7 @@ it('shows a bag in a body in its place, takes from it too, and leads back', () =
   t.shows(0, BAG, 'Bag', [SWORD], true);
   expect([names('.body-row'), names('.container-pane')]).toEqual([['Bag'], []]);
   tap(cells()[0]);
-  vi.advanceTimersByTime(500); // A move waits a moment after a use, and the bag was just opened.
+  vi.advanceTimersByTime(540); // A move waits a moment after a use, and the bag was just opened.
   expect(t.taken()).toEqual([[SWORD, 0]]);
   t.says(0x72, 0, 0);
   vi.advanceTimersByTime(5000);

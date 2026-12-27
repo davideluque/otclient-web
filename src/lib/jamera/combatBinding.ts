@@ -2,7 +2,7 @@ import { battleCandidates } from './battleBinding';
 import { debugConsole } from '../debugConsole';
 import { isReady, parseHotkey } from '../hotkey';
 import { heldBackText, playerInTheWay } from '../combat/strikeSafety';
-import { attackNeeds, SECURE_OFF_TEXT, toldAboutSkull, type AttackNeeds } from '../combat/playerAttack';
+import { attackNeeds, NOT_YOUR_OWN_TEXT, SECURE_HOLDS_TEXT, SECURE_OFF_TEXT, toldAboutSkull, type AttackNeeds } from '../combat/playerAttack';
 import type { GameClient } from '../net/common/GameClient';
 import type { ChatMessage } from '../net/common/types';
 import type { GameWorld } from '../GameWorld';
@@ -47,6 +47,8 @@ export interface CombatBindingHandle {
    * `held`: the player held the button for it, so secure mode goes off until this fight is over.
    */
   fight(id: number, held?: boolean): boolean;
+  /** A click on a monster or a player: attacks, and stops when it is the target. It never turns secure mode off, but says that it is on. */
+  clickOn(id: number): void;
   /** The character died: the fight is over, and there is nobody to tell the server about. */
   fightOver(): void;
   /**
@@ -293,8 +295,9 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     return true;
   };
 
+  const inView = (id: number): boolean => battleCandidates(world, other => other === id).length > 0;
   const needs = (id: number): AttackNeeds => {
-    const creature = battleCandidates(world, other => other === id).length ? world.getCreature(id) : undefined;
+    const creature = inView(id) ? world.getCreature(id) : undefined;
     if (!creature) return 'never';
     const lifted = !!chase?.secureLifted;
     return attackNeeds(creature, world.creatureKind(id), lifted ? id !== foe || turned() : chase?.modes?.state.secure ?? false);
@@ -311,6 +314,11 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     // Already the target: with secure mode off again its blows go on.
     if (currentTarget !== id) submitTarget(id, true, true);
     return true;
+  };
+
+  const clickOn = (id: number): void => {
+    if (currentTarget === id || protocol.creature.isMonsterId(id)) attackTarget(id);
+    else if (!fight(id) && inView(id)) notice?.(needs(id) === 'hold' ? SECURE_HOLDS_TEXT : NOT_YOUR_OWN_TEXT);
   };
 
   const releaseAttack = (): void => {
@@ -354,6 +362,7 @@ export function bindCombat(client: GameClient, world: GameWorld, restrict: boole
     attackTarget,
     attackNeeds: needs,
     fight,
+    clickOn,
     fightOver: releaseAttack,
     nextMonster: within => due(within)[0] ?? null,
     followTarget,

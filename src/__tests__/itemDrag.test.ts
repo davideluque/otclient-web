@@ -12,6 +12,7 @@ const at = (item: { id: number }, position: CarriedThing['from']['position']): C
 /** A bag with two places, a head, and the game behind them. */
 const el: Record<'first' | 'second' | 'head' | 'edge' | 'game', HTMLElement> = {} as never;
 beforeEach(() => {
+  vi.useFakeTimers();
   document.body.innerHTML = '<div class="container-pane"><i></i><button></button><button></button></div><div class="inventory-pane"><div></div></div><canvas></canvas>';
   const [first, second] = document.querySelectorAll('button');
   Object.assign(el, { first, second, head: document.querySelector('.inventory-pane div'), edge: document.querySelector('i'), game: document.querySelector('canvas') });
@@ -21,7 +22,7 @@ beforeEach(() => {
   move = vi.fn();
   stop = bindItemDrag({ carried: () => carried, tileAt: event => event.target === el.game ? tile : null, move });
 });
-afterEach(() => { stop(); document.body.replaceChildren(); });
+afterEach(() => { stop(); vi.runAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); });
 
 const pointer = (type: string, target: HTMLElement, x: number, init: PointerEventInit = {}) => {
   under = target;
@@ -46,7 +47,7 @@ it('does nothing between the places, on the same place or beside everything', ()
   expect(dropPlace(0, 0)).toBeUndefined();
 });
 
-it('leaves a click a click, and swallows only the one after a drag', async () => {
+it('leaves a click a click, and swallows only the one after a drag', () => {
   const click = vi.fn();
   el.first.addEventListener('click', click);
   pointer('pointerdown', el.first, 0); pointer('pointermove', el.first, 2); pointer('pointerup', el.first, 2);
@@ -55,7 +56,7 @@ it('leaves a click a click, and swallows only the one after a drag', async () =>
   drag(el.first, el.first);
   el.first.click();
   expect(click).toHaveBeenCalledOnce();
-  await new Promise(done => setTimeout(done, 5));
+  vi.advanceTimersByTime(5);
   el.first.click();
   expect(click).toHaveBeenCalledTimes(2);
   expect(move).not.toHaveBeenCalled();

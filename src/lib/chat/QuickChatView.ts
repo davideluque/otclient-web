@@ -185,12 +185,12 @@ export function createQuickChatView(opts: QuickChatViewOptions): QuickChatViewHa
   inputEl.autocomplete = 'off';
   inputEl.setAttribute('aria-label', 'Chat message');
   /**
-   * The keyboard of a phone stays open for the next line. With a real keyboard the click takes the focus out of the
-   * field, as everywhere: after it the arrow keys walk again.
+   * After a finger the field stays ready, so the keyboard of a phone stays open for the next line. A mouse takes the
+   * focus out of the field, as everywhere: after it the arrow keys walk again.
    */
-  const keepKeyboard = (event: Event): void => {
-    if (keyboardOverlapHeight() > 0 || document.documentElement.classList.contains('phone-typing')) event.preventDefault();
-  };
+  let byFinger = false;
+  el.addEventListener('pointerdown', event => { byFinger = event.pointerType === 'touch'; }, true);
+  const keepKeyboard = (event: Event): void => { if (byFinger) event.preventDefault(); };
   const sendBtn = document.createElement('button');
   sendBtn.type = 'button';
   sendBtn.textContent = 'Send';

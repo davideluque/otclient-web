@@ -77,6 +77,7 @@ export function bindContainers(
       onUp: (cid) => { send(protocol.containers.buildUp(cid)); },
       onItemTap: (cid, slot, item) => {
         const from = { position: containerSlotPosition(cid, slot), thingId: item.id, stackPos: slot };
+        if (opts.offerItem?.(from)) return;
         const menu = carriedItemMenu(client, opts, from, item.count ?? 1, {
           toBackpack: 'Loot', windowId: () => cid, isWorn: opts.isWorn ?? (() => false), playerPosition: opts.playerPosition,
         });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { Application } from 'pixi.js';
-import { bindInteractions } from '../lib/jamera/interactions';
+import { bindInteractions, type InteractionsHandle } from '../lib/jamera/interactions';
 import { DatAttr, type ThingType } from '../lib/dat';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { GameProtocol as Protocol86 } from '../lib/net/8.6/GameProtocol';
@@ -16,7 +16,7 @@ const empty = {x:50, y:51, z:7};
 const far = {x:56, y:50, z:7};
 const creature = {id:4001} as MapCreature;
 const from = {position:inventorySlotPosition(5), thingId:2270, stackPos:5};
-function setup(itemId: number, attr: number) {
+function setup(itemId: number, attr: number, fixed = false) {
   const item = {id:itemId, count:4};
   const tile: MapTile = {...pos, items:[item], creatures:[creature], things:[
     {kind:'item', item}, {kind:'creature', creature},
@@ -31,7 +31,8 @@ function setup(itemId: number, attr: number) {
     y === pos.y && z === pos.z && (x === pos.x || x === far.x) ? tile : undefined);
   vi.spyOn(world, 'getCreature').mockImplementation(id =>
     id === creature.id ? {...creature, ...pos} as WorldCreature : undefined);
-  const datIndex = new Map([[itemId,{attrs:new Map([[attr,true]])} as ThingType]]);
+  // Something fixed lies below a creature, something loose above it.
+  const datIndex = new Map([[itemId,{attrs:new Map([[attr,true],...(fixed ? [[DatAttr.OnBottom,true]] as [DatAttr,true][] : [])])} as ThingType]]);
   world.setDatIndex(datIndex);
   const sent: number[][] = [];
   const client = {getProtocol:()=>protocol, send:(p:OutputPacket)=>sent.push([...p.toUint8Array()])} as unknown as GameClient;
@@ -43,17 +44,21 @@ function setup(itemId: number, attr: number) {
     });
   return {api,sent,protocol,nextContainerId,tile};
 }
+const pickUp = (api: InteractionsHandle, at: typeof pos): boolean => {
+  const item = api.floorItem(at);
+  return !!item && api.moveFloorItem(item, inventorySlotPosition(PLAYER_BACKPACK_SLOT));
+};
 describe('tile interaction entry points', () => {
   it.each([[1948, DatAttr.ForceUse, 'use'], [1987, DatAttr.Container, 'open']] as const)('describes and uses %i without walking', (id,attr,verb) => {
     const {api,sent,protocol,nextContainerId} = setup(id,attr);
     expect(api.describeTile(pos)).toMatchObject({use:verb, inReach:true, creatureId:creature.id, canPickUp:true});
     expect(api.describeTile(far)).toMatchObject({inReach:false, canPickUp:false});
     expect(api.useTile(far)).toBe(false);
-    expect(api.pickUpTile(far)).toBe(false);
+    expect(pickUp(api, far)).toBe(false);
     expect(api.useTile(pos)).toBe(true);
     expect(sent).toEqual([[...protocol.actions.buildUseItem(pos,id,0,verb === 'open' ? 3 : 0).toUint8Array()]]);
     expect(nextContainerId).toHaveBeenCalledTimes(verb === 'open' ? 1 : 0);
-    expect(api.pickUpTile(pos)).toBe(true);
+    expect(pickUp(api, pos)).toBe(true);
     expect(sent[1]).toEqual([...protocol.actions.buildMoveThing(pos,id,0,inventorySlotPosition(PLAYER_BACKPACK_SLOT),4).toUint8Array()]);
     api.destroy();
   });
@@ -72,7 +77,7 @@ describe('tile interaction entry points', () => {
   });
 
   it('looks at the top thing and resolves a specific creature on its current stack', () => {
-    const {api,sent,protocol} = setup(1948,DatAttr.ForceUse);
+    const {api,sent,protocol} = setup(1948,DatAttr.ForceUse,true);
     expect(api.lookAtTile(pos)).toBe(true);
     expect(sent[0]).toEqual([...protocol.actions.buildLookAt(pos,creature.id,1).toUint8Array()]);
     for (const target of ['tile','creature']) {
@@ -116,7 +121,7 @@ describe('tile interaction entry points', () => {
     tile.items.unshift(block);
     tile.things.unshift({kind:'item',item:block});
     expect(api.describeTile(pos).canPickUp).toBe(false);
-    expect(api.pickUpTile(pos)).toBe(false);
+    expect(pickUp(api, pos)).toBe(false);
     expect(sent).toEqual([]);
     api.destroy();
   });
@@ -135,7 +140,7 @@ describe('tile interaction entry points', () => {
     expect(api.describeTile(empty)).toMatchObject({use:null,creatureId:null,canPickUp:false});
     expect(api.lookAtTile(empty)).toBe(false);
     expect(api.useTile(empty)).toBe(false);
-    expect(api.pickUpTile(empty)).toBe(false);
+    expect(pickUp(api, empty)).toBe(false);
     api.armUseWith(from);
     expect(api.useWithTile(empty)).toBe(false);
     expect(api.useWithTile(pos)).toBe(false);

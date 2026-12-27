@@ -96,8 +96,10 @@ for (const [width,height] of [[1280,720],[1920,1080]]) {
     const prompt = line(page);
     await face(page,1);
     await expect(prompt).toHaveText('R3 · Open');
+    // With L1 held R3 does the same, so its line stays.
     await press(page,4);
-    await expect(prompt).toBeHidden();
+    await expect(page.locator('.controller-hud ul.on')).toHaveAttribute('data-set','1');
+    await expect(prompt).toHaveText('R3 · Open');
     await press(page,4,false);
     await expect(prompt).toHaveText('R3 · Open');
     checkpoint('Use the door and await the changed tile');
@@ -169,7 +171,7 @@ test('controller picks up an available ground item from tile actions', async ({p
   await expect(actions.getByRole('button',{name:'Pick up'})).toBeVisible();
   await expect(actions.getByRole('button',{name:'Use',exact:true})).toHaveCount(0);
   await expect(actions.getByRole('button',{name:'Attack',exact:true})).toHaveCount(0);
-  await expect(actions.getByRole('button',{name:'Look',exact:true})).toBeFocused();
+  await expect(actions.getByRole('button',{name:'Pick up',exact:true})).toBeFocused();
   // Emulate a busy test runner that receives a browser reply after the D-pad repeat delay.
   const delayedDriver = { async evaluate(fn, value) {
     const result = await page.evaluate(fn, value);
@@ -177,6 +179,8 @@ test('controller picks up an available ground item from tile actions', async ({p
     return result;
   } };
   await tap(delayedDriver,13);
+  await expect(actions.getByRole('button',{name:'Move',exact:true})).toBeFocused();
+  await tap(delayedDriver,12);
   await expect(actions.getByRole('button',{name:'Pick up',exact:true})).toBeFocused();
   await select(page,'.action-sheet-backdrop','Pick up');
   await page.waitForFunction(() => !window.jameraWorld.getTile(100,100,7).items.some(i => i.id === 113));

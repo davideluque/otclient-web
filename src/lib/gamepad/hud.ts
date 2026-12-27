@@ -2,9 +2,8 @@ import './hud.css';
 import { keyBadge } from '../ui/gamePanel';
 import { createIcon } from '../ui/icon';
 import { parseHotkey } from '../hotkey';
-import { spellIconUrl, spellSymbol } from '../spells';
 import { attackTip, emptySetHint, spellSetsTip } from '../controllerHints';
-import { actionIconUrl } from './actionIcons';
+import { drawHotkey, hotkeyName, symbols } from './hotkeyArt';
 import { namedAction } from './actions';
 import { activeFamily, buttonName, layerButtons, layerNames, slotButtons, slotCombo, slotNames } from './buttonNames';
 import { LAYER_COUNT } from './bindings';
@@ -14,26 +13,12 @@ const SLOTS = slotButtons.length;
 /** A spell seen becoming ready glows once; one that got ready while its set was hidden does not. */
 const FRESH_MS = 300;
 
-const stroke = 'fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
-const svg = (body: string) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
 const DROP = [{ d: 'M12 2.5c4 5 6.500 8.300 6.500 12a6.500 6.500 0 0 1-13 0c0-3.700 2.500-7 6.500-12z' }];
-/** PlayStation's symbols, drawn: the font's own differ in size and weight. */
-const symbols: Partial<Record<Button, string>> = {
-  cross: svg(`<path ${stroke} d="M6 6l12 12M18 6L6 18"/>`),
-  circle: svg(`<circle ${stroke} cx="12" cy="12" r="7"/>`),
-  square: svg(`<path ${stroke} d="M5.8 5.8h12.4v12.4H5.8z"/>`),
-  triangle: svg(`<path ${stroke} d="M12 4.6L20 18H4z"/>`),
-};
 
-/** "Heal Friend · Bob", or the words of a spell this server does not have. */
-function hotkeyName(words: string): string {
-  const { spell, tag, label } = parseHotkey(words);
-  return spell ? spell.name + (tag ? ' · ' + tag : '') : label;
-}
 /** The names of what one spell set holds. */
 export function setLabels(bindings: readonly string[], layer: number): string[] {
   return bindings.slice(layer * SLOTS, (layer + 1) * SLOTS).filter(words => words)
-    .map(words => namedAction(words)?.label ?? hotkeyName(words));
+    .map(hotkeyName);
 }
 
 /** What decides whether a slot can be used now. The caller may reuse one object. */
@@ -132,20 +117,8 @@ export function createControllerHUD(parent: HTMLElement = document.body, control
     const symbol = family === 'playstation' ? symbols[slotButtons[index]] : undefined;
     if (symbol) { slot.key.innerHTML = symbol; said(slot.key).textContent = name; } else slot.key.textContent = name;
     slot.label.textContent = ' ' + (command?.label || hotkey?.label || '—');
-    slot.art.replaceChildren();
-    const src = command ? actionIconUrl(command.id) : spell && spellIconUrl(spell);
-    if (src) {
-      const image = slot.art.appendChild(document.createElement('img'));
-      image.src = src;
-      image.alt = command?.label ?? hotkeyName(words);
-    } else if (words) {
-      const glyph = part(slot.art, 'glyph');
-      glyph.setAttribute('aria-hidden', 'true');
-      glyph.dataset.glyph = spell ? spellSymbol(spell) : hotkey?.text !== undefined ? '💬' : '•';
-    }
-    // Who a spell is for, or the short name of the player's own words.
+    drawHotkey(slot.art, words);
     flag(slot.el, 'tagged', !!hotkey?.tag);
-    if (hotkey?.tag) part(slot.art, 'pad-tag').textContent = hotkey.tag;
   }
 
   function drawSets(bindings: readonly string[]) {

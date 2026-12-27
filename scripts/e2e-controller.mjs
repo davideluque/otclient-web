@@ -3,7 +3,7 @@ import { checkLayout, checkPanels } from './tv-layout-check.mjs';
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { test } from './startup-test.mjs';
-import {controllerFlow, fakeController, openMenu, press, select, tap, tapStick, verifyHatRoll, openControls, openPhrases} from './controller-flow.mjs';
+import {controllerFlow, fakeController, openMenu, press, select, tap, tapStick, verifyHatRoll, openPhrases} from './controller-flow.mjs';
 import { mockAssets, stressAssets } from './mock-assets.mjs';
 
 const production = process.env.TV_SMOKE === '1';
@@ -139,7 +139,7 @@ test('Options closes the game menu from a nested surface', async ({page}) => {
   // The spell picker steps back to its slot grid first; Options must still close everything.
   await tap(page,9);
   await select(page,'.game-menu-pane.open','Hotkeys');
-  await select(page,'[data-pad-dialog]','Base ✕: exura');
+  await select(page,'[data-pad-dialog]','✕: Light Healing');
   await expect(page.getByRole('heading',{name:'Hotkey for ✕'})).toBeVisible();
   await tap(page,9);
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
@@ -488,17 +488,12 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   await expect(menu.getByRole('button',{name:'Calibrate controller'})).toHaveCount(0);
   await expect(menu.getByRole('button',{name:'Hotkeys'})).toBeVisible();
   await expect(menu.getByRole('button',{name:'Close containers'})).toBeVisible();
-  await select(page,'.game-menu-pane','Settings');
-  await tap(page,5); await tap(page,5); // R1 twice: Combat → Display → Controller.
-  const testButtons = page.getByRole('button',{name:'Test buttons'});
-  while (!await testButtons.evaluate(el => el === document.activeElement)) {
-    await tap(page,13);
-    if (await page.getByRole('button',{name:'Forget this controller'}).evaluate(el => el === document.activeElement)) throw Error('Controller tester row was passed');
-  }
-  await tap(page,0);
+  await select(page,'.game-menu-pane','Hotkeys');
+  const testButtons = page.getByRole('button',{name:'Test the buttons'});
+  await select(page,'.pad-hotkeys','Test the buttons');
   const panel = page.getByRole('dialog',{name:'Test buttons'});
   checkpoint('Check R1, dismiss the tester and reopen it');
-  await expect(panel).toBeFocused(); // Nothing to select here, and keys must not reach Settings behind it.
+  await expect(panel).toBeFocused(); // Nothing to select here, and keys must not reach Hotkeys behind it.
   await press(page,5);
   await expect(panel.locator('.down')).toHaveText('R1');
   await press(page,5,false);
@@ -518,9 +513,8 @@ walkthrough('tester shows normalised controls and identifies the installed TV bu
   checkpoint('Dismiss the tester and navigate to calibration');
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  await tap(page,13); // To what helps when something is wrong.
-  await expect(page.getByRole('button',{name:'Calibrate controller'})).toBeFocused();
-  await tap(page,0);
+  await select(page,'.pad-hotkeys','Fix a wrong button');
+  await select(page,'.pad-editor','Calibrate controller');
   await expect(page.getByRole('dialog',{name:'Calibrate controller'})).toBeVisible();
   const wizard = page.getByRole('dialog',{name:'Calibrate controller'});
   const controls = [0,1,12,13,14,15,9];
@@ -602,7 +596,7 @@ test('a named slot uses combat targeting, appears on the HUD, and never says its
   await fallbackSession(page);
   await openMenu(page);
   await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
-  await page.getByRole('button',{name:'Base ✕: exura',exact:true}).click();
+  await page.getByRole('button',{name:'✕: Light Healing',exact:true}).click();
   await page.getByRole('tab',{name:'Actions'}).click();
   await page.getByRole('button',{name:'Next target',exact:true}).click();
   await tap(page,1);
@@ -712,11 +706,12 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   await fallbackSession(page);
   await openMenu(page);
   await page.getByRole('button',{name:'Hotkeys',exact:true}).click();
-  await page.getByRole('button',{name:'Sticks and touchpad'}).click();
+  await page.locator('[data-spot=stick]').click(); // Chooses it; the second click opens it.
+  await page.locator('[data-spot=stick]').click();
   await page.getByRole('button',{name:'Right stick → Press · Face east'}).click();
   await page.getByRole('tab',{name:'Actions'}).click();
   await page.getByRole('button',{name:'Next target',exact:true}).click();
-  await tap(page,1); await tap(page,1); // Sticks and touchpad → slots → game.
+  await tap(page,1); await tap(page,1); // Right stick → Hotkeys → game.
   await expect(page.locator('[data-pad-dialog]')).toHaveCount(0);
   // Release any UI-mode input and sample one neutral gameplay frame first.
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -726,24 +721,4 @@ test('a right-stick assignment and R3 picking the target use their distinct targ
   await page.waitForTimeout(600);
   expect(await targets()).toEqual([1073741825]);
   await page.evaluate(() => { window.testPad.axes[2] = 0; });
-  await openMenu(page);
-  await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('tab',{name:'Controller',exact:true}).click();
-  await page.getByRole('switch',{name:'R3 picks the target'}).click();
-  await tap(page,1);
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await tap(page,11);
-  await expect.poll(targets).toEqual([1073741825,0,1073741826]);
-  await tap(page,10);
-  await expect.poll(targets).toEqual([1073741825,0,1073741826,0]);
-  await page.setViewportSize({width:1280,height:720});
-  // The pad picture of L1 + Create (#695) shows the sticks as now bound: R3 picks the target, and that layout's own
-  // right stick (the east push was reassigned in the standard layout only).
-  await openControls(page);
-  const layout = page.locator('[data-pad-dialog][aria-label="Controller layout"]');
-  await expect(layout.locator('[data-area="rstick"] p').first()).toHaveText('Press · Next target');
-  await expect(layout.locator('[data-area="rdir"] p').nth(1)).toHaveText('→ Face east');
-  await expect(layout.locator('[data-area="rdir"]')).toBeInViewport({ratio:1});
-  await expect(layout).toBeFocused();
-  await expect(layout.locator('.gp-hints')).toHaveText('○Close');
 });

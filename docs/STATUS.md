@@ -11,7 +11,7 @@ This file is public. Private paths, addresses and accounts stay out of it.
 - Everything a player can see is in the changelog, one file for each change in `src/lib/changelog/entries/`.
 - **Looting** (#766): ✕ opens the kills around you in one row and takes one item with each press. A fight gives the button back to its hotkey at once. There is no "take all", on purpose.
 - **Speed** (#798): walking past roofs (#918), spell effects (#930) and the first opening of the map (#932). Measured on a computer. The TV has not confirmed it yet.
-- **In a browser:** `npm run play` on a computer. The login page has full screen and a cog for the interface size and the music. How to play: [play-with-a-controller.md](play-with-a-controller.md).
+- **In a browser:** `npm run play` on a computer. The login page has full screen and a cog for the interface size and the music. How to play: [play-with-a-controller.md](play-with-a-controller.md) and [touch-mouse-keyboard.md](touch-mouse-keyboard.md).
 - **One interface size** (#940): Small, Medium (the start) and Large change everything on the screen together, on a computer and on the TV. A computer has the arrangement of the TV. The controller never changes the size and moves nothing. How it works: [CONTROLS.md](tv/CONTROLS.md), "Interface size".
 - **Small messages** (`src/lib/ui/popup.ts`): the popup that says which controller connected or disconnected. Use it for other short tips as well.
 - **Login refusals** (#941): a wrong password is shown and not tried again. A limit says how long to wait.
@@ -89,7 +89,7 @@ A fault of the game server is written as an issue in the server's own repository
 - "Remember me" stays, with the password unencrypted on the player's own device (`src/lib/jamera/loginMemory.ts`): this is a hobby game, and it is the player's own choice. The CodeQL alert is dismissed with that reason, and the guide for friends warns about shared computers.
 - Hotkeys are saved for each character, under version, world and name. The server's address is left out: it changes with the network of the computer it goes through.
 - Important server messages wait for each other in one spot. Refusals such as "You are exhausted" are dropped while one shows.
-- Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the list of controls.
+- Create (`quick-phrases`): a tap opens the chat, a hold the quick phrases, L1 + Create the inventory, L2 + Create the next preset of hotkeys.
 - Markers on the large map (`map-markers`) are saved on the device for each character. The marks a server sends are not shown yet.
 - The ports of the SSH tunnel open on 127.0.0.1 only. The machine's name stays in `.env.tv.local`.
 - L2 / R2 turn the figure on the outfit screen, because there is no value to change there. The mount is left alone.

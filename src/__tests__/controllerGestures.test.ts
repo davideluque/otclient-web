@@ -36,8 +36,8 @@ it('cancels an armed hold across a menu change, modifier change or disconnect', 
   frame(150,['l3'],[0,0],false);
   expect(frame(800,['l3'])).toEqual([]);
   expect(frame(820)).toEqual([]);
-  frame(1000,['l3']);
-  expect(frame(1100,['l1','l3'])).toEqual([]);
+  frame(1000,['create']);
+  expect(frame(1100,['l2','create'])).toEqual([]); // L2 + Create is another hotkey than Create.
   expect(frame(2000)).toEqual([]);
   // First snapshot of the next controller is gated by mapFrame's transition.
   const reconnected = driver().frame;
@@ -69,10 +69,10 @@ it('fires right stick actions once per cardinal change, and requires release aft
 it('supports the optional touchpad and L1 chords without an extra unmodified press', () => {
   const {bindings,frame} = driver();
   bindings.touchpad = {press:'exura', hold:''};
-  bindings.l1L3.press = 'utani hur';
+  bindings.l1Create.press = 'utani hur';
   expect(frame(0,['touchpad'])).toEqual(['exura']);
-  expect(frame(100,['l1','l3'])).toEqual(['utani hur']);
-  expect(frame(150,['l3'])).toEqual([]);
+  expect(frame(100,['l1','create'])).toEqual(['utani hur']);
+  expect(frame(150,['create'])).toEqual([]);
   expect(frame(200)).toEqual([]);
 });
 
@@ -100,8 +100,8 @@ it('The R3-picks-the-target layout preserves targeting on modifier layers and st
 
 it('releases a short chord exactly once when its modifier and click lift together', () => {
   const {bindings, frame} = driver();
-  bindings.l1L3 = { press: 'action:stop', hold: 'exura' };
-  expect(frame(0, ['l1','l3'])).toEqual([]);
+  bindings.l1Create = { press: 'action:stop', hold: 'exura' };
+  expect(frame(0, ['l1','create'])).toEqual([]);
   expect(frame(100)).toEqual(['action:stop']);
   expect(frame(200)).toEqual([]);
 });

@@ -589,6 +589,11 @@ export class GameWorld {
     return this.protocol.creature.diagonalStepCost(creatureId);
   }
 
+  creatureKind(id: number): 'player' | 'monster' | 'npc' {
+    const { isPlayerId, isNpcId } = this.protocol.creature;
+    return isPlayerId(id) ? 'player' : isNpcId(id) ? 'npc' : 'monster';
+  }
+
   /** The server rounds a step's time up to a multiple of this. */
   get stepBeatMs(): number { return this.protocol.creature.stepBeatMs ?? 1; }
 

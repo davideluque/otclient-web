@@ -1,0 +1,17 @@
+# Play with touch, or with mouse and keyboard
+
+With a controller: [play-with-a-controller.md](play-with-a-controller.md).
+
+| What you want | Touch | Mouse |
+|---|---|---|
+| Walk to a place | Tap it, or use the joystick | Click it |
+| Attack a monster | Tap it | Click it |
+| Follow, invite, trade with or write to a player, talk to an NPC | Tap them | Click them |
+| Use a door, a lever, a ladder | Tap it | Click it |
+| Open a body or a bag on the floor | Tap it | Double-click it |
+| See all you can do on a tile: pick up, move, use with, rotate, follow, party | Hold a finger on it | Right-click it |
+| Look | Hold a finger on it, then **Look** | **Shift + click**, or right-click, then **Look** (the first entry) |
+| Move a thing on the floor | Drag it, or hold a finger on it, then **Move** and tap the place | Drag it, or right-click it, then **Move** and click the place |
+| Choose no target after all | Hold a finger anywhere, or tap ✕ | Right-click, or click ✕ |
+
+On the keyboard, **F10** shows all keys.

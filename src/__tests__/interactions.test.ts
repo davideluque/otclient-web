@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ObjectRoles } from '../lib/jamera/objectRoles';
-import { bindInteractions } from '../lib/jamera/interactions';
+import { bindInteractions, type InteractionsOptions } from '../lib/jamera/interactions';
 import { floorChangeTileAtPointer, screenToWorldTile } from '../lib/jamera/screenSpace';
 import { GameProtocol } from '../lib/net/7.6/GameProtocol';
 import { DatAttr } from '../lib/dat';
@@ -96,6 +96,8 @@ describe('long-press pointer tracking', () => {
     onCreatureTap?: (creatureId: number) => void;
     creatureDrawnAt?: (x: number, y: number) => number | null;
     objectRoles?: ObjectRoles;
+    onMenu?: InteractionsOptions['onMenu'];
+    onPerson?: InteractionsOptions['onPerson'];
   }) {
     const canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -122,9 +124,9 @@ describe('long-press pointer tracking', () => {
     // that need a non-container target pass id 200 explicitly.
     const datIndex = new Map([
       [1987, { id: 1987, attrs: new Map([[DatAttr.Container, true]]) }],
-      [200, { id: 200, attrs: new Map() }],
+      [200, { id: 200, attrs: new Map([[DatAttr.Ground, 150]]) }],
       // The 7.6 ladder: ForceUse in the .dat, but NOT Useable in the OTB.
-      [1948, { id: 1948, attrs: new Map([[DatAttr.ForceUse, true]]) }],
+      [1948, { id: 1948, attrs: new Map([[DatAttr.OnBottom, true], [DatAttr.ForceUse, true]]) }],
       // Jamera's base lever and blueberry bush are also missing OTB Useable.
       [2772, { id: 2772, attrs: new Map<number, boolean | number>([
         [DatAttr.NotMoveable, true], [DatAttr.LensHelp, 1103],
@@ -132,7 +134,9 @@ describe('long-press pointer tracking', () => {
       [3699, { id: 3699, attrs: new Map<number, boolean | number>([
         [DatAttr.OnBottom, true], [DatAttr.NotWalkable, true], [DatAttr.NotMoveable, true],
       ]) }],
+      [100, { id: 100, attrs: new Map([[DatAttr.Ground, 150]]) }],
     ]) as never;
+    liveWorld.setDatIndex(datIndex);
     const handle = bindInteractions(client, liveWorld, liveApp, datIndex, opts);
     const touch = (type: string, pointerId: number, clientX: number, clientY: number) =>
       canvas.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId, clientX, clientY, bubbles: true }));
@@ -164,15 +168,70 @@ describe('long-press pointer tracking', () => {
   });
 
   it('a second finger neither cancels nor hijacks the press', () => {
-    const { handle, sent, touch } = mount();
+    const onMenu = vi.fn(() => null);
+    const { handle, sent, touch } = mount(undefined, { onMenu });
     touch('pointerdown', 1, 400, 300);
     // Second finger lands elsewhere, wiggles, and lifts — joystick-style.
     touch('pointerdown', 2, 50, 550);
     touch('pointermove', 2, 90, 500);
     touch('pointerup', 2, 90, 500);
     vi.advanceTimersByTime(600);
+    expect(onMenu).toHaveBeenCalledExactlyOnceWith({ x: 100, y: 200, z: 7 }, { by: 'finger', x: 400, y: 300, pointer: 1 });
+    expect(sent).toHaveLength(0);
+    handle.destroy();
+  });
+
+  it('lifting the finger that opened the menu, or moving it, does nothing', () => {
+    const close = vi.fn(), onMenu = vi.fn(() => ({ el: document.body, close }));
+    const { handle, canvas, sent, touch } = mount(undefined, { onMenu, moveableIds: new Set([1987]) });
+    touch('pointerdown', 1, 400, 300);
+    vi.advanceTimersByTime(600);
+    // Android sends this for the same hold.
+    canvas.dispatchEvent(new MouseEvent('contextmenu', { button: 2, clientX: 400, clientY: 300, bubbles: true }));
+    touch('pointermove', 1, 464, 300);
+    expect(document.querySelector('.world-item-drag')).toBeNull();
+    touch('pointerup', 1, 464, 300);
+    canvas.dispatchEvent(new MouseEvent('click', { button: 0, clientX: 464, clientY: 300, bubbles: true }));
+    expect(onMenu).toHaveBeenCalledOnce();
+    expect(sent).toHaveLength(0);
+    // The next tap walks as always.
+    touch('pointerdown', 2, 464, 300);
+    touch('pointerup', 2, 464, 300);
+    expect(sent.map(packet => packet[0])).toEqual([0x64]);
+    handle.destroy();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('opens one menu when the browser reports the hold before the timer does', () => {
+    const onMenu = vi.fn(() => null), { handle, canvas, touch } = mount(undefined, { onMenu });
+    touch('pointerdown', 1, 400, 300);
+    vi.advanceTimersByTime(450);
+    canvas.dispatchEvent(new MouseEvent('contextmenu', { button: 2, clientX: 400, clientY: 300, bubbles: true }));
+    expect(onMenu).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(onMenu).toHaveBeenCalledOnce();
+    handle.destroy();
+  });
+
+  it('moves a thing to the tile that is tapped next, and only while it still lies there', () => {
+    const item = { id: 3031, count: 4 }, things: MapTile['things'] = [{ kind: 'item', item: { id: 100 } }, { kind: 'item', item }];
+    const tile: MapTile = { x: 100, y: 200, z: 7, things, items: [{ id: 100 }, item], creatures: [] };
+    const { handle, sent, touch, world } = mount(tile, { moveableIds: new Set([3031]) });
+    vi.spyOn(world, 'topDownItemStackPos').mockImplementation(at => at.things.length > 1 ? 1 : null);
+    const tap = (x: number) => { touch('pointerdown', 1, x, 300); touch('pointerup', 1, x, 300); };
+    const found = handle.floorItem({ x: 100, y: 200, z: 7 })!;
+    handle.armMove(found);
+    expect(document.querySelector('.use-with-hint')?.textContent).toContain('Tap where to put it');
+    expect(handle.useWithArmed).toBe(false);
+    tap(432);
+    expect(sent).toEqual([[0x78, 100, 0, 200, 0, 7, 0xd7, 0x0b, 1, 101, 0, 200, 0, 7, 4]]);
+    expect(document.querySelector('.use-with-hint')).toBeNull();
+    handle.armMove(found);
+    tap(400); // Its own tile.
+    handle.armMove(found);
+    things.pop();
+    tap(432);
     expect(sent).toHaveLength(1);
-    expect(sent[0][0]).toBe(0x8c); // LookAt fired from finger 1's press
     handle.destroy();
   });
 
@@ -468,9 +527,9 @@ describe('long-press pointer tracking', () => {
       handle.destroy();
     });
 
-    it.each([['a player', 0x10000077], ['an NPC', 0x80000077]])('a tap or a click on %s walks there and never attacks (#976)', (_, id) => {
-      const onCreatureTap = vi.fn();
-      const { handle, world, canvas, touch, sent } = mountRat({ onCreatureTap, creatureDrawnAt: () => null });
+    it.each([['a player', 0x10000077], ['an NPC', 0x80000077]])('a tap or a click on %s opens their menu and never attacks or walks (#976)', (_, id) => {
+      const onCreatureTap = vi.fn(), onPerson = vi.fn(() => null);
+      const { handle, world, canvas, touch, sent } = mountRat({ onCreatureTap, onPerson, creatureDrawnAt: () => null });
       const ratTile = world.getTile(102, 200, 7)!, person = { ...rat, id };
       const tile = { ...ratTile, things: [ratTile.things[0], { kind: 'creature' as const, creature: person }], creatures: [person] };
       const { getTile } = world;
@@ -478,11 +537,12 @@ describe('long-press pointer tracking', () => {
       for (const old of document.querySelectorAll('.world-tap-feedback')) old.remove(); // Of the tests before.
       touch('pointerdown', 1, 400 + 64, 300);
       touch('pointerup', 1, 400 + 64, 300);
-      expect(document.querySelector('.world-tap-feedback')?.className).toBe('world-tap-feedback walk');
+      expect(document.querySelector('.world-tap-feedback')).toBeNull();
       vi.advanceTimersByTime(1000); // Past the click a browser adds after a touch.
       canvas.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, clientX: 400 + 64, clientY: 300, bubbles: true }));
+      expect(onPerson.mock.calls).toEqual([[id, { by: 'finger', x: 464, y: 300 }], [id, { by: 'mouse', x: 464, y: 300 }]]);
       expect(onCreatureTap).not.toHaveBeenCalled();
-      expect(sent.map(packet => packet[0])).toEqual([0x64, 0x64]);
+      expect(sent).toEqual([]);
       handle.destroy();
     });
 
@@ -721,8 +781,8 @@ describe('long-press pointer tracking', () => {
       x: 100,
       y: 200,
       z: 7,
-      things: [{ kind: 'item', item: { id: 200 } }],
-      items: [{ id: 200 }],
+      things: [{ kind: 'item', item: { id: 2772 } }],
+      items: [{ id: 2772 }],
       creatures: [],
     };
     const { canvas, handle, sent } = mount(tile, { nextContainerId });
@@ -730,7 +790,7 @@ describe('long-press pointer tracking', () => {
 
     expect(nextContainerId).not.toHaveBeenCalled();
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toEqual([0x82, 100, 0, 200, 0, 7, 200, 0, 0, 0]);
+    expect(sent[0]).toEqual([0x82, 100, 0, 200, 0, 7, 0xd4, 0x0a, 0, 0]);
     handle.destroy();
   });
 
@@ -743,7 +803,7 @@ describe('long-press pointer tracking', () => {
     handle.destroy();
   });
 
-  it('looks at a creature instead of the ground underneath it', () => {
+  it('looks at once with Shift and a click, at a creature instead of the ground underneath it, and opens the menu with a right-click', () => {
     const ground = { id: 100 };
     const creature = {
       id: 77,
@@ -769,11 +829,19 @@ describe('long-press pointer tracking', () => {
       items: [ground],
       creatures: [creature],
     };
-    const { canvas, handle, sent } = mount(tile);
-    canvas.dispatchEvent(new MouseEvent('contextmenu', { button: 2, clientX: 400, clientY: 300, bubbles: true }));
+    const onMenu = vi.fn(() => null), { canvas, handle, sent } = mount(tile, { onMenu });
+    canvas.dispatchEvent(new MouseEvent('click', { button: 0, shiftKey: true, detail: 1, clientX: 400, clientY: 300, bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent('click', { button: 0, shiftKey: true, detail: 2, clientX: 400, clientY: 300, bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent('dblclick', { button: 0, shiftKey: true, detail: 2, clientX: 400, clientY: 300, bubbles: true }));
+    expect(sent).toEqual([[0x8c, 100, 0, 200, 0, 7, 77, 0, 1]]);
 
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toEqual([0x8c, 100, 0, 200, 0, 7, 77, 0, 1]);
+    const rightClick = () => canvas.dispatchEvent(new MouseEvent('contextmenu', { button: 2, clientX: 400, clientY: 300, bubbles: true }));
+    rightClick();
+    expect(onMenu).toHaveBeenCalledExactlyOnceWith({ x: 100, y: 200, z: 7 }, { by: 'mouse', x: 400, y: 300 });
+    // While something waits for a target it only means "never mind".
+    handle.armUseWith({ position: { x: 0xffff, y: 1, z: 0 }, thingId: 200, stackPos: 0 });
+    rightClick();
+    expect([handle.useWithArmed, onMenu.mock.calls.length, sent.length]).toEqual([false, 1, 1]);
     handle.destroy();
   });
 

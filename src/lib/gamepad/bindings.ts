@@ -8,10 +8,11 @@ import { lootButtons, slots, type LootButton } from './mapping';
 export const LAYER_COUNT = 4;
 const key = 'jamera.controllerSpells';
 const repeatKey = 'jamera.controllerRepeat';
+export const presetsKey = 'jamera.controllerPresets';
 const lootKey = 'jamera.controllerLoot';
 /** Each character has its own; what this device saved before that is where a new one starts. */
-const keyOf = (base: string, who?: string): string => who ? base + ':' + who : base;
-function saved(base: string, who?: string): unknown {
+export const keyOf = (base: string, who?: string): string => who ? base + ':' + who : base;
+export function saved(base: string, who?: string): unknown {
   return JSON.parse(who && readHotkeySetting(base, who) || (localStorage.getItem(base) ?? 'null'));
 }
 
@@ -39,8 +40,11 @@ export function starterBindings(): string[] | null {
   if (!heal || !attack) return null;
   return Array.from({ length: LAYER_COUNT * slots.length }, (_, i) => slots[i] === 'cross' ? heal : slots[i] === 'square' ? attack : '');
 }
+export function hasPresets(who: string): boolean {
+  try { return readHotkeySetting(presetsKey, who) !== null; } catch { return true; }
+}
 export function hasOwnBindings(who: string): boolean {
-  try { return readHotkeySetting(key, who) !== null; } catch { return true; }
+  try { return hasPresets(who) || readHotkeySetting(key, who) !== null; } catch { return true; }
 }
 export function saveBindings(value: string[], who?: string): void {
   try { localStorage.setItem(keyOf(key, who), JSON.stringify(value)); } catch { /* In-memory bindings survive this session. */ }

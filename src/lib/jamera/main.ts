@@ -21,7 +21,6 @@ import { mountPictureProgress } from './pictureProgress';
 import { bindRenderer, liveCreatureDrawnAt } from './renderer';
 import { bindViewportCover, getPlayArea, visibleTileExtent } from './viewport';
 import { createSettingsPane, type ExplainedSettingsEntry, type SettingsPaneHandle } from '../settingsPane';
-import { stickTargetHint } from '../controllerHints';
 import { secureModeHint } from '../combat/strikeSafety';
 import { buildFact } from '../buildStamp';
 import { createMetricsOverlay, createSimpleMetrics, type MetricsOverlayHandle } from './metricsOverlay';
@@ -35,13 +34,13 @@ import { draftsFor } from '../chat/drafts';
 import { bindChat, type ChatBindingHandle } from './chatBinding';
 import { ChannelListRequests } from '../chat/channelListRequests';
 import { leaveDeadGame, showDeathDialog } from '../deathDialog';
-import type { ChatManager } from '../chat/ChatManager';
+import { NPC_CHANNEL_ID, type ChatManager } from '../chat/ChatManager';
 import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
 import { sayAloud } from '../chat/ChatUI';
-import { npcsInEarshot } from '../npcEarshot';
+import { npcsInEarshot, TALK_RANGE } from '../npcEarshot';
 import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
@@ -63,6 +62,7 @@ import { bindTextWindows, type TextWindowBindingHandle } from './textWindowBindi
 import { bindTrade, type TradeBindingHandle } from './tradeBinding';
 import type { ItemKinds } from '../items/itemVerb';
 import { bindInteractions, type InteractionsHandle, type ThingRef } from './interactions';
+import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
 import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
@@ -97,7 +97,6 @@ import { createLagWatch, type LagWatch } from '../net/common/lagWatch';
 import LagWorker from '../net/common/lagWorker?worker';
 import { inventorySlotPosition, isWornBackpackPosition } from '../net/common/virtualPosition';
 import { reportMetric } from './metrics';
-import { DEFAULT_HOLD_MS, HOLD_CHOICES } from '../holdTime';
 import { battleSideSetting } from '../battleSide';
 import { hudSkillSettings } from '../hudSkills';
 import {
@@ -107,10 +106,6 @@ import { fixedPad, onPlayStyle, ownJoystick, playStyleSetting, showsJoystick } f
 import { chatStaysInView, keepChatInView } from '../chat/GlanceChatOverlay';
 import { bindFullScreen } from './fullScreen';
 import { showPopup } from '../ui/popup';
-
-// Settings → Controller → Button names. The order matches buttonNames.familyChoices.
-const familyChoiceOrder = ['auto', 'playstation', 'xbox', 'nintendo'] as const;
-const familyOptions = ['Automatic', 'PlayStation', 'Xbox', 'Nintendo'];
 
 let settingsPane: SettingsPaneHandle | null = null;
 enableDiagnosticsDownload(() => settingsPane?.refresh());
@@ -579,6 +574,7 @@ const login = mountLoginScreen(root, {
       armUseWith: (from: ThingRef) => teardownInteractions?.armUseWith(from),
       useOnSelf: (from: ThingRef) => useOnSelf(world, from),
       armTrade: (from: ThingRef) => teardownInteractions?.armTrade(from),
+      offerItem: (from: ThingRef) => teardownInteractions?.offerItem(from) === true,
     };
     teardownInventory = bindInventory(client, document.body, {
       ...itemMenu,
@@ -662,35 +658,6 @@ const login = mountLoginScreen(root, {
     settingsPane?.destroy();
     // Every option explains itself in one sentence or is marked obvious (ExplainedSettingsEntry).
     const settingsEntries: ExplainedSettingsEntry[] = [
-      // Controller entries appear once a pad is connected, whenever support loaded.
-      // Most used first; what can undo a setup stands apart at the end (#817).
-      ...[
-        {kind:'action' as const, group:'Controls', label:'View controls',hint:'What every button and stick does.',
-          run:(button:HTMLButtonElement)=>controller?.openSheet(button)},
-        {kind:'action' as const, group:'Controls', label:'Edit hotkeys',hint:'Choose a spell, an action or a message for each button.',
-          run:(button:HTMLButtonElement)=>controller?.showEditor(button)},
-        {kind:'toggle' as const, group:'Controls', defaultValue:false, label:'{r3} picks the target', getHint:()=>stickTargetHint(controller?.classicSticks ?? false),
-          get:()=>controller?.classicSticks ?? false, set:(on:boolean)=>controller?.changeClassic(on)},
-        {kind:'action' as const, group:'Controls', label:'Show the tips again',hint:'How to attack, and how to reach more hotkeys with {l1} and {l2}.',
-          run:()=>controller?.showSpellTip()},
-        {kind:'choice' as const, group:'Buttons', defaultValue:0, label:'Button names',
-          hint:'Automatic uses the names of your controller.',
-          options:familyOptions.map((label,value) => ({value,label})),
-          get:()=>Math.max(0,familyChoiceOrder.indexOf(controller?.buttonNames ?? 'auto')),
-          set:(value:number)=>{ controller?.setButtonNames(familyChoiceOrder[value] ?? 'auto'); }},
-        {kind:'choice' as const, group:'Buttons', defaultValue:DEFAULT_HOLD_MS, label:'Hold duration',
-          hint:'A hold counts when the ring around the button is full.',
-          options:HOLD_CHOICES.map(ms => ({value:ms, label:ms / 1000 + ' s'})),
-          get:()=>controller?.holdMs ?? DEFAULT_HOLD_MS, set:(ms:number)=>controller?.changeHoldMs(ms)},
-        {kind:'action' as const, group:'Buttons', label:'Test buttons',hint:'See if every button works, and try the hold duration.',
-          run:(button:HTMLButtonElement)=>controller?.showTester(button, () => settingsPane?.refresh())},
-        {kind:'action' as const, group:'Troubleshooting', label:'Calibrate controller',hint:'For a button or stick that does the wrong thing.',
-          run:(button:HTMLButtonElement)=>controller?.startCalibration(button)},
-        {kind:'action' as const, group:'Troubleshooting', label:'Restore standard controls',hint:'Removes your calibration.',
-          run:()=>controller?.useStandard()},
-        {kind:'action' as const, group:'Troubleshooting', label:'Forget this controller',hint:'Removes everything saved for it.',
-          run:()=>controller?.forgetCurrent()},
-      ].map(entry => ({...entry, section:'Controller' as const, visible:()=>!!controller?.hasDevice})),
       // The combat bar is hidden while a controller drives the big-screen layout (TV or computer).
       ...[
         { kind: 'choice' as const, section:'Combat' as const, group: 'Fighting', defaultValue:2, label: 'Fighting style', visible: hidesTouchControls,
@@ -1200,6 +1167,9 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         moveableIds: assetPipeline.moveableIds ?? undefined,
         objectRoles: assetPipeline.objectRoles ?? undefined,
         onCreatureTap: (id) => teardownCombat?.attackTarget(id),
+        onMenu: (position, press) => { const host = menuHost(client, world); return host && openTileMenu(host, position, press, itemKinds.nameOf); },
+        onPerson: (id, press) => { const host = menuHost(client, world); return host && openCreatureMenu(host, id, press); },
+        onTooLate: () => teardownChat?.showGameMessage('statusSmall', 'That is no longer possible.'),
         creatureDrawnAt: liveCreatureDrawnAt,
         // The camera renders the predicted position; taps must decode
         // against it, not the confirmed tile a route runs ahead of
@@ -1211,7 +1181,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         // it without per-step sends, so this is the only place the
         // prediction chain can learn it.
         onTapWalk: () => mapWalk?.stop(),
-        onManualRoute: () => { if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
+        onManualRoute: () => { teardownCombat?.stopFollowing(); if (teardownCombat?.targetId || teardownCombat?.attacking) teardownCombatModes?.manualRoute(); },
         onRouteSent: selfMotionMode !== 'prewalk' ? undefined : (route) => {
           beginRoute(
             selfPrewalk,
@@ -1260,6 +1230,7 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
         };
         bindPadWorld();
       } : undefined,
+      () => teardownCombat?.followId ?? 0,
     );
     const hideProgress = atlas.stream && mountPictureProgress(atlas.stream);
     teardownRenderer = () => {
@@ -1300,6 +1271,33 @@ const itemKinds: ItemKinds = {
   },
   nameOf: id => assetPipeline.itemNames?.get(id) ?? null,
 };
+
+/** What the menus of tiles and creatures act on; null while the game is not up. */
+function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
+  const interactions = teardownInteractions, combat = teardownCombat, chat = teardownChat, inventory = teardownInventory;
+  if (!interactions || !combat || !chat || !inventory) return null;
+  const protocol = client.getProtocol();
+  const { isMonsterId, isNpcId, isPlayerId } = protocol.creature;
+  return {
+    world, interactions, combat, isMonster: isMonsterId, party: makePartyHost(client, world),
+    people: {
+      isNpc: isNpcId, isPlayer: isPlayerId,
+      talk: ({ id, name }) => {
+        const npc = world.getCreature(id);
+        if (!npc || npc.z !== world.playerZ || Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) > TALK_RANGE) {
+          chat.showGameMessage('statusSmall', 'Move closer to talk to ' + name + '.');
+          return;
+        }
+        chat.manager.addChannel(NPC_CHANNEL_ID, 'NPCs', true);
+        chat.presentation.openQuick();
+        sayAloud(chat.manager, protocol, packet => { client.send(packet); }, 'hi');
+      },
+      // Open at once, without asking the server: what is typed next must go nowhere else.
+      message: name => { chat.manager.openPrivateChannel(name, true); chat.presentation.openQuick(true); },
+      trade: (id, name) => { inventory.show(); interactions.armPartner(id, name, () => inventory.visible); },
+    },
+  };
+}
 
 function useOnSelf(world: GameWorld, from: ThingRef): void {
   teardownInteractions?.armUseWith(from);
@@ -1477,7 +1475,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
     world,
     getHeldDirection: () => {
       const dir = readManualDirection();
-      if (dir !== null) mapWalk?.stop();
+      if (dir !== null) { mapWalk?.stop(); teardownCombat?.stopFollowing(); }
       teardownCombatModes?.manualDirection(dir !== null,!!teardownCombat?.targetId);
       playtest?.sampleHeld(dir, joystickDir !== null ? 'stick' : keyboard.heldDirection !== null ? 'key' : 'pad');
       return dir;
@@ -1488,6 +1486,7 @@ function bindMovementInput(client: GameClient, world: GameWorld): void {
       if (settingsPane?.el.classList.contains('open')) return [];
       const walked = (dir: WalkDirection, from: 'key' | 'pad') => {
         mapWalk?.stop();
+        teardownCombat?.stopFollowing();
         teardownCombatModes?.manualDirection(true, !!teardownCombat?.targetId);
         playtest?.sampleHeld(dir, from);
       };

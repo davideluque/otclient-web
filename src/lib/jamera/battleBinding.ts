@@ -1,13 +1,15 @@
-import { createBattleList, type BattleListHandle } from '../battleList';
+import { createBattleList, type BattleEntry, type BattleListHandle } from '../battleList';
 import type { GameWorld } from '../GameWorld';
 import type { CombatBindingHandle } from './combatBinding';
 import { showActionSheet, type ActionSheetHandle } from '../actionSheet';
 import { buildPartyPacket, inParty, partyActionsFor, partySheetActions, sharedExpAction, type PartyHost } from '../partyActions';
 import type { InteractionsHandle } from './interactions';
+import { watchPress } from '../pressHold';
 
 /**
- * Live battle list: visible creatures on the player's floor, sorted by
- * distance, refreshed on a timer (the renderer owns world.onChange).
+ * Live battle list: visible creatures on the player's floor in one order
+ * on every screen (see battleOrder), refreshed on a timer (the renderer
+ * owns world.onChange).
  * Tapping an entry routes through the combat binding's attackTarget —
  * the ⚔ circle, the sticky retarget logic, and the highlight all stay
  * in sync because the combat binding owns the single source of truth.
@@ -16,6 +18,8 @@ export interface BattleBindingHandle {
   readonly list: BattleListHandle;
   setVisible(visible: boolean): void;
   readonly visible: boolean;
+  /** While a controller's mark is in the list, nobody changes places. New creatures join at the end. Hiding the list ends it. */
+  holdOrder(hold: boolean): void;
   destroy(): void;
 }
 
@@ -31,6 +35,14 @@ export function battleCandidates(world: GameWorld, include?: (id: number) => boo
       dist: Math.max(Math.abs(c.x - world.playerX), Math.abs(c.y - world.playerY)),
     }))
     .sort((a, b) => a.dist - b.dist);
+}
+
+const PLACE = { monster: 1, player: 2, npc: 3 };
+
+/** The order of the Battle list: the target, the other monsters, the players, the NPCs. Each group keeps the order given. */
+export function battleOrder<T extends { id: number }>(near: T[], targetId: number, kind: (id: number) => keyof typeof PLACE): T[] {
+  const place = ({ id }: T): number => id === targetId ? 0 : PLACE[kind(id)];
+  return [...near].sort((a, b) => place(a) - place(b));
 }
 
 export function bindBattleList(
@@ -65,22 +77,51 @@ export function bindBattleList(
       else combat()?.attackTarget(id);
     },
     // The menu toggle reads `visible` back, so ✕ stays in sync for free.
-    onClose: () => list.setVisible(false),
+    onClose: () => setVisible(false),
   }, parent);
 
+  const press = watchPress(list.el);
+  let marked = false;
+  let shown: BattleEntry[] = [];
+
   const refresh = (): void => {
-    const targetId = combat()?.targetId ?? 0;
-    const near = battleCandidates(world);
-    // The target always has its row, also in a crowd.
-    const entries = near.filter((entry, i) => i < 25 || entry.id === targetId)
-      .map((entry) => ({ ...entry, targeted: entry.id === targetId }));
-    list.setEntries(entries, near.length);
-    if (party) {
+    // Nobody changes places under a finger, the mouse or the controller's mark.
+    const { held } = press, still = marked || held;
+    const targetId = combat()?.targetId ?? 0, followId = combat()?.followId ?? 0;
+    const near = battleCandidates(world), places = new Map(shown.map(({ id }, place) => [id, place]));
+    // The target and whoever is followed always have their row, also in a crowd.
+    // The nearest of all kinds are in the list, so that a crowd of monsters pushes no player out of it.
+    const listed = near.filter(({ id }, nearer) => nearer < 25 || id === targetId || id === followId || still && places.has(id));
+    const entries: BattleEntry[] = battleOrder(listed, targetId, id => world.creatureKind(id))
+      .map((entry) => ({ ...entry, targeted: entry.id === targetId, followed: entry.id === followId }));
+    if (held) {
+      // Who is gone keeps an empty place, or the others would move up under the finger. The controller's mark goes
+      // by the creature and not by the place, so it needs none.
+      const there = new Set(entries.map(({ id }) => id));
+      for (const entry of shown) if (!there.has(entry.id)) entries.push({ ...entry, gone: true, targeted: false, followed: false });
+    }
+    if (still) {
+      const place = ({ id }: BattleEntry): number => places.get(id) ?? places.size;
+      entries.sort((a, b) => place(a) - place(b));
+    }
+    shown = entries;
+    list.setEntries(entries, near.length, still);
+    // The party's buttons stand above the rows and would push them down.
+    if (party && !still) {
       const selfShield = party.selfShield();
       list.setInParty(inParty(selfShield));
       list.setSharedExpLabel(sharedExpAction(party.party, selfShield, party.selfSharedExp?.())[0]?.label ?? null);
     }
   };
+
+  function setVisible(visible: boolean): void {
+    if (visible === list.visible) return;
+    list.setVisible(visible);
+    // Nothing is held on a list that is not there, and the release may go elsewhere.
+    press.reset();
+    marked = false;
+    if (visible) refresh(); // It stood still while it was hidden.
+  }
 
   refresh();
   combat()?.onTarget?.(() => { if (list.visible) refresh(); });
@@ -91,9 +132,14 @@ export function bindBattleList(
   return {
     list,
     get visible() { return list.visible; },
-    setVisible: (v) => list.setVisible(v),
+    setVisible,
+    holdOrder: (hold) => {
+      marked = hold;
+      if (!hold && list.visible) refresh();
+    },
     destroy: () => {
       clearInterval(timer);
+      press.destroy();
       sheet?.close();
       list.destroy();
     },

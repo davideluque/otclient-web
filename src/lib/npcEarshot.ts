@@ -7,15 +7,17 @@ import type { WirePosition } from './net/common/types';
  * the two apart, so Talk only greets where both hear.
  */
 export const TALK_RANGE = 2;
-/** The farthest any NPC hears: Lua NPCs, see TALK_RANGE. */
-const EARSHOT = 5;
+/** `surely`: every NPC of the server hears that far. `atMost`: beyond it none does. A server may have its own (ChatProtocol.npcHears). */
+export interface NpcHearing { surely: number; atMost: number }
+const JAMERA: NpcHearing = { surely: TALK_RANGE, atMost: 5 };
+export const hearingOf = (world: { npcHears?: NpcHearing }): NpcHearing => world.npcHears ?? JAMERA;
 
 type Spot = { id: number; name: string } & WirePosition;
 
 /** The names of the NPCs that hear the player from here. */
-export function npcsInEarshot(self: WirePosition, creatures: Iterable<Spot>, isNpc: (id: number) => boolean): string[] {
+export function npcsInEarshot(self: WirePosition, creatures: Iterable<Spot>, isNpc: (id: number) => boolean, range = JAMERA.atMost): string[] {
   return [...creatures].filter(c => c.z === self.z && c.name && isNpc(c.id)
-    && Math.max(Math.abs(c.x - self.x), Math.abs(c.y - self.y)) <= EARSHOT).map(c => c.name);
+    && Math.max(Math.abs(c.x - self.x), Math.abs(c.y - self.y)) <= range).map(c => c.name);
 }
 
 /**

@@ -41,8 +41,8 @@ import { bindStats, type StatsBindingHandle } from './statsBinding';
 import { bindInventory, type InventoryBindingHandle } from './inventoryBinding';
 import { bindContainers, type ContainerBindingHandle } from './containerBinding';
 import { bindShop, type ShopBindingHandle } from './shopBinding';
-import { sayAloud } from '../chat/ChatUI';
-import { npcsInEarshot, TALK_RANGE } from '../npcEarshot';
+import { speak, tellNpc } from '../chat/ChatUI';
+import { hearingOf, npcsInEarshot } from '../npcEarshot';
 import { createShopkeeperGuess } from '../shopkeeper';
 import { exploredMapKey } from '../exploredMap';
 import { bindMinimap, type MapMemory, type MinimapBindingHandle } from './minimapBinding';
@@ -192,7 +192,7 @@ function sayPhrase(text: string): void {
   // A phrase can carry a typed /pt verdict; keep it local.
   if (teardownChat?.manager.handleLocalCommand(text)) return;
   const { client } = login, protocol = client.getProtocol();
-  if (teardownChat) sayAloud(teardownChat.manager, protocol, packet => client.send(packet), text);
+  if (teardownChat) speak(teardownChat.manager, protocol, packet => client.send(packet), text);
   else client.send(protocol.chat.buildSay(text));
 }
 let controllerLoading = false;
@@ -210,10 +210,9 @@ function loadController(firstPad?: number) {
     direction => login.client.send(login.client.getProtocol().movement.buildTurn(direction)),
     () => settingsPane?.refresh(), {sayToNpc: text => {
       if (teardownChat?.manager.handleLocalCommand(text)) return;
-      const { chat } = login.client.getProtocol();
-      const toNpc = chat.buildSayToNpc?.(text);
-      login.client.send(toNpc ?? chat.buildSay(text));
-      if (toNpc) teardownChat?.manager.recordOwnToNpc(text);
+      const { client } = login, protocol = client.getProtocol();
+      if (teardownChat) tellNpc(teardownChat.manager, protocol, packet => client.send(packet), text);
+      else client.send(protocol.chat.buildSay(text));
     }, firstPad: pressedPad, inputChanged: () => { settingsPane?.refresh(); login.refresh(); }, openMap, closeMap, zoomMinimap: by => teardownMinimap?.minimap.zoom(by)});
     if (teardownCombat) { controller.enter(teardownCombat, hotkeyOwner); tellLevel(); bindPadWorld?.(); }
     settingsPane?.refresh();
@@ -559,8 +558,9 @@ const login = mountLoginScreen(root, {
       },
     });
     teardownChat?.destroy();
+    world.npcHears = client.getProtocol().chat.npcHears;
     const npcsAround = () => npcsInEarshot({x:world.playerX,y:world.playerY,z:world.playerZ},
-      world.getAllCreatures(), client.getProtocol().creature.isNpcId);
+      world.getAllCreatures(), client.getProtocol().creature.isNpcId, hearingOf(world).atMost);
     teardownChat = bindChat(client, document.body, {
       onDeathMessage: onDeath,
       onSmallStatus: text => controller?.refuseLoot(text),
@@ -573,7 +573,8 @@ const login = mountLoginScreen(root, {
         return named.length > 0 && named.every(c => client.getProtocol().creature.isMonsterId(c.id));
       },
       channelLists,
-      npcNear: () => npcsAround().length > 0,
+      npcsNear: npcsAround,
+      npcInView: () => world.getAllCreatures().some(c => c.z === world.playerZ && client.getProtocol().creature.isNpcId(c.id)),
       buttonName: () => controller?.buttonName ?? null,
       drafts: draftsFor(hotkeyOwner?.id ?? null),
       castSpell: words => teardownCombat?.cast(words) ?? false,
@@ -1248,7 +1249,8 @@ async function mountRenderer(world: GameWorld, chatManager?: ChatManager, client
             listener => teardownChat?.manager.subscribe(listener) ?? (() => {}),
             {isOpen: () => !!teardownShop?.manager.current, owner: () => teardownShop?.manager.current?.owner ?? null,
               hasOpened: name => teardownShop?.hasOpened(name) === true, close: () => teardownShop?.close()},
-            names => teardownChat?.manager.setQuietSpeakers(names));
+            names => teardownChat?.manager.setQuietSpeakers(names),
+            name => teardownChat?.lastAnswer(name) ?? null);
           if (teardownInventory) {
             const interactions = teardownInteractions;
             controller.bindInventory({
@@ -1324,13 +1326,13 @@ function menuHost(client: GameClient, world: GameWorld): TileMenuHost | null {
       isNpc: isNpcId, isPlayer: isPlayerId,
       talk: ({ id, name }) => {
         const npc = world.getCreature(id);
-        if (!npc || npc.z !== world.playerZ || Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) > TALK_RANGE) {
+        if (!npc || npc.z !== world.playerZ || Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) > hearingOf(world).surely) {
           chat.showGameMessage('statusSmall', 'Move closer to talk to ' + name + '.');
           return;
         }
         chat.manager.addChannel(NPC_CHANNEL_ID, 'NPCs', true);
         chat.presentation.openQuick();
-        sayAloud(chat.manager, protocol, packet => { client.send(packet); }, 'hi');
+        tellNpc(chat.manager, protocol, packet => { client.send(packet); }, 'hi');
       },
       // Open at once, without asking the server: what is typed next must go nowhere else.
       message: name => { chat.manager.openPrivateChannel(name, true); chat.presentation.openQuick(true); },

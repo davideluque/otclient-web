@@ -12,7 +12,7 @@ import { buttonName } from './buttonNames';
 import { creatureMenu, tileEntries, type TileMenuHost } from '../jamera/tileMenu';
 import { chooseInteractionTile, choiceKey, facingTile, Rank, type InteractionAim, type TileChoice } from './worldAim';
 import { trackLootBodies } from './lootBodies';
-import { TALK_RANGE } from '../npcEarshot';
+import { hearingOf } from '../npcEarshot';
 import { describesCreature } from '../net/common/damageText';
 import { COMBAT_MONSTER_RANGE, createNpcSettle, inCombat, nearestNpc, type NearbyNpc } from './npcNearby';
 
@@ -101,7 +101,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
   function canHear(id: number): boolean {
     const npc = world.getCreature(id);
     return !!npc && npc.z === world.playerZ &&
-      Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) <= TALK_RANGE;
+      Math.max(Math.abs(npc.x - world.playerX), Math.abs(npc.y - world.playerY)) <= hearingOf(world).surely;
   }
   /** Talk to the nearby NPC, as one R3 decision; the key follows the NPC, not its tile. */
   function talkNearby(npc: NearbyNpc, base: InteractionAim): InteractionAim {
@@ -168,7 +168,7 @@ export function bindControllerWorld(root: Container, world: GameWorld, interacti
     const facing = self.direction;
     const faced = facing === Direction.North || facing === Direction.East || facing === Direction.South ||
       facing === Direction.West ? facingTile(position, facing) : null;
-    nearby = settle.update(nearestNpc(position, faced, creatures, isNpc), now);
+    nearby = settle.update(nearestNpc(position, faced, creatures, isNpc, hearingOf(world).surely), now);
     fighting = inCombat(position, creatures, isMonster, combat.targetId, damagedAt, now);
   }
   /** The container on that tile with this place in the pile. */

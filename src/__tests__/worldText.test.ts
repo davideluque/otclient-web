@@ -45,6 +45,45 @@ it('orders names, speech and damage by size, all well below the size before, and
   expect(said.y).toBeLessThan(3 * 32 - 16 - 6);
 });
 
+it('wraps long replies to about 40 letters or the available width and keeps both top corners in view', async () => {
+  const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
+  const speech = new SpeechBubbleRenderer();
+  world.setWorldTextZoom(2);
+  world.setWorldTextUnit(1);
+  // Ten units per letter, four for the outline.
+  vi.mocked(CanvasTextMetrics.measureText).mockImplementation((text, style) => {
+    const width = Math.min(text.length * 10, style.wordWrapWidth);
+    return { width: width + 4, height: 24 * Math.ceil(text.length * 10 / width) } as CanvasTextMetrics;
+  });
+  const bubble = { x: 10, y: 6, z: 7, senderName: 'Guide', text: 'Welcome '.repeat(15), messageType: 'say' };
+  const chat = { speechBubbles: [bubble], cleanupBubbles: () => {} } as unknown as ChatManager;
+  const view = { left: 320, right: 800, top: 192, bottom: 512 };
+  for (const pixels of [960, 390, 960]) {
+    view.right = view.left + pixels / 2;
+    for (const x of [10, Math.floor((view.right - 1) / 32)]) {
+      bubble.x = x;
+      speech.update(chat, 7, () => true, 1000, view);
+      const said = speech.getContainer().children[0] as Text;
+      expect(said.visible).toBe(true);
+      expect(said.text).toBe('Guide says:\n' + bubble.text);
+      if (pixels === 390) expect(said.style.wordWrapWidth).toBeLessThan(390);
+      else expect(said.style.wordWrapWidth).toBe(400);
+      expect(said.x - said.width / 2).toBeGreaterThanOrEqual(view.left);
+      expect(said.x + said.width / 2).toBeLessThanOrEqual(view.right);
+      expect(said.y - said.height).toBeGreaterThanOrEqual(view.top);
+    }
+  }
+});
+
+it('leaves out words from a tile that scrolled out of view, instead of holding them at the edge', async () => {
+  const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
+  const speech = new SpeechBubbleRenderer();
+  const speechBubbles = [9, 10].map(x => ({ x, y: 8, z: 7, senderName: 'Rat', text: 'Squeak!', messageType: 'monsterSay' }));
+  speech.update({ speechBubbles, cleanupBubbles: () => {} } as unknown as ChatManager, 7, () => true, 1000,
+    { left: 320, right: 800, top: 192, bottom: 512 });
+  expect(speech.getContainer().children.map(word => word.visible)).toEqual([false, true]);
+});
+
 it('draws words on the tile where they were said, also seen from another floor (#945)', async () => {
   const { SpeechBubbleRenderer } = await import('../lib/chat/SpeechBubbleRenderer');
   const speech = new SpeechBubbleRenderer();

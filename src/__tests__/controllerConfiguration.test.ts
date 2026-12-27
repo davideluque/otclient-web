@@ -385,7 +385,7 @@ describe('every page of Hotkeys says what its buttons do', () => {
   ])('%s', (title, open) => {
     const words: string[] = [], repeatSlots: boolean[] = [], presets = createPresets(words, repeatSlots);
     const controller = { holdMs: () => 500, setHoldMs() {}, tips() {}, test() {}, names: () => 'auto' as FamilyChoice, setNames() {}, calibrate() {}, standard() {}, forget() {} };
-    const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(false), presets, controller, loot: { get: () => 'cross', set() {} } });
+    const editor = openBindings(words, presets.save, { repeatSlots, gestures: defaultGestures(), presets, controller, loot: { get: () => 'cross', set() {} } });
     const hints = () => Array.from(editor.el.querySelectorAll('.gp-hint > :not(.gp-key)')).map(word => word.textContent);
     expect(hints()).toContain('Back');
     open();

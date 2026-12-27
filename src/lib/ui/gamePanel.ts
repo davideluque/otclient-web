@@ -132,10 +132,16 @@ export function watchFade(list: HTMLElement, changed?: () => void): () => void {
   return () => { list.removeEventListener('scroll', update); list.removeEventListener('input', update); rows.disconnect(); size?.disconnect(); };
 }
 
+/** Where a list may stop: on a phone, which has room for few rows, never in the middle of one (--whole-rows in ui/phone.css). */
+export function wholeRows(list: HTMLElement, top: number, rowHeight: number): number {
+  if (!(rowHeight > 0) || !getComputedStyle(list).getPropertyValue('--whole-rows')) return top;
+  return Math.max(0, Math.round(top / rowHeight) * rowHeight);
+}
+
 /** Keeps the selected row in the middle of a long list, clear of the fades. */
 export function keepInView(list: HTMLElement, row: HTMLElement): void {
   const from = list.getBoundingClientRect(), at = row.getBoundingClientRect();
-  list.scrollTop += at.top + at.height / 2 - from.top - from.height / 2;
+  list.scrollTop = wholeRows(list, list.scrollTop + at.top + at.height / 2 - from.top - from.height / 2, at.height);
   updateFade(list);
 }
 

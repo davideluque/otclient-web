@@ -68,7 +68,7 @@ import { carriedThings } from './carriedThings';
 import { bindDragItems } from './dragItems';
 import { openCreatureMenu, openTileMenu, type TileMenuHost } from './tileMenu';
 import { bindCombat, type CombatBindingHandle } from './combatBinding';
-import { loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
+import { FIXED_BRIGHTNESS, NIGHT_BRIGHTNESS, loadBrightness, loadLightMode, saveBrightness, saveLightMode } from '../lighting';
 import { loadTapToWalk, saveTapToWalk } from './interactionPreferences';
 import { LIGHT_PREF_EVENT } from './renderer';
 import { serverStepMs } from '../render/motion/forward';
@@ -812,7 +812,7 @@ const login = mountLoginScreen(root, {
       },
       {
         kind: 'slider',
-        section: 'Display' as const, group: 'Lighting', get defaultValue() { return loadLightMode() === 'follow' ? 0 : 100; }, label: 'Brightness at night',
+        section: 'Display' as const, group: 'Lighting', get defaultValue() { return loadLightMode() === 'follow' ? NIGHT_BRIGHTNESS : FIXED_BRIGHTNESS; }, label: 'Brightness at night',
         getLabel: () => loadLightMode() === 'follow' ? 'Brightness at night' : 'Brightness',
         getHint: () => loadLightMode() === 'follow' ? 'Also in caves. 0% is as dark as the game wants it.'
           : '',
